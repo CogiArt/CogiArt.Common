@@ -30,6 +30,7 @@ describe('appConfig', () => {
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('warm');
     expect(localStorage.getItem(`${DEMO_STORAGE_PREFIX}language`)).toBe('it');
+    await vi.waitFor(() => expect(TestBed.inject(TranslateService).currentLang).toBe('it'));
     backend.verify();
   });
 
