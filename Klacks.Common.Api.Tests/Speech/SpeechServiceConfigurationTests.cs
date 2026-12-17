@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Api;
@@ -30,6 +31,32 @@ public class SpeechServiceConfigurationTests
 
         exception.Message.ShouldContain(KcSpeechOptions.InvalidAddressMessage);
     }
+
+    [TestCase("Parakeet")]
+    [TestCase("a/b")]
+    [TestCase("")]
+    [TestCase(" ribbon-1-int8")]
+    [TestCase(SpeechModelIds.CloudGroq)]
+    public async Task An_additional_model_id_that_is_no_local_model_id_stops_the_start(string id)
+    {
+        await using var app = TestHost.Build(["de"], speech => speech.AdditionalModelIds = [SpeechModelIds.Ribbon, id], null, new LogCapture());
+
+        var exception = await Should.ThrowAsync<OptionsValidationException>(() => app.StartAsync());
+
+        exception.Message.ShouldContain(KcSpeechOptions.InvalidAdditionalModelIdMessage);
+    }
+
+    [Test]
+    public async Task Local_model_ids_are_accepted_as_additional_models()
+    {
+        await using var host = await TestHost.StartSpeechAsync(speech => speech.AdditionalModelIds = [SpeechModelIds.Ribbon, "whisper.large_v3-int8"]);
+
+        host.Services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Speech.AdditionalModelIds.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public void The_local_models_of_the_library_are_valid_additional_ids() =>
+        KcSpeechOptions.AreAdditionalModelIdsValid(SpeechModelIds.All).ShouldBeTrue();
 
     [TestCase("http://127.0.0.1:5297", "http://127.0.0.1:5297/")]
     [TestCase("http://192.168.1.20:5095", "http://192.168.1.20:5095/")]

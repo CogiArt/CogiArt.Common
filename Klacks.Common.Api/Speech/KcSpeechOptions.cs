@@ -3,6 +3,7 @@
 using System.Text.RegularExpressions;
 using Klacks.Common.Api.Core.Endpoints;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.Settings;
 
 namespace Klacks.Common.Api.Speech;
 
@@ -68,6 +69,28 @@ public sealed partial class KcSpeechOptions
     /// </summary>
     public bool LocalSttAvailable { get; set; } = true;
 
+    public const string InvalidAdditionalModelIdMessage =
+        "Speech AdditionalModelIds must hold local model ids of the speech service (lower-case letters, digits, dot, dash or underscore, at most 100 characters, no cloud model).";
+
+    /// <summary>
+    /// True (the default) when the library installs the voice model (<c>SpeechModelIds.Voice</c>) on the local speech service, so the
+    /// voice output works; an app without voice output sets false, and its voice then reads as not installed while the service does not
+    /// list it. The chosen recognition model is always installed (while the local engine applies).
+    /// </summary>
+    public bool InstallVoiceModel { get; set; } = true;
+
+    /// <summary>
+    /// More models of the local speech service the library installs after the recognition model and the voice, in this order (for
+    /// example a second recognition model the app offers). Empty by default. Each id must match <see cref="AreAdditionalModelIdsValid"/>;
+    /// otherwise the app does not start. The library only installs: it never uninstalls a model and never changes a default of the service.
+    /// </summary>
+    public IReadOnlyList<string> AdditionalModelIds { get; set; } = [];
+
+    /// <summary>True when every id has the shape of a local model id of the speech service and none is a cloud model.</summary>
+    /// <param name="ids">The ids to check</param>
+    public static bool AreAdditionalModelIdsValid(IReadOnlyList<string>? ids) =>
+        ids is not null && ids.All(id => id is not null && ModelIdPattern().IsMatch(id) && !SpeechModelIds.IsCloud(id));
+
     /// <summary>The address of the local cleanup service; empty when there is none (the default).</summary>
     public string? CleanupUrl { get; set; }
 
@@ -104,4 +127,7 @@ public sealed partial class KcSpeechOptions
 
     [GeneratedRegex(@"^(?!xn--)[a-z][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)]
     private static partial Regex InternalHostPattern();
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,99}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ModelIdPattern();
 }

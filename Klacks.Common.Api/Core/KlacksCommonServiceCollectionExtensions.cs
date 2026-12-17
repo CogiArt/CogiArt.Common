@@ -50,6 +50,9 @@ public static class KlacksCommonServiceCollectionExtensions
 
         options.Validate(value => !value.Speech.Enabled || value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
             .Validate(value => value.Speech.Enabled == speechEnabled, KcSpeechOptions.EnabledOutsideCallbackMessage)
+            .Validate(
+                value => !value.Speech.Enabled || KcSpeechOptions.AreAdditionalModelIdsValid(value.Speech.AdditionalModelIds),
+                KcSpeechOptions.InvalidAdditionalModelIdMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)

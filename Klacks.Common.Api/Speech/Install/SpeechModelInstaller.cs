@@ -1,0 +1,136 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Speech.Settings;
+using Klacks.Common.Api.Speech.Status;
+using Klacks.Common.Api.Speech.Stt;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Speech.Install;
+
+/// <summary>
+/// One pass of the automatic installation of the speech models. Without a local speech service
+/// (<see cref="KcSpeechOptions.LocalSttAvailable"/> off) or with speech switched off nothing is asked and the state is
+/// <see cref="SpeechModelInstallState.NotNeeded"/>. Otherwise the local speech service at the configured address is asked which models
+/// it has, and the needed ones that are missing are installed one after the other, in this order: the chosen recognition model (none
+/// for a cloud model; a recognition model that was not chosen is never loaded), the voice (unless
+/// <see cref="KcSpeechOptions.InstallVoiceModel"/> is off) and the app's <see cref="KcSpeechOptions.AdditionalModelIds"/>, each id once.
+/// A listed model is never posted, nothing is ever uninstalled and nothing global of the service is changed, so several apps can share
+/// one service. The state and the installed models in <see cref="SpeechModelInstallStatus"/> follow each step. A model the service
+/// does not install does not stop the next one (a broken download of the recognition model must not cost the voice), and Parakeet is
+/// installed in place of a chosen Ribbon that failed, so the speech input works; a service that does not answer ends the pass. After
+/// any failure the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries again); a model the
+/// service is installing right now (another app may have started it) is no failure, and the pass then ends with
+/// <see cref="SpeechModelInstallState.Installing"/>. Every installation call writes one Information line (<see cref="DurationTemplate"/>):
+/// the model id, the milliseconds and the outcome, never the address or the key.
+/// </summary>
+/// <param name="repository">Reads the speech settings</param>
+/// <param name="target">Supplies the address, the defaults and whether a local speech service exists</param>
+/// <param name="client">Lists and installs the models of the speech service</param>
+/// <param name="status">Receives the state of each step</param>
+/// <param name="options">Says whether the voice is installed and which extra models the app needs</param>
+/// <param name="time">Measures each installation call</param>
+/// <param name="logger">Receives the duration line of each installation call</param>
+public sealed class SpeechModelInstaller(
+    ISpeechSettingsRepository repository,
+    LocalSpeechTarget target,
+    ILocalSpeechModelsClient client,
+    SpeechModelInstallStatus status,
+    IOptions<KlacksCommonOptions> options,
+    TimeProvider time,
+    ILogger<SpeechModelInstaller> logger)
+{
+    public const string DurationTemplate = "Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}";
+
+    public async Task<SpeechModelInstallState> RunOnceAsync(CancellationToken cancellationToken)
+    {
+        if (!target.LocalAvailable)
+        {
+            return Report(SpeechModelInstallState.NotNeeded);
+        }
+
+        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        if (settings.Engine != SpeechEngine.LocalStt)
+        {
+            return Report(SpeechModelInstallState.NotNeeded);
+        }
+
+        var installed = await client.ListInstalledAsync(target.Address, cancellationToken);
+        if (installed is null)
+        {
+            return Report(SpeechModelInstallState.FailedWillRetry);
+        }
+
+        status.SetInstalled(installed);
+        var present = new HashSet<string>(installed, StringComparer.Ordinal);
+        var asked = new HashSet<string>(StringComparer.Ordinal);
+        var needed = new Queue<string>(Needed(settings.RecognitionModel));
+        var failed = false;
+        var inProgress = false;
+        while (needed.TryDequeue(out var modelId))
+        {
+            if (present.Contains(modelId) || !asked.Add(modelId))
+            {
+                continue;
+            }
+
+            Report(SpeechModelInstallState.Installing);
+            var outcome = await InstallAsync(modelId, cancellationToken);
+            switch (outcome)
+            {
+                case SpeechModelInstallOutcome.Installed:
+                    present.Add(modelId);
+                    status.SetInstalled(new HashSet<string>(present, StringComparer.Ordinal));
+                    continue;
+                case SpeechModelInstallOutcome.InProgress:
+                    inProgress = true;
+                    continue;
+                case SpeechModelInstallOutcome.Unreachable:
+                    return Report(SpeechModelInstallState.FailedWillRetry);
+            }
+
+            failed = true;
+            if (modelId == SpeechModelIds.Ribbon && settings.RecognitionModel == SpeechModelIds.Ribbon)
+            {
+                needed.Enqueue(SpeechModelIds.Recognition);
+            }
+        }
+
+        return Report(failed
+            ? SpeechModelInstallState.FailedWillRetry
+            : inProgress ? SpeechModelInstallState.Installing : SpeechModelInstallState.Ready);
+    }
+
+    private IEnumerable<string> Needed(string recognitionModel)
+    {
+        if (!SpeechModelIds.IsCloud(recognitionModel))
+        {
+            yield return recognitionModel;
+        }
+
+        if (options.Value.Speech.InstallVoiceModel)
+        {
+            yield return SpeechModelIds.Voice;
+        }
+
+        foreach (var modelId in options.Value.Speech.AdditionalModelIds)
+        {
+            yield return modelId;
+        }
+    }
+
+    private async Task<SpeechModelInstallOutcome> InstallAsync(string modelId, CancellationToken cancellationToken)
+    {
+        var started = time.GetTimestamp();
+        var outcome = await client.InstallAsync(target.Address, modelId, cancellationToken);
+        logger.LogInformation(DurationTemplate, modelId, (long)time.GetElapsedTime(started).TotalMilliseconds, outcome);
+        return outcome;
+    }
+
+    private SpeechModelInstallState Report(SpeechModelInstallState state)
+    {
+        status.Set(state);
+        return state;
+    }
+}
