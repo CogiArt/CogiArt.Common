@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { SpeechStatusKeys } from './speech-error-keys.constants';
+import { SpeechStatus } from './speech-status.interface';
+import { speechStatusTextKey } from './speech-status-text.helper';
+
+const status = (overrides: Partial<SpeechStatus>): SpeechStatus => ({
+  engine: 'LocalStt',
+  ready: false,
+  reason: null,
+  chosenModel: 'Ready',
+  ...overrides,
+});
+
+describe('speechStatusTextKey', () => {
+  it('is null while the state is not known', () => {
+    expect(speechStatusTextKey(null)).toBeNull();
+  });
+
+  it('names ready, and the text of each reason', () => {
+    expect(speechStatusTextKey(status({ ready: true }))).toBe(SpeechStatusKeys.READY);
+    expect(speechStatusTextKey(status({ reason: 'NotConfigured' }))).toBe(SpeechStatusKeys.NOT_CONFIGURED);
+    expect(speechStatusTextKey(status({ reason: 'Unreachable' }))).toBe(SpeechStatusKeys.UNREACHABLE);
+    expect(speechStatusTextKey(status({ reason: 'Refused' }))).toBe(SpeechStatusKeys.REFUSED);
+  });
+
+  it('has texts of its own for a cloud model', () => {
+    expect(speechStatusTextKey(status({ ready: true, chosenModel: 'NotNeeded' }))).toBe(SpeechStatusKeys.CLOUD_READY);
+    expect(speechStatusTextKey(status({ reason: 'CloudKeyMissing', chosenModel: 'NotNeeded' }))).toBe(SpeechStatusKeys.CLOUD_KEY_MISSING);
+  });
+
+  it('says "not set up" for a state that is neither ready nor has a reason', () => {
+    expect(speechStatusTextKey(status({ engine: 'None' }))).toBe(SpeechStatusKeys.NOT_CONFIGURED);
+  });
+});

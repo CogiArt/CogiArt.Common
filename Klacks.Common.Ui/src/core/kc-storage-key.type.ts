@@ -1,3 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export type KcStorageKey = 'theme' | 'language';
+export type KcStorageKey =
+  | 'theme'
+  | 'language'
+  | 'audio-input-device'
+  | 'audio-input-label'
+  | 'speech-pause-ms'
+  | 'talk-mode'
+  | 'expandedExplanations';

@@ -1,0 +1,6 @@
+{
+  "common.loading": "Caricamento …",
+  "common.saved": "Salvato.",
+  "errors.generic": "Non ha funzionato. Riprova.",
+  "errors.unreachable": "{{appName}} non risponde. Il programma è ancora in funzione?"
+}

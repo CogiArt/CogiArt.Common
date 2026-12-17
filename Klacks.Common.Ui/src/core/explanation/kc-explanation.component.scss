@@ -1,0 +1,41 @@
+:host {
+  display: block;
+}
+
+.explanation {
+  margin: 0 0 var(--spaceLg);
+}
+
+.explanation-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.explanation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  padding: var(--spaceXs) 0;
+  border: none;
+  background: transparent;
+  color: var(--colorLabel);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover .explanation-title {
+    text-decoration: underline;
+  }
+}
+
+.explanation-arrow {
+  width: 12px;
+  color: var(--colorInactive);
+}
+
+.explanation-text {
+  margin: var(--spaceXs) 0 0;
+  margin-inline-start: var(--space2xl);
+  color: var(--colorLabel);
+}

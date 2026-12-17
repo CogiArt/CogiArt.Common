@@ -3,6 +3,7 @@
 import { Type } from '@angular/core';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
 import { KcNotifierSource } from './kc-notifier-source.type';
+import { KcSpeechInputHooks } from './kc-speech-input-hooks.interface';
 import { UiLanguage } from './ui-language.type';
 
 export interface KlacksCommonConfig {
@@ -14,4 +15,6 @@ export interface KlacksCommonConfig {
   readonly notifier: KcNotifierSource;
   readonly languageHooks?: KcLanguageHooks;
   readonly explanationExtras?: Type<unknown>;
+  readonly micPermissionReset?: () => Promise<void>;
+  readonly speechInputHooks?: KcSpeechInputHooks;
 }

@@ -28,6 +28,10 @@
     "paths": {
       "@klacks/common/*": ["../../Klacks.Common.Ui/src/*"],
       "@angular/core": ["./node_modules/@angular/core/types/core"],
+      "@angular/common": ["./node_modules/@angular/common/types/common"],
+      "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop"],
+      "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome"],
+      "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index"],
       "@angular/common/http": ["./node_modules/@angular/common/types/http"],
       "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
       "rxjs": ["./node_modules/rxjs/dist/types/index"]

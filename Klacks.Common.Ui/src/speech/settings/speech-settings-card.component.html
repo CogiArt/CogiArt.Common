@@ -1,0 +1,205 @@
+<section class="card" aria-labelledby="kc-speech-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-speech-title">{{ 'settings.speech.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <kc-explanation
+      explanationId="kc-speech-privacy"
+      [explainTopic]="'microphone'"
+      [title]="'settings.speech.privacy-title' | translate"
+      [text]="'settings.speech.privacy' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.settingsLoading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-speech-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-speech-reload" [label]="'settings.speech.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      <div class="field">
+        <label class="form-label" for="kc-speech-engine">{{ 'settings.speech.engine' | translate }}</label>
+        <select
+          class="form-select engine-select"
+          id="kc-speech-engine"
+          name="speech-engine"
+          #engineSelect
+          aria-describedby="kc-speech-engine-hint kc-speech-error"
+          [disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          (change)="onEngine(engineSelect)"
+        >
+          <option [value]="engines.NONE" [selected]="stored.engine === engines.NONE">{{ 'settings.speech.engine-none' | translate }}</option>
+          <option [value]="engines.LOCAL_STT" [selected]="stored.engine === engines.LOCAL_STT">
+            {{ 'settings.speech.engine-local' | translate }}
+          </option>
+        </select>
+        <div class="form-text" id="kc-speech-engine-hint">{{ 'settings.speech.engine-hint' | translate }}</div>
+      </div>
+
+      @if (stored.engine === engines.LOCAL_STT) {
+        <div class="field">
+          <label class="form-label" for="kc-speech-model">{{ 'settings.speech.model' | translate }}</label>
+          <select
+            class="form-select engine-select"
+            id="kc-speech-model"
+            name="speech-model"
+            #modelSelect
+            aria-describedby="kc-speech-model-hint kc-speech-model-state kc-speech-error"
+            [disabled]="busy()"
+            [attr.aria-busy]="busy()"
+            (change)="onModel(modelSelect)"
+          >
+            <optgroup [label]="'settings.speech.model-group-local' | translate">
+              <option [value]="models.PARAKEET" [selected]="stored.recognitionModel === models.PARAKEET">
+                {{ 'settings.speech.model-parakeet' | translate }}
+              </option>
+              <option [value]="models.RIBBON" [selected]="stored.recognitionModel === models.RIBBON">
+                {{ 'settings.speech.model-ribbon' | translate }}
+              </option>
+            </optgroup>
+            <optgroup [label]="'settings.speech.model-group-cloud' | translate">
+              @for (model of cloudModels; track model.id) {
+                @let usable = stored.usableCloudModels.includes(model.id);
+                <option [value]="model.id" [selected]="stored.recognitionModel === model.id" [disabled]="!usable">
+                  {{ model.name }}{{ usable ? '' : ' – ' + ('settings.speech.model-no-key' | translate) }}
+                </option>
+              }
+            </optgroup>
+          </select>
+          @if (cloudChosen()) {
+            <p class="alert alert-warning cloud-warning" id="kc-speech-model-cloud-warning" role="status">
+              {{ 'settings.speech.model-cloud-warning' | translate }}
+            </p>
+          }
+          <kc-explanation
+            explanationId="kc-speech-model-hint"
+            [explainTopic]="'speech-models'"
+            [title]="'settings.speech.model-hint-title' | translate"
+            [text]="'settings.speech.model-hint' | translate"
+          />
+          <div class="form-text" id="kc-speech-model-state" role="status" aria-live="polite">
+            @if (modelHintKey(); as key) {
+              {{ key | translate }}
+            }
+          </div>
+        </div>
+      }
+
+      <div class="form-check form-switch field">
+        <input
+          #aiCorrection
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="kc-speech-ai-correction"
+          name="speech-ai-correction"
+          [checked]="stored.aiCorrection"
+          [disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="kc-speech-ai-correction-hint kc-speech-error"
+          (change)="onAiCorrection(aiCorrection)"
+        />
+        <label class="form-check-label" for="kc-speech-ai-correction">{{ 'settings.speech.ai-correction.label' | translate }}</label>
+        <kc-explanation
+          explanationId="kc-speech-ai-correction-hint"
+          [explainTopic]="'speech-name-list'"
+          [title]="'settings.speech.ai-correction.hint-title' | translate"
+          [text]="'settings.speech.ai-correction.hint' | translate"
+        />
+      </div>
+
+      <div class="form-check form-switch field">
+        <input
+          #cleanup
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="kc-speech-cleanup"
+          name="speech-cleanup"
+          [checked]="stored.cleanup"
+          [disabled]="busy() || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
+          [attr.aria-busy]="busy()"
+          aria-describedby="kc-speech-cleanup-hint kc-speech-cleanup-state kc-speech-error"
+          (change)="onCleanup(cleanup)"
+        />
+        <label class="form-check-label" for="kc-speech-cleanup">{{ 'settings.speech.cleanup.label' | translate }}</label>
+        <kc-explanation
+          explanationId="kc-speech-cleanup-hint"
+          [explainTopic]="'speech-cleanup'"
+          [title]="'settings.speech.cleanup.hint-title' | translate"
+          [text]="'settings.speech.cleanup.hint' | translate"
+        />
+        <div class="form-text" id="kc-speech-cleanup-state" role="status" aria-live="polite">
+          @if (stored.cleanupService === cleanupStates.NOT_CONFIGURED) {
+            {{ 'settings.speech.cleanup.not-configured' | translate }}
+          } @else if (stored.cleanupService === cleanupStates.UNREACHABLE) {
+            {{ 'settings.speech.cleanup.unreachable' | translate }}
+          }
+          @if (stored.cleanupOftenSlow) {
+            {{ 'settings.speech.cleanup.often-slow' | translate }}
+          }
+        </div>
+      </div>
+    }
+
+    <div class="field">
+      <label class="form-label" for="kc-speech-pause">{{ 'settings.speech.pause' | translate }}</label>
+      <div class="pause-row">
+        <input
+          #pauseInput
+          type="range"
+          class="form-range pause-range"
+          id="kc-speech-pause"
+          [min]="pauseLimits.MIN_MS"
+          [max]="pauseLimits.MAX_MS"
+          [step]="pauseLimits.STEP_MS"
+          [value]="pauseMs()"
+          [attr.aria-valuetext]="'settings.speech.pause-value' | translate: pauseParams()"
+          aria-describedby="kc-speech-pause-hint"
+          (input)="previewPause(pauseInput.value)"
+          (change)="savePause(pauseInput.value)"
+        />
+        <output class="pause-value" id="kc-speech-pause-value" for="kc-speech-pause">{{ 'settings.speech.pause-value' | translate: pauseParams() }}</output>
+      </div>
+      <kc-explanation
+        explanationId="kc-speech-pause-hint"
+        [explainTopic]="'microphone'"
+        [title]="'settings.speech.pause-hint-title' | translate"
+        [text]="'settings.speech.pause-hint' | translate"
+      />
+    </div>
+
+    <div class="status-row">
+      <p class="status-line" id="kc-speech-status" role="status" aria-live="polite">
+        @if (page.statusLoading()) {
+          <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
+          {{ 'common.loading' | translate }}
+        } @else if (statusTextKey(); as key) {
+          <fa-icon [icon]="statusReady() ? icons.ready : icons.notReady" aria-hidden="true" />
+          {{ key | translate }}
+        }
+      </p>
+      <button kcIconCommand type="button" id="kc-speech-status-refresh" [label]="'settings.speech.refresh' | translate" (click)="page.loadStatus()">
+        <fa-icon [icon]="icons.reload" aria-hidden="true" />
+      </button>
+    </div>
+
+    <div class="field-error" id="kc-speech-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

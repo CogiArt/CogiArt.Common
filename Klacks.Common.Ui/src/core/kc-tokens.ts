@@ -8,12 +8,16 @@
  * KC_FALLBACK_LANGUAGE - the UI language used when neither the stored nor the browser language is supported (defaults to
  *   English if supported, else the first supported language)
  * KC_API_BASE - base path of the API routes (defaults to "/api")
- * KC_NOTIFIER - shows an error text by its i18n key; the library calls it itself for its failures
+ * KC_NOTIFIER - shows an error text (and, if the app offers it, a confirmation) by its i18n key; the library calls it itself
  * KC_LANGUAGE_HOOKS - optional; told after the owner chose a UI language
- * KC_EXPLANATION_EXTRAS - optional; a component the app adds to the library's explanations
+ * KC_EXPLANATION_EXTRAS - optional; a component the app adds to the library's explanations (inputs: KcExplanationExtrasInputs)
+ * KC_MIC_PERMISSION_RESET - optional; resets the microphone permission of the app's window (e.g. a desktop shell); the microphone
+ *   test offers it only when the app provides it
+ * KC_SPEECH_INPUT_HOOKS - optional; told before a recording of the speech input starts
  */
 import { inject, InjectionToken, Type } from '@angular/core';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
+import { KcSpeechInputHooks } from './kc-speech-input-hooks.interface';
 import { KcNotifier } from './kc-notifier.interface';
 import { UiLanguage } from './ui-language.type';
 import { DEFAULT_LANGUAGE, UI_LANGUAGES } from './ui-languages.constants';
@@ -37,3 +41,5 @@ export const KC_API_BASE = new InjectionToken<string>('KC_API_BASE', { providedI
 export const KC_NOTIFIER = new InjectionToken<KcNotifier>('KC_NOTIFIER');
 export const KC_LANGUAGE_HOOKS = new InjectionToken<KcLanguageHooks>('KC_LANGUAGE_HOOKS');
 export const KC_EXPLANATION_EXTRAS = new InjectionToken<Type<unknown>>('KC_EXPLANATION_EXTRAS');
+export const KC_MIC_PERMISSION_RESET = new InjectionToken<() => Promise<void>>('KC_MIC_PERMISSION_RESET');
+export const KC_SPEECH_INPUT_HOOKS = new InjectionToken<KcSpeechInputHooks>('KC_SPEECH_INPUT_HOOKS');

@@ -11,13 +11,15 @@ import { dirname, join, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { APPEARANCE_REQUIRED_APP_KEYS } from '../appearance/required-app-keys.constants';
 import { UI_LANGUAGES } from '../core';
+import { SPEECH_REQUIRED_APP_KEYS } from '../speech/required-app-keys.constants';
 import { BUILD_OUTPUT_FOLDERS, collectFiles } from '../testing/source-files.testing';
 
 const UI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = join(UI_ROOT, 'src');
 const I18N = 'i18n';
 const JSON_EXTENSION = '.json';
-const KEY_PREFIXES: readonly string[] = ['theme', 'profile'];
+const KEY_PREFIXES: readonly string[] = ['theme', 'profile', 'settings', 'speech', 'common', 'errors', 'assistant'];
+const REQUIRED_APP_KEYS: readonly string[] = [...APPEARANCE_REQUIRED_APP_KEYS, ...SPEECH_REQUIRED_APP_KEYS];
 const NOT_LIBRARY_CODE: readonly string[] = [...BUILD_OUTPUT_FOLDERS, 'testing', 'guards', 'test-host'];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
@@ -42,7 +44,7 @@ export function keysInSource(source: string): string[] {
 
 describe('i18n catalogue of the library', () => {
   it('finds the areas with language files', () => {
-    expect(areas).toEqual(['appearance', 'theme']);
+    expect(areas).toEqual(['appearance', 'core', 'speech', 'theme']);
   });
 
   describe.each(areas)('area %s', (area) => {
@@ -84,11 +86,11 @@ describe('i18n catalogue of the library', () => {
     for (const area of areas) for (const key of Object.keys(load(area, 'en'))) owners.set(key, [...(owners.get(key) ?? []), area]);
 
     expect([...owners].filter(([, owning]) => owning.length > 1)).toEqual([]);
-    expect(APPEARANCE_REQUIRED_APP_KEYS.filter((key) => owners.has(key))).toEqual([]);
+    expect(REQUIRED_APP_KEYS.filter((key) => owners.has(key))).toEqual([]);
   });
 
   it('knows every key the library code uses', () => {
-    const known = new Set([...areas.flatMap((area) => Object.keys(load(area, 'en'))), ...APPEARANCE_REQUIRED_APP_KEYS]);
+    const known = new Set([...areas.flatMap((area) => Object.keys(load(area, 'en'))), ...REQUIRED_APP_KEYS]);
     const files = collectFiles(
       SRC,
       (path) => (path.endsWith('.ts') || path.endsWith('.html')) && !path.endsWith('.spec.ts'),
@@ -97,6 +99,7 @@ describe('i18n catalogue of the library', () => {
     const used = files.flatMap((file) => keysInSource(readFileSync(file, 'utf8')).map((key) => ({ file, key })));
 
     expect(used.map((entry) => entry.key)).toContain('profile.settings.language-hint');
+    expect(used.map((entry) => entry.key)).toContain('settings.speech.privacy');
     expect(used.filter((entry) => !known.has(entry.key)).map((entry) => `${toPosix(relative(UI_ROOT, entry.file))}: ${entry.key}`)).toEqual([]);
   });
 });

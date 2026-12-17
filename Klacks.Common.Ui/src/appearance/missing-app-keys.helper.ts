@@ -5,9 +5,9 @@
  * fail with their names instead of the page showing raw keys.
  * @param appTranslations - One language file of the app
  */
-import { TranslationCatalogue } from '../core';
+import { missingRequiredAppKeys, TranslationCatalogue } from '../core';
 import { APPEARANCE_REQUIRED_APP_KEYS } from './required-app-keys.constants';
 
 export function missingAppKeys(appTranslations: TranslationCatalogue): string[] {
-  return APPEARANCE_REQUIRED_APP_KEYS.filter((key) => !appTranslations[key]?.trim());
+  return missingRequiredAppKeys(appTranslations, APPEARANCE_REQUIRED_APP_KEYS);
 }

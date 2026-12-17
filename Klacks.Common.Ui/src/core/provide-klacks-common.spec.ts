@@ -10,7 +10,9 @@ import {
   KC_EXPLANATION_EXTRAS,
   KC_FALLBACK_LANGUAGE,
   KC_LANGUAGE_HOOKS,
+  KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
+  KC_SPEECH_INPUT_HOOKS,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
@@ -41,6 +43,17 @@ describe('provideKlacksCommon', () => {
     expect(TestBed.inject(KC_API_BASE)).toBe('/api');
     expect(TestBed.inject(KC_LANGUAGE_HOOKS, null, { optional: true })).toBeNull();
     expect(TestBed.inject(KC_EXPLANATION_EXTRAS, null, { optional: true })).toBeNull();
+    expect(TestBed.inject(KC_MIC_PERMISSION_RESET, null, { optional: true })).toBeNull();
+    expect(TestBed.inject(KC_SPEECH_INPUT_HOOKS, null, { optional: true })).toBeNull();
+  });
+
+  it('provides the microphone permission reset and the speech input hooks when the app gives them', () => {
+    const micPermissionReset = vi.fn(async () => undefined);
+    const speechInputHooks = { beforeRecording: vi.fn() };
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ micPermissionReset, speechInputHooks })] });
+
+    expect(TestBed.inject(KC_MIC_PERMISSION_RESET)).toBe(micPermissionReset);
+    expect(TestBed.inject(KC_SPEECH_INPUT_HOOKS)).toBe(speechInputHooks);
   });
 
   it('provides the API base and the language hooks when the app gives them', () => {

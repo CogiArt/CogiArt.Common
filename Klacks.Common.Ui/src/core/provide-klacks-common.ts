@@ -3,7 +3,7 @@
 /**
  * Registers the app's configuration of the library in one call; optional ports the app leaves out are simply not provided.
  * It throws at once when the fallback language is not one of the supported languages.
- * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks
+ * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks and ports
  */
 import { EnvironmentProviders, makeEnvironmentProviders, Provider } from '@angular/core';
 import { KcNotifierSource } from './kc-notifier-source.type';
@@ -13,7 +13,9 @@ import {
   KC_EXPLANATION_EXTRAS,
   KC_FALLBACK_LANGUAGE,
   KC_LANGUAGE_HOOKS,
+  KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
+  KC_SPEECH_INPUT_HOOKS,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
@@ -36,6 +38,8 @@ export function provideKlacksCommon(config: KlacksCommonConfig): EnvironmentProv
   if (config.apiBase !== undefined) providers.push({ provide: KC_API_BASE, useValue: config.apiBase });
   if (config.languageHooks) providers.push({ provide: KC_LANGUAGE_HOOKS, useValue: config.languageHooks });
   if (config.explanationExtras) providers.push({ provide: KC_EXPLANATION_EXTRAS, useValue: config.explanationExtras });
+  if (config.micPermissionReset) providers.push({ provide: KC_MIC_PERMISSION_RESET, useValue: config.micPermissionReset });
+  if (config.speechInputHooks) providers.push({ provide: KC_SPEECH_INPUT_HOOKS, useValue: config.speechInputHooks });
   return makeEnvironmentProviders(providers);
 }
 

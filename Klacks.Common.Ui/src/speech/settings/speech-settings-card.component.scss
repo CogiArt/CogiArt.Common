@@ -1,0 +1,61 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: var(--spaceXl);
+}
+
+.engine-select {
+  max-width: 320px;
+}
+
+.cloud-warning {
+  margin: var(--spaceLg) 0 0;
+}
+
+.pause-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  max-width: 320px;
+}
+
+.pause-value {
+  min-width: 5em;
+  color: var(--colorLabel);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceMd);
+}
+
+.status-line {
+  margin: 0;
+  color: var(--colorLabel);
+}

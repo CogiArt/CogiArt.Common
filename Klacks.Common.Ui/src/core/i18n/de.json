@@ -1,0 +1,6 @@
+{
+  "common.loading": "Wird geladen …",
+  "common.saved": "Gespeichert.",
+  "errors.generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
+  "errors.unreachable": "{{appName}} antwortet nicht. Läuft das Programm noch?"
+}

@@ -49,6 +49,24 @@ describe('PreferenceStorageService', () => {
     expect(storage.read('theme')).toBeNull();
   });
 
+  it('storage_keys_with_prefix_distill_dot_equal_distills_keys', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ storagePrefix: 'distill.' })] });
+    const prefixed = TestBed.inject(PreferenceStorageService);
+
+    for (const key of ['speech-pause-ms', 'talk-mode', 'audio-input-device', 'audio-input-label', 'expandedExplanations'] as const) {
+      prefixed.write(key, 'x');
+    }
+
+    expect(Object.keys(globalThis.localStorage).sort()).toEqual([
+      'distill.audio-input-device',
+      'distill.audio-input-label',
+      'distill.expandedExplanations',
+      'distill.speech-pause-ms',
+      'distill.talk-mode',
+    ]);
+  });
+
   it('does not accept a key outside the allowed preference keys (compile-level proof)', () => {
     const writeForeignKey = (): void => {
       // @ts-expect-error -- only the theme and the language may be stored
