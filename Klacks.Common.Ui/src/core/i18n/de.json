@@ -1,5 +1,9 @@
 {
+  "common.cancel": "Abbrechen",
+  "common.delete": "Löschen",
   "common.loading": "Wird geladen …",
+  "common.password-hide": "Passwort verbergen",
+  "common.password-show": "Passwort anzeigen",
   "common.saved": "Gespeichert.",
   "errors.generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
   "errors.unreachable": "{{appName}} antwortet nicht. Läuft das Programm noch?"

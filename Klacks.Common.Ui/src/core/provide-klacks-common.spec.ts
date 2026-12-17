@@ -10,6 +10,8 @@ import {
   KC_EXPLANATION_EXTRAS,
   KC_FALLBACK_LANGUAGE,
   KC_LANGUAGE_HOOKS,
+  KC_LLM_HOOKS,
+  KC_LLM_WEB_SEARCH,
   KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
   KC_SPEECH_INPUT_HOOKS,
@@ -128,5 +130,26 @@ describe('provideKlacksCommon', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [kcTestConfig({ spokenTokenPrefixes: ['NAME', 'MAIL'] })] });
     expect(TestBed.inject(KC_SPOKEN_TOKEN_PREFIXES)).toEqual(['NAME', 'MAIL']);
+  });
+  it('without llmHooks afterAiStep does nothing', () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig()] });
+
+    expect(() => TestBed.inject(KC_LLM_HOOKS).afterAiStep()).not.toThrow();
+  });
+
+  it('llmWebSearch defaults to false', () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig()] });
+
+    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toBe(false);
+  });
+
+  it('provides the LLM hooks and the web search switch when the app gives them', () => {
+    const llmHooks = { afterAiStep: vi.fn() };
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ llmHooks, llmWebSearch: true })] });
+
+    TestBed.inject(KC_LLM_HOOKS).afterAiStep();
+
+    expect(llmHooks.afterAiStep).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toBe(true);
   });
 });

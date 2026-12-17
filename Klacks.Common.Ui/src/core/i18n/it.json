@@ -1,5 +1,9 @@
 {
+  "common.cancel": "Annulla",
+  "common.delete": "Elimina",
   "common.loading": "Caricamento …",
+  "common.password-hide": "Nascondi password",
+  "common.password-show": "Mostra password",
   "common.saved": "Salvato.",
   "errors.generic": "Non ha funzionato. Riprova.",
   "errors.unreachable": "{{appName}} non risponde. Il programma è ancora in funzione?"

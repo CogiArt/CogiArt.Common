@@ -16,8 +16,16 @@
  * KC_SPEECH_INPUT_HOOKS - optional; told before a recording of the speech input starts
  * KC_SPOKEN_TOKEN_PREFIXES - the prefixes of the app's tokens whose digits the voice must never speak apart from them (defaults to
  *   none)
+ * KC_DIALOG_OPENER - opens the library's dialogs (defaults to openKcDialog over NgbModal: no dismiss while the dialog is busy, and
+ *   the dialog ends with its opener); an app may wrap it, e.g. to let every dismiss through once its session has ended
+ * KC_LLM_HOOKS - told after an AI setup step (defaults to doing nothing)
+ * KC_LLM_WEB_SEARCH - true when the app offers a web search for the provider discovery (defaults to false)
  */
 import { inject, InjectionToken, Type } from '@angular/core';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { KcDialogOpener } from './dialog/kc-dialog-opener.interface';
+import { openKcDialog } from './dialog/open-kc-dialog.helper';
+import { KcLlmHooks } from './kc-llm-hooks.interface';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
 import { KcSpeechInputHooks } from './kc-speech-input-hooks.interface';
 import { KcNotifier } from './kc-notifier.interface';
@@ -49,3 +57,15 @@ export const KC_SPOKEN_TOKEN_PREFIXES = new InjectionToken<readonly string[]>('K
   providedIn: 'root',
   factory: () => [],
 });
+export const KC_DIALOG_OPENER = new InjectionToken<KcDialogOpener>('KC_DIALOG_OPENER', {
+  providedIn: 'root',
+  factory: (): KcDialogOpener => {
+    const modal = inject(NgbModal);
+    return { open: (component, options) => openKcDialog(modal, component, options) };
+  },
+});
+export const KC_LLM_HOOKS = new InjectionToken<KcLlmHooks>('KC_LLM_HOOKS', {
+  providedIn: 'root',
+  factory: (): KcLlmHooks => ({ afterAiStep: () => undefined }),
+});
+export const KC_LLM_WEB_SEARCH = new InjectionToken<boolean>('KC_LLM_WEB_SEARCH', { providedIn: 'root', factory: () => false });

@@ -53,9 +53,11 @@ app ends up with two copies.
 ### 2. Angular: path mapping (the library uses the app's packages)
 
 The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
-`@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome` and `@fortawesome/free-solid-svg-icons` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
-came with the speech area; the app needs both FontAwesome packages in its own `package.json`, versions as in
-`Klacks.Common.Ui/package.json`). They live outside the
+`@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome`, `@fortawesome/free-solid-svg-icons`, `@angular/forms` and
+`@ng-bootstrap/ng-bootstrap` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
+came with the speech area, `@angular/forms` and `@ng-bootstrap/ng-bootstrap` with the dialogs and inputs the LLM area needs (in
+`core`, so every app maps them); the app needs these packages in its own `package.json`, versions as in
+`Klacks.Common.Ui/package.json`, and ng-bootstrap's `@popperjs/core` and the `@angular/localize/init` polyfill). They live outside the
 app folder, so the app must map these imports to **its own** `node_modules`. This is proven by the demo
 (`demo/Klacks.Common.Demo.Ui`) and the fresh-clone script:
 
@@ -72,15 +74,18 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
     "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index"],
     "@angular/common/http": ["./node_modules/@angular/common/types/http"],
     "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
+    "@angular/forms": ["./node_modules/@angular/forms/types/forms"],
+    "@ng-bootstrap/ng-bootstrap": ["./node_modules/@ng-bootstrap/ng-bootstrap/types/ng-bootstrap"],
     "rxjs": ["./node_modules/rxjs/dist/types/index"]
   }
   ```
 
 - `tsconfig.app.json` (used by `ng build`/`ng serve`): the same entries, each with the browser JS file as a second path, e.g.
   `"@angular/core": ["./node_modules/@angular/core/types/core", "./node_modules/@angular/core/fesm2022/core.mjs"]`,
-  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see `demo/Klacks.Common.Demo.Ui/tsconfig.app.json` for all eight; the four added with the speech area point to
+  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see `demo/Klacks.Common.Demo.Ui/tsconfig.app.json` for all ten; the four added with the speech area point to
   `@angular/common/fesm2022/common.mjs`, `@angular/core/fesm2022/rxjs-interop.mjs`,
-  `@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs` and `@fortawesome/free-solid-svg-icons/index.mjs`).
+  `@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs` and `@fortawesome/free-solid-svg-icons/index.mjs`, the two
+  added with the LLM area to `@angular/forms/fesm2022/forms.mjs` and `@ng-bootstrap/ng-bootstrap/fesm2022/ng-bootstrap.mjs`).
 - `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice. This only matters
   for an app that uses `ng serve`; an app without a serve target (e.g. one that builds its UI into the API) needs nothing there.
 - `importHelpers: false`, otherwise the library files look for `tslib` next to themselves.
