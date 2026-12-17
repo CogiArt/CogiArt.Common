@@ -49,3 +49,5 @@ export * from './shared/update-speech-settings-request.interface';
 export * from './shared/voice-settings-update.interface';
 export * from './shared/voice-status-text.helper';
 export * from './shared/voice-status.interface';
+export * from './voice/speech-voice-card.component';
+export * from './voice/speech-voice-page.service';

@@ -1,0 +1,96 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The voice card of the app's speech settings: the switch that lets the app read its answers aloud (on by default), the choice of
+ * the voice among the ten voices, the label "computer-generated voice", the state of the voice (ready, not set up, voice model not
+ * installed, the service does not answer) with an icon command to ask again, and an icon command that plays a sample sentence (it
+ * works with the switch off, as soon as the voice is ready). The switch and the voice are saved at once, one at a time; a refusal
+ * puts the control back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app offers it).
+ * The text of a sample goes only to the service of the recognition card, like every spoken text. The card provides the page
+ * service.
+ * @param busy - A save is running
+ * @param errorKey - i18n key of the refusal of the last save; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective } from '../../core';
+import { DEFAULT_REPLY_VOICE, SAMPLE_TEXT_KEY, SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
+import { voiceStatusTextKey } from '../shared/voice-status-text.helper';
+import { VoiceSettingsUpdate } from '../shared/voice-settings-update.interface';
+import { SPEECH_VOICE_ICONS } from './speech-voice-icons.constants';
+import { SpeechVoicePageService } from './speech-voice-page.service';
+
+@Component({
+  selector: 'kc-speech-voice-card',
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  providers: [SpeechVoicePageService],
+  templateUrl: './speech-voice-card.component.html',
+  styleUrl: './speech-voice-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SpeechVoiceCardComponent {
+  protected readonly page = inject(SpeechVoicePageService);
+  private readonly notifier = inject(KC_NOTIFIER);
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly icons = SPEECH_VOICE_ICONS;
+  protected readonly voices = SPEECH_VOICE_OPTIONS;
+  protected readonly busy = signal(false);
+  protected readonly errorKey = signal<string | null>(null);
+
+  protected readonly selectedVoice = computed(() => this.page.settings()?.replyVoice ?? DEFAULT_REPLY_VOICE);
+  protected readonly statusTextKey = computed(() => voiceStatusTextKey(this.page.voice()));
+  protected readonly voiceReady = computed(() => this.page.voice()?.ready === true);
+
+  protected onReplies(input: HTMLInputElement): void {
+    const stored = this.page.settings()?.spokenReplies ?? true;
+    this.save({ spokenReplies: input.checked }, () => (input.checked = stored));
+  }
+
+  protected onVoice(select: HTMLSelectElement): void {
+    const stored = this.selectedVoice();
+    const chosen = this.voices.find((voice) => voice.id === select.value);
+    if (chosen === undefined) {
+      select.value = stored;
+      return;
+    }
+    this.save({ replyVoice: chosen.id }, () => (select.value = stored));
+  }
+
+  protected playSample(): void {
+    if (!this.voiceReady()) return;
+    this.page.playSample(this.translate.instant(SAMPLE_TEXT_KEY));
+  }
+
+  protected stopSample(): void {
+    this.page.stopSample();
+  }
+
+  private save(update: VoiceSettingsUpdate, revert: () => void): void {
+    if (this.busy() || this.page.settings() === null) {
+      revert();
+      return;
+    }
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.page
+      .saveVoice(update)
+      .pipe(
+        finalize(() => this.busy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.sessionEnded) return;
+        this.errorKey.set(result.errorKey);
+        if (result.errorKey !== null) {
+          revert();
+          return;
+        }
+        this.notifier.success?.(COMMON_SAVED_KEY);
+      });
+  }
+}

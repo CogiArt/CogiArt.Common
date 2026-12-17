@@ -22,6 +22,8 @@
   "settings.speech.glossary.mishearings-hint": "Separate several with commas, for example: Mira Bell, Mirabel",
   "settings.speech.microphone.hint": "The demo does not store the recording. It goes to the demo and on to its stand-in speech service, which always answers the same sample sentence.",
   "settings.speech.privacy": "The demo sends a recording only to its own stand-in speech service on this computer; no cloud provider is set up. You enter no address and no key. Changes are saved at once.",
+  "settings.speech.voice-privacy": "The demo can read answers aloud. The text goes only to its own stand-in speech service on this computer, never to a cloud service. The audio is not stored.",
+  "settings.speech.voice-replies-hint": "On by default. Answers are read only once the voice is ready, and only new answers. The text that is read goes to the demo's stand-in speech service on this computer.",
   "settings.speech.voice-unreachable": "The demo's stand-in voice does not answer. Restart the demo API, it brings the voice along.",
   "speech.status.unreachable": "The demo's speech service does not answer. Restart the demo API, it brings the service along.",
   "speech.voice-error.voice-not-installed": "The demo's stand-in speech service offers no voice right now. Restart the demo API with its normal configuration."

@@ -26,6 +26,7 @@ describe('the speech cards ask for no address and no key', () => {
         'speech-settings-card.component.html',
         'speech-glossary-card.component.html',
         'speech-microphone-test-card.component.html',
+        'speech-voice-card.component.html',
       ]),
     );
   });

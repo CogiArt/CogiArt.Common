@@ -22,6 +22,8 @@
   "settings.speech.glossary.mishearings-hint": "Separare più voci con virgole, per esempio: Mira Bell, Mirabel",
   "settings.speech.microphone.hint": "La demo non salva la registrazione. Va alla demo e poi al suo servizio vocale sostitutivo, che risponde sempre la stessa frase di esempio.",
   "settings.speech.privacy": "La demo invia una registrazione solo al proprio servizio vocale sostitutivo su questo computer; nessun fornitore cloud è configurato. Non inserisci né indirizzo né chiave. Le modifiche vengono salvate subito.",
+  "settings.speech.voice-privacy": "La demo può leggere le risposte ad alta voce. Il testo va solo al suo servizio vocale sostitutivo su questo computer, mai a un servizio cloud. L'audio non viene salvato.",
+  "settings.speech.voice-replies-hint": "Attivo per impostazione predefinita. Si legge solo quando la voce è pronta, e solo le nuove risposte. Il testo letto va al servizio vocale sostitutivo della demo su questo computer.",
   "settings.speech.voice-unreachable": "La voce sostitutiva della demo non risponde. Riavvia l'API demo, la porta con sé.",
   "speech.status.unreachable": "Il servizio vocale della demo non risponde. Riavvia l'API della demo, lo porta con sé.",
   "speech.voice-error.voice-not-installed": "Il servizio vocale sostitutivo della demo non offre nessuna voce al momento. Riavvia l'API demo con la sua configurazione normale."

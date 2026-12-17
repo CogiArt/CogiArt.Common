@@ -1,0 +1,314 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
+import { KcNotifier } from '../../core';
+import { SpeechSettings } from '../shared/speech-settings.interface';
+import { VoiceStatus } from '../shared/voice-status.interface';
+import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { SpeechVoiceCardComponent } from './speech-voice-card.component';
+
+const SETTINGS_URL = '/api/speech/settings';
+const VOICE_URL = '/api/speech/voice';
+const SYNTHESIZE_URL = '/api/speech/synthesize';
+const STORED: SpeechSettings = {
+  engine: 'LocalStt',
+  spokenReplies: true,
+  replyVoice: 'supertonic:F1',
+  aiCorrection: true,
+  cleanup: false,
+  cleanupService: 'NotConfigured',
+  cleanupOftenSlow: false,
+  recognitionModel: 'parakeet-tdt-0.6b-v3-int8',
+  usableCloudModels: [],
+};
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
+
+describe('SpeechVoiceCardComponent', () => {
+  let fixture: ComponentFixture<SpeechVoiceCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
+
+  const create = async (settings: SpeechSettings = STORED, voice: VoiceStatus = READY, appNotifier: KcNotifier | null = null): Promise<void> => {
+    installAudio();
+    notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
+    TestBed.configureTestingModule({
+      imports: [SpeechVoiceCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier: appNotifier ?? notifier }), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(SpeechVoiceCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne(SETTINGS_URL).flush(settings);
+    http.expectOne(VOICE_URL).flush(voice);
+    await settle(fixture);
+  };
+
+  const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
+  const toasts = (): string[] => notifier.success.mock.calls.map(([key]) => key);
+  const reload = async (settings: SpeechSettings = STORED, voice: VoiceStatus = READY): Promise<void> => {
+    http.expectOne(SETTINGS_URL).flush(settings);
+    http.expectOne(VOICE_URL).flush(voice);
+    await settle(fixture);
+  };
+
+  afterEach(() => {
+    http.verify();
+    removeAudio();
+    TestBed.resetTestingModule();
+  });
+
+  it('has the title, the sentence on where the text goes, the switch on by default and the label of the computer-generated voice', async () => {
+    await create();
+
+    expect(textOf(host.querySelector('h3#kc-voice-title'))).toBe('Speech output');
+    expect(textOf(field('kc-voice-privacy'))).toContain('never to the AI provider and never to a cloud service');
+    expect(field<HTMLInputElement>('kc-voice-replies').checked).toBe(true);
+    expect(field<HTMLInputElement>('kc-voice-replies').getAttribute('role')).toBe('switch');
+    expect(textOf(field('kc-voice-replies-hint'))).toContain('On by default');
+    expect(textOf(field('kc-voice-generated'))).toBe('Computer-generated voice');
+  });
+
+  it('offers the ten voices and has the stored one chosen', async () => {
+    await create({ ...STORED, replyVoice: 'supertonic:M3' });
+
+    const select = field<HTMLSelectElement>('kc-voice-select');
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      'supertonic:F1', 'supertonic:F2', 'supertonic:F3', 'supertonic:F4', 'supertonic:F5',
+      'supertonic:M1', 'supertonic:M2', 'supertonic:M3', 'supertonic:M4', 'supertonic:M5',
+    ]);
+    expect(textOf(select.options[0])).toBe('Voice F1 (female)');
+    expect(textOf(select.options[9])).toBe('Voice M5 (male)');
+    expect(select.value).toBe('supertonic:M3');
+  });
+
+  it('commands are icons with a tooltip and an accessible name: check again, sample', async () => {
+    await create();
+
+    for (const [id, name] of [
+      ['kc-voice-status-refresh', 'Check the voice again'],
+      ['kc-voice-sample', 'Listen to a sample'],
+    ]) {
+      const button = field<HTMLButtonElement>(id);
+      expect(button.getAttribute('aria-label')).toBe(name);
+      expect(button.getAttribute('title')).toBe(name);
+      expect(button.querySelector('fa-icon')).not.toBeNull();
+      expect(textOf(button)).toBe('');
+    }
+  });
+
+  describe('the state of the voice', () => {
+    it.each([
+      [READY, 'The voice is ready.', false],
+      [{ ...READY, ready: false, reason: 'VoiceNotInstalled' }, 'The voice is not installed yet. TestApp loads the speech models automatically at the start.', true],
+      [
+        { ...READY, ready: false, reason: 'ModelsInstalling', models: 'Installing' as const },
+        'Speech models are being loaded … The first start takes a few minutes, then it works by itself.',
+        true,
+      ],
+      [
+        { ...READY, ready: false, reason: 'ModelsInstallRetrying', models: 'FailedWillRetry' as const },
+        'The speech models could not be loaded yet (for example without internet). TestApp tries again automatically.',
+        true,
+      ],
+      [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Switch «Speech» on under speech recognition.', true],
+      [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output on this computer is not running. Start TestApp with its start script, which starts it too.', true],
+      [{ ...READY, ready: false, reason: 'Refused' }, 'Klacks.Stt refused.', true],
+    ])('shows %j as "%s" and the sample icon is off: %s', async (voice, text, off) => {
+      await create(STORED, voice);
+
+      expect(textOf(field('kc-voice-status'))).toBe(text);
+      expect(field<HTMLButtonElement>('kc-voice-sample').disabled).toBe(off);
+    });
+
+    it('asks both again with the refresh icon', async () => {
+      await create();
+
+      field<HTMLButtonElement>('kc-voice-status-refresh').click();
+      await settle(fixture);
+
+      await reload(STORED, { ...READY, ready: false, reason: 'Unreachable' });
+      expect(textOf(field('kc-voice-status'))).toBe('Speech output on this computer is not running. Start TestApp with its start script, which starts it too.');
+    });
+  });
+
+  describe('the switch', () => {
+    it('is saved at once with the engine repeated, then both are read again and a toast says so', async () => {
+      await create();
+
+      const input = field<HTMLInputElement>('kc-voice-replies');
+      input.checked = false;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+
+      const put = http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
+      expect(put.request.body).toEqual({ engine: 'LocalStt', spokenReplies: false });
+      put.flush(null, NO_CONTENT);
+      await settle(fixture);
+      await reload({ ...STORED, spokenReplies: false });
+
+      expect(toasts()).toEqual(['common.saved']);
+      expect(field<HTMLInputElement>('kc-voice-replies').checked).toBe(false);
+    });
+
+    it('goes back and shows the text when the save is refused', async () => {
+      await create();
+
+      const input = field<HTMLInputElement>('kc-voice-replies');
+      input.checked = false;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(null, { status: 500, statusText: 'x' });
+      await settle(fixture);
+
+      expect(input.checked).toBe(true);
+      expect(textOf(field('kc-voice-error'))).toBe('That did not work. Please try again.');
+      expect(toasts()).toEqual([]);
+    });
+  });
+
+  describe('the voice', () => {
+    it('is saved at once when another one is chosen', async () => {
+      await create();
+
+      typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:F4');
+      await settle(fixture);
+
+      const put = http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
+      expect(put.request.body).toEqual({ engine: 'LocalStt', replyVoice: 'supertonic:F4' });
+      put.flush(null, NO_CONTENT);
+      await settle(fixture);
+      await reload({ ...STORED, replyVoice: 'supertonic:F4' });
+
+      expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F4');
+    });
+
+    it('goes back and shows the text when the voice is refused', async () => {
+      await create();
+
+      typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:M2');
+      await settle(fixture);
+      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush({ errors: { ReplyVoice: ['x'] } }, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F1');
+      expect(textOf(field('kc-voice-error'))).toBe('TestApp does not accept this voice. Choose it again.');
+    });
+  });
+
+  describe('the sample', () => {
+    it('speaks one fixed sentence in the page language when the voice is ready, also with the switch off', async () => {
+      await create({ ...STORED, spokenReplies: false });
+
+      field<HTMLButtonElement>('kc-voice-sample').click();
+      await settle(fixture);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      const request = http.expectOne(SYNTHESIZE_URL);
+      expect(request.request.body).toEqual({ text: 'Hello, this is what the computer voice of TestApp sounds like.', language: 'en' });
+      request.flush(new Uint8Array([1, 2, 3, 4]).buffer);
+      await settle(fixture);
+
+      expect(field('kc-voice-sample-stop')).not.toBeNull();
+      field<HTMLButtonElement>('kc-voice-sample-stop').click();
+      await settle(fixture);
+      expect(field('kc-voice-sample')).not.toBeNull();
+      expect(FakeAudioContext.instances[0].closed).toBe(true);
+    });
+
+    it('shows the translated text and no server text when the voice is not installed', async () => {
+      await create();
+
+      field<HTMLButtonElement>('kc-voice-sample').click();
+      await settle(fixture);
+      http.expectOne(SYNTHESIZE_URL).flush(Uint8Array.from([...'{"kind":"VoiceNotInstalled"}'].map((character) => character.charCodeAt(0))).buffer, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(textOf(field('kc-voice-sample-error'))).toBe('The voice is not installed yet. TestApp loads the speech models automatically at the start.');
+    });
+
+    it('ends the speech when the card ends', async () => {
+      await create();
+      field<HTMLButtonElement>('kc-voice-sample').click();
+      await settle(fixture);
+      http.expectOne(SYNTHESIZE_URL).flush(new Uint8Array([1]).buffer);
+      await settle(fixture);
+
+      fixture.destroy();
+
+      expect(FakeAudioContext.instances[0].closed).toBe(true);
+    });
+  });
+  it('card_disables_the_sample_until_the_voice_is_ready_and_shows_not_installed', async () => {
+    await create(STORED, { ...READY, ready: false, reason: 'VoiceNotInstalled' });
+
+    expect(field<HTMLButtonElement>('kc-voice-sample').disabled).toBe(true);
+    expect(textOf(field('kc-voice-status'))).toBe('The voice is not installed yet. TestApp loads the speech models automatically at the start.');
+    field<HTMLButtonElement>('kc-voice-sample').click();
+    await settle(fixture);
+    http.expectNone(SYNTHESIZE_URL);
+
+    field<HTMLButtonElement>('kc-voice-status-refresh').click();
+    await settle(fixture);
+    await reload(STORED, READY);
+
+    expect(field<HTMLButtonElement>('kc-voice-sample').disabled).toBe(false);
+    expect(textOf(field('kc-voice-status'))).toBe('The voice is ready.');
+  });
+
+  it('card_reverts_the_switch_and_shows_the_refusal_key_when_the_save_fails', async () => {
+    await create();
+
+    const input = field<HTMLInputElement>('kc-voice-replies');
+    input.checked = false;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    http
+      .expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT')
+      .flush(null, { status: 413, statusText: 'Payload Too Large' });
+    await settle(fixture);
+
+    expect(input.checked).toBe(true);
+    expect(textOf(field('kc-voice-error'))).not.toBe('');
+    expect(textOf(field('kc-voice-error'))).not.toContain('speech.save-error');
+    expect(toasts()).toEqual([]);
+  });
+
+  it('card_saves_without_toast_when_the_notifier_has_no_success', async () => {
+    const plain = { error: vi.fn<(textKey: string) => void>() };
+    await create(STORED, READY, plain);
+
+    const input = field<HTMLInputElement>('kc-voice-replies');
+    input.checked = false;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(null, NO_CONTENT);
+    await settle(fixture);
+    await reload({ ...STORED, spokenReplies: false });
+
+    expect(field<HTMLInputElement>('kc-voice-replies').checked).toBe(false);
+    expect(textOf(field('kc-voice-error'))).toBe('');
+    expect(plain.error).not.toHaveBeenCalled();
+  });
+
+  it('the_sample_sentence_names_the_app_through_appName', async () => {
+    await create();
+
+    field<HTMLButtonElement>('kc-voice-sample').click();
+    await settle(fixture);
+
+    const request = http.expectOne(SYNTHESIZE_URL);
+    expect(request.request.body).toEqual({ text: 'Hello, this is what the computer voice of TestApp sounds like.', language: 'en' });
+    request.flush(null, NO_CONTENT);
+    await settle(fixture);
+  });
+});

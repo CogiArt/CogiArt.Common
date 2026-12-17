@@ -2,7 +2,7 @@
 
 /**
  * Texts the speech cards show but every app words itself, because they name the app's start script, its configuration key, example
- * names or where its data goes; each app's language files must contain them (check with missingRequiredAppKeys).
+ * names, where its data goes or where its voice runs; each app's language files must contain them (check with missingRequiredAppKeys).
  */
 export const SPEECH_REQUIRED_APP_KEYS: readonly string[] = [
   'settings.speech.privacy',
@@ -11,6 +11,8 @@ export const SPEECH_REQUIRED_APP_KEYS: readonly string[] = [
   'settings.speech.glossary.mishearings-hint',
   'settings.speech.microphone.hint',
   'speech.status.unreachable',
+  'settings.speech.voice-privacy',
+  'settings.speech.voice-replies-hint',
   'settings.speech.voice-unreachable',
   'speech.voice-error.voice-not-installed',
 ];
