@@ -11,15 +11,16 @@
  * (an earlier one that answers later is older); a value whose last write failed is sent again
  * by the next load instead of being replaced by the server's older value. The queues keep their state across a sign-out, which is
  * right for the one owner of an installation; several members per installation would need a reset at the sign-out.
- * failures emits the i18n key of the error text of a failed load or write; a 401 emits nothing, because the sign-in page takes over.
- * @param failures - The i18n keys of failed loads and writes, for the signed-in frame to show
+ * A failed load or write is shown through the app's notifier (KC_NOTIFIER) with the i18n key of its error text, and failures emits the
+ * same key; a 401 shows and emits nothing, because the sign-in page takes over. The app does not wire failures to its notifier itself.
+ * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
  * @param load - Reads the stored values, takes them over or queues the missing ones
  * @param changeTheme - Applies the given theme and queues its write
  * @param changeLanguage - Applies the given UI language and queues its write
  */
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
-import { HttpStatus, statusOf, UiLanguage } from '../core';
+import { HttpStatus, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
 import { DataPreferencesService } from './data-preferences.service';
@@ -34,6 +35,7 @@ export class PreferenceSyncService {
   private readonly api = inject(DataPreferencesService);
   private readonly themeService = inject(ThemeService);
   private readonly languageService = inject(LanguageService);
+  private readonly notifier = inject(KC_NOTIFIER);
   private readonly failureKeys = new Subject<string>();
   private loads = 0;
   private readonly themeWrites = new PreferenceWriteQueue<ThemeMode>(
@@ -81,6 +83,8 @@ export class PreferenceSyncService {
   }
 
   private report(error: unknown, key: string): void {
-    if (statusOf(error) !== HttpStatus.UNAUTHORIZED) this.failureKeys.next(key);
+    if (statusOf(error) === HttpStatus.UNAUTHORIZED) return;
+    this.notifier.error(key);
+    this.failureKeys.next(key);
   }
 }

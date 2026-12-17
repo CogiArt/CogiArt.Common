@@ -2,29 +2,45 @@
 
 /**
  * Registers the app's configuration of the library in one call; optional ports the app leaves out are simply not provided.
- * @param config - Storage prefix, app name, supported languages, API base, notifier and the optional hooks
+ * It throws at once when the fallback language is not one of the supported languages.
+ * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks
  */
 import { EnvironmentProviders, makeEnvironmentProviders, Provider } from '@angular/core';
-import { KlacksCommonConfig } from './klacks-common-config.interface';
+import { KcNotifierSource } from './kc-notifier-source.type';
 import {
   KC_API_BASE,
   KC_APP_NAME,
   KC_EXPLANATION_EXTRAS,
+  KC_FALLBACK_LANGUAGE,
   KC_LANGUAGE_HOOKS,
   KC_NOTIFIER,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
+import { unsupportedFallbackLanguageError } from './klacks-common-config-errors.constants';
+import { KlacksCommonConfig } from './klacks-common-config.interface';
 
 export function provideKlacksCommon(config: KlacksCommonConfig): EnvironmentProviders {
   const providers: Provider[] = [
     { provide: KC_STORAGE_PREFIX, useValue: config.storagePrefix },
     { provide: KC_APP_NAME, useValue: config.appName },
     { provide: KC_SUPPORTED_LANGUAGES, useValue: config.supportedLanguages },
-    { provide: KC_NOTIFIER, useValue: config.notifier },
+    ...notifierProviders(config.notifier),
   ];
+  if (config.fallbackLanguage !== undefined) {
+    if (!config.supportedLanguages.includes(config.fallbackLanguage)) {
+      throw new Error(unsupportedFallbackLanguageError(config.fallbackLanguage, config.supportedLanguages));
+    }
+    providers.push({ provide: KC_FALLBACK_LANGUAGE, useValue: config.fallbackLanguage });
+  }
   if (config.apiBase !== undefined) providers.push({ provide: KC_API_BASE, useValue: config.apiBase });
   if (config.languageHooks) providers.push({ provide: KC_LANGUAGE_HOOKS, useValue: config.languageHooks });
   if (config.explanationExtras) providers.push({ provide: KC_EXPLANATION_EXTRAS, useValue: config.explanationExtras });
   return makeEnvironmentProviders(providers);
+}
+
+function notifierProviders(notifier: KcNotifierSource): Provider[] {
+  if (typeof notifier === 'function') return [notifier, { provide: KC_NOTIFIER, useExisting: notifier }];
+  if ('useFactory' in notifier) return [{ provide: KC_NOTIFIER, useFactory: notifier.useFactory }];
+  return [{ provide: KC_NOTIFIER, useValue: notifier }];
 }

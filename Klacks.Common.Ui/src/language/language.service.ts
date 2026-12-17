@@ -2,7 +2,8 @@
 
 /**
  * Chooses and applies the UI language among the languages the app supports (KC_SUPPORTED_LANGUAGES): the browser's copy of the
- * owner's choice, else the browser language, else English, else the first supported language; a stored or browser language the
+ * owner's choice, else the browser language, else the app's fallback language (KC_FALLBACK_LANGUAGE: English if offered, else
+ * the first supported language, unless the app names another); a stored or browser language the
  * app does not support is ignored and nothing is written at start. The choice is kept as a copy in the browser and mirrored into
  * the lang attribute of the page; the translation loader fetches its language file. The choice itself is stored on the server
  * (PreferenceSyncService), which refreshes the copy after the sign-in; the copy lets the sign-in page show the language.
@@ -12,7 +13,7 @@
 import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
-import { DEFAULT_LANGUAGE, KC_SUPPORTED_LANGUAGES, PreferenceStorageService, UiLanguage } from '../core';
+import { KC_FALLBACK_LANGUAGE, KC_SUPPORTED_LANGUAGES, PreferenceStorageService, UiLanguage } from '../core';
 import { primaryLanguageSubtag } from './primary-language-subtag.helper';
 
 const LANGUAGE_KEY = 'language';
@@ -23,6 +24,7 @@ export class LanguageService {
   private readonly storage = inject(PreferenceStorageService);
   private readonly document = inject(DOCUMENT);
   private readonly languages = inject(KC_SUPPORTED_LANGUAGES);
+  private readonly fallback = inject(KC_FALLBACK_LANGUAGE);
 
   readonly language = signal<UiLanguage>(this.resolveInitial());
 
@@ -42,7 +44,7 @@ export class LanguageService {
   private resolveInitial(): UiLanguage {
     const stored = this.storage.read(LANGUAGE_KEY);
     const browser = primaryLanguageSubtag(this.document.defaultView?.navigator.language ?? '');
-    return this.supported(stored) ?? this.supported(browser) ?? this.supported(DEFAULT_LANGUAGE) ?? this.languages[0];
+    return this.supported(stored) ?? this.supported(browser) ?? this.fallback;
   }
 
   private apply(language: UiLanguage): Observable<unknown> {

@@ -35,7 +35,8 @@ Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 ## Integration into an app
 
 The layout below assumes the app repo holds the Angular project and the API project as subfolders, with this repo as a git
-submodule at `<app repo>/common/`.
+submodule at `<app repo>/common/`, with this repo's content directly inside `common/`. If an app nests it one level deeper (e.g.
+`common/Klacks.Common/`), every path below gets that extra level (`../common/Klacks.Common/Klacks.Common.Ui/src/*` and so on).
 
 ### 1. Submodule
 
@@ -71,7 +72,8 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
 - `tsconfig.app.json` (used by `ng build`/`ng serve`): the same entries, each with the browser JS file as a second path, e.g.
   `"@angular/core": ["./node_modules/@angular/core/types/core", "./node_modules/@angular/core/fesm2022/core.mjs"]`,
   `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see the demo for all four).
-- `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice.
+- `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice. This only matters
+  for an app that uses `ng serve`; an app without a serve target (e.g. one that builds its UI into the API) needs nothing there.
 - `importHelpers: false`, otherwise the library files look for `tslib` next to themselves.
 
 Limits: every new package the library imports needs a line in both tsconfig files, and the JS paths follow the package layout of
@@ -96,7 +98,8 @@ provideKlacksCommon({
   storagePrefix: 'distill.',          // keeps existing keys distill.theme / distill.language
   appName: 'Klacks Distill',          // used in texts such as "{{appName}} could not save …"
   supportedLanguages: ['de', 'en', 'fr', 'it'],   // Pennino: ['de', 'en']
-  notifier: { error: textKey => … },  // the app's toast (KcNotifier: error only so far)
+  fallbackLanguage: 'de',             // optional, see below
+  notifier: AppToastService,          // the app's toast (KcNotifier: error only so far), see below
   apiBase: '/api',                    // optional, default '/api'
   languageHooks: { changed: lang => … },          // optional
   explanationExtras: MyExplainButtons,            // optional, nothing missing when left out
@@ -113,6 +116,22 @@ importProvidersFrom(TranslateModule.forRoot({
 - All library HTTP calls go through the app's `HttpClient`, so the app's interceptors (CSRF header, cookies) apply.
 - Place `<kc-appearance-card>` where the app wants it (Distill: profile page). `ThemeService.start()` and
   `LanguageService.start()` run at app start, and `PreferenceSyncService.load()` runs after sign-in.
+- `notifier` takes one of three forms:
+  - a ready object: `notifier: { error: key => … }`;
+  - a class: `notifier: AppToastService`. The library registers the class and uses the same instance (`useExisting`), so the app's
+    toast component and the library share it, and the class can inject what it needs;
+  - a factory that runs in the injection context: `notifier: { useFactory: () => inject(AppToastService) }`.
+
+  The library shows its own failures through the notifier (failed load or write of the preferences; a 401 shows nothing, because the
+  sign-in page takes over). **The app must not subscribe `PreferenceSyncService.failures` to its notifier any more**, or every error
+  is shown twice. `failures` stays available for an app that wants to observe the keys for something else.
+- `fallbackLanguage` is the UI language used when neither the browser's stored copy nor the browser language is supported. Order:
+  stored copy, then browser language, then `fallbackLanguage`. Default: `'en'` if supported, else the first entry of
+  `supportedLanguages`. It must be one of `supportedLanguages`; `provideKlacksCommon` throws at once otherwise.
+- Known limit: each area's text file per language is a lazy chunk of its own (dynamic `import()`), so the build output contains the
+  library's chunks for all four languages, also those the app does not offer (under 1 kB each). A chunk is only downloaded when its
+  language is used, which never happens for a language outside `supportedLanguages`. Leaving them out of the output would need an
+  app-specific build setup and is not done.
 
 ### 5. .NET: project, database, services, endpoints
 
@@ -145,6 +164,17 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   and the app decides what each kind requires.
 - Routes and JSON are identical to Distill: `GET api/preferences`, `PUT api/preferences/theme`, `PUT api/preferences/language`.
   The API refuses a language the app does not support with 400 and never stores it; the UI falls back to a supported language.
+- Refused values: `PUT api/preferences/theme` and `PUT api/preferences/language` answer an unknown theme, an unknown language or a
+  language the app does not support with **400** and an ASP.NET `ValidationProblemDetails` (`application/problem+json`):
+
+  ```json
+  {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,
+   "errors":{"Language":["The field Language is not a language of the web UI."]},"traceId":"…"}
+  ```
+
+  The key is `Theme` or `Language`; the text is English and may change. Map the error by status (400) and key, never by text. A body
+  that is not valid JSON also gives 400, but with an empty body and no `errors`, so the mapping must cope with a 400 without them.
+  (Checked against the demo API on 2026-12-17.)
 
 ## Development
 

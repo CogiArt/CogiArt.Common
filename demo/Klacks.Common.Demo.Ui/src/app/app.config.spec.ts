@@ -33,7 +33,7 @@ describe('appConfig', () => {
     backend.verify();
   });
 
-  it('hands a failed load to the demo notifier', async () => {
+  it('hands a failed load to the demo notifier through the library, without own wiring', async () => {
     const backend = await start();
 
     backend.expectOne('/api/preferences').flush(null, { status: 500, statusText: 'Server Error' });

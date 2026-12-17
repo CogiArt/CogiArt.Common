@@ -2,15 +2,16 @@
 
 import { Type } from '@angular/core';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
-import { KcNotifier } from './kc-notifier.interface';
+import { KcNotifierSource } from './kc-notifier-source.type';
 import { UiLanguage } from './ui-language.type';
 
 export interface KlacksCommonConfig {
   readonly storagePrefix: string;
   readonly appName: string;
   readonly supportedLanguages: readonly UiLanguage[];
+  readonly fallbackLanguage?: UiLanguage;
   readonly apiBase?: string;
-  readonly notifier: KcNotifier;
+  readonly notifier: KcNotifierSource;
   readonly languageHooks?: KcLanguageHooks;
   readonly explanationExtras?: Type<unknown>;
 }

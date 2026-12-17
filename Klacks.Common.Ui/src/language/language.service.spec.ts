@@ -8,12 +8,17 @@ import { kcTestTranslation } from '../testing/kc-translation.testing';
 import { LanguageService } from './language.service';
 
 describe('LanguageService', () => {
-  const setup = (stored: string | null, browserLanguage: string, supportedLanguages?: readonly UiLanguage[]) => {
+  const setup = (
+    stored: string | null,
+    browserLanguage: string,
+    supportedLanguages?: readonly UiLanguage[],
+    fallbackLanguage?: UiLanguage,
+  ) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(browserLanguage);
     const storage = { read: vi.fn().mockReturnValue(stored), write: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
-        kcTestConfig(supportedLanguages ? { supportedLanguages } : {}),
+        kcTestConfig({ ...(supportedLanguages ? { supportedLanguages } : {}), ...(fallbackLanguage ? { fallbackLanguage } : {}) }),
         { provide: PreferenceStorageService, useValue: storage },
         kcTestTranslation(),
       ],
@@ -81,6 +86,21 @@ describe('LanguageService', () => {
     const { service } = setup(null, 'es-ES', ['it', 'de']);
 
     expect(service.language()).toBe('it');
+  });
+
+  it('takes the configured fallback language when neither the stored nor the browser language is offered', () => {
+    const { service, storage } = setup('fr', 'fr-CH', ['de', 'en'], 'de');
+
+    service.start();
+
+    expect(service.language()).toBe('de');
+    expect(storage.write).not.toHaveBeenCalled();
+  });
+
+  it('still prefers a supported browser language over the configured fallback language', () => {
+    const { service } = setup('fr', 'en-GB', ['de', 'en'], 'de');
+
+    expect(service.language()).toBe('en');
   });
 
   it('tells which codes the app supports', () => {

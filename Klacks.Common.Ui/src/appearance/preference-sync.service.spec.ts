@@ -3,7 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { PreferenceStorageService, UiLanguage } from '../core';
+import { KC_NOTIFIER, KcNotifier, PreferenceStorageService, UiLanguage } from '../core';
 import { LanguageService } from '../language';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
@@ -25,6 +25,7 @@ describe('PreferenceSyncService', () => {
   let theme: ThemeService;
   let language: LanguageService;
   let failures: string[];
+  let notifier: KcNotifier;
 
   const setup = (cachedTheme: string | null, cachedLanguage: string | null, supportedLanguages?: readonly UiLanguage[]): void => {
     storage = {
@@ -44,6 +45,7 @@ describe('PreferenceSyncService', () => {
     service = TestBed.inject(PreferenceSyncService);
     theme = TestBed.inject(ThemeService);
     language = TestBed.inject(LanguageService);
+    notifier = TestBed.inject(KC_NOTIFIER);
     failures = [];
     service.failures.subscribe((key) => failures.push(key));
   };
@@ -248,6 +250,7 @@ describe('PreferenceSyncService', () => {
     http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, SERVER_ERROR);
 
     expect(failures).toEqual([SAVE_ERROR_KEY]);
+    expect(notifier.error).toHaveBeenCalledWith(SAVE_ERROR_KEY);
     expect(theme.theme()).toBe('oled');
 
     service.load();
@@ -273,13 +276,14 @@ describe('PreferenceSyncService', () => {
     http.expectNone(LANGUAGE_URL);
   });
 
-  it('reports the error key and keeps the copy when the server cannot be read', () => {
+  it('reports the error key to the notifier and keeps the copy when the server cannot be read', () => {
     setup('warm', 'it');
 
     service.load();
     http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush(null, SERVER_ERROR);
 
     expect(failures).toEqual([LOAD_ERROR_KEY]);
+    expect(notifier.error).toHaveBeenCalledExactlyOnceWith(LOAD_ERROR_KEY);
     expect(theme.theme()).toBe('warm');
     expect(language.language()).toBe('it');
   });
@@ -303,6 +307,7 @@ describe('PreferenceSyncService', () => {
     http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 401, statusText: 'Unauthorized' });
 
     expect(failures).toEqual([]);
+    expect(notifier.error).not.toHaveBeenCalled();
   });
 
   it('runs quick changes of one value one after the other, so the last choice is the one that stays', () => {

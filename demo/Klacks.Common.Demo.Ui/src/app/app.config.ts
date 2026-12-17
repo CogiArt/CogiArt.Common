@@ -2,7 +2,8 @@
 
 /**
  * Composition root of the demo: HTTP client with the demo request header, translations (library texts merged with the demo's
- * own), the library configuration with all four languages and the demo notifier, and the start of theme, language and the server
+ * own), the library configuration with all four languages and the demo notifier (passed as a class; the library
+ * wires its failures to it), and the start of theme, language and the server
  * preferences. The first page waits until the language file is loaded.
  */
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -18,8 +19,6 @@ import { DemoNotifier } from './demo-notifier';
 import { demoRequestInterceptor } from './demo-request.interceptor';
 import { DemoTranslateLoader } from './demo-translate-loader';
 
-const notifier = new DemoNotifier();
-
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(withInterceptors([demoRequestInterceptor])),
@@ -27,9 +26,8 @@ export const appConfig: ApplicationConfig = {
       storagePrefix: DEMO_STORAGE_PREFIX,
       appName: DEMO_APP_NAME,
       supportedLanguages: UI_LANGUAGES,
-      notifier,
+      notifier: DemoNotifier,
     }),
-    { provide: DemoNotifier, useValue: notifier },
     importProvidersFrom(
       TranslateModule.forRoot({
         loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new DemoTranslateLoader()) },
@@ -37,7 +35,6 @@ export const appConfig: ApplicationConfig = {
     ),
     provideAppInitializer(() => {
       const preferences = inject(PreferenceSyncService);
-      preferences.failures.subscribe((key) => notifier.error(key));
       inject(ThemeService).start();
       return inject(LanguageService)
         .start()

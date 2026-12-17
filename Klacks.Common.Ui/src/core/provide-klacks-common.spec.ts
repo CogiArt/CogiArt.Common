@@ -1,16 +1,33 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
+import { KcNotifier } from './kc-notifier.interface';
 import {
   KC_API_BASE,
   KC_APP_NAME,
   KC_EXPLANATION_EXTRAS,
+  KC_FALLBACK_LANGUAGE,
   KC_LANGUAGE_HOOKS,
+  KC_NOTIFIER,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
+import { provideKlacksCommon } from './provide-klacks-common';
 import { UI_LANGUAGES } from './ui-languages.constants';
+
+const TOAST_PREFIX = new InjectionToken<string>('TOAST_PREFIX');
+
+@Injectable({ providedIn: 'root' })
+class AppToast implements KcNotifier {
+  readonly prefix = inject(TOAST_PREFIX);
+  readonly shown: string[] = [];
+
+  error(textKey: string): void {
+    this.shown.push(`${this.prefix}${textKey}`);
+  }
+}
 
 describe('provideKlacksCommon', () => {
   afterEach(() => TestBed.resetTestingModule());
@@ -34,7 +51,60 @@ describe('provideKlacksCommon', () => {
     expect(TestBed.inject(KC_LANGUAGE_HOOKS)).toBe(hooks);
   });
 
-  it('offers all four languages when nothing is configured', () => {
+  it('offers all four languages and falls back to English when nothing is configured', () => {
     expect(TestBed.inject(KC_SUPPORTED_LANGUAGES)).toEqual(UI_LANGUAGES);
+    expect(TestBed.inject(KC_FALLBACK_LANGUAGE)).toBe('en');
+  });
+
+  it('takes a notifier given as a value', () => {
+    const notifier = { error: vi.fn() };
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ notifier })] });
+
+    expect(TestBed.inject(KC_NOTIFIER)).toBe(notifier);
+  });
+
+  it('takes a notifier given as a class, builds it with DI and shares the instance the app injects', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: TOAST_PREFIX, useValue: '!' }, kcTestConfig({ notifier: AppToast })] });
+
+    TestBed.inject(KC_NOTIFIER).error('some.key');
+
+    expect(TestBed.inject(AppToast).shown).toEqual(['!some.key']);
+  });
+
+  it('takes a notifier given as a factory that runs in the injection context', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: TOAST_PREFIX, useValue: '?' }, kcTestConfig({ notifier: { useFactory: () => inject(AppToast) } })],
+    });
+
+    TestBed.inject(KC_NOTIFIER).error('other.key');
+
+    expect(TestBed.inject(AppToast).shown).toEqual(['?other.key']);
+  });
+
+  it.each([
+    [['de', 'en'], 'en'],
+    [['it', 'de'], 'it'],
+  ] as const)('falls back to English if offered, else to the first language (%j gives %s)', (supportedLanguages, expected) => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ supportedLanguages })] });
+
+    expect(TestBed.inject(KC_FALLBACK_LANGUAGE)).toBe(expected);
+  });
+
+  it('takes the fallback language the app gives', () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ supportedLanguages: ['de', 'en'], fallbackLanguage: 'de' })] });
+
+    expect(TestBed.inject(KC_FALLBACK_LANGUAGE)).toBe('de');
+  });
+
+  it('refuses a fallback language the app does not support, when the providers are built', () => {
+    expect(() =>
+      provideKlacksCommon({
+        storagePrefix: 'x.',
+        appName: 'X',
+        supportedLanguages: ['de', 'en'],
+        fallbackLanguage: 'fr',
+        notifier: { error: vi.fn() },
+      }),
+    ).toThrowError(/fallbackLanguage "fr" is not one of the supported languages \(de, en\)/);
   });
 });
