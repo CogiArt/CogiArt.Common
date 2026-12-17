@@ -59,7 +59,7 @@ public class SpeechSettingsEndpointTests
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         settings.EnumerateObject().Select(property => property.Name).ShouldBe(
             ["engine", "spokenReplies", "replyVoice", "aiCorrection", "cleanup", "cleanupService", "cleanupOftenSlow", "recognitionModel",
-                "usableCloudModels"],
+                "usableCloudModels", "localModelsAvailable"],
             ignoreOrder: true);
         settings.GetProperty("engine").GetString().ShouldBe("LocalStt");
         settings.GetProperty("spokenReplies").GetBoolean().ShouldBeTrue();

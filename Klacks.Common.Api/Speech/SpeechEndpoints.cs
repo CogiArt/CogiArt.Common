@@ -339,6 +339,7 @@ public static class SpeechEndpoints
             case SpeechFailureKind.ModelsInstalling:
             case SpeechFailureKind.ModelsInstallRetrying:
             case SpeechFailureKind.CloudKeyMissing:
+            case SpeechFailureKind.NoLocalService:
                 return Results.Conflict(body);
             case SpeechFailureKind.Busy:
                 if (retryAfterSeconds is { } seconds)

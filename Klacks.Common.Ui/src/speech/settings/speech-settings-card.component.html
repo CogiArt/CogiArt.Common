@@ -61,14 +61,16 @@
             [attr.aria-busy]="busy()"
             (change)="onModel(modelSelect)"
           >
-            <optgroup [label]="'settings.speech.model-group-local' | translate">
-              <option [value]="models.PARAKEET" [selected]="stored.recognitionModel === models.PARAKEET">
-                {{ 'settings.speech.model-parakeet' | translate }}
-              </option>
-              <option [value]="models.RIBBON" [selected]="stored.recognitionModel === models.RIBBON">
-                {{ 'settings.speech.model-ribbon' | translate }}
-              </option>
-            </optgroup>
+            @if (stored.localModelsAvailable !== false) {
+              <optgroup [label]="'settings.speech.model-group-local' | translate">
+                <option [value]="models.PARAKEET" [selected]="stored.recognitionModel === models.PARAKEET">
+                  {{ 'settings.speech.model-parakeet' | translate }}
+                </option>
+                <option [value]="models.RIBBON" [selected]="stored.recognitionModel === models.RIBBON">
+                  {{ 'settings.speech.model-ribbon' | translate }}
+                </option>
+              </optgroup>
+            }
             <optgroup [label]="'settings.speech.model-group-cloud' | translate">
               @for (model of cloudModels; track model.id) {
                 @let usable = stored.usableCloudModels.includes(model.id);

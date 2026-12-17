@@ -14,7 +14,8 @@ namespace Klacks.Common.Api.Speech.Transcription;
 /// speech switched off the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the
 /// local engine applies. The chosen recognition model is used once it is listed by the service, Parakeet until then
 /// (<see cref="SpeechModelInstallStatus.RecognitionModelFor"/>). A chosen cloud model sends the recording to its provider and to
-/// nobody else: it never falls back to the local service, nor the local service to the cloud. The text that comes back is cleaned like
+/// nobody else: it never falls back to the local service, nor the local service to the cloud. Without a local speech service the
+/// cloud model that applies is used (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>). The text that comes back is cleaned like
 /// an untrusted name (<see cref="TextSanitizer.CleanName"/>) and cut to <see cref="SpeechRules.MaxTextLength"/>, then improved by the
 /// name list and, when the caller asks for it (the input bar, never the microphone test), by the local cleanup and the AI correction,
 /// each only while the owner's switch of it is on (<see cref="ISpeechTranscriptRefiner"/>); when the cleanup changed the text, the
@@ -57,8 +58,10 @@ public sealed class SpeechTranscriptionService(
 
         var audioSeconds = WavHeaderRule.DurationSeconds(wav);
         var started = time.GetTimestamp();
-        var cloudModel = CloudSpeechModels.Find(settings.RecognitionModel);
-        var modelId = cloudModel?.Id ?? models.RecognitionModelFor(settings.RecognitionModel);
+        var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
+            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
+        var cloudModel = CloudSpeechModels.Find(recognitionModel);
+        var modelId = cloudModel?.Id ?? models.RecognitionModelFor(recognitionModel);
         var result = cloudModel is not null
             ? await TranscribeInCloudAsync(cloudModel, wav, language, cancellationToken)
             : await TranscribeLocallyAsync(modelId, wav, language, cancellationToken);

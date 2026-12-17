@@ -2,7 +2,7 @@
 
 /**
  * The i18n key of the one-line text for the state of the voice: ready, or the reason it is not (not set up, the voice model is
- * not installed, the speech models are still being installed or will be tried again, the service does not answer, the service refused or answered unreadably). The text for "not known" is for a
+ * not installed, the speech models are still being installed or will be tried again, the service does not answer, the service refused or answered unreadably, the app runs without a local speech service). The text for "not known" is for a
  * state that could not be read.
  * @param status - The answer of the voice route; null when it is not known
  */
@@ -18,6 +18,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   [SpeechFailureKind.UNREACHABLE]: VoiceStatusKeys.UNREACHABLE,
   [SpeechFailureKind.REFUSED]: VoiceStatusKeys.REFUSED,
   [SpeechFailureKind.BAD_ANSWER]: VoiceStatusKeys.REFUSED,
+  [SynthesisFailure.NO_LOCAL_SERVICE]: VoiceStatusKeys.NO_LOCAL_SERVICE,
 };
 
 export function voiceStatusTextKey(status: VoiceStatus | null): string {

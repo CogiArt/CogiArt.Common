@@ -38,6 +38,11 @@ describe('synthesisFailureOf', () => {
     expect(synthesisFailureOf(409, bytes(`{"kind":"VoiceNotInstalled","pad":"${'x'.repeat(2000)}"}`))).toBe('NotConfigured');
   });
 
+  it('synthesis_failure_reads_no_local_service_from_a_409', () => {
+    expect(synthesisFailureOf(409, bytes('{"kind":"NoLocalService"}'))).toBe('NoLocalService');
+    expect(synthesisErrorKey('NoLocalService')).toBe('speech.voice-error.no-local-service');
+  });
+
   it('has a translation key for every failure', () => {
     const failures = ['NotConfigured', 'VoiceNotInstalled', 'Busy', 'Unreachable', 'Refused', 'BadAnswer', 'Rejected', 'Network', 'Other'] as const;
     for (const failure of failures) expect(synthesisErrorKey(failure)).toMatch(/^(speech\.voice-error\.|errors\.)/);

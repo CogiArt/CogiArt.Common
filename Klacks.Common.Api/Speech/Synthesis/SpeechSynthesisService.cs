@@ -9,7 +9,8 @@ namespace Klacks.Common.Api.Speech.Synthesis;
 
 /// <summary>
 /// Speaks one sentence with the local voice at the configured address (<see cref="LocalSpeechTarget"/>). With speech switched off
-/// the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the local engine applies.
+/// the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent, and so it is
+/// <see cref="SpeechFailureKind.NoLocalService"/> for an app without a local speech service; without a stored row the local engine applies.
 /// The switch for spoken replies does not matter here: it only decides whether the web UI reads answers by itself. The text is
 /// prepared first (<see cref="SpokenTextPreparer"/>: markdown out, the app's filter applied); when nothing speakable is left nothing is
 /// sent either and the result says so; a prepared text over <see cref="SpeechSynthesisRules.MaxPreparedChars"/> is refused as too
@@ -43,6 +44,11 @@ public sealed class SpeechSynthesisService(
         if (settings.Engine != SpeechEngine.LocalStt)
         {
             return Logged(SpeechSynthesisResult.Failed(SpeechFailureKind.NotConfigured), TimeSpan.Zero, 0, settings.ReplyVoice);
+        }
+
+        if (!target.LocalAvailable)
+        {
+            return Logged(SpeechSynthesisResult.Failed(SpeechFailureKind.NoLocalService), TimeSpan.Zero, 0, settings.ReplyVoice);
         }
 
         var prepared = preparer.Prepare(text, language);

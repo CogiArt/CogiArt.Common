@@ -27,6 +27,7 @@ export const VoiceStatusKeys = {
   NOT_CONFIGURED: 'settings.speech.voice-not-configured',
   UNREACHABLE: 'settings.speech.voice-unreachable',
   REFUSED: 'settings.speech.voice-refused',
+  NO_LOCAL_SERVICE: 'settings.speech.voice-no-local-service',
 } as const;
 
 export const SpeechVoiceErrorKeys = {
@@ -37,6 +38,7 @@ export const SpeechVoiceErrorKeys = {
   REFUSED: 'speech.voice-error.refused',
   BAD_ANSWER: 'speech.voice-error.bad-answer',
   REJECTED: 'speech.voice-error.rejected',
+  NO_LOCAL_SERVICE: 'speech.voice-error.no-local-service',
 } as const;
 
 export const SAMPLE_TEXT_KEY = 'settings.speech.voice-sample-text';

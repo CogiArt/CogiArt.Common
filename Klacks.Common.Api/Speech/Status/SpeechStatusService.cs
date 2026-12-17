@@ -11,7 +11,8 @@ namespace Klacks.Common.Api.Speech.Status;
 /// route of the configured speech service is asked and, when it answers, the list of its models is refreshed
 /// (<see cref="SpeechModelInventory"/>) so the answer says whether the chosen recognition model is installed; with speech switched off
 /// the answer is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is asked. With a cloud model the answer says whether the app
-/// names its provider as usable; neither the provider nor the local service is asked.
+/// names its provider as usable; neither the provider nor the local service is asked. Without a local speech service the cloud model
+/// that applies is always one (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>), so the local service is never asked.
 /// </summary>
 /// <param name="repository">Reads the speech settings</param>
 /// <param name="target">Supplies the address and the defaults</param>
@@ -35,7 +36,9 @@ public sealed class SpeechStatusService(
             return new SpeechStatus(settings.Engine, false, SpeechFailureKind.NotConfigured, SpeechModelInstallState.NotNeeded);
         }
 
-        if (CloudSpeechModels.Find(settings.RecognitionModel) is { } cloudModel)
+        var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
+            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
+        if (CloudSpeechModels.Find(recognitionModel) is { } cloudModel)
         {
             var usable = await cloudProviders.FindUsableAsync(cloudModel, cancellationToken);
             return new SpeechStatus(

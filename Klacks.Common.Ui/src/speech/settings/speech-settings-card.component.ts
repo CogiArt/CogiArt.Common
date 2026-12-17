@@ -2,7 +2,7 @@
 
 /**
  * Card "Spracherkennung" of the section "Sprache" of the settings page: the engine (none, or on with the service Klacks.Stt),
- * the recognition model (two of the local service, and one of each cloud provider; a cloud one can be chosen only when its provider has a key, and a warning says as long as it is chosen that the recording leaves the house), the slider of the speech pause and the state of the service with an icon command to ask again. There is
+ * the recognition model (two of the local service, left out when the server says the app runs without one (localModelsAvailable false), and one of each cloud provider; a cloud one can be chosen only when its provider has a key, and a warning says as long as it is chosen that the recording leaves the house), the slider of the speech pause and the state of the service with an icon command to ask again. There is
  * no address, no key and no save button: the app knows where Klacks.Stt runs (its configuration hands it the address), and every
  * change is saved at once. The engine is saved as soon as it is chosen (the model the same way; until a newly chosen one is loaded a hint says that Parakeet stands in), one save at a time (the select is busy and disabled while it
  * runs); a refusal puts the select back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app

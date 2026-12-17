@@ -20,4 +20,23 @@ public sealed class CloudSpeechProviders(ICloudSpeechProviderSource source)
     /// <param name="model">The chosen model</param>
     public async Task<bool> FindUsableAsync(CloudSpeechModel model, CancellationToken cancellationToken) =>
         (await source.ListUsableProviderIdsAsync(cancellationToken)).Contains(model.ProviderId);
+
+    /// <summary>
+    /// The recognition model that applies. With a local speech service it is the chosen one. Without one
+    /// (<see cref="KcSpeechOptions.LocalSttAvailable"/> off) a chosen cloud model stays, and a local or missing choice becomes the
+    /// first usable cloud model, or the first cloud model when none is usable (whose key is then missing). Computed, never stored.
+    /// </summary>
+    /// <param name="chosen">The chosen model (stored, or the default)</param>
+    /// <param name="localAvailable">False when the app runs without a local speech service</param>
+    /// <param name="cancellationToken">Cancels the read</param>
+    public async Task<string> EffectiveRecognitionModelAsync(string chosen, bool localAvailable, CancellationToken cancellationToken)
+    {
+        if (localAvailable || CloudSpeechModels.Find(chosen) is not null)
+        {
+            return chosen;
+        }
+
+        var usable = await ListUsableAsync(cancellationToken);
+        return usable.Count > 0 ? usable[0] : CloudSpeechModels.All[0].Id;
+    }
 }

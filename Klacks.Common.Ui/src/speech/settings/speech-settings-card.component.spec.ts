@@ -353,6 +353,19 @@ describe('SpeechSettingsCardComponent', () => {
       ]);
     });
 
+    it('card_offers_only_cloud_models_when_the_app_has_no_local_service', async () => {
+      await create(
+        { ...LOCAL, recognitionModel: 'cloud-groq', localModelsAvailable: false, spokenReplies: false },
+        { ...READY, chosenModel: 'NotNeeded' },
+      );
+
+      expect(Array.from(model().options).map((option) => option.value)).toEqual(['cloud-openai', 'cloud-mistral', 'cloud-groq']);
+      expect(host.querySelectorAll('#kc-speech-model optgroup')).toHaveLength(1);
+      expect(model().value).toBe('cloud-groq');
+      expect(textOf(field('kc-speech-status'))).toContain('cloud model is set up');
+      expect(textOf(field('kc-speech-status'))).not.toContain('not running');
+    });
+
     it('is not there while speech is switched off', async () => {
       await create({ ...LOCAL, engine: 'None' });
 

@@ -27,6 +27,13 @@ public sealed partial class KcSpeechOptions
 
     public string LocalSttUrl { get; set; } = DefaultLocalSttUrl;
 
+    /// <summary>
+    /// False when the app runs without a local speech service (Klacks.Stt): no local recognition model is offered or accepted, the
+    /// first usable cloud model applies in place of a local or missing choice, the local service is never asked (so no status says it
+    /// does not answer), and there is no voice. True by default (the local service is there, as before).
+    /// </summary>
+    public bool LocalSttAvailable { get; set; } = true;
+
     /// <summary>The address of the local cleanup service; empty when there is none (the default).</summary>
     public string? CleanupUrl { get; set; }
 

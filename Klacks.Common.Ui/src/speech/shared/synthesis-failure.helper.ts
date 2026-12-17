@@ -23,6 +23,7 @@ const CONFLICT_FAILURES: Readonly<Record<string, SynthesisFailureName>> = {
   [SynthesisFailure.VOICE_NOT_INSTALLED]: SynthesisFailure.VOICE_NOT_INSTALLED,
   [SynthesisFailure.MODELS_INSTALLING]: SynthesisFailure.MODELS_INSTALLING,
   [SynthesisFailure.MODELS_INSTALL_RETRYING]: SynthesisFailure.MODELS_INSTALL_RETRYING,
+  [SynthesisFailure.NO_LOCAL_SERVICE]: SynthesisFailure.NO_LOCAL_SERVICE,
 };
 
 const BAD_GATEWAY_FAILURES: Readonly<Record<string, SynthesisFailureName>> = {
@@ -41,6 +42,7 @@ const KEYS: Readonly<Record<SynthesisFailureName, string>> = {
   [SynthesisFailure.REFUSED]: SpeechVoiceErrorKeys.REFUSED,
   [SynthesisFailure.BAD_ANSWER]: SpeechVoiceErrorKeys.BAD_ANSWER,
   [SynthesisFailure.REJECTED]: SpeechVoiceErrorKeys.REJECTED,
+  [SynthesisFailure.NO_LOCAL_SERVICE]: SpeechVoiceErrorKeys.NO_LOCAL_SERVICE,
   [SynthesisFailure.NETWORK]: UNREACHABLE_ERROR_KEY,
   [SynthesisFailure.OTHER]: GENERIC_ERROR_KEY,
 };

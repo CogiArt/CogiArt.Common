@@ -14,4 +14,5 @@ export interface SpeechSettings {
   readonly cleanupOftenSlow: boolean;
   readonly recognitionModel: RecognitionModelId;
   readonly usableCloudModels: readonly RecognitionModelId[];
+  readonly localModelsAvailable?: boolean;
 }

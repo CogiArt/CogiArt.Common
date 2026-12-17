@@ -63,6 +63,7 @@ export const SynthesisFailure = {
   REFUSED: 'Refused',
   BAD_ANSWER: 'BadAnswer',
   REJECTED: 'Rejected',
+  NO_LOCAL_SERVICE: 'NoLocalService',
   NETWORK: 'Network',
   OTHER: 'Other',
 } as const;

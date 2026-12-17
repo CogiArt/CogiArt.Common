@@ -24,6 +24,11 @@ public sealed class LocalSpeechTarget(IOptions<KlacksCommonOptions> options)
     public string Address { get; } = options.Value.Speech.NormalizedLocalSttUrl
         ?? throw new InvalidOperationException(KcSpeechOptions.InvalidAddressMessage);
 
+    /// <summary>
+    /// False when the app runs without a local speech service (<see cref="KcSpeechOptions.LocalSttAvailable"/>).
+    /// </summary>
+    public bool LocalAvailable { get; } = options.Value.Speech.LocalSttAvailable;
+
     /// <param name="stored">The stored row; null when nothing is stored</param>
     public EffectiveSpeechSettings Resolve(SpeechSetting? stored) =>
         stored is null
@@ -34,6 +39,12 @@ public sealed class LocalSpeechTarget(IOptions<KlacksCommonOptions> options)
 
     private bool IsOnThisMachine()
     {
+        if (!LocalAvailable)
+        {
+            return false;
+        }
+
+
         var host = new Uri(Address).DnsSafeHost;
         return LocalMachineHostRule.IsThisMachine(host) || options.Value.Speech.IsInternalServiceHost(host);
     }

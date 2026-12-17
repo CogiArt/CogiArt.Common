@@ -15,7 +15,9 @@ namespace Klacks.Common.Api.Speech.Settings;
 /// never turns a default into a stored choice. A voice outside <see cref="SpeechVoiceIds.All"/>, a recognition model outside
 /// <see cref="SpeechModelIds.RecognitionChoices"/> or a cloud model whose provider is not usable is refused, and nothing is stored then.
 /// The cleanup may be switched on while no cleanup service is configured; it then does nothing. The time of a change is the UTC
-/// system time. Choosing a model installs nothing.
+/// system time. Choosing a model installs nothing. An app without a local speech service (<see cref="LocalSpeechTarget.LocalAvailable"/>)
+/// offers and accepts only cloud models and answers the cloud model that applies
+/// (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>).
 /// </summary>
 /// <param name="repository">Reads and stores the single settings row</param>
 /// <param name="target">Supplies the defaults</param>
@@ -36,6 +38,8 @@ public sealed class SpeechSettingsService(
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
     {
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
+            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
         return new SpeechSettingsSummary(
             settings.Engine,
             settings.SpokenReplies,
@@ -44,8 +48,9 @@ public sealed class SpeechSettingsService(
             settings.Cleanup,
             await CleanupServiceAsync(cancellationToken),
             slowness.OftenSlow,
-            settings.RecognitionModel,
-            await cloudProviders.ListUsableAsync(cancellationToken));
+            recognitionModel,
+            await cloudProviders.ListUsableAsync(cancellationToken),
+            target.LocalAvailable);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
@@ -82,5 +87,5 @@ public sealed class SpeechSettingsService(
     private async Task<bool> IsAllowedAsync(string model, CancellationToken cancellationToken) =>
         CloudSpeechModels.Find(model) is { } cloudModel
             ? await cloudProviders.FindUsableAsync(cloudModel, cancellationToken)
-            : SpeechModelIds.RecognitionChoices.Contains(model, StringComparer.Ordinal);
+            : target.LocalAvailable && SpeechModelIds.RecognitionChoices.Contains(model, StringComparer.Ordinal);
 }

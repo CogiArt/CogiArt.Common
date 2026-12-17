@@ -14,6 +14,7 @@ namespace Klacks.Common.Api.Speech.Settings;
 /// <param name="CleanupOftenSlow">True while at least half of the recent cleanups ran into the time limit (the text then stayed as recognised)</param>
 /// <param name="RecognitionModel">The model that turns speech into text; Parakeet when nothing is stored</param>
 /// <param name="UsableCloudModels">The cloud models that can be chosen: their provider is set up, switched on and has its key</param>
+/// <param name="LocalModelsAvailable">False when the app runs without a local speech service: only cloud models can be chosen</param>
 public sealed record SpeechSettingsSummary(
     SpeechEngine Engine,
     bool SpokenReplies,
@@ -23,4 +24,5 @@ public sealed record SpeechSettingsSummary(
     SpeechCleanupServiceState CleanupService,
     bool CleanupOftenSlow,
     string RecognitionModel,
-    IReadOnlyList<string> UsableCloudModels);
+    IReadOnlyList<string> UsableCloudModels,
+    bool LocalModelsAvailable);

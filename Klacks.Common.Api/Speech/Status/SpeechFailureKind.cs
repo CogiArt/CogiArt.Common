@@ -11,6 +11,7 @@ namespace Klacks.Common.Api.Speech.Status;
 /// <c>ModelsInstalling</c>: the service refused because its models are still being installed by the app; <c>ModelsInstallRetrying</c>:
 /// the installation failed and the app tries again by itself. <c>CloudKeyMissing</c>: a cloud model is chosen, but its provider is not
 /// set up, is switched off or has no usable key; <c>CloudFailed</c>: the cloud provider refused, did not answer or answered unusably.
+/// <c>NoLocalService</c>: the app runs without a local speech service (<see cref="KcSpeechOptions.LocalSttAvailable"/>), so there is no voice.
 /// </summary>
 public enum SpeechFailureKind
 {
@@ -24,4 +25,5 @@ public enum SpeechFailureKind
     ModelsInstallRetrying = 7,
     CloudKeyMissing = 8,
     CloudFailed = 9,
+    NoLocalService = 10,
 }

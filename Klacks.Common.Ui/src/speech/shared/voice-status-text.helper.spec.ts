@@ -38,6 +38,7 @@ describe('voiceStatusTextKey', () => {
       [status(false, 'Unreachable'), 'settings.speech.voice-unreachable'],
       [status(false, 'Refused'), 'settings.speech.voice-refused'],
       [status(false, 'BadAnswer'), 'settings.speech.voice-refused'],
+      [status(false, 'NoLocalService'), 'settings.speech.voice-no-local-service'],
     ];
     for (const [value, key] of reasons) expect(voiceStatusTextKey(value)).toBe(key);
   });

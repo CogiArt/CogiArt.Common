@@ -17,6 +17,9 @@ internal static class TestSpeechTarget
 
     internal static LocalSpeechTarget Create(string address = LocalAddress) => new(Options(new KcSpeechOptions { LocalSttUrl = address }));
 
+    internal static LocalSpeechTarget WithoutLocalStt() =>
+        new(Options(new KcSpeechOptions { LocalSttUrl = LocalAddress, LocalSttAvailable = false }));
+
     internal static IOptions<KlacksCommonOptions> Options(KcSpeechOptions speech) =>
         Microsoft.Extensions.Options.Options.Create(new KlacksCommonOptions { Speech = speech });
 }
