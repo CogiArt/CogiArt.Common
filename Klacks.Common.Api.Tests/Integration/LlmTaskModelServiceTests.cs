@@ -1,0 +1,296 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Llm;
+using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Providers;
+using Klacks.Common.Api.Llm.Secrets;
+using Klacks.Common.Api.Llm.Settings;
+using Klacks.Common.Api.Llm.Tasks;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Integration;
+
+/// <summary>
+/// The model per task: without a choice every task resolves like the default model; a usable choice answers its task only; a choice
+/// that stops being usable stays stored while the default answers; only declared tasks are listed, resolved or set.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class LlmTaskModelServiceTests
+{
+    private const string WritingTask = LlmFactoryBuilder.WritingTask;
+    private const string DefaultProvider = "default-provider";
+    private const string TaskProvider = "task-provider";
+    private const string DefaultModel = "default";
+    private const string TaskModel = "task-model";
+    private const string DefaultApiModel = "default-api";
+    private const string TaskApiModel = "task-api";
+    private const string DefaultBaseUrl = "https://llm.test/v1/";
+    private const string TaskBaseUrl = "https://task.test/v1/";
+    private const string ApiKey = "test-key";
+
+    private static readonly DateTime Now = new(2026, 12, 17, 9, 30, 0, DateTimeKind.Utc);
+
+    private readonly List<TestDbContext> _contexts = [];
+    private ISecretProtector _protector = null!;
+    private ServiceProvider _services = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _protector = LlmFactoryBuilder.Protector();
+        var services = new ServiceCollection().AddLlmTestServices();
+        services.AddHttpClient(LlmHttpClientNames.Llm);
+        _services = services.BuildServiceProvider();
+
+        await using var context = TestDatabase.CreateContext();
+        context.Set<LlmProviderSetting>().AddRange(Provider(DefaultProvider, DefaultBaseUrl), Provider(TaskProvider, TaskBaseUrl));
+        await context.SaveChangesAsync();
+        context.Set<LlmModelSetting>().AddRange(
+            Model(DefaultModel, DefaultApiModel, DefaultProvider, isDefault: true), Model(TaskModel, TaskApiModel, TaskProvider));
+        await context.SaveChangesAsync();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        foreach (var context in _contexts)
+        {
+            await context.DisposeAsync();
+        }
+
+        _contexts.Clear();
+        await _services.DisposeAsync();
+    }
+
+    [Test]
+    public async Task Without_rows_every_task_resolves_like_the_default()
+    {
+        var factory = Factory();
+        var expected = await factory.ResolveDefaultAsync(CancellationToken.None);
+
+        foreach (var task in new[] { WritingTask, LlmTaskKeys.SpeechCorrection })
+        {
+            var llm = await Factory().ResolveForTaskAsync(task, CancellationToken.None);
+
+            llm.ShouldNotBeNull();
+            llm.ApiModelId.ShouldBe(expected!.ApiModelId);
+            llm.Provider.GetType().ShouldBe(expected.Provider.GetType());
+            llm.LocalCandidateBaseUrl.ShouldBe(expected.LocalCandidateBaseUrl);
+        }
+    }
+
+    [Test]
+    public async Task A_usable_task_model_is_resolved_for_its_task_only()
+    {
+        (await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+
+        (await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None))!.ApiModelId.ShouldBe(TaskApiModel);
+        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None))!.ApiModelId.ShouldBe(DefaultApiModel);
+    }
+
+    [TestCase("model off")]
+    [TestCase("provider off")]
+    [TestCase("key missing")]
+    [TestCase("key undecryptable")]
+    public async Task A_task_model_that_is_not_usable_falls_back_to_the_default(string breakage)
+    {
+        (await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var provider = await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider);
+            var model = await context.Set<LlmModelSetting>().SingleAsync(row => row.ModelId == TaskModel);
+            switch (breakage)
+            {
+                case "model off": model.IsEnabled = false; break;
+                case "provider off": provider.IsEnabled = false; break;
+                case "key missing": provider.ProtectedApiKey = null; break;
+                default: provider.ProtectedApiKey = "not-a-protected-payload"; break;
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var llm = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
+
+        llm.ShouldNotBeNull().ApiModelId.ShouldBe(DefaultApiModel);
+        (await Repository().ListAsync(CancellationToken.None)).ShouldHaveSingleItem().TaskKey.ShouldBe(WritingTask);
+    }
+
+    [Test]
+    public async Task A_keyless_local_task_model_is_usable()
+    {
+        const string LocalUrl = "http://192.168.1.20:11434/v1/";
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.Set<LlmProviderSetting>().Add(new LlmProviderSetting
+            {
+                Id = Guid.NewGuid(), ProviderId = LlmProviderIds.Ollama, ProviderName = "Ollama", BaseUrl = LocalUrl,
+                RequiresApiKey = false, IsEnabled = true, Priority = 1,
+            });
+            await context.SaveChangesAsync();
+            context.Set<LlmModelSetting>().Add(Model("llama", "llama3", LlmProviderIds.Ollama));
+            await context.SaveChangesAsync();
+        }
+
+        (await Service().SetAsync(WritingTask, "llama", CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        var llm = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
+
+        llm.ShouldNotBeNull().ApiModelId.ShouldBe("llama3");
+        llm.LocalCandidateBaseUrl.ShouldBe(LocalUrl);
+    }
+
+    [Test]
+    public async Task Resolving_an_undeclared_task_throws()
+    {
+        var error = await Should.ThrowAsync<ArgumentException>(() => Factory().ResolveForTaskAsync("translation", CancellationToken.None));
+
+        error.Message.ShouldStartWith(LlmProviderFactory.UndeclaredTaskMessage);
+    }
+
+    [Test]
+    public async Task A_row_of_an_undeclared_key_is_not_listed_and_not_deleted()
+    {
+        var modelId = await ModelGuidAsync(TaskModel);
+        await Repository().UpsertAsync("retired-task", modelId, Now, CancellationToken.None);
+
+        var list = await Service().ListAsync(CancellationToken.None);
+        (await Service().SetAsync(WritingTask, null, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        (await Service().SetAsync("retired-task", null, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.UnknownTask);
+
+        list.Select(task => task.TaskKey).ShouldBe([WritingTask, LlmTaskKeys.SpeechCorrection]);
+        (await Repository().ListAsync(CancellationToken.None)).ShouldHaveSingleItem().TaskKey.ShouldBe("retired-task");
+    }
+
+    [Test]
+    public async Task Setting_null_deletes_the_row()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+
+        (await Service().SetAsync(WritingTask, null, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+
+        (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Setting_a_model_stores_its_id_and_the_time()
+    {
+        (await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        (await Service().SetAsync(WritingTask, DefaultModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+
+        var row = (await Repository().ListAsync(CancellationToken.None)).ShouldHaveSingleItem();
+        row.ModelSettingId.ShouldBe(await ModelGuidAsync(DefaultModel));
+        row.UpdatedUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task Setting_an_unusable_model_is_refused_and_writes_nothing()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmModelSetting>().SingleAsync(row => row.ModelId == TaskModel)).IsEnabled = false;
+            await context.SaveChangesAsync();
+        }
+
+        (await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.ModelNotUsable);
+        (await Service().SetAsync(WritingTask, "no-such-model", CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.UnknownModel);
+        (await Service().SetAsync("translation", DefaultModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.UnknownTask);
+
+        (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Deleting_the_model_cascades_the_row()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.Set<LlmModelSetting>().Where(row => row.ModelId == TaskModel).ExecuteDeleteAsync();
+        }
+
+        (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Deleting_the_provider_cascades_the_row()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.Set<LlmProviderSetting>().Where(row => row.ProviderId == TaskProvider).ExecuteDeleteAsync();
+        }
+
+        (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task List_shows_the_stored_model_and_the_effective_default_when_the_stored_one_is_off()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+        var before = await Service().ListAsync(CancellationToken.None);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider)).IsEnabled = false;
+            await context.SaveChangesAsync();
+        }
+
+        var after = await Service().ListAsync(CancellationToken.None);
+
+        before[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, TaskModel, "Task model", false));
+        after[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false));
+        after[1].ShouldBe(new LlmTaskSummary(
+            LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", null, DefaultModel, "Default model", true));
+    }
+
+    private LlmProviderFactory Factory() =>
+        LlmFactoryBuilder.Factory(_services, NewContext(), _protector, NullLogger<LlmProviderFactory>.Instance);
+
+    private LlmTaskModelService Service()
+    {
+        var context = NewContext();
+        var options = Options.Create(LlmFactoryBuilder.Options());
+        return new LlmTaskModelService(
+            new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context),
+            new LlmTaskRegistry(options), new LlmEndpointPolicy(options), new FixedTimeProvider(Now));
+    }
+
+    private LlmTaskModelRepository<TestDbContext> Repository() => new(NewContext());
+
+    private TestDbContext NewContext()
+    {
+        var context = TestDatabase.CreateContext();
+        _contexts.Add(context);
+        return context;
+    }
+
+    private async Task<Guid> ModelGuidAsync(string modelId)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.Set<LlmModelSetting>().Where(row => row.ModelId == modelId).Select(row => row.Id).SingleAsync();
+    }
+
+    private LlmProviderSetting Provider(string providerId, string baseUrl) => new()
+    {
+        Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = providerId, BaseUrl = baseUrl,
+        ProtectedApiKey = _protector.Protect(ApiKey), RequiresApiKey = true, IsEnabled = true, Priority = 1,
+    };
+
+    private static LlmModelSetting Model(string modelId, string apiModelId, string providerId, bool isDefault = false) => new()
+    {
+        Id = Guid.NewGuid(), ModelId = modelId, ModelName = modelId == DefaultModel ? "Default model" : modelId == TaskModel ? "Task model" : modelId,
+        ApiModelId = apiModelId, ProviderId = providerId, IsEnabled = true, IsDefault = isDefault,
+    };
+
+    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utcNow);
+    }
+}

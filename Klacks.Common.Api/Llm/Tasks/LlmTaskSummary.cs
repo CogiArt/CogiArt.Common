@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Llm.Tasks;
+
+/// <summary>
+/// One declared task as the owner sees it: the model stored for it (also when that model is not usable right now) and the model that
+/// answers today.
+/// </summary>
+/// <param name="TaskKey">The key the app declared</param>
+/// <param name="LabelKey">The translation key of the task's label</param>
+/// <param name="ModelId">The model id stored for the task, or null when the task uses the default model</param>
+/// <param name="EffectiveModelId">The model id that answers today, or null when no usable model exists</param>
+/// <param name="EffectiveModelName">The display name of that model, or null</param>
+/// <param name="FastModelRecommended">True for tasks that wait on the answer (speech correction): a fast model is recommended</param>
+public sealed record LlmTaskSummary(
+    string TaskKey, string LabelKey, string? ModelId, string? EffectiveModelId, string? EffectiveModelName, bool FastModelRecommended);
