@@ -16,7 +16,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Klacks.Common.Api.Llm;
 
 /// <summary>
-/// Registers the LLM area over the app's database context; called by <c>AddKlacksCommon</c> before the speech area. The ports get
+/// Registers the LLM area over the app's database context; called by <c>AddKlacksCommon</c> before the speech area, only when the app
+/// switched the area on (<see cref="KcLlmOptions.Enabled"/>). The ports get
 /// their default only when the app registered none: <see cref="ISecretProtector"/> (Data Protection under the app's purpose),
 /// <see cref="ILlmProviderChangeAudit"/> (no record), <see cref="ILlmProviderWebSearch"/> (not available),
 /// <see cref="ILlmUsageMeter"/> (no budget) and <see cref="ILlmHttpClientCustomizer"/> (no extra rules). Everything that reads the

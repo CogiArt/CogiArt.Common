@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
@@ -29,7 +30,8 @@ namespace Klacks.Common.Api.Llm;
 /// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
 /// update and the model choice stay open. <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
-/// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>.
+/// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
+/// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.
 /// </summary>
 public static class LlmEndpoints
 {
@@ -37,6 +39,11 @@ public static class LlmEndpoints
         this IEndpointRouteBuilder routes,
         Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
+        if (!routes.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Llm.Enabled)
+        {
+            throw new InvalidOperationException(KcLlmOptions.AreaNotEnabledMessage);
+        }
+
         configure(
             routes.MapGet(LlmRoutes.Providers, (LlmProviderService service, CancellationToken cancellationToken) =>
                 service.ListAsync(cancellationToken)),

@@ -5,10 +5,13 @@ using System.Text.RegularExpressions;
 namespace Klacks.Common.Api.Llm;
 
 /// <summary>
-/// The language-model settings an app gives the library: the tasks it lets the owner give their own model, the purpose its stored
+/// The language-model settings an app gives the library: whether it uses the LLM area at all, the tasks it lets the owner give their own model, the purpose its stored
 /// provider keys are protected under (no default: the app names its own, and the start fails without one), whether the provider
 /// settings are locked, the DeepSeek thinking switch and whether a key may travel over plain http to another machine.
 /// </summary>
+/// <param name="Enabled">True when the app uses the LLM area (its services, endpoints and tables); off by default, so an app that
+/// uses only the speech area needs no Data Protection, no secret purpose and no LLM tables. Set it in the <c>AddKlacksCommon</c>
+/// callback: the area is registered from it, and <c>MapKlacksCommonLlm</c> refuses to map without it</param>
 /// <param name="Tasks">The app's tasks (kebab-case keys, at most <see cref="LlmTaskKeys.MaxKeyLength"/> characters, each once)</param>
 /// <param name="ProviderSettingsLocked">True when the owner may not add, change, discover or delete providers</param>
 /// <param name="SecretPurpose">The Data Protection purpose of the stored keys; the app keeps its existing one</param>
@@ -22,6 +25,14 @@ public sealed partial class KcLlmOptions
 
     public const string MissingSecretPurposeMessage =
         "LLM SecretPurpose must name the Data Protection purpose the app protects its stored provider keys under.";
+
+    public const string AreaNotEnabledMessage =
+        "The LLM area is not switched on: set KlacksCommonOptions.Llm.Enabled in AddKlacksCommon before mapping its endpoints.";
+
+    public const string EnabledOutsideCallbackMessage =
+        "KlacksCommonOptions.Llm.Enabled must be set in the AddKlacksCommon callback: the LLM area is registered from it.";
+
+    public bool Enabled { get; set; }
 
     public IList<KcLlmTask> Tasks { get; set; } = [];
 

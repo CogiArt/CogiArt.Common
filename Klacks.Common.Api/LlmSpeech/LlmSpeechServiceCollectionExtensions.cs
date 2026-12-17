@@ -9,8 +9,9 @@ namespace Klacks.Common.Api.LlmSpeech;
 
 /// <summary>
 /// Makes the LLM area the speech area's default for the correction model (<see cref="LlmTaskSpeechCorrectionModelResolver"/>) and the
-/// cloud keys (<see cref="StoredKeyCloudSpeechProviderClient"/>); called by <c>AddKlacksCommon</c> after the app's registrations and
-/// before the speech area, so an app's own resolver or source registered before <c>AddKlacksCommon</c> wins.
+/// cloud keys (<see cref="StoredKeyCloudSpeechProviderClient"/>); called by <c>AddKlacksCommon</c> only when the app switched the LLM
+/// area on, after the app's registrations and before the speech area, so an app's own resolver or source registered before
+/// <c>AddKlacksCommon</c> wins. Without the LLM area the speech area keeps its own defaults (no correction, no cloud model).
 /// </summary>
 internal static class LlmSpeechServiceCollectionExtensions
 {

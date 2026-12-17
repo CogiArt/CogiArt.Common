@@ -14,16 +14,25 @@ namespace Klacks.Common.Api.Core;
 /// <summary>
 /// Registers the library's services over the app's own database context. The ports (<see cref="ICurrentOwnerId"/>,
 /// <see cref="IUiLanguageChangedHook"/>, <see cref="TimeProvider"/> and those of the LLM and the speech area) get defaults only when the
-/// app registered none, so an app may register its own before this call. Without its own correction model or cloud source the speech
-/// area uses the LLM area's (the task <c>speech-correction</c> or the default model, unmasked; the stored provider keys). The speech
-/// address, the LLM tasks and the secret purpose are checked when the app starts. The library never configures Data Protection: the app calls <c>AddDataProtection</c> (application name,
-/// key ring) and the default <see cref="ISecretProtector"/> only consumes its <c>IDataProtectionProvider</c>.
+/// app registered none, so an app may register its own before this call. The LLM area is registered only when the app switches it on
+/// with <see cref="KcLlmOptions.Enabled"/> in this call's callback (the callback runs once more on a probe instance at registration, so
+/// the switch must be set there, not in a later <c>Configure</c>; the start fails when the two disagree). Only then does the speech area
+/// use the LLM area's correction model (the task <c>speech-correction</c> or the default model, unmasked) and the stored provider keys
+/// when the app registered no correction model or cloud source of its own; without it the speech area keeps its own defaults (no
+/// correction, no cloud model) and needs neither Data Protection, nor a secret purpose, nor the LLM tables. The speech address, the
+/// LLM tasks and (with the LLM area) the secret purpose are checked when the app starts. The library never configures Data
+/// Protection: the app calls <c>AddDataProtection</c> (application name, key ring) and the default <see cref="ISecretProtector"/> only
+/// consumes its <c>IDataProtectionProvider</c>.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
     public static IServiceCollection AddKlacksCommon<TContext>(this IServiceCollection services, Action<KlacksCommonOptions>? configure = null)
         where TContext : DbContext
     {
+        var probe = new KlacksCommonOptions();
+        configure?.Invoke(probe);
+        var llmEnabled = probe.Llm.Enabled;
+
         var options = services.AddOptions<KlacksCommonOptions>();
         if (configure is not null)
         {
@@ -31,8 +40,9 @@ public static class KlacksCommonServiceCollectionExtensions
         }
 
         options.Validate(value => value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
+            .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
-            .Validate(value => !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
+            .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -40,8 +50,12 @@ public static class KlacksCommonServiceCollectionExtensions
         services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
-        services.AddKlacksCommonLlm<TContext>();
-        services.AddKlacksCommonLlmSpeech();
+        if (llmEnabled)
+        {
+            services.AddKlacksCommonLlm<TContext>();
+            services.AddKlacksCommonLlmSpeech();
+        }
+
         services.AddKlacksCommonSpeech<TContext>();
         return services;
     }

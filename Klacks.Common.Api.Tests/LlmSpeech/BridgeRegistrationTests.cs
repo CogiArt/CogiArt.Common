@@ -13,7 +13,8 @@ using Shouldly;
 namespace Klacks.Common.Api.Tests.LlmSpeech;
 
 /// <summary>
-/// The two bridges are the speech area's defaults only when the app registered none before <c>AddKlacksCommon</c>; and the speech area
+/// With the LLM area switched on (as on the test host) the two bridges are the speech area's defaults when the app registered none before
+/// <c>AddKlacksCommon</c> (without it see <see cref="SpeechOnlyHostTests"/>); and the speech area
 /// and the LLM area never name each other (only the bridge folder knows both).
 /// </summary>
 [TestFixture]

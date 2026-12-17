@@ -70,7 +70,11 @@ public class SpeechAiCorrectorTests
             .AddLogging()
             .AddDbContext<TestDbContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention())
             .AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider())
-            .AddKlacksCommon<TestDbContext>(options => options.Llm.SecretPurpose = LlmFactoryBuilder.SecretPurpose)
+            .AddKlacksCommon<TestDbContext>(options =>
+            {
+                options.Llm.Enabled = true;
+                options.Llm.SecretPurpose = LlmFactoryBuilder.SecretPurpose;
+            })
             .BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         var meter = new RecordingUsageMeter();

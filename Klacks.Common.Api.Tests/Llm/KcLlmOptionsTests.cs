@@ -65,11 +65,29 @@ public class KcLlmOptionsTests
     {
         var options = new KcLlmOptions();
 
+        options.Enabled.ShouldBeFalse();
         options.SecretPurpose.ShouldBeEmpty();
         options.Tasks.ShouldBeEmpty();
         options.ProviderSettingsLocked.ShouldBeFalse();
         options.DeepSeekDisableThinking.ShouldBeFalse();
         options.AllowKeyOverPlainHttp.ShouldBeFalse();
+    }
+
+    [Test]
+    public void Switching_the_llm_area_on_outside_the_AddKlacksCommon_callback_stops_the_start()
+    {
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddKlacksCommon<TestDbContext>(_ => { })
+            .Configure<KlacksCommonOptions>(options =>
+            {
+                options.Llm.Enabled = true;
+                options.Llm.SecretPurpose = Purpose;
+            })
+            .BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value)
+            .Message.ShouldContain(KcLlmOptions.EnabledOutsideCallbackMessage);
     }
 
     private static string StartFails(Action<KcLlmOptions> configure) =>
@@ -81,6 +99,7 @@ public class KcLlmOptionsTests
             .AddLogging()
             .AddKlacksCommon<TestDbContext>(options =>
             {
+                options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = Purpose;
                 configure(options.Llm);
             })

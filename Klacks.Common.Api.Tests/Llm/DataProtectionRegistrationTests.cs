@@ -21,7 +21,7 @@ public class DataProtectionRegistrationTests
     [Test]
     public void AddKlacksCommon_never_configures_data_protection()
     {
-        var services = new ServiceCollection().AddKlacksCommon<TestDbContext>(options => options.Llm.SecretPurpose = "p");
+        var services = new ServiceCollection().AddKlacksCommon<TestDbContext>(options => { options.Llm.Enabled = true; options.Llm.SecretPurpose = "p"; });
 
         services.ShouldNotContain(descriptor => descriptor.ServiceType == typeof(IDataProtectionProvider));
         services.ShouldNotContain(descriptor => descriptor.ServiceType == typeof(IConfigureOptions<DataProtectionOptions>));
@@ -37,7 +37,7 @@ public class DataProtectionRegistrationTests
     {
         var services = new ServiceCollection()
             .AddSingleton<ISecretProtector, AppProtector>()
-            .AddKlacksCommon<TestDbContext>(options => options.Llm.SecretPurpose = "p");
+            .AddKlacksCommon<TestDbContext>(options => { options.Llm.Enabled = true; options.Llm.SecretPurpose = "p"; });
 
         services.Where(descriptor => descriptor.ServiceType == typeof(ISecretProtector))
             .Select(descriptor => descriptor.ImplementationType)

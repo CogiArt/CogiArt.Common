@@ -115,6 +115,7 @@ internal sealed class TestHost : IAsyncDisposable
         {
             options.SupportedUiLanguages = supportedLanguages;
             options.Speech.LocalSttUrl = TestSpeechServiceUrl;
+            options.Llm.Enabled = true;
             options.Llm.SecretPurpose = TestSecretPurpose;
             speech?.Invoke(options.Speech);
             llm?.Invoke(options.Llm);
