@@ -279,6 +279,45 @@ public class SpeechTranscriptRefinerTests
         await _corrector.Received(1).CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), left, Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task A_real_cleanup_that_runs_into_the_deadline_is_tallied_and_charged()
+    {
+        var client = Substitute.For<ILocalCleanupClient>();
+        var stepEnded = new List<Task>();
+        client.CompleteAsync(default!, default!, default).ReturnsForAnyArgs(call =>
+        {
+            var wait = Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2));
+            stepEnded.Add(wait.ContinueWith(_ => { }, TaskScheduler.Default));
+            return wait.ContinueWith<SpeechCleanupCompletion>(
+                task => throw new OperationCanceledException(call.ArgAt<CancellationToken>(2)), TaskScheduler.Default);
+        });
+        var tally = new SpeechCleanupSlownessTally();
+        var usage = new RecordingUsageMeter();
+        var options = TestSpeechTarget.Options(new KcSpeechOptions { CleanupUrl = "http://127.0.0.1:8090/" });
+        _cleaner = new SpeechCleaner(options, client, tally, usage, _time, NullLogger<SpeechCleaner>.Instance);
+
+        for (var run = 0; run < SpeechCleanupServiceLimits.SlowThreshold; run++)
+        {
+            var call = Create().RefineAsync("ähm frag Quen nach dem Stand", German, false, true, CancellationToken.None);
+            _time.Advance(SpeechPostProcessingLimits.Deadline);
+
+            (await call.WaitAsync(WaitLimit)).Correction.ShouldBe(SpeechCorrectionOutcomes.UncorrectedTimeout);
+            await stepEnded[run].WaitAsync(WaitLimit);
+        }
+
+        await WaitUntilAsync(() => usage.Added.Count == SpeechCleanupServiceLimits.SlowThreshold);
+        await WaitUntilAsync(() => tally.OftenSlow);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var limit = new CancellationTokenSource(WaitLimit);
+        while (!condition())
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), limit.Token);
+        }
+    }
+
     private SpeechTranscriptRefiner Create() =>
         new(
             _glossary,

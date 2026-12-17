@@ -16,8 +16,9 @@ namespace Klacks.Common.Api.Speech.Transcription;
 /// it changes the text, that text is the result, the text before it goes along, and the AI correction does not run on top. Otherwise
 /// the AI correction runs when it is asked for (<see cref="ISpeechAiCorrector"/>). Cleanup and correction share one time budget of
 /// <see cref="SpeechPostProcessingLimits.Deadline"/>, counted from the end of the name list: the cleanup gets all of it, the correction
-/// what is left, and is not started when less than <see cref="SpeechPostProcessingLimits.MinCorrection"/> is left. Each step is cut off
-/// at its limit even when it ignores its cancellation. Whatever fails, the text of the name list stays (the recognised text when the
+/// what is left, and is not started when less than <see cref="SpeechPostProcessingLimits.MinCorrection"/> is left. Each step gets the
+/// caller's token and its limit, so it can tell its own time-out (and tally and charge it) from a cancellation of the caller; the
+/// refiner stops waiting at the same limit, so a step that ignores its limit cannot pass the deadline. Whatever fails, the text of the name list stays (the recognised text when the
 /// name list itself fails), and <see cref="RefinedTranscript.Correction"/> says what came of it (<see cref="SpeechCorrectionOutcomes"/>).
 /// Only the type of an exception is logged, never text.
 /// </summary>
@@ -133,7 +134,7 @@ public sealed class SpeechTranscriptRefiner(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {
-            return await step(limit, linked.Token).WaitAsync(linked.Token);
+            return await step(limit, cancellationToken).WaitAsync(linked.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

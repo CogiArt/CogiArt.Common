@@ -284,8 +284,8 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     constants `SpeechCorrectionLimits.MaxOutputTokens = 1024`, `SpeechCleanupServiceLimits.MaxOutputTokens = 512`, `OutputTokensPerInputToken = 2`, `OutputTokenSlack = 32`.
   - Budget check estimate = `UsageEstimate.Tokens(requestChars) + cap` (was: + fixed cap). Refusal → `Skipped`. Tokens of every call made are recorded (Distill rule).
   - `SpeechLanguageNames` (`de` German, `en` English, `fr` French, `it` Italian) replaces Distill's `StartGreetingDefaults.LanguageNames`.
-  - Corrector outcomes: no model / budget → `Skipped`; time limit 3 s → `TimedOut`; exception, `!Success`, `Truncated`, `ReasoningOnly`, empty, `HasLeftover`, guard refusal → `Failed`;
-    accepted equal → `Unchanged`; accepted different → `Changed`. Cleaner: no service / not German / too long / budget → `Skipped`; limit 3 s → `TimedOut` (tally records it);
+  - Corrector outcomes: no model / budget → `Skipped`; the time limit it is given (decision 13) → `TimedOut`; exception, `!Success`, `Truncated`, `ReasoningOnly`, empty, `HasLeftover`, guard refusal → `Failed`;
+    accepted equal → `Unchanged`; accepted different → `Changed`. Cleaner: no service / not German / too long / budget → `Skipped`; the limit it is given → `TimedOut` (tally records it);
     failure or guard refusal → `Failed`; equal → `Unchanged`; accepted → `Changed`. Log lines keep Distill's texts (outcome + length), no text.
 
 - [ ] **Step 1: Write the failing tests:** port Distill `SpeechAiCorrectorTests` (16; masking cases become a fake `ISpeechCorrectionModel` with `MasksText = true`),
