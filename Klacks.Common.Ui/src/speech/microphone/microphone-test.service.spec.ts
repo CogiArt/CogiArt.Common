@@ -390,7 +390,7 @@ describe('MicrophoneTestService', () => {
       run = service.runCheck();
       (await statusRequest()).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
       await run;
-      expect(line('speech')?.state).toBe('skipped');
+      expect(line('speech')).toMatchObject({ state: 'skipped', textKey: MicrophoneCheckKeys.SKIPPED });
     });
 
     it('probes the system default when the stored microphone is not in the list', async () => {

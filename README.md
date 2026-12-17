@@ -638,7 +638,11 @@ The second block comes from the looser pattern
   `ResolveForTaskAsync` for declared tasks. Distill binds `Distill:Administration:ProviderSettingsLocked` to `Llm.ProviderSettingsLocked`.
 - `GET api/llm/administration` gained `allowKeyOverPlainHttp`; `GET api/llm/tasks` is new.
 - Distill must keep its own `ISpeechCorrectionModelResolver` (pseudonymisation). If it took the library's, dictated text would go
-  unmasked, and only to the model chosen for `speech-correction` (never the default).
+  unmasked, and only to the model chosen for `speech-correction` (never the default). Distill registers it before `AddKlacksCommon`
+  and sets `o.Speech.RequireAppCorrectionResolver = true`, so a wrong order stops the start instead of sending unmasked text (section 8).
+- The recovery-way branch of Distill's `errorKeyFor` becomes `provideKlacksCommon({ errorHandledByApp })` (section 4): the library then
+  shows no text or toast for those answers.
+- Address texts now say "the computer running {{appName}}" instead of "this computer" (server mode); Distill passes its `appName`.
 - Guard tests to rewrite: `AssistantProviderAccessGuardTests`, `LlmStoredEndpointGuardTests`, `ProviderSettingsLockGuardTests` (the lock
   now sits on four library routes), `UnrestrictedRouteGuardTests` (against the endpoint table above); fakes `FakeLlmProviderFactory`,
   `FakeAssistantLlmResolver` follow the rename. `docs/api.md:986` ("exactly one model, no fallback") is outdated.
@@ -665,6 +669,9 @@ Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, ch
 5. Pennino's writing call uses `ResolveForTaskAsync("writing")`; its own cloud-speech source and `CloudSpeechProviderHosts` use can go
    (the bridge reads the keys from `llm_provider_setting`).
 6. Its outbound guard lists the exact files above (not suffixes).
+7. If Pennino keeps its own cloud-speech source for a transition, it registers it before `AddKlacksCommon` and sets
+   `o.Speech.RequireAppCloudSpeechProviderSource = true` (section 8). An app without dictation sets `o.Speech.Enabled = false` and
+   passes `KlacksCommonAreas.Llm | KlacksCommonAreas.WithoutSpeech` (section 5).
 
 ### 8. Integrating into an app that already has its own speech/LLM tables and services
 
@@ -707,8 +714,10 @@ A registration by type, instance or factory from the app passes; keyed registrat
 `IsRefusedDestination(exception)`) is asked for the four LLM-area clients only; the two local clients talk only to the configured
 addresses (`LocalSttUrl`, `CleanupUrl`) and take no customizer. Registrations under the same name are merged by
 `IHttpClientFactory` in order, so an app client registered earlier under one of these names gets the library's settings (timeout,
-primary handler) on top and keeps its own extra handlers in the chain (tested for the timeout of `llm`). **Give the app's own clients
-other names**, and put its rules for the library's clients into the customizer.
+primary handler) on top and keeps its own extra handlers in the chain (tested for the timeout of `llm`). The other way round, an app
+registration under one of these names made **after** `AddKlacksCommon` overrides the library's settings and can replace the primary
+handler without redirect and proxy. **Give the app's own clients other names**, and put its rules for the library's clients into the
+customizer.
 
 **Tables.** The library's tables are its own (`owner_preference`, `speech_setting`, `speech_glossary_entry`, the four `llm_` tables;
 names and keys as in Distill). An app with older tables of the same purpose migrates the rows once into them; the library never

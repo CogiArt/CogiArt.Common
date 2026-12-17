@@ -211,6 +211,20 @@ describe('SpeechVoiceCardComponent', () => {
       expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F4');
     });
 
+    it('goes back without a text when the app handles the error itself', async () => {
+      TestBed.overrideProvider(KC_ERROR_HANDLED_BY_APP, { useValue: handledByTestApp });
+      await create();
+
+      typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:M2');
+      await settle(fixture);
+      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+      await settle(fixture);
+
+      expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F1');
+      expect(textOf(field('kc-voice-error'))).toBe('');
+      expect(toasts()).toEqual([]);
+    });
+
     it('goes back and shows the text when the voice is refused', async () => {
       await create();
 

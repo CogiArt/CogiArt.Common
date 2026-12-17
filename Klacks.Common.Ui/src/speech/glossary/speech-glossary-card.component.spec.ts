@@ -310,6 +310,19 @@ describe('SpeechGlossaryCardComponent', () => {
       expect(notifier.success).toHaveBeenCalledExactlyOnceWith('settings.speech.glossary.deleted');
     });
 
+    it('says nothing for a delete the app handles itself, shows no toast and loads nothing again', async () => {
+      TestBed.overrideProvider(KC_ERROR_HANDLED_BY_APP, { useValue: handledByTestApp });
+      await create();
+
+      await click(rows()[1].querySelector('.entry-remove') as HTMLElement);
+      await answer(write('DELETE'), APP_HANDLED_BODY, APP_HANDLED_STATUS);
+
+      http.expectNone(URL);
+      expect(rows().length).toBe(2);
+      expect(textOf(field('kc-glossary-error'))).toBe('');
+      expect(notifier.success).not.toHaveBeenCalled();
+    });
+
     it('names a failed delete for the whole card', async () => {
       await create();
 
