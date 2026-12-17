@@ -139,6 +139,9 @@ importProvidersFrom(TranslateModule.forRoot({
   `LanguageService.start()` run at app start, and `PreferenceSyncService.load()` runs after sign-in.
 - `KcNotifier` has `error(textKey)` and an optional `success?(textKey)`; the speech cards confirm a save with `common.saved` only
   when the app offers `success`.
+- `ExplanationStateService` (`@klacks/common/core`, root) holds which collapsible explanations are open (`isExpanded(id)`,
+  `toggle(id)`, browser storage key `expandedExplanations` with the app's prefix). The app uses it for explanations of its own pages,
+  so library and app explanations share one open/closed state.
 - `notifier` takes one of three forms:
   - a ready object: `notifier: { error: key => … }`;
   - a class: `notifier: AppToastService`. The library registers the class and uses the same instance (`useExisting`), so the app's

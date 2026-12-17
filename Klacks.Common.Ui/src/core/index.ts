@@ -9,6 +9,7 @@ export * from './dialog/kc-dialog-options.interface';
 export * from './dialog/kc-dialog-sizes.constants';
 export * from './dialog/open-kc-dialog.helper';
 export * from './error-key.helper';
+export * from './explanation/explanation-state.service';
 export * from './explanation/kc-explanation-extras-inputs.interface';
 export * from './explanation/kc-explanation.component';
 export * from './format/kc-timestamp.pipe';
