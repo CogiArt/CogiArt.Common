@@ -254,10 +254,11 @@ app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per K
 that address, never logged), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
-`SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
+`SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
+"Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 8). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
 http(s) address without user info, query or fragment. A malformed `CleanupUrl` only means "no cleanup service".
 
-Ports (all optional; without them nothing throws):
+Ports (all optional; without them nothing throws; an app that must bring its own resolver or cloud source makes that fail-closed, see section 8):
 
 The "Library default" column holds for an app **without** the LLM area. With `Llm.Enabled` the library registers two bridges
 instead (only where the app registered nothing of its own before `AddKlacksCommon`): `ICloudSpeechProviderSource` =
@@ -664,6 +665,54 @@ Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, ch
 5. Pennino's writing call uses `ResolveForTaskAsync("writing")`; its own cloud-speech source and `CloudSpeechProviderHosts` use can go
    (the bridge reads the keys from `llm_provider_setting`).
 6. Its outbound guard lists the exact files above (not suffixes).
+
+### 8. Integrating into an app that already has its own speech/LLM tables and services
+
+For an app that ran its own speech or LLM code before (Distill, Pennino) and moves to the library step by step.
+
+**Registration order.** Every port of the library is registered with `TryAdd`, so **an app port registered BEFORE `AddKlacksCommon`
+wins** and the library adds no second one: `ICurrentOwnerId`, `IUiLanguageChangedHook`, `TimeProvider`, `ISpeechCorrectionModelResolver`,
+`ICloudSpeechProviderSource`, `ISpeechGlossaryNameSource`, `ILlmUsageMeter`, `ISpokenTextFilter`, and with the LLM area
+`ISecretProtector`, `ILlmProviderChangeAudit`, `ILlmProviderWebSearch`, `ILlmHttpClientCustomizer`. A port registered after the call
+also resolves to the app's (the last registration wins), but then the library's default stays in the container next to it
+(`GetServices` returns both). Register ports before the call. With the LLM area on, the speech area's defaults are the LLM bridges
+(`LlmTaskSpeechCorrectionModelResolver`, `StoredKeyCloudSpeechProviderClient`), which read the library's `llm_` tables, not the app's.
+
+**Fail-closed ports.** An app whose own resolver or cloud source must decide (because its keys or task models live in its own tables)
+sets in the `AddKlacksCommon` callback:
+
+```csharp
+o.Speech.RequireAppCorrectionResolver = true;          // default false
+o.Speech.RequireAppCloudSpeechProviderSource = true;   // default false
+```
+
+The start then fails (`OptionsValidationException`, `KcSpeechOptions.MissingAppCorrectionResolverMessage` /
+`MissingAppCloudSpeechProviderSourceMessage`) while the active, i.e. last, registration of that port is the library's own
+(`NoSpeechCorrectionModel`, `LlmTaskSpeechCorrectionModelResolver`, `NoCloudSpeechProviders`, `StoredKeyCloudSpeechProviderClient`).
+A registration by type, instance or factory from the app passes; keyed registrations do not count. With the speech area off
+(`Speech.Enabled = false`) the flags have no effect.
+
+**Named HTTP clients.** The library registers these names (see `LlmHttpClientNames`, `LocalSttContract`, `LocalCleanupContract`):
+
+| Name | Area | Timeout | App's rules via `ILlmHttpClientCustomizer` |
+|---|---|---|---|
+| `llm` | LLM | 5 min | yes |
+| `llm-sync` | LLM (model update) | 30 s, answer capped, + `ResponseObservingHandler` | yes |
+| `llm-discovery` | LLM (discover) | 5 s, answer capped | yes |
+| `cloud-stt` | LLM (registered with the LLM area, used by the speech bridge) | none (the caller's time limit), no log lines | yes |
+| `local-stt` | Speech (Klacks.Stt: recognition, voice, models) | none (the caller's time limit), bearer key handler | **no** |
+| `local-cleanup` | Speech (local cleanup service) | none (the caller's time limit) | **no** |
+
+`ILlmHttpClientCustomizer` (`CreatePrimaryHandler(clientName, services)`, `CreateHandlers(clientName, services)`,
+`IsRefusedDestination(exception)`) is asked for the four LLM-area clients only; the two local clients talk only to the configured
+addresses (`LocalSttUrl`, `CleanupUrl`) and take no customizer. Registrations under the same name are merged by
+`IHttpClientFactory` in order, so an app client registered earlier under one of these names gets the library's settings (timeout,
+primary handler) on top and keeps its own extra handlers in the chain (tested for the timeout of `llm`). **Give the app's own clients
+other names**, and put its rules for the library's clients into the customizer.
+
+**Tables.** The library's tables are its own (`owner_preference`, `speech_setting`, `speech_glossary_entry`, the four `llm_` tables;
+names and keys as in Distill). An app with older tables of the same purpose migrates the rows once into them; the library never
+reads an app table directly (only through the ports above).
 
 ## Development
 

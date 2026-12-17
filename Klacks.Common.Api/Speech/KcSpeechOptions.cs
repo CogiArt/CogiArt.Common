@@ -39,6 +39,26 @@ public sealed partial class KcSpeechOptions
     /// </summary>
     public bool Enabled { get; set; } = true;
 
+    public const string MissingAppCorrectionResolverMessage =
+        "Speech RequireAppCorrectionResolver is set, but no ISpeechCorrectionModelResolver of the app is registered: the library's default would decide the correction model.";
+
+    public const string MissingAppCloudSpeechProviderSourceMessage =
+        "Speech RequireAppCloudSpeechProviderSource is set, but no ICloudSpeechProviderSource of the app is registered: the library's default would decide the cloud providers.";
+
+    /// <summary>
+    /// True when the app must bring its own <c>ISpeechCorrectionModelResolver</c> (fail-closed): the start fails with
+    /// <see cref="MissingAppCorrectionResolverMessage"/> while the library's default is the active one (registration order or a missing
+    /// registration). Default false. Without the speech area it has no effect.
+    /// </summary>
+    public bool RequireAppCorrectionResolver { get; set; }
+
+    /// <summary>
+    /// True when the app must bring its own <c>ICloudSpeechProviderSource</c> (fail-closed): the start fails with
+    /// <see cref="MissingAppCloudSpeechProviderSourceMessage"/> while the library's default is the active one. Default false. Without the
+    /// speech area it has no effect.
+    /// </summary>
+    public bool RequireAppCloudSpeechProviderSource { get; set; }
+
     public string LocalSttUrl { get; set; } = DefaultLocalSttUrl;
 
     /// <summary>

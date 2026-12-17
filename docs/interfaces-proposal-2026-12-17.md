@@ -305,3 +305,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   existing calls `ApplyKlacksCommonConfigurations()` and `(Llm)` must keep the speech tables). Proven hosts: theme + language only, and
   a headless host with the LLM area and no speech (both in Development, i.e. with scope and build validation, neither touches a
   `speech_` table).
+- **Apps with their own speech/LLM tables (R4):** README section 8 documents the registration order (ports before `AddKlacksCommon`
+  win), the six named clients and which of them the `ILlmHttpClientCustomizer` covers (`llm`, `llm-sync`, `llm-discovery`,
+  `cloud-stt`; not `local-stt`, `local-cleanup`), and the merge of same-name clients (the library's settings win; app clients get
+  other names). New fail-closed options `Speech.RequireAppCorrectionResolver` and `Speech.RequireAppCloudSpeechProviderSource`
+  (default false): the start fails while the library's own default of that port is the active registration.

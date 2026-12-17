@@ -5,6 +5,8 @@ using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.LlmSpeech;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
+using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Correction;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,7 +26,9 @@ namespace Klacks.Common.Api.Core;
 /// Protection: the app calls <c>AddDataProtection</c> (application name, key ring) and the default <see cref="ISecretProtector"/> only
 /// consumes its <c>IDataProtectionProvider</c>. The speech area is on by default; an app without speech switches it off with
 /// <see cref="KcSpeechOptions.Enabled"/> in the same callback (same rule as the LLM switch): then nothing of it is registered, its
-/// address is not checked and the bridge to the LLM area is left out too.
+/// address is not checked and the bridge to the LLM area is left out too. With <see cref="KcSpeechOptions.RequireAppCorrectionResolver"/>
+/// or <see cref="KcSpeechOptions.RequireAppCloudSpeechProviderSource"/> the start fails while the active (last) registration of that
+/// port is the library's own default; a factory registration counts as the app's.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -47,6 +51,12 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
+            .Validate(
+                value => !value.Speech.Enabled || !value.Speech.RequireAppCorrectionResolver || IsAppRegistration<ISpeechCorrectionModelResolver>(services),
+                KcSpeechOptions.MissingAppCorrectionResolverMessage)
+            .Validate(
+                value => !value.Speech.Enabled || !value.Speech.RequireAppCloudSpeechProviderSource || IsAppRegistration<ICloudSpeechProviderSource>(services),
+                KcSpeechOptions.MissingAppCloudSpeechProviderSourceMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -70,5 +80,12 @@ public static class KlacksCommonServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    private static bool IsAppRegistration<TService>(IServiceCollection services)
+    {
+        var active = services.LastOrDefault(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(TService));
+        var implementation = active?.ImplementationType ?? active?.ImplementationInstance?.GetType();
+        return active is not null && implementation?.Assembly != typeof(KlacksCommonOptions).Assembly;
     }
 }
