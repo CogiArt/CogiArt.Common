@@ -39,6 +39,8 @@ public class SpeechLogLeakTests
 {
     private const string TranscribePath = "/api/speech/transcribe?language=de&correct=true";
     private const string SettingsPath = "/api/speech/settings";
+    private const string SynthesizePath = "/api/speech/synthesize";
+    private const string VoicePath = "/api/speech/voice";
     private const string ServiceHost = "stt-leak-host-5c.example.org";
     private const string CleanupHost = "cleanup-leak-host-9f.example.org";
     private const string ServiceKey = "stt-leak-key-0b6e";
@@ -140,6 +142,35 @@ public class SpeechLogLeakTests
     }
 
     [Test]
+    public async Task No_log_line_or_answer_of_the_voice_routes_holds_the_text_the_key_the_address_or_the_service_words()
+    {
+        await TestDatabase.ResetAsync();
+        _host.Services.GetRequiredService<SpeechModelInstallStatus>().AllReady();
+        _host.Logs.Clear();
+        (await _host.Client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var responses = new List<string>();
+
+        _recognition = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(TestWav.Pcm16Mono()) };
+        var spoken = await SpeakAsync();
+        spoken.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _recognition = () => Json(HttpStatusCode.InternalServerError, $"{{\"error\":\"{ServiceWords}{TextMarker}\"}}");
+        responses.Add(await (await SpeakAsync()).Content.ReadAsStringAsync());
+        _recognition = () => throw new HttpRequestException(ServiceWords + TextMarker + ServiceHost);
+        responses.Add(await (await SpeakAsync()).Content.ReadAsStringAsync());
+        responses.Add(await _host.Client.GetStringAsync(VoicePath));
+        _recognition = () => Json(HttpStatusCode.OK, "{\"data\":[{\"id\":\"" + ServiceWords + "\"}]}");
+        responses.Add(await _host.Client.GetStringAsync(VoicePath));
+
+        var entries = _host.Logs.Entries.Where(entry => !LoggingExempt.Contains(entry.Category)).ToList();
+        entries.Count(entry => entry.Template == SpeechSynthesisDurationLog.Message).ShouldBe(3);
+        SecretLeakScan.FindLeak(
+            [("key", ServiceKey), ("address", ServiceHost), ("service words", ServiceWords), ("spoken text", TextMarker)],
+            [],
+            responses,
+            entries).ShouldBeNull();
+    }
+
+    [Test]
     public async Task No_outcome_leaks_the_text_the_service_words_or_the_address()
     {
         var logs = new LogCapture();
@@ -180,7 +211,7 @@ public class SpeechLogLeakTests
     {
         var input = new SpeechSynthesisInput { Text = TextMarker, Language = "de" };
 
-        input.ToString().ShouldNotContain(TextMarker);
+        $"{input}".ShouldNotContain(TextMarker);
         SpeechSynthesisResult.Synthesized(Encoding.ASCII.GetBytes(TextMarker)).ToString().ShouldNotContain(TextMarker);
         SpeechSynthesisResult.Failed(SpeechFailureKind.Busy, 5).ToString().ShouldNotContain(TextMarker);
         new VoiceStatus(false, SpeechFailureKind.Unreachable, true, "supertonic:F1", SpeechModelInstallState.Ready).ToString()
@@ -214,6 +245,11 @@ public class SpeechLogLeakTests
             return SpeechSynthesisResult.Failed(SpeechFailureKind.Unreachable);
         }
     }
+
+    private Task<HttpResponseMessage> SpeakAsync() =>
+        _host.Client.PostAsync(
+            SynthesizePath,
+            new StringContent(JsonSerializer.Serialize(new { text = TextMarker + " bleibt hier.", language = "de" }), Encoding.UTF8, "application/json"));
 
     private static HttpResponseMessage SpeechBusy()
     {
