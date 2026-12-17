@@ -2,6 +2,7 @@
 
 import { missingAppKeys } from '@klacks/common/appearance';
 import { missingRequiredAppKeys, TranslationCatalogue } from '@klacks/common/core';
+import { LLM_REQUIRED_APP_KEYS } from '@klacks/common/llm';
 import { SPEECH_REQUIRED_APP_KEYS } from '@klacks/common/speech';
 import deTexts from './de.json';
 import enTexts from './en.json';
@@ -17,6 +18,10 @@ describe('demo language files', () => {
 
   it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the speech cards need from the app', (language) => {
     expect(missingRequiredAppKeys(CATALOGUES[language], SPEECH_REQUIRED_APP_KEYS)).toEqual([]);
+  });
+
+  it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the LLM section needs from the app and the label of its task', (language) => {
+    expect(missingRequiredAppKeys(CATALOGUES[language], [...LLM_REQUIRED_APP_KEYS, 'demo.task.writing'])).toEqual([]);
   });
 
   it('have the same sorted keys in every language and no empty text', () => {

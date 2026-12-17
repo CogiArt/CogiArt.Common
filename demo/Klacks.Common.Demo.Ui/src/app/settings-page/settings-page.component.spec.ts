@@ -31,6 +31,53 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
   ['/api/speech/status', { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' }],
   ['/api/speech/glossary', { builtIn: [{ term: 'Mirabelle', mishearings: ['mira bell'] }], own: [] }],
   ['/api/speech/voice', { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' }],
+  [
+    '/api/llm/providers',
+    [
+      {
+        providerId: 'fake',
+        providerName: 'Fake',
+        baseUrl: 'http://127.0.0.1:5180/fake-llm/v1/',
+        requiresApiKey: true,
+        hasApiKey: true,
+        isEnabled: true,
+        apiVersion: null,
+        priority: 10,
+      },
+    ],
+  ],
+  [
+    '/api/llm/models',
+    [
+      { modelId: 'fake-fake-chat', modelName: 'fake-chat', apiModelId: 'fake-chat', providerId: 'fake', isEnabled: true, isDefault: true },
+      { modelId: 'fake-o3-mini', modelName: 'o3-mini', apiModelId: 'o3-mini', providerId: 'fake', isEnabled: true, isDefault: false },
+    ],
+  ],
+  [
+    '/api/llm/tasks',
+    [
+      {
+        taskKey: 'writing',
+        labelKey: 'demo.task.writing',
+        modelId: null,
+        effectiveModelId: 'fake-fake-chat',
+        effectiveModelName: 'fake-chat',
+        fastModelRecommended: false,
+        fallbackToDefault: true,
+      },
+      {
+        taskKey: 'speech-correction',
+        labelKey: 'ai-settings.task.label.speech-correction',
+        modelId: null,
+        effectiveModelId: null,
+        effectiveModelName: null,
+        fastModelRecommended: true,
+        fallbackToDefault: false,
+      },
+    ],
+  ],
+  ['/api/llm/models/sync-log?limit=20', []],
+  ['/api/llm/administration', { providerSettingsLocked: false, allowKeyOverPlainHttp: false }],
 ];
 
 describe('SettingsPageComponent', () => {
@@ -101,6 +148,21 @@ describe('SettingsPageComponent', () => {
     expect(section?.querySelector('demo-speech-input-bar button#demo-voice-answer')).not.toBeNull();
     expect(section?.querySelector('demo-speech-input-bar input#demo-speech-input')).not.toBeNull();
     expect(text('#demo-speech-phase')).toBe('Bereit');
+  });
+
+  it('shows the section "AI" with the library section, its cards and the demo task "writing"', async () => {
+    await render('de');
+
+    expect(text('h2#demo-settings-ai-heading')).toBe('KI');
+    const section = element().querySelector('section[aria-labelledby="demo-settings-ai-heading"]');
+    expect(section?.querySelector('kc-llm-settings-section kc-llm-providers-card')).not.toBeNull();
+    expect(section?.querySelector('kc-llm-settings-section kc-llm-models-card')).not.toBeNull();
+    expect(section?.querySelector('kc-llm-settings-section kc-llm-sync-log-card')).not.toBeNull();
+    const taskCard = section?.querySelector('kc-llm-settings-section kc-llm-task-models-card');
+    expect(taskCard?.textContent).toContain('Schreiben');
+    expect(taskCard?.textContent).toContain('Standardmodell (fake-chat)');
+    expect(taskCard?.textContent).toContain('Keine Korrektur');
+    expect(taskCard?.textContent).toContain('Ohne Modell keine Korrektur');
   });
 
   it('offers all eight themes and the four languages of the demo', async () => {

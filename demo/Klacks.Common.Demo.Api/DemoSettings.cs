@@ -4,7 +4,7 @@ namespace Klacks.Common.Demo.Api;
 
 /// <summary>
 /// The demo's configuration keys and its request header. <see cref="SpeechSectionKey"/> is bound into the library's speech options
-/// (the addresses of the fake services); <see cref="CorrectionModeKey"/> picks the behaviour of the demo's correction model, <see cref="VoiceModeKey"/> the one of its stand-in voice, and <see cref="FakeCloudProviderKey"/> names a stand-in cloud provider (empty: none). The header stands for the CSRF or session check a real app attaches to its
+/// (the addresses of the fake services); <see cref="CorrectionModeKey"/> picks the behaviour of the demo's correction model, <see cref="VoiceModeKey"/> the one of its stand-in voice, and <see cref="FakeCloudProviderKey"/> names a stand-in cloud provider (empty: none), and <see cref="LlmSectionKey"/> is bound into the library's LLM options. The header stands for the CSRF or session check a real app attaches to its
 /// write endpoints; the demo asks for it on every endpoint that writes. <see cref="DataProtectionApplicationName"/> and
 /// <see cref="SecretPurpose"/> protect the stored LLM keys, as an app sets its own.
 /// </summary>
@@ -17,6 +17,7 @@ public static class DemoSettings
     public const string VoiceModeKey = "Demo:Speech:VoiceMode";
     public const string FakeCloudProviderKey = "Demo:Speech:FakeCloudProvider";
     public const string FakeCloudUrlKey = "Demo:Speech:FakeCloudUrl";
+    public const string LlmSectionKey = "Demo:Llm";
     public const char LanguageSeparator = ',';
     public const string RequestHeader = "X-Kc-Demo-Request";
     public const string RequestHeaderValue = "1";

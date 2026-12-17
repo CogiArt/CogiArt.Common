@@ -2,11 +2,15 @@
 
 using System.Text.Json.Serialization;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Llm;
+using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Demo.Api;
+using Klacks.Common.Demo.Api.FakeLlm;
 using Klacks.Common.Demo.Api.FakeStt;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +21,10 @@ using Microsoft.EntityFrameworkCore;
 // cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode). The
 // fake speech service also stands in for the voice (Demo:Speech:VoiceMode); Demo:Speech:FakeCloudProvider names a stand-in cloud
 // provider, and Demo:Speech:LocalSttAvailable=false runs the demo like an app without a local speech service. Stored LLM keys are
-// protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings).
+// protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings). The LLM area is switched on
+// with the tasks writing and speech-correction; Demo:Llm is bound into its options (e.g. ProviderSettingsLocked,
+// AllowKeyOverPlainHttp), a fake OpenAI-compatible provider answers below /fake-llm/v1/, and every LLM client may only call this
+// machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -28,7 +35,12 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
 builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
 builder.Services.AddDbContext<DemoDbContext>(options => DemoDatabase.Configure(options, connectionString));
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
+if (!string.Equals(builder.Configuration[DemoSettings.CorrectionModeKey], DemoCorrectionMode.Llm, StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
+}
+
+builder.Services.AddSingleton<ILlmHttpClientCustomizer, DemoLlmHttpClientCustomizer>();
 builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName);
 builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
@@ -39,6 +51,9 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     }
 
     builder.Configuration.GetSection(DemoSettings.SpeechSectionKey).Bind(options.Speech);
+    builder.Configuration.GetSection(DemoSettings.LlmSectionKey).Bind(options.Llm);
+    options.Llm.Enabled = true;
+    options.Llm.Tasks = DemoLlmTasks.All;
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
 });
@@ -49,6 +64,7 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<DemoDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
 }
 
 void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKind kind)
@@ -61,6 +77,8 @@ void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKi
 
 app.MapKlacksCommonPreferences(RequireDemoHeaderOnWrites);
 app.MapKlacksCommonSpeech(RequireDemoHeaderOnWrites);
+app.MapKlacksCommonLlm(RequireDemoHeaderOnWrites);
+app.MapFakeLlm();
 app.MapFakeStt();
 app.MapFakeCleanup();
 
