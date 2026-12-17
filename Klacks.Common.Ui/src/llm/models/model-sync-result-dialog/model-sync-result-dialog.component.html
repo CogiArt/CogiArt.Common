@@ -1,0 +1,61 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="kc-model-sync-title">{{ 'ai-settings.sync.result-title' | translate }}</h2>
+</div>
+<div class="modal-body">
+  @if (result(); as answer) {
+    <p class="summary" id="kc-model-sync-summary">
+      {{
+        'ai-settings.sync.summary'
+          | translate: { added: totals().newModels, failed: totals().failedModels, removed: totals().deactivatedModels }
+      }}
+    </p>
+    <p class="time">{{ 'ai-settings.sync.time' | translate: { time: (answer.syncedAt | kcTimestamp: language()) } }}</p>
+
+    @if (answer.defaultModelName; as defaultName) {
+      <p class="default-model" id="kc-model-sync-default">{{ 'ai-settings.sync.default-set' | translate: { name: defaultName } }}</p>
+    }
+
+    @if (switchedOffNames().length > 0) {
+      <ul class="switched-off" id="kc-model-sync-switched-off">
+        @for (name of switchedOffNames(); track $index) {
+          <li>{{ 'ai-settings.sync.switched-off-with-key' | translate: { name } }}</li>
+        }
+      </ul>
+    }
+
+    @if (lines().length === 0) {
+      @if (switchedOffNames().length === 0) {
+        <p class="empty" id="kc-model-sync-empty">{{ 'ai-settings.sync.no-providers' | translate }}</p>
+      }
+    } @else {
+      <ul class="providers" id="kc-model-sync-providers">
+        @for (line of lines(); track line.providerId) {
+          <li class="provider">
+            <span class="name">{{ line.providerName }}</span>
+            <span class="counts">
+              {{
+                'ai-settings.sync.counts'
+                  | translate: { added: line.newModelsCount, failed: line.failedModelsCount, removed: line.deactivatedModelsCount }
+              }}
+            </span>
+            @if (line.skipped; as skipped) {
+              <span class="note skipped">
+                <fa-icon [icon]="icons.skipped" aria-hidden="true" />
+                {{ skippedKey(skipped) | translate }}
+              </span>
+            }
+            @if (line.listIncomplete) {
+              <span class="note incomplete">
+                <fa-icon [icon]="icons.incomplete" aria-hidden="true" />
+                {{ 'ai-settings.sync.list-incomplete' | translate }}
+              </span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-primary close-btn" id="kc-model-sync-close" (click)="close()">{{ 'common.close' | translate }}</button>
+</div>

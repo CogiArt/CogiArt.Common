@@ -1,0 +1,153 @@
+@use "../../../core/styles/page";
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.hint {
+  @include page.settings-card-note;
+}
+
+.status {
+  @include page.status-line;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.rows {
+  @include page.settings-list;
+}
+
+.log-row {
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.row-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd) var(--spaceLg);
+  width: 100%;
+  padding: var(--spaceMd) 0;
+  border: none;
+  background: transparent;
+  color: var(--standartTextColor);
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  color: var(--colorInactive);
+}
+
+.when {
+  color: var(--colorLabel);
+}
+
+.provider-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  display: inline-flex;
+  gap: var(--spaceLg);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorLabel);
+}
+
+.count-new {
+  color: var(--accentColor);
+}
+
+.count-failed {
+  color: var(--alertWarningText);
+}
+
+.detail {
+  padding: 0 0 var(--spaceLg) var(--space3xl);
+}
+
+.detail-title {
+  margin: var(--spaceMd) 0 var(--spaceXs);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.names,
+.tests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.names li {
+  overflow-wrap: anywhere;
+}
+
+.test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spaceXs) var(--spaceMd);
+  padding: var(--space2xs) 0;
+}
+
+.test-name {
+  font-weight: 600;
+}
+
+.api-id {
+  overflow-wrap: anywhere;
+  color: var(--colorInactive);
+}
+
+.test-result {
+  color: var(--colorLabel);
+}
+
+.is-failed {
+  color: var(--alertWarningText);
+}

@@ -1,0 +1,9 @@
+@use "../../../core/styles/standard-styles/modal-buttons.scss";
+
+.no-provider {
+  color: var(--colorInvalid);
+}
+
+.field {
+  margin-bottom: var(--spaceXl);
+}

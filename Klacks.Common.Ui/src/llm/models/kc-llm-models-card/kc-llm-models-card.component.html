@@ -1,0 +1,126 @@
+<section class="card" aria-labelledby="kc-models-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-models-title">{{ 'ai-settings.model.title' | translate }}</h3>
+    <span class="head-commands">
+      <button
+        kcIconCommand
+        type="button"
+        class="sync-models"
+        #syncButton
+        [label]="'ai-settings.model.sync' | translate"
+        [tone]="syncing() ? 'active' : 'default'"
+        [disabled]="syncing() || page.providers().length === 0"
+        [attr.aria-busy]="syncing()"
+        aria-describedby="kc-models-sync-hint"
+        (click)="sync()"
+      >
+        <fa-icon [icon]="syncing() ? icons.syncing : icons.updateList" [animation]="syncing() ? 'spin' : undefined" aria-hidden="true" />
+      </button>
+      <button
+        kcIconCommand
+        type="button"
+        class="add-model"
+        [label]="'ai-settings.model.add' | translate"
+        [tone]="addTone()"
+        [disabled]="page.providers().length === 0"
+        (click)="add()"
+      >
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+    </span>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <div class="action-error" role="alert" aria-live="assertive">
+      @if (actionErrorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
+    <div class="sync-status" role="status">
+      @if (syncing()) {
+        {{ 'ai-settings.model.sync-running' | translate }}
+      }
+    </div>
+
+    <kc-explanation
+      explanationId="kc-models-sync-hint"
+      [explainTopic]="'ai-providers'"
+      [title]="'ai-settings.model.sync-hint-title' | translate"
+      [text]="'ai-settings.model.sync-hint' | translate"
+    />
+
+    @if (page.models().length === 0) {
+      @if (!page.loading() && page.loadErrorKey() === null) {
+        <div class="empty">
+          <p>{{ 'ai-settings.model.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      @if (!hasDefault()) {
+        <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
+      }
+      <ul class="rows">
+        @for (model of page.models(); track model.modelId) {
+          <li class="row model-row">
+            @if (model.isDefault) {
+              <span class="state-icon default-mark" [attr.title]="'ai-settings.model.default-badge' | translate">
+                <kc-icon-star [filled]="true" />
+                <span class="visually-hidden">{{ 'ai-settings.model.default-badge' | translate }}</span>
+              </span>
+            } @else {
+              <button
+                kcIconCommand
+                type="button"
+                class="make-default-button"
+                [label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
+                [disabled]="busyModelId() !== null"
+                (click)="makeDefault(model)"
+              >
+                <kc-icon-star />
+              </button>
+            }
+            <span class="row-text">
+              <span class="name">{{ model.modelName }}</span>
+              <small class="detail">{{ providerName(model.providerId) }} · <span class="api-id">{{ model.apiModelId }}</span></small>
+            </span>
+            <span
+              class="state-icon enabled-state"
+              [class.is-on]="model.isEnabled"
+              [attr.title]="stateTitleKey(model) | translate"
+            >
+              <fa-icon [icon]="model.isEnabled ? icons.on : icons.off" aria-hidden="true" />
+              <span class="visually-hidden">{{ 'ai-settings.model.column.enabled' | translate }}: {{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
+            </span>
+            <button
+              kcIconCommand
+              type="button"
+              class="switch-button"
+              [tone]="model.isEnabled ? 'active' : 'default'"
+              [label]="switchLabelKey(model) | translate: { name: model.modelName }"
+              [disabled]="busyModelId() !== null"
+              [attr.aria-disabled]="switchBlocked(model) ? 'true' : null"
+              (click)="switchModel(model)"
+            >
+              <fa-icon [icon]="icons.switchModel" aria-hidden="true" />
+            </button>
+            @if (!model.isDefault) {
+              <button
+                kcIconCommand
+                type="button"
+                class="delete-button"
+                tone="danger"
+                [label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
+                [disabled]="busyModelId() !== null"
+                (click)="remove(model)"
+              >
+                <fa-icon [icon]="icons.remove" aria-hidden="true" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</section>

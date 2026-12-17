@@ -1,0 +1,91 @@
+@use "../../../core/styles/page";
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.sync-status {
+  color: var(--colorInactive);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.hint {
+  @include page.settings-card-note;
+}
+
+.action-error:empty {
+  display: none;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.rows {
+  @include page.settings-list;
+}
+
+.row {
+  @include page.settings-list-row;
+}
+
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--colorInactive);
+}
+
+.api-id {
+  overflow-wrap: anywhere;
+}
+
+.state-icon {
+  @include page.settings-state-icon;
+}
+
+.default-mark {
+  width: 34px;
+  height: 34px;
+  color: var(--accentColor);
+}
+
+.enabled-state.is-on {
+  color: var(--accentColor);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep .sync-models .fa-spin {
+    animation: none;
+  }
+}
