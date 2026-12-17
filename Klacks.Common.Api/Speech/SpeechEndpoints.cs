@@ -170,49 +170,11 @@ public static class SpeechEndpoints
         _ => Refused(SpeechGlossaryErrorTexts.TermKey, SpeechGlossaryErrorTexts.TermNotValid),
     };
 
-    private static async Task<(TInput? Input, IResult? Refusal)> ReadJsonBodyAsync<TInput>(
+    private static Task<(TInput? Input, IResult? Refusal)> ReadJsonBodyAsync<TInput>(
         HttpRequest request, int maxBytes, JsonOptions json, CancellationToken cancellationToken)
-        where TInput : class
-    {
-        if (!request.HasJsonContentType())
-        {
-            return (null, Results.StatusCode(StatusCodes.Status415UnsupportedMediaType));
-        }
-
-        if (request.ContentLength > maxBytes)
-        {
-            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
-        }
-
-        var body = await BoundedBodyReader.ReadAsync(request.Body, maxBytes, cancellationToken);
-        if (body is null)
-        {
-            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
-        }
-
-        TInput? input;
-        try
-        {
-            input = JsonSerializer.Deserialize<TInput>(body, json.SerializerOptions);
-        }
-        catch (JsonException exception)
-        {
-            return (null, Refused(exception.Path ?? SpeechErrorTexts.BodyKey, SpeechErrorTexts.BodyNotValid));
-        }
-
-        if (input is null)
-        {
-            return (null, Refused(SpeechErrorTexts.BodyKey, SpeechErrorTexts.BodyNotValid));
-        }
-
-        var failures = new List<ValidationResult>();
-        if (!Validator.TryValidateObject(input, new ValidationContext(input), failures, validateAllProperties: true))
-        {
-            return (null, ValidationRefusal(failures));
-        }
-
-        return (input, null);
-    }
+        where TInput : class =>
+        JsonRequestBody.ReadAsync<TInput>(
+            request, maxBytes, json.SerializerOptions, SpeechErrorTexts.BodyKey, SpeechErrorTexts.BodyNotValid, cancellationToken);
 
     private static async Task<IResult> TranscribeAsync(
         HttpRequest request, SpeechTranscriptionService service, CancellationToken cancellationToken)
@@ -354,11 +316,7 @@ public static class SpeechEndpoints
     }
 
     private static IResult ValidationRefusal(IEnumerable<ValidationResult> failures) =>
-        Results.ValidationProblem(failures
-            .SelectMany(failure => failure.MemberNames.Select(member => (member, failure.ErrorMessage ?? SpeechErrorTexts.BodyNotValid)))
-            .GroupBy(pair => pair.member, pair => pair.Item2)
-            .ToDictionary(group => group.Key, group => group.ToArray()));
+        JsonRequestBody.ValidationRefusal(failures, SpeechErrorTexts.BodyNotValid);
 
-    private static IResult Refused(string key, string text) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [key] = [text] });
+    private static IResult Refused(string key, string text) => JsonRequestBody.Refused(key, text);
 }

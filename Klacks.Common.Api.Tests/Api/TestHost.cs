@@ -2,6 +2,8 @@
 
 using System.Text.Json.Serialization;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Llm;
+using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Integration;
@@ -14,14 +16,16 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.Tests.Api;
 
 /// <summary>
-/// A minimal app host over the test database that maps the preferences and the speech area like an including app (enums as strings
-/// through <c>ConfigureHttpJsonOptions</c>), records the endpoint kinds the library hands to its configure callbacks and captures every
-/// log line. Data Protection is an ephemeral provider (no key ring is written) and the secret purpose is <see cref="TestSecretPurpose"/>.
+/// A minimal app host over the test database that maps the preferences, the speech area and the LLM area like an including app (enums
+/// as strings through <c>ConfigureHttpJsonOptions</c>), records the endpoint kinds the library hands to its configure callbacks and
+/// captures every log line. The named LLM clients never reach the network: <see cref="Llm"/> answers every request (by default like
+/// an unreachable host). Data Protection is an ephemeral provider (no key ring is written) and the secret purpose is <see cref="TestSecretPurpose"/>.
 /// The speech service address is <see cref="TestSpeechServiceUrl"/> (a closed port) unless the test configures another.
 /// </summary>
 internal sealed class TestHost : IAsyncDisposable
@@ -30,13 +34,19 @@ internal sealed class TestHost : IAsyncDisposable
 
     internal const string TestSecretPurpose = "Klacks.Common.Tests.Secrets.v1";
 
+    private const string SpeechRoutePrefix = "api/speech/";
+
+    private const string LlmRoutePrefix = "api/llm/";
+
     private readonly WebApplication _app;
 
-    private TestHost(WebApplication app, List<KcEndpointKind> kinds, List<KcEndpointKind> speechKinds, LogCapture logs)
+    private TestHost(
+        WebApplication app, List<KcEndpointKind> kinds, List<KcEndpointKind> speechKinds, List<KcEndpointKind> llmKinds, LogCapture logs)
     {
         _app = app;
         Kinds = kinds;
         SpeechKinds = speechKinds;
+        LlmKinds = llmKinds;
         Logs = logs;
         Client = app.GetTestClient();
     }
@@ -47,28 +57,48 @@ internal sealed class TestHost : IAsyncDisposable
 
     internal IReadOnlyList<KcEndpointKind> SpeechKinds { get; }
 
+    internal IReadOnlyList<KcEndpointKind> LlmKinds { get; }
+
+    internal ScriptedLlmHttpClientCustomizer Llm => (ScriptedLlmHttpClientCustomizer)_app.Services.GetRequiredService<ILlmHttpClientCustomizer>();
+
     internal LogCapture Logs { get; }
 
     internal IServiceProvider Services => _app.Services;
 
-    /// <summary>Every mapped endpoint with its route, its HTTP methods and the kind the library reported for it, in mapping order.</summary>
-    internal IReadOnlyList<(string Route, string Method, KcEndpointKind Kind)> SpeechKindsByRoute =>
+    /// <summary>Every mapped speech endpoint with its route, its HTTP methods and the kind the library reported for it, in mapping order.</summary>
+    internal IReadOnlyList<(string Route, string Method, KcEndpointKind Kind)> SpeechKindsByRoute => KindsByRoute(SpeechRoutePrefix);
+
+    /// <summary>Every mapped LLM endpoint with its route, its HTTP methods and the kind the library reported for it, in mapping order.</summary>
+    internal IReadOnlyList<(string Route, string Method, KcEndpointKind Kind)> LlmKindsByRoute => KindsByRoute(LlmRoutePrefix);
+
+    private IReadOnlyList<(string Route, string Method, KcEndpointKind Kind)> KindsByRoute(string prefix) =>
         _app.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.Metadata.OfType<KcEndpointKind>().Any())
+            .Where(endpoint => endpoint.Metadata.OfType<KcEndpointKind>().Any()
+                && (endpoint.RoutePattern.RawText ?? string.Empty).StartsWith(prefix, StringComparison.Ordinal))
             .Select(endpoint => (
                 endpoint.RoutePattern.RawText ?? string.Empty,
                 string.Join(',', endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? []),
                 endpoint.Metadata.OfType<KcEndpointKind>().Last()))
             .ToList();
 
-    internal static Task<TestHost> StartAsync(IReadOnlyList<string> supportedLanguages) => StartAsync(supportedLanguages, null, null);
+    internal static Task<TestHost> StartAsync(IReadOnlyList<string> supportedLanguages) => StartAsync(supportedLanguages, null, null, null, null);
 
     internal static Task<TestHost> StartSpeechAsync(Action<KcSpeechOptions>? speech = null, Action<IServiceCollection>? overrides = null) =>
-        StartAsync(UiLanguages.All, speech, overrides);
+        StartAsync(UiLanguages.All, speech, null, overrides, null);
+
+    internal static Task<TestHost> StartLlmAsync(
+        Action<KcLlmOptions>? llm = null,
+        Action<IServiceCollection>? overrides = null,
+        Action<RouteHandlerBuilder, KcEndpointKind>? endpoint = null) =>
+        StartAsync(UiLanguages.All, null, llm, overrides, endpoint);
 
     internal static WebApplication Build(
-        IReadOnlyList<string> supportedLanguages, Action<KcSpeechOptions>? speech, Action<IServiceCollection>? overrides, LogCapture logs)
+        IReadOnlyList<string> supportedLanguages,
+        Action<KcSpeechOptions>? speech,
+        Action<IServiceCollection>? overrides,
+        LogCapture logs,
+        Action<KcLlmOptions>? llm = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -85,8 +115,11 @@ internal sealed class TestHost : IAsyncDisposable
             options.Speech.LocalSttUrl = TestSpeechServiceUrl;
             options.Llm.SecretPurpose = TestSecretPurpose;
             speech?.Invoke(options.Speech);
+            llm?.Invoke(options.Llm);
         });
         builder.Services.AddProblemDetails();
+        builder.Services.RemoveAll<ILlmHttpClientCustomizer>();
+        builder.Services.AddSingleton<ILlmHttpClientCustomizer, ScriptedLlmHttpClientCustomizer>();
         overrides?.Invoke(builder.Services);
         return builder.Build();
     }
@@ -98,10 +131,14 @@ internal sealed class TestHost : IAsyncDisposable
     }
 
     private static async Task<TestHost> StartAsync(
-        IReadOnlyList<string> supportedLanguages, Action<KcSpeechOptions>? speech, Action<IServiceCollection>? overrides)
+        IReadOnlyList<string> supportedLanguages,
+        Action<KcSpeechOptions>? speech,
+        Action<KcLlmOptions>? llm,
+        Action<IServiceCollection>? overrides,
+        Action<RouteHandlerBuilder, KcEndpointKind>? llmEndpoint)
     {
         var logs = new LogCapture();
-        var app = Build(supportedLanguages, speech, overrides, logs);
+        var app = Build(supportedLanguages, speech, overrides, logs, llm);
         var kinds = new List<KcEndpointKind>();
         var speechKinds = new List<KcEndpointKind>();
         app.MapKlacksCommonPreferences((_, kind) => kinds.Add(kind));
@@ -110,7 +147,14 @@ internal sealed class TestHost : IAsyncDisposable
             speechKinds.Add(kind);
             endpoint.WithMetadata(kind);
         });
+        var llmKinds = new List<KcEndpointKind>();
+        app.MapKlacksCommonLlm((endpoint, kind) =>
+        {
+            llmKinds.Add(kind);
+            endpoint.WithMetadata(kind);
+            llmEndpoint?.Invoke(endpoint, kind);
+        });
         await app.StartAsync();
-        return new TestHost(app, kinds, speechKinds, logs);
+        return new TestHost(app, kinds, speechKinds, llmKinds, logs);
     }
 }
