@@ -1,0 +1,38 @@
+<div class="ai-section">
+  <p class="intro">{{ 'ai-settings.intro' | translate }}</p>
+  <kc-explanation
+    explanationId="kc-ai-intro-details"
+    [explainTopic]="'ai-processing'"
+    [title]="'ai-settings.intro-details-title' | translate"
+    [text]="'ai-settings.intro-details' | translate"
+  />
+
+  <div class="status" role="status" aria-live="polite">
+    @if (page.loading()) {
+      {{ 'common.loading' | translate }}
+    }
+  </div>
+
+  @if (page.loadErrorKey(); as key) {
+    <div class="alert alert-danger load-error" role="alert">
+      <p class="error-text">{{ key | translate }}</p>
+      <button type="button" class="btn btn-sm normal-btn" (click)="page.load()">{{ 'ai-settings.reload' | translate }}</button>
+    </div>
+  }
+
+  @if (page.defaultModelProblem(); as problem) {
+    <div class="alert alert-warning readiness-warning" role="alert">
+      {{ 'ai-settings.readiness.lead' | translate }} {{ problem.reasonKey | translate: problem.params }}
+    </div>
+  }
+
+  <div class="container-profilline">
+    <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
+    <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
+    @if (page.tasks().length > 0) {
+      <kc-llm-task-models-card class="container-setting-small border-right-card border-bottom-card" />
+    }
+    <ng-content />
+    <kc-llm-sync-log-card class="container-setting-small border-right-card border-bottom-card" />
+  </div>
+</div>

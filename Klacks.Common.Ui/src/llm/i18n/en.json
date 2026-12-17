@@ -164,7 +164,7 @@
   "ai-settings.sync.no-providers": "No provider is switched on, so there was nothing to update.",
   "ai-settings.sync.result-title": "Result of the model update",
   "ai-settings.sync.skipped.changed-during-sync": "The update for this provider was ended because it was changed, deleted or switched off in the meantime. What was already saved stays.",
-  "ai-settings.sync.skipped.destination-not-approved": "The provider's address is in a private network or on the server itself and is not approved (Settings, section \"Accounts\", card \"Approved private destinations\").",
+  "ai-settings.sync.skipped.destination-not-approved": "{{appName}} did not ask the provider: its address is not approved by the rules of {{appName}} for outgoing connections.",
   "ai-settings.sync.skipped.key-rejected": "The provider refused the key. Check the key on the provider's website and enter it again.",
   "ai-settings.sync.skipped.no-key": "Needs a key but has none, or the stored key cannot be read",
   "ai-settings.sync.skipped.provider-error": "The model list was not usable, or the stored address is not allowed.",

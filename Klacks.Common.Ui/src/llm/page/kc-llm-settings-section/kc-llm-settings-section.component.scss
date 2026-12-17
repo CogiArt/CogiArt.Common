@@ -1,0 +1,43 @@
+@use "../../../core/styles/standard-styles/standard-home-page.scss";
+@use "../../../core/styles/layout";
+@use "../../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.intro {
+  max-width: 940px;
+  margin: var(--spaceMd) 0 0;
+  font-size: var(--fontSizeLabel);
+  line-height: 1.5;
+  color: var(--colorLabel);
+}
+
+.status {
+  @include page.status-line;
+  margin-bottom: 0;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.container-profilline {
+  flex-wrap: wrap;
+  gap: var(--space2xl);
+  padding-top: var(--space2xl);
+}
+
+.container-setting-small {
+  display: block;
+  width: min(460px, 100%);
+  margin-inline-end: 0;
+}
+
+@media (max-width: layout.$narrow-breakpoint) {
+  .container-setting-small {
+    height: auto;
+    min-height: 0;
+  }
+}

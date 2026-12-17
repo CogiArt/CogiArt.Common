@@ -164,7 +164,7 @@
   "ai-settings.sync.no-providers": "Nessun fornitore è abilitato, quindi non c'era nulla da aggiornare.",
   "ai-settings.sync.result-title": "Risultato dell'aggiornamento dei modelli",
   "ai-settings.sync.skipped.changed-during-sync": "L'aggiornamento di questo fornitore è stato terminato perché nel frattempo è stato modificato, eliminato o disabilitato. Ciò che era già salvato resta.",
-  "ai-settings.sync.skipped.destination-not-approved": "L'indirizzo del fornitore è in una rete privata o sul server stesso e non è approvato (Impostazioni, sezione «Account», scheda «Destinazioni private approvate»).",
+  "ai-settings.sync.skipped.destination-not-approved": "{{appName}} non ha interrogato il fornitore: il suo indirizzo non è approvato dalle regole di {{appName}} per le connessioni in uscita.",
   "ai-settings.sync.skipped.key-rejected": "Il fornitore ha rifiutato la chiave. Controlla la chiave sul sito del fornitore e inseriscila di nuovo.",
   "ai-settings.sync.skipped.no-key": "Richiede una chiave ma non ne ha, oppure la chiave salvata non è leggibile",
   "ai-settings.sync.skipped.provider-error": "L'elenco dei modelli non era utilizzabile, oppure l'indirizzo salvato non è consentito.",

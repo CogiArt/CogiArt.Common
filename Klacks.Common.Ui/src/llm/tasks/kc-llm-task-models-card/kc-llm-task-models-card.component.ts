@@ -1,0 +1,99 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Card "Modell pro Aufgabe" of the AI settings (kc-llm-task-models-card; it injects the LlmSettingsPageService of its page): one
+ * row per task the app declared, each with a select whose first option is the default model ("Standardmodell (<name>)", sent as
+ * null) followed by the enabled models of the providers that can answer (switched on, key stored when one is needed). A model whose
+ * API id looks like a reasoning model carries "slow" in its option text, a task that waits on the answer says that a fast model is
+ * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
+ * hints, never a block. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
+ * Without declared tasks the card renders nothing.
+ * @param savingTaskKey - The task whose choice is being saved; null when none
+ * @param errors - i18n key of the last refusal per task key
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import { KcExplanationComponent } from '../../../core';
+import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { isSlowModel } from '../../shared/is-slow-model.helper';
+import { LlmModel } from '../../shared/llm-model.interface';
+import { LlmTask } from '../../shared/llm-task.interface';
+import { TaskModelOption } from './task-model-option.interface';
+
+const DEFAULT_VALUE = '';
+
+@Component({
+  selector: 'kc-llm-task-models-card',
+  imports: [TranslateModule, KcExplanationComponent],
+  templateUrl: './kc-llm-task-models-card.component.html',
+  styleUrl: './kc-llm-task-models-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcLlmTaskModelsCardComponent {
+  protected readonly page = inject(LlmSettingsPageService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly defaultValue = DEFAULT_VALUE;
+  protected readonly savingTaskKey = signal<string | null>(null);
+  protected readonly errors = signal<Readonly<Record<string, string>>>({});
+
+  protected readonly defaultModelName = computed(() =>
+    this.page.defaultModelProblem() === null ? (this.page.models().find((model) => model.isDefault)?.modelName ?? null) : null,
+  );
+
+  protected readonly options = computed<readonly TaskModelOption[]>(() => {
+    const usableProviders = new Map(
+      this.page
+        .providers()
+        .filter((provider) => provider.isEnabled && (!provider.requiresApiKey || provider.hasApiKey))
+        .map((provider) => [provider.providerId, provider.providerName]),
+    );
+    return this.page
+      .models()
+      .filter((model) => model.isEnabled && usableProviders.has(model.providerId))
+      .map((model) => ({
+        modelId: model.modelId,
+        modelName: model.modelName,
+        providerName: usableProviders.get(model.providerId) ?? model.providerId,
+        slow: isSlowModel(model.apiModelId),
+      }));
+  });
+
+  protected selectedValue(task: LlmTask): string {
+    return task.modelId !== null && task.modelId === task.effectiveModelId ? task.modelId : DEFAULT_VALUE;
+  }
+
+  protected disabledModelName(task: LlmTask): string | null {
+    if (task.modelId === null || task.modelId === task.effectiveModelId) return null;
+    return this.page.models().find((model: LlmModel) => model.modelId === task.modelId)?.modelName ?? task.modelId;
+  }
+
+  protected choose(task: LlmTask, select: HTMLSelectElement): void {
+    const previous = this.selectedValue(task);
+    const modelId = select.value === DEFAULT_VALUE ? null : select.value;
+    this.savingTaskKey.set(task.taskKey);
+    this.setError(task.taskKey, null);
+    this.page
+      .setTaskModel(task.taskKey, modelId)
+      .pipe(
+        finalize(() => this.savingTaskKey.set(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((errorKey) => {
+        if (errorKey === null) return;
+        this.setError(task.taskKey, errorKey);
+        select.value = previous;
+      });
+  }
+
+  private setError(taskKey: string, errorKey: string | null): void {
+    this.errors.update((current) => {
+      const next = { ...current };
+      if (errorKey === null) delete next[taskKey];
+      else next[taskKey] = errorKey;
+      return next;
+    });
+  }
+}

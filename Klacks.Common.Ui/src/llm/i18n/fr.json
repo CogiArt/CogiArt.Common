@@ -164,7 +164,7 @@
   "ai-settings.sync.no-providers": "Aucun fournisseur n'est activé, il n'y avait donc rien à mettre à jour.",
   "ai-settings.sync.result-title": "Résultat de la mise à jour des modèles",
   "ai-settings.sync.skipped.changed-during-sync": "La mise à jour de ce fournisseur a été arrêtée parce qu'il a été modifié, supprimé ou désactivé entre-temps. Ce qui était déjà enregistré reste.",
-  "ai-settings.sync.skipped.destination-not-approved": "L'adresse du fournisseur est dans un réseau privé ou sur le serveur lui-même et n'est pas approuvée (Paramètres, section « Comptes », carte « Destinations privées approuvées »).",
+  "ai-settings.sync.skipped.destination-not-approved": "{{appName}} n'a pas interrogé le fournisseur : son adresse n'est pas approuvée par les règles de {{appName}} pour les connexions sortantes.",
   "ai-settings.sync.skipped.key-rejected": "Le fournisseur a refusé la clé. Vérifiez la clé sur le site du fournisseur et saisissez-la à nouveau.",
   "ai-settings.sync.skipped.no-key": "Nécessite une clé mais n'en a pas, ou la clé enregistrée est illisible",
   "ai-settings.sync.skipped.provider-error": "La liste des modèles n'était pas utilisable, ou l'adresse enregistrée n'est pas autorisée.",

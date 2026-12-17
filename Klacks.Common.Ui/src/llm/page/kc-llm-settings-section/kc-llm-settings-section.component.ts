@@ -1,0 +1,57 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The AI section of an app's settings page (kc-llm-settings-section): what the AI provider receives (the app's intro and its
+ * explanation), a notice when the default model cannot answer, and the cards providers, models, model per task, the app's own cards
+ * (projected content, e.g. its general settings) and the log of the model update. It provides the LlmSettingsPageService, which the
+ * cards and their dialogs share and which ends with the section; it loads the lists, the log and the lock state when the section opens.
+ * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
+ */
+import { ChangeDetectionStrategy, Component, effect, inject, OnInit, output } from '@angular/core';
+import { TranslateModule } from '@ngx-translate/core';
+import { KcExplanationComponent } from '../../../core';
+import { KcLlmModelsCardComponent } from '../../models/kc-llm-models-card/kc-llm-models-card.component';
+import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-card/kc-llm-providers-card.component';
+import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';
+import { KcLlmTaskModelsCardComponent } from '../../tasks/kc-llm-task-models-card/kc-llm-task-models-card.component';
+import { LlmSettingsPageService } from '../llm-settings-page.service';
+
+@Component({
+  selector: 'kc-llm-settings-section',
+  imports: [
+    TranslateModule,
+    KcExplanationComponent,
+    KcLlmProvidersCardComponent,
+    KcLlmModelsCardComponent,
+    KcLlmTaskModelsCardComponent,
+    KcLlmSyncLogCardComponent,
+  ],
+  providers: [LlmSettingsPageService],
+  templateUrl: './kc-llm-settings-section.component.html',
+  styleUrl: './kc-llm-settings-section.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcLlmSettingsSectionComponent implements OnInit {
+  protected readonly page = inject(LlmSettingsPageService);
+  readonly loaded = output<void>();
+
+  constructor() {
+    let seenLoading = false;
+    let announced = false;
+    effect(() => {
+      const loading = this.page.loading();
+      if (loading) {
+        seenLoading = true;
+      } else if (seenLoading && !announced) {
+        announced = true;
+        this.loaded.emit();
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.page.load();
+    this.page.loadSyncLog();
+    this.page.loadAdministration();
+  }
+}

@@ -1,0 +1,56 @@
+@if (page.tasks().length > 0) {
+  <section class="card" aria-labelledby="kc-task-models-title">
+    <div class="card-head">
+      <h3 class="container-header" id="kc-task-models-title">{{ 'ai-settings.task.title' | translate }}</h3>
+    </div>
+    <div class="container-line"></div>
+
+    <div class="card-body">
+      <kc-explanation
+        explanationId="kc-task-models-hint"
+        [explainTopic]="'ai-processing'"
+        [title]="'ai-settings.task.hint-title' | translate"
+        [text]="'ai-settings.task.hint' | translate"
+      />
+
+      <ul class="task-list">
+        @for (task of page.tasks(); track task.taskKey) {
+          <li class="task-row">
+            <label class="task-label" [for]="'kc-task-model-' + task.taskKey">{{ task.labelKey | translate }}</label>
+            <select
+              class="form-select form-select-sm task-select"
+              [id]="'kc-task-model-' + task.taskKey"
+              [disabled]="savingTaskKey() === task.taskKey"
+              [attr.aria-describedby]="'kc-task-model-notes-' + task.taskKey"
+              (change)="choose(task, $any($event.target))"
+            >
+              <option [value]="defaultValue" [selected]="selectedValue(task) === defaultValue">
+                @if (defaultModelName(); as name) {
+                  {{ 'ai-settings.task.default-option' | translate: { name } }}
+                } @else {
+                  {{ 'ai-settings.task.default-option-none' | translate }}
+                }
+              </option>
+              @for (option of options(); track option.modelId) {
+                <option [value]="option.modelId" [selected]="selectedValue(task) === option.modelId">
+                  {{ option.modelName }} · {{ option.providerName }}@if (option.slow) { – {{ 'ai-settings.task.slow-model' | translate }}}
+                </option>
+              }
+            </select>
+            <div class="task-notes" [id]="'kc-task-model-notes-' + task.taskKey">
+              @if (task.fastModelRecommended) {
+                <p class="task-note fast-hint">{{ 'ai-settings.task.fast-recommended' | translate }}</p>
+              }
+              @if (disabledModelName(task); as model) {
+                <p class="task-note disabled-hint">{{ 'ai-settings.task.model-disabled' | translate: { model } }}</p>
+              }
+              @if (errors()[task.taskKey]; as errorKey) {
+                <p class="task-error" role="alert">{{ errorKey | translate }}</p>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+}

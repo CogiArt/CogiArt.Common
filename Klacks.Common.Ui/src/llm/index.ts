@@ -1,6 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './models/kc-llm-models-card/kc-llm-models-card.component';
+export * from './models/model-add-dialog/model-add-dialog.component';
+export * from './models/model-sync-result-dialog/model-sync-result-dialog.component';
+export * from './page/kc-llm-settings-section/kc-llm-settings-section.component';
 export * from './page/llm-settings-page.service';
+export * from './providers/kc-llm-providers-card/kc-llm-providers-card.component';
+export * from './providers/provider-dialog-close.interface';
 export * from './required-app-keys.constants';
 export * from './shared/add-llm-model-request.interface';
 export * from './shared/add-llm-provider-request.interface';
@@ -58,3 +64,5 @@ export * from './shared/set-model-enabled-request.interface';
 export * from './shared/slow-model-patterns.constants';
 export * from './shared/update-llm-provider-request.interface';
 export * from './shared/web-search-availability.type';
+export * from './sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';
+export * from './tasks/kc-llm-task-models-card/kc-llm-task-models-card.component';

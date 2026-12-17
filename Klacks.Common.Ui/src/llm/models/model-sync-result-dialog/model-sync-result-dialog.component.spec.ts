@@ -111,7 +111,7 @@ describe('KcLlmModelSyncResultDialogComponent', () => {
       ['Unreachable', 'Provider does not answer'],
       [
         'DestinationNotApproved',
-        'The provider\'s address is in a private network or on the server itself and is not approved (Settings, section "Accounts", card "Approved private destinations").',
+        'TestApp did not ask the provider: its address is not approved by the rules of TestApp for outgoing connections.',
       ],
       ['TestLimitReached', 'Only a few new models per provider are tested in each update; the next update goes on.'],
       ['KeyRejected', "The provider refused the key. Check the key on the provider's website and enter it again."],

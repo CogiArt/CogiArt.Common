@@ -164,7 +164,7 @@
   "ai-settings.sync.no-providers": "Es ist kein Anbieter eingeschaltet, deshalb gab es nichts abzugleichen.",
   "ai-settings.sync.result-title": "Ergebnis des Modell-Abgleichs",
   "ai-settings.sync.skipped.changed-during-sync": "Der Abgleich für diesen Anbieter wurde beendet, weil er währenddessen geändert, gelöscht oder ausgeschaltet wurde. Was schon gespeichert war, bleibt.",
-  "ai-settings.sync.skipped.destination-not-approved": "Die Adresse des Anbieters liegt in einem privaten Netz oder auf dem Server selbst und ist nicht freigegeben (Einstellungen, Bereich «Konten», Karte «Freigegebene private Ziele»).",
+  "ai-settings.sync.skipped.destination-not-approved": "{{appName}} hat den Anbieter nicht gefragt: Seine Adresse ist nach den Regeln von {{appName}} für ausgehende Verbindungen nicht freigegeben.",
   "ai-settings.sync.skipped.key-rejected": "Der Anbieter hat den Schlüssel abgelehnt. Prüfe den Schlüssel auf der Website des Anbieters und gib ihn neu ein.",
   "ai-settings.sync.skipped.no-key": "Braucht einen Schlüssel, hat aber keinen, oder der gespeicherte Schlüssel ist nicht lesbar",
   "ai-settings.sync.skipped.provider-error": "Die Modellliste war nicht brauchbar, oder die gespeicherte Adresse ist nicht erlaubt.",

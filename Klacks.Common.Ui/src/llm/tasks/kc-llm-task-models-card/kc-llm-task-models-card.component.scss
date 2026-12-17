@@ -1,0 +1,45 @@
+@use "../../../core/styles/page";
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.task-list {
+  @include page.settings-list;
+}
+
+.task-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding: var(--spaceSm) 0;
+}
+
+.task-label {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.task-note {
+  @include page.settings-card-note;
+  margin: 0;
+}
+
+.task-error {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--alertDangerText);
+}
