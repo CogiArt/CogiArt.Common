@@ -126,13 +126,17 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 - Create: the `Core/Text`, `Core/Http`, `Core/Endpoints`, `Core/Usage` files; `Speech/` root, `Speech/Settings/*`, `Speech/Status/*`,
   `Speech/Stt/*` (health + model list only; transcription call is Task 2), `Speech/Cloud/ICloudSpeechProviderSource.cs`,
   `NoCloudSpeechProviders.cs`, `CloudSpeechModel.cs`, `CloudSpeechModels.cs`, `CloudSpeechProviders.cs`, `Speech/Glossary/SpeechGlossaryEntry.cs`,
-  `ISpeechGlossaryRepository.cs`, `SpeechGlossaryRepository.cs`, `SpeechGlossaryLimits.cs`.
+  `ISpeechGlossaryRepository.cs`, `SpeechGlossaryRepository.cs`, `SpeechGlossaryLimits.cs`, `SpeechGlossaryRule.cs` (needed by
+  `KcSpeechOptions.BuiltInGlossary`), `Speech/Stt/SpeechRules.cs`, `Speech/Cleanup/SpeechCleanupServiceLimits.cs`. `LocalSttContract` also takes
+  Distill's `LocalTtsContract.ModelsRoute`, `DataProperty` and `IdProperty` (read by `LocalSpeechModelList`); `LocalTtsContract` itself is S2.
 - Modify: `Core/KlacksCommonOptions.cs` (property `Speech`), `Core/KlacksCommonServiceCollectionExtensions.cs` (registers speech, options
   validation on start), `Core/KlacksCommonModelBuilderExtensions.cs` (applies `SpeechModelConfiguration`), `Klacks.Common.Api.csproj`
   (`Microsoft.Extensions.Http` if not implied by the framework reference).
 - Test: `Klacks.Common.Api.Tests/Integration/SpeechModelNameTests.cs`, `Integration/SpeechSettingsRepositoryTests.cs`,
   `Speech/SpeechSettingsServiceTests.cs`, `Speech/SpeechStatusServiceTests.cs`, `Speech/KcSpeechOptionsTests.cs`,
-  `Speech/LocalSttClientHealthTests.cs`, `Speech/FakeLocalSttServer.cs` (Distill `FakeLocalSttService` copy, loopback Kestrel),
+  `Speech/LocalSttClientHealthTests.cs`, `Speech/LocalSttApiKeyHandlerTests.cs`, `Speech/LocalSttHttpClientTests.cs`,
+  `Speech/LocalSpeechModelsClientTests.cs` (list part), `Speech/CloudSpeechProvidersTests.cs`, `Speech/LocalSpeechTargetInternalHostTests.cs`,
+  `Speech/SpeechServiceConfigurationTests.cs`, `Speech/FakeLocalSttServer.cs` (Distill `FakeLocalSttService` copy, loopback Kestrel),
   `Api/SpeechSettingsEndpointTests.cs`, `Api/SpeechStatusEndpointTests.cs`; `Api/TestHost.cs` gains speech mapping, `JsonStringEnumConverter`
   and a configurable `LocalSttUrl`; `Integration/TestDatabase.cs` truncates the two speech tables.
 
@@ -153,7 +157,8 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `ILlmUsageMeter { Task<bool> MayCallAsync(int estimatedTokens, CancellationToken); Task RecordAsync(int inputTokens, int outputTokens); }`,
     default `UnlimitedLlmUsageMeter` (always true, records nothing). `UsageEstimate.Tokens(int chars)` with `CharsPerTokenEstimate = 3`.
   - `SpeechModelInstallStatus` (singleton, Distill copy: `Current`, `Set`, `SetInstalled`, `RecognitionModelFor`, `StateOf`, `Explain`).
-  - `SpeechModelInventory.RefreshAsync(CancellationToken): Task` (singleton): calls `ILocalSpeechModelsClient.ListInstalledAsync` at most
+  - `SpeechModelInventory.RefreshAsync(CancellationToken): Task` (singleton, called **only by the status route**, never in front of a
+    transcription, so recognition gets no extra round trip; the settings page and `SpeechInputController.refresh()` ask the status): calls `ILocalSpeechModelsClient.ListInstalledAsync` at most
     once per `SpeechModelInventory.FreshSeconds = 30`; a list → `SetInstalled(ids)` and, when every id of `SpeechModelIds.Required`
     (`[parakeet-tdt-0.6b-v3-int8]`) is in it, `Set(Ready)`; no answer → nothing changes. It never installs.
   - `SpeechSettingsService`: `GetAsync(ct): Task<SpeechSettingsSummary>`, `UpdateAsync(SpeechSettingsInput, ct): Task<UpdateSpeechSettingsResult>`
@@ -183,6 +188,10 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `SpeechStatusServiceTests`: Distill `GetSpeechStatusQueryHandlerTests` plus `The_status_refreshes_the_installed_models_and_never_installs`
     (fake models client: list called once within 30 s, `InstallAsync` does not exist on the interface) and `A_listed_chosen_model_is_ready`.
   - `KcSpeechOptionsTests`: Distill `SpeechServiceOptionsTests` + `An_invalid_address_stops_the_start_with_a_message_without_product_names`.
+  - Security pins, ported unchanged in substance: Distill `LocalSttApiKeyHandlerTests` (key only as bearer, only when configured),
+    `LocalSttHttpClientTests` (no redirect, no proxy, no own log lines, no own timeout), `LocalSpeechModelsClientTests` (list cases only),
+    `CloudSpeechProvidersTests` (rewritten against a fake `ICloudSpeechProviderSource`), `LocalSpeechTargetInternalHostTests`,
+    `SpeechServiceConfigurationTests` (start refused for an address outside the rule).
   - `SpeechSettingsEndpointTests`/`SpeechStatusEndpointTests`: Distill `SpeechSettingsApiTests` (25) and `SpeechStatusApiTests` (11) against `TestHost`,
     plus `The_speech_endpoints_report_their_kinds` → `[Read, Write, Read]` for these three routes.
 - [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Speech"` → FAIL (types missing).
@@ -198,7 +207,8 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 - Create: `Speech/Stt/LocalSttClient.TranscribeAsync` part, `SpeechAnswerReader.cs`, `WavHeaderRule.cs`, `SpeechRules.cs`;
   `Speech/Cloud/ICloudSttClient.cs`, `CloudSttClient.cs`; `Speech/Transcription/*`; `Speech/Glossary/SpeechGlossaryRule.cs`, `SpeechGlossaryApplier.cs`;
   `Speech/Correction/ISpeechAiCorrector.cs`, `Speech/Cleanup/ISpeechCleaner.cs` (interfaces only; Task 3 implements and registers them).
-  Until Task 3 the endpoint tests register NSubstitute fakes answering `Skipped`; the library registers no implementation yet.
+  Task 2 registers `TryAddScoped` defaults `SkippingSpeechAiCorrector` and `SkippingSpeechCleaner` (`Speech/Transcription/`, both answer
+  `Skipped`) so the container validates at every commit; Task 3 registers the real ones with `AddScoped`, which replaces them.
 - Modify: `SpeechEndpoints.cs` (+ `POST api/speech/transcribe`, kind Write, request size limit `SpeechRules.MaxAudioBytes` = 10485760).
 - Test: `Speech/LocalSttClientTests.cs`, `Speech/CloudSttClientTests.cs`, `Speech/SpeechTranscriptionServiceTests.cs`,
   `Speech/SpeechTranscriptRefinerTests.cs`, `Speech/SpeechGlossaryApplierTests.cs`, `Api/SpeechTranscribeEndpointTests.cs`, `Integration/SpeechWireTests.cs`.
@@ -226,7 +236,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   4. Correction asked → `Changed`/`Unchanged` → `corrected`; otherwise its text is the name-list text.
   5. No step gave `Changed`/`Unchanged`: any `TimedOut` among the steps that ran → `uncorrected-timeout`; else any `Failed` → `uncorrected-error`; else `skipped` (no model, no cleanup service, not German, too long, budget refused).
 - Duration log (`SpeechDurationLog`, Information, one line, after the answer is built):
-  `"Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {CorrectionMs} ms, audio {AudioSeconds} s, outcome {Outcome}, correction {Correction}, model {ModelId}"`
+  `"Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {CorrectionMs} ms, audio {AudioSeconds} s, outcome {Outcome}, correction {Correction}, model {ModelId}, correction model {CorrectionModelId}"`
   with ms from `TimeProvider.GetTimestamp/GetElapsedTime` (0 for a step that did not run), audio seconds from the WAV data size and sample rate
   (one decimal, invariant), `Outcome` = `ok` or the failure kind, `ModelId` = the recognition model sent (local id or cloud choice id).
 
@@ -289,7 +299,9 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 ### Task 4: UI core prerequisites and the speech settings card
 
 **Files:**
-- Create: core files listed in File structure; `speech/shared/*` (models, constants, helpers, `data-speech.service.ts` with `settings`,
+- Create: core files listed in File structure plus `core/error-key.helper.ts` (Distill `errorKeyFor`), `core/load-answer.type.ts` and
+  `core/load-answer.helper.ts` (imported by `LoadedResource`); `speech/media/microphone-access.service.ts`, `speech/media/audio-constraints.helper.ts`,
+  `speech/shared/microphone-failure.helper.ts`, `speech/shared/microphone-probe.type.ts` (needed by `switchTalkMode`); `speech/shared/*` (models, constants, helpers, `data-speech.service.ts` with `settings`,
   `updateSettings`, `status`, `transcribe` only), `speech/settings/*`, `speech/i18n/{de,en,fr,it}.json`, `speech/required-app-keys.constants.ts`, `speech/index.ts`.
 - Modify: `core/kc-notifier.interface.ts` (`success?(textKey: string): void` optional), `core/kc-storage-key.type.ts`
   (+ `'audio-input-device' | 'audio-input-label' | 'speech-pause-ms' | 'talk-mode' | 'expandedExplanations'`), `core/kc-tokens.ts`
@@ -325,6 +337,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `card_saves_without_toast_when_the_notifier_has_no_success`.
   - `kc_explanation_renders_without_extras_and_passes_topic_and_text_to_extras`.
   - `missingAppKeys_lists_the_six_speech_keys_for_an_empty_app_file`.
+  - Copy Distill's `speech-cards-no-address.guard.spec.ts` as `src/guards/speech-cards-no-address.guard.spec.ts` (no card shows an address or key field), and the specs of `error-key.helper`, `load-answer.helper`, `microphone-access.service`, `microphone-failure.helper`.
   - `storage_keys_with_prefix_distill_dot_equal_distills_keys` (`distill.speech-pause-ms`, `distill.talk-mode`, `distill.audio-input-device`, `distill.audio-input-label`, `distill.expandedExplanations`).
 - [ ] **Step 2: Run** `cd Klacks.Common.Ui && npx ng test --watch=false` → FAIL.
 - [ ] **Step 3: Implement** by copying the Distill files; `ToastService` → `KC_NOTIFIER`, `ExplanationComponent` → `kc-explanation`, `StorageKeys` → prefixed `KcStorageKey`, `ApiRoutes` → `KC_API_BASE` + `speech-routes.constants.ts`.
@@ -357,10 +370,10 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 ### Task 6: Microphone test card, media services and SpeechInputController
 
 **Files:**
-- Create: `speech/media/*`, `speech/microphone/*`, `speech/input/*`, remaining `speech/shared` helpers (`audio-*`, `wav-encoder`, `quiet-recording`,
-  `voice-activity` without the barge-in functions, `recording-voice`, `handheld-device`, `microphone-failure`, `microphone-message`, `audio-device-id`, `audio-device-label`).
+- Create: the rest of `speech/media/*` (capture, playback), `speech/microphone/*`, `speech/input/*`, remaining `speech/shared` helpers (`audio-*`, `wav-encoder`, `quiet-recording`,
+  `voice-activity` without the barge-in functions, `recording-voice`, `handheld-device`, `microphone-message`, `audio-device-id`, `audio-device-label`).
 - Modify: `speech/index.ts`, speech i18n (`settings.speech.microphone.*`, `assistant.microphone.nothing-recognised`, new `settings.speech.microphone.permission-reset`).
-- Test: Distill specs `microphone-test.service.spec.ts`, `speech-microphone-test-card.component.spec.ts`, `microphone-access.service.spec.ts`,
+- Test: Distill specs `microphone-test.service.spec.ts`, `speech-microphone-test-card.component.spec.ts`,
   helper specs; `speech-input.controller.spec.ts` (from `assistant-microphone.service.spec.ts` without barge-in and listening cases), `kc-hold-to-talk.directive.spec.ts`.
 
 **Interfaces:**
@@ -402,7 +415,8 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   `MapKlacksCommonSpeech` with the demo header filter on every non-Read kind), `appsettings.json`, `DemoDbContext` (nothing beyond `ApplyKlacksCommonConfigurations`).
 - Modify in `demo/Klacks.Common.Demo.Ui/`: `tsconfig.json` + `tsconfig.app.json` paths for `@angular/common`, `@angular/core/rxjs-interop`,
   `@fortawesome/angular-fontawesome`, `@fortawesome/free-solid-svg-icons` (type file + browser file, like the four existing), `package.json`
-  (+ the two FontAwesome packages, versions as the library), settings page (section "Sprache" with the three cards and a small input-bar sample
+  (+ the two FontAwesome packages, versions as the library) and `package-lock.json` (regenerated with `npm install`, committed, or the
+  fresh-clone `npm ci` fails), settings page (section "Sprache" with the three cards and a small input-bar sample
   using `SpeechInputController` + `kcHoldToTalk` that shows the text and the uncorrected mark), `app.config.ts` (`micPermissionReset` demo
   callback that only logs a demo notice), i18n files with the six required speech keys (neutral demo wording, all four languages).
 - Test: `demo/.../src/i18n/demo-translations.spec.ts` (+ `SPEECH_REQUIRED_APP_KEYS`), `settings-page.component.spec.ts` (renders the three cards),
@@ -432,9 +446,10 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 
 ## Decisions taken in this plan (open for PC 1, each with the recommendation the plan follows)
 
-1. **Install status without an installer (S3 not built):** `SpeechModelInventory` reads `v1/models` (at most every 30 s) when the status is
-   asked or a local transcription runs. A listed model is `Ready`. A missing one stays `Installing` (Distill's start value), so an app without
-   an installer shows "wird geladen" until S3. Alternative: a new state `NotInstalled`, which would change the JSON and Distill's UI.
+1. **Install status without an installer (S3 not built):** `SpeechModelInventory` reads `v1/models` (at most every 30 s), only when the
+   status is asked. A listed model is `Ready`. A missing one stays `Installing` (Distill's start value), so an app without an installer
+   shows "wird geladen" until S3. Also, `Explain` reports a refusal of the service as `ModelsInstalling` while the model is unlisted. An
+   alternative is a new state `NotInstalled`, but that would change the JSON and Distill's UI.
 2. **`correction` mapping:** see the rules in Task 2. An unchanged answer that the model or cleanup checked counts as `corrected`. A budget
    refusal or a missing model counts as `skipped`. A guard refusal, a leftover pseudonym token or a truncated answer counts as `uncorrected-error`.
 3. **Glossary PUT/DELETE use `KcEndpointKind.Destructive`**, because Distill requires an unrestricted session for both. No fifth kind.
@@ -465,3 +480,5 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 - Installing (`SpeechModelInstaller`, which also installs the voice model of `SpeechModelIds.All`) is tied to settings writes through
   `SpeechModelInstallTrigger`. S1 drops the trigger; S3 brings it back as install-only and idempotent.
 - Proposal section 1 says speech depends on the llm entry. S1 cuts that dependency through ports.
+9. **Model id in the duration log:** the line names the recognition model. The correction model (`ISpeechCorrectionModel.ModelId`) is
+   the slow one, so the plan adds it as `{CorrectionModelId}` (`none` when none ran). PC 1 to confirm that 8.2 wants both.
