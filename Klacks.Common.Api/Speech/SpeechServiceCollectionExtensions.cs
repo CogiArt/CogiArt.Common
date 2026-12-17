@@ -47,6 +47,7 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
         services.AddScoped<SpeechSettingsService>();
         services.AddScoped<SpeechStatusService>();
+        services.AddScoped<SpeechGlossaryService>();
         services.AddScoped<ICloudSttClient, CloudSttClient>();
         services.AddScoped<ISpeechTranscriptRefiner, SpeechTranscriptRefiner>();
         services.AddScoped<SpeechTranscriptionService>();

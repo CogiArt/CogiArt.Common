@@ -20,8 +20,10 @@ const RULE =
 describe('the speech cards ask for no address and no key', () => {
   const templates = collectFiles(SPEECH_AREA, (path) => path.endsWith(TEMPLATE_EXTENSION));
 
-  it('scans the speech settings card', () => {
-    expect(templates.map((path) => basename(path))).toEqual(expect.arrayContaining(['speech-settings-card.component.html']));
+  it('scans the speech cards', () => {
+    expect(templates.map((path) => basename(path))).toEqual(
+      expect.arrayContaining(['speech-settings-card.component.html', 'speech-glossary-card.component.html']),
+    );
   });
 
   it.each(FORBIDDEN)('no template has %s', (_name, pattern) => {

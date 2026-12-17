@@ -252,8 +252,21 @@ public class SpeechSettingsEndpointTests
     }
 
     [Test]
-    public void The_speech_endpoints_report_their_kinds() =>
-        _host.SpeechKinds.ShouldBe([KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Read]);
+    public void The_speech_endpoints_report_their_kinds()
+    {
+        _host.SpeechKinds.Count.ShouldBe(_host.SpeechKindsByRoute.Count);
+        _host.SpeechKindsByRoute.Select(entry => $"{entry.Method} {entry.Route} {entry.Kind}").ShouldBe(
+        [
+            "GET api/speech/settings Read",
+            "PUT api/speech/settings Write",
+            "POST api/speech/transcribe Write",
+            "GET api/speech/status Read",
+            "GET api/speech/glossary Read",
+            "POST api/speech/glossary Write",
+            "PUT api/speech/glossary/{id:guid} Destructive",
+            "DELETE api/speech/glossary/{id:guid} Destructive",
+        ]);
+    }
 
     [Test]
     public async Task A_body_over_the_limit_without_a_length_is_413_and_stores_nothing()

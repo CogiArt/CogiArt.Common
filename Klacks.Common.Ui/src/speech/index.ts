@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './glossary/speech-glossary-card.component';
+export * from './glossary/speech-glossary-page.service';
 export * from './media/microphone-access.service';
 export * from './required-app-keys.constants';
 export * from './settings/speech-input-preferences.service';
@@ -7,6 +9,7 @@ export * from './settings/speech-settings-card.component';
 export * from './settings/speech-settings-page.service';
 export * from './settings/speech-settings-revision.service';
 export * from './shared/audio-input-device.interface';
+export * from './shared/data-speech-glossary.service';
 export * from './shared/data-speech.service';
 export * from './shared/microphone-failure.type';
 export * from './shared/microphone-probe.type';
@@ -15,6 +18,10 @@ export * from './shared/recognition-model.type';
 export * from './shared/speech-cleanup-service-state.type';
 export * from './shared/speech-correction.type';
 export * from './shared/speech-engine.type';
+export * from './shared/speech-glossary-built-in-entry.interface';
+export * from './shared/speech-glossary-entry-request.interface';
+export * from './shared/speech-glossary-entry.interface';
+export * from './shared/speech-glossary.interface';
 export * from './shared/speech-input.constants';
 export * from './shared/speech-model-install-state.type';
 export * from './shared/speech-reason.type';

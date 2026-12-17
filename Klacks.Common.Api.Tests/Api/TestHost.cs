@@ -7,7 +7,9 @@ using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,6 +46,17 @@ internal sealed class TestHost : IAsyncDisposable
     internal LogCapture Logs { get; }
 
     internal IServiceProvider Services => _app.Services;
+
+    /// <summary>Every mapped endpoint with its route, its HTTP methods and the kind the library reported for it, in mapping order.</summary>
+    internal IReadOnlyList<(string Route, string Method, KcEndpointKind Kind)> SpeechKindsByRoute =>
+        _app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.OfType<KcEndpointKind>().Any())
+            .Select(endpoint => (
+                endpoint.RoutePattern.RawText ?? string.Empty,
+                string.Join(',', endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? []),
+                endpoint.Metadata.OfType<KcEndpointKind>().Last()))
+            .ToList();
 
     internal static Task<TestHost> StartAsync(IReadOnlyList<string> supportedLanguages) => StartAsync(supportedLanguages, null, null);
 
@@ -86,7 +99,11 @@ internal sealed class TestHost : IAsyncDisposable
         var kinds = new List<KcEndpointKind>();
         var speechKinds = new List<KcEndpointKind>();
         app.MapKlacksCommonPreferences((_, kind) => kinds.Add(kind));
-        app.MapKlacksCommonSpeech((_, kind) => speechKinds.Add(kind));
+        app.MapKlacksCommonSpeech((endpoint, kind) =>
+        {
+            speechKinds.Add(kind);
+            endpoint.WithMetadata(kind);
+        });
         await app.StartAsync();
         return new TestHost(app, kinds, speechKinds, logs);
     }
