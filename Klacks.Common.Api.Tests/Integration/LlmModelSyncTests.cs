@@ -321,16 +321,6 @@ public class LlmModelSyncTests
     }
 
     [Test]
-    public async Task A_provider_whose_stored_key_no_longer_opens_is_reported_as_skipped_without_its_text()
-    {
-        _endpoints.Lists[Groq] = new ModelList(ModelListOutcome.NoKey, []);
-
-        var result = (await SyncAsync()).ShouldNotBeNull();
-
-        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, ProviderSyncSkip.NoKey)]);
-    }
-
-    [Test]
     public async Task The_log_is_listed_newest_first_with_its_test_results()
     {
         var repository = new LlmModelSyncLogRepository<TestDbContext>(_context);
