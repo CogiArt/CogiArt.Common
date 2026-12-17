@@ -70,8 +70,8 @@ public static class LlmEndpoints
         Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync), KcEndpointKind.Destructive, configure);
 
         configure(
-            routes.MapGet(LlmRoutes.Administration, (IOptions<KlacksCommonOptions> options) =>
-                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked)),
+            routes.MapGet(LlmRoutes.Administration, (IOptions<KlacksCommonOptions> options, LlmEndpointPolicy policy) =>
+                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp)),
             KcEndpointKind.Read);
 
         configure(

@@ -27,6 +27,7 @@
  * @param isEnabled - The enabled switch as the owner set it
  * @param keyTyped - A key is typed that the save will store; saving it switches the provider on (the server does so too)
  * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
+ * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -45,6 +46,9 @@ import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ProviderForm } from '../../shared/provider-form.interface';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core';
+
+const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint';
+const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-plain-http';
 
 @Component({
   selector: 'kc-llm-provider-edit-dialog',
@@ -93,6 +97,9 @@ export class KcLlmProviderEditDialogComponent {
 
   readonly showKeyDeleteHint = computed(() => this.provider()?.hasApiKey === true && !this.requiresApiKey());
   readonly keyTyped = computed(() => this.requiresApiKey() && !this.clearKey() && this.apiKey().trim() !== '');
+  readonly addressHintKey = computed(() =>
+    this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
+  );
   readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
@@ -188,6 +195,6 @@ export class KcLlmProviderEditDialogComponent {
     });
     if (common !== null) return common;
     const address = this.baseUrl().trim() || (provider.baseUrl ?? '');
-    return address === '' ? PROVIDER_ADDRESS_REQUIRED_KEY : providerAddressErrorKey(address, this.requiresApiKey());
+    return address === '' ? PROVIDER_ADDRESS_REQUIRED_KEY : providerAddressErrorKey(address, this.requiresApiKey(), this.page.allowKeyOverPlainHttp() === true);
   }
 }

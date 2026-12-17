@@ -5,13 +5,15 @@
  * of the host do not count) makes the server drop the stored key; the page shows its warning from this answer before anything
  * is saved. isAllowedProviderAddress: the one endpoint rule of the API for adding and changing a provider: https; http to this
  * computer also with a key; http to another computer only while the provider needs no key (the server deletes a stored key
- * when the box is off, so it then holds none); never a user name or password, a query or a fragment. isThisComputer: localhost,
+ * when the box is off, so it then holds none), or also with a key when the app allows it (allowKeyOverPlainHttp, from
+ * GET api/llm/administration); never a user name or password, a query or a fragment. isThisComputer: localhost,
  * 127.x.x.x or [::1].
  * storedAddressLength: the length the server counts, because it appends a trailing slash.
  * @param storedBaseUrl - The address stored today; null when there is none
  * @param typedBaseUrl - What the owner typed (blank = keep the stored address)
  * @param value - The address of a provider as typed
  * @param requiresApiKey - The provider needs a key (after the save)
+ * @param allowKeyOverPlainHttp - The app lets a key go over plain http to another computer (default false: the API's default)
  * @param hostname - The host name of an address
  */
 export const HTTP = 'http:';
@@ -57,13 +59,16 @@ export function storedAddressLength(value: string): number {
   return text.endsWith(PATH_START) ? text.length : text.length + TRAILING_SLASH_LENGTH;
 }
 
-export function isAllowedProviderAddress(value: string, requiresApiKey: boolean): boolean {
+export function isAllowedProviderAddress(value: string, requiresApiKey: boolean, allowKeyOverPlainHttp = false): boolean {
   const text = value.trim();
   const url = parse(text);
   if (url === null || text.includes(FRAGMENT_MARK) || text.includes(QUERY_MARK) || hasUserInfo(text, url)) {
     return false;
   }
-  return url.protocol === HTTPS || (url.protocol === HTTP && (!requiresApiKey || isThisComputer(url.hostname)));
+  return (
+    url.protocol === HTTPS ||
+    (url.protocol === HTTP && (!requiresApiKey || allowKeyOverPlainHttp || isThisComputer(url.hostname)))
+  );
 }
 
 export function endpointChanged(storedBaseUrl: string | null, typedBaseUrl: string): boolean {

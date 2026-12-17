@@ -20,6 +20,7 @@
  * @param isEnabled - The enabled switch as the owner set it, off at first
  * @param keyTyped - A key is typed that the save will store
  * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
+ * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -34,6 +35,9 @@ import { parsePriority, providerAddErrorKey } from '../../shared/provider-entry.
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core';
+
+const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint-add';
+const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain-http';
 
 @Component({
   selector: 'kc-llm-provider-add-dialog',
@@ -70,6 +74,9 @@ export class KcLlmProviderAddDialogComponent {
 
   readonly identity = computed(() => apiKeyIdentity(this.providerId().trim()));
   readonly keyTyped = computed(() => this.requiresApiKey() && this.apiKey().trim() !== '');
+  readonly addressHintKey = computed(() =>
+    this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
+  );
   readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
@@ -147,6 +154,6 @@ export class KcLlmProviderAddDialogComponent {
       requiresApiKey: this.requiresApiKey(),
       apiVersion: this.apiVersion(),
       priorityText: this.priorityText(),
-    });
+    }, this.page.allowKeyOverPlainHttp() === true);
   }
 }

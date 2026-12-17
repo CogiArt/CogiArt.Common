@@ -2,4 +2,5 @@
 
 export interface LlmAdministration {
   readonly providerSettingsLocked: boolean;
+  readonly allowKeyOverPlainHttp?: boolean;
 }

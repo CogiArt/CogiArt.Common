@@ -6,4 +6,6 @@ namespace Klacks.Common.Api.Llm;
 /// What the operator of the installation decided about the AI settings.
 /// </summary>
 /// <param name="ProviderSettingsLocked">True when the AI provider settings of this installation are locked</param>
-public sealed record LlmAdministrationSummary(bool ProviderSettingsLocked);
+/// <param name="AllowKeyOverPlainHttp">True when the app lets a key go over plain http to another machine
+/// (<c>Llm.AllowKeyOverPlainHttp</c>); the UI's address rule follows it</param>
+public sealed record LlmAdministrationSummary(bool ProviderSettingsLocked, bool AllowKeyOverPlainHttp);

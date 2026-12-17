@@ -9,6 +9,7 @@
  * @param entries - The name, the API version and the priority text (and for a new provider the id, the address and whether it needs a key), as typed
  * @param address - The address as typed, or the stored one when nothing was typed; blank is no problem
  * @param requiresApiKey - The provider needs a key (after the save)
+ * @param allowKeyOverPlainHttp - The app lets a key go over plain http to another computer (GET api/llm/administration)
  */
 import { LlmLimits, API_VERSION_PATTERN, PROVIDER_ID_PATTERN } from './llm-limits.constants';
 import { ProviderAddEntries } from './provider-add-entries.interface';
@@ -21,6 +22,7 @@ export const PROVIDER_ID_INVALID_KEY = 'ai-settings.provider.error.id-invalid';
 export const PROVIDER_TOO_LONG_KEY = 'ai-settings.provider.error.too-long';
 export const PROVIDER_PRIORITY_INVALID_KEY = 'ai-settings.provider.error.priority';
 export const PROVIDER_ADDRESS_NOT_ALLOWED_KEY = 'ai-settings.provider.error.address-not-allowed';
+export const PROVIDER_ADDRESS_NOT_ALLOWED_PLAIN_HTTP_KEY = 'ai-settings.provider.error.address-not-allowed-plain-http';
 export const PROVIDER_ADDRESS_NOT_URL_KEY = 'ai-settings.provider.error.address';
 export const PROVIDER_API_VERSION_INVALID_KEY = 'ai-settings.provider.error.api-version';
 
@@ -42,20 +44,21 @@ export function providerCommonErrorKey(entries: ProviderCommonEntries): string |
   return parsePriority(entries.priorityText) === null ? PROVIDER_PRIORITY_INVALID_KEY : null;
 }
 
-export function providerAddressErrorKey(address: string, requiresApiKey: boolean): string | null {
+export function providerAddressErrorKey(address: string, requiresApiKey: boolean, allowKeyOverPlainHttp = false): string | null {
   const text = address.trim();
   if (text === '') return null;
   if (storedAddressLength(text) > LlmLimits.BASE_URL_MAX_LENGTH) return PROVIDER_TOO_LONG_KEY;
   if (!isAbsoluteHttpUrl(text)) return PROVIDER_ADDRESS_NOT_URL_KEY;
-  return isAllowedProviderAddress(text, requiresApiKey) ? null : PROVIDER_ADDRESS_NOT_ALLOWED_KEY;
+  if (isAllowedProviderAddress(text, requiresApiKey, allowKeyOverPlainHttp)) return null;
+  return allowKeyOverPlainHttp ? PROVIDER_ADDRESS_NOT_ALLOWED_PLAIN_HTTP_KEY : PROVIDER_ADDRESS_NOT_ALLOWED_KEY;
 }
 
-export function providerAddErrorKey(entries: ProviderAddEntries): string | null {
+export function providerAddErrorKey(entries: ProviderAddEntries, allowKeyOverPlainHttp = false): string | null {
   const id = entries.providerId.trim();
   if (id === '') return PROVIDER_ID_REQUIRED_KEY;
   if (!PROVIDER_ID_PATTERN.test(id)) return PROVIDER_ID_INVALID_KEY;
   if (id.length > LlmLimits.PROVIDER_ID_MAX_LENGTH) return PROVIDER_TOO_LONG_KEY;
   const common = providerCommonErrorKey(entries);
   if (common !== null) return common;
-  return providerAddressErrorKey(entries.baseUrl, entries.requiresApiKey);
+  return providerAddressErrorKey(entries.baseUrl, entries.requiresApiKey, allowKeyOverPlainHttp);
 }

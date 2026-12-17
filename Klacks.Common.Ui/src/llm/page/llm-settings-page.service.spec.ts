@@ -1111,6 +1111,28 @@ describe('LlmSettingsPageService', () => {
       expect(service.providerSettingsLocked()).toBe(true);
     });
 
+    it('learns the app switch for a key over plain http and applies it to the default model check', () => {
+      service.load();
+      one('GET', '/api/llm/providers').flush([provider({ baseUrl: 'http://192.168.1.20:8080/v1/' })]);
+      one('GET', '/api/llm/models').flush([model()]);
+      one('GET', TASKS_URL).flush(tasks);
+
+      expect(service.allowKeyOverPlainHttp()).toBeNull();
+      expect(service.defaultModelProblem()).toBeNull();
+
+      service.loadAdministration();
+      one('GET', '/api/llm/administration').flush({ providerSettingsLocked: false, allowKeyOverPlainHttp: true });
+
+      expect(service.allowKeyOverPlainHttp()).toBe(true);
+      expect(service.defaultModelProblem()).toBeNull();
+
+      service.loadAdministration();
+      one('GET', '/api/llm/administration').flush({ providerSettingsLocked: false });
+
+      expect(service.allowKeyOverPlainHttp()).toBe(false);
+      expect(service.defaultModelProblem()?.reasonKey).toBe('ai-settings.readiness.address-not-allowed');
+    });
+
     it('counts a failed read as not locked (the API still refuses every change)', () => {
       service.loadAdministration();
       one('GET', '/api/llm/administration').flush(null, { status: 500, statusText: 'x' });

@@ -9,6 +9,7 @@ import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.t
 import { modelOf, providerOf, taskOf } from '../../../testing/llm-settings.testing';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmModel } from '../../shared/llm-model.interface';
+import { LlmProvider } from '../../shared/llm-provider.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { KcLlmTaskModelsCardComponent } from './kc-llm-task-models-card.component';
 
@@ -34,7 +35,11 @@ describe('KcLlmTaskModelsCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const open = async (tasks: readonly LlmTask[] = [WRITING, CORRECTION], models: readonly LlmModel[] = MODELS): Promise<void> => {
+  const open = async (
+    tasks: readonly LlmTask[] = [WRITING, CORRECTION],
+    models: readonly LlmModel[] = MODELS,
+    providers: readonly LlmProvider[] = PROVIDERS,
+  ): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcLlmTaskModelsCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), LlmSettingsPageService, kcTestConfig(), kcTestTranslation()],
@@ -42,7 +47,7 @@ describe('KcLlmTaskModelsCardComponent', () => {
     useEnglish();
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(LlmSettingsPageService).load();
-    http.expectOne('/api/llm/providers').flush(PROVIDERS);
+    http.expectOne('/api/llm/providers').flush(providers);
     http.expectOne('/api/llm/models').flush(models);
     http.expectOne(TASKS_URL).flush(tasks);
     fixture = TestBed.createComponent(KcLlmTaskModelsCardComponent);
@@ -135,6 +140,24 @@ describe('KcLlmTaskModelsCardComponent', () => {
       'This model cannot be used right now: it is switched off, or its provider is switched off or has no key.',
     );
     expect(selectedText(rowAt(0))).toBe('Default model (Chat)');
+  });
+
+  it('offers a model of a keyed provider over plain http to another computer only when the app allows it', async () => {
+    const gateway = providerOf({ providerId: 'gateway', providerName: 'Gateway', baseUrl: 'http://192.168.1.20:8080/v1/' });
+    const models = [...MODELS, modelOf({ modelId: 'gw', modelName: 'Gateway model', apiModelId: 'gw-chat', providerId: 'gateway' })];
+    await open([WRITING], models, [...PROVIDERS, gateway]);
+    const administration = (allowKeyOverPlainHttp: boolean): void => {
+      TestBed.inject(LlmSettingsPageService).loadAdministration();
+      http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false, allowKeyOverPlainHttp });
+    };
+
+    administration(false);
+    await settle(fixture);
+    expect(optionTexts(rowAt(0))).not.toContain('Gateway model · Gateway');
+
+    administration(true);
+    await settle(fixture);
+    expect(optionTexts(rowAt(0))).toContain('Gateway model · Gateway');
   });
 
   it('without declared tasks the card renders nothing', async () => {

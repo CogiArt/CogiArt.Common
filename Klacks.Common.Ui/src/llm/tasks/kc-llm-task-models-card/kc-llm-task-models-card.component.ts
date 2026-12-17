@@ -3,7 +3,8 @@
 /**
  * Card "Modell pro Aufgabe" of the AI settings (kc-llm-task-models-card; it injects the LlmSettingsPageService of its page): one
  * row per task the app declared, each with a select whose first option is the default model ("Standardmodell (<name>)", sent as
- * null) followed by the enabled models of the providers that can answer (switched on, key stored when one is needed). A model whose
+ * null) followed by the enabled models of the providers that can answer (switched on, key stored when one is needed, address
+ * allowed by the API's rule with the app's switch for a key over plain http). A model whose
  * API id looks like a reasoning model carries "slow" in its option text, a task that waits on the answer says that a fast model is
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
  * hints, never a block. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
@@ -17,6 +18,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { KcExplanationComponent } from '../../../core';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { providerCanAnswer } from '../../shared/default-model-readiness.helper';
 import { isSlowModel } from '../../shared/is-slow-model.helper';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
@@ -47,7 +49,7 @@ export class KcLlmTaskModelsCardComponent {
     const usableProviders = new Map(
       this.page
         .providers()
-        .filter((provider) => provider.isEnabled && (!provider.requiresApiKey || provider.hasApiKey))
+        .filter((provider) => providerCanAnswer(provider, this.page.allowKeyOverPlainHttp()))
         .map((provider) => [provider.providerId, provider.providerName]),
     );
     return this.page

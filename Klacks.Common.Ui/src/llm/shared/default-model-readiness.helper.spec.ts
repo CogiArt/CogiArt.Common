@@ -91,6 +91,21 @@ describe('defaultModelProblem', () => {
     expect(defaultModelProblem([{ ...open, hasApiKey: true }], [model()])?.reasonKey).toBe('ai-settings.readiness.address-not-allowed');
   });
 
+  it('with the app switch accepts a keyed provider over plain http to another computer, never with user info', () => {
+    const keyedLan = provider({ baseUrl: 'http://192.168.1.20:8080/v1/' });
+
+    expect(defaultModelProblem([keyedLan], [model()], true)).toBeNull();
+    expect(defaultModelProblem([keyedLan], [model()], false)?.reasonKey).toBe('ai-settings.readiness.address-not-allowed');
+    expect(defaultModelProblem([provider({ baseUrl: 'http://u:p@192.168.1.20/v1/' })], [model()], true)?.reasonKey).toBe(
+      'ai-settings.readiness.address-not-allowed-plain-http',
+    );
+  });
+
+  it('gives no address warning while the app switch is not known yet', () => {
+    expect(defaultModelProblem([provider({ baseUrl: 'http://192.168.1.20:8080/v1/' })], [model()], null)).toBeNull();
+    expect(defaultModelProblem([provider({ isEnabled: false })], [model()], null)?.reasonKey).toBe('ai-settings.readiness.provider-off');
+  });
+
   it('says nothing about an address it cannot read, rather than a wrong warning', () => {
     expect(defaultModelProblem([provider({ baseUrl: 'not a url' })], [model()])).toBeNull();
   });

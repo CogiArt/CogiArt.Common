@@ -169,6 +169,24 @@ describe('KcLlmProviderAddDialogComponent', () => {
       expect(hint.toLowerCase()).not.toContain('fall');
     });
 
+    it('with the app switch sends a keyed provider over plain http to another computer and describes that rule', async () => {
+      await open();
+      TestBed.inject(LlmSettingsPageService).loadAdministration();
+      http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false, allowKeyOverPlainHttp: true });
+      await fillRequired();
+      typeInto(addressField(), 'http://192.168.0.5:8080/v1/');
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('#kc-provider-add-address-hint'))).toContain(
+        'http:// to another computer is allowed here also with a key',
+      );
+      await submit();
+      const request = createRequest();
+      expect(request.request.body).toMatchObject({ baseUrl: 'http://192.168.0.5:8080/v1/', requiresApiKey: true });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
     it('describes the address rule: https, http to this computer, or http to another computer for a provider that needs no key', async () => {
       await open();
 

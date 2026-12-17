@@ -40,6 +40,8 @@
  * @param modelSyncRunning - True while a model update runs
  * @param providerSettingsLocked - True when the IT locked the AI providers: they can be read but not added, discovered, changed
  * or deleted
+ * @param allowKeyOverPlainHttp - The app's switch for a key over plain http to another computer, from the administration
+ * answer; null until it answered (the address rule of the forms then stays strict and the readiness does not judge the address)
  * @param loading - True while any of the three lists loads
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
  * @param defaultModelProblem - Why the default model cannot be used; null when it can or while providers or models are
@@ -132,6 +134,10 @@ export class LlmSettingsPageService {
   readonly syncLogErrorKey = this.syncLogList.errorKey;
   readonly syncLogAnswered = this.syncLogList.answered;
   readonly modelSyncRunning = this.syncRunning.asReadonly();
+  readonly allowKeyOverPlainHttp = computed<boolean | null>(() => {
+    const administration = this.administrationValue.value();
+    return administration === null ? null : administration.allowKeyOverPlainHttp === true;
+  });
   readonly providerSettingsLocked = computed(() => this.administrationValue.value()?.providerSettingsLocked === true);
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.taskList.loading());
   readonly loadErrorKey = computed(
@@ -140,7 +146,7 @@ export class LlmSettingsPageService {
   readonly defaultModelProblem = computed(() => {
     const known =
       this.providerList.answered() && this.modelList.answered() && this.providerList.errorKey() === null && this.modelList.errorKey() === null;
-    return known ? defaultModelProblem(this.providers(), this.models()) : null;
+    return known ? defaultModelProblem(this.providers(), this.models(), this.allowKeyOverPlainHttp()) : null;
   });
 
   load(): void {

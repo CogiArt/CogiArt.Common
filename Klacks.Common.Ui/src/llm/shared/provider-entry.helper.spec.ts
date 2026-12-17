@@ -3,6 +3,7 @@
 import { ProviderAddEntries } from './provider-add-entries.interface';
 import {
   PROVIDER_ADDRESS_NOT_ALLOWED_KEY,
+  PROVIDER_ADDRESS_NOT_ALLOWED_PLAIN_HTTP_KEY,
   PROVIDER_ADDRESS_NOT_URL_KEY,
   PROVIDER_API_VERSION_INVALID_KEY,
   PROVIDER_ID_INVALID_KEY,
@@ -126,6 +127,14 @@ describe('providerAddErrorKey', () => {
     expect(providerAddErrorKey(entries({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: true }))).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
   });
 
+  it('with the app switch allows a keyed provider over plain http to another computer', () => {
+    const keyedLan = entries({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: true });
+
+    expect(providerAddErrorKey(keyedLan, true)).toBeNull();
+    expect(providerAddErrorKey(keyedLan, false)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
+    expect(providerAddErrorKey(entries({ baseUrl: 'http://192.168.0.5/v1/?key=1' }), true)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_PLAIN_HTTP_KEY);
+  });
+
   it('refuses an address with a query', () => {
     expect(providerAddErrorKey(entries({ baseUrl: 'https://api.example.org/v1/?key=1' }))).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
   });
@@ -147,5 +156,11 @@ describe('providerAddressErrorKey', () => {
     expect(providerAddressErrorKey('http://lan.example.org/v1/', false)).toBeNull();
     expect(providerAddressErrorKey('http://lan.example.org/v1/', true)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
     expect(providerAddressErrorKey('ftp://lan.example.org/', false)).toBe(PROVIDER_ADDRESS_NOT_URL_KEY);
+  });
+
+  it('follows the app switch for a key over plain http', () => {
+    expect(providerAddressErrorKey('http://lan.example.org/v1/', true, true)).toBeNull();
+    expect(providerAddressErrorKey('http://lan.example.org/v1/', true, false)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
+    expect(providerAddressErrorKey('http://u:p@lan.example.org/v1/', true, true)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_PLAIN_HTTP_KEY);
   });
 });

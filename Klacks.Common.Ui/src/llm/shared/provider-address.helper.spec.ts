@@ -101,6 +101,16 @@ describe('isAllowedProviderAddress', () => {
     }
   });
 
+  it('with the app switch allows a key over plain http to another computer, never user info, a query, a fragment or another scheme', () => {
+    expect(isAllowedProviderAddress('http://192.168.0.5:11434/v1/', true, true)).toBe(true);
+    expect(isAllowedProviderAddress('http://gateway.lan/v1/', true, true)).toBe(true);
+    expect(isAllowedProviderAddress('http://192.168.0.5:11434/v1/', true, false)).toBe(false);
+    expect(isAllowedProviderAddress('http://u:p@192.168.0.5/', true, true)).toBe(false);
+    expect(isAllowedProviderAddress('http://192.168.0.5/v1?x=1', true, true)).toBe(false);
+    expect(isAllowedProviderAddress('http://192.168.0.5/v1/#x', true, true)).toBe(false);
+    expect(isAllowedProviderAddress('ftp://192.168.0.5/', true, true)).toBe(false);
+  });
+
   it('does not take an at sign in the path for user info', () => {
     expect(isAllowedProviderAddress('https://api.example.org/v1/@team/', true)).toBe(true);
   });
