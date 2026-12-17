@@ -1,0 +1,8 @@
+{
+  "profile.settings.language": "Langue sélectionnée :",
+  "profile.settings.preferences-load-error": "Le thème et la langue n'ont pas pu être chargés depuis le serveur. En attendant, ce que ce navigateur affichait en dernier s'applique.",
+  "profile.settings.preferences-save-error": "Votre choix s'applique dans ce navigateur, mais n'a pas pu être enregistré sur le serveur. {{appName}} réessaie à la prochaine connexion dans cette fenêtre ; sinon, choisissez-le à nouveau plus tard.",
+  "profile.settings.server-hint": "Le thème et la langue sont enregistrés sur le serveur et s'appliquent sur chaque appareil où vous vous connectez.",
+  "profile.settings.theme": "Thème",
+  "profile.settings.title": "Paramètres personnels"
+}

@@ -1,0 +1,20 @@
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: var(--cardInset);
+  margin-inline-start: var(--cardInset);
+  margin-inline-end: var(--cardInset);
+}
+
+.language-select {
+  margin-top: var(--space2xl);
+  display: flex;
+  align-items: center;
+}
+
+.lang-select {
+  width: fit-content;
+  margin-inline-start: var(--spaceLg);
+}

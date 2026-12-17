@@ -1,0 +1,23 @@
+/// Font size scale of the app, the letter spacings and the control height: 40px dashboard key figure, 32px one-time codes to read
+/// off the screen, 24px one-time codes typed into a code input and the key figure icon, 23px container headline, 18px titles, 16px card header, 14px inputs and table header, 13px labels, cells and buttons,
+/// 12px sublines, 11px/10px/9px badges, hints and counters. The rule and the other tokens are in docs/style-tokens.md.
+:root {
+  --fontSizeKeyFigure: 40px;
+  --fontSizeDisplay: 32px;
+  --fontSizeCodeInput: 24px;
+  --fontSizeKeyFigureIcon: 24px;
+  --fontSizeHeadline: 23px;
+  --fontSizeTitle: 18px;
+  --fontSizeCardHeader: 16px;
+  --fontSizeBase: 14px;
+  --fontSizeLabel: 13px;
+  --fontSizeSmall: 12px;
+  --fontSizeXSmall: 11px;
+  --fontSizeTiny: 10px;
+  --fontSizeMicro: 9px;
+  --letterSpacingCaps: 0.5px;
+  --letterSpacingCode: 0.15em;
+  --controlHeight: 38px;
+  --fontFamilyBase: "Roboto", sans-serif;
+  --fontFamilyMono: SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}

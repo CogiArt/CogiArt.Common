@@ -1,0 +1,52 @@
+/// Design tokens: the one place where spacing, corner radius, border width, focus ring and shadow values are written.
+/// Component stylesheets keep their layout (grid, flex, width, height, position) but take every value of margin, padding, gap,
+/// border-radius, border width, outline, box-shadow, font-size and colour from a custom property. The font sizes live in
+/// typography.scss and the colours in color-themes.scss. The scale, the mapping of old literals and the migration packages are
+/// described in docs/style-tokens.md; the guard src/app/style-tokens-only.guard.spec.ts enforces the rule.
+:root {
+  --space2xs: 2px;
+  --spaceXs: 4px;
+  --spaceSm: 6px;
+  --spaceMd: 8px;
+  --spaceLg: 12px;
+  --spaceXl: 16px;
+  --space2xl: 20px;
+  --space3xl: 24px;
+  --space4xl: 32px;
+  --space5xl: 40px;
+  --space6xl: 48px;
+  --cardInset: 30px;
+  --pageInsetWide: 80px;
+  --shellPaddingBlock: var(--spaceXl);
+  --shellPaddingInline: var(--space3xl);
+
+  --radiusXs: 2px;
+  --radiusMd: 6px;
+  --radiusLg: 8px;
+  --radiusXl: 12px;
+  --radius2xl: 16px;
+  --radiusPill: 999px;
+
+  --borderWidthThin: 1px;
+  --borderWidthThick: 2px;
+  --borderWidthAccent: 3px;
+  --borderWidthHeavy: 4px;
+
+  --focusRingWidth: 2px;
+  --focusRingWidthStrong: 3px;
+  --focusRingOffset: 2px;
+  --focusHaloWidth: 4px;
+
+  --shadowRaised: 0 2px 10px rgb(0 0 0 / 14%);
+  --shadowFloating: 0 4px 12px rgb(0 0 0 / 15%);
+  --shadowOverlay: 0 6px 16px rgb(0 0 0 / 40%);
+  --shadowScrim: 0 0 0 9999px rgb(0 0 0 / 50%);
+}
+
+/// On a phone the page edge and the card inset are narrower, so the content keeps the width (same breakpoint as the shell).
+@media (max-width: 639px) {
+  :root {
+    --cardInset: var(--spaceXl);
+    --shellPaddingInline: var(--spaceMd);
+  }
+}

@@ -1,0 +1,54 @@
+
+.standard-tabs-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  background-color: var(--backgroundColorCard);
+  border-bottom: var(--borderWidthThin) solid var(--colorLine);
+  padding: var(--spaceMd) var(--spaceXl) 0;
+
+  .nav-tabs {
+    border-bottom: none;
+    display: flex;
+    gap: var(--spaceXs);
+    flex: 1;
+
+    .nav-item {
+      .nav-link {
+        padding: var(--spaceMd) var(--spaceXl);
+        font-size: var(--fontSizeLabel);
+        font-weight: 500;
+        color: var(--colorLabel);
+        border: var(--borderWidthThin) solid var(--paginationBorderColor);
+        border-bottom: none;
+        border-radius: var(--radiusMd) var(--radiusMd) 0 0;
+        background-color: var(--backgroundColoPagination);
+        cursor: pointer;
+        position: relative;
+        bottom: -1px;
+        transition: all 0.2s ease;
+
+        &:hover:not(.active) {
+          background-color: var(--gridBackgroundColorRowHover);
+        }
+
+        &.active {
+          color: var(--coloPaginationSelected);
+          background-color: var(--backgroundColoPaginationSelected);
+          border-color: var(--paginationBorderColorSelected);
+          border-bottom: var(--borderWidthThin) solid var(--backgroundColoPaginationSelected);
+          cursor: default;
+        }
+      }
+    }
+  }
+}
+
+.standard-tab-body {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: var(--space2xl);
+}

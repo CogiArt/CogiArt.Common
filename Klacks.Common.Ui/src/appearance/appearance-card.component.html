@@ -1,0 +1,46 @@
+<div id="kc-appearance-container" class="container-dashboard">
+  <h2 id="kc-appearance-header" class="container-header">
+    {{ 'profile.settings.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div id="kc-appearance-content" class="custom-container">
+    <div id="kc-appearance-theme-wrapper" class="language-select">
+      <label for="kc-appearance-theme-select">
+        {{ 'profile.settings.theme' | translate }}
+      </label>
+      <span class="filler"></span>
+      <select class="form-select lang-select" id="kc-appearance-theme-select" (change)="onThemeChanged($event)">
+        @for (option of themes; track option.value) {
+          <option [value]="option.value" [selected]="option.value === selectedTheme()">
+            {{ option.labelKey | translate }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div id="kc-appearance-language-wrapper" class="language-select">
+      <label for="kc-appearance-language-select">
+        {{ 'profile.settings.language' | translate }}
+      </label>
+      <span class="filler"></span>
+      <select
+        class="form-select lang-select"
+        id="kc-appearance-language-select"
+        aria-describedby="kc-appearance-language-hint"
+        (change)="onLanguageChanged($event)"
+      >
+        @for (language of languages; track language) {
+          <option [value]="language" [selected]="language === selectedLanguage()">
+            {{ displayNames[language] }}
+          </option>
+        }
+      </select>
+    </div>
+    <p id="kc-appearance-language-hint" class="form-text">{{ 'profile.settings.language-hint' | translate }}</p>
+    <p id="kc-appearance-server-hint" class="form-text">{{ 'profile.settings.server-hint' | translate }}</p>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

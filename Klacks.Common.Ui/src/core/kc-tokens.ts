@@ -1,0 +1,30 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The injection tokens through which an including app configures the library (set them with provideKlacksCommon).
+ * KC_STORAGE_PREFIX - prefix of the browser storage keys, e.g. "app." gives "app.theme"
+ * KC_APP_NAME - the app's name, filled into the library texts that name the app
+ * KC_SUPPORTED_LANGUAGES - the UI languages the app offers (defaults to all four)
+ * KC_API_BASE - base path of the API routes (defaults to "/api")
+ * KC_NOTIFIER - shows an error text by its i18n key
+ * KC_LANGUAGE_HOOKS - optional; told after the owner chose a UI language
+ * KC_EXPLANATION_EXTRAS - optional; a component the app adds to the library's explanations
+ */
+import { InjectionToken, Type } from '@angular/core';
+import { KcLanguageHooks } from './kc-language-hooks.interface';
+import { KcNotifier } from './kc-notifier.interface';
+import { UiLanguage } from './ui-language.type';
+import { UI_LANGUAGES } from './ui-languages.constants';
+
+const DEFAULT_API_BASE = '/api';
+
+export const KC_STORAGE_PREFIX = new InjectionToken<string>('KC_STORAGE_PREFIX');
+export const KC_APP_NAME = new InjectionToken<string>('KC_APP_NAME');
+export const KC_SUPPORTED_LANGUAGES = new InjectionToken<readonly UiLanguage[]>('KC_SUPPORTED_LANGUAGES', {
+  providedIn: 'root',
+  factory: () => UI_LANGUAGES,
+});
+export const KC_API_BASE = new InjectionToken<string>('KC_API_BASE', { providedIn: 'root', factory: () => DEFAULT_API_BASE });
+export const KC_NOTIFIER = new InjectionToken<KcNotifier>('KC_NOTIFIER');
+export const KC_LANGUAGE_HOOKS = new InjectionToken<KcLanguageHooks>('KC_LANGUAGE_HOOKS');
+export const KC_EXPLANATION_EXTRAS = new InjectionToken<Type<unknown>>('KC_EXPLANATION_EXTRAS');

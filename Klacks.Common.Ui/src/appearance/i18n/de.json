@@ -1,0 +1,8 @@
+{
+  "profile.settings.language": "Ausgewählte Sprache:",
+  "profile.settings.preferences-load-error": "Farbschema und Sprache konnten nicht vom Server geladen werden. Bis dahin gilt, was dieser Browser zuletzt gezeigt hat.",
+  "profile.settings.preferences-save-error": "Deine Wahl gilt in diesem Browser, konnte aber nicht auf dem Server gespeichert werden. {{appName}} versucht es bei der nächsten Anmeldung in diesem Fenster erneut; sonst wähle sie später noch einmal.",
+  "profile.settings.server-hint": "Farbschema und Sprache werden auf dem Server gespeichert und gelten auf jedem Gerät, auf dem du dich anmeldest.",
+  "profile.settings.theme": "Farbschema",
+  "profile.settings.title": "Persönliche Einstellungen"
+}

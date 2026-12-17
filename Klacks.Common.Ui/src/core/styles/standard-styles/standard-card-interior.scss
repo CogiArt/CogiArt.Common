@@ -1,0 +1,16 @@
+/// Card header and divider line shared by the workplace cards, loaded once by src/styles.scss. A card stylesheet only adds what
+/// is special to it.
+
+.container-header {
+  padding-top: var(--space3xl);
+  padding-inline-start: var(--cardInset);
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  color: var(--colorHeadline);
+  height: 50px;
+}
+
+.container-line {
+  margin-top: var(--space3xl);
+  border-top: var(--borderWidthThin) solid var(--colorLine);
+}

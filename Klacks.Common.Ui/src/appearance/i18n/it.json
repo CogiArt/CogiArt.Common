@@ -1,0 +1,8 @@
+{
+  "profile.settings.language": "Lingua selezionata:",
+  "profile.settings.preferences-load-error": "Non è stato possibile caricare tema e lingua dal server. Nel frattempo vale ciò che questo browser ha mostrato per ultimo.",
+  "profile.settings.preferences-save-error": "La tua scelta vale in questo browser, ma non è stato possibile salvarla sul server. {{appName}} riprova al prossimo accesso in questa finestra; altrimenti sceglila di nuovo più tardi.",
+  "profile.settings.server-hint": "Tema e lingua vengono salvati sul server e valgono su ogni dispositivo su cui accedi.",
+  "profile.settings.theme": "Tema",
+  "profile.settings.title": "Impostazioni personali"
+}

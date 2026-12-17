@@ -1,0 +1,18 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The library's text catalogues per UI language, one loader per area, loaded on demand so each language is a chunk of its own.
+ */
+import { UiLanguage } from '../ui-language.type';
+import { TranslationCatalogue } from './translation-catalogue.type';
+
+type CatalogueSource = () => Promise<TranslationCatalogue>;
+
+const area = (load: () => Promise<{ default: TranslationCatalogue }>): CatalogueSource => () => load().then((module) => module.default);
+
+export const KC_TRANSLATION_SOURCES: Readonly<Record<UiLanguage, readonly CatalogueSource[]>> = {
+  de: [area(() => import('../../theme/i18n/de.json')), area(() => import('../../appearance/i18n/de.json'))],
+  en: [area(() => import('../../theme/i18n/en.json')), area(() => import('../../appearance/i18n/en.json'))],
+  fr: [area(() => import('../../theme/i18n/fr.json')), area(() => import('../../appearance/i18n/fr.json'))],
+  it: [area(() => import('../../theme/i18n/it.json')), area(() => import('../../appearance/i18n/it.json'))],
+};

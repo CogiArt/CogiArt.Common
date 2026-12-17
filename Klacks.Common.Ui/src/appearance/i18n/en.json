@@ -1,0 +1,8 @@
+{
+  "profile.settings.language": "Selected language:",
+  "profile.settings.preferences-load-error": "Theme and language could not be loaded from the server. Until then, what this browser showed last applies.",
+  "profile.settings.preferences-save-error": "Your choice applies in this browser but could not be saved on the server. {{appName}} tries again at the next sign-in in this window; otherwise choose it again later.",
+  "profile.settings.server-hint": "Theme and language are stored on the server and apply on every device you sign in on.",
+  "profile.settings.theme": "Theme",
+  "profile.settings.title": "Personal settings"
+}

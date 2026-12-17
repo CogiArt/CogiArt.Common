@@ -1,0 +1,29 @@
+/// Dialog frame shared by every dialog, loaded once by src/styles.scss: header with title, body and footer.
+/// A dialog stylesheet only adds what is special to it; the footer buttons come from modal-buttons.scss.
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  padding: var(--spaceXl) var(--space2xl);
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  .modal-title {
+    font-size: var(--fontSizeCardHeader);
+    font-weight: 600;
+    color: var(--colorHeadline);
+  }
+}
+
+.modal-body {
+  padding: var(--space2xl);
+}
+
+.modal-footer {
+  padding: var(--spaceXl) var(--space2xl);
+  border-top: var(--borderWidthThin) solid var(--cardBorderColor);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--spaceLg) var(--spaceXl);
+}

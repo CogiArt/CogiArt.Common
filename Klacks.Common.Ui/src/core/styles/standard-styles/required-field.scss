@@ -1,0 +1,57 @@
+/* Required field asterisk styling */
+.required-asterisk {
+  font-weight: bold;
+  margin-inline-start: var(--space2xs);
+}
+
+/* Invalid field styling */
+.form-control.is-invalid {
+  border-color: var(--colorInvalid);
+  box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--colorInvalid) 25%, transparent);
+  background-image: none !important;
+}
+
+/* Remove valid field styling (green checkmark) */
+.form-control.is-valid {
+  background-image: none !important;
+}
+
+/* Invalid checkbox styling */
+input[type="checkbox"].is-invalid {
+  outline: var(--focusRingWidth) solid var(--colorInvalid);
+  outline-offset: var(--focusRingOffset);
+}
+
+/* Invalid feedback styling */
+.invalid-feedback {
+  display: block;
+  width: 100%;
+  margin-top: var(--spaceXs);
+  font-size: var(--fontSizeBase);
+  color: var(--colorInvalid);
+}
+
+/* Required label styling */
+label:has(.required-asterisk) {
+  font-weight: 500;
+}
+
+/* Form validation summary */
+.validation-summary {
+  background-color: var(--alertDangerBackground);
+  border: var(--borderWidthThin) solid var(--alertDangerBorder);
+  border-radius: var(--radiusMd);
+  color: var(--alertDangerText);
+  padding: var(--spaceLg) var(--space2xl);
+  margin-bottom: var(--spaceXl);
+}
+
+.validation-summary h6 {
+  margin-bottom: var(--spaceMd);
+  font-weight: 600;
+}
+
+.validation-summary ul {
+  margin-bottom: 0;
+  padding-inline-start: var(--space2xl);
+}

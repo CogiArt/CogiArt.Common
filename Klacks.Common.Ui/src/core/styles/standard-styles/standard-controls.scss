@@ -1,0 +1,263 @@
+select {
+  font-weight: 500;
+  font-size: var(--fontSizeBase);
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+}
+
+select:focus {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+}
+
+select:disabled {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+  caret-color: var(--standartTextCaretColor);
+}
+
+input {
+  font-weight: 500;
+  font-size: var(--fontSizeBase);
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  caret-color: var(--standartTextCaretColor);
+}
+
+input:focus {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  caret-color: var(--standartTextCaretColor);
+}
+
+input:read-only {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+  caret-color: var(--standartTextCaretColor);
+}
+
+input:disabled {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+  caret-color: var(--standartTextCaretColor);
+}
+
+
+:where(
+    input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"],
+        [type="file"],
+        [type="hidden"],
+        [type="button"],
+        [type="submit"],
+        [type="reset"],
+        [type="image"]
+      ),
+    select
+  ) {
+  height: var(--controlHeight);
+  box-sizing: border-box;
+}
+
+input.form-control,
+select.form-control,
+select.form-select,
+input.form-select {
+  height: var(--controlHeight);
+  min-height: var(--controlHeight);
+  box-sizing: border-box;
+  font-size: var(--fontSizeBase);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+}
+
+input.form-control:focus,
+select.form-control:focus,
+select.form-select:focus,
+input.form-select:focus {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+}
+
+input.form-control:disabled,
+input.form-control:read-only,
+select.form-control:disabled,
+select.form-select:disabled,
+input.form-select:disabled {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+}
+
+textarea {
+  font-weight: 500;
+  font-size: var(--fontSizeBase);
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  caret-color: var(--standartTextCaretColor);
+}
+
+textarea:focus {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  caret-color: var(--standartTextCaretColor);
+}
+
+textarea:read-only {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+  caret-color: var(--standartTextCaretColor);
+}
+
+label {
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+em {
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+option {
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorOption);
+  background-color: var(--backgroundOption);
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  cursor: pointer;
+  padding-inline-end: var(--space3xl);
+  white-space: nowrap;
+  color: var(--colorLabel);
+}
+
+:host ::ng-deep ngb-datepicker {
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+}
+
+button {
+  -moz-appearance: none;
+  -webkit-appearance: none;
+}
+
+span[type="button"] {
+  -moz-appearance: none;
+  -webkit-appearance: none;
+}
+
+.btn-selector {
+  font-weight: 500;
+  font-size: var(--fontSizeBase);
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  border: var(--borderWidthThin) solid var(--standartBorderColor);
+  border-radius: var(--radiusMd);
+  padding: var(--spaceSm) var(--spaceLg);
+  height: 38px;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+
+  &:focus {
+    color: var(--standartTextColor);
+    background-color: var(--standartTextBackground);
+    border-color: var(--controlFocusBorderColor);
+    box-shadow: 0 0 0 var(--focusHaloWidth) var(--controlFocusRingColor);
+  }
+
+  &:disabled {
+    color: var(--standartTextColor);
+    background-color: var(--standartTextBackgroundReadOnly);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
+  /* Dropdown arrow styling */
+  &::after {
+    margin-inline-start: var(--spaceMd);
+  }
+}
+
+/* Selector container for dropdown alignment */
+.selector-container {
+  display: flex;
+  align-items: center;
+}
+
+/* Dropdown menu styling */
+.selector-dropdown-menu {
+  font-weight: 500;
+  font-size: var(--fontSizeBase);
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackground);
+  border: var(--borderWidthThin) solid var(--standartBorderColor);
+  border-radius: var(--radiusMd);
+  box-shadow: var(--shadowFloating);
+  z-index: 1050;
+
+  .dropdown-item {
+    font-weight: 500;
+    font-size: var(--fontSizeBase);
+    color: var(--standartTextColor);
+    padding: var(--spaceMd) var(--spaceXl);
+
+    &:hover,
+    &:focus {
+      background-color: var(--standartHoverBackground);
+    }
+
+    &.active {
+      background-color: var(--standartActiveBackground);
+      color: var(--standartActiveColor);
+    }
+  }
+}
+
+/* Selection label styling */
+.selection-label {
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  margin-bottom: var(--spaceXs);
+  display: block;
+}
+
+/* Group selections layout */
+.group-selections {
+  display: flex;
+  gap: var(--space2xl);
+
+  .form-group,
+  .selection-section {
+    flex: 1;
+  }
+}
+
+/* Selector name text */
+.selector-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-muted {
+  margin: var(--spaceLg) 0 var(--spaceMd);
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  font-style: italic;
+  color: var(--colorLabel) !important;
+}

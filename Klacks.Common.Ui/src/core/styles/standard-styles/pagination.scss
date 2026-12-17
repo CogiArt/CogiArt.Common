@@ -1,0 +1,82 @@
+
+.pagination {
+  margin-top: var(--cardInset);
+}
+
+ngb-pagination {
+  padding-inline-end: var(--cardInset);
+}
+
+ngb-pagination ::ng-deep a {
+ font-weight: 500;
+  font-size: var(--fontSizeLabel);
+ }
+
+ngb-pagination ::ng-deep .page-item.active .page-link {
+  border-color: var(--paginationBorderColorSelected);
+
+  color: var(--coloPaginationSelected) !important;
+  background-color: var(--backgroundColoPaginationSelected);
+}
+
+ngb-pagination ::ng-deep .page-link:first-child {
+  border:var(--borderWidthThin) solid var(--paginationBorderColor);
+  color: var(--colorLabel) !important;
+  background-color: var(--backgroundColoPagination);
+}
+
+ngb-pagination ::ng-deep .page-item.active .page-link:focus,
+.page-link:not(:disabled):not(.disabled):active:focus {
+  box-shadow: 0 0 0 var(--borderWidthThick) var(--paginationFocusColor);
+}
+
+ngb-pagination ::ng-deep .page-link:not(:disabled):not(.disabled):active:focus {
+  box-shadow: 0 0 0 var(--borderWidthThick) var(--paginationFocusColor);
+}
+
+ngb-pagination ::ng-deep .page-item:first-child .page-link {
+  border-start-start-radius: var(--radiusMd);
+  border-end-start-radius: var(--radiusMd);
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+ngb-pagination ::ng-deep .page-item:last-child .page-link {
+  border-start-end-radius: var(--radiusMd);
+  border-end-end-radius: var(--radiusMd);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+
+.maxSize-selection {
+  margin-inline-end: var(--spaceLg);
+  margin-top: var(--spaceXs);
+  width: auto;
+  height: var(--controlHeight);
+  font-weight: 500;
+  color:var(--colorLabel);
+  border: 0;
+  outline: 0;
+  border-color: transparent !important;
+  outline-color: transparent !important;
+  background-color: transparent;
+  scroll-behavior: smooth;
+}
+
+.entry-info {
+  padding-inline-end: var(--space2xl);
+  margin-top: var(--spaceMd);
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color:var(--colorLabel);
+  
+}
+
+.entry-row{
+  padding-inline-end: var(--space2xs);
+  margin-top: var(--spaceMd);
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color:var(--colorLabel);
+}

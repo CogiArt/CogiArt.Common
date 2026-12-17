@@ -1,0 +1,34 @@
+@use "standard-controls.scss";
+
+.container-search {
+  color: var(--colorLabel);
+  font-size: var(--fontSizeLabel);
+  font-weight: normal;
+}
+
+.container-search-button {
+  background-color: var(--primaryActionColor);
+  color: var(--onAccent);
+  font-size: var(--fontSizeLabel);
+  font-weight: normal;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.container-search-button-disabled {
+  background-color: var(--standartTextBackground);
+  color: var(--colorLabel);
+  font-size: var(--fontSizeLabel);
+  font-weight: normal;
+  cursor: not-allowed;
+}
+
+.container-search ::placeholder {
+  font-size: var(--fontSizeLabel);
+  font-weight: normal;
+  color: var(--colorPlaceholder);
+  opacity: 1;
+}

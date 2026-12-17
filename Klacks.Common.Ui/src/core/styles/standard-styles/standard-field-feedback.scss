@@ -1,0 +1,18 @@
+/// The feedback lines of a form, a dialog or a card, loaded once by src/styles.scss. .field-error is the live error region of a
+/// field or of the whole form, holding the text itself or one .error-text per message; it keeps one line free, so the layout does
+/// not jump when a message appears. .load-state is the loading line of a card above its content. A component that needs another
+/// distance or alignment overrides only that property (its rule has an attribute selector and wins).
+.field-error {
+  min-height: 1.5em;
+  margin-top: var(--spaceXs);
+  color: var(--colorInvalid);
+
+  .error-text {
+    margin: 0 0 var(--spaceXs);
+  }
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}

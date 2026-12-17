@@ -1,0 +1,143 @@
+/// Modal footer buttons grow with their text: a minimum width, never a fixed one, so a longer label or a language with longer
+/// words never overflows its button; a label too wide for the dialog wraps (the footer wraps too). The shared look is written
+/// once for all six buttons, because this partial is emitted into every dialog that uses it.
+
+.save-btn,
+.save-btn-ok,
+.new-btn,
+.delete-btn,
+.edit-btn,
+.normal-btn {
+  max-width: 100%;
+  padding-inline: var(--spaceXl);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
+  font-size: var(--fontSizeLabel);
+  margin-inline-end: var(--space2xl);
+  border-radius: var(--radiusMd);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.save-btn,
+.save-btn-ok,
+.new-btn,
+.delete-btn,
+.edit-btn {
+  min-width: 180px;
+  color: var(--onAccent);
+}
+
+.save-btn-ok,
+.new-btn,
+.delete-btn,
+.edit-btn {
+  border: none;
+}
+
+.save-btn {
+  background-color: var(--primaryActionColor);
+  border: var(--borderWidthThick) solid transparent;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    background-color: var(--primaryActionHoverColor);
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border: var(--borderWidthThick) solid var(--onAccent);
+    box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--primaryActionColor) 30%, transparent);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+.save-btn-ok {
+  min-width: 80px;
+  background-color: var(--primaryActionColor);
+
+  &:hover:not(:disabled) {
+    background-color: var(--primaryActionHoverColor);
+  }
+}
+
+.new-btn {
+  background-color: var(--accentColor);
+
+  &:hover:not(:disabled) {
+    background-color: var(--accentHoverColor);
+  }
+}
+
+.delete-btn {
+  background-color: var(--standartRedColor);
+
+  &:hover:not(:disabled) {
+    background-color: var(--dangerActionColor);
+  }
+}
+
+.edit-btn {
+  background-color: var(--accentColor);
+
+  &:hover:not(:disabled) {
+    background-color: var(--accentHoverColor);
+  }
+}
+
+.link-button {
+  font-size: var(--fontSizeLabel);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+
+  &.red-font {
+    color: var(--standartRedColor);
+  }
+
+  &.blue-font {
+    color: var(--primaryActionColor);
+  }
+}
+
+.cancel-btn {
+  font-size: var(--fontSizeLabel);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  padding-inline-end: var(--space2xl);
+  color: var(--standartRedColor);
+  transition: color 0.2s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--dangerActionColor);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.normal-btn {
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  background-color: var(--backgroundColorCard);
+  color: var(--colorHeadline);
+
+  &:hover:not(:disabled) {
+    background-color: var(--backgroundColorHover);
+  }
+}

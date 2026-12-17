@@ -1,0 +1,10 @@
+/// A small bordered label, loaded once by src/styles.scss: the importance, kind, deadline and state labels of a note and the state
+/// of a message. A component sets the colours of its variants (its rule has an attribute selector and wins) and its own display.
+.chip {
+  padding: var(--space2xs) var(--spaceLg);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusXl);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  white-space: nowrap;
+}

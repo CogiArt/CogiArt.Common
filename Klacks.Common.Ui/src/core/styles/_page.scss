@@ -1,0 +1,182 @@
+// The rules every page of the workplace shares: page title, intro, card section and card title, status line, inline
+// error with its retry button, empty state, table wrapper and data table. Mixins only, so each page keeps its own
+// selectors and margins and nothing is emitted twice; no :root, html or [data-theme] rule (see the colour-themes guard).
+
+@use "layout";
+
+@mixin page-title {
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorWorkplaceHeadline);
+}
+
+@mixin intro {
+  margin: 0 0 var(--spaceLg);
+  color: var(--colorLabel);
+}
+
+@mixin card-section {
+  margin-bottom: var(--space4xl);
+}
+
+@mixin card-title {
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+@mixin status-line {
+  min-height: 1.5em;
+  margin-bottom: var(--spaceMd);
+  color: var(--colorInactive);
+}
+
+@mixin inline-error {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+
+  .error-text {
+    margin: 0;
+  }
+}
+
+@mixin empty-state {
+  padding: var(--space3xl);
+  border: var(--borderWidthThin) dashed var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+}
+
+@mixin empty-state-single {
+  @include empty-state;
+
+  p {
+    margin: 0;
+  }
+}
+
+@mixin table-wrap {
+  overflow-x: auto;
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+}
+
+@mixin data-table {
+  margin: 0;
+  color: var(--standartTextColor);
+
+  th {
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--colorLabel);
+  }
+}
+
+// On a phone every row is a block with its cells below each other; the column names stay for screen readers only, so it is only for
+// a table whose values explain themselves.
+@mixin data-table-stacked-on-phone {
+  @media (max-width: layout.$narrow-breakpoint) {
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tr {
+      padding: var(--spaceMd);
+      border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+    }
+
+    tr:last-child {
+      border-bottom: none;
+    }
+
+    td {
+      padding: var(--space2xs) var(--spaceXs);
+      border: none;
+    }
+  }
+}
+
+// The cards of the settings page, laid out like the sister product's settings cards: the card fills its slot (the page gives the
+// slot its width, height and border), a header with the title and its icon commands, a line, and a body that scrolls when it is
+// taller than the card.
+
+@mixin settings-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  .container-line {
+    margin-top: var(--spaceLg);
+  }
+}
+
+@mixin settings-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  padding-top: var(--spaceXl);
+  padding-inline-end: var(--space2xl);
+
+  .container-header {
+    height: auto;
+    margin: 0;
+    padding-top: 0;
+  }
+}
+
+@mixin settings-card-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--spaceLg) var(--cardInset) var(--space3xl);
+  overflow-y: auto;
+}
+
+@mixin settings-card-note {
+  margin: 0 0 var(--spaceLg);
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+@mixin settings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@mixin settings-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  padding: var(--spaceSm) 0;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+@mixin settings-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--colorInactive);
+}

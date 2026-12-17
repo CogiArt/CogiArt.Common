@@ -1,0 +1,15 @@
+/// The inline editor of a settings list, loaded once by src/styles.scss: used by the sender block rules, the approved private
+/// destinations and the speech glossary. .list-editor is the editor row under an entry with its .list-editor-commands; the loading
+/// line and the error regions are the global .load-state and .field-error of standard-field-feedback.scss. The card, the list and
+/// the rows come from the mixins of presentation/workplace/_page.scss.
+.list-editor {
+  flex: 1 1 100%;
+  padding: var(--spaceMd) 0;
+  overflow-wrap: anywhere;
+}
+
+.list-editor-commands {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}

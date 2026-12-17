@@ -1,0 +1,20 @@
+/// One-time codes, loaded once by src/styles.scss. input.code-input: every input that takes a code (sign-in and second-factor
+/// codes, the Telegram login code) in monospace at --fontSizeCodeInput; the extra .form-control outweighs input.form-control of
+/// standard-controls.scss whatever the load order. .user-code: a code shown to be read off the screen and typed elsewhere
+/// (device sign-in, Discourse, linked device), framed, bold, at --fontSizeDisplay and selected with one click.
+input.form-control.code-input {
+  font-family: var(--fontFamilyMono);
+  font-size: var(--fontSizeCodeInput);
+  letter-spacing: var(--letterSpacingCode);
+}
+
+.user-code {
+  padding: var(--spaceMd) var(--spaceXl);
+  border: var(--borderWidthThin) solid var(--standartBorderColor);
+  border-radius: var(--radiusMd);
+  color: var(--standartTextColor);
+  font-size: var(--fontSizeDisplay);
+  font-weight: 700;
+  letter-spacing: var(--letterSpacingCode);
+  user-select: all;
+}
