@@ -16,6 +16,7 @@ import { AudioCaptureService } from '../media/audio-capture.service';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
 import { LanguageService } from '../../language';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
+import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputController } from './speech-input.controller';
 
 const RECORDING: AudioRecording = { samples: new Float32Array(1600).fill(0.1), sampleRate: 16000, quiet: false };
@@ -40,6 +41,8 @@ describe('SpeechInputController', () => {
   let starting: boolean;
   let api: { status: ReturnType<typeof vi.fn>; transcribe: ReturnType<typeof vi.fn> };
   let hooks: { beforeRecording: ReturnType<typeof vi.fn> };
+  let output: { stop: ReturnType<typeof vi.fn>; answering: WritableSignal<boolean> };
+  let order: string[];
   let corrections: string[];
   let preferences: {
     pauseMs: WritableSignal<number>;
@@ -103,7 +106,9 @@ describe('SpeechInputController', () => {
     starting = false;
     access = { microphoneGranted: vi.fn(async () => true) };
     api = { status: vi.fn(() => statusAnswer.asObservable()), transcribe: vi.fn(() => transcription.asObservable()) };
-    hooks = { beforeRecording: vi.fn() };
+    order = [];
+    hooks = { beforeRecording: vi.fn(() => order.push('hook')) };
+    output = { stop: vi.fn(() => order.push('stop voice')), answering: signal(false) };
     preferences = {
       pauseMs: signal(1000),
       talkMode: signal(false),
@@ -120,6 +125,7 @@ describe('SpeechInputController', () => {
         { provide: PreferenceStorageService, useValue: storage },
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPEECH_INPUT_HOOKS, useValue: hooks },
+        { provide: SpeechOutputController, useValue: output },
         SpeechInputController,
         { provide: SpeechInputPreferencesService, useValue: preferences },
         { provide: MicrophoneAccessService, useValue: access },
@@ -839,5 +845,51 @@ describe('SpeechInputController', () => {
 
     expect(bare.phase()).toBe('recording');
     expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
+  });
+  it('controller_stops_the_voice_before_a_recording_without_any_app_hook', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AudioCaptureService, useValue: capture },
+        { provide: DataSpeechService, useValue: api },
+        { provide: PreferenceStorageService, useValue: storage },
+        { provide: LanguageService, useValue: { language } },
+        { provide: SpeechInputPreferencesService, useValue: preferences },
+        { provide: SpeechOutputController, useValue: output },
+        SpeechInputController,
+      ],
+    });
+    capture.start.mockImplementationOnce(async () => {
+      order.push('capture');
+      return 'started';
+    });
+    const bare = TestBed.inject(SpeechInputController);
+
+    bare.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(order).toEqual(['stop voice', 'capture']);
+    expect(bare.phase()).toBe('recording');
+  });
+
+  it('controller_runs_the_app_hook_after_stopping_the_voice', async () => {
+    capture.start.mockImplementationOnce(async () => {
+      order.push('capture');
+      return 'started';
+    });
+
+    await record();
+
+    expect(order).toEqual(['stop voice', 'hook', 'capture']);
+  });
+
+  it('stops the voice also when the talk mode starts a recording', async () => {
+    preferences.talkMode.set(true);
+
+    microphone.talk();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(output.stop).toHaveBeenCalledTimes(1);
+    expect(microphone.phase()).toBe('recording');
   });
 });

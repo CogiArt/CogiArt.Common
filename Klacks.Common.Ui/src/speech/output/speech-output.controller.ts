@@ -1,0 +1,304 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Headless voice of the app, one for the whole app (root), so the voice card, the app's bar, its message speakers and the speakers
+ * of its explanations share one voice and one stop. It reads the app's answers aloud sentence by sentence while they stream in: the
+ * app forwards the events of its answers to answer; each piece of text is cut into sentences (the app's token prefixes,
+ * KC_SPOKEN_TOKEN_PREFIXES, keep a token and its digits together), each sentence goes to the speech route once (one request in flight,
+ * no retry, and only while no decoded piece waits, so the voice service is never flooded) and the audio goes to the playback queue.
+ * It speaks answers only when the voice is ready and the switch for spoken replies is on, and only for answers whose question was
+ * prepared: prepare must be called synchronously in the click or key handler that sends a question; it ends old speech and opens the
+ * audio (the autoplay policy of the browser). stop ends everything at once and drops a synthesis that answers later. A failed
+ * synthesis stops the speech and leaves a translated failure text, never a text from the server; a busy voice is never asked again
+ * by itself. Starting a question, the language change, the end of the answer and any failure release the audio. sample speaks one
+ * fixed sentence the same way and needs only a ready voice (the sample button of the voice card); it needs the same click-handler
+ * rule as prepare. read speaks one text of the app under a key (a greeting, an explanation, a line of a thread) with the same
+ * click-handler rule: with needsSpokenReplies it needs the switch for spoken replies as well as a ready voice, with
+ * endsWhenAnswerBegins it ends when an answer begins without a prepared question; it ends any other speech first, so one text
+ * speaks at a time, and it is not an answer. toggleRead stops the text when the same key is read, else reads it (the behaviour of a
+ * speaker button). readAutomatically reads a text without a click, for the case that the browser has allowed it: it needs the voice
+ * ready and the switch on and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once
+ * and the text stays text. When a question is prepared with spoken replies switched on while the speech models are still being
+ * installed (or will be tried again), the answer stays text, the failure text is the calm hint about the models instead, and the
+ * state of the voice is asked again, so the next question speaks once the models are there. setMuted switches the stored spoken
+ * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
+ * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
+ * the i18n key of the refusal, or that the session ended.
+ * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
+ * @param enabled - The voice is ready and the switch for spoken replies is on
+ * @param muted - The state is known and the switch for spoken replies is off
+ * @param refreshing - The state of the voice is being asked
+ * @param speaking - A sentence is being synthesised, decoded or played
+ * @param answering - Speaking an answer of the app, not the sample sentence and not a text of read
+ * @param readingKey - The key of the text of read being read aloud; null while none is
+ * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
+ * @param event - One event of an answer of the app
+ * @param key - The app's key of a text that is read (e.g. the id of an explanation or of a line of a thread)
+ * @param text - The text to speak
+ * @param options - When a text of read may speak and when it ends
+ */
+import { HttpErrorResponse } from '@angular/common/http';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { catchError, map, Observable, of, Subscription, switchMap, tap } from 'rxjs';
+import { HttpStatus, KC_SPOKEN_TOKEN_PREFIXES, statusOf, UiLanguage, WriteResult } from '../../core';
+import { LanguageService } from '../../language';
+import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
+import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
+import { DataSpeechService } from '../shared/data-speech.service';
+import { speechModelInstallKey } from '../shared/speech-model-install-key.helper';
+import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
+import { SpeechAnswerEvent } from '../shared/speech-answer-event.type';
+import { SpeechReadOptions } from '../shared/speech-read-options.interface';
+import { splitSentences } from '../shared/speech-sentence-splitter.helper';
+import { synthesisErrorKey, synthesisFailureOf } from '../shared/synthesis-failure.helper';
+import { VoiceStatus } from '../shared/voice-status.interface';
+
+const AUTOMATIC_READ: SpeechReadOptions = { needsSpokenReplies: true, endsWhenAnswerBegins: false };
+
+@Injectable({ providedIn: 'root' })
+export class SpeechOutputController {
+  private readonly api = inject(DataSpeechService);
+  private readonly queue = inject(SpeechPlaybackQueueService);
+  private readonly language = inject(LanguageService);
+  private readonly revision = inject(SpeechSettingsRevisionService);
+  private readonly tokenPrefixes = inject(KC_SPOKEN_TOKEN_PREFIXES);
+
+  private readonly statusValue = signal<VoiceStatus | null>(null);
+  private readonly failure = signal<string | null>(null);
+  private readonly refreshingValue = signal(false);
+  private readonly fetching = signal(false);
+  private readonly sampling = signal(false);
+  private readonly reading = signal<string | null>(null);
+  private readOptions: SpeechReadOptions | null = null;
+  private armed = false;
+  private generation = 0;
+  private ended = false;
+  private buffer = '';
+  private waiting: string[] = [];
+  private request: Subscription | null = null;
+  private inFlightId = 0;
+  private requestCounter = 0;
+  private lastLanguage: UiLanguage | null = null;
+  private statusRequest: Subscription | null = null;
+
+  readonly status = this.statusValue.asReadonly();
+  readonly failureKey = this.failure.asReadonly();
+  readonly refreshing = this.refreshingValue.asReadonly();
+  readonly enabled = computed(() => this.statusValue()?.ready === true && this.statusValue()?.spokenReplies === true);
+  readonly muted = computed(() => {
+    const status = this.statusValue();
+    return status !== null && !status.spokenReplies;
+  });
+  readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
+  readonly answering = computed(() => this.speaking() && !this.sampling() && this.reading() === null);
+  readonly readingKey = computed(() => (this.speaking() ? this.reading() : null));
+
+  constructor() {
+    this.queue.onIdle(() => this.releaseWhenDone());
+    effect(() => {
+      const language = this.language.language();
+      untracked(() => {
+        if (this.lastLanguage !== null && this.lastLanguage !== language) this.stop();
+        this.lastLanguage = language;
+      });
+    });
+    effect(() => {
+      this.queue.pending();
+      untracked(() => this.pump());
+    });
+  }
+
+  refresh(): void {
+    this.statusRequest?.unsubscribe();
+    this.refreshingValue.set(true);
+    this.statusRequest = this.api.voiceStatus().subscribe({
+      next: (status) => {
+        this.statusValue.set(status);
+        this.refreshingValue.set(false);
+      },
+      error: () => {
+        this.statusValue.set(null);
+        this.refreshingValue.set(false);
+      },
+    });
+  }
+
+  sample(text: string): void {
+    this.stop();
+    this.failure.set(null);
+    if (this.statusValue()?.ready !== true || !this.queue.prime()) return;
+    this.sampling.set(true);
+    this.armed = true;
+    this.ended = true;
+    this.waiting = [text.trim()];
+    this.pump();
+  }
+
+  read(key: string, text: string, options: SpeechReadOptions): void {
+    this.stop();
+    this.failure.set(null);
+    if (!this.mayRead(options) || !this.queue.prime()) return;
+    this.beginRead(key, text, options);
+  }
+
+  toggleRead(key: string, text: string, options: SpeechReadOptions): void {
+    if (this.readingKey() === key) {
+      this.stop();
+      return;
+    }
+    this.read(key, text, options);
+  }
+
+  async readAutomatically(key: string, text: string): Promise<boolean> {
+    this.stop();
+    this.failure.set(null);
+    if (!this.mayRead(AUTOMATIC_READ)) return false;
+    const run = this.generation;
+    const running = await this.queue.primeRunning();
+    if (run !== this.generation) return false;
+    if (!running) {
+      this.stop();
+      return false;
+    }
+    return this.beginRead(key, text, AUTOMATIC_READ);
+  }
+
+  prepare(): void {
+    this.stop();
+    this.failure.set(null);
+    if (this.enabled()) {
+      this.armed = this.queue.prime();
+      return;
+    }
+    const status = this.statusValue();
+    const hint = status?.spokenReplies === true ? speechModelInstallKey(status.reason) : null;
+    if (hint === null) return;
+    this.failure.set(hint);
+    this.refresh();
+  }
+
+  answer(event: SpeechAnswerEvent): void {
+    if (event.kind === 'cancel') {
+      this.stop();
+      return;
+    }
+    if (event.kind === 'begin' && this.reading() !== null && this.readOptions?.endsWhenAnswerBegins === true) this.stop();
+    if (!this.armed) return;
+    if (event.kind === 'begin') {
+      this.buffer = '';
+      this.waiting = [];
+      this.ended = false;
+      return;
+    }
+    if (event.kind === 'text') this.buffer += event.text;
+    this.takeSentences(event.kind === 'end');
+    if (event.kind === 'end') this.ended = true;
+    this.pump();
+    this.releaseWhenDone();
+  }
+
+  setMuted(muted: boolean): Observable<WriteResult> {
+    if (muted) this.stop();
+    return this.api.settings().pipe(
+      switchMap((stored) => this.api.updateSettings({ engine: stored.engine, spokenReplies: !muted })),
+      tap(() => {
+        this.refresh();
+        this.revision.changed();
+      }),
+      map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
+      catchError((error: unknown) => {
+        const status = statusOf(error);
+        return of<WriteResult>({
+          errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
+          sessionEnded: status === HttpStatus.UNAUTHORIZED,
+        });
+      }),
+    );
+  }
+
+  stop(): void {
+    this.generation++;
+    this.request?.unsubscribe();
+    this.request = null;
+    this.inFlightId = 0;
+    this.fetching.set(false);
+    this.waiting = [];
+    this.buffer = '';
+    this.ended = false;
+    this.armed = false;
+    this.sampling.set(false);
+    this.reading.set(null);
+    this.readOptions = null;
+    this.queue.stop();
+  }
+
+  private mayRead(options: SpeechReadOptions): boolean {
+    return options.needsSpokenReplies ? this.enabled() : this.statusValue()?.ready === true;
+  }
+
+  private beginRead(key: string, text: string, options: SpeechReadOptions): boolean {
+    const sentences = this.sentencesOf(text);
+    if (sentences.length === 0) {
+      this.stop();
+      return false;
+    }
+    this.reading.set(key);
+    this.readOptions = options;
+    this.armed = true;
+    this.ended = true;
+    this.waiting = sentences;
+    this.pump();
+    return true;
+  }
+
+  private takeSentences(final: boolean): void {
+    const split = splitSentences(this.buffer, final, this.tokenPrefixes);
+    this.buffer = split.rest;
+    this.waiting.push(...this.trimmed(split.sentences));
+  }
+
+  private sentencesOf(text: string): string[] {
+    return this.trimmed(splitSentences(text, true, this.tokenPrefixes).sentences);
+  }
+
+  private trimmed(sentences: readonly string[]): string[] {
+    return sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence !== '');
+  }
+
+  private pump(): void {
+    if (!this.armed || this.inFlightId !== 0 || this.queue.pending() > 0) return;
+    const sentence = this.waiting.shift();
+    if (sentence === undefined) return;
+    const id = ++this.requestCounter;
+    this.inFlightId = id;
+    this.fetching.set(true);
+    const request = this.api.synthesize(sentence, this.language.language()).subscribe({
+      next: (wav) => this.onAudio(id, wav),
+      error: (error: unknown) => this.onError(id, error),
+    });
+    if (this.inFlightId === id) this.request = request;
+  }
+
+  private onAudio(id: number, wav: ArrayBuffer | null): void {
+    if (id !== this.inFlightId) return;
+    this.inFlightId = 0;
+    this.request = null;
+    this.fetching.set(false);
+    if (wav !== null) void this.queue.enqueue(wav);
+    this.pump();
+    this.releaseWhenDone();
+  }
+
+  private onError(id: number, error: unknown): void {
+    if (id !== this.inFlightId) return;
+    const failure = synthesisFailureOf(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
+    this.stop();
+    if (failure !== null) this.failure.set(synthesisErrorKey(failure));
+  }
+
+  private releaseWhenDone(): void {
+    if (!this.armed || !this.ended) return;
+    if (this.waiting.length > 0 || this.inFlightId !== 0 || this.queue.playing() || this.queue.pending() > 0) return;
+    this.stop();
+  }
+}

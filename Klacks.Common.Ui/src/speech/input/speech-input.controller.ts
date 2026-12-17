@@ -15,8 +15,8 @@
  * for the correction: phase "sending" must not disable the app's field, the owner keeps typing while the text is on its way.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
  * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
- * sending anything. Before a recording starts the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any (e.g. to
- * stop a voice that reads an answer aloud). The audio lives in memory only, until it is sent. The icon is offered only while the
+ * sending anything. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
+ * synthesis that answers later is dropped; then the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any. The audio lives in memory only, until it is sent. The icon is offered only while the
  * recognition is ready (refresh asks the status route). When the chosen microphone is not connected, the recording uses the
  * system default and the message names the missing microphone (by the name kept with the choice, else in general words); a start
  * that was dropped meanwhile (a key let go, cancel) never falls back and never opens the system default. A recording whose
@@ -41,6 +41,7 @@ import { Subject, Subscription } from 'rxjs';
 import { KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { AudioCaptureService } from '../media/audio-capture.service';
+import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { toAudioDeviceId } from '../shared/audio-device-id.helper';
 import { toAudioDeviceLabel } from '../shared/audio-device-label.helper';
@@ -78,6 +79,7 @@ export class SpeechInputController {
   private readonly storage = inject(PreferenceStorageService);
   private readonly language = inject(LanguageService).language;
   private readonly hooks = inject(KC_SPEECH_INPUT_HOOKS, { optional: true });
+  private readonly output = inject(SpeechOutputController);
   private readonly preferences = inject(SpeechInputPreferencesService);
 
   private readonly statusValue = signal<SpeechStatus | null>(null);
@@ -191,6 +193,7 @@ export class SpeechInputController {
   }
 
   private async begin(): Promise<void> {
+    this.output.stop();
     this.hooks?.beforeRecording();
     this.voice = RECORDING_VOICE_START;
     this.correction.set(null);
