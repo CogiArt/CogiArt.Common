@@ -45,7 +45,7 @@ public partial class OutboundHttpGuardTests
             "GenericOpenAiCompatibleLlmProviderClient",
             "LlmProviderFactory", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "MistralLlmProviderClient",
             "ModelEndpointLlmProviderClient",
-            "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler",
+            "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler", "StoredKeyCloudSpeechProviderClient",
         ]);
     }
 

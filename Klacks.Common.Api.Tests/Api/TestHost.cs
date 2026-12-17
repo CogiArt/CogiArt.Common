@@ -98,7 +98,8 @@ internal sealed class TestHost : IAsyncDisposable
         Action<KcSpeechOptions>? speech,
         Action<IServiceCollection>? overrides,
         LogCapture logs,
-        Action<KcLlmOptions>? llm = null)
+        Action<KcLlmOptions>? llm = null,
+        Action<IServiceCollection>? appPorts = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -109,6 +110,7 @@ internal sealed class TestHost : IAsyncDisposable
             options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        appPorts?.Invoke(builder.Services);
         builder.Services.AddKlacksCommon<TestDbContext>(options =>
         {
             options.SupportedUiLanguages = supportedLanguages;

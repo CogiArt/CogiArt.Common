@@ -1,0 +1,54 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Providers;
+using Klacks.Common.Api.Llm.Settings;
+using Klacks.Common.Api.Speech.Cloud;
+
+namespace Klacks.Common.Api.LlmSpeech;
+
+/// <summary>
+/// The default cloud speech providers of an app that keeps its keys in the library's provider table. A cloud recognition model can be
+/// used when its own provider (<see cref="CloudSpeechModels"/>) is stored, switched on, holds a key (also when it is stored as needing
+/// none) and its endpoint is allowed (<see cref="LlmEndpointPolicy.IsUsable"/>). Its client is the named client
+/// <see cref="LlmHttpClientNames.CloudStt"/> (so the app's <see cref="ILlmHttpClientCustomizer"/> applies), configured by the provider
+/// factory from the stored key: base address and key header. Null when the provider cannot be used or its key cannot be decrypted; the
+/// key never reaches a log line. An app with its own source registers it before <c>AddKlacksCommon</c>.
+/// </summary>
+/// <param name="settings">The stored providers</param>
+/// <param name="endpointPolicy">The endpoint rule and readiness with the app's switch for a key over plain http</param>
+/// <param name="httpClientFactory">Creates the named cloud speech client</param>
+/// <param name="providers">Configures the client from the stored provider and its decrypted key</param>
+public sealed class StoredKeyCloudSpeechProviderClient(
+    ILlmSettingsRepository settings, LlmEndpointPolicy endpointPolicy, IHttpClientFactory httpClientFactory, LlmProviderFactory providers)
+    : ICloudSpeechProviderSource
+{
+    public async Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken)
+    {
+        var stored = await settings.ListProvidersAsync(cancellationToken);
+        return stored.Where(Serves).Select(provider => provider.ProviderId).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public async Task<HttpClient?> CreateClientAsync(string providerId, CancellationToken cancellationToken)
+    {
+        var provider = await settings.FindProviderAsync(providerId, cancellationToken);
+        if (provider is null || !Serves(provider))
+        {
+            return null;
+        }
+
+        var client = httpClientFactory.CreateClient(LlmHttpClientNames.CloudStt);
+        if (providers.CreateProvider(provider, client) is null || client.BaseAddress is null)
+        {
+            client.Dispose();
+            return null;
+        }
+
+        return client;
+    }
+
+    private bool Serves(LlmProviderSetting provider) =>
+        CloudSpeechModels.All.Any(model => string.Equals(model.ProviderId, provider.ProviderId, StringComparison.Ordinal))
+        && !string.IsNullOrEmpty(provider.ProtectedApiKey)
+        && endpointPolicy.IsUsable(provider);
+}

@@ -1,12 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core.Usage;
+using Klacks.Common.Api.LlmSpeech;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Transcription;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
@@ -20,6 +23,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// text.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class SpeechAiCorrectorTests
 {
     private const string German = "de";
@@ -59,12 +63,14 @@ public class SpeechAiCorrectorTests
     }
 
     [Test]
-    public async Task Without_a_resolver_the_correction_is_skipped_and_nothing_is_charged()
+    public async Task Without_an_app_resolver_and_without_a_usable_model_the_correction_is_skipped_and_nothing_is_charged()
     {
+        await TestDatabase.ResetAsync();
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddDbContext<TestDbContext>()
-            .AddKlacksCommon<TestDbContext>(_ => { })
+            .AddDbContext<TestDbContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention())
+            .AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider())
+            .AddKlacksCommon<TestDbContext>(options => options.Llm.SecretPurpose = LlmFactoryBuilder.SecretPurpose)
             .BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         var meter = new RecordingUsageMeter();
@@ -77,10 +83,31 @@ public class SpeechAiCorrectorTests
 
         (await corrector.CorrectAsync(Heard, German, [], Limit, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
 
-        scope.ServiceProvider.GetRequiredService<ISpeechCorrectionModelResolver>().ShouldBeOfType<NoSpeechCorrectionModel>();
+        scope.ServiceProvider.GetRequiredService<ISpeechCorrectionModelResolver>().ShouldBeOfType<LlmTaskSpeechCorrectionModelResolver>();
         scope.ServiceProvider.GetRequiredService<ILlmUsageMeter>().ShouldBeOfType<UnlimitedLlmUsageMeter>();
         meter.Asked.ShouldBeEmpty();
         meter.Added.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task With_the_no_model_resolver_registered_first_the_correction_is_skipped()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddScoped<ISpeechCorrectionModelResolver, NoSpeechCorrectionModel>()
+            .AddKlacksCommon<TestDbContext>(_ => { })
+            .BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var meter = new RecordingUsageMeter();
+        var corrector = new SpeechAiCorrector(
+            scope.ServiceProvider.GetRequiredService<ISpeechCorrectionModelResolver>(),
+            scope.ServiceProvider.GetRequiredService<ISpeechGlossaryNameSource>(),
+            meter,
+            _time,
+            new CapturingLogger<SpeechAiCorrector>(_logs));
+
+        (await corrector.CorrectAsync(Heard, German, [], Limit, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
+        meter.Asked.ShouldBeEmpty();
     }
 
     [Test]
