@@ -20,7 +20,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Area | API | UI entry | State |
 |---|---|---|---|
 | Colour scheme + UI language | `Preferences` | `core`, `theme`, `language`, `appearance` | done, demo proven |
-| Speech S1: recognition, glossary, AI correction, mic test | – | – | next |
+| Speech S1: recognition, glossary, AI correction, mic test | `Speech` | `speech` (+ `core` additions) | done, demo proven with fake services (no key, no outside call) |
 | Speech S2: voice output (TTS, voice choice, spoken replies, mute) | – | – | planned |
 | LLM: providers, models, sync log, **model per task** | – | – | planned |
 | Speech S3: model install service (install-only, idempotent) | – | – | planned |
@@ -52,7 +52,10 @@ app ends up with two copies.
 
 ### 2. Angular: path mapping (the library uses the app's packages)
 
-The library sources import `@angular/core`, `@angular/common/http`, `@ngx-translate/core` and `rxjs` directly. They live outside the
+The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
+`@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome` and `@fortawesome/free-solid-svg-icons` directly (the last four
+lines came with the speech area; the app needs both FontAwesome packages in its own `package.json`, versions as in
+`Klacks.Common.Ui/package.json`). They live outside the
 app folder, so the app must map these imports to **its own** `node_modules`. This is proven by the demo
 (`demo/Klacks.Common.Demo.Ui`) and the fresh-clone script:
 
@@ -63,6 +66,10 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
   "paths": {
     "@klacks/common/*": ["../common/Klacks.Common.Ui/src/*"],
     "@angular/core": ["./node_modules/@angular/core/types/core"],
+    "@angular/common": ["./node_modules/@angular/common/types/common"],
+    "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop"],
+    "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome"],
+    "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index"],
     "@angular/common/http": ["./node_modules/@angular/common/types/http"],
     "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
     "rxjs": ["./node_modules/rxjs/dist/types/index"]
@@ -71,7 +78,9 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
 
 - `tsconfig.app.json` (used by `ng build`/`ng serve`): the same entries, each with the browser JS file as a second path, e.g.
   `"@angular/core": ["./node_modules/@angular/core/types/core", "./node_modules/@angular/core/fesm2022/core.mjs"]`,
-  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see the demo for all four).
+  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see `demo/Klacks.Common.Demo.Ui/tsconfig.app.json` for all eight; the four added with the speech area point to
+  `@angular/common/fesm2022/common.mjs`, `@angular/core/fesm2022/rxjs-interop.mjs`,
+  `@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs` and `@fortawesome/free-solid-svg-icons/index.mjs`).
 - `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice. This only matters
   for an app that uses `ng serve`; an app without a serve target (e.g. one that builds its UI into the API) needs nothing there.
 - `importHelpers: false`, otherwise the library files look for `tslib` next to themselves.
@@ -99,10 +108,12 @@ provideKlacksCommon({
   appName: 'Klacks Distill',          // used in texts such as "{{appName}} could not save …"
   supportedLanguages: ['de', 'en', 'fr', 'it'],   // Pennino: ['de', 'en']
   fallbackLanguage: 'de',             // optional, see below
-  notifier: AppToastService,          // the app's toast (KcNotifier: error only so far), see below
+  notifier: AppToastService,          // the app's toast (KcNotifier: error, optional success), see below
   apiBase: '/api',                    // optional, default '/api'
   languageHooks: { changed: lang => … },          // optional
   explanationExtras: MyExplainButtons,            // optional, nothing missing when left out
+  micPermissionReset: () => shell.resetMicPermission(),   // optional (KC_MIC_PERMISSION_RESET), see section 6
+  speechInputHooks: { beforeRecording: () => voice.stop() }, // optional (KC_SPEECH_INPUT_HOOKS), see section 6
 }),
 importProvidersFrom(TranslateModule.forRoot({
   loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new AppLoader()) },
@@ -112,10 +123,14 @@ importProvidersFrom(TranslateModule.forRoot({
 - `kcTranslateLoader` merges the library's area files (de, en, fr, it) first and the app's file last. Where both have a key, the
   app's text wins.
 - Required app keys: the library does not word app-specific texts. Each area exports its list (`APPEARANCE_REQUIRED_APP_KEYS`:
-  `profile.settings.language-hint`); `missingAppKeys(appTranslations)` returns the keys an app file lacks. Use it in an app spec.
+  `profile.settings.language-hint`; `SPEECH_REQUIRED_APP_KEYS`: see section 6). `missingAppKeys(appTranslations)` (appearance)
+  and `missingRequiredAppKeys(appTranslations, SPEECH_REQUIRED_APP_KEYS)` (core) return the keys an app file lacks. Use them in an
+  app spec, for every language the app ships (the demo's `src/i18n/demo-translations.spec.ts` does).
 - All library HTTP calls go through the app's `HttpClient`, so the app's interceptors (CSRF header, cookies) apply.
 - Place `<kc-appearance-card>` where the app wants it (Distill: profile page). `ThemeService.start()` and
   `LanguageService.start()` run at app start, and `PreferenceSyncService.load()` runs after sign-in.
+- `KcNotifier` has `error(textKey)` and an optional `success?(textKey)`; the speech cards confirm a save with `common.saved` only
+  when the app offers `success`.
 - `notifier` takes one of three forms:
   - a ready object: `notifier: { error: key => … }`;
   - a class: `notifier: AppToastService`. The library registers the class and uses the same instance (`useExisting`), so the app's
@@ -177,6 +192,115 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   that is not valid JSON also gives 400, but with an empty body and no `errors`, so the mapping must cope with a 400 without them.
   (Checked against the demo API on 2026-12-17.)
 
+### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test)
+
+#### API
+
+```csharp
+// optional ports BEFORE AddKlacksCommon (the library registers its defaults with TryAdd)
+builder.Services.AddScoped<ICloudSpeechProviderSource, AppCloudSpeechProviders>();
+builder.Services.AddScoped<ISpeechCorrectionModelResolver, AppSpeechCorrectionModels>();
+builder.Services.AddScoped<ISpeechGlossaryNameSource, AppGlossaryNames>();
+builder.Services.AddScoped<ILlmUsageMeter, AppUsageMeter>();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    builder.Configuration.GetSection("Distill:Speech").Bind(o.Speech);   // the app's own section (Pennino: its own name)
+    o.Speech.BuiltInGlossary = AppGlossaryBuiltIns.All;                  // optional, default empty
+});
+
+app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per KcEndpointKind */ });
+```
+
+`o.Speech` (`KcSpeechOptions`): `LocalSttUrl` (default `http://127.0.0.1:5095/`), `ApiKey` (bearer token for Klacks.Stt, only to
+that address, never logged), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
+only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
+(`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
+`SpeechGlossaryBuiltIns.All`). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
+http(s) address without user info, query or fragment. A malformed `CleanupUrl` only means "no cleanup service".
+
+Ports (all optional; without them nothing throws):
+
+| Port | Library default | Distill fills it with |
+|---|---|---|
+| `ICloudSpeechProviderSource` (usable provider ids; a ready `HttpClient` with base address and auth headers per provider) | none: cloud models show "no key", a chosen one answers 409 `CloudKeyMissing` | its `llm_provider_setting` rows and the guarded `cloud-stt` client configured by `LlmProviderFactory.CreateProvider`; the key never passes through the library |
+| `ISpeechCorrectionModelResolver` → `ISpeechCorrectionModel` (`ModelId`, `MasksText`, `Mask`, `MayCarry`, `HasLeftover`, `CompleteAsync`) | none: `correction: skipped` | `IAssistantLlmResolver` (default model), masking = pseudonymisation session, `HasLeftover` = its pseudonym-token regex, thinking off, no streaming |
+| `ISpeechGlossaryNameSource` (extra names, only for a model that masks nothing) | none | account display names + frequent mail senders |
+| `ILlmUsageMeter` (`MayCallAsync`, `RecordAsync`) for correction and cleanup | unlimited, records nothing | `llm_usage_day` + the daily budget of `distill_setting` (`AssistantUsageMeter`) |
+| `KcSpeechOptions.BuiltInGlossary` | empty | `SpeechGlossaryBuiltIns.All` |
+
+Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus `correction`):
+
+| Route | Kind | Notes |
+|---|---|---|
+| `GET api/speech/settings` | Read | never an address or a key |
+| `PUT api/speech/settings` | Write | JSON, at most 16384 bytes; 400 keys `Engine`, `ReplyVoice`, `RecognitionModel` |
+| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel }`; the only place that reads Klacks.Stt's model list (at most every 30 s) |
+| `POST api/speech/transcribe?language=..&correct=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
+| `GET api/speech/glossary` | Read | `{ builtIn, own }` |
+| `POST api/speech/glossary` | Write | 201 with the entry; 400 `Term`/`Mishearings`, 409 full (100 entries) |
+| `PUT api/speech/glossary/{id}` | Destructive | rewrites stored data; 404 unknown |
+| `DELETE api/speech/glossary/{id}` | Destructive | 404 unknown |
+
+The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
+"corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone
+test sends without it and always gets `skipped`. Cleanup and AI correction share **one deadline of 3 s**
+(`SpeechPostProcessingLimits`), counted from the end of the name list: the cleanup gets all of it, the correction what is left, and is
+not started (`uncorrected-timeout`) when less than 500 ms is left; a step that ignores its cancellation is cut off at the deadline. A
+cleanup that changed the text means the correction does not run. On any failure the text is the recognition with the name list
+applied. Output tokens are capped at `min(fixed cap, ceil(chars / 3) × 2 + 32)` (1024 correction, 512 cleanup).
+
+Every transcription writes one Information line (numbers and ids only, never audio, text, term, key or address):
+
+```
+Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {CorrectionMs} ms, audio {AudioSeconds} s, outcome {Outcome}, correction {Correction}, model {ModelId}, correction model {CorrectionModelId}
+```
+
+Outbound HTTP: the library calls out only from `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
+`LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over) and
+`LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key). The two named clients follow no redirect, use no
+proxy, have no own timeout (every call has its own limit) and no own log lines.
+
+**Address rules stay in the app.** The library checks only the shape of `LocalSttUrl`/`CleanupUrl`; it never blocks or assumes
+anything about private, LAN or loopback hosts, and plain http to another machine is allowed. An app that must keep a rule checks it
+before it binds the options. Distill must keep its two checks of `SpeechServiceOptions` there:
+- **no key over plain http:** `LocalSttUrl` is https anywhere, plain http only to this machine, or to the `InternalServiceHost` while
+  an `ApiKey` is set (Distill `ProviderBaseUrlRule` + `SpeechServiceOptions.NormalizedLocalSttUrl`); otherwise the start fails;
+- **cleanup only local:** `CleanupUrl` counts only on a local host (loopback, private network, single-label or `.local` name) and for a
+  model whose name does not end in "cloud" (Distill `LocalModelEndpoint.IsLocal`), because the transcript goes there unmasked;
+  otherwise Distill binds no `CleanupUrl` (no cleanup service, the start goes on).
+
+What else changes for Distill when it switches to the library:
+- the transcription answer gains `correction`, and the log gains the duration line (both new, decision 8.2);
+- the post-processing worst case drops from about 6 s (3 s cleanup + 3 s correction) to 3 s;
+- **one-time loss of the stored open explanations:** the explanation ids of the speech cards got the `kc-` prefix (`speech-privacy` →
+  `kc-speech-privacy`, `glossary-intro` → `kc-glossary-intro`, likewise `speech-model-hint`, `speech-ai-correction-hint`,
+  `speech-cleanup-hint`, `speech-pause-hint`), so explanations an owner had opened under `distill.expandedExplanations` show closed once;
+- "Distill" in the texts became `{{appName}}`; Distill keeps its wording by passing `appName: 'Distill'` or overriding the keys.
+
+#### UI (`@klacks/common/speech`)
+
+- Cards: `<kc-speech-settings-card>`, `<kc-speech-glossary-card>`, `<kc-speech-microphone-test-card>`; each provides its own page
+  service. The app places them (Distill: section "Sprache" of its settings page).
+- Required app keys `SPEECH_REQUIRED_APP_KEYS` (they name the app's start script, configuration key, example names or where its data
+  goes): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`, `settings.speech.glossary.intro`,
+  `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`, `speech.status.unreachable`.
+- `micPermissionReset` → `KC_MIC_PERMISSION_RESET: () => Promise<void>` (optional): the microphone test offers "reset the microphone
+  permission and check again" only when the app gives it and the last check found the microphone refused (`NotAllowedError` or `SecurityError`). Pennino
+  routes it to its Tauri shell (WebView2 remembers a "Block"); a browser app leaves it out. The library never touches the permission.
+- `speechInputHooks` → `KC_SPEECH_INPUT_HOOKS` (optional): `beforeRecording()` runs right before a recording starts (S2 will stop a
+  voice reading aloud there).
+- The app's input bar: provide `SpeechInputController` where the bar lives (`providers: [SpeechInputController]`), draw icon, level
+  and texts yourself, call `refresh()` when the bar appears and after the speech settings changed (`SpeechSettingsRevisionService`),
+  `press()` on the mic icon (switches the talk mode on a computer, records on a phone or tablet), `toggle()` to record/send, and put
+  `[kcHoldToTalk]="controller.talkMode()"` on the `<input>` with `(talkStart)="talk()"`, `(talkEnd)="endTalk()"`,
+  `(talkCancel)="cancel()"`, `(textRestored)`. Subscribe to `transcripts` (`{ text, beforeCleanup, correction }`) and mark the text
+  while `uncorrected()` is true, with `speech.correction.uncorrected-timeout|uncorrected-error` as hint (the demo's
+  `speech-input-bar` component is a complete example). Never disable the field while `phase()` is `sending`.
+- Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`,
+  `expandedExplanations` (Distill's existing keys with `storagePrefix: 'distill.'`).
+
 ## Development
 
 ```
@@ -185,6 +309,12 @@ cd demo/Klacks.Common.Demo.Ui && npm ci && npx ng serve    # http://localhost:43
 dotnet run --project demo/Klacks.Common.Demo.Api     # http://127.0.0.1:5180, database klacks_common_demo (migrated at start)
 pwsh scripts/verify-fresh-clone.ps1                  # fresh clone of origin/main must build and pass
 ```
+
+The demo needs no speech service and no key: its API serves a fake Klacks.Stt below `/fake-stt/` (a fixed sentence per language
+with one mishearing of the demo name "Mirabelle"), a fake cleanup service below `/fake-cleanup/` (removes "äh"/"ähm") and a demo
+correction model. `Demo:Speech:CorrectionMode` chooses `fix` (default: capital letter + full stop, `corrected`), `slow` (answers after
+10 s, so the bar shows `uncorrected-timeout` after the 3 s deadline) or `off` (`skipped`), e.g.
+`$env:Demo__Speech__CorrectionMode='slow'; dotnet run --project demo/Klacks.Common.Demo.Api`.
 
 The library's own `Klacks.Common.Ui/package.json` exists only to run its tests and lint (`npm ci && npx ng test` there). Because of
 the `node_modules` rule above, do that only in this repo's own checkout, never in an app's submodule.

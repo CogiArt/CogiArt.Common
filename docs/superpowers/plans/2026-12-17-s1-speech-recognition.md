@@ -183,7 +183,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   `ILocalCleanupClient` (with `IsReadyAsync` only), `LocalCleanupClient.IsReadyAsync`, `LocalCleanupContract`, `LocalCleanupHttpClientSetup`
   and `SpeechCleanupSlownessTally` (copies); Task 3 adds `CompleteAsync`.
 
-- [ ] **Step 1: Write the failing tests** (port Distill's tests; names below are the ones to keep, assertions Distill's):
+- [x] **Step 1: Write the failing tests** (port Distill's tests; names below are the ones to keep, assertions Distill's):
   - `SpeechModelNameTests.Speech_setting_names_match_the_distill_snapshot` and `.Speech_glossary_entry_names_match_the_distill_snapshot` (values above, same style as `OwnerPreferenceModelNameTests`).
   - `SpeechSettingsRepositoryTests`: Distill's 13 (e.g. `A_first_save_with_the_engine_alone_leaves_the_switch_and_the_voice_unset`, `The_database_refuses_a_recognition_model_outside_the_list`).
   - `SpeechSettingsServiceTests`: Distill `UpdateSpeechSettingsCommandHandlerTests` minus the install trigger, plus `A_cloud_model_without_a_provider_source_is_refused`
@@ -197,12 +197,12 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     `SpeechServiceConfigurationTests` (start refused for an address outside the rule).
   - `SpeechSettingsEndpointTests`/`SpeechStatusEndpointTests`: Distill `SpeechSettingsApiTests` (25) and `SpeechStatusApiTests` (11) against `TestHost`,
     plus `The_speech_endpoints_report_their_kinds` → `[Read, Write, Read]` for these three routes.
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Speech"` → FAIL (types missing).
-- [ ] **Step 3: Implement** by copying the Distill files named above; handlers become the two services; `LocalSpeechTarget` keeps
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Speech"` → FAIL (types missing).
+- [x] **Step 3: Implement** by copying the Distill files named above; handlers become the two services; `LocalSpeechTarget` keeps
   `IsOnThisMachine` via `LocalMachineHostRule`; validation of `SpeechSettingsInput` runs by `Validator.TryValidateObject` in the endpoint and
   answers `ValidationProblem` with Distill's keys (`Engine`, `RecognitionModel`, `ReplyVoice`; texts of `SpeechErrorTexts`).
-- [ ] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS (slice-1 tests included).
-- [ ] **Step 5: Commit** `git add Klacks.Common.Api Klacks.Common.Api.Tests` → `feat(api): speech persistence, settings and status with ports`, push.
+- [x] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS (slice-1 tests included).
+- [x] **Step 5: Commit** `git add Klacks.Common.Api Klacks.Common.Api.Tests` → `feat(api): speech persistence, settings and status with ports`, push.
 
 ### Task 2: Transcription endpoint, local and cloud STT, name list, correction outcome, duration log
 
@@ -245,7 +245,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   with ms from `TimeProvider.GetTimestamp/GetElapsedTime` (0 for a step that did not run), audio seconds from the WAV data size and sample rate
   (one decimal, invariant), `Outcome` = `ok` or the failure kind, `ModelId` = the recognition model sent (local id or cloud choice id).
 
-- [ ] **Step 1: Write the failing tests:** port Distill `LocalSttClientTests` (60), `CloudSttClientTests` (without `The_real_client_follows_no_redirect…`,
+- [x] **Step 1: Write the failing tests:** port Distill `LocalSttClientTests` (60), `CloudSttClientTests` (without `The_real_client_follows_no_redirect…`,
   that client belongs to the app; with `A_provider_source_without_a_client_sends_nothing_and_says_the_key_is_missing`), `TranscribeSpeechCommandHandlerTests` (28),
   `SpeechTranscriptRefinerTests` (13, adapted to `SpeechStepResult`), `SpeechGlossaryApplierTests`, `SpeechTranscribeApiTests` (57; built-ins now
   from `KcSpeechOptions.BuiltInGlossary` set by the test host), `SpeechWireTests` (4). New:
@@ -254,11 +254,11 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `The_microphone_test_without_correct_answers_skipped_and_asks_no_model`.
   - `Every_transcription_logs_one_duration_line_with_numbers_and_ids_only` (captured logger: the line has all eight placeholders, contains neither transcript nor glossary term).
   - `A_chosen_cloud_model_never_reaches_the_local_service_and_a_local_one_never_the_cloud` (kept from Distill, asserted on both fakes).
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Transcri|FullyQualifiedName~Stt|FullyQualifiedName~Refiner|FullyQualifiedName~Glossary"` → FAIL.
-- [ ] **Step 3: Implement** by copying; the transcribe endpoint reads the raw body with `BoundedBodyReader`, checks query language before
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Transcri|FullyQualifiedName~Stt|FullyQualifiedName~Refiner|FullyQualifiedName~Glossary"` → FAIL.
+- [x] **Step 3: Implement** by copying; the transcribe endpoint reads the raw body with `BoundedBodyReader`, checks query language before
   content type (Distill order), and never binds a form. Register `ICloudSttClient`, `ILocalSttClient`, refiner and service.
-- [ ] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
-- [ ] **Step 5: Commit** `feat(api): transcription with local and cloud recognition, name list and correction outcome`, push.
+- [x] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
+- [x] **Step 5: Commit** `feat(api): transcription with local and cloud recognition, name list and correction outcome`, push.
 
 ### Task 3: AI correction and local cleanup
 
@@ -288,7 +288,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     accepted equal → `Unchanged`; accepted different → `Changed`. Cleaner: no service / not German / too long / budget → `Skipped`; the limit it is given → `TimedOut` (tally records it);
     failure or guard refusal → `Failed`; equal → `Unchanged`; accepted → `Changed`. Log lines keep Distill's texts (outcome + length), no text.
 
-- [ ] **Step 1: Write the failing tests:** port Distill `SpeechAiCorrectorTests` (16; masking cases become a fake `ISpeechCorrectionModel` with `MasksText = true`),
+- [x] **Step 1: Write the failing tests:** port Distill `SpeechAiCorrectorTests` (16; masking cases become a fake `ISpeechCorrectionModel` with `MasksText = true`),
   `SpeechCleanerTests` (15), `SpeechCorrectionGuardTests`, `SpeechCleanupGuardReplayTests`, `SpeechCleanupSlownessTallyTests`, `SpeechCleanupApiTests`,
   `SpeechLogLeakTests` (3, extended to the duration line and the cloud path). New:
   - `Without_a_resolver_the_correction_is_skipped_and_nothing_is_charged` (default container).
@@ -298,11 +298,11 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     `A_cleanup_that_never_answers_is_cut_off_at_the_deadline_and_the_correction_is_skipped`,
     `The_total_post_processing_never_exceeds_the_deadline_even_when_the_correction_ignores_its_cancellation` (fake time, no sleeps).
   - `A_truncated_or_reasoning_only_answer_is_failed`.
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Correct|FullyQualifiedName~Cleanup|FullyQualifiedName~Cleaner|FullyQualifiedName~LogLeak"` → FAIL.
-- [ ] **Step 3: Implement** by copying `SpeechAiCorrector`, `SpeechCleaner`, prompts (texts verbatim), guards and domain files; replace
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Correct|FullyQualifiedName~Cleanup|FullyQualifiedName~Cleaner|FullyQualifiedName~LogLeak"` → FAIL.
+- [x] **Step 3: Implement** by copying `SpeechAiCorrector`, `SpeechCleaner`, prompts (texts verbatim), guards and domain files; replace
   `AssistantUsageMeter` by `ILlmUsageMeter`, `IAssistantLlmResolver` by `ISpeechCorrectionModelResolver`, `PseudonymTokenShape` by `HasLeftover`.
-- [ ] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
-- [ ] **Step 5: Commit** `feat(api): AI correction and local cleanup behind ports with output token cap`, push.
+- [x] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
+- [x] **Step 5: Commit** `feat(api): AI correction and local cleanup behind ports with output token cap`, push.
 
 ### Task 4: UI core prerequisites and the speech settings card
 
@@ -337,7 +337,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   (they name the app's start script, config key, example names or data path). New keys: `speech.correction.uncorrected-timeout`,
   `speech.correction.uncorrected-error` (hint texts for the input bar). `common.loading`, `common.saved` move into `core/i18n`.
 
-- [ ] **Step 1: Write the failing tests:** copy Distill specs `speech-settings-card.component.spec.ts`, `speech-settings-page.service.spec.ts`,
+- [x] **Step 1: Write the failing tests:** copy Distill specs `speech-settings-card.component.spec.ts`, `speech-settings-page.service.spec.ts`,
   `speech-input-preferences.service.spec.ts`, `data-speech.service.spec.ts` (settings/status/transcribe part), helper specs
   (`recognition-model-hint`, `speech-status-text`, `speech-save-error-key`, `speech-transcribe-error-key`, `speech-model-install-key`,
   `speech-input-preferences`), `loaded-resource` spec. New:
@@ -347,10 +347,10 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `missingAppKeys_lists_the_six_speech_keys_for_an_empty_app_file`.
   - Copy Distill's `speech-cards-no-address.guard.spec.ts` as `src/guards/speech-cards-no-address.guard.spec.ts` (no card shows an address or key field), and the specs of `error-key.helper`, `load-answer.helper`, `microphone-access.service`, `microphone-failure.helper`.
   - `storage_keys_with_prefix_distill_dot_equal_distills_keys` (`distill.speech-pause-ms`, `distill.talk-mode`, `distill.audio-input-device`, `distill.audio-input-label`, `distill.expandedExplanations`).
-- [ ] **Step 2: Run** `cd Klacks.Common.Ui && npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying the Distill files; `ToastService` → `KC_NOTIFIER`, `ExplanationComponent` → `kc-explanation`, `StorageKeys` → prefixed `KcStorageKey`, `ApiRoutes` → `KC_API_BASE` + `speech-routes.constants.ts`.
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS (guards: product name, style tokens, i18n catalogue, one type per file).
-- [ ] **Step 5: Commit** `feat(ui): core helpers and speech settings card`, push.
+- [x] **Step 2: Run** `cd Klacks.Common.Ui && npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying the Distill files; `ToastService` → `KC_NOTIFIER`, `ExplanationComponent` → `kc-explanation`, `StorageKeys` → prefixed `KcStorageKey`, `ApiRoutes` → `KC_API_BASE` + `speech-routes.constants.ts`.
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS (guards: product name, style tokens, i18n catalogue, one type per file).
+- [x] **Step 5: Commit** `feat(ui): core helpers and speech settings card`, push.
 
 ### Task 5: Name list (glossary): API endpoints and card
 
@@ -368,12 +368,12 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   `KcEndpointKind.Destructive` doc becomes "removes or rewrites stored data"). 400 keys `Term`/`Mishearings`, 409 full (100 entries), 404 unknown, body limit 16384.
   `<kc-speech-glossary-card>`.
 
-- [ ] **Step 1: Write the failing tests:** port Distill `SpeechGlossaryApiTests` (13) with the built-ins from the test host options, the five
+- [x] **Step 1: Write the failing tests:** port Distill `SpeechGlossaryApiTests` (13) with the built-ins from the test host options, the five
   UI specs; new `The_glossary_endpoints_report_Read_Write_Destructive_Destructive` and `An_app_without_built_ins_lists_an_empty_built_in_line` (card hides the line).
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Glossary"` and `npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying the three Distill handlers into `SpeechGlossaryService` and the card/page/data services.
-- [ ] **Step 4: Run** both suites and `npx ng lint` → PASS.
-- [ ] **Step 5: Commit** `feat: speech name list endpoints and card`, push.
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Glossary"` and `npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying the three Distill handlers into `SpeechGlossaryService` and the card/page/data services.
+- [x] **Step 4: Run** both suites and `npx ng lint` → PASS.
+- [x] **Step 5: Commit** `feat: speech name list endpoints and card`, push.
 
 ### Task 6: Microphone test card, media services and SpeechInputController
 
@@ -398,15 +398,15 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     sends with `correct = true`; 30 s limit; pause from preferences ends it unless the talk key is held; reads mic id/label from the prefixed storage keys.
   - `[kcHoldToTalk]` directive (Distill `hold-to-talk.directive.ts`, outputs `talkStart`, `talkEnd`, `talkCancel`) and `TalkKey` constants.
 
-- [ ] **Step 1: Write the failing tests:** copy the Distill specs above; new:
+- [x] **Step 1: Write the failing tests:** copy the Distill specs above; new:
   - `controller_emits_text_before_cleanup_and_correction` and `controller_marks_uncorrected_for_timeout_and_error_not_for_skipped`.
   - `controller_calls_the_before_recording_hook_and_works_without_it`.
   - `mic_card_shows_the_permission_reset_only_with_the_port_and_reruns_the_check_after_it`.
   - `a_missing_chosen_microphone_falls_back_to_the_default_and_names_it` (kept from Distill) and `a_muted_microphone_sends_nothing`.
-- [ ] **Step 2: Run** `npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying; no Tauri code; no barge-in, no playback queue (S2).
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): microphone test card and headless speech input controller`, push.
+- [x] **Step 2: Run** `npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying; no Tauri code; no barge-in, no playback queue (S2).
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
+- [x] **Step 5: Commit** `feat(ui): microphone test card and headless speech input controller`, push.
 
 ### Task 7: Demo with fake Klacks.Stt, fake cleanup and fake correction; fresh clone
 
@@ -442,13 +442,13 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 
 ### Task 8: README and decisions
 
-- [ ] **Step 1:** README: status row S1 → done; integration additions: `options.Speech` binding (Distill binds `Distill:Speech`), the ports
+- [x] **Step 1:** README: status row S1 → done; integration additions: `options.Speech` binding (Distill binds `Distill:Speech`), the ports
   (`ICloudSpeechProviderSource`, `ISpeechCorrectionModelResolver`, `ISpeechCorrectionModel`, `ISpeechGlossaryNameSource`, `ILlmUsageMeter`,
   `BuiltInGlossary`) with Distill's intended implementation in one line each, `MapKlacksCommonSpeech` kinds table, `JsonStringEnumConverter`
   via `ConfigureHttpJsonOptions`, UI `micPermissionReset`, `speechInputHooks`, `SPEECH_REQUIRED_APP_KEYS`, `SpeechInputController` + `kcHoldToTalk`,
   the four new path-mapping lines, `correction` field and duration log line.
-- [ ] **Step 2:** `docs/interfaces-proposal-2026-12-17.md` section 8: add "8.4 S1 as built" (the decisions of this plan's open questions as taken).
-- [ ] **Step 3:** Commit `docs: S1 speech recognition integration guide`, push.
+- [x] **Step 2:** `docs/interfaces-proposal-2026-12-17.md` section 8: add "8.4 S1 as built" (the decisions of this plan's open questions as taken).
+- [x] **Step 3:** Commit `docs: S1 speech recognition integration guide`, push.
 
 ---
 

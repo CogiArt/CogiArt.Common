@@ -145,3 +145,51 @@ Slice 1 (theme + UI language) is built as proposed. These decisions change the l
   `{ modelSettingId | null }` (`KcEndpointKind.Write`). The card "Modell pro Aufgabe" sits below the models card. The
   `speech-correction` slot shows "schnelles Modell empfohlen", and models matched by one constant name-pattern list (o-series,
   `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)" as a hint only, never as a block.
+
+### 8.4 S1 as built (2026-12-17)
+
+S1 is built as planned in `docs/superpowers/plans/2026-12-17-s1-speech-recognition.md`; the README (section 6) is the integration
+guide. The open questions of that plan were taken as follows. Where this changes sections 1–6 above, 8.4 wins.
+
+- **No dependency on an LLM area (changes section 1):** `speech` depends on `core` and `language` only. Everything Distill took from
+  its LLM area sits behind ports with neutral defaults: `ICloudSpeechProviderSource` (cloud keys), `ISpeechCorrectionModelResolver` →
+  `ISpeechCorrectionModel` (model, masking, leftover check), `ISpeechGlossaryNameSource`, `ILlmUsageMeter` (token budget).
+- **Default correction model = none (changes section 3):** without a resolver the outcome is `skipped`. The LLM slice will register a
+  resolver over the task `speech-correction` (8.3).
+- **Cloud keys never pass through the library:** the port hands over a ready `HttpClient` (base address + auth headers) from the app's
+  own guarded client, so Distill keeps its private-destination guard. No cloud→local or local→cloud fallback.
+- **Addresses:** the library checks only the shape of `LocalSttUrl`/`CleanupUrl` (`ServiceAddressRule`); private, LAN and loopback
+  hosts are never blocked, plain http to another machine is allowed. Distill keeps "no key over plain http" and "cleanup only on a
+  local host" in its own options code before it binds `o.Speech`.
+- **Outbound HTTP only in `LocalSttClient`, `CloudSttClient`, `LocalCleanupClient`** (Pennino's guard allow-lists the suffixes
+  `SttClient`, `SpeechProviderClient`, `CleanupClient`). `LocalSttClient` also lists the models; there is no separate models client.
+- **Install status without an installer (S3):** `SpeechModelInventory` reads Klacks.Stt's `v1/models` only for `GET api/speech/status`,
+  at most every 30 s, never in front of a transcription; a listed model is `Ready`, an unlisted one stays `Installing`. No new state,
+  no JSON change.
+- **`correction` outcome:** `corrected` (cleanup changed the text, or a checked step answered, changed or not), `uncorrected-timeout`
+  (a step ran into the deadline, or less than 500 ms was left for the correction), `uncorrected-error` (exception, refused, truncated,
+  empty, reasoning-only, leftover pseudonym, moved too far, or the name list failed), `skipped` (not asked, both switches off, no model,
+  no cleanup service, not German, too long, budget refused).
+- **Latency (refines 8.2):** one shared deadline of 3 s for cleanup and correction together (`SpeechPostProcessingLimits`), counted from
+  the end of the name list, enforced with `WaitAsync`, so a model that ignores its cancellation cannot pass it. Distill gave each step
+  3 s one after the other. On failure the text is the recognition **with the name list applied** (Distill's behaviour), not the raw
+  text 8.2 named. Output cap `min(fixed cap, ceil(chars / 3) × 2 + 32)`, "input tokens" = estimate of the transcript alone.
+- **Duration log:** one Information line per transcription with transcription, cleanup and correction ms, audio seconds, outcome, the
+  correction outcome, the recognition model and the correction model (`-` when none). Open for PC 1: 8.2 named one model id; the line
+  carries both.
+- **i18n (changes section 2, `KC_APP_TEXT_KEYS`):** no text-key port. "Distill" in library texts became `{{appName}}`; six texts are
+  required app keys (`SPEECH_REQUIRED_APP_KEYS`), checked by `missingRequiredAppKeys`. New keys
+  `speech.correction.uncorrected-timeout|uncorrected-error`; `common.loading`/`common.saved` moved into the core catalogue.
+- **New UI ports:** `KC_MIC_PERMISSION_RESET` (optional, as 8.1) and `KC_SPEECH_INPUT_HOOKS.beforeRecording()` (optional; S2 fills it
+  with "stop speaking"). `KcNotifier.success` is optional.
+- **Glossary PUT/DELETE are `Destructive`** (Distill requires an unrestricted session for both); no fifth kind.
+- **Built-in name list** from `KcSpeechOptions.BuiltInGlossary`; the library ships none (it holds product names).
+- **Explanation ids got the prefix `kc-`:** Distill loses the stored open/closed state of the six speech explanations once.
+- **Test clock:** Distill's `ManualTimeProvider` copied into the tests, not `FakeTimeProvider`.
+- **Demo proof (PC 2, no key, no outside call):** fake Klacks.Stt (`/fake-stt/`), fake cleanup (`/fake-cleanup/`) and a demo correction
+  model with `Demo:Speech:CorrectionMode` `fix|slow|off`. Checked in Edge headless: cards in de/en/fr/it without raw keys, settings
+  survive a new browser context, name list add/edit/delete, mic test level, recording via the demo bar (button and hold-to-talk) with
+  `corrected`, slow mode marked `uncorrected-timeout` after about 3.1 s, a refused microphone shows the reset action.
+- **Known gap found in the demo run:** when the correction runs into the deadline, the duration line says `correction model -` although
+  the model was asked, because the refiner's timed-out result carries no model id. That is exactly the case 8.2 wants to see; fix in a
+  follow-up (carry the resolved model id into the timed-out result).
