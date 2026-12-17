@@ -69,6 +69,30 @@
       </div>
     }
 
+    <div class="form-check form-switch field">
+      <input
+        #bargeIn
+        class="form-check-input"
+        type="checkbox"
+        role="switch"
+        id="kc-voice-barge-in"
+        name="voice-barge-in"
+        [checked]="preferences.bargeIn()"
+        aria-describedby="kc-voice-barge-in-hint kc-voice-barge-in-denied"
+        (change)="onBargeIn(bargeIn)"
+      />
+      <label class="form-check-label" for="kc-voice-barge-in">{{ 'settings.speech.barge-in' | translate }}</label>
+      <kc-explanation
+        explanationId="kc-voice-barge-in-hint"
+        [explainTopic]="'spoken-replies'"
+        [title]="'settings.speech.barge-in-hint-title' | translate"
+        [text]="'settings.speech.barge-in-hint' | translate"
+      />
+      @if (bargeInDenied()) {
+        <p class="barge-in-denied" id="kc-voice-barge-in-denied" role="alert">{{ 'settings.speech.barge-in-denied' | translate }}</p>
+      }
+    </div>
+
     <div class="status-row">
       <p class="status-line" id="kc-voice-status" role="status" aria-live="polite">
         @if (page.voiceLoading()) {

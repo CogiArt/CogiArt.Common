@@ -1,14 +1,16 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The two speech input preferences of this browser. clampPauseMs keeps the pause that ends a recording within 500 to 3000 ms
+ * The speech input preferences of this browser. clampPauseMs keeps the pause that ends a recording within 500 to 3000 ms
  * in steps of 100 (anything that is not a finite number gives the default of 1000); pauseMsOf reads it from the stored text.
  * talkModeOf reads the switch of the talk mode, which is off unless "on" is stored; talkModeValue is what is stored.
+ * bargeInOf reads the switch for speech interruption, which is off unless "on" is stored; bargeInValue is what is stored.
  * @param value - A pause in milliseconds, as typed or moved on the slider
  * @param stored - What the browser store returned; null when nothing is stored
  * @param on - The switch is on
  */
-import { SpeechPause, TalkModeSetting } from './speech-input.constants';
+import { BargeInValue } from './barge-in-value.type';
+import { BargeInSetting, SpeechPause, TalkModeSetting } from './speech-input.constants';
 import { TalkModeValue } from './talk-mode-value.type';
 
 export function clampPauseMs(value: number): number {
@@ -27,4 +29,12 @@ export function talkModeOf(stored: string | null): boolean {
 
 export function talkModeValue(on: boolean): TalkModeValue {
   return on ? TalkModeSetting.ON : TalkModeSetting.OFF;
+}
+
+export function bargeInOf(stored: string | null): boolean {
+  return stored === BargeInSetting.ON;
+}
+
+export function bargeInValue(on: boolean): BargeInValue {
+  return on ? BargeInSetting.ON : BargeInSetting.OFF;
 }

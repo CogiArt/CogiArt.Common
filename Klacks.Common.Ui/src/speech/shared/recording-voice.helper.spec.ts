@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { pauseEndsRecording } from './voice-activity.helper';
-import { nextRecordingVoice, RECORDING_VOICE_START } from './recording-voice.helper';
+import { bargeInConfirmed, pauseEndsRecording } from './voice-activity.helper';
+import { nextRecordingVoice, RECORDING_VOICE_START, voiceAfterInterruption } from './recording-voice.helper';
 
 const BLOCK_MS = 128;
 const PAUSE_MS = 1000;
@@ -66,5 +66,12 @@ describe('recording voice', () => {
 
   it('does not take the silence of a starting microphone for a silent room', () => {
     expect(heardIn([0, 0.00001, ...new Array<number>(12).fill(0.004)])).toBe(false);
+  });
+
+  it('goes on with the fixed level after an interruption', () => {
+    const activity = { heard: true, speechMs: 512, silentMs: 0 };
+
+    expect(bargeInConfirmed(voiceAfterInterruption(activity).activity)).toBe(true);
+    expect(endOf(new Array<number>(8).fill(0.003), voiceAfterInterruption(activity))).toBe(7);
   });
 });

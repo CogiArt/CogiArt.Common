@@ -7,12 +7,16 @@
  * never higher than the fixed one of a normal microphone nor lower than a minimum. Below the fixed level a voice has to last for a
  * moment before it counts, so a click or a short breath does not start speech. The noise is the quietest pair of neighbouring
  * blocks so far; the first moment of a recording does not count, because a microphone starts with silence.
+ * voiceAfterInterruption is the state of a recording that began by speaking over a reply: speech counts as heard, and the
+ * loudest block is set so high that the level stays the fixed one.
  * @param state - The state after the previous block; RECORDING_VOICE_START before the first one
  * @param rms - Root mean square of the block
  * @param blockMs - Length of the block in milliseconds
+ * @param activity - The voice activity that interrupted the reply
  */
 import { VoiceActivity } from './speech-input.constants';
 import { RecordingVoiceState } from './recording-voice-state.interface';
+import { VoiceActivityState } from './voice-activity-state.interface';
 import { nextVoiceActivity, VOICE_ACTIVITY_START } from './voice-activity.helper';
 
 export const RECORDING_VOICE_START: RecordingVoiceState = {
@@ -44,4 +48,8 @@ export function nextRecordingVoice(state: RecordingVoiceState, rms: number, bloc
 
 function limited(threshold: number): number {
   return Math.min(VoiceActivity.ONSET_RMS, Math.max(VoiceActivity.MIN_ONSET_RMS, threshold));
+}
+
+export function voiceAfterInterruption(activity: VoiceActivityState): RecordingVoiceState {
+  return { ...RECORDING_VOICE_START, activity, loudestRms: VoiceActivity.ONSET_RMS / VoiceActivity.ONSET_PART_OF_LOUDEST };
 }

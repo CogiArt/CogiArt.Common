@@ -6,12 +6,13 @@
  * counts as speech, so soft words do not count as a pause. speechMs is the length of the current unbroken run of speech (zero
  * after a quiet block; only a block above the threshold starts a new run), silentMs the quiet time since the last block of
  * speech once speech was heard. pauseEndsRecording says when a recording may end by itself (speech was heard, then
- * the pause lasted long enough).
+ * the pause lasted long enough); bargeInConfirmed says when the speech over a spoken reply lasted long enough to interrupt it.
  * @param state - The state after the previous block; VOICE_ACTIVITY_START before the first one
  * @param rms - Root mean square of the block
  * @param threshold - Level that starts speech
  * @param blockMs - Length of the block in milliseconds
- * @param releaseFactor - Part of the threshold that keeps speech going
+ * @param releaseFactor - Part of the threshold that keeps speech going; 1 while listening over a spoken reply, so every block
+ * has to be above the raised threshold and an echo after a single peak never counts
  * @param pauseMs - Quiet time that ends a recording
  */
 import { VoiceActivity } from './speech-input.constants';
@@ -35,4 +36,8 @@ export function nextVoiceActivity(
 
 export function pauseEndsRecording(state: VoiceActivityState, pauseMs: number): boolean {
   return state.heard && state.silentMs >= pauseMs;
+}
+
+export function bargeInConfirmed(state: VoiceActivityState): boolean {
+  return state.speechMs >= VoiceActivity.BARGE_IN_MIN_SPEECH_MS;
 }

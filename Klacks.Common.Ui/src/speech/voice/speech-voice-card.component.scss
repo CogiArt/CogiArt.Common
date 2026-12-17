@@ -43,3 +43,8 @@
   margin: 0;
   color: var(--colorLabel);
 }
+
+.barge-in-denied {
+  margin: var(--spaceXs) 0 0;
+  color: var(--colorInvalid);
+}

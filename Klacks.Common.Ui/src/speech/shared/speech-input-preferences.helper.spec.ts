@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { talkModeOf, talkModeValue, clampPauseMs, pauseMsOf } from './speech-input-preferences.helper';
+import { bargeInOf, bargeInValue, clampPauseMs, pauseMsOf, talkModeOf, talkModeValue } from './speech-input-preferences.helper';
 
 describe('speech input preferences', () => {
   it('keeps the pause between 500 and 3000 ms in steps of 100', () => {
@@ -31,5 +31,14 @@ describe('speech input preferences', () => {
     expect(talkModeOf('true')).toBe(false);
     expect(talkModeValue(true)).toBe('on');
     expect(talkModeValue(false)).toBe('off');
+  });
+
+  it('reads speech interruption as off unless "on" is stored', () => {
+    expect(bargeInOf('on')).toBe(true);
+    expect(bargeInOf('off')).toBe(false);
+    expect(bargeInOf(null)).toBe(false);
+    expect(bargeInOf('true')).toBe(false);
+    expect(bargeInValue(true)).toBe('on');
+    expect(bargeInValue(false)).toBe('off');
   });
 });

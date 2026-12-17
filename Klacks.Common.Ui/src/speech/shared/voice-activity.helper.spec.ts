@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { VoiceActivityState } from './voice-activity-state.interface';
-import { nextVoiceActivity, pauseEndsRecording, VOICE_ACTIVITY_START } from './voice-activity.helper';
+import { bargeInConfirmed, nextVoiceActivity, pauseEndsRecording, VOICE_ACTIVITY_START } from './voice-activity.helper';
 
 const THRESHOLD = 0.01;
 const BLOCK_MS = 128;
@@ -50,5 +50,26 @@ describe('voice activity', () => {
 
     expect(state.silentMs).toBe(BLOCK_MS);
     expect(state.speechMs).toBe(0);
+  });
+
+  it('confirms an interruption only after a continuous run of at least 400 ms', () => {
+    expect(bargeInConfirmed(run([LOUD, LOUD, LOUD]))).toBe(false);
+    expect(bargeInConfirmed(run([LOUD, LOUD, LOUD, LOUD]))).toBe(true);
+    expect(bargeInConfirmed(run([LOUD, LOUD, QUIET, LOUD, LOUD]))).toBe(false);
+  });
+
+  it('ignores the level of a spoken reply under a raised threshold', () => {
+    const raised = THRESHOLD * 2.5;
+
+    expect(run([0.02, 0.02, 0.02, 0.02, 0.02], raised).heard).toBe(false);
+    expect(bargeInConfirmed(run([0.03, 0.03, 0.03, 0.03], raised))).toBe(true);
+  });
+
+  it('with a release factor of 1, needs every block above the raised threshold, so one peak plus echo never interrupts', () => {
+    const raised = THRESHOLD * 2.5;
+
+    expect(bargeInConfirmed(run([0.03, 0.02, 0.02, 0.02, 0.02, 0.02], raised, 1))).toBe(false);
+    expect(bargeInConfirmed(run([0.03, 0.02, 0.02, 0.02, 0.02, 0.02], raised))).toBe(true);
+    expect(bargeInConfirmed(run([0.03, 0.03, 0.03, 0.03], raised, 1))).toBe(true);
   });
 });

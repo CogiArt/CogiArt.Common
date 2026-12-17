@@ -7,9 +7,12 @@
  * works with the switch off, as soon as the voice is ready). The switch and the voice are saved at once, one at a time; a refusal
  * puts the control back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app offers it).
  * The text of a sample goes only to the service of the recognition card, like every spoken text. The card provides the page
- * service.
+ * service. The switch for speech interruption (speaking over a spoken reply stops it and starts a recording; off by default) is a
+ * preference of this browser, not of the server: it is stored at once, without a request or a toast. Switching it on asks for
+ * the microphone once; refused or failed, the switch stays off and a text says why.
  * @param busy - A save is running
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
+ * @param bargeInDenied - Switching speech interruption on failed, because the microphone was not allowed
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,6 +20,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective } from '../../core';
+import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { DEFAULT_REPLY_VOICE, SAMPLE_TEXT_KEY, SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
 import { voiceStatusTextKey } from '../shared/voice-status-text.helper';
 import { VoiceSettingsUpdate } from '../shared/voice-settings-update.interface';
@@ -33,6 +37,7 @@ import { SpeechVoicePageService } from './speech-voice-page.service';
 })
 export class SpeechVoiceCardComponent {
   protected readonly page = inject(SpeechVoicePageService);
+  protected readonly preferences = inject(SpeechInputPreferencesService);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
@@ -41,6 +46,7 @@ export class SpeechVoiceCardComponent {
   protected readonly voices = SPEECH_VOICE_OPTIONS;
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly bargeInDenied = signal(false);
 
   protected readonly selectedVoice = computed(() => this.page.settings()?.replyVoice ?? DEFAULT_REPLY_VOICE);
   protected readonly statusTextKey = computed(() => voiceStatusTextKey(this.page.voice()));
@@ -59,6 +65,14 @@ export class SpeechVoiceCardComponent {
       return;
     }
     this.save({ replyVoice: chosen.id }, () => (select.value = stored));
+  }
+
+  protected async onBargeIn(input: HTMLInputElement): Promise<void> {
+    const wanted = input.checked;
+    this.bargeInDenied.set(false);
+    const on = await this.preferences.switchBargeIn(wanted);
+    input.checked = on;
+    this.bargeInDenied.set(wanted && !on);
   }
 
   protected playSample(): void {

@@ -11,6 +11,7 @@ import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { MicrophoneAccessService } from '../media/microphone-access.service';
 import { SpeechVoiceCardComponent } from './speech-voice-card.component';
 
 const SETTINGS_URL = '/api/speech/settings';
@@ -28,6 +29,7 @@ const STORED: SpeechSettings = {
   usableCloudModels: [],
 };
 const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
+const BARGE_IN_KEY = 'test.barge-in';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechVoiceCardComponent', () => {
@@ -310,5 +312,52 @@ describe('SpeechVoiceCardComponent', () => {
     expect(request.request.body).toEqual({ text: 'Hello, this is what the computer voice of TestApp sounds like.', language: 'en' });
     request.flush(null, NO_CONTENT);
     await settle(fixture);
+  });
+
+  describe('speech interruption', () => {
+    beforeEach(() => globalThis.localStorage.clear());
+    afterEach(() => globalThis.localStorage.clear());
+
+    it('has the switch off by default, with the hint about the headset', async () => {
+      await create();
+
+      const toggle = field<HTMLInputElement>('kc-voice-barge-in');
+      expect(toggle.checked).toBe(false);
+      expect(toggle.getAttribute('role')).toBe('switch');
+      expect(textOf(field('kc-voice-barge-in-hint'))).toContain('Off by default');
+      expect(textOf(field('kc-voice-barge-in-hint'))).toContain('headset');
+    });
+
+    it('stores the switch in this browser at once, after asking for the microphone, without a request or a toast', async () => {
+      const probe = vi.spyOn(MicrophoneAccessService.prototype, 'probe').mockResolvedValue('ok');
+      await create();
+      const toggle = field<HTMLInputElement>('kc-voice-barge-in');
+
+      toggle.click();
+      await settle(fixture);
+      expect(globalThis.localStorage.getItem(BARGE_IN_KEY)).toBe('on');
+
+      toggle.click();
+      await settle(fixture);
+      expect(globalThis.localStorage.getItem(BARGE_IN_KEY)).toBe('off');
+      expect(toasts()).toEqual([]);
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(field('kc-voice-barge-in-denied')).toBeNull();
+      probe.mockRestore();
+    });
+
+    it('keeps the switch off and says why when the microphone is refused', async () => {
+      const probe = vi.spyOn(MicrophoneAccessService.prototype, 'probe').mockResolvedValue('denied');
+      await create();
+      const toggle = field<HTMLInputElement>('kc-voice-barge-in');
+
+      toggle.click();
+      await settle(fixture);
+
+      expect(toggle.checked).toBe(false);
+      expect(globalThis.localStorage.getItem(BARGE_IN_KEY)).toBe('off');
+      expect(textOf(field('kc-voice-barge-in-denied'))).toBe('This needs access to the microphone. Allow the microphone in the browser, then switch it on again.');
+      probe.mockRestore();
+    });
   });
 });

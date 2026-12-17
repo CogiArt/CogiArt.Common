@@ -5,6 +5,7 @@ export type KcStorageKey =
   | 'language'
   | 'audio-input-device'
   | 'audio-input-label'
+  | 'barge-in'
   | 'speech-pause-ms'
   | 'talk-mode'
   | 'expandedExplanations';

@@ -210,6 +210,27 @@ describe('SpeechOutputController', () => {
       expect(speech.answering()).toBe(true);
     });
 
+    it('barge_in_never_listens_during_a_read_or_a_sample', async () => {
+      speech.prepare();
+      speech.sample(SENTENCE_ONE.trim());
+      await settle();
+      await play(calls[0]);
+      expect(speech.speaking()).toBe(true);
+      expect(speech.answering()).toBe(false);
+
+      speech.read('note', SENTENCE_ONE + SENTENCE_TWO, { needsSpokenReplies: false, endsWhenAnswerBegins: false });
+      await settle();
+      await play(calls[calls.length - 1]);
+      expect(speech.speaking()).toBe(true);
+      expect(speech.answering()).toBe(false);
+
+      speech.readAutomatically('note', SENTENCE_ONE + SENTENCE_TWO);
+      await settle();
+      await play(calls[calls.length - 1]);
+      expect(speech.speaking()).toBe(true);
+      expect(speech.answering()).toBe(false);
+    });
+
     it('skips a piece the route answered with nothing to speak and goes on', async () => {
       speech.prepare();
       await say(SENTENCE_ONE + SENTENCE_TWO + 'x');

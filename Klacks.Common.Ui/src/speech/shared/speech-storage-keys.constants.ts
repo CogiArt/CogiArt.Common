@@ -8,6 +8,7 @@ import { KcStorageKey } from '../../core';
 export const SpeechStorageKeys = {
   AUDIO_INPUT_DEVICE: 'audio-input-device',
   AUDIO_INPUT_LABEL: 'audio-input-label',
+  BARGE_IN: 'barge-in',
   SPEECH_PAUSE_MS: 'speech-pause-ms',
   TALK_MODE: 'talk-mode',
 } as const satisfies Record<string, KcStorageKey>;
