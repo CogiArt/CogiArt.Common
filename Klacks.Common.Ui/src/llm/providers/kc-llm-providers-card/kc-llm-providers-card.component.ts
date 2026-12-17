@@ -2,7 +2,9 @@
 
 /**
  * Card "Anbieter" of the AI settings: the AI providers with their address, whether a key is stored (the key itself is never
- * shown) and whether they are switched on, both as icons with a tooltip and a hidden text, with one sentence about what a
+ * shown; a stored key the API can no longer read, e.g. after a change of the key ring, is marked as such with the text "key cannot
+ * be read – enter it again" below the address, which opens the edit dialog of that provider, or is plain text while the
+ * settings are locked) and whether they are switched on, both as icons with a tooltip and a hidden text, with one sentence about what a
  * cloud provider receives. The commands are icons: the plus in the header opens the dialog to add a provider, the magnifier next
  * to it opens the dialog that discovers known providers, the pencil of a
  * row opens the edit dialog, and the trash icon of a row deletes the provider after a question (its models are deleted with

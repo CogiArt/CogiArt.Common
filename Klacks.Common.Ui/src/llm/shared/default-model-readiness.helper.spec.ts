@@ -2,7 +2,7 @@
 
 import { LlmModel } from './llm-model.interface';
 import { LlmProvider } from './llm-provider.interface';
-import { defaultModelProblem } from './default-model-readiness.helper';
+import { defaultModelProblem, providerCanAnswer } from './default-model-readiness.helper';
 
 const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   providerId: 'deepseek',
@@ -13,6 +13,7 @@ const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   requiresApiKey: true,
   hasApiKey: true,
   isEnabled: true,
+  keyUnreadable: false,
   ...overrides,
 });
 
@@ -71,6 +72,18 @@ describe('defaultModelProblem', () => {
 
   it('names a key that is needed but not stored', () => {
     expect(defaultModelProblem([provider({ hasApiKey: false })], [model()])?.reasonKey).toBe('ai-settings.readiness.key-missing');
+  });
+
+  it('names a stored key the server can no longer read, before any address rule', () => {
+    expect(defaultModelProblem([provider({ keyUnreadable: true, baseUrl: null })], [model()])).toEqual({
+      reasonKey: 'ai-settings.readiness.key-unreadable',
+      params: { model: 'Chat', provider: 'DeepSeek' },
+    });
+  });
+
+  it('does not offer a provider whose stored key the server can no longer read', () => {
+    expect(providerCanAnswer(provider(), false)).toBe(true);
+    expect(providerCanAnswer(provider({ keyUnreadable: true }), false)).toBe(false);
   });
 
   it('names a missing address', () => {

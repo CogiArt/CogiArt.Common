@@ -38,6 +38,10 @@
   margin: 0;
 }
 
+.key-unreadable-hint {
+  color: var(--alertDangerText);
+}
+
 .task-error {
   margin: 0;
   font-size: var(--fontSizeLabel);

@@ -9,7 +9,9 @@
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
  * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction)
  * offers "No correction" (speech correction) or "No model" in place of the default; only while no usable model of its own answers
- * (effectiveModelId null) does it say that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice;
+ * (effectiveModelId null) does it say that it does not run without a model. When the API names a provider whose stored key it can no
+ * longer read as the cause (keyUnreadableProviderId), the row says so instead, with the provider's name: that the default model
+ * answers (effective model set) or that the task runs without a model; the stored model is then not called switched off. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice;
  * so it does, without a text, when the app handles the error itself (the write then completes without an answer).
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
@@ -26,6 +28,7 @@ import { isSlowModel } from '../../shared/is-slow-model.helper';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { TaskModelOption } from './task-model-option.interface';
+import { TaskKeyUnreadableHint } from './task-key-unreadable-hint.interface';
 import { TaskNoModelTexts } from './task-no-model-texts.interface';
 
 const DEFAULT_VALUE = '';
@@ -35,6 +38,8 @@ const SPEECH_CORRECTION_NO_MODEL_TEXTS: TaskNoModelTexts = {
   hint: 'ai-settings.task.no-correction-hint',
 };
 const NO_MODEL_TEXTS: TaskNoModelTexts = { option: 'ai-settings.task.no-model-option', hint: 'ai-settings.task.no-model-hint' };
+const KEY_UNREADABLE_FALLBACK_KEY = 'ai-settings.task.key-unreadable-fallback';
+const KEY_UNREADABLE_NO_MODEL_KEY = 'ai-settings.task.key-unreadable-no-model';
 
 @Component({
   selector: 'kc-llm-task-models-card',
@@ -82,13 +87,22 @@ export class KcLlmTaskModelsCardComponent {
     return task.effectiveModelId === null ? (this.noModelTexts(task)?.hint ?? null) : null;
   }
 
+  protected keyUnreadableHint(task: LlmTask): TaskKeyUnreadableHint | null {
+    const providerId = task.keyUnreadableProviderId ?? null;
+    if (providerId === null) return null;
+    const provider = this.page.providers().find((candidate) => candidate.providerId === providerId)?.providerName ?? providerId;
+    return { key: task.effectiveModelId === null ? KEY_UNREADABLE_NO_MODEL_KEY : KEY_UNREADABLE_FALLBACK_KEY, params: { provider } };
+  }
+
   protected selectedValue(task: LlmTask): string {
     return task.modelId !== null && task.modelId === task.effectiveModelId ? task.modelId : DEFAULT_VALUE;
   }
 
   protected disabledModelName(task: LlmTask): string | null {
     if (task.modelId === null || task.modelId === task.effectiveModelId) return null;
-    return this.page.models().find((model: LlmModel) => model.modelId === task.modelId)?.modelName ?? task.modelId;
+    const stored = this.page.models().find((model: LlmModel) => model.modelId === task.modelId);
+    if (stored !== undefined && stored.providerId === (task.keyUnreadableProviderId ?? null)) return null;
+    return stored?.modelName ?? task.modelId;
   }
 
   protected choose(task: LlmTask, select: HTMLSelectElement): void {

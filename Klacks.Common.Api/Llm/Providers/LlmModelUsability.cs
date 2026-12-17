@@ -31,6 +31,26 @@ public sealed class LlmModelUsability(LlmEndpointPolicy endpointPolicy, ISecretP
     }
 
     /// <summary>
+    /// The same decision as <see cref="TryOpen"/> with its reason: a model its settings would allow whose provider's stored key does not
+    /// open is <see cref="LlmModelVerdict.KeyUnreadable"/>.
+    /// </summary>
+    /// <param name="model">The stored model</param>
+    /// <param name="provider">The model's stored provider, or null when it is gone</param>
+    public LlmModelVerdict Judge(LlmModelSetting model, LlmProviderSetting? provider)
+    {
+        if (provider is null || !endpointPolicy.IsUsable(model, provider))
+        {
+            return LlmModelVerdict.NotUsable;
+        }
+
+        return TryOpenKey(provider, out _) ? LlmModelVerdict.Usable : LlmModelVerdict.KeyUnreadable;
+    }
+
+    /// <summary>True when the provider stores a key that no longer opens; the key and its ciphertext are never returned or logged.</summary>
+    /// <param name="provider">The stored provider</param>
+    public bool IsKeyUnreadable(LlmProviderSetting provider) => !TryOpenKey(provider, out _);
+
+    /// <summary>
     /// Decrypts the provider's stored key. True with a null key when none is stored; false when the stored key no longer opens.
     /// </summary>
     /// <param name="provider">The stored provider</param>

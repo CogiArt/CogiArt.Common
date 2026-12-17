@@ -13,7 +13,10 @@ namespace Klacks.Common.Api.Llm.Tasks;
 /// <param name="EffectiveModelName">The display name of that model, or null</param>
 /// <param name="FallbackToDefault">True when the task uses the default model while none of its own is usable; false when it then runs
 /// without a model (speech correction)</param>
+/// <param name="KeyUnreadableProviderId">The provider whose stored key no longer opens and is why the task does not run on the model
+/// it would use: its own model (the task then runs on the default or, when it does not fall back, on no model), otherwise the default
+/// model it falls back to (the task then runs on no model); null when no unreadable key is the cause</param>
 /// <param name="FastModelRecommended">True for tasks that wait on the answer (speech correction): a fast model is recommended</param>
 public sealed record LlmTaskSummary(
     string TaskKey, string LabelKey, string? ModelId, string? EffectiveModelId, string? EffectiveModelName, bool FastModelRecommended,
-    bool FallbackToDefault);
+    bool FallbackToDefault, string? KeyUnreadableProviderId = null);

@@ -72,7 +72,31 @@ public class LlmProviderApiTests
         provider.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
         provider.GetProperty("requiresApiKey").GetBoolean().ShouldBeTrue();
         provider.GetProperty("isEnabled").GetBoolean().ShouldBeTrue();
+        provider.GetProperty("keyUnreadable").GetBoolean().ShouldBeFalse();
         string.Join("\n", _host.Logs.AllText).ShouldNotContain(ApiKey);
+    }
+
+    [Test]
+    public async Task A_stored_key_that_no_longer_opens_is_listed_as_unreadable_without_its_ciphertext()
+    {
+        const string Ciphertext = "CfDJ8-not-a-protected-payload-4e1a";
+        await _client.PostAsJsonAsync(ProvidersPath, NewProvider());
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == ProviderId)).ProtectedApiKey = Ciphertext;
+            await context.SaveChangesAsync();
+        }
+
+        var body = await _client.GetStringAsync(ProvidersPath);
+
+        var provider = Provider(body, ProviderId);
+        provider.GetProperty("keyUnreadable").GetBoolean().ShouldBeTrue();
+        provider.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
+        body.ShouldNotContain(Ciphertext);
+        body.ShouldNotContain(ApiKey);
+        var logged = string.Join("\n", _host.Logs.AllText);
+        logged.ShouldNotContain(Ciphertext);
+        logged.ShouldNotContain(ApiKey);
     }
 
     [Test]
@@ -274,7 +298,7 @@ public class LlmProviderApiTests
         var provider = Provider(await _client.GetStringAsync(ProvidersPath), ProviderId);
 
         provider.EnumerateObject().Select(property => property.Name).ShouldBe(
-            ["providerId", "providerName", "hasApiKey", "requiresApiKey", "baseUrl", "apiVersion", "isEnabled", "priority"], ignoreOrder: true);
+            ["providerId", "providerName", "hasApiKey", "requiresApiKey", "baseUrl", "apiVersion", "isEnabled", "priority", "keyUnreadable"], ignoreOrder: true);
     }
 
     [Test]

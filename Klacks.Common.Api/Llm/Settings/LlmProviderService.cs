@@ -1,12 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core.Text;
+using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Secrets;
 
 namespace Klacks.Common.Api.Llm.Settings;
 
 /// <summary>
-/// Lists, adds, changes and deletes the stored providers. The key is never returned, only whether one is stored.
+/// Lists, adds, changes and deletes the stored providers. The key is never returned, only whether one is stored and whether a stored
+/// one no longer opens (<see cref="LlmProviderSummary.KeyUnreadable"/>; then the owner enters it again).
 /// Adding: the name is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>); the endpoint must pass the endpoint
 /// rule (<see cref="LlmEndpointPolicy.NormalizeBaseUrl"/>) and is stored normalised; the key is encrypted before it is stored, and a
 /// provider that needs no key stores none (a key sent with it is dropped). A provider stored with a key is switched on, whatever the
@@ -24,7 +26,9 @@ namespace Klacks.Common.Api.Llm.Settings;
 /// <param name="repository">Reads and stores the providers</param>
 /// <param name="protector">Encrypts the API key</param>
 /// <param name="endpointPolicy">The endpoint rule with the app's switch for a key over plain http</param>
-public sealed class LlmProviderService(ILlmSettingsRepository repository, ISecretProtector protector, LlmEndpointPolicy endpointPolicy)
+/// <param name="usability">Tells whether a stored key still opens (listed as <c>keyUnreadable</c>)</param>
+public sealed class LlmProviderService(
+    ILlmSettingsRepository repository, ISecretProtector protector, LlmEndpointPolicy endpointPolicy, LlmModelUsability usability)
 {
     public async Task<List<LlmProviderSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -32,7 +36,7 @@ public sealed class LlmProviderService(ILlmSettingsRepository repository, ISecre
         return providers
             .Select(provider => new LlmProviderSummary(
                 provider.ProviderId, provider.ProviderName, provider.BaseUrl, provider.RequiresApiKey,
-                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled, provider.ApiVersion, provider.Priority))
+                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled, provider.ApiVersion, provider.Priority, usability.IsKeyUnreadable(provider)))
             .ToList();
     }
 

@@ -319,7 +319,7 @@ public class LlmTaskModelServiceTests
     }
 
     [Test]
-    public async Task List_shows_the_default_as_effective_when_the_stored_key_of_the_task_model_no_longer_opens()
+    public async Task List_shows_the_default_as_effective_and_names_the_provider_whose_stored_key_of_the_task_model_no_longer_opens()
     {
         await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
         await using (var context = TestDatabase.CreateContext())
@@ -331,12 +331,12 @@ public class LlmTaskModelServiceTests
         var list = await Service().ListAsync(CancellationToken.None);
         var resolved = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
 
-        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false, true));
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false, true, TaskProvider));
         resolved.ShouldNotBeNull().ApiModelId.ShouldBe(DefaultApiModel);
     }
 
     [Test]
-    public async Task List_shows_no_effective_model_when_the_key_of_the_default_no_longer_opens()
+    public async Task List_shows_no_effective_model_and_names_the_provider_when_the_key_of_the_default_no_longer_opens()
     {
         await using (var context = TestDatabase.CreateContext())
         {
@@ -346,8 +346,41 @@ public class LlmTaskModelServiceTests
 
         var list = await Service().ListAsync(CancellationToken.None);
 
-        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", null, null, null, false, true));
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", null, null, null, false, true, DefaultProvider));
+        list[1].ShouldBe(new LlmTaskSummary(LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", null, null, null, true, false));
         (await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_speech_correction_model_whose_key_no_longer_opens_gives_no_model_and_names_its_provider()
+    {
+        (await Service().SetAsync(LlmTaskKeys.SpeechCorrection, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider)).ProtectedApiKey = "not-a-protected-payload";
+            await context.SaveChangesAsync();
+        }
+
+        var list = await Service().ListAsync(CancellationToken.None);
+
+        list[1].ShouldBe(new LlmTaskSummary(
+            LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", TaskModel, null, null, true, false, TaskProvider));
+        list[0].KeyUnreadableProviderId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_switched_off_provider_with_an_unreadable_key_is_not_named_as_the_reason()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var provider = await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider);
+            provider.ProtectedApiKey = "not-a-protected-payload";
+            provider.IsEnabled = false;
+            await context.SaveChangesAsync();
+        }
+
+        (await Service().ListAsync(CancellationToken.None))[0].KeyUnreadableProviderId.ShouldBeNull();
     }
 
     private LlmProviderFactory Factory() =>

@@ -9,4 +9,5 @@ export interface LlmProvider {
   readonly requiresApiKey: boolean;
   readonly hasApiKey: boolean;
   readonly isEnabled: boolean;
+  readonly keyUnreadable: boolean;
 }

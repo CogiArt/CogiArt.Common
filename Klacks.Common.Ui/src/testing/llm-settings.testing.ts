@@ -16,6 +16,7 @@ export const providerOf = (overrides: Partial<LlmProvider> = {}): LlmProvider =>
   requiresApiKey: true,
   hasApiKey: true,
   isEnabled: true,
+  keyUnreadable: false,
   ...overrides,
 });
 

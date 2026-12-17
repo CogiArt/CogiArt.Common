@@ -3,7 +3,9 @@
 namespace Klacks.Common.Api.Llm.Settings;
 
 /// <summary>
-/// A stored provider as the owner sees it; the key itself is never part of it, only whether one is stored.
+/// A stored provider as the owner sees it; the key itself is never part of it, only whether one is stored and, as
+/// <see cref="KeyUnreadable"/>, whether a stored key no longer opens (other key ring or purpose): the provider then cannot answer
+/// until the key is entered again.
 /// </summary>
 public sealed record LlmProviderSummary(
     string ProviderId,
@@ -13,4 +15,5 @@ public sealed record LlmProviderSummary(
     bool HasApiKey,
     bool IsEnabled,
     string? ApiVersion,
-    int Priority);
+    int Priority,
+    bool KeyUnreadable);

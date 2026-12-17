@@ -128,6 +128,26 @@ describe('KcLlmProvidersCardComponent', () => {
     expect(key.classList.contains('key-missing')).toBe(true);
   });
 
+  it('says on the row that a stored key can no longer be read and opens the edit dialog of that provider from the note', async () => {
+    await open([providerOf(), providerOf({ providerId: 'openai', providerName: 'OpenAI', keyUnreadable: true })]);
+    const { modalOpen, configure } = mockModal(Promise.resolve(true));
+
+    const key = stateOf(rows()[1], '.key-state');
+    expect(key.classList.contains('key-unreadable')).toBe(true);
+    expect(textOf(key)).toBe('Key: Key cannot be read – please enter it again');
+    expect(key.getAttribute('title')).toBe('Key cannot be read – please enter it again');
+    expect(stateOf(rows()[1], '.key-state svg').getAttribute('data-icon')).not.toBe(stateOf(rows()[0], '.key-state svg').getAttribute('data-icon'));
+    expect(rows()[0].querySelector('.key-unreadable-action')).toBeNull();
+    const action = rows()[1].querySelector('button.key-unreadable-action') as HTMLButtonElement;
+    expect(textOf(action)).toBe('Key cannot be read – please enter it again');
+
+    action.click();
+
+    expect(modalOpen).toHaveBeenCalledTimes(1);
+    expect(modalOpen.mock.calls[0][0]).toBe(KcLlmProviderEditDialogComponent);
+    expect(configure).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'openai' }));
+  });
+
   it('says "no address" for a provider without an address', async () => {
     await open([providerOf({ baseUrl: null })]);
 
@@ -526,6 +546,15 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(textOf(host.querySelector('.locked-note'))).toBe(
         "Your company's IT has set the AI providers. You can see them here but not change them. You can still update and choose models.",
       );
+    });
+
+    it('still says that a stored key can no longer be read, as text without an edit action, when the settings are locked', async () => {
+      await open([providerOf({ keyUnreadable: true })]);
+      await lockAnswer(true);
+
+      expect(host.querySelector('.key-unreadable-action')).toBeNull();
+      expect(textOf(host.querySelector('.key-unreadable-note'))).toBe('Key cannot be read – please enter it again');
+      expect(stateOf(rows()[0], '.key-state').classList.contains('key-unreadable')).toBe(true);
     });
 
     it('shows only the IT note, not the empty text that points to the hidden plus, when the locked list is empty', async () => {

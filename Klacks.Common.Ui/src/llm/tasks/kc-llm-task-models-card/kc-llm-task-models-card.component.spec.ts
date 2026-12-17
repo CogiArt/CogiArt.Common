@@ -134,6 +134,54 @@ describe('KcLlmTaskModelsCardComponent', () => {
     expect(textOf(rowAt(0).querySelector('.disabled-hint'))).toBe('Off model is switched off');
   });
 
+  it('a stored model whose key cannot be read says so instead of "switched off" and that the default answers', async () => {
+    await open(
+      [taskOf({ modelId: 'llama', effectiveModelId: 'chat', effectiveModelName: 'Chat', keyUnreadableProviderId: 'ollama' })],
+      MODELS,
+      [providerOf(), providerOf({ providerId: 'ollama', providerName: 'Ollama', keyUnreadable: true })],
+    );
+
+    expect(selectedText(rowAt(0))).toBe('Default model (Chat)');
+    expect(rowAt(0).querySelector('.disabled-hint')).toBeNull();
+    expect(textOf(rowAt(0).querySelector('.key-unreadable-hint'))).toBe(
+      'The key of "Ollama" cannot be read, so the default model answers. Enter it again in the card "Providers".',
+    );
+  });
+
+  it('a task without a model because a key cannot be read says so once, without the general no-model hint', async () => {
+    await open(
+      [{ ...CORRECTION, modelId: 'llama', keyUnreadableProviderId: 'ollama' }],
+      MODELS,
+      [providerOf(), providerOf({ providerId: 'ollama', providerName: 'Ollama', keyUnreadable: true })],
+    );
+
+    expect(selectedText(rowAt(0))).toBe('No correction');
+    expect(rowAt(0).querySelector('.no-model-hint')).toBeNull();
+    expect(rowAt(0).querySelector('.disabled-hint')).toBeNull();
+    expect(textOf(rowAt(0).querySelector('.key-unreadable-hint'))).toBe(
+      'The key of "Ollama" cannot be read, so this task runs without a model. Enter it again in the card "Providers".',
+    );
+  });
+
+  it('a task that falls back to a default whose key cannot be read names that provider and offers none of its models', async () => {
+    await open(
+      [taskOf({ effectiveModelId: null, effectiveModelName: null, keyUnreadableProviderId: 'deepseek' })],
+      MODELS,
+      [providerOf({ keyUnreadable: true })],
+    );
+
+    expect(textOf(rowAt(0).querySelector('.key-unreadable-hint'))).toBe(
+      'The key of "DeepSeek" cannot be read, so this task runs without a model. Enter it again in the card "Providers".',
+    );
+    expect(optionTexts(rowAt(0))).toEqual(['Default model (none ready)']);
+  });
+
+  it('an API that does not name an unreadable key shows no key hint', async () => {
+    await open([taskOf({ modelId: 'off', effectiveModelId: 'chat', effectiveModelName: 'Chat' })]);
+
+    expect(rowAt(0).querySelector('.key-unreadable-hint')).toBeNull();
+  });
+
   it('speech-correction without its own model offers "No correction" first and says that without a model nothing is corrected', async () => {
     await open();
 

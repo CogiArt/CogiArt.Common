@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Audit;
+using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Tests.Testing;
@@ -79,6 +80,8 @@ public class LlmProviderServiceUpdateTests
             .AddSingleton(audit)
             .AddSingleton(Options.Create(LlmFactoryBuilder.Options()))
             .AddSingleton<LlmEndpointPolicy>()
+            .AddLogging()
+            .AddScoped<LlmModelUsability>()
             .AddScoped<LlmProviderService>()
             .BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
@@ -489,6 +492,9 @@ public class LlmProviderServiceUpdateTests
     {
         var options = LlmFactoryBuilder.Options();
         options.Llm.AllowKeyOverPlainHttp = allowKeyOverPlainHttp;
-        return new LlmProviderService(_repository, _protector, new LlmEndpointPolicy(Options.Create(options)));
+        var policy = new LlmEndpointPolicy(Options.Create(options));
+        return new LlmProviderService(
+            _repository, _protector, policy,
+            new LlmModelUsability(policy, _protector, Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance));
     }
 }

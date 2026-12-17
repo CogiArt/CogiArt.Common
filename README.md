@@ -515,7 +515,12 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   gets no `llm_` table.
 - **`SecretPurpose`**: the Data Protection purpose under which provider keys are stored (`DataProtectionSecretProtector`, port
   `ISecretProtector` with `Protect`/`Unprotect`). The app keeps its existing purpose, so stored keys still open. A key that no longer
-  opens makes its provider unusable (logged once as an error, never the value).
+  opens (other key ring or purpose) makes its provider unusable and is shown, never silently: `GET api/llm/providers` lists the
+  provider with `keyUnreadable: true` (`hasApiKey` stays true), `GET api/llm/tasks` names it in `keyUnreadableProviderId` of every
+  task that runs on the default or on no model because of it, and the UI says "Schlüssel nicht lesbar – bitte neu eingeben" on the
+  provider (opens its edit dialog; plain text while the providers are locked), explains the fallback or the missing model on the task
+  and treats the provider as not ready (default-model warning `ai-settings.readiness.key-unreadable`, its models not offered for a
+  task). Each check logs an error with the provider id and the exception type, never the key or its ciphertext.
 - **Tasks** (`KcLlmTask(Key, LabelKey, FallbackToDefault = true)`): kebab-case keys, at most `LlmTaskKeys.MaxKeyLength` characters,
   each once (start error otherwise). `ILlmProviderFactory.ResolveForTaskAsync(key)` returns the usable model chosen for the task;
   without one, the default model when the task falls back (`FallbackToDefault`), else null. **`speech-correction` never falls back**,
@@ -571,7 +576,7 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 
 | Route | Kind | Notes |
 |---|---|---|
-| `GET api/llm/providers` | Read | never a key, only `hasApiKey` |
+| `GET api/llm/providers` | Read | never a key, only `hasApiKey` and `keyUnreadable` (a stored key that no longer opens) |
 | `POST api/llm/providers` | SecretWrite | locked |
 | `POST api/llm/providers/discover` | Write | locked; probes the catalogue hosts through `llm-discovery` |
 | `PUT api/llm/providers/{providerId}` | SecretWrite | locked |
@@ -584,7 +589,7 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 | `PUT api/llm/models/{modelId}/enabled` | Destructive | not for the default |
 | `DELETE api/llm/models/{modelId}` | Destructive | not for the default |
 | `PUT api/llm/models/{modelId}/default` | Destructive | 409 when not usable |
-| `GET api/llm/tasks` | Read | `taskKey`, `labelKey`, `modelId`, `effectiveModelId`, `effectiveModelName`, `fastModelRecommended`, `fallbackToDefault` |
+| `GET api/llm/tasks` | Read | `taskKey`, `labelKey`, `modelId`, `effectiveModelId`, `effectiveModelName`, `fastModelRecommended`, `fallbackToDefault`, `keyUnreadableProviderId` (the provider whose unreadable key is why the task runs on the default or on no model; else null) |
 | `PUT api/llm/tasks/{taskKey}` | Destructive | `{ modelId | null }`; null deletes the row; 409 when the model is not usable |
 
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
@@ -660,7 +665,9 @@ The second block comes from the looser pattern
   no usable model of its own answers (`effectiveModelId` null), says "Ohne Modell keine Korrektur" (another non-falling-back task:
   "Kein Modell", with its hint under the same rule). `speech-correction` also says "schnelles Modell empfohlen";
   models matching the slow pattern list (o-series, `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)", a hint only. A
-  stored model that is switched off shows "<model> ist deaktiviert" next to what answers instead.
+  stored model that is switched off shows "<model> ist deaktiviert" next to what answers instead. When `keyUnreadableProviderId` is
+  set, the row says instead that the key of that provider cannot be read and that the default model answers or the task runs without
+  a model (`ai-settings.task.key-unreadable-fallback` / `-no-model`).
 
 #### Distill integration notes
 

@@ -75,3 +75,22 @@
 .key-missing {
   color: var(--alertWarningText);
 }
+
+.key-unreadable {
+  color: var(--alertDangerText);
+}
+
+.key-unreadable-note {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fontSizeLabel);
+  text-align: start;
+  color: var(--alertDangerText);
+}
+
+.key-unreadable-action {
+  text-decoration: underline;
+  cursor: pointer;
+}

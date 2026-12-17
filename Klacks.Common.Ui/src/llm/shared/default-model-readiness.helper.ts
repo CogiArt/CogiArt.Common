@@ -3,12 +3,13 @@
 /**
  * Tells why the default model cannot write notes, as an i18n key with the names it needs, or null when it can. Mirrors the
  * rule of the API (LlmProviderReadiness, LlmProviderEndpointRule), checked in this order: no default model, the default
- * model is off, its provider is missing, off, needs a key that is not stored, has no address, or has an address the API
+ * model is off, its provider is missing, off, needs a key that is not stored, stores a key the API can no longer read (another key
+ * ring), has no address, or has an address the API
  * does not allow (only https; plain http only to the computer running the app, or to another one when no key is needed and none is
  * stored, or also with a key when the app allows it; never with a user name in the address). An address that cannot be read
  * here gives no warning, because a wrong warning is worse than a missing one; for the same reason the address is not judged
  * while the app's switch is not known yet (null). providerCanAnswer: the same rule for one provider (switched on, key stored
- * when one is needed, address allowed as far as it can be judged), used for the models a task may be given.
+ * when one is needed, address allowed as far as it can be judged), key stored when one is needed and readable by the API), used for the models a task may be given.
  * @param providers - The AI providers as the API lists them
  * @param models - The configured models as the API lists them
  * @param allowKeyOverPlainHttp - The app lets a key go over plain http to another computer (GET api/llm/administration); null
@@ -26,6 +27,7 @@ const REASON_KEYS = {
   providerMissing: 'ai-settings.readiness.provider-missing',
   providerOff: 'ai-settings.readiness.provider-off',
   keyMissing: 'ai-settings.readiness.key-missing',
+  keyUnreadable: 'ai-settings.readiness.key-unreadable',
   addressMissing: 'ai-settings.readiness.address-missing',
   addressNotAllowed: 'ai-settings.readiness.address-not-allowed',
   addressNotAllowedPlainHttp: 'ai-settings.readiness.address-not-allowed-plain-http',
@@ -61,6 +63,7 @@ export function defaultModelProblem(
   const names = { model: model.modelName, provider: provider.providerName };
   if (!provider.isEnabled) return problem(REASON_KEYS.providerOff, names);
   if (provider.requiresApiKey && !provider.hasApiKey) return problem(REASON_KEYS.keyMissing, names);
+  if (provider.keyUnreadable) return problem(REASON_KEYS.keyUnreadable, names);
   const address = (provider.baseUrl ?? '').trim();
   if (address === '') return problem(REASON_KEYS.addressMissing, names);
   const url = parsed(address);
@@ -70,7 +73,7 @@ export function defaultModelProblem(
 }
 
 export function providerCanAnswer(provider: LlmProvider, allowKeyOverPlainHttp: boolean | null): boolean {
-  if (!provider.isEnabled || (provider.requiresApiKey && !provider.hasApiKey)) return false;
+  if (!provider.isEnabled || (provider.requiresApiKey && !provider.hasApiKey) || provider.keyUnreadable) return false;
   const url = parsed((provider.baseUrl ?? '').trim());
   return url === null || allowKeyOverPlainHttp === null || addressAllowed(provider, url, allowKeyOverPlainHttp);
 }

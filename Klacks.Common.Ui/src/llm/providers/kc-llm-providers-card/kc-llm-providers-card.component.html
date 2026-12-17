@@ -45,8 +45,22 @@
             <span class="row-text">
               <span class="name">{{ provider.providerName }}</span>
               <small class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</small>
+              @if (provider.keyUnreadable) {
+                @if (page.providerSettingsLocked()) {
+                  <small class="key-unreadable-note">{{ 'ai-settings.provider.key-unreadable' | translate }}</small>
+                } @else {
+                  <button type="button" class="key-unreadable-note key-unreadable-action" (click)="edit(provider)">
+                    {{ 'ai-settings.provider.key-unreadable' | translate }}
+                  </button>
+                }
+              }
             </span>
-            @if (!provider.requiresApiKey) {
+            @if (provider.keyUnreadable) {
+              <span class="state-icon key-state key-unreadable" [attr.title]="'ai-settings.provider.key-unreadable' | translate">
+                <fa-icon [icon]="icons.keyUnreadable" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-unreadable' | translate }}</span>
+              </span>
+            } @else if (!provider.requiresApiKey) {
               <span class="state-icon key-state key-not-needed" [attr.title]="'ai-settings.provider.key-not-needed' | translate">
                 <fa-icon [icon]="icons.keyNotNeeded" aria-hidden="true" />
                 <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-not-needed' | translate }}</span>

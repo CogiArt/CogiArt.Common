@@ -43,7 +43,9 @@
               @if (task.fastModelRecommended) {
                 <p class="task-note fast-hint">{{ 'ai-settings.task.fast-recommended' | translate }}</p>
               }
-              @if (noModelHint(task); as hint) {
+              @if (keyUnreadableHint(task); as keyHint) {
+                <p class="task-note key-unreadable-hint">{{ keyHint.key | translate: keyHint.params }}</p>
+              } @else if (noModelHint(task); as hint) {
                 <p class="task-note no-model-hint">{{ hint | translate }}</p>
               }
               @if (disabledModelName(task); as model) {

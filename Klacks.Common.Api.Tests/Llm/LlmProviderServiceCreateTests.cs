@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Tests.Testing;
@@ -224,6 +225,9 @@ public class LlmProviderServiceCreateTests
     {
         var options = LlmFactoryBuilder.Options();
         options.Llm.AllowKeyOverPlainHttp = allowKeyOverPlainHttp;
-        return new LlmProviderService(_repository, _protector, new LlmEndpointPolicy(Options.Create(options)));
+        var policy = new LlmEndpointPolicy(Options.Create(options));
+        return new LlmProviderService(
+            _repository, _protector, policy,
+            new LlmModelUsability(policy, _protector, Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance));
     }
 }
