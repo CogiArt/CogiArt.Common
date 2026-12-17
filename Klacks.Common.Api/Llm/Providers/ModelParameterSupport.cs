@@ -77,10 +77,10 @@ public sealed class ModelParameterSupport(IReadOnlyDictionary<string, bool> decl
 
             return true;
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
             error = $"Supported parameters must be a JSON object mapping parameter names to true or false, " +
-                    $"such as {{\"temperature\": false}}. {ex.Message}";
+                    "such as {\"temperature\": false}.";
             return false;
         }
     }

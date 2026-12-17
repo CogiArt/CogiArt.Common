@@ -638,7 +638,13 @@ public class AnthropicLlmProviderClient : ILLMProvider
             : null;
     }
 
-    private string ExtractAnthropicErrorMessage(string responseJson, System.Net.HttpStatusCode statusCode)
+    /// <summary>
+    /// The fixed text an Anthropic error answer is reported with; the provider's own words are only searched for known markers and
+    /// never passed on, because they can echo the key, the prompt or account data.
+    /// </summary>
+    /// <param name="responseJson">The error body; read, never returned</param>
+    /// <param name="statusCode">The HTTP status of the answer</param>
+    private static string ExtractAnthropicErrorMessage(string responseJson, System.Net.HttpStatusCode statusCode)
     {
         try
         {
@@ -658,8 +664,6 @@ public class AnthropicLlmProviderClient : ILLMProvider
 
                     if (msg.Contains("anthropic-version"))
                         return "Invalid Anthropic API version";
-
-                    return msg;
                 }
             }
         }
@@ -673,6 +677,8 @@ public class AnthropicLlmProviderClient : ILLMProvider
             System.Net.HttpStatusCode.PaymentRequired => "Anthropic payment required",
             System.Net.HttpStatusCode.TooManyRequests => "Anthropic rate limit exceeded",
             System.Net.HttpStatusCode.NotFound => "Anthropic model not found",
+            System.Net.HttpStatusCode.BadRequest => "Anthropic rejected the request",
+            System.Net.HttpStatusCode.Forbidden => "Anthropic refused access",
             _ => $"Anthropic API error: {(int)statusCode}"
         };
     }

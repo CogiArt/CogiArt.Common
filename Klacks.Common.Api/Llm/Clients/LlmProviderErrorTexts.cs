@@ -1,0 +1,41 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Common.Api.Llm.Providers;
+
+namespace Klacks.Common.Api.Llm.Clients;
+
+/// <summary>
+/// The fixed English texts a provider error is reported with. An upstream error body can echo the key, the prompt or account data,
+/// so its own words never leave the client: a known marker in the body picks one of these texts, otherwise the HTTP status does.
+/// </summary>
+public static class LlmProviderErrorTexts
+{
+    public const string InsufficientCredits = "Insufficient credits. Please add funds to your account.";
+    public const string ModelNotAvailable = "Model not available for your account.";
+    public const string ContextTooLong = "Message too long. Please reduce the text length.";
+    public const string ToolChoiceUnsupported = "The model " + LLMProviderErrorMarkers.ToolChoiceUnsupported + ".";
+    public const string InvalidApiKey = "Invalid API key";
+    public const string PaymentRequired = "Payment required";
+    public const string RateLimitExceeded = "Rate limit exceeded";
+    public const string NotFound = "Model or endpoint not found";
+    public const string Rejected = "The provider rejected the request";
+    public const string AccessDenied = "The provider refused access";
+    public const string ServerError = "The provider had an internal error";
+
+    private const int FirstServerErrorStatus = 500;
+
+    /// <summary>The fixed text for an error status without a known marker in the body.</summary>
+    /// <param name="statusCode">The HTTP status of the provider's answer</param>
+    public static string ForStatus(HttpStatusCode statusCode) => statusCode switch
+    {
+        HttpStatusCode.Unauthorized => InvalidApiKey,
+        HttpStatusCode.PaymentRequired => PaymentRequired,
+        HttpStatusCode.TooManyRequests => RateLimitExceeded,
+        HttpStatusCode.NotFound => NotFound,
+        HttpStatusCode.BadRequest => Rejected,
+        HttpStatusCode.Forbidden => AccessDenied,
+        _ when (int)statusCode >= FirstServerErrorStatus => ServerError,
+        _ => $"HTTP {(int)statusCode} error",
+    };
+}

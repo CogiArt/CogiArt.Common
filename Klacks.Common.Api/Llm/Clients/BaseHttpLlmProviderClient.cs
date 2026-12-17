@@ -414,42 +414,48 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
         };
     }
 
-    private string ExtractErrorMessage(string responseJson, HttpStatusCode statusCode)
+    /// <summary>
+    /// The fixed text an error answer is reported with. The provider's own words can echo the key, the prompt or account data, so
+    /// they are only searched for known markers and never passed on.
+    /// </summary>
+    /// <param name="responseJson">The provider's error body; read, never returned</param>
+    /// <param name="statusCode">The HTTP status of the answer</param>
+    private static string ExtractErrorMessage(string responseJson, HttpStatusCode statusCode)
+    {
+        var msg = UpstreamErrorMessage(responseJson);
+        if (msg.Contains("insufficient_quota") || msg.Contains("exceeded your current quota"))
+            return LlmProviderErrorTexts.InsufficientCredits;
+
+        if (msg.Contains("model") && msg.Contains("not found"))
+            return LlmProviderErrorTexts.ModelNotAvailable;
+
+        if (msg.Contains("context length") || msg.Contains("maximum context"))
+            return LlmProviderErrorTexts.ContextTooLong;
+
+        if (msg.Contains(LLMProviderErrorMarkers.ToolChoiceUnsupported, StringComparison.OrdinalIgnoreCase))
+            return LlmProviderErrorTexts.ToolChoiceUnsupported;
+
+        return LlmProviderErrorTexts.ForStatus(statusCode);
+    }
+
+    private static string UpstreamErrorMessage(string responseJson)
     {
         try
         {
             var errorObj = JsonSerializer.Deserialize<JsonElement>(responseJson);
-            
-            if (errorObj.TryGetProperty("error", out var error))
+            if (errorObj.ValueKind == JsonValueKind.Object
+                && errorObj.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("message", out var message)
+                && message.ValueKind == JsonValueKind.String)
             {
-                if (error.TryGetProperty("message", out var message))
-                {
-                    var msg = message.GetString() ?? "";
-                    
-                    if (msg.Contains("insufficient_quota") || msg.Contains("exceeded your current quota"))
-                        return "Insufficient credits. Please add funds to your account.";
-                    
-                    if (msg.Contains("model") && msg.Contains("not found"))
-                        return $"Model not available for your account.";
-                    
-                    if (msg.Contains("context length") || msg.Contains("maximum context"))
-                        return "Message too long. Please reduce the text length.";
-                        
-                    return msg;
-                }
+                return message.GetString() ?? string.Empty;
             }
         }
-        catch
+        catch (JsonException)
         {
         }
-        
-        return statusCode switch
-        {
-            HttpStatusCode.Unauthorized => "Invalid API key",
-            HttpStatusCode.PaymentRequired => "Payment required", 
-            HttpStatusCode.TooManyRequests => "Rate limit exceeded",
-            HttpStatusCode.NotFound => "Model or endpoint not found",
-            _ => $"HTTP {(int)statusCode} error"
-        };
+
+        return string.Empty;
     }
 }

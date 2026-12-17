@@ -42,7 +42,7 @@ public class DeepSeekLlmProviderClient : BaseHttpLlmProviderClient
     private const int BareValueGroup = 3;
     private const decimal DeepSeekCacheReadRateMultiplier = 0.1m;
     private const string ToolChoiceAuto = "auto";
-    private const string ToolChoiceUnsupportedErrorMarker = "does not support this tool_choice";
+    private const string ToolChoiceUnsupportedErrorMarker = LLMProviderErrorMarkers.ToolChoiceUnsupported;
     private const string ThinkingTypeDisabled = "disabled";
 
     private readonly bool _disableThinking;

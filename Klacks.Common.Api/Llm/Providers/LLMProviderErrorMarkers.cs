@@ -10,6 +10,8 @@ namespace Klacks.Common.Api.Llm.Providers;
 
 public static class LLMProviderErrorMarkers
 {
+    public const string ToolChoiceUnsupported = "does not support this tool_choice";
+
     private const string NotAChatModel = "not a chat model";
     private const string NotSupportedInChatCompletions = "not supported in the v1/chat/completions";
 

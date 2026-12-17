@@ -14,6 +14,10 @@ using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Llm;
 
+/// <summary>
+/// No client writes a provider's error body or its message into a log line, and the returned error carries none of it either
+/// (deviation from the source app, whose returned error kept the provider's message).
+/// </summary>
 [TestFixture]
 public class ProviderLogLeakTests
 {
@@ -112,7 +116,7 @@ public class ProviderLogLeakTests
         var response = await provider.ProcessAsync(new LLMProviderRequest { Message = "hi", ModelId = ModelId });
 
         response.Success.ShouldBeFalse();
-        response.Error.ShouldNotBeNull().ShouldContain(Marker);
+        response.Error.ShouldNotBeNull().ShouldNotContain(Marker);
         capture.Messages.ShouldNotBeEmpty();
         AssertNoMarker(capture);
     }
