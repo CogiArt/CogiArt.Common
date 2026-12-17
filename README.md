@@ -286,6 +286,9 @@ Every transcription writes one Information line (numbers and ids only, never aud
 Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {CorrectionMs} ms, audio {AudioSeconds} s, outcome {Outcome}, correction {Correction}, model {ModelId}, correction model {CorrectionModelId}
 ```
 
+`CorrectionModelId` is the model the correction asked, also when that model ignored its cancellation and was cut off at the shared
+deadline (`uncorrected-timeout`); `-` only when no model was asked (none chosen or resolved, or less than 500 ms left).
+
 Every synthesis writes one Information line as well (numbers and ids only; `Outcome` is `ok`, `nothing`, `too-long` or the failure kind):
 
 ```

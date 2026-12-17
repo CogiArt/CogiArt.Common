@@ -85,7 +85,7 @@ public class SpeechAiCorrectorTests
             _time,
             new CapturingLogger<SpeechAiCorrector>(_logs));
 
-        (await corrector.CorrectAsync(Heard, German, [], Limit, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
+        (await corrector.CorrectAsync(Heard, German, [], Limit, null, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
 
         scope.ServiceProvider.GetRequiredService<ISpeechCorrectionModelResolver>().ShouldBeOfType<LlmTaskSpeechCorrectionModelResolver>();
         scope.ServiceProvider.GetRequiredService<ILlmUsageMeter>().ShouldBeOfType<UnlimitedLlmUsageMeter>();
@@ -110,7 +110,7 @@ public class SpeechAiCorrectorTests
             _time,
             new CapturingLogger<SpeechAiCorrector>(_logs));
 
-        (await corrector.CorrectAsync(Heard, German, [], Limit, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
+        (await corrector.CorrectAsync(Heard, German, [], Limit, null, CancellationToken.None)).ShouldBe(SpeechStepResult.Skipped);
         meter.Asked.ShouldBeEmpty();
     }
 
@@ -297,5 +297,5 @@ public class SpeechAiCorrectorTests
 
     private Task<SpeechStepResult> CorrectAsync(string text, IReadOnlyList<string> terms) =>
         new SpeechAiCorrector(_resolver, _names, _usage, _time, new CapturingLogger<SpeechAiCorrector>(_logs))
-            .CorrectAsync(text, German, terms, Limit, CancellationToken.None);
+            .CorrectAsync(text, German, terms, Limit, null, CancellationToken.None);
 }

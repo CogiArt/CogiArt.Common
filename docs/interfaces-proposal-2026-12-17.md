@@ -196,9 +196,11 @@ guide. The open questions of that plan were taken as follows. Where this changes
   model with `Demo:Speech:CorrectionMode` `fix|slow|off`. Checked in Edge headless: cards in de/en/fr/it without raw keys, settings
   survive a new browser context, name list add/edit/delete, mic test level, recording via the demo bar (button and hold-to-talk) with
   `corrected`, slow mode marked `uncorrected-timeout` after about 3.1 s, a refused microphone shows the reset action.
-- **Known gap found in the demo run:** when the correction runs into the deadline, the duration line says `correction model -` although
-  the model was asked, because the refiner's timed-out result carries no model id. That is exactly the case 8.2 wants to see; fix in a
-  follow-up (carry the resolved model id into the timed-out result).
+- **Known gap found in the demo run (fixed 2026-12-17):** when the correction ran into the deadline, the duration line said
+  `correction model -` although the model was asked, because the refiner's timed-out result carried no model id. Now the corrector
+  reports the resolved model id before it calls the model (`ISpeechAiCorrector.CorrectAsync(…, modelAsked, …)`), and the refiner names
+  it also when it cuts a model off at the shared deadline. `-` stays only when no model was asked (none resolved, or less than 500 ms
+  left).
 
 ### 8.5 S2 as built (2026-12-17)
 

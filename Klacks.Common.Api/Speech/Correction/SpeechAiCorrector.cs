@@ -41,14 +41,28 @@ public sealed class SpeechAiCorrector(
     private const string UnchangedOutcome = "unchanged";
 
     public async Task<SpeechStepResult> CorrectAsync(
-        string text, string language, IReadOnlyList<string> terms, TimeSpan timeLimit, CancellationToken cancellationToken)
+        string text,
+        string language,
+        IReadOnlyList<string> terms,
+        TimeSpan timeLimit,
+        Action<string>? modelAsked,
+        CancellationToken cancellationToken)
     {
         using var limit = new CancellationTokenSource(timeLimit, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         string? askedModelId = null;
         try
         {
-            return await CorrectWithinAsync(text, language, terms, modelId => askedModelId = modelId, linked.Token);
+            return await CorrectWithinAsync(
+                text,
+                language,
+                terms,
+                modelId =>
+                {
+                    askedModelId = modelId;
+                    modelAsked?.Invoke(modelId);
+                },
+                linked.Token);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

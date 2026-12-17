@@ -1,11 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core.Usage;
+using Klacks.Common.Api.Speech;
+using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Correction;
+using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
 using Klacks.Common.Api.Speech.Transcription;
 using Klacks.Common.Api.Tests.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -348,6 +354,34 @@ public class SpeechTranscriptionServiceTests
             text.ShouldNotContain(Heard);
             text.ShouldNotContain(Term);
         }
+    }
+
+    [Test]
+    public async Task A_correction_model_that_ignores_its_cancellation_and_is_cut_at_the_deadline_is_named_in_the_duration_line()
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, AiCorrection = true };
+        var model = new FakeCorrectionModel((_, _) => new TaskCompletionSource<SpeechCorrectionAnswer>().Task);
+        var resolver = Substitute.For<ISpeechCorrectionModelResolver>();
+        resolver.ResolveAsync(default).ReturnsForAnyArgs(Task.FromResult<ISpeechCorrectionModel?>(model));
+        var corrector = new SpeechAiCorrector(
+            resolver, new NoSpeechGlossaryNames(), new UnlimitedLlmUsageMeter(), _time, NullLogger<SpeechAiCorrector>.Instance);
+        var cleaner = Substitute.For<ISpeechCleaner>();
+        cleaner.CleanAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
+        _refiner = new SpeechTranscriptRefiner(
+            new FakeSpeechGlossaryRepository(), TestSpeechTarget.Options(new KcSpeechOptions()), cleaner, corrector,
+            NullLogger<SpeechTranscriptRefiner>.Instance, _time);
+        _handler = Handler(new CloudSpeechProviders(new NoCloudSpeechProviders()));
+
+        var call = _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        call.IsCompleted.ShouldBeFalse();
+        _time.Advance(SpeechPostProcessingLimits.Deadline);
+        await call.WaitAsync(TimeSpan.FromSeconds(30));
+
+        model.Requests.Count.ShouldBe(1);
+        _logs.Entries.Where(entry => entry.Template == SpeechDurationLog.Message).Select(entry => entry.Message).ShouldHaveSingleItem()
+            .ShouldEndWith(
+                $"outcome ok, correction {SpeechCorrectionOutcomes.UncorrectedTimeout}, model {SpeechModelIds.Recognition}, "
+                + $"correction model {FakeCorrectionModel.Id}");
     }
 
     private string Seconds() =>

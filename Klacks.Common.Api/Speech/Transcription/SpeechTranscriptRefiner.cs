@@ -18,7 +18,8 @@ namespace Klacks.Common.Api.Speech.Transcription;
 /// <see cref="SpeechPostProcessingLimits.Deadline"/>, counted from the end of the name list: the cleanup gets all of it, the correction
 /// what is left, and is not started when less than <see cref="SpeechPostProcessingLimits.MinCorrection"/> is left. Each step gets the
 /// caller's token and its limit, so it can tell its own time-out (and tally and charge it) from a cancellation of the caller; the
-/// refiner stops waiting at the same limit, so a step that ignores its limit cannot pass the deadline. Whatever fails, the text of the name list stays (the recognised text when the
+/// refiner stops waiting at the same limit, so a step that ignores its limit cannot pass the deadline; the corrector reports the model it
+/// asks before the call, so a correction cut off that way still names its model in <see cref="RefinedTranscript.CorrectionModelId"/>. Whatever fails, the text of the name list stays (the recognised text when the
 /// name list itself fails), and <see cref="RefinedTranscript.Correction"/> says what came of it (<see cref="SpeechCorrectionOutcomes"/>).
 /// Only the type of an exception is logged, never text.
 /// </summary>
@@ -90,6 +91,7 @@ public sealed class SpeechTranscriptRefiner(
 
         var correctionResult = SpeechStepResult.Skipped;
         var correctionTime = TimeSpan.Zero;
+        string? askedModelId = null;
         if (correct)
         {
             var left = SpeechPostProcessingLimits.Deadline - time.GetElapsedTime(started);
@@ -101,14 +103,17 @@ public sealed class SpeechTranscriptRefiner(
             {
                 var correctionStarted = time.GetTimestamp();
                 correctionResult = await RunAsync(
-                    (limit, token) => corrector.CorrectAsync(named, language, terms, limit, token), left, StepCorrection, cancellationToken);
+                    (limit, token) => corrector.CorrectAsync(named, language, terms, limit, modelId => askedModelId = modelId, token),
+                    left,
+                    StepCorrection,
+                    cancellationToken);
                 correctionTime = time.GetElapsedTime(correctionStarted);
             }
         }
 
         var corrected = correctionResult is { Outcome: SpeechStepOutcome.Changed, Text: { } fixedText } ? fixedText : named;
         return new RefinedTranscript(
-            corrected, null, Outcome(cleanupResult, correctionResult), cleanupTime, correctionTime, correctionResult.ModelId);
+            corrected, null, Outcome(cleanupResult, correctionResult), cleanupTime, correctionTime, correctionResult.ModelId ?? askedModelId);
     }
 
     private static string Outcome(SpeechStepResult cleanup, SpeechStepResult correction)

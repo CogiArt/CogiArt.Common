@@ -14,7 +14,14 @@ public interface ISpeechAiCorrector
     /// <param name="terms">The terms of the name list (built-in and the owner's)</param>
     /// <param name="timeLimit">The time the step may take, the whole step included; after it the result is
     /// <see cref="SpeechStepOutcome.TimedOut"/></param>
+    /// <param name="modelAsked">Told the id of the model right before it is asked, so a caller that stops waiting earlier (a model
+    /// that ignores its cancellation) still knows which model it was; null when the caller does not need it</param>
     /// <param name="cancellationToken">Cancels the call</param>
     Task<SpeechStepResult> CorrectAsync(
-        string text, string language, IReadOnlyList<string> terms, TimeSpan timeLimit, CancellationToken cancellationToken);
+        string text,
+        string language,
+        IReadOnlyList<string> terms,
+        TimeSpan timeLimit,
+        Action<string>? modelAsked,
+        CancellationToken cancellationToken);
 }

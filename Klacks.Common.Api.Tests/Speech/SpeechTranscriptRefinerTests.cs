@@ -42,7 +42,7 @@ public class SpeechTranscriptRefinerTests
         _glossary = Substitute.For<ISpeechGlossaryRepository>();
         _glossary.ListAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<IReadOnlyList<SpeechGlossaryEntry>>(_own));
         _corrector = Substitute.For<ISpeechAiCorrector>();
-        _corrector.CorrectAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
+        _corrector.CorrectAsync(default!, default!, default!, default, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
         _cleaner = Substitute.For<ISpeechCleaner>();
         _cleaner.CleanAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
     }
@@ -53,7 +53,7 @@ public class SpeechTranscriptRefinerTests
         var refined = await Create().RefineAsync("Was kann Distel", German, false, false, CancellationToken.None);
 
         refined.ShouldBe(new RefinedTranscript("Was kann Distill", null, SpeechCorrectionOutcomes.Skipped));
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
         await _cleaner.DidNotReceiveWithAnyArgs().CleanAsync(default!, default!, default!, default, default);
     }
 
@@ -69,7 +69,7 @@ public class SpeechTranscriptRefinerTests
     public async Task With_the_wish_the_correction_gets_the_text_of_the_name_list_and_all_terms()
     {
         _own.Add(new SpeechGlossaryEntry { Id = Guid.NewGuid(), Term = "Hostpoint-Konto", Mishearings = [] });
-        _corrector.CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        _corrector.CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), Arg.Any<TimeSpan>(), Arg.Any<Action<string>?>(), Arg.Any<CancellationToken>())
             .Returns(new SpeechStepResult("Frag Qwen.", SpeechStepOutcome.Changed, CorrectionModel));
 
         var refined = await Create().RefineAsync("Frag Quen", German, true, false, CancellationToken.None);
@@ -83,13 +83,14 @@ public class SpeechTranscriptRefinerTests
             Arg.Is<IReadOnlyList<string>>(terms => terms[0] == "Hostpoint-Konto" && terms.Contains("Qwen")
                 && terms.Count(term => term == "Distill") == 1),
             SpeechPostProcessingLimits.Deadline,
+            Arg.Any<Action<string>?>(),
             Arg.Any<CancellationToken>());
     }
 
     [Test]
     public async Task A_failure_of_the_correction_step_keeps_the_text_of_the_name_list()
     {
-        _corrector.CorrectAsync(default!, default!, default!, default, default)
+        _corrector.CorrectAsync(default!, default!, default!, default, default, default)
             .ReturnsForAnyArgs<Task<SpeechStepResult>>(_ => throw new InvalidOperationException("db"));
 
         (await Create().RefineAsync("Frag Quen", German, true, false, CancellationToken.None))
@@ -104,7 +105,7 @@ public class SpeechTranscriptRefinerTests
         (await Create().RefineAsync("Frag Quen", German, true, true, CancellationToken.None))
             .ShouldBe(new RefinedTranscript("Frag Quen", null, SpeechCorrectionOutcomes.UncorrectedError));
 
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
         await _cleaner.DidNotReceiveWithAnyArgs().CleanAsync(default!, default!, default!, default, default);
     }
 
@@ -135,7 +136,7 @@ public class SpeechTranscriptRefinerTests
         await _cleaner.Received(1).CleanAsync(
             "ähm frag Qwen", German, Arg.Is<IReadOnlyList<string>>(terms => terms.Contains("Qwen")), SpeechPostProcessingLimits.Deadline,
             Arg.Any<CancellationToken>());
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
     }
 
     [Test]
@@ -150,7 +151,7 @@ public class SpeechTranscriptRefinerTests
     [Test]
     public async Task A_cleanup_that_gives_nothing_leaves_the_correction_exactly_as_without_it()
     {
-        _corrector.CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        _corrector.CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), Arg.Any<TimeSpan>(), Arg.Any<Action<string>?>(), Arg.Any<CancellationToken>())
             .Returns(new SpeechStepResult("Frag Qwen.", SpeechStepOutcome.Changed));
 
         (await Create().RefineAsync("Frag Quen", German, true, true, CancellationToken.None))
@@ -168,7 +169,7 @@ public class SpeechTranscriptRefinerTests
         (await Create().RefineAsync("Frag Quen", German, false, true, CancellationToken.None))
             .ShouldBe(new RefinedTranscript("Frag Qwen", null, SpeechCorrectionOutcomes.UncorrectedError));
 
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
     }
 
     [Test]
@@ -206,7 +207,7 @@ public class SpeechTranscriptRefinerTests
 
         if (corrected is { } correctOutcome)
         {
-            _corrector.CorrectAsync(default!, default!, default!, default, default)
+            _corrector.CorrectAsync(default!, default!, default!, default, default, default)
                 .ReturnsForAnyArgs(new SpeechStepResult(correctOutcome == SpeechStepOutcome.Changed ? "Fixed" : null, correctOutcome));
         }
 
@@ -216,7 +217,7 @@ public class SpeechTranscriptRefinerTests
         refined.Correction.ShouldBe(correction);
         if (cleaned == SpeechStepOutcome.Changed)
         {
-            await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+            await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
         }
     }
 
@@ -234,7 +235,7 @@ public class SpeechTranscriptRefinerTests
         refined.ShouldBe(new RefinedTranscript(
             "Frag Qwen", null, SpeechCorrectionOutcomes.UncorrectedTimeout,
             SpeechPostProcessingLimits.Deadline - SpeechPostProcessingLimits.MinCorrection + TimeSpan.FromMilliseconds(1)));
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
     }
 
     [Test]
@@ -251,7 +252,7 @@ public class SpeechTranscriptRefinerTests
         refined.Text.ShouldBe("Frag Qwen");
         refined.Correction.ShouldBe(SpeechCorrectionOutcomes.UncorrectedTimeout);
         refined.CleanupTime.ShouldBe(SpeechPostProcessingLimits.Deadline);
-        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default);
+        await _corrector.DidNotReceiveWithAnyArgs().CorrectAsync(default!, default!, default!, default, default, default);
     }
 
     [Test]
@@ -265,7 +266,7 @@ public class SpeechTranscriptRefinerTests
             return SpeechStepResult.Failed;
         });
         var never = new TaskCompletionSource<SpeechStepResult>();
-        _corrector.CorrectAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(never.Task);
+        _corrector.CorrectAsync(default!, default!, default!, default, default, default).ReturnsForAnyArgs(never.Task);
         var started = _time.GetUtcNow();
 
         var call = Create().RefineAsync("Frag Quen", German, true, true, CancellationToken.None);
@@ -276,7 +277,7 @@ public class SpeechTranscriptRefinerTests
         var refined = await call.WaitAsync(WaitLimit);
         refined.ShouldBe(new RefinedTranscript("Frag Qwen", null, SpeechCorrectionOutcomes.UncorrectedTimeout, cleanupTime, left));
         (_time.GetUtcNow() - started).ShouldBe(SpeechPostProcessingLimits.Deadline);
-        await _corrector.Received(1).CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), left, Arg.Any<CancellationToken>());
+        await _corrector.Received(1).CorrectAsync("Frag Qwen", German, Arg.Any<IReadOnlyList<string>>(), left, Arg.Any<Action<string>?>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
