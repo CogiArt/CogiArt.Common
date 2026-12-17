@@ -26,7 +26,8 @@ namespace Klacks.Common.Api.Tests.Api;
 /// as strings through <c>ConfigureHttpJsonOptions</c>), records the endpoint kinds the library hands to its configure callbacks and
 /// captures every log line. The named LLM clients never reach the network: <see cref="Llm"/> answers every request (by default like
 /// an unreachable host). Data Protection is an ephemeral provider (no key ring is written) and the secret purpose is <see cref="TestSecretPurpose"/>.
-/// The speech service address is <see cref="TestSpeechServiceUrl"/> (a closed port) unless the test configures another.
+/// The speech service address is <see cref="TestSpeechServiceUrl"/> (a closed port) unless the test configures another. The background
+/// installation of the speech models is left out unless the test puts it back (<c>WithModelInstaller</c> in its overrides).
 /// </summary>
 internal sealed class TestHost : IAsyncDisposable
 {
@@ -123,6 +124,7 @@ internal sealed class TestHost : IAsyncDisposable
         builder.Services.AddProblemDetails();
         builder.Services.RemoveAll<ILlmHttpClientCustomizer>();
         builder.Services.AddSingleton<ILlmHttpClientCustomizer, ScriptedLlmHttpClientCustomizer>();
+        builder.Services.WithoutModelInstaller();
         overrides?.Invoke(builder.Services);
         return builder.Build();
     }

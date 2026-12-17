@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Install;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Speech.Settings;
@@ -15,7 +16,8 @@ namespace Klacks.Common.Api.Speech.Settings;
 /// never turns a default into a stored choice. A voice outside <see cref="SpeechVoiceIds.All"/>, a recognition model outside
 /// <see cref="SpeechModelIds.RecognitionChoices"/> or a cloud model whose provider is not usable is refused, and nothing is stored then.
 /// The cleanup may be switched on while no cleanup service is configured; it then does nothing. The time of a change is the UTC
-/// system time. Choosing a model installs nothing. An app without a local speech service (<see cref="LocalSpeechTarget.LocalAvailable"/>)
+/// system time. A saved change wakes the installation of the speech models (<see cref="SpeechModelInstallTrigger"/>), so a newly chosen
+/// local model or a switched-on engine is installed at once; the save itself never waits for it. An app without a local speech service (<see cref="LocalSpeechTarget.LocalAvailable"/>)
 /// offers and accepts only cloud models and answers the cloud model that applies
 /// (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>).
 /// </summary>
@@ -25,6 +27,7 @@ namespace Klacks.Common.Api.Speech.Settings;
 /// <param name="cleanupClient">Asks the cleanup service for its health</param>
 /// <param name="slowness">The recent time-outs of the cleanup</param>
 /// <param name="cloudProviders">Knows which cloud models have a usable provider</param>
+/// <param name="installTrigger">Wakes the installation of the speech models after a change</param>
 /// <param name="time">Names the time of a change</param>
 public sealed class SpeechSettingsService(
     ISpeechSettingsRepository repository,
@@ -33,6 +36,7 @@ public sealed class SpeechSettingsService(
     ILocalCleanupClient cleanupClient,
     SpeechCleanupSlownessTally slowness,
     CloudSpeechProviders cloudProviders,
+    SpeechModelInstallTrigger installTrigger,
     TimeProvider time)
 {
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
@@ -69,6 +73,7 @@ public sealed class SpeechSettingsService(
         await repository.SaveAsync(
             input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, input.Cleanup, input.RecognitionModel,
             time.GetUtcNow().UtcDateTime, cancellationToken);
+        installTrigger.Request();
         return UpdateSpeechSettingsResult.Updated;
     }
 

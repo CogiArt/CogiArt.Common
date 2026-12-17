@@ -19,6 +19,9 @@ public sealed class SpeechModelInstallStatus
 
     public SpeechModelInstallState Current => (SpeechModelInstallState)_current;
 
+    /// <summary>The models the speech service listed last (or the installer installed since).</summary>
+    public IReadOnlySet<string> Installed => _installed;
+
     /// <param name="state">The new state</param>
     public void Set(SpeechModelInstallState state) => _current = (int)state;
 

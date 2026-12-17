@@ -5,6 +5,7 @@ using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -21,7 +22,8 @@ namespace Klacks.Common.Api.Speech;
 /// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
 /// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the ports of the post-processing
 /// (<see cref="ISpeechCorrectionModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
-/// no budget) and of the voice (<see cref="ISpokenTextFilter"/>: no filter).
+/// no budget) and of the voice (<see cref="ISpokenTextFilter"/>: no filter). The background installation of the speech models
+/// (<see cref="SpeechModelInstallService"/>) is a hosted service of the area, so it runs in every host that has the area.
 /// </summary>
 internal static class SpeechServiceCollectionExtensions
 {
@@ -44,7 +46,10 @@ internal static class SpeechServiceCollectionExtensions
         services.AddSingleton<ILocalCleanupClient, LocalCleanupClient>();
         services.AddSingleton<SpeechCleanupSlownessTally>();
         services.AddSingleton<SpeechModelInstallStatus>();
+        services.AddSingleton<SpeechModelInstallTrigger>();
         services.AddSingleton<SpeechModelInventory>();
+        services.AddScoped<SpeechModelInstaller>();
+        services.AddHostedService<SpeechModelInstallService>();
         services.AddScoped<CloudSpeechProviders>();
         services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository<TContext>>();
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();

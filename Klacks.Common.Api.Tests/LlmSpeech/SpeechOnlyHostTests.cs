@@ -128,6 +128,7 @@ public class SpeechOnlyHostTests
             .AddInterceptors(new TableRefusingInterceptor(TableRefusingInterceptor.Llm)));
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(options => options.Speech.LocalSttUrl = ServiceAddress);
+        builder.Services.WithoutModelInstaller();
         builder.Services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => service);
         builder.Services.AddProblemDetails();
         return builder.Build();

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -40,7 +41,7 @@ public class SpeechStatusServiceTests
             .ReturnsForAnyArgs(new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
         _models = new SpeechModelInstallStatus();
         _time = new ManualTimeProvider(Now);
-        _inventory = new SpeechModelInventory(_modelsClient, TestSpeechTarget.Create(), _models, _time);
+        _inventory = new SpeechModelInventory(_modelsClient, TestSpeechTarget.Create(), _models, new SpeechModelInstallTrigger(), _time);
     }
 
     [Test]
@@ -74,7 +75,7 @@ public class SpeechStatusServiceTests
             .ReturnsForAnyArgs(new HashSet<string>([SpeechModelIds.Recognition, SpeechModelIds.Ribbon], StringComparer.Ordinal));
 
         (await Service().GetAsync(CancellationToken.None)).ChosenModel.ShouldBe(SpeechModelInstallState.Ready);
-        _models.Current.ShouldBe(SpeechModelInstallState.Ready);
+        _models.Current.ShouldBe(SpeechModelInstallState.Installing);
     }
 
     [Test]

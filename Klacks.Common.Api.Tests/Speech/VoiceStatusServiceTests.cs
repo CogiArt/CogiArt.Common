@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -16,7 +17,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// Whether the voice can be used now: the configured service is asked whenever the local engine applies (stored, or by default without
 /// a row); with speech switched off it is not configured and nothing is asked. The switch for spoken replies and the voice are always
 /// part of the answer and never decide readiness. Before the voice check the list of models is refreshed (at most once in 30
-/// seconds), so a missing voice reads as not installed once the service lists the recognition model.
+/// seconds); the installer owns the state, so a missing voice reads as installing while it installs, and as not installed once it is
+/// ready (for example in an app that does not install the voice).
 /// </summary>
 [TestFixture]
 public class VoiceStatusServiceTests
@@ -29,6 +31,7 @@ public class VoiceStatusServiceTests
     private ILocalTtsClient _client = null!;
     private ILocalSpeechModelsClient _modelsClient = null!;
     private SpeechModelInstallStatus _models = null!;
+    private SpeechModelInstallTrigger _trigger = new();
     private VoiceStatusService _service = null!;
 
     [SetUp]
@@ -42,7 +45,7 @@ public class VoiceStatusServiceTests
         _models = ReadyModels.Create();
         var target = TestSpeechTarget.Create();
         _service = new VoiceStatusService(
-            _repository, target, _client, _models, new SpeechModelInventory(_modelsClient, target, _models, new ManualTimeProvider(Now)));
+            _repository, target, _client, _models, new SpeechModelInventory(_modelsClient, target, _models, _trigger, new ManualTimeProvider(Now)));
     }
 
     [Test]
@@ -133,7 +136,7 @@ public class VoiceStatusServiceTests
     }
 
     [Test]
-    public async Task The_voice_status_refreshes_the_inventory_so_a_missing_voice_is_not_installed_rather_than_installing()
+    public async Task While_the_installer_installs_a_missing_voice_reads_as_installing_and_the_refresh_wakes_the_installer()
     {
         _models.NoneYet(SpeechModelInstallState.Installing);
         _modelsClient.ListInstalledAsync(default!, default)
@@ -143,9 +146,25 @@ public class VoiceStatusServiceTests
         var status = await _service.GetAsync(CancellationToken.None);
 
         status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(SpeechFailureKind.ModelsInstalling);
+        status.Models.ShouldBe(SpeechModelInstallState.Installing);
+        await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+        _trigger.WaitAsync(CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Once_the_installer_is_ready_a_missing_voice_reads_as_not_installed()
+    {
+        _models.Set(SpeechModelInstallState.Ready);
+        _models.SetInstalled(new HashSet<string>([SpeechModelIds.Recognition], StringComparer.Ordinal));
+        _modelsClient.ListInstalledAsync(default!, default)
+            .ReturnsForAnyArgs(new HashSet<string>([SpeechModelIds.Recognition], StringComparer.Ordinal));
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.VoiceNotInstalled);
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
         status.Reason.ShouldBe(SpeechFailureKind.VoiceNotInstalled);
         status.Models.ShouldBe(SpeechModelInstallState.Ready);
-        await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -176,7 +195,7 @@ public class VoiceStatusServiceTests
             target,
             new LocalTtsClient(factory, new CapturingLogger<LocalTtsClient>(logs), time),
             _models,
-            new SpeechModelInventory(new LocalSttClient(factory, new CapturingLogger<LocalSttClient>(logs), time), target, _models, time));
+            new SpeechModelInventory(new LocalSttClient(factory, new CapturingLogger<LocalSttClient>(logs), time), target, _models, new SpeechModelInstallTrigger(), time));
 
         var call = service.GetAsync(CancellationToken.None);
         var deadline = DateTime.UtcNow.AddSeconds(2);

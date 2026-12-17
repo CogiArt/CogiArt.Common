@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -133,7 +134,7 @@ public class WithoutLocalSttTests
     {
         var status = await new VoiceStatusService(
                 _repository, _target, _ttsClient, _models,
-                new SpeechModelInventory(_modelsClient, _target, _models, new ManualTimeProvider(Now)))
+                new SpeechModelInventory(_modelsClient, _target, _models, new SpeechModelInstallTrigger(), new ManualTimeProvider(Now)))
             .GetAsync(CancellationToken.None);
 
         status.Ready.ShouldBeFalse();
@@ -176,6 +177,7 @@ public class WithoutLocalSttTests
             Substitute.For<ILocalCleanupClient>(),
             new SpeechCleanupSlownessTally(),
             new CloudSpeechProviders(new FakeCloudSpeechProviderSource(usable)),
+            new SpeechModelInstallTrigger(),
             new ManualTimeProvider(Now));
 
     private SpeechStatusService StatusService(params string[] usable) =>
@@ -185,7 +187,7 @@ public class WithoutLocalSttTests
             _sttClient,
             new CloudSpeechProviders(new FakeCloudSpeechProviderSource(usable)),
             _models,
-            new SpeechModelInventory(_modelsClient, _target, _models, new ManualTimeProvider(Now)));
+            new SpeechModelInventory(_modelsClient, _target, _models, new SpeechModelInstallTrigger(), new ManualTimeProvider(Now)));
 
     private SpeechTranscriptionService TranscriptionService(params string[] usable)
     {

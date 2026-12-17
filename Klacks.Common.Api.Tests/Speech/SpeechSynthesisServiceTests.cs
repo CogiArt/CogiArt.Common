@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -214,7 +215,7 @@ public class SpeechSynthesisServiceTests
     public async Task A_synthesis_never_refreshes_the_inventory()
     {
         var modelsClient = Substitute.For<ILocalSpeechModelsClient>();
-        _ = new SpeechModelInventory(modelsClient, TestSpeechTarget.Create(), _models, _time);
+        _ = new SpeechModelInventory(modelsClient, TestSpeechTarget.Create(), _models, new SpeechModelInstallTrigger(), _time);
         Store(SpeechEngine.LocalStt);
 
         await SynthesizeAsync("Hallo Welt.");

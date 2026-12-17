@@ -16,9 +16,6 @@ public static class SpeechModelIds
 
     public static IReadOnlyList<string> All { get; } = [Recognition, Voice];
 
-    /// <summary>The models speech input needs before the install state counts as ready.</summary>
-    public static IReadOnlyList<string> Required { get; } = [Recognition];
-
     /// <summary>The cloud recognition of a provider whose key the owner stored; the recording then leaves the house.</summary>
     public const string CloudOpenAi = "cloud-openai";
     public const string CloudMistral = "cloud-mistral";

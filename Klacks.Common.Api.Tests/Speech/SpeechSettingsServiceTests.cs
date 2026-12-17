@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Testing;
@@ -15,7 +16,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// machine, the default voice, the cleanup off); the cleanup service is not configured without an address and never asked then, and
 /// is ready or unreachable by its health check; the hint about slowness follows the tally. Changing: engine, switches, voice and model
 /// form a partial update; an unknown voice or model, or a cloud model whose provider is not usable, is refused and nothing is stored;
-/// choosing a model installs nothing.
+/// a saved change wakes the installation of the speech models, a refused one does not.
 /// </summary>
 [TestFixture]
 public class SpeechSettingsServiceTests
@@ -30,6 +31,7 @@ public class SpeechSettingsServiceTests
     private ICloudSpeechProviderSource _cloud = null!;
     private string? _cleanupUrl;
     private string _address = TestSpeechTarget.LocalAddress;
+    private SpeechModelInstallTrigger _trigger = null!;
 
     [SetUp]
     public void SetUp()
@@ -40,6 +42,26 @@ public class SpeechSettingsServiceTests
         _cloud = new FakeCloudSpeechProviderSource(CloudSpeechModels.GroqProviderId);
         _cleanupUrl = null;
         _address = TestSpeechTarget.LocalAddress;
+        _trigger = new SpeechModelInstallTrigger();
+    }
+
+    [TearDown]
+    public void TearDown() => _trigger.Dispose();
+
+    [Test]
+    public async Task A_saved_change_wakes_the_installation_of_the_speech_models()
+    {
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.Ribbon });
+
+        (await WokenAsync()).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_refused_change_wakes_nothing()
+    {
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, RecognitionModel = "whisper-1" });
+
+        (await WokenAsync()).ShouldBeFalse();
     }
 
     [Test]
@@ -281,7 +303,22 @@ public class SpeechSettingsServiceTests
             _cleanupClient,
             _slowness,
             new CloudSpeechProviders(_cloud),
+            _trigger,
             new ManualTimeProvider(Now));
+
+    private async Task<bool> WokenAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        try
+        {
+            await _trigger.WaitAsync(limit.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
 
     private Task<SpeechSettingsSummary> GetAsync() => Service().GetAsync(CancellationToken.None);
 
