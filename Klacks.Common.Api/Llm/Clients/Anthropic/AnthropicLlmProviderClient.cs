@@ -233,7 +233,7 @@ public class AnthropicLlmProviderClient : ILLMProvider
             return new LLMProviderResponse
             {
                 Success = false,
-                Error = "Internal error processing request"
+                Error = ex is LlmResponseTooLargeException ? ex.Message : "Internal error processing request"
             };
         }
     }

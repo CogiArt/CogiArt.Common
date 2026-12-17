@@ -1,14 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Llm.Clients;
 
 /// <summary>
 /// Registers the four named clients of the LLM area. Redirects are never followed (a redirect could carry the key header and the text to
 /// another host), no proxy is used, and a connection is reused for at most <see cref="LlmHttpClientLimits.PooledConnectionMinutes"/>
-/// minutes. The library refuses no destination: an app that keeps rules about private or LAN addresses, approvals or a proxy puts them
+/// minutes. The model client takes no answer larger than <see cref="KcLlmOptions.MaxResponseBytes"/> (2 MB by default): it buffers at
+/// most that much, and its <see cref="ResponseSizeCapHandler"/> (the outermost handler) aborts a longer body, also a stream read line by
+/// line, with <see cref="LlmProviderErrorTexts.ResponseTooLarge"/>. The library refuses no destination: an app that keeps rules about private or LAN addresses, approvals or a proxy puts them
 /// into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
 /// update client also carries <see cref="ResponseObservingHandler"/>; the cloud speech client writes no log lines of its own.
 /// </summary>
@@ -19,8 +23,13 @@ public static class LlmHttpClientSetup
         services.TryAddSingleton<ILlmHttpClientCustomizer, NoLlmHttpClientCustomizer>();
 
         Customized(services.AddHttpClient(
-            LlmHttpClientNames.Llm,
-            client => client.Timeout = TimeSpan.FromMinutes(LlmHttpClientLimits.LlmTimeoutMinutes)));
+                LlmHttpClientNames.Llm,
+                (provider, client) =>
+                {
+                    client.Timeout = TimeSpan.FromMinutes(LlmHttpClientLimits.LlmTimeoutMinutes);
+                    client.MaxResponseContentBufferSize = MaxResponseBytes(provider);
+                })
+            .AddHttpMessageHandler(provider => new ResponseSizeCapHandler(MaxResponseBytes(provider))));
 
         Customized(services.AddHttpClient(
                 LlmHttpClientNames.Sync,
@@ -43,6 +52,9 @@ public static class LlmHttpClientSetup
             .RemoveAllLoggers());
         return services;
     }
+
+    private static int MaxResponseBytes(IServiceProvider provider) =>
+        provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.Llm.MaxResponseBytes ?? KcLlmOptions.DefaultMaxResponseBytes;
 
     private static void Customized(IHttpClientBuilder builder)
     {

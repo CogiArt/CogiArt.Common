@@ -23,6 +23,7 @@ public static class LlmProviderErrorTexts
     public const string Rejected = "The provider rejected the request";
     public const string AccessDenied = "The provider refused access";
     public const string ServerError = "The provider had an internal error";
+    public const string ResponseTooLarge = "The provider's answer is larger than allowed";
 
     private const int FirstServerErrorStatus = 500;
 
@@ -32,7 +33,7 @@ public static class LlmProviderErrorTexts
     /// </summary>
     /// <param name="exception">The failure of a request</param>
     public static string ForException(Exception exception) =>
-        exception is LLMProviderHttpException ? exception.Message : $"Request failed ({exception.GetType().Name})";
+        exception is LLMProviderHttpException or LlmResponseTooLargeException ? exception.Message : $"Request failed ({exception.GetType().Name})";
 
     /// <summary>The fixed text for an error status without a known marker in the body.</summary>
     /// <param name="statusCode">The HTTP status of the provider's answer</param>

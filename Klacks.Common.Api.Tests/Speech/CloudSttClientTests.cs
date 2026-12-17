@@ -102,6 +102,18 @@ public class CloudSttClientTests
     }
 
     [Test]
+    public async Task An_answer_over_the_speech_answer_cap_is_a_failure_and_its_words_are_not_logged()
+    {
+        var oversized = "{\"text\":\"" + AnswerMarker + new string('x', SpeechRules.MaxServiceAnswerBytes) + "\"}";
+
+        var result = await TranscribeAsync(new RecordingHandler(() => Json(HttpStatusCode.OK, oversized)), SpeechModelIds.CloudGroq);
+
+        result.Failure.ShouldBe(SpeechFailureKind.CloudFailed);
+        result.Text.ShouldBeNull();
+        string.Join(Environment.NewLine, _log.AllText).ShouldNotContain(AnswerMarker);
+    }
+
+    [Test]
     public async Task A_provider_source_without_a_client_sends_nothing_and_says_the_key_is_missing()
     {
         var handler = new RecordingHandler(() => Json(HttpStatusCode.OK, "{\"text\":\"x\"}"));

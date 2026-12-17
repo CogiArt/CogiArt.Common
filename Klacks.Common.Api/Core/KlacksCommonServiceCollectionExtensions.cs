@@ -53,6 +53,7 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
+            .Validate(value => value.Llm.MaxResponseBytes > 0, KcLlmOptions.InvalidMaxResponseBytesMessage)
             .Validate(
                 value => !value.Speech.Enabled || !value.Speech.RequireAppCorrectionResolver || IsAppRegistration<ISpeechCorrectionModelResolver>(services),
                 KcSpeechOptions.MissingAppCorrectionResolverMessage)

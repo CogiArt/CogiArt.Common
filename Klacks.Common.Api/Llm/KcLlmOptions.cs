@@ -18,6 +18,9 @@ namespace Klacks.Common.Api.Llm;
 /// <param name="DeepSeekDisableThinking">True to send DeepSeek <c>thinking: disabled</c> on every call</param>
 /// <param name="AllowKeyOverPlainHttp">True to allow a provider over plain http to another machine also when a key is involved
 /// (for a keyed gateway in the LAN without TLS); false keeps the rule "a key goes only over https or to this machine"</param>
+/// <param name="MaxResponseBytes">The most bytes the model client takes of one answer (default 2 MB): a longer answer, buffered or
+/// streamed, ends with <see cref="Clients.LlmProviderErrorTexts.ResponseTooLarge"/>; it counts the whole body, the event framing of a
+/// stream included. Must be greater than zero</param>
 public sealed partial class KcLlmOptions
 {
     public const string InvalidTaskMessage =
@@ -32,6 +35,10 @@ public sealed partial class KcLlmOptions
     public const string EnabledOutsideCallbackMessage =
         "KlacksCommonOptions.Llm.Enabled must be set in the AddKlacksCommon callback: the LLM area is registered from it.";
 
+    public const int DefaultMaxResponseBytes = 2 * 1024 * 1024;
+
+    public const string InvalidMaxResponseBytesMessage = "LLM MaxResponseBytes must be greater than zero.";
+
     public bool Enabled { get; set; }
 
     public IList<KcLlmTask> Tasks { get; set; } = [];
@@ -43,6 +50,8 @@ public sealed partial class KcLlmOptions
     public bool DeepSeekDisableThinking { get; set; }
 
     public bool AllowKeyOverPlainHttp { get; set; }
+
+    public int MaxResponseBytes { get; set; } = DefaultMaxResponseBytes;
 
     /// <summary>True when every task key has the kebab-case shape, is at most <see cref="LlmTaskKeys.MaxKeyLength"/> characters long and is declared once.</summary>
     /// <param name="tasks">The declared tasks</param>

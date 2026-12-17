@@ -499,6 +499,7 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     o.Llm.ProviderSettingsLocked = false;                   // true: providers are read-only (403 on writes)
     o.Llm.DeepSeekDisableThinking = false;                  // true: DeepSeek gets thinking: disabled on every call
     o.Llm.AllowKeyOverPlainHttp = false;                    // true: a keyed provider over plain http to another machine is allowed
+    o.Llm.MaxResponseBytes = 2 * 1024 * 1024;               // the most the model client "llm" takes of one answer (default 2 MB)
 });
 
 modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm);   // the four llm_ tables; must agree with Llm.Enabled
@@ -535,6 +536,22 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   no fresh-sign-in mark). Models, the sync, the default and the tasks stay writable. The UI hides the provider commands and shows the
   locked note; a page loaded before the lock shows the locked text in its dialog (checked in the demo 2026-12-17) and switches to the
   locked state at once on that 403 (note visible, add/discover/edit/delete hidden, no reload).
+- **Answer size cap** (`MaxResponseBytes`, default `2 * 1024 * 1024`, must be > 0 or the start fails with
+  `InvalidMaxResponseBytesMessage`): the model client `llm` buffers at most that much (`MaxResponseContentBufferSize`), and its
+  outermost handler `ResponseSizeCapHandler` refuses an answer that announces a larger `Content-Length` and wraps every other body in
+  a counting stream that throws `LlmResponseTooLargeException` at the first byte over the cap. That covers every read on `llm`: the
+  buffered answer, the error body of a stream, and the stream itself, which is **aborted, not drained** (a line without an end cannot
+  grow past the cap either). The caller sees only the fixed text `LlmProviderErrorTexts.ResponseTooLarge` ("The provider's answer is
+  larger than allowed"): in `LLMProviderResponse.Error` (the OpenAI family prefixes its usual "Internal error processing request: ",
+  Anthropic returns the text alone) or as the message of the exception of `ProcessStreamAsync`; never a word of the answer. It is not
+  transient (no retry) and no `InvalidOperationException` (DeepSeek's tool-choice retry does not fetch it again). The cap counts the
+  **whole body**, on a stream the event framing too (some 100–300 bytes per chunk), so a very long or reasoning-heavy streamed answer
+  can reach 2 MB before its text does; raise the option for such a model. The other read paths keep their own caps:
+  `llm-sync` (model list and model test call) 4 MB (`LlmHttpClientLimits.SyncMaxAnswerBytes`, the list also through
+  `CappedContentReader`), `llm-discovery` (the connectivity probe reads only the status, no body) 64 KB, and `cloud-stt` reads a
+  success body only through `SpeechAnswerReader` with `SpeechRules.MaxServiceAnswerBytes` (64 KB; more is `CloudFailed`) and never
+  reads an error body, so it needs no second cap. A provider's `GetAvailableModelsAsync`, called by an app on an `llm` client, is
+  capped like any other answer there; a catalogue larger than the cap (e.g. a router with thousands of models) needs the sync path.
 - **Errors and logs**: a provider's error body is never passed on (it can echo the key, the prompt or account data); every client
   reports a fixed English text chosen by a known marker or the HTTP status. Logs carry ids, counts, status codes, durations and
   exception types, never a key, a protected key, a prompt, an answer or a provider's error text.
@@ -543,7 +560,7 @@ Ports (all optional; registered with `TryAdd`, so the app's registration before 
 
 | Port | Library default | Distill fills it with |
 |---|---|---|
-| `ILlmHttpClientCustomizer` (`CreatePrimaryHandler(clientName, services)`, `CreateHandlers(clientName, services)`, `IsRefusedDestination(exception)`) for the named clients `llm` (5 min), `llm-sync` (30 s, + `ResponseObservingHandler`), `llm-discovery` (5 s), `cloud-stt` | `SocketsHttpHandler` without redirect and proxy, no extra handler | its `StoredEndpointHandler`, connect callback and approvals; "discovery always blocks private addresses" |
+| `ILlmHttpClientCustomizer` (`CreatePrimaryHandler(clientName, services)`, `CreateHandlers(clientName, services)`, `IsRefusedDestination(exception)`) for the named clients `llm` (5 min, answers capped at `MaxResponseBytes` by `ResponseSizeCapHandler`, outside the app's handlers), `llm-sync` (30 s, + `ResponseObservingHandler`), `llm-discovery` (5 s), `cloud-stt` | `SocketsHttpHandler` without redirect and proxy, no extra handler | its `StoredEndpointHandler`, connect callback and approvals; "discovery always blocks private addresses" |
 | `ILlmUsageMeter` (`MayCallAsync(estimatedTokens)`, `RecordAsync(input, output)`) for the sync's test calls and the speech correction | unlimited, records nothing | `AssistantUsageMeter` (daily budget) |
 | `ILlmProviderChangeAudit` (`EndpointChangedAsync(providerId, httpContext)`) after a provider's address changed | nothing | `SignInEventRecorder` |
 | `ILlmProviderWebSearch` (`SearchAsync(known)`) for the provider discovery | not available | `ProviderWebSearch` (DeepSeek/Anthropic, budget-bound) |
@@ -573,7 +590,7 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
 `OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
 `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-17 with `grep -rlE` over
-`Klacks.Common.Api/`, 17 files; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
+`Klacks.Common.Api/`, 18 files; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
 **Every new caller is added to that test list on purpose**, and to the app's list with it.
 
 ```
@@ -587,6 +604,7 @@ Llm/Clients/MistralLlmProviderClient.cs
 Llm/Clients/OpenAiCompatibleLlmProviderClient.cs
 Llm/Clients/OpenAiLlmProviderClient.cs           # sends through its base class; not matched by the guard pattern itself
 Llm/Clients/ResponseObservingHandler.cs          # DelegatingHandler of llm-sync: observes the answer, passes the request on
+Llm/Clients/ResponseSizeCapHandler.cs            # DelegatingHandler of llm: caps the answer, passes the request on
 Llm/Discovery/ConnectivityProbeLlmProviderClient.cs
 Llm/Providers/LlmProviderFactory.cs              # creates the named clients, sends nothing itself
 Llm/Sync/ModelEndpointLlmProviderClient.cs
@@ -724,7 +742,7 @@ A registration by type, instance or factory from the app passes; keyed registrat
 
 | Name | Area | Timeout | App's rules via `ILlmHttpClientCustomizer` |
 |---|---|---|---|
-| `llm` | LLM | 5 min | yes |
+| `llm` | LLM | 5 min, answer capped at `Llm.MaxResponseBytes` (default 2 MB, buffered and streamed), + `ResponseSizeCapHandler` | yes |
 | `llm-sync` | LLM (model update) | 30 s, answer capped, + `ResponseObservingHandler` | yes |
 | `llm-discovery` | LLM (discover) | 5 s, answer capped | yes |
 | `cloud-stt` | LLM (registered with the LLM area, used by the speech bridge) | none (the caller's time limit), no log lines | yes |

@@ -60,6 +60,11 @@ public class KcLlmOptionsTests
     public void An_empty_secret_purpose_stops_the_start(string purpose) =>
         StartFails(options => options.SecretPurpose = purpose).ShouldContain(KcLlmOptions.MissingSecretPurposeMessage);
 
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void A_response_cap_that_is_not_positive_stops_the_start(int maxBytes) =>
+        StartFails(options => options.MaxResponseBytes = maxBytes).ShouldContain(KcLlmOptions.InvalidMaxResponseBytesMessage);
+
     [Test]
     public void The_defaults_are_distills_behaviour()
     {
@@ -71,6 +76,7 @@ public class KcLlmOptionsTests
         options.ProviderSettingsLocked.ShouldBeFalse();
         options.DeepSeekDisableThinking.ShouldBeFalse();
         options.AllowKeyOverPlainHttp.ShouldBeFalse();
+        options.MaxResponseBytes.ShouldBe(2 * 1024 * 1024);
     }
 
     [Test]

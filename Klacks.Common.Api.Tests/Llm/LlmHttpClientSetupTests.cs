@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Tests.Llm;
 
 /// <summary>
 /// The four named clients of the LLM area: without an app customizer each one connects directly (no redirect, no proxy, connections
-/// renewed after two minutes, no connect guard), so the library never refuses a private or LAN address; an app's customizer gives the
+/// renewed after two minutes, no connect guard; the model client caps its answers), so the library never refuses a private or LAN address; an app's customizer gives the
 /// primary handler and extra handlers of every one of them (where the app puts its own destination rules).
 /// </summary>
 [TestFixture]
@@ -37,7 +37,7 @@ public class LlmHttpClientSetupTests
         }
 
         Build(services, LlmHttpClientNames.Sync).AdditionalHandlers.ShouldHaveSingleItem().ShouldBeOfType<ResponseObservingHandler>();
-        Build(services, LlmHttpClientNames.Llm).AdditionalHandlers.ShouldBeEmpty();
+        Build(services, LlmHttpClientNames.Llm).AdditionalHandlers.ShouldHaveSingleItem().ShouldBeOfType<ResponseSizeCapHandler>();
     }
 
     [Test]
@@ -60,6 +60,7 @@ public class LlmHttpClientSetupTests
         customizer.PrimaryNames.ShouldBe(Names, ignoreOrder: true);
         customizer.HandlerNames.ShouldBe(Names, ignoreOrder: true);
         Build(services, LlmHttpClientNames.Sync).AdditionalHandlers[0].ShouldBeOfType<ResponseObservingHandler>();
+        Build(services, LlmHttpClientNames.Llm).AdditionalHandlers[0].ShouldBeOfType<ResponseSizeCapHandler>();
     }
 
     [Test]
@@ -69,6 +70,7 @@ public class LlmHttpClientSetupTests
         var factory = services.GetRequiredService<IHttpClientFactory>();
 
         factory.CreateClient(LlmHttpClientNames.Llm).Timeout.ShouldBe(TimeSpan.FromMinutes(5));
+        factory.CreateClient(LlmHttpClientNames.Llm).MaxResponseContentBufferSize.ShouldBe(2 * 1024 * 1024);
         factory.CreateClient(LlmHttpClientNames.Sync).Timeout.ShouldBe(TimeSpan.FromSeconds(30));
         factory.CreateClient(LlmHttpClientNames.Sync).MaxResponseContentBufferSize.ShouldBe(4 * 1024 * 1024);
         factory.CreateClient(LlmHttpClientNames.Discovery).Timeout.ShouldBe(TimeSpan.FromSeconds(5));
