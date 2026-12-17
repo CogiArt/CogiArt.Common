@@ -3,6 +3,8 @@
 using System.Text.Json;
 using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Clients.Anthropic;
+using Klacks.Common.Api.Llm.Clients.Gemini;
 using Klacks.Common.Api.Tests.Architecture;
 using Klacks.Common.Api.Core;
 using Microsoft.Extensions.Options;
@@ -47,6 +49,8 @@ public class ProviderStreamToolCallTests
         yield return new TestCaseData(typeof(GenericOpenAiCompatibleLlmProviderClient), "ollama", OpenAiTools).SetArgDisplayNames("Generic");
         yield return new TestCaseData(typeof(OpenAiLlmProviderClient), "openai", OpenAiLegacy).SetArgDisplayNames("OpenAI");
         yield return new TestCaseData(typeof(DeepSeekLlmProviderClient), "deepseek", OpenAiTools).SetArgDisplayNames("DeepSeek");
+        yield return new TestCaseData(typeof(AnthropicLlmProviderClient), "anthropic", AnthropicFamily).SetArgDisplayNames("Anthropic");
+        yield return new TestCaseData(typeof(GeminiLlmProviderClient), "google", GeminiFamily).SetArgDisplayNames("Gemini");
         yield return new TestCaseData(typeof(MistralLlmProviderClient), "mistral", OpenAiTools).SetArgDisplayNames("Mistral");
     }
 

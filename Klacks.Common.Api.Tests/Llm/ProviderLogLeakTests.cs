@@ -3,6 +3,8 @@
 using System.Net;
 using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Clients.Anthropic;
+using Klacks.Common.Api.Llm.Clients.Gemini;
 using Klacks.Common.Api.Core;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +38,8 @@ public class ProviderLogLeakTests
         yield return new TestCaseData(typeof(GenericOpenAiCompatibleLlmProviderClient), "ollama", OpenAiSuccessBody).SetArgDisplayNames("Generic");
         yield return new TestCaseData(typeof(OpenAiLlmProviderClient), "openai", OpenAiSuccessBody).SetArgDisplayNames("OpenAI");
         yield return new TestCaseData(typeof(DeepSeekLlmProviderClient), "deepseek", OpenAiSuccessBody).SetArgDisplayNames("DeepSeek");
+        yield return new TestCaseData(typeof(AnthropicLlmProviderClient), "anthropic", AnthropicSuccessBody).SetArgDisplayNames("Anthropic");
+        yield return new TestCaseData(typeof(GeminiLlmProviderClient), "google", GeminiSuccessBody).SetArgDisplayNames("Gemini");
         yield return new TestCaseData(typeof(MistralLlmProviderClient), "mistral", OpenAiSuccessBody).SetArgDisplayNames("Mistral");
     }
 

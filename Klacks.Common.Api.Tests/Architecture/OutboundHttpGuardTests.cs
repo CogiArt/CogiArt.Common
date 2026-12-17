@@ -40,7 +40,8 @@ public partial class OutboundHttpGuardTests
 
         senders.ShouldBe(
         [
-            "BaseHttpLlmProviderClient", "CloudSttClient", "DeepSeekLlmProviderClient", "GenericOpenAiCompatibleLlmProviderClient",
+            "AnthropicLlmProviderClient", "BaseHttpLlmProviderClient", "CloudSttClient", "DeepSeekLlmProviderClient", "GeminiLlmProviderClient",
+            "GenericOpenAiCompatibleLlmProviderClient",
             "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "MistralLlmProviderClient",
             "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler",
         ]);

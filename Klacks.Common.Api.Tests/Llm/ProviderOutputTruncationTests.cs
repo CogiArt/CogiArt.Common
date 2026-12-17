@@ -4,6 +4,8 @@ using System.Net;
 using System.Text.Json;
 using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.Llm.Clients.Anthropic;
+using Klacks.Common.Api.Llm.Clients.Gemini;
 using Klacks.Common.Api.Core;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +47,8 @@ public class ProviderOutputTruncationTests
         yield return new TestCaseData(typeof(OpenAiLlmProviderClient), "openai", OpenAiFamily).SetArgDisplayNames("OpenAI");
         yield return new TestCaseData(typeof(DeepSeekLlmProviderClient), "deepseek", OpenAiFamily).SetArgDisplayNames("DeepSeek");
         yield return new TestCaseData(typeof(MistralLlmProviderClient), "mistral", OpenAiFamily).SetArgDisplayNames("Mistral");
+        yield return new TestCaseData(typeof(AnthropicLlmProviderClient), "anthropic", AnthropicFamily).SetArgDisplayNames("Anthropic");
+        yield return new TestCaseData(typeof(GeminiLlmProviderClient), "google", GeminiFamily).SetArgDisplayNames("Gemini");
     }
 
     [TestCaseSource(nameof(Providers))]
