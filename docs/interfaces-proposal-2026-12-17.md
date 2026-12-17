@@ -88,3 +88,60 @@ Options (no literals in the library): config section names, `ProviderSettingsLoc
 4. Pennino: which mediator, user model (single owner id 1?), does it want read-aloud/explain buttons, does it use Npgsql + snake_case?
 5. Proof "works like Distill" on PC 2 needs an STT service and an LLM provider. Recommendation: fake STT + local Ollama if available,
    no owner keys; visual reference via side-by-side run of the read-only Distill clone.
+
+## 8. Decisions after the first review (2026-12-17, owner via PC 1)
+
+Slice 1 (theme + UI language) is built as proposed. These decisions change the later slices.
+
+**Order of slices:** theme/language (done) → S1 speech recognition → S2 voice output → LLM area → S3 model install service.
+
+**Pennino as a consumer:** UI languages de/en only, single owner (`owner_account` id 1), no token budget (default unlimited
+`ILlmUsageMeter`), no pseudonymisation, own mediator (the library needs none), Npgsql + snake_case, CSRF header
+`X-Pennino-Request: 1` added by its interceptor (the library only uses the app's `HttpClient`, never a raw `fetch`).
+
+### 8.1 Speech = full Distill parity, voice included (replaces open question 1)
+
+- The library gets the whole speech engine and its settings UI: recognition (cloud OpenAI/Mistral/Groq with own key, local
+  Klacks.Stt, model choice, install status), glossary, AI correction and the local cleanup, voice output (TTS, voice choice, spoken
+  replies on/off, synthesize endpoint, text sanitizer/preparer), speech pause, mic selection and mic test.
+- `spoken_replies` and `reply_voice` belong to the library's `speech_setting` entity. There is no table splitting.
+- The library also provides headless Angular controllers for the app's input bar: `SpeechInputController` (record, hold space /
+  push to talk, transcribe → editable text) and `SpeechOutputController` (play, stop, mute state). The bar markup stays in the app.
+- These stay in the app: persona texts, assistant skills (`SetReplyVoice`, `SetSpokenReplies`; they call library services),
+  knowledge topics.
+- New optional port `KC_MIC_PERMISSION_RESET` (callback): the mic test card shows a "reset microphone permission" action only when
+  the app provides it (Pennino routes it to its Tauri shell; WebView2 remembers a "Block"). There is no Tauri code in the library.
+- **Shared Klacks.Stt per server:** the library installs models only, idempotently, keyed by model id. It never uninstalls and
+  never changes a global default. Klacks.Stt `main` already fits: the transcription request carries `model` and `language`,
+  install answers OK when the model is installed, and there is no uninstall or default endpoint. The Stt base URL and client key
+  are options or a port, never hard-wired.
+
+### 8.2 Speech must be fast (latency budget)
+
+- Reused from Distill: correction limit 3 s (`SpeechCorrectionLimits.ModelTimeLimitSeconds`) and cleanup limit 3 s, plus the
+  "slow" hint (5 of the last 10), which never switches anything off. Temperature is 0, thinking is off, and there is no streaming.
+  On timeout, error, an empty, truncated or reasoning-only answer, or an answer that moved too far, the raw text is returned.
+- New: the transcribe response carries `correction`: `corrected | uncorrected-timeout | uncorrected-error | skipped`, and the UI
+  marks uncorrected text. The output token cap is `min(fixed cap, input tokens × 2 + 32)`.
+- New: duration logging at Information level: transcription ms, correction ms, cleanup ms, audio seconds, outcome, model id. It
+  logs numbers and ids only, never text.
+- No streaming or chunked recognition in S1, because Distill has none. The path is kept and only measured.
+
+### 8.3 LLM: model per task (new, not in Distill)
+
+- The app declares task keys at registration (stable kebab-case constants, checked at start; a duplicate is a startup error).
+  Pennino declares `writing` and `speech-correction`; Distill chooses its own list when it integrates.
+- Table `llm_task_model` (`task_key` text PK, `model_setting_id` FK → `llm_model_setting` ON DELETE CASCADE, `updated_utc`). No
+  row means the task inherits the default model. Choosing "Standardmodell" deletes the row; the library never stores a copied
+  id or a null row. A row whose task key the app no longer declares is ignored and never deleted automatically, so renaming a
+  key needs an app migration.
+- The fallback happens when the model is resolved: the library uses the task's model if it exists and is enabled and its
+  provider is enabled and has a key, otherwise the default model. A disabled model keeps its row, and the UI shows
+  "Standardmodell (<name>)" plus "<model> ist deaktiviert".
+- `ResolveForTaskAsync(taskKey)` returns the same configured-provider object as `ResolveDefaultAsync`, and pseudonymisation stays
+  in the app. With every slot inheriting, Distill behaves exactly as today: its `AssistantLlmResolver` changes one call. The
+  default `ISpeechCorrectionModelResolver` uses the task `speech-correction` if the app declared it, otherwise the default model.
+- Endpoints: `GET api/llm/tasks` (task, label key, stored model id, effective model) and `PUT api/llm/tasks/{taskKey}`
+  `{ modelSettingId | null }` (`KcEndpointKind.Write`). The card "Modell pro Aufgabe" sits below the models card. The
+  `speech-correction` slot shows "schnelles Modell empfohlen", and models matched by one constant name-pattern list (o-series,
+  `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)" as a hint only, never as a block.
