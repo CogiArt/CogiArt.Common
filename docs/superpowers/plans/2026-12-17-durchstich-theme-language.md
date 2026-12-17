@@ -51,10 +51,10 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-settings
 **Interfaces:**
 - Produces: `RepositoryPaths.ApiSourceFiles` (all `.cs` under `Klacks.Common.Api/`, without bin/obj); Ui guards scan `Klacks.Common.Ui/src/**/*.ts` and `demo/**/src/**/*.ts`.
 
-- [ ] Step 1: Copy Distill's `CopyrightHeaderGuardTests` and the one-type rule from `AssistantCodeShapeRules`, re-anchored to `Klacks.Common.Api/`; ProductNameGuard asserts no file under `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` contains `Distill` or `Pennino` (case-insensitive) outside specs/testing.
-- [ ] Step 2: Copy Distill Ui guards `copyright-header.guard.spec.ts` and `one-class-interface-per-file.guard.spec.ts` (+ testing helpers), re-anchored; add `product-name.guard.spec.ts`.
-- [ ] Step 3: Run `dotnet test Klacks.Common.slnx` → guards PASS (0 product files). Run `npm ci && npx ng test --watch=false` in `Klacks.Common.Ui` → PASS.
-- [ ] Step 4: Create the GitHub repo (`gh repo create HeribertG/Klacks.Common --public`), commit "chore: scaffold Klacks.Common with guards", push `main`.
+- [x] Step 1: Copy Distill's `CopyrightHeaderGuardTests` and the one-type rule from `AssistantCodeShapeRules`, re-anchored to `Klacks.Common.Api/`; ProductNameGuard asserts no file under `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` contains `Distill` or `Pennino` (case-insensitive) outside specs/testing.
+- [x] Step 2: Copy Distill Ui guards `copyright-header.guard.spec.ts` and `one-class-interface-per-file.guard.spec.ts` (+ testing helpers), re-anchored; add `product-name.guard.spec.ts`.
+- [x] Step 3: Run `dotnet test Klacks.Common.slnx` → guards PASS (0 product files). Run `npm ci && npx ng test --watch=false` in `Klacks.Common.Ui` → PASS.
+- [x] Step 4: Create the GitHub repo (`gh repo create HeribertG/Klacks.Common --public`), commit "chore: scaffold Klacks.Common with guards", push `main`.
 
 ### Task 2: API area "Preferences" (theme + UI language)
 
@@ -74,15 +74,15 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-settings
 - Wire values identical to Distill: GET → `{"theme": string|null, "language": string|null}`; PUT body `{"theme": "..."}` / `{"language": "..."}`; 204 on success; 400 `ValidationProblem` with key `Theme`/`Language` and the texts of Distill's `OwnerPreferenceErrorTexts`.
 - DB names identical to Distill snapshot: table `owner_preference`, PK `pk_owner_preference`, columns `owner_id` (int, never generated), `theme` varchar(16) null, `ui_language` varchar(2) null, `updated_utc` timestamptz; check constraints `ck_owner_preference_theme` = `theme IS NULL OR theme IN ('light', 'klacks', 'dark', 'high-contrast', 'blue', 'warm', 'oled', 'dimmed')`, `ck_owner_preference_ui_language` = `ui_language IS NULL OR ui_language IN ('de', 'en', 'fr', 'it')`. No FK (the app adds it).
 
-- [ ] Step 1: Write failing tests:
+- [x] Step 1: Write failing tests:
   - `OwnerPreferenceServiceTests`: `UpdateTheme_unknown_returns_false_and_stores_nothing`; `UpdateLanguage_outside_SupportedUiLanguages_returns_false` (options `["de","en"]`, input `"fr"`); `UpdateLanguage_calls_hook_once_with_language_and_time`.
   - `OwnerPreferenceRepositoryTests` (PostgreSQL): `SaveTheme_then_SaveLanguage_keeps_both`; `Parallel_first_saves_keep_both_values` (theme and language concurrently on an empty table).
   - `OwnerPreferenceModelNameTests`: table, PK, column names/types and both check constraint names + SQL equal the values above.
   - `PreferenceEndpointTests` (TestServer, `configure` records kinds): GET empty → `{"theme":null,"language":null}`; PUT theme `dark` → 204 then GET shows it; PUT theme `pink` → 400 with error key `Theme`; PUT language `fr` with supported `["de","en"]` → 400 key `Language`; the recorded kinds are `[Read, Write, Write]`.
-- [ ] Step 2: Run `dotnet test --filter Preferences|OwnerPreference|PreferenceEndpoint` → FAIL (types missing).
-- [ ] Step 3: Implement by copying Distill's controller/handlers/repository logic into the files above; handlers become `OwnerPreferenceService` methods `Task<OwnerPreferencesSummary> GetAsync(ct)`, `Task<bool> UpdateThemeAsync(OwnerThemeInput, ct)`, `Task<bool> UpdateUiLanguageAsync(OwnerUiLanguageInput, ct)`; owner id from `ICurrentOwnerId`, time from `TimeProvider.GetUtcNow().UtcDateTime`; raw upsert SQL as in Distill; `TestDatabase` copies Distill's fixture pattern (`EnsureCreated` on `TestDbContext` with snake_case, truncate `owner_preference` per test).
-- [ ] Step 4: Run `dotnet test Klacks.Common.slnx` → all PASS.
-- [ ] Step 5: Commit "feat(api): preferences area (theme, UI language) with ports and endpoint kinds", push.
+- [x] Step 2: Run `dotnet test --filter Preferences|OwnerPreference|PreferenceEndpoint` → FAIL (types missing).
+- [x] Step 3: Implement by copying Distill's controller/handlers/repository logic into the files above; handlers become `OwnerPreferenceService` methods `Task<OwnerPreferencesSummary> GetAsync(ct)`, `Task<bool> UpdateThemeAsync(OwnerThemeInput, ct)`, `Task<bool> UpdateUiLanguageAsync(OwnerUiLanguageInput, ct)`; owner id from `ICurrentOwnerId`, time from `TimeProvider.GetUtcNow().UtcDateTime`; raw upsert SQL as in Distill; `TestDatabase` copies Distill's fixture pattern (`EnsureCreated` on `TestDbContext` with snake_case, truncate `owner_preference` per test).
+- [x] Step 4: Run `dotnet test Klacks.Common.slnx` → all PASS.
+- [x] Step 5: Commit "feat(api): preferences area (theme, UI language) with ports and endpoint kinds", push.
 
 ### Task 3: UI entries core, theme, language, appearance
 
@@ -102,11 +102,11 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-settings
   - `@klacks/common/appearance`: `PreferenceSyncService { failures: Observable<string>; load(): void; changeTheme(t): void; changeLanguage(l): void }`, `<kc-appearance-card>` (Distill markup/classes/ids with `kc-` prefix instead of `profile-custom-setting-`, language list = supported languages, calls `languageHooks.changed(lang)` if given).
 - Storage keys: `${storagePrefix}theme`, `${storagePrefix}language` (Distill passes `'distill.'`).
 
-- [ ] Step 1: Copy and adapt specs first: theme (stored known, stored unknown → system preference), language (`fr` stored with supported `['de','en']` → falls back, no write), sync (Distill's reconcile cases), card (renders 8 themes, only supported languages, change calls sync + optional hook, renders without hook/extras), loader (library keys present, app key overrides library key), `required app keys missing → spec lists them` helper `missingAppKeys(appTranslations): string[]`.
-- [ ] Step 2: `npx ng test --watch=false` → FAIL.
-- [ ] Step 3: Implement by copying Distill files; replace `StorageKeys` typing with the prefixed key builder; replace `OwnerNotificationLanguageSyncService` by `KC_LANGUAGE_HOOKS`; `LANGUAGE_DISPLAY_NAMES` stays untranslated as in Distill.
-- [ ] Step 4: `npx ng test --watch=false` and `npx ng lint` → PASS (all guards included).
-- [ ] Step 5: Commit "feat(ui): core, theme, language and appearance entries", push.
+- [x] Step 1: Copy and adapt specs first: theme (stored known, stored unknown → system preference), language (`fr` stored with supported `['de','en']` → falls back, no write), sync (Distill's reconcile cases), card (renders 8 themes, only supported languages, change calls sync + optional hook, renders without hook/extras), loader (library keys present, app key overrides library key), `required app keys missing → spec lists them` helper `missingAppKeys(appTranslations): string[]`.
+- [x] Step 2: `npx ng test --watch=false` → FAIL.
+- [x] Step 3: Implement by copying Distill files; replace `StorageKeys` typing with the prefixed key builder; replace `OwnerNotificationLanguageSyncService` by `KC_LANGUAGE_HOOKS`; `LANGUAGE_DISPLAY_NAMES` stays untranslated as in Distill.
+- [x] Step 4: `npx ng test --watch=false` and `npx ng lint` → PASS (all guards included).
+- [x] Step 5: Commit "feat(ui): core, theme, language and appearance entries", push.
 
 ### Task 4: Demo app and fresh-clone proof
 
@@ -115,10 +115,10 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-settings
 - Create `demo/Klacks.Common.Demo.Ui/`: own `package.json` (Angular deps as Task 1), `angular.json` (styles from `../../Klacks.Common.Ui/src/core/styles`, `stylePreprocessorOptions.includePaths` to the copied standard-styles), `tsconfig.json` `paths`: `"@klacks/common/*": ["../../Klacks.Common.Ui/src/*"]` plus whatever maps bare imports to `./node_modules/*` (find the minimal working form), `proxy.conf.json` → `http://127.0.0.1:5180`, `src/app` page "Settings" with a section header and `<kc-appearance-card>`, own `i18n/{de,en}.json` + `fr`/`it` (demo supports all four) containing `profile.settings.language-hint`.
 - Create `scripts/verify-fresh-clone.ps1`: clones `origin/main` into a new folder under `C:\Repos\_verify\<timestamp>`, runs `dotnet test` (needs PG on 5434), `npm ci` + `ng build` + `ng test` in `demo/Klacks.Common.Demo.Ui` only (no `npm ci` in `Klacks.Common.Ui`), and `dotnet build demo/Klacks.Common.Demo.Api`; exits non-zero on any failure.
 
-- [ ] Step 1: Build demo API and UI; run both; in a browser on PC 2 switch all 8 themes and 4 languages; reload → values come back from the server; check `owner_preference` row in `klacks_common_demo`.
-- [ ] Step 2: Visual check: run the read-only Distill clone locally (own DB `distill_readonly_view`, not committed anywhere) and compare its profile card with the demo card in every theme; differences are bugs.
-- [ ] Step 3: `scripts/verify-fresh-clone.ps1` → exit 0.
-- [ ] Step 4: Commit "feat(demo): demo app with appearance card and fresh-clone check", push.
+- [ ] Step 1: Build demo API and UI; run both; in a browser on PC 2 switch all 8 themes and 4 languages; reload → values come back from the server; check `owner_preference` row in `klacks_common_demo`. (2026-12-17: build, run and HTTP/psql check done by the implementer; browser switch of themes and languages open for the lead.)
+- [ ] Step 2: Visual check: run the read-only Distill clone locally (own DB `distill_readonly_view`, not committed anywhere) and compare its profile card with the demo card in every theme; differences are bugs. (Open: done by the lead.)
+- [x] Step 3: `scripts/verify-fresh-clone.ps1` → exit 0.
+- [x] Step 4: Commit "feat(demo): demo app with appearance card and fresh-clone check", push.
 
 ### Task 5: README, report
 
