@@ -193,3 +193,48 @@ guide. The open questions of that plan were taken as follows. Where this changes
 - **Known gap found in the demo run:** when the correction runs into the deadline, the duration line says `correction model -` although
   the model was asked, because the refiner's timed-out result carries no model id. That is exactly the case 8.2 wants to see; fix in a
   follow-up (carry the resolved model id into the timed-out result).
+
+### 8.5 S2 as built (2026-12-17)
+
+S2 (voice output) is built as planned in `docs/superpowers/plans/2026-12-17-s2-voice-output.md`; the README (section 6) is the
+integration guide. The decisions of that plan were taken as recommended. Where this changes sections 1–6 or 8.1, 8.5 wins.
+
+- **Barge-in is part of S2** (Task 6): the switch sits in the voice card, the listening in `SpeechInputController`; storage key
+  `barge-in` (Distill `distill.barge-in`), default off.
+- **Recording stops the voice by a direct call:** `SpeechInputController.begin()` calls `SpeechOutputController.stop()` before
+  `KC_SPEECH_INPUT_HOOKS.beforeRecording()`. No app configuration; the hook stays for app extras (deviates from the brief's "via
+  `beforeRecording`").
+- **Mute = the stored "spoken replies" switch** (`muted`/`setMuted`); Distill has no other mute (changes 8.1 "mute state").
+- **The voice status refreshes S1's inventory** before its own check (at most one more `v1/models` GET per 30 s); a synthesis never asks
+  anything first.
+- **Pseudonymisation stays in the app:** API port `ISpokenTextFilter` (no-op default), UI `spokenTokenPrefixes` (default none).
+  Distill's `SpokenTokenFilter`, confusables, token shape, withheld words and their tests stay in Distill.
+- **Generic controller API** (`prepare`/`answer`, `read`, `toggleRead`, `readAutomatically`, `sample`, `stop`) replaces Distill's four
+  named modes; Distill changes three call sites and one subscription.
+- **Skill services, no routes:** `SpeechVoiceSettingsService.SetReplyVoiceAsync`/`SetSpokenRepliesAsync` return the previous value.
+- **Limits unchanged:** synthesis 45 s, voice check 5 s; no `speed`. One Information line per synthesis
+  (`Speech synthesis: … ms, prepared … chars, audio … s, outcome …, voice …, model …`), so 8.2 can be measured.
+- **Required app keys:** ten in total (four new: `settings.speech.voice-privacy`, `settings.speech.voice-replies-hint`,
+  `settings.speech.voice-unreachable`, `speech.voice-error.voice-not-installed`).
+- **Outbound HTTP:** one new client, `LocalTtsClient`, on the existing named client `local-stt`; allowed suffixes `SttClient`,
+  `SpeechProviderClient`, `CleanupClient`, `TtsClient`. The README lists the exact files that call out versus those that only name
+  HTTP types, for an app's own guard.
+- **Added after Pennino's S1 tests (not in the S2 plan):**
+  - `KcSpeechOptions.LocalSttAvailable` (default `true`): an app without Klacks.Stt offers and accepts only cloud models, the first
+    usable cloud model applies in place of a local or missing choice (computed, not stored), status and transcription never ask the
+    local address (no "unreachable"), the voice reports the new `SpeechFailureKind.NoLocalService` (synthesize 409), spoken replies
+    default off. `GET api/speech/settings` gains `localModelsAvailable` (additive; Distill's UI ignores it). No migration.
+  - `SpeechInputController.resetCorrection()` clears the correction mark after the app sent the text.
+  - `CloudSpeechProviderHosts.ProviderIdFor(baseUrl)` maps an app's single model setting to a cloud speech provider by exact host
+    (`api.openai.com`, `api.mistral.ai`, `api.groq.com`); the client and the key stay in the app.
+- **Demo proof (no key, no outside call):** the fake Klacks.Stt lists the voice and answers `v1/audio/speech` with a 1.8 s WAV;
+  `Demo:Speech:VoiceMode` `ok|busy|missing`; `Demo:Speech:FakeCloudProvider` and `Demo:Speech:LocalSttAvailable` run the demo as an
+  app without a local speech service. Checked in Edge headless: voice card in de/en/fr/it without raw keys, voice choice and spoken
+  replies survive a new browser context, sample (one `audio/wav` request, one Web Audio playback), a demo answer as three sequential
+  requests and three playbacks, stop mid-way sends nothing more, mute sends nothing, a recording stops the voice before the recording
+  phase, busy shows `speech.voice-error.busy` after one request, missing shows "not installed" with the sample disabled, local-off shows
+  only cloud models and no "unreachable". Barge-in was not driven in the browser (the fake microphone cannot speak on cue); it is
+  covered by unit tests.
+- **Open (found in the demo run):** with a missing voice and spoken replies on, a demo answer stays text **without** any hint; the
+  controller gives a hint only while the models are being installed (Distill's behaviour). The plan's review focus 3 asked for "a calm
+  hint"; decide whether `VoiceNotInstalled` should show one too.

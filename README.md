@@ -21,7 +21,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 |---|---|---|---|
 | Colour scheme + UI language | `Preferences` | `core`, `theme`, `language`, `appearance` | done, demo proven |
 | Speech S1: recognition, glossary, AI correction, mic test | `Speech` | `speech` (+ `core` additions) | done, demo proven with fake services (no key, no outside call) |
-| Speech S2: voice output (TTS, voice choice, spoken replies, mute) | – | – | planned |
+| Speech S2: voice output (TTS, voice choice, spoken replies, mute, speech interruption) | `Speech` | `speech` (+ `core` additions) | done, demo proven with a fake voice (no key, no outside call) |
 | LLM: providers, models, sync log, **model per task** | – | – | planned |
 | Speech S3: model install service (install-only, idempotent) | – | – | planned |
 
@@ -113,7 +113,8 @@ provideKlacksCommon({
   languageHooks: { changed: lang => … },          // optional
   explanationExtras: MyExplainButtons,            // optional, nothing missing when left out
   micPermissionReset: () => shell.resetMicPermission(),   // optional (KC_MIC_PERMISSION_RESET), see section 6
-  speechInputHooks: { beforeRecording: () => voice.stop() }, // optional (KC_SPEECH_INPUT_HOOKS), see section 6
+  speechInputHooks: { beforeRecording: () => shell.pauseMedia() }, // optional (KC_SPEECH_INPUT_HOOKS), see section 6
+  spokenTokenPrefixes: ['NAME', 'MAIL'],          // optional (KC_SPOKEN_TOKEN_PREFIXES), see section 6; default none
 }),
 importProvidersFrom(TranslateModule.forRoot({
   loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new AppLoader()) },
@@ -192,7 +193,7 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   that is not valid JSON also gives 400, but with an empty body and no `errors`, so the mapping must cope with a 400 without them.
   (Checked against the demo API on 2026-12-17.)
 
-### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test)
+### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output)
 
 #### API
 
@@ -202,6 +203,7 @@ builder.Services.AddScoped<ICloudSpeechProviderSource, AppCloudSpeechProviders>(
 builder.Services.AddScoped<ISpeechCorrectionModelResolver, AppSpeechCorrectionModels>();
 builder.Services.AddScoped<ISpeechGlossaryNameSource, AppGlossaryNames>();
 builder.Services.AddScoped<ILlmUsageMeter, AppUsageMeter>();
+builder.Services.AddScoped<ISpokenTextFilter, AppSpokenTokenFilter>();      // optional, voice output (S2)
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddKlacksCommon<AppDbContext>(o =>
@@ -217,7 +219,7 @@ app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per K
 that address, never logged), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
-`SpeechGlossaryBuiltIns.All`). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
+`SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
 http(s) address without user info, query or fragment. A malformed `CleanupUrl` only means "no cleanup service".
 
 Ports (all optional; without them nothing throws):
@@ -229,6 +231,7 @@ Ports (all optional; without them nothing throws):
 | `ISpeechGlossaryNameSource` (extra names, only for a model that masks nothing) | none | account display names + frequent mail senders |
 | `ILlmUsageMeter` (`MayCallAsync`, `RecordAsync`) for correction and cleanup | unlimited, records nothing | `llm_usage_day` + the daily budget of `distill_setting` (`AssistantUsageMeter`) |
 | `KcSpeechOptions.BuiltInGlossary` | empty | `SpeechGlossaryBuiltIns.All` |
+| `ISpokenTextFilter` (`Filter(text, language)`: the last word on what the voice may read; called twice by `SpokenTextPreparer`) | no filter | `SpokenTokenFilter` (pseudonym tokens become a withheld word of the language) |
 
 Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus `correction`):
 
@@ -242,6 +245,8 @@ Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus
 | `POST api/speech/glossary` | Write | 201 with the entry; 400 `Term`/`Mishearings`, 409 full (100 entries) |
 | `PUT api/speech/glossary/{id}` | Destructive | rewrites stored data; 404 unknown |
 | `DELETE api/speech/glossary/{id}` | Destructive | 404 unknown |
+| `POST api/speech/synthesize` | Write | JSON `{ "text", "language" }`, at most 4096 bytes; answers `audio/wav` (PCM mono 16 bit), 204 when nothing speakable is left; 415 not JSON, 413, 400 keys `$`/`Text`/`Language` (prepared text over 800 chars: `Text`); 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` like the transcription |
+| `GET api/speech/voice` | Read | `{ ready, reason, spokenReplies, replyVoice, models }`; refreshes the model list (at most every 30 s) and checks that Klacks.Stt lists the voice |
 
 The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
 "corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone
@@ -257,10 +262,97 @@ Every transcription writes one Information line (numbers and ids only, never aud
 Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {CorrectionMs} ms, audio {AudioSeconds} s, outcome {Outcome}, correction {Correction}, model {ModelId}, correction model {CorrectionModelId}
 ```
 
-Outbound HTTP: the library calls out only from `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
-`LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over) and
-`LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key). The two named clients follow no redirect, use no
-proxy, have no own timeout (every call has its own limit) and no own log lines.
+Every synthesis writes one Information line as well (numbers and ids only; `Outcome` is `ok`, `nothing`, `too-long` or the failure kind):
+
+```
+Speech synthesis: {SynthesizeMs} ms, prepared {PreparedChars} chars, audio {AudioSeconds} s, outcome {Outcome}, voice {VoiceId}, model {ModelId}
+```
+
+Voice output (S2): the library sends per sentence only `input`, `voice` and `language` to Klacks.Stt's `v1/audio/speech` (no model
+field, no `speed`), so a synthesis changes nothing global on a shared server; the voice check only reads `v1/models`. Limits: synthesis
+45 s, voice check 5 s. A busy server answers 429 with `Retry-After` and `{kind:"Busy"}`; the UI stops and never retries by itself.
+The app's assistant skills `SetReplyVoice`/`SetSpokenReplies` call `SpeechVoiceSettingsService` (`SetReplyVoiceAsync(voice)` returns
+the voice before the change and throws `ArgumentException` for a voice outside `SpeechVoiceIds.All`; `SetSpokenRepliesAsync(on)`
+returns the switch before the change); there is no route for them, and the skills, their texts and knowledge stay in the app.
+
+Outbound HTTP: the library calls out only from classes whose names end in `SttClient`, `SpeechProviderClient`, `CleanupClient` or
+`TtsClient` (guarded by `OutboundHttpGuardTests`): `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
+`LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over),
+`LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key) and `LocalTtsClient` (synthesis and the voice
+check, on `local-stt`). The two named clients follow no redirect, use no proxy, have no own timeout (every call has its own limit) and
+no own log lines.
+
+For an app's own outbound-HTTP guard, the exact files of `Klacks.Common.Api/` (checked on 2026-12-17 with
+`grep -rlE "HttpClient|IHttpClientFactory|HttpMessageHandler|DelegatingHandler|HttpRequestMessage|HttpResponseMessage|SendAsync\(|AddHttpClient|SocketsHttpHandler|HttpContent"`
+and the guard's own pattern `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`):
+
+```
+# call out (build or send a request)
+Speech/Stt/LocalSttClient.cs
+Speech/Cloud/CloudSttClient.cs
+Speech/Cleanup/LocalCleanupClient.cs
+Speech/Synthesis/LocalTtsClient.cs
+Speech/Stt/LocalSttApiKeyHandler.cs          # DelegatingHandler of local-stt: adds the bearer key, passes the request on
+
+# only name HTTP types (no request is built or sent)
+Core/Http/CappedContentReader.cs              # reads an HttpContent with a size cap
+Speech/Stt/SpeechAnswerReader.cs              # reads an HttpResponseMessage
+Speech/Cloud/ICloudSpeechProviderSource.cs    # port: returns the app's HttpClient
+Speech/Cloud/NoCloudSpeechProviders.cs        # default port: returns null
+Speech/Stt/LocalSttHttpClientSetup.cs         # AddHttpClient("local-stt") + SocketsHttpHandler (no redirect, no proxy)
+Speech/Cleanup/LocalCleanupHttpClientSetup.cs # AddHttpClient("local-cleanup") + SocketsHttpHandler
+Speech/Stt/LocalSttContract.cs                # const HttpClientName
+Speech/Cleanup/LocalCleanupContract.cs        # const HttpClientName
+Speech/SpeechServiceCollectionExtensions.cs   # DI registration
+```
+
+`Speech/SpeechEndpoints.cs` also matches a loose `JsonContent` pattern, but only through the server-side `HttpRequest.HasJsonContentType()`.
+
+**App with a single model setting (provider, base URL, key):** `CloudSpeechProviderHosts.ProviderIdFor(baseUrl)` maps the exact host
+to the provider id (`api.openai.com` → `openai`, `api.mistral.ai` → `mistral`, `api.groq.com` → `groq`; any other host → null). The
+library posts to `{BaseAddress}audio/transcriptions`, so the base address is the provider's API root with a trailing slash
+(`https://api.openai.com/v1/`, `https://api.mistral.ai/v1/`, `https://api.groq.com/openai/v1/`). The app builds the client from its own
+factory and its own key store, so no key passes through the library:
+
+```csharp
+public sealed class AppCloudSpeechProviders(AppModelSettings settings, IHttpClientFactory factory) : ICloudSpeechProviderSource
+{
+    public async Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken ct)
+    {
+        var model = await settings.ReadAsync(ct);   // the app's single setting: BaseUrl, Enabled, HasKey
+        return model is { Enabled: true, HasKey: true } && CloudSpeechProviderHosts.ProviderIdFor(model.BaseUrl) is { } id
+            ? new HashSet<string>([id], StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    public async Task<HttpClient?> CreateClientAsync(string providerId, CancellationToken ct)
+    {
+        var model = await settings.ReadAsync(ct);
+        if (model is not { Enabled: true } || CloudSpeechProviderHosts.ProviderIdFor(model.BaseUrl) != providerId
+            || await settings.ReadKeyAsync(ct) is not { Length: > 0 } key)
+        {
+            return null;
+        }
+
+        var client = factory.CreateClient("app-guarded-llm");   // the app's own guarded client (its destination rules apply)
+        client.BaseAddress = new Uri(model.BaseUrl.TrimEnd('/') + "/");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return client;                                          // the library disposes it after the call
+    }
+}
+```
+
+A setting whose host is not one of the three (a local model server, another provider) names no cloud speech provider; the cloud models
+then show "no key".
+
+**App without a local speech service** (`o.Speech.LocalSttAvailable = false`; default `true`, Distill keeps the default and behaves as
+before): `GET api/speech/settings` answers `localModelsAvailable: false` and, in place of a local or missing choice, the first usable
+cloud model (or the first cloud model when none is usable; computed, never stored); a local model is refused with 400 `RecognitionModel`;
+status and transcription use that cloud model and never ask the local address (so no "unreachable"; without a usable provider the
+status says `CloudKeyMissing`); the voice answers `reason: "NoLocalService"` (synthesize 409 `{kind:"NoLocalService"}`, models
+`NotNeeded`) and spoken replies default to off. The settings card then lists only the cloud models (it follows `localModelsAvailable`),
+and the voice card says that the app has no voice of its own (`settings.speech.voice-no-local-service`, a library text with
+`{{appName}}`).
 
 **Address rules stay in the app.** The library checks only the shape of `LocalSttUrl`/`CleanupUrl`; it never blocks or assumes
 anything about private, LAN or loopback hosts, and plain http to another machine is allowed. An app that must keep a rule checks it
@@ -283,14 +375,17 @@ What else changes for Distill when it switches to the library:
 
 - Cards: `<kc-speech-settings-card>`, `<kc-speech-glossary-card>`, `<kc-speech-microphone-test-card>`; each provides its own page
   service. The app places them (Distill: section "Sprache" of its settings page).
-- Required app keys `SPEECH_REQUIRED_APP_KEYS` (they name the app's start script, configuration key, example names or where its data
-  goes): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`, `settings.speech.glossary.intro`,
-  `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`, `speech.status.unreachable`.
+- Required app keys `SPEECH_REQUIRED_APP_KEYS`, ten (they name the app's start script, configuration key, example names, where its
+  data goes or where its voice runs): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`,
+  `settings.speech.glossary.intro`, `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`,
+  `speech.status.unreachable`, and for the voice `settings.speech.voice-privacy`, `settings.speech.voice-replies-hint`,
+  `settings.speech.voice-unreachable`, `speech.voice-error.voice-not-installed`.
 - `micPermissionReset` → `KC_MIC_PERMISSION_RESET: () => Promise<void>` (optional): the microphone test offers "reset the microphone
   permission and check again" only when the app gives it and the last check found the microphone refused (`NotAllowedError` or `SecurityError`). Pennino
   routes it to its Tauri shell (WebView2 remembers a "Block"); a browser app leaves it out. The library never touches the permission.
-- `speechInputHooks` → `KC_SPEECH_INPUT_HOOKS` (optional): `beforeRecording()` runs right before a recording starts (S2 will stop a
-  voice reading aloud there).
+- `speechInputHooks` → `KC_SPEECH_INPUT_HOOKS` (optional): `beforeRecording()` runs right before a recording starts, for app extras.
+  **Recording stops the voice without any configuration:** `SpeechInputController` calls `SpeechOutputController.stop()` before the
+  hook, so the voice is never recorded and a synthesis that answers later is dropped.
 - The app's input bar: provide `SpeechInputController` where the bar lives (`providers: [SpeechInputController]`), draw icon, level
   and texts yourself, call `refresh()` when the bar appears and after the speech settings changed (`SpeechSettingsRevisionService`),
   `press()` on the mic icon (switches the talk mode on a computer, records on a phone or tablet), `toggle()` to record/send, and put
@@ -298,8 +393,41 @@ What else changes for Distill when it switches to the library:
   `(talkCancel)="cancel()"`, `(textRestored)`. Subscribe to `transcripts` (`{ text, beforeCleanup, correction }`) and mark the text
   while `uncorrected()` is true, with `speech.correction.uncorrected-timeout|uncorrected-error` as hint (the demo's
   `speech-input-bar` component is a complete example). Never disable the field while `phase()` is `sending`.
-- Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`,
-  `expandedExplanations` (Distill's existing keys with `storagePrefix: 'distill.'`).
+- After the app has sent the text, call `resetCorrection()`: it clears `lastCorrection()` and `uncorrected()`, so the mark does not
+  stay on an empty field (it is also cleared when the next recording begins).
+- Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`, `barge-in`
+  (`on`/`off`, default off), `expandedExplanations` (Distill's existing keys with `storagePrefix: 'distill.'`).
+
+#### UI voice output (`@klacks/common/speech`, S2)
+
+- Card `<kc-speech-voice-card>` (spoken replies switch, voice choice of ten, speech interruption switch, state, sample button with stop);
+  it provides its own page service. The app places it next to the other speech cards.
+- `SpeechOutputController` is **root**, so the card, the app's bar, its message speakers and its explanation buttons share one voice
+  and one stop. Signals: `status`, `refreshing`, `enabled` (ready and spoken replies on), `muted`, `speaking`, `answering`,
+  `readingKey`, `failureKey`. Playback uses the Web Audio API (no `<audio>` element, so a strict Content-Security-Policy is fine).
+  Methods and Distill's call sites:
+
+  | Distill | Library call |
+  |---|---|
+  | `AssistantTurnService` answer events | `prepare()` synchronously in the click/key handler that sends the question, then forward each event: `answer({kind:'begin'})`, `answer({kind:'text', text})`, `answer({kind:'end'})`, `answer({kind:'cancel'})` |
+  | greeting speaker | `read('greeting', text, { needsSpokenReplies: true, endsWhenAnswerBegins: false })` or `readAutomatically('greeting', text)` |
+  | explanation speaker | `toggleRead(explanationId, text, { needsSpokenReplies: false, endsWhenAnswerBegins: false })` |
+  | message speaker | `toggleRead(messageKey, text, { needsSpokenReplies: true, endsWhenAnswerBegins: true })` |
+  | sample button | `sample(text)` (the card does it) |
+  | stop icon of the bar | `stop()` |
+
+  Answers are read sentence by sentence (one synthesis in flight), only when the voice is ready and spoken replies are on.
+- **Mute = the stored "spoken replies" switch** (no second, browser-local mute): `muted()` reads it, `setMuted(muted)` writes it
+  (repeats the stored engine, stops the voice at once when muting, refreshes the state and tells the cards), returns a `WriteResult`.
+- **Speech interruption (barge-in):** with the card's switch on, the microphone listens while an answer is read (only answers, never a
+  sample or a read) and, after 400 ms of speech above the raised threshold, stops the voice and turns into a normal recording that keeps
+  the start of the sentence. `SpeechInputController.listening()` says when it listens (draw a mark in the bar). It never asks for the
+  microphone permission in the middle of a reply.
+- `spokenTokenPrefixes` → `KC_SPOKEN_TOKEN_PREFIXES` (optional, default none): token prefixes the sentence splitter keeps together with
+  their digits (Distill passes `['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF']`).
+- Library texts the voice adds: `speech.output.stop|read|read-stop`, `settings.speech.voice-*`, `speech.voice-error.*` (incl.
+  `no-local-service`), `settings.speech.barge-in*`. The demo bar (`demo/.../speech-input-bar`) shows a demo answer, stop and the mute
+  toggle.
 
 ## Development
 
@@ -315,6 +443,13 @@ with one mishearing of the demo name "Mirabelle"), a fake cleanup service below 
 correction model. `Demo:Speech:CorrectionMode` chooses `fix` (default: capital letter + full stop, `corrected`), `slow` (answers after
 10 s, so the bar shows `uncorrected-timeout` after the 3 s deadline) or `off` (`skipped`), e.g.
 `$env:Demo__Speech__CorrectionMode='slow'; dotnet run --project demo/Klacks.Common.Demo.Api`.
+
+The fake Klacks.Stt also stands in for the voice: `v1/models` lists `supertonic-3-int8` and `v1/audio/speech` answers a quiet 1.8 s
+WAV. `Demo:Speech:VoiceMode` chooses `ok` (default), `busy` (429, `Retry-After: 5`) or `missing` (voice not listed, 503
+`model_not_installed`). To run the demo like an app without a local speech service:
+`Demo__Speech__LocalSttAvailable=false`, `Demo__Speech__LocalSttUrl=http://127.0.0.1:9/` (a closed port, so any call to it would show)
+and, optionally, `Demo__Speech__FakeCloudProvider=groq` (a stand-in cloud provider whose client points at the fake service's
+transcription route; no key, no outside call).
 
 The library's own `Klacks.Common.Ui/package.json` exists only to run its tests and lint (`npm ci && npx ng test` there). Because of
 the `node_modules` rule above, do that only in this repo's own checkout, never in an app's submodule.
