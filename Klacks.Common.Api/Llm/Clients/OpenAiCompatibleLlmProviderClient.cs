@@ -91,12 +91,12 @@ public abstract class OpenAiCompatibleLlmProviderClient : BaseHttpLlmProviderCli
                 ProviderName,
                 ex.IsTransient ? "transient upstream error" : "model not chat-completions compatible",
                 ex.StatusCode);
-            return CreateErrorResponse($"{ProviderName}: {ex.Message}");
+            return CreateErrorResponse($"{ProviderName}: {LlmProviderErrorTexts.ForException(ex)}");
         }
         catch (Exception ex)
         {
             _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
-            return CreateErrorResponse($"{ProviderName}: {ex.Message}");
+            return CreateErrorResponse($"{ProviderName}: {LlmProviderErrorTexts.ForException(ex)}");
         }
     }
 

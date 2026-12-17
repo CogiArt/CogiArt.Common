@@ -235,12 +235,12 @@ public class GenericOpenAiCompatibleLlmProviderClient : BaseHttpLlmProviderClien
             _logger.LogWarning(
                 "{Provider} rejected a request with an attached image for model {Model} ({StatusCode}); the model likely has no vision support",
                 ProviderName, request.ModelId, ex.StatusCode);
-            return CreateErrorResponse($"{ex.Message} {ImageRejectedHint}");
+            return CreateErrorResponse($"{LlmProviderErrorTexts.ForException(ex)} {ImageRejectedHint}");
         }
         catch (Exception ex)
         {
             _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
-            return CreateErrorResponse($"Internal error processing request: {ex.Message}");
+            return CreateErrorResponse($"Internal error processing request: {LlmProviderErrorTexts.ForException(ex)}");
         }
     }
 

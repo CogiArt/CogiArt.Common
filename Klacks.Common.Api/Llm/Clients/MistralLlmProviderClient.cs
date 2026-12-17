@@ -108,7 +108,7 @@ public class MistralLlmProviderClient : BaseHttpLlmProviderClient
         catch (Exception ex)
         {
             _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
-            return CreateErrorResponse($"Internal error processing request: {ex.Message}");
+            return CreateErrorResponse($"Internal error processing request: {LlmProviderErrorTexts.ForException(ex)}");
         }
     }
 

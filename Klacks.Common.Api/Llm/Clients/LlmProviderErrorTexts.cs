@@ -7,7 +7,8 @@ namespace Klacks.Common.Api.Llm.Clients;
 
 /// <summary>
 /// The fixed English texts a provider error is reported with. An upstream error body can echo the key, the prompt or account data,
-/// so its own words never leave the client: a known marker in the body picks one of these texts, otherwise the HTTP status does.
+/// so its own words never leave the client: a known marker in the body picks one of these texts, otherwise the HTTP status does;
+/// any other failure is reported by its type only.
 /// </summary>
 public static class LlmProviderErrorTexts
 {
@@ -24,6 +25,14 @@ public static class LlmProviderErrorTexts
     public const string ServerError = "The provider had an internal error";
 
     private const int FirstServerErrorStatus = 500;
+
+    /// <summary>
+    /// The text a failed request is reported with: the library's own message of a provider error answer, otherwise only the type of
+    /// the failure, because the message of a parser or transport exception can quote the provider's answer.
+    /// </summary>
+    /// <param name="exception">The failure of a request</param>
+    public static string ForException(Exception exception) =>
+        exception is LLMProviderHttpException ? exception.Message : $"Request failed ({exception.GetType().Name})";
 
     /// <summary>The fixed text for an error status without a known marker in the body.</summary>
     /// <param name="statusCode">The HTTP status of the provider's answer</param>

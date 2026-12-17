@@ -459,7 +459,7 @@ public class AnthropicLlmProviderClient : ILLMProvider
             stopwatch.Stop();
             _logger.LogWarning("Anthropic TestModelAsync failed for {ModelId} with {ExceptionType}", apiModelId, ex.GetType().Name);
             return new LLMModelTestResult(
-                apiModelId, apiModelId, false, ex.Message, (int)stopwatch.ElapsedMilliseconds);
+                apiModelId, apiModelId, false, LlmProviderErrorTexts.ForException(ex), (int)stopwatch.ElapsedMilliseconds);
         }
     }
 

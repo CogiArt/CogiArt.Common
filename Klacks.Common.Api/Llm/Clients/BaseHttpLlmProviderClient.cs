@@ -241,7 +241,7 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
         {
             sw.Stop();
             _logger.LogWarning("TestModelAsync failed for {ModelId} with {ExceptionType}", apiModelId, ex.GetType().Name);
-            return new LLMModelTestResult(apiModelId, apiModelId, false, ex.Message, (int)sw.ElapsedMilliseconds);
+            return new LLMModelTestResult(apiModelId, apiModelId, false, LlmProviderErrorTexts.ForException(ex), (int)sw.ElapsedMilliseconds);
         }
     }
 

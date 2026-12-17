@@ -127,12 +127,12 @@ public class GeminiLlmProviderClient : BaseHttpLlmProviderClient
         catch (HttpRequestException ex)
         {
             _logger.LogError("HTTP error processing Gemini request: {ExceptionType}", ex.GetType().Name);
-            return CreateErrorResponse($"Gemini API error: {ex.Message}");
+            return CreateErrorResponse($"Gemini API error: {LlmProviderErrorTexts.ForException(ex)}");
         }
         catch (Exception ex)
         {
             _logger.LogError("Error processing Gemini request: {ExceptionType}", ex.GetType().Name);
-            return CreateErrorResponse($"Internal error: {ex.Message}");
+            return CreateErrorResponse($"Internal error: {LlmProviderErrorTexts.ForException(ex)}");
         }
     }
 

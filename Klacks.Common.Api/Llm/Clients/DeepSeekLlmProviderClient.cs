@@ -114,7 +114,7 @@ public class DeepSeekLlmProviderClient : BaseHttpLlmProviderClient
             catch (Exception retryEx)
             {
                 _logger.LogError("Error processing {Provider} request after tool_choice fallback: {ExceptionType}", ProviderName, retryEx.GetType().Name);
-                return CreateErrorResponse($"{ProviderName}: {retryEx.Message}");
+                return CreateErrorResponse($"{ProviderName}: {LlmProviderErrorTexts.ForException(retryEx)}");
             }
         }
         catch (LLMProviderHttpException ex) when (ex.IsExpected)
@@ -124,12 +124,12 @@ public class DeepSeekLlmProviderClient : BaseHttpLlmProviderClient
                 ProviderName,
                 ex.IsTransient ? "transient upstream error" : "model not chat-completions compatible",
                 ex.StatusCode);
-            return CreateErrorResponse($"{ProviderName}: {ex.Message}");
+            return CreateErrorResponse($"{ProviderName}: {LlmProviderErrorTexts.ForException(ex)}");
         }
         catch (Exception ex)
         {
             _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
-            return CreateErrorResponse($"{ProviderName}: {ex.Message}");
+            return CreateErrorResponse($"{ProviderName}: {LlmProviderErrorTexts.ForException(ex)}");
         }
     }
 

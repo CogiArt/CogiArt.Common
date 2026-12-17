@@ -71,6 +71,34 @@ public class ProviderErrorTextTests
         ShouldCarryNoUpstreamText(stream.ToString());
     }
 
+    [TestCaseSource(nameof(Clients))]
+    public async Task A_broken_success_body_or_a_gateway_page_leaves_no_upstream_text(Type clientType, string providerId)
+    {
+        var broken = Create(clientType, providerId, """{"sk-live-9f3c2a7d41e8": [ "alice@example.test <prompt text>" """, HttpStatusCode.OK);
+        var wrongShape = Create(clientType, providerId, """{"choices":"sk-live-9f3c2a7d41e8 alice@example.test <prompt text>","content":7}""", HttpStatusCode.OK);
+        var gateway = Create(
+            clientType, providerId, "<html><body>Bad gateway sk-live-9f3c2a7d41e8 alice@example.test <prompt text></body></html>", HttpStatusCode.BadGateway);
+
+        foreach (var client in new[] { broken, wrongShape, gateway })
+        {
+            var response = await client.ProcessAsync(Request());
+            var test = await client.TestModelAsync("model-x");
+
+            if (!response.Success)
+            {
+                ShouldCarryNoUpstreamText(response.Error);
+            }
+
+            if (!test.Passed)
+            {
+                ShouldCarryNoUpstreamText(test.ErrorMessage);
+            }
+        }
+
+        var gatewayResponse = await gateway.ProcessAsync(Request());
+        gatewayResponse.Success.ShouldBeFalse();
+    }
+
     [Test]
     public async Task The_openai_family_maps_the_context_marker_to_its_fixed_text()
     {
