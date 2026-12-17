@@ -119,7 +119,8 @@ importProvidersFrom(TranslateModule.forRoot({
 - `notifier` takes one of three forms:
   - a ready object: `notifier: { error: key => … }`;
   - a class: `notifier: AppToastService`. The library registers the class and uses the same instance (`useExisting`), so the app's
-    toast component and the library share it, and the class can inject what it needs;
+    toast component and the library share it, and the class can inject what it needs. If the app registers that class itself
+    (e.g. a subclass or a value), put its provider after `provideKlacksCommon` or use the factory form;
   - a factory that runs in the injection context: `notifier: { useFactory: () => inject(AppToastService) }`.
 
   The library shows its own failures through the notifier (failed load or write of the preferences; a 401 shows nothing, because the
@@ -129,7 +130,7 @@ importProvidersFrom(TranslateModule.forRoot({
   stored copy, then browser language, then `fallbackLanguage`. Default: `'en'` if supported, else the first entry of
   `supportedLanguages`. It must be one of `supportedLanguages`; `provideKlacksCommon` throws at once otherwise.
 - Known limit: each area's text file per language is a lazy chunk of its own (dynamic `import()`), so the build output contains the
-  library's chunks for all four languages, also those the app does not offer (under 1 kB each). A chunk is only downloaded when its
+  library's chunks for all four languages, also those the app does not offer (about 1 kB or less each). A chunk is only downloaded when its
   language is used, which never happens for a language outside `supportedLanguages`. Leaving them out of the output would need an
   app-specific build setup and is not done.
 
