@@ -44,6 +44,7 @@ public partial class OutboundHttpGuardTests
             "DeepSeekLlmProviderClient", "GeminiLlmProviderClient",
             "GenericOpenAiCompatibleLlmProviderClient",
             "LlmProviderFactory", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "MistralLlmProviderClient",
+            "ModelEndpointLlmProviderClient",
             "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler",
         ]);
     }
