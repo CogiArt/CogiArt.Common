@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Llm.Settings;
+
+/// <summary>
+/// A stored provider as the owner sees it; the key itself is never part of it, only whether one is stored.
+/// </summary>
+public sealed record LlmProviderSummary(
+    string ProviderId,
+    string ProviderName,
+    string? BaseUrl,
+    bool RequiresApiKey,
+    bool HasApiKey,
+    bool IsEnabled,
+    string? ApiVersion,
+    int Priority);
