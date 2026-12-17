@@ -8,7 +8,8 @@
  * API id looks like a reasoning model carries "slow" in its option text, a task that waits on the answer says that a fast model is
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
  * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction)
- * offers "No correction" (speech correction) or "No model" in place of the default and says that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
+ * offers "No correction" (speech correction) or "No model" in place of the default; only while no usable model of its own answers
+ * (effectiveModelId null) does it say that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
  * @param errors - i18n key of the last refusal per task key
@@ -74,6 +75,10 @@ export class KcLlmTaskModelsCardComponent {
   protected noModelTexts(task: LlmTask): TaskNoModelTexts | null {
     if (task.fallbackToDefault !== false) return null;
     return task.taskKey === LLM_TASK_SPEECH_CORRECTION ? SPEECH_CORRECTION_NO_MODEL_TEXTS : NO_MODEL_TEXTS;
+  }
+
+  protected noModelHint(task: LlmTask): string | null {
+    return task.effectiveModelId === null ? (this.noModelTexts(task)?.hint ?? null) : null;
   }
 
   protected selectedValue(task: LlmTask): string {

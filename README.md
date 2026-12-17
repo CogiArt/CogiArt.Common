@@ -588,8 +588,9 @@ The second block comes from the looser pattern
   `ai-settings.model.sync-hint`, `ai-settings.sync-log.hint` (placeholders `{{shown}}`, `{{kept}}`),
   `ai-settings.sync.skipped.budget-exhausted`, `ai-settings.provider.discover-search-skipped-budget`. They name what the app sends
   where, so the library does not word them. The app also words the label key of each task it declares.
-- Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-correction` offers "Keine Korrektur" and says "Ohne
-  Modell keine Korrektur" (another non-falling-back task: "Kein Modell"). `speech-correction` also says "schnelles Modell empfohlen";
+- Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-correction` offers "Keine Korrektur" and, only while
+  no usable model of its own answers (`effectiveModelId` null), says "Ohne Modell keine Korrektur" (another non-falling-back task:
+  "Kein Modell", with its hint under the same rule). `speech-correction` also says "schnelles Modell empfohlen";
   models matching the slow pattern list (o-series, `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)", a hint only. A
   stored model that is switched off shows "<model> ist deaktiviert" next to what answers instead.
 

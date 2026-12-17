@@ -149,6 +149,31 @@ describe('KcLlmTaskModelsCardComponent', () => {
 
     expect(selectedText(rowAt(0))).toBe('No correction');
     expect(textOf(rowAt(0).querySelector('.disabled-hint'))).toBe('Off model is switched off');
+    expect(textOf(rowAt(0).querySelector('.no-model-hint'))).toBe('No model, no correction');
+  });
+
+  it('speech-correction with a usable model of its own keeps "No correction" as a choice but drops the no-correction hint', async () => {
+    await open([{ ...CORRECTION, modelId: 'chat', effectiveModelId: 'chat', effectiveModelName: 'Chat' }]);
+
+    expect(selectedText(rowAt(0))).toBe('Chat · DeepSeek');
+    expect(optionTexts(rowAt(0))[0]).toBe('No correction');
+    expect(rowAt(0).querySelector('.no-model-hint')).toBeNull();
+  });
+
+  it('an app task that does not fall back and has a usable model of its own shows no no-model hint', async () => {
+    await open([
+      taskOf({
+        taskKey: 'summary',
+        labelKey: 'app.task.summary',
+        fallbackToDefault: false,
+        modelId: 'chat',
+        effectiveModelId: 'chat',
+        effectiveModelName: 'Chat',
+      }),
+    ]);
+
+    expect(selectedText(rowAt(0))).toBe('Chat · DeepSeek');
+    expect(rowAt(0).querySelector('.no-model-hint')).toBeNull();
   });
 
   it('an app task that does not fall back offers "No model" first', async () => {
