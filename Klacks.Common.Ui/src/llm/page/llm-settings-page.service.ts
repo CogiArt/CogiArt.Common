@@ -27,6 +27,9 @@
  * the page asks for it; a failed load counts as not locked in the UI only (the API still refuses every provider change).
  * Choosing the model of a task (setTaskModel; null = the default model) gives null or the i18n key: 409 "not usable", 404 "this
  * task or model is gone" (both reload the tasks).
+ * An error the app handles itself (KC_ERROR_HANDLED_BY_APP) gives no text anywhere: a list shows no load error, a write that
+ * answers null or a key completes without an answer, a provider save or add is neither saved nor refused (the dialog stays
+ * open), and discover, import and the model update end as at an ended session. A lock answer still switches to the locked state.
  * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
  * stored here.
  * Provided by the page component, so everything ends with the page.
@@ -50,9 +53,9 @@
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, concatMap, defer, EMPTY, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, filter, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
 import { LlmLimits } from '../shared/llm-limits.constants';
-import { errorKeyFor, HttpStatus, LoadedResource, statusOf, WriteResult } from '../../core';
+import { errorKeyFor, HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf, WriteResult } from '../../core';
 import { defaultModelProblem } from '../shared/default-model-readiness.helper';
 import { providerAddRequest } from '../shared/provider-add-request.helper';
 import { providerCandidateRequest } from '../shared/provider-candidate-request.helper';
@@ -93,7 +96,9 @@ import { ProviderSaveOutcome } from '../shared/provider-save-outcome.interface';
 const NO_WEB_SEARCH: WebSearchAvailability = 'NotAvailable';
 
 const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
-  result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey };
+  result.sessionEnded || result.handledByApp === true
+    ? { saved: false, errorKey: null }
+    : { saved: result.errorKey === null, errorKey: result.errorKey };
 
 const importResultOf = (candidate: ProviderCandidate, status: CandidateImportStatus): CandidateImportResult => ({
   providerId: candidate.providerId,
@@ -108,6 +113,7 @@ const importResultOf = (candidate: ProviderCandidate, status: CandidateImportSta
 export class LlmSettingsPageService {
   private readonly llm = inject(DataLlmSettingsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly providerList = new LoadedResource<readonly LlmProvider[]>(() => this.llm.providers(), [], this.destroyRef);
   private readonly modelList = new LoadedResource<readonly LlmModel[]>(() => this.llm.models(), [], this.destroyRef);
@@ -189,11 +195,12 @@ export class LlmSettingsPageService {
       map((discovery): ProviderDiscoveryOutcome => ({ ...discovery, errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         const status = statusOf(error);
-        const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+        const lockKey = this.lockErrorKey(error, status);
+        const sessionEnded = status === HttpStatus.UNAUTHORIZED || this.handledByApp(error);
         return of<ProviderDiscoveryOutcome>({
           candidates: [],
           webSearch: NO_WEB_SEARCH,
-          errorKey: sessionEnded ? null : (this.lockErrorKey(error, status) ?? errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS)),
+          errorKey: sessionEnded ? null : (lockKey ?? errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS)),
           sessionEnded,
         });
       }),
@@ -262,7 +269,7 @@ export class LlmSettingsPageService {
         map((result): ModelSyncOutcome => ({ result, errorKey: null, sessionEnded: false })),
         catchError((error: unknown) => {
           const status = statusOf(error);
-          const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+          const sessionEnded = status === HttpStatus.UNAUTHORIZED || this.handledByApp(error);
           if (!sessionEnded && status !== HttpStatus.CONFLICT) this.reloadModelsAndSyncLog();
           return of<ModelSyncOutcome>({
             result: null,
@@ -296,10 +303,11 @@ export class LlmSettingsPageService {
       catchError((error: unknown) => {
         const status = statusOf(error);
         if (status === HttpStatus.CONFLICT) return of(importResultOf(candidate, 'exists'));
-        const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+        const errorKey = this.refinedErrorKey(error, status, PROVIDER_ADD_ERROR_KEYS);
+        const sessionEnded = status === HttpStatus.UNAUTHORIZED || this.handledByApp(error);
         return of<CandidateImportResult>({
           ...importResultOf(candidate, 'failed'),
-          errorKey: sessionEnded ? null : this.refinedErrorKey(error, status, PROVIDER_ADD_ERROR_KEYS),
+          errorKey: sessionEnded ? null : errorKey,
           sessionEnded,
           apiUnreachable: status === HttpStatus.UNREACHABLE,
         });
@@ -323,7 +331,10 @@ export class LlmSettingsPageService {
     errorKeys: Readonly<Partial<Record<number, string>>>,
     reload: () => void,
   ): Observable<string | null> {
-    return this.attempt(call, errorKeys, reload).pipe(map((result) => result.errorKey));
+    return this.attempt(call, errorKeys, reload).pipe(
+      filter((result) => result.handledByApp !== true),
+      map((result) => result.errorKey),
+    );
   }
 
   private attempt(
@@ -355,7 +366,9 @@ export class LlmSettingsPageService {
         if (RELOAD_AFTER_STATUSES.includes(status)) {
           reload();
         }
-        return of<WriteResult>({ errorKey: errorKeyOf(error, status), sessionEnded: status === HttpStatus.UNAUTHORIZED });
+        const errorKey = errorKeyOf(error, status);
+        if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
+        return of<WriteResult>({ errorKey, sessionEnded: status === HttpStatus.UNAUTHORIZED });
       }),
     );
   }

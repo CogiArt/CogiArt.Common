@@ -12,6 +12,8 @@ import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { KcLlmTaskModelsCardComponent } from './kc-llm-task-models-card.component';
+import { KlacksCommonConfig } from '../../../core';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../../testing/handled-by-app.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
@@ -42,10 +44,11 @@ describe('KcLlmTaskModelsCardComponent', () => {
     tasks: readonly LlmTask[] = [WRITING, CORRECTION],
     models: readonly LlmModel[] = MODELS,
     providers: readonly LlmProvider[] = PROVIDERS,
+    config: Partial<KlacksCommonConfig> = {},
   ): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcLlmTaskModelsCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), LlmSettingsPageService, kcTestConfig(), kcTestTranslation()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), LlmSettingsPageService, kcTestConfig(config), kcTestTranslation()],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -181,6 +184,18 @@ describe('KcLlmTaskModelsCardComponent', () => {
 
     expect(selectedText(rowAt(0))).toBe('No model');
     expect(textOf(rowAt(0).querySelector('.no-model-hint'))).toBe('Without a model this task does not run');
+  });
+
+  it('an error the app handles itself shows no text and puts the select back to the stored choice', async () => {
+    await open([WRITING, CORRECTION], MODELS, PROVIDERS, { errorHandledByApp: handledByTestApp });
+
+    await choose(rowAt(0), 'reasoner');
+    http.expectOne(`${TASKS_URL}/writing`).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+    await settle(fixture);
+
+    expect(rowAt(0).querySelector('.task-error')).toBeNull();
+    expect(selectedText(rowAt(0))).toBe('Default model (Chat)');
+    expect(selectOf(rowAt(0)).disabled).toBe(false);
   });
 
   it('a 409 shows the not-usable text and keeps the old choice', async () => {

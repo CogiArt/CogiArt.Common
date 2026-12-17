@@ -50,7 +50,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Subject, Subscription } from 'rxjs';
-import { KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
+import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { AudioCaptureService } from '../media/audio-capture.service';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
@@ -98,6 +98,7 @@ export class SpeechInputController {
   private readonly hooks = inject(KC_SPEECH_INPUT_HOOKS, { optional: true });
   private readonly output = inject(SpeechOutputController);
   private readonly preferences = inject(SpeechInputPreferencesService);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly statusValue = signal<SpeechStatus | null>(null);
   private readonly phaseValue = signal<TestPhase>('idle');
@@ -449,7 +450,11 @@ export class SpeechInputController {
       error: (failure: unknown) => {
         this.request = null;
         this.phaseValue.set('idle');
-        this.setMessage(speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null));
+        this.setMessage(
+          this.handledByApp(failure)
+            ? null
+            : speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null),
+        );
       },
     });
   }

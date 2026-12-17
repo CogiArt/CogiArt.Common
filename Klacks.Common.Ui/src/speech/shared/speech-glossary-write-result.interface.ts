@@ -5,4 +5,5 @@ export interface SpeechGlossaryWriteResult {
   readonly mishearingsErrorKey: string | null;
   readonly errorKey: string | null;
   readonly sessionEnded: boolean;
+  readonly handledByApp?: boolean;
 }

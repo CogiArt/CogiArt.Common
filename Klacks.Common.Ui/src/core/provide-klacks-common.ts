@@ -6,6 +6,7 @@
  * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks and ports
  */
 import { EnvironmentProviders, makeEnvironmentProviders, Provider } from '@angular/core';
+import { KC_ERROR_HANDLED_BY_APP } from './kc-error-handled-by-app';
 import { KcNotifierSource } from './kc-notifier-source.type';
 import {
   KC_API_BASE,
@@ -46,6 +47,7 @@ export function provideKlacksCommon(config: KlacksCommonConfig): EnvironmentProv
   if (config.spokenTokenPrefixes) providers.push({ provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: config.spokenTokenPrefixes });
   if (config.llmHooks) providers.push({ provide: KC_LLM_HOOKS, useValue: config.llmHooks });
   if (config.llmWebSearch !== undefined) providers.push({ provide: KC_LLM_WEB_SEARCH, useValue: config.llmWebSearch });
+  if (config.errorHandledByApp) providers.push({ provide: KC_ERROR_HANDLED_BY_APP, useValue: config.errorHandledByApp });
   return makeEnvironmentProviders(providers);
 }
 

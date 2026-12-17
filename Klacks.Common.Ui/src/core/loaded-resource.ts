@@ -3,7 +3,8 @@
 /**
  * Loads one value for a page service: a newer request cancels an older one, so a slow answer never overwrites a newer
  * one, and a failure becomes an i18n key instead of an exception; the last good value stays. A 401 gives no text: the
- * session interceptor opens the sign-in page. Owned by a page service, so the data ends with the page; it hands out only
+ * session interceptor opens the sign-in page; neither does a failure the app handles itself (KC_ERROR_HANDLED_BY_APP). It is created
+ * in an injection context (a field of a page service). Owned by a page service, so the data ends with the page; it hands out only
  * read-only signals. refresh asks again quietly (a poll, a window that got the focus back): it does not mark the resource as
  * loading, it is skipped while a load runs, and once a value arrived its failure keeps that value and the last error text, so a
  * passing network problem does not flash an error.
@@ -16,6 +17,7 @@
  * @param answered - True once a request worked, so the value is no longer only the initial one
  */
 import { DestroyRef, signal } from '@angular/core';
+import { injectErrorHandledByApp } from './kc-error-handled-by-app';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map, Observable, Subject, switchMap } from 'rxjs';
 import { LoadAnswer } from './load-answer.type';
@@ -27,6 +29,7 @@ export class LoadedResource<TValue> {
   private readonly busy = signal(false);
   private readonly error = signal<string | null>(null);
   private readonly ok = signal(false);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   readonly value;
   readonly loading = this.busy.asReadonly();
@@ -42,7 +45,7 @@ export class LoadedResource<TValue> {
     this.value = this.current.asReadonly();
     this.requests
       .pipe(
-        switchMap((quiet) => toLoadAnswer(this.fetch()).pipe(map((answer) => ({ answer, quiet })))),
+        switchMap((quiet) => toLoadAnswer(this.fetch(), this.handledByApp).pipe(map((answer) => ({ answer, quiet })))),
         takeUntilDestroyed(destroyRef),
       )
       .subscribe(({ answer, quiet }) => this.accept(answer, quiet));

@@ -9,6 +9,8 @@ import type { Mock } from 'vitest';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { SpeechGlossaryCardComponent } from './speech-glossary-card.component';
+import { KC_ERROR_HANDLED_BY_APP } from '../../core';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const URL = '/api/speech/glossary';
 const ID = '6f1c2b8e-1d2a-4c55-9a7e-0b1f2e3d4c5a';
@@ -226,6 +228,20 @@ describe('SpeechGlossaryCardComponent', () => {
       expect(textOf(field('kc-glossary-mishearings-error'))).toContain('At most 10 mishearings');
       expect(field('kc-glossary-term').getAttribute('aria-describedby')).toBe('kc-glossary-term-error');
       expect(field('kc-glossary-mishearings').getAttribute('aria-describedby')).toBe('kc-glossary-mishearings-hint kc-glossary-mishearings-error');
+      expect(field('kc-glossary-editor')).not.toBeNull();
+      expect(notifier.success).not.toHaveBeenCalled();
+    });
+
+    it('says nothing for an error the app handles itself, shows no toast and keeps the editor open', async () => {
+      TestBed.overrideProvider(KC_ERROR_HANDLED_BY_APP, { useValue: handledByTestApp });
+      await create();
+
+      await click(field('kc-glossary-add'));
+      await type('kc-glossary-term', 'Heribert');
+      await click(field('kc-glossary-save'));
+      await answer(write('POST'), APP_HANDLED_BODY, APP_HANDLED_STATUS);
+
+      expect(textOf(field('kc-glossary-error'))).toBe('');
       expect(field('kc-glossary-editor')).not.toBeNull();
       expect(notifier.success).not.toHaveBeenCalled();
     });

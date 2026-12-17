@@ -5,13 +5,14 @@ import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NEVER } from 'rxjs';
 import type { Mock } from 'vitest';
-import { KC_WAIT, KcNotifier } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_WAIT, KcNotifier } from '../../core';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { SpeechSettingsCardComponent } from './speech-settings-card.component';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const SETTINGS_URL = '/api/speech/settings';
 const STATUS_URL = '/api/speech/status';
@@ -279,6 +280,17 @@ describe('SpeechSettingsCardComponent', () => {
       await settle(fixture);
 
       expect(errorText()).toContain('TestApp does not answer');
+    });
+
+    it('says nothing for an error the app handles itself, shows no toast and puts the stored engine back', async () => {
+      TestBed.overrideProvider(KC_ERROR_HANDLED_BY_APP, { useValue: handledByTestApp });
+      await create();
+      await chooseEngine('None');
+      await answerSave(put(), APP_HANDLED_STATUS, APP_HANDLED_BODY);
+
+      expect(errorText()).toBe('');
+      expect(notifier.success).not.toHaveBeenCalled();
+      expect(engine().value).toBe('LocalStt');
     });
 
     it('says nothing for a 401 and shows no toast', async () => {

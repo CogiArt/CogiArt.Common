@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { Type } from '@angular/core';
+import { KcErrorHandledByApp } from './kc-error-handled-by-app';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
 import { KcLlmHooks } from './kc-llm-hooks.interface';
 import { KcNotifierSource } from './kc-notifier-source.type';
@@ -21,4 +22,5 @@ export interface KlacksCommonConfig {
   readonly spokenTokenPrefixes?: readonly string[];
   readonly llmHooks?: KcLlmHooks;
   readonly llmWebSearch?: readonly string[];
+  readonly errorHandledByApp?: KcErrorHandledByApp;
 }

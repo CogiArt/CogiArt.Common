@@ -12,7 +12,8 @@
  * by the next load instead of being replaced by the server's older value. The queues keep their state across a sign-out, which is
  * right for the one owner of an installation; several members per installation would need a reset at the sign-out.
  * A failed load or write is shown through the app's notifier (KC_NOTIFIER) with the i18n key of its error text, and failures emits the
- * same key; a 401 shows and emits nothing, because the sign-in page takes over. The app does not wire failures to its notifier itself.
+ * same key; a 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
+ * (KC_ERROR_HANDLED_BY_APP). The app does not wire failures to its notifier itself.
  * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
  * @param load - Reads the stored values, takes them over or queues the missing ones
  * @param changeTheme - Applies the given theme and queues its write
@@ -20,7 +21,7 @@
  */
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
-import { HttpStatus, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
+import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
 import { DataPreferencesService } from './data-preferences.service';
@@ -36,6 +37,7 @@ export class PreferenceSyncService {
   private readonly themeService = inject(ThemeService);
   private readonly languageService = inject(LanguageService);
   private readonly notifier = inject(KC_NOTIFIER);
+  private readonly handledByApp = injectErrorHandledByApp();
   private readonly failureKeys = new Subject<string>();
   private loads = 0;
   private readonly themeWrites = new PreferenceWriteQueue<ThemeMode>(
@@ -83,7 +85,7 @@ export class PreferenceSyncService {
   }
 
   private report(error: unknown, key: string): void {
-    if (statusOf(error) === HttpStatus.UNAUTHORIZED) return;
+    if (statusOf(error) === HttpStatus.UNAUTHORIZED || this.handledByApp(error)) return;
     this.notifier.error(key);
     this.failureKeys.next(key);
   }

@@ -122,6 +122,7 @@ provideKlacksCommon({
   spokenTokenPrefixes: ['NAME', 'MAIL'],          // optional (KC_SPOKEN_TOKEN_PREFIXES), see section 6; default none
   llmHooks: { afterAiStep: () => … },             // optional (KC_LLM_HOOKS), see section 7
   llmWebSearch: ['DeepSeek', 'Anthropic'],        // optional (KC_LLM_WEB_SEARCH), see section 7; default none = no web search
+  errorHandledByApp: (error: HttpErrorResponse) => isRecoveryAnswer(error), // optional (KC_ERROR_HANDLED_BY_APP), see below
 }),
 importProvidersFrom(TranslateModule.forRoot({
   loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new AppLoader()) },
@@ -155,6 +156,14 @@ importProvidersFrom(TranslateModule.forRoot({
   The library shows its own failures through the notifier (failed load or write of the preferences; a 401 shows nothing, because the
   sign-in page takes over). **The app must not subscribe `PreferenceSyncService.failures` to its notifier any more**, or every error
   is shown twice. `failures` stays available for an app that wants to observe the keys for something else.
+- `errorHandledByApp` → `KC_ERROR_HANDLED_BY_APP: (error: HttpErrorResponse) => boolean` (optional, default: the app handles none):
+  for an error the app already handles itself (its own recovery or re-authentication prompt), the library shows **no text and no
+  toast**. The step still counts as failed: a list shows no load error, a choice goes back to the stored value (speech settings, voice,
+  model per task), a form or editor stays open with what was typed (provider save/add, model add, name list), an LLM write that
+  answers "done or text" completes without an answer, and discover, import and the model update end as at an ended session. It applies
+  to every place the library maps an HTTP error to a text or toast (preferences, speech, LLM; recording, microphone test, voice). Only an
+  `HttpErrorResponse` is passed; a provider-lock answer still switches the providers to locked. Distill's former recovery-way branch in
+  `errorKeyFor` goes here.
 - `fallbackLanguage` is the UI language used when neither the browser's stored copy nor the browser language is supported. Order:
   stored copy, then browser language, then `fallbackLanguage`. Default: `'en'` if supported, else the first entry of
   `supportedLanguages`. It must be one of `supportedLanguages`; `provideKlacksCommon` throws at once otherwise.

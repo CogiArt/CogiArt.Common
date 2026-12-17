@@ -43,7 +43,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { catchError, map, Observable, of, Subscription, switchMap, tap } from 'rxjs';
-import { HttpStatus, KC_SPOKEN_TOKEN_PREFIXES, statusOf, UiLanguage, WriteResult } from '../../core';
+import { HttpStatus, injectErrorHandledByApp, KC_SPOKEN_TOKEN_PREFIXES, statusOf, UiLanguage, WriteResult } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -66,6 +66,7 @@ export class SpeechOutputController {
   private readonly language = inject(LanguageService);
   private readonly revision = inject(SpeechSettingsRevisionService);
   private readonly tokenPrefixes = inject(KC_SPOKEN_TOKEN_PREFIXES);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly statusValue = signal<VoiceStatus | null>(null);
   private readonly failure = signal<string | null>(null);
@@ -216,6 +217,7 @@ export class SpeechOutputController {
       }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
+        if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
         const status = statusOf(error);
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
@@ -307,7 +309,9 @@ export class SpeechOutputController {
 
   private onError(id: number, error: unknown): void {
     if (id !== this.inFlightId) return;
-    const failure = synthesisFailureOf(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
+    const failure = this.handledByApp(error)
+      ? null
+      : synthesisFailureOf(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
     this.stop();
     if (failure !== null) this.failure.set(synthesisErrorKey(failure));
   }

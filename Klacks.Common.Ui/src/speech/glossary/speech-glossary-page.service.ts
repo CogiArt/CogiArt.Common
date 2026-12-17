@@ -15,7 +15,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
-import { HttpStatus, LoadedResource, statusOf } from '../../core';
+import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
 import { SPEECH_GLOSSARY_WRITE_OK, speechGlossaryFailure } from '../shared/speech-glossary-failure.helper';
 import { SpeechGlossary } from '../shared/speech-glossary.interface';
 import { SpeechGlossaryEntryRequest } from '../shared/speech-glossary-entry-request.interface';
@@ -26,6 +26,7 @@ import { DataSpeechGlossaryService } from '../shared/data-speech-glossary.servic
 export class SpeechGlossaryPageService {
   private readonly api = inject(DataSpeechGlossaryService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly resource = new LoadedResource<SpeechGlossary | null>(() => this.api.list(), null, this.destroyRef);
 
@@ -54,6 +55,7 @@ export class SpeechGlossaryPageService {
       tap(() => this.load()),
       map(() => SPEECH_GLOSSARY_WRITE_OK),
       catchError((error: unknown) => {
+        if (this.handledByApp(error)) return of({ ...SPEECH_GLOSSARY_WRITE_OK, handledByApp: true });
         const status = statusOf(error);
         if (status === HttpStatus.NOT_FOUND) this.load();
         return of(speechGlossaryFailure(status, error instanceof HttpErrorResponse ? error.error : null));

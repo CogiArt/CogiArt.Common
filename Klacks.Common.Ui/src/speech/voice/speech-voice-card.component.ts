@@ -99,6 +99,10 @@ export class SpeechVoiceCardComponent {
       )
       .subscribe((result) => {
         if (result.sessionEnded) return;
+        if (result.handledByApp === true) {
+          revert();
+          return;
+        }
         this.errorKey.set(result.errorKey);
         if (result.errorKey !== null) {
           revert();

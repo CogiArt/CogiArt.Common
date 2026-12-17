@@ -48,7 +48,7 @@ import {
   MicrophoneCheckKeys,
   MicrophoneRecordKeys,
 } from '../shared/microphone-test-keys.constants';
-import { errorKeyFor, HttpStatus, KC_MIC_PERMISSION_RESET, PreferenceStorageService, statusOf } from '../../core';
+import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_MIC_PERMISSION_RESET, PreferenceStorageService, statusOf } from '../../core';
 import { SpeechErrorKeys } from '../shared/speech-error-keys.constants';
 import { SpeechReason, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
@@ -90,6 +90,7 @@ export class MicrophoneTestService {
   private readonly language = inject(LanguageService).language;
   private readonly destroyRef = inject(DestroyRef);
   private readonly permissionReset = inject(KC_MIC_PERMISSION_RESET, { optional: true });
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly deviceList = signal<readonly AudioInputDevice[]>([]);
   private readonly storedDeviceId = signal(toAudioDeviceId(this.storage.read(SpeechStorageKeys.AUDIO_INPUT_DEVICE)) ?? '');
@@ -238,7 +239,7 @@ export class MicrophoneTestService {
       if (!this.ended) this.statusValue.set(status);
       return { status };
     } catch (error) {
-      return { failure: statusOf(error) };
+      return this.handledByApp(error) ? { failure: statusOf(error), handledByApp: true } : { failure: statusOf(error) };
     }
   }
 
@@ -264,7 +265,7 @@ export class MicrophoneTestService {
     const answer = await this.refreshStatus();
     if (this.ended) return;
     if ('failure' in answer) {
-      if (answer.failure === HttpStatus.UNAUTHORIZED) {
+      if (answer.failure === HttpStatus.UNAUTHORIZED || ('handledByApp' in answer && answer.handledByApp)) {
         this.setLine('speech', 'skipped');
       } else {
         this.setLine('speech', 'failed', errorKeyFor(answer.failure, {}));
@@ -384,7 +385,11 @@ export class MicrophoneTestService {
         },
         error: (failure: unknown) => {
           this.phaseValue.set('idle');
-          this.error.set(speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null));
+          this.error.set(
+            this.handledByApp(failure)
+              ? null
+              : speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null),
+          );
         },
       });
   }

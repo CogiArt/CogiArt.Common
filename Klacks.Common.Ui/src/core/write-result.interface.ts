@@ -3,4 +3,5 @@
 export interface WriteResult {
   readonly errorKey: string | null;
   readonly sessionEnded: boolean;
+  readonly handledByApp?: boolean;
 }

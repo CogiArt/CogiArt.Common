@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, throwError } from 'rxjs';
-import { KC_SPOKEN_TOKEN_PREFIXES, UiLanguage } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
@@ -16,6 +16,7 @@ import { SpeechSettings } from '../shared/speech-settings.interface';
 import { VoiceStatus } from '../shared/voice-status.interface';
 import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
 import { SpeechOutputController } from './speech-output.controller';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const SENTENCE_ONE = 'Das ist der erste ganze Satz. ';
@@ -74,6 +75,7 @@ describe('SpeechOutputController', () => {
         },
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: tokenPrefixes },
+        { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
       ],
     });
     speech = TestBed.inject(SpeechOutputController);
@@ -778,6 +780,17 @@ describe('SpeechOutputController', () => {
       expect(speech.speaking()).toBe(false);
     });
 
+    it('stops, does not repeat the request and shows nothing for an error the app handles itself', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'x');
+      calls[0].answer.error(new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY }));
+      await settle();
+
+      expect(speech.failureKey()).toBeNull();
+      expect(calls).toHaveLength(1);
+      expect(speech.speaking()).toBe(false);
+    });
+
     it('does not repeat the request and shows nothing for a 401 (the sign-in page takes over)', async () => {
       await failWith(401, null);
 
@@ -880,6 +893,16 @@ describe('SpeechOutputController', () => {
         { errorKey: null, sessionEnded: true },
       ]);
       expect(TestBed.inject(SpeechSettingsRevisionService).revision()).toBe(revision);
+    });
+
+    it('setMuted gives no text for an error the app handles itself and marks it as handled', () => {
+      enable();
+      const results: unknown[] = [];
+      updateSettings.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY })));
+      speech.setMuted(true).subscribe((value) => results.push(value));
+      settingsAnswer.next(STORED);
+
+      expect(results).toEqual([{ errorKey: null, sessionEnded: false, handledByApp: true }]);
     });
 
     it('muted is false while the state is not known and follows the switch for spoken replies', () => {

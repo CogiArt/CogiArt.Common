@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { TalkKey } from '../shared/speech-input.constants';
-import { KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, UiLanguage } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, UiLanguage } from '../../core';
 import { AudioRecording } from '../shared/audio-recording.interface';
 import { CaptureStart } from '../shared/capture-start.type';
 import { SpeechStatus } from '../shared/speech-status.interface';
@@ -18,6 +18,7 @@ import { LanguageService } from '../../language';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputController } from './speech-input.controller';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const RECORDING: AudioRecording = { samples: new Float32Array(1600).fill(0.1), sampleRate: 16000, quiet: false };
 const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' };
@@ -143,6 +144,7 @@ describe('SpeechInputController', () => {
         SpeechInputController,
         { provide: SpeechInputPreferencesService, useValue: preferences },
         { provide: MicrophoneAccessService, useValue: access },
+        { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
       ],
     });
     microphone = TestBed.inject(SpeechInputController);
@@ -674,6 +676,16 @@ describe('SpeechInputController', () => {
     expect(microphone.messageKey()).toBe(key);
     expect(microphone.phase()).toBe('idle');
     expect(heard).toEqual([]);
+  });
+
+  it('shows no text for an error the app handles itself, and sends once', async () => {
+    await record();
+    microphone.toggle();
+    transcription.error(new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY }));
+
+    expect(microphone.messageKey()).toBeNull();
+    expect(microphone.phase()).toBe('idle');
+    expect(api.transcribe).toHaveBeenCalledTimes(1);
   });
 
   it('shows no text for a 401, the sign-in page takes over, and sends once', async () => {

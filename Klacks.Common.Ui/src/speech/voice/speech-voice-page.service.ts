@@ -20,7 +20,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, effect, inject, Injectable, untracked } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
-import { GENERIC_ERROR_KEY, HttpStatus, LoadedResource, statusOf, WriteResult } from '../../core';
+import { GENERIC_ERROR_KEY, HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
@@ -34,6 +34,7 @@ export class SpeechVoicePageService {
   private readonly speech = inject(SpeechOutputController);
   private readonly revision = inject(SpeechSettingsRevisionService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly settingsResource = new LoadedResource<SpeechSettings | null>(() => this.api.settings(), null, this.destroyRef);
 
@@ -65,6 +66,7 @@ export class SpeechVoicePageService {
       tap(() => this.revision.changed()),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
+        if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
         const status = statusOf(error);
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),

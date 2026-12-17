@@ -21,6 +21,7 @@ export * from './icon-command/command-icons.constants';
 export * from './icon-command/icon-command-tone.type';
 export * from './icon-command/kc-icon-command.directive';
 export * from './icons/kc-icon-star.component';
+export * from './kc-error-handled-by-app';
 export * from './kc-language-hooks.interface';
 export * from './kc-llm-hooks.interface';
 export * from './kc-notifier-factory.interface';

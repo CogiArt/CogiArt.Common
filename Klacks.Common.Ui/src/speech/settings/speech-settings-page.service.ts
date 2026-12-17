@@ -19,7 +19,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, EMPTY, map, Observable, of, repeat, switchMap, tap } from 'rxjs';
-import { HttpStatus, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
+import { HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SPEECH_MODEL_POLL_MS, SpeechModelInstallState } from '../shared/speech.constants';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
 import { SpeechSettings } from '../shared/speech-settings.interface';
@@ -34,6 +34,7 @@ export class SpeechSettingsPageService {
   private readonly destroyRef = inject(DestroyRef);
   private readonly wait = inject(KC_WAIT);
   private readonly revision = inject(SpeechSettingsRevisionService);
+  private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly settingsResource = new LoadedResource<SpeechSettings | null>(() => this.api.settings(), null, this.destroyRef);
   private readonly statusResource = new LoadedResource<SpeechStatus | null>(() => this.api.status(), null, this.destroyRef);
@@ -71,6 +72,7 @@ export class SpeechSettingsPageService {
       }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
+        if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
         const status = statusOf(error);
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),

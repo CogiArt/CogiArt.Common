@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
-import { KcNotifier } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KcNotifier } from '../../core';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { VoiceStatus } from '../shared/voice-status.interface';
 import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
@@ -13,6 +13,7 @@ import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
 import { SpeechVoiceCardComponent } from './speech-voice-card.component';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const SETTINGS_URL = '/api/speech/settings';
 const VOICE_URL = '/api/speech/voice';
@@ -176,6 +177,22 @@ describe('SpeechVoiceCardComponent', () => {
       expect(textOf(field('kc-voice-error'))).toBe('That did not work. Please try again.');
       expect(toasts()).toEqual([]);
     });
+  });
+
+  it('says nothing for an error the app handles itself, shows no toast and puts the switch back', async () => {
+    TestBed.overrideProvider(KC_ERROR_HANDLED_BY_APP, { useValue: handledByTestApp });
+    await create();
+
+    const input = field<HTMLInputElement>('kc-voice-replies');
+    input.checked = false;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+    await settle(fixture);
+
+    expect(input.checked).toBe(true);
+    expect(textOf(field('kc-voice-error'))).toBe('');
+    expect(toasts()).toEqual([]);
   });
 
   describe('the voice', () => {

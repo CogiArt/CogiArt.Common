@@ -3,7 +3,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { KC_NOTIFIER, KcNotifier, PreferenceStorageService, UiLanguage } from '../core';
+import { KC_NOTIFIER, KcNotifier, KlacksCommonConfig, PreferenceStorageService, UiLanguage } from '../core';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../testing/handled-by-app.testing';
 import { LanguageService } from '../language';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
@@ -27,7 +28,12 @@ describe('PreferenceSyncService', () => {
   let failures: string[];
   let notifier: KcNotifier;
 
-  const setup = (cachedTheme: string | null, cachedLanguage: string | null, supportedLanguages?: readonly UiLanguage[]): void => {
+  const setup = (
+    cachedTheme: string | null,
+    cachedLanguage: string | null,
+    supportedLanguages?: readonly UiLanguage[],
+    config: Partial<KlacksCommonConfig> = {},
+  ): void => {
     storage = {
       read: vi.fn((key: string) => (key === 'theme' ? cachedTheme : key === 'language' ? cachedLanguage : null)),
       write: vi.fn(),
@@ -36,7 +42,7 @@ describe('PreferenceSyncService', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        kcTestConfig(supportedLanguages ? { supportedLanguages } : {}),
+        kcTestConfig({ ...(supportedLanguages ? { supportedLanguages } : {}), ...config }),
         { provide: PreferenceStorageService, useValue: storage },
         kcTestTranslation(),
       ],
@@ -308,6 +314,23 @@ describe('PreferenceSyncService', () => {
 
     expect(failures).toEqual([]);
     expect(notifier.error).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for a failure the app handles itself, and the error of any other', () => {
+    setup('light', 'en', undefined, { errorHandledByApp: handledByTestApp });
+
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+    service.changeTheme('dark');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+
+    expect(failures).toEqual([]);
+    expect(notifier.error).not.toHaveBeenCalled();
+
+    service.changeLanguage('de');
+    http.expectOne({ method: 'PUT', url: LANGUAGE_URL }).flush(null, SERVER_ERROR);
+
+    expect(failures).toEqual([SAVE_ERROR_KEY]);
   });
 
   it('runs quick changes of one value one after the other, so the last choice is the one that stays', () => {

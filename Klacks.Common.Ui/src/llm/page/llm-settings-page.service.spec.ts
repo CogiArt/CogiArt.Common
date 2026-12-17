@@ -4,6 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { Signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { KC_ERROR_HANDLED_BY_APP } from '../../core';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 import { LlmModel } from '../shared/llm-model.interface';
 import { LlmProvider } from '../shared/llm-provider.interface';
 import { ModelSyncResult } from '../shared/model-sync-result.interface';
@@ -1303,6 +1305,101 @@ describe('LlmSettingsPageService', () => {
       one('GET', '/api/llm/models/sync-log?limit=20').flush([]);
       one('GET', TASKS_URL).flush([taskOf({ modelId: 'synced' })]);
       expect(service.tasks()[0].modelId).toBe('synced');
+    });
+  });
+
+  describe('an error the app handles itself (KC_ERROR_HANDLED_BY_APP)', () => {
+    beforeEach(() => {
+      http.verify();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          LlmSettingsPageService,
+          { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
+        ],
+      });
+      service = TestBed.inject(LlmSettingsPageService);
+      http = TestBed.inject(HttpTestingController);
+    });
+
+    const handled = (request: TestRequest): void => request.flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+
+    it('shows no load text for a list the app handles', () => {
+      service.load();
+      handled(one('GET', '/api/llm/providers'));
+      one('GET', '/api/llm/models').flush([model()]);
+      one('GET', TASKS_URL).flush(tasks);
+
+      expect(service.loadErrorKey()).toBeNull();
+    });
+
+    it('neither saves nor gives a text when the app handles a provider save or add, so the dialog stays open', () => {
+      const save = outcomeOf(service.saveProvider(provider(), form()));
+      handled(one('PUT', '/api/llm/providers/deepseek'));
+      const add = outcomeOf(service.addProvider(addForm()));
+      handled(one('POST', '/api/llm/providers'));
+
+      expect([save.saved, save.key, add.saved, add.key]).toEqual([false, null, false, null]);
+    });
+
+    it.each([
+      ['deleteProvider', () => service.deleteProvider('deepseek'), 'DELETE', '/api/llm/providers/deepseek'],
+      ['setDefaultModel', () => service.setDefaultModel('chat'), 'PUT', '/api/llm/models/chat/default'],
+      ['setTaskModel', () => service.setTaskModel('writing', 'chat'), 'PUT', '/api/llm/tasks/writing'],
+    ] as const)('gives %s neither "done" (null) nor a text: it completes without an answer', (_name, write, method, url) => {
+      const answers: (string | null)[] = [];
+      let completed = false;
+      write().subscribe({ next: (key) => answers.push(key), complete: () => (completed = true) });
+
+      handled(one(method, url));
+
+      expect(answers).toEqual([]);
+      expect(completed).toBe(true);
+    });
+
+    it('ends discover, import and model update quietly, as at an ended session', () => {
+      let discovery: ProviderDiscoveryOutcome | undefined;
+      service.discoverProviders().subscribe((value) => (discovery = value));
+      handled(one('POST', '/api/llm/providers/discover'));
+      const imported: CandidateImportResult[] = [];
+      service
+        .importProviders([
+          {
+            providerId: 'my-ai',
+            providerName: 'My AI',
+            baseUrl: 'https://my-ai.example.org/v1/',
+            apiVersion: null,
+            requiresApiKey: true,
+            docsUrl: null,
+            source: 'catalog',
+            connectivity: 'Reachable',
+          },
+        ])
+        .subscribe((value) => imported.push(value));
+      handled(one('POST', '/api/llm/providers'));
+      let sync: ModelSyncOutcome | undefined;
+      service.syncModels().subscribe((value) => (sync = value));
+      handled(one('POST', '/api/llm/models/sync'));
+
+      expect([discovery?.errorKey, discovery?.sessionEnded]).toEqual([null, true]);
+      expect(imported.map((result) => [result.errorKey, result.sessionEnded])).toEqual([[null, true]]);
+      expect([sync?.errorKey, sync?.sessionEnded]).toEqual([null, true]);
+    });
+
+    it('still switches to the locked state when the app also claims the lock answer', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting(), LlmSettingsPageService, { provide: KC_ERROR_HANDLED_BY_APP, useValue: () => true }],
+      });
+      service = TestBed.inject(LlmSettingsPageService);
+      http = TestBed.inject(HttpTestingController);
+
+      service.deleteProvider('deepseek').subscribe();
+      one('DELETE', '/api/llm/providers/deepseek').flush({ status: 403, title: 'providerSettingsLocked' }, APP_HANDLED_STATUS);
+
+      expect(service.providerSettingsLocked()).toBe(true);
     });
   });
 });

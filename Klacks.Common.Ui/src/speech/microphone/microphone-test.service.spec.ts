@@ -8,7 +8,7 @@ import { MICROPHONE_CHECK_FAILURE_KEYS, MICROPHONE_RECORD_FAILURE_KEYS, Micropho
 import { SpeechErrorKeys, SpeechStatusKeys } from '../shared/speech-error-keys.constants';
 import { SpeechLimits } from '../shared/speech.constants';
 import { TestStorageKeys } from '../../testing/speech-storage-keys.testing';
-import { GENERIC_ERROR_KEY, UNREACHABLE_ERROR_KEY } from '../../core';
+import { GENERIC_ERROR_KEY, KC_ERROR_HANDLED_BY_APP, UNREACHABLE_ERROR_KEY } from '../../core';
 import { AudioInputDevice } from '../shared/audio-input-device.interface';
 import { AudioRecording } from '../shared/audio-recording.interface';
 import { CaptureStart } from '../shared/capture-start.type';
@@ -20,6 +20,7 @@ import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../../testing/kc-translation.testing';
 import { LanguageService } from '../../language';
 import { MicrophoneTestService } from './microphone-test.service';
+import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const STATUS_URL = '/api/speech/status';
 const TRANSCRIBE_URL = '/api/speech/transcribe?language=en';
@@ -72,6 +73,7 @@ describe('MicrophoneTestService', () => {
         { provide: MicrophoneAccessService, useValue: access },
         { provide: AudioCaptureService, useValue: capture },
         { provide: AudioPlaybackService, useValue: playback },
+        { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -384,6 +386,11 @@ describe('MicrophoneTestService', () => {
       (await statusRequest()).flush(null, { status: 401, statusText: 'Unauthorized' });
       await run;
       expect(line('speech')?.state).toBe('skipped');
+
+      run = service.runCheck();
+      (await statusRequest()).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+      await run;
+      expect(line('speech')?.state).toBe('skipped');
     });
 
     it('probes the system default when the stored microphone is not in the list', async () => {
@@ -634,6 +641,16 @@ describe('MicrophoneTestService', () => {
       http.expectOne(TRANSCRIBE_URL).error(new ProgressEvent('error'));
 
       expect(service.errorKey()).toBe(UNREACHABLE_ERROR_KEY);
+      expect(service.phase()).toBe('idle');
+    });
+
+    it('says nothing for an error the app handles itself and ends the busy state', async () => {
+      create();
+
+      await record();
+      http.expectOne(TRANSCRIBE_URL).flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+
+      expect(service.errorKey()).toBeNull();
       expect(service.phase()).toBe('idle');
     });
 

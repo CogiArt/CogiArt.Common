@@ -119,7 +119,7 @@ export class SpeechGlossaryCardComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((result) => {
-        if (result.sessionEnded) return;
+        if (result.sessionEnded || result.handledByApp === true) return;
         this.termErrorKey.set(result.termErrorKey);
         this.mishearingsErrorKey.set(result.mishearingsErrorKey);
         this.errorKey.set(result.errorKey);

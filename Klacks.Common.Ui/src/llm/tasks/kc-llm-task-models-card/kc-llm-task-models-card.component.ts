@@ -9,7 +9,8 @@
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
  * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction)
  * offers "No correction" (speech correction) or "No model" in place of the default; only while no usable model of its own answers
- * (effectiveModelId null) does it say that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
+ * (effectiveModelId null) does it say that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice;
+ * so it does, without a text, when the app handles the error itself (the write then completes without an answer).
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
  * @param errors - i18n key of the last refusal per task key
@@ -93,6 +94,7 @@ export class KcLlmTaskModelsCardComponent {
   protected choose(task: LlmTask, select: HTMLSelectElement): void {
     const previous = this.selectedValue(task);
     const modelId = select.value === DEFAULT_VALUE ? null : select.value;
+    let answered = false;
     this.savingTaskKey.set(task.taskKey);
     this.setError(task.taskKey, null);
     this.page
@@ -101,10 +103,16 @@ export class KcLlmTaskModelsCardComponent {
         finalize(() => this.savingTaskKey.set(null)),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((errorKey) => {
-        if (errorKey === null) return;
-        this.setError(task.taskKey, errorKey);
-        select.value = previous;
+      .subscribe({
+        next: (errorKey) => {
+          answered = true;
+          if (errorKey === null) return;
+          this.setError(task.taskKey, errorKey);
+          select.value = previous;
+        },
+        complete: () => {
+          if (!answered) select.value = previous;
+        },
       });
   }
 

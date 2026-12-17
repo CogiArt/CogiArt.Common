@@ -21,6 +21,7 @@
  * KC_LLM_HOOKS - told after an AI setup step (defaults to doing nothing)
  * KC_LLM_WEB_SEARCH - the names of the providers whose web search the app uses for the provider discovery, shown in its texts;
  *   empty (the default) means the app offers no web search
+ * KC_ERROR_HANDLED_BY_APP - optional (kc-error-handled-by-app.ts); errors the app handles itself get no library text or toast
  */
 import { inject, InjectionToken, Type } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';

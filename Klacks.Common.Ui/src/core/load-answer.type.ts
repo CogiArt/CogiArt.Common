@@ -1,3 +1,3 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export type LoadAnswer<TValue> = { readonly ok: true; readonly value: TValue } | { readonly ok: false; readonly status: number };
+export type LoadAnswer<TValue> = { readonly ok: true; readonly value: TValue } | { readonly ok: false; readonly status: number; readonly handledByApp?: true };

@@ -2,4 +2,4 @@
 
 import { SpeechStatus } from './speech-status.interface';
 
-export type StatusAnswer = { readonly status: SpeechStatus } | { readonly failure: number };
+export type StatusAnswer = { readonly status: SpeechStatus } | { readonly failure: number; readonly handledByApp?: true };
