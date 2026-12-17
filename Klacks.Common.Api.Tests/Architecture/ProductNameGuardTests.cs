@@ -7,7 +7,7 @@ namespace Klacks.Common.Api.Tests.Architecture;
 [TestFixture]
 public class ProductNameGuardTests
 {
-    private static readonly string[] ProductNames = ["Distill", "Pennino"];
+    private static readonly string[] ProductNames = ["Distill", "Pennino", "Dodi", "Klacksy"];
 
     [Test]
     public void Library_never_names_an_including_app()

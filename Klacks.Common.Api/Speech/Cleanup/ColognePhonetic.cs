@@ -6,7 +6,7 @@ namespace Klacks.Common.Api.Speech.Cleanup;
 
 /// <summary>
 /// The Cologne phonetics ("Kölner Phonetik") of a German word: a code of digits that is the same for words that sound alike
-/// ("Klaxi" and "Klacksy" are both 4548). Umlauts count as their base vowel and "ß" as "s"; letters outside a–z are left out. Used
+/// ("Klaxi" and "Klacksi" are both 4548). Umlauts count as their base vowel and "ß" as "s"; letters outside a–z are left out. Used
 /// by the cleanup guard to tell whether a term of the name list may stand for a recognised word. Also the distance of two codes.
 /// </summary>
 public static class ColognePhonetic

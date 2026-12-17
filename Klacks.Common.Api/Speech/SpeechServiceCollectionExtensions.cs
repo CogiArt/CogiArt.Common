@@ -8,6 +8,7 @@ using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Synthesis;
 using Klacks.Common.Api.Speech.Transcription;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,7 @@ namespace Klacks.Common.Api.Speech;
 /// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
 /// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the ports of the post-processing
 /// (<see cref="ISpeechCorrectionModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
-/// no budget).
+/// no budget) and of the voice (<see cref="ISpokenTextFilter"/>: no filter).
 /// </summary>
 internal static class SpeechServiceCollectionExtensions
 {
@@ -30,6 +31,7 @@ internal static class SpeechServiceCollectionExtensions
         services.TryAddScoped<ISpeechCorrectionModelResolver, NoSpeechCorrectionModel>();
         services.TryAddScoped<ISpeechGlossaryNameSource, NoSpeechGlossaryNames>();
         services.TryAddScoped<ILlmUsageMeter, UnlimitedLlmUsageMeter>();
+        services.TryAddScoped<ISpokenTextFilter, NoSpokenTextFilter>();
         services.AddScoped<ISpeechCleaner, SpeechCleaner>();
         services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
         services.AddSingleton<LocalSpeechTarget>();
@@ -51,6 +53,8 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<ICloudSttClient, CloudSttClient>();
         services.AddScoped<ISpeechTranscriptRefiner, SpeechTranscriptRefiner>();
         services.AddScoped<SpeechTranscriptionService>();
+        services.AddScoped<SpokenTextPreparer>();
+        services.AddScoped<ILocalTtsClient, LocalTtsClient>();
         return services;
     }
 }

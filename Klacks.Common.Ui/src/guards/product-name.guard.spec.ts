@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { BUILD_OUTPUT_FOLDERS, collectFiles } from '../testing/source-files.testing';
 
 const UI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PRODUCT_NAMES: readonly string[] = ['distill', 'pennino'];
+const PRODUCT_NAMES: readonly string[] = ['distill', 'pennino', 'dodi', 'klacksy'];
 const SCANNED_EXTENSIONS: readonly string[] = ['.ts', '.html', '.scss', '.json'];
 const EXEMPT_SUFFIXES: readonly string[] = ['.spec.ts', '.testing.ts'];
 const SKIPPED: readonly string[] = [...BUILD_OUTPUT_FOLDERS, 'testing', 'guards'];

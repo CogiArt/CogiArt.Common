@@ -16,7 +16,7 @@ namespace Klacks.Common.Api.Speech.Cleanup;
 /// Joining or splitting words with the same letters ("host point" and "Hostpoint") is free for words that are not protected. An empty
 /// answer and a recognised text of more than <see cref="SpeechCleanupLimits.MaxTokens"/> tokens are refused. The guard checks the
 /// form of the text, not its meaning: "ich sage nein, ich komme nicht" may still become "Ich komme nicht.", and two terms with the same
-/// code (Klacks and Klacksy) cannot be told apart. Ported from the measured prototype (rules of 2026-12-12).
+/// code (Klacks and Klacksi) cannot be told apart. Ported from the measured prototype (rules of 2026-12-12).
 /// </summary>
 public static class SpeechCleanupGuard
 {
