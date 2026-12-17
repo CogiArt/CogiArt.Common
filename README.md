@@ -468,13 +468,16 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   without one, the default model when the task falls back (`FallbackToDefault`), else null. **`speech-correction` never falls back**,
   whatever the app declares (owner decision 2026-12-17, see section 6). An undeclared key throws `ArgumentException`. A stored choice
   that stops being usable stays stored; a row of a key the app no longer declares is ignored and never deleted.
-- **Usable** (`LlmModelUsability`, one rule for the default, the task resolve, set-default, the task list and the sync): model on,
-  provider on, base URL allowed by the endpoint rule, key present when the provider requires one, stored key still opens.
+- **Usable**: model on, provider on, base URL allowed by the endpoint rule, key present when the provider requires one
+  (`LlmEndpointPolicy.IsUsable`). `LlmModelUsability.TryOpen` adds "the stored key still opens"; it decides the default and task
+  resolve, the task list and `PUT tasks/{taskKey}`. Set-default, the sync and the cloud-speech bridge check `LlmEndpointPolicy` only
+  (no decryption), as Distill's readiness did.
 - **Endpoint rule**: https, or plain http to this machine, or plain http without a key; `AllowKeyOverPlainHttp = true` also allows a
   keyed provider over plain http to another machine (a LAN gateway without TLS). `GET api/llm/administration` returns
   `{ providerSettingsLocked, allowKeyOverPlainHttp }`, and the UI applies the same rule. The library blocks no LAN or private address;
   that is the app's customizer.
-- **Set-default rule**: only a usable model becomes the default (409 otherwise); the default cannot be switched off or deleted.
+- **Set-default rule**: only a model that passes `LlmEndpointPolicy.IsUsable` becomes the default (409 otherwise); the default cannot
+  be switched off or deleted.
 - **Provider lock** (`ProviderSettingsLocked`): creating, changing, deleting and discovering providers answer **403** with the problem
   title `providerSettingsLocked` (`ProviderSettingsLockFilter`, added after the app's own filters, so the app's refusal comes first;
   no fresh-sign-in mark). Models, the sync, the default and the tasks stay writable. The UI hides the provider commands and shows the
@@ -517,7 +520,8 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
 `OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
 `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-17 with `grep -rlE` over
-`Klacks.Common.Api/`, 17 files). **Every new caller is added to that test list on purpose**, and to the app's list with it.
+`Klacks.Common.Api/`, 17 files; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
+**Every new caller is added to that test list on purpose**, and to the app's list with it.
 
 ```
 # build or send a request (paths below Klacks.Common.Api/)
@@ -528,6 +532,7 @@ Llm/Clients/Gemini/GeminiLlmProviderClient.cs
 Llm/Clients/GenericOpenAiCompatibleLlmProviderClient.cs
 Llm/Clients/MistralLlmProviderClient.cs
 Llm/Clients/OpenAiCompatibleLlmProviderClient.cs
+Llm/Clients/OpenAiLlmProviderClient.cs           # sends through its base class; not matched by the guard pattern itself
 Llm/Clients/ResponseObservingHandler.cs          # DelegatingHandler of llm-sync: observes the answer, passes the request on
 Llm/Discovery/ConnectivityProbeLlmProviderClient.cs
 Llm/Providers/LlmProviderFactory.cs              # creates the named clients, sends nothing itself
@@ -546,7 +551,6 @@ Llm/Clients/LlmHttpClientLimits.cs
 Llm/Clients/LlmHttpClientNames.cs
 Llm/Clients/LlmHttpClientSetup.cs
 Llm/Clients/NoLlmHttpClientCustomizer.cs
-Llm/Clients/OpenAiLlmProviderClient.cs
 Llm/LlmServiceCollectionExtensions.cs
 Speech/Cleanup/LocalCleanupContract.cs
 Speech/Cleanup/LocalCleanupHttpClientSetup.cs
@@ -612,11 +616,13 @@ Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, ch
 = `deepseek | openai | local | custom`, `base_url varchar(500)`, `model_name varchar(200)`, `protected_api_key varchar(4000) null`,
 `updated_utc timestamptz`). Its keys are protected under the purpose `Klacks.Pennino.Secrets.v1`, with its own app name and key ring.
 
-1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1"` (the same string, so the stored key opens without
-   re-protecting), tasks `writing` and `speech-correction`; `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
+1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1"`. The library protects with
+   `IDataProtectionProvider.CreateProtector(SecretPurpose).Protect(string)` (one purpose, no sub-purpose, string form). The stored key
+   opens without re-protecting **only if** Pennino protected it the same way, under the same app name and key ring (to be checked by
+   PC 1; otherwise `Unprotect` with Pennino's protector and `Protect` again once), tasks `writing` and `speech-correction`; `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
 2. A Pennino migration adds the four `llm_` tables, then a data step (one time, in the same migration or at start after migrate):
    `LlmProviderPresetSeeder.SeedAsync`; one provider from the row (`deepseek`/`openai` → that preset id; `local`/`custom` → a new id,
-   e.g. `local` or `custom`) with `base_url`, **`protected_api_key` copied as it is**, `requires_api_key` = key present,
+   e.g. `local` or `custom`) with `base_url`, **`protected_api_key` copied as it is** (see 1), `requires_api_key` = key present,
    `is_enabled = true`; one `llm_model_setting` (`model_id` via `SyncedModelRules.NewModelId`, `api_model_id` = `model_name`,
    `is_enabled = true`, `is_default = true`, `added_by_sync = false`); one `llm_task_model` row `writing` → that model.
    `speech-correction` stays unset, so **dictation is not AI-corrected until the owner picks a model for it** (owner decision).

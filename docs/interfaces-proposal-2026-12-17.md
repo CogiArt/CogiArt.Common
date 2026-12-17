@@ -167,8 +167,8 @@ guide. The open questions of that plan were taken as follows. Where this changes
 - **Addresses:** the library checks only the shape of `LocalSttUrl`/`CleanupUrl` (`ServiceAddressRule`); private, LAN and loopback
   hosts are never blocked, plain http to another machine is allowed. Distill keeps "no key over plain http" and "cleanup only on a
   local host" in its own options code before it binds `o.Speech`.
-- **Outbound HTTP only in `LocalSttClient`, `CloudSttClient`, `LocalCleanupClient`** (Pennino's guard allow-lists the suffixes
-  `SttClient`, `SpeechProviderClient`, `CleanupClient`). `LocalSttClient` also lists the models; there is no separate models client.
+- **Outbound HTTP only in `LocalSttClient`, `CloudSttClient`, `LocalCleanupClient`** (superseded by 8.6: Pennino's guard lists the
+  exact files of README 7, not suffixes). `LocalSttClient` also lists the models; there is no separate models client.
 - **Install status without an installer (S3):** `SpeechModelInventory` reads Klacks.Stt's `v1/models` only for `GET api/speech/status`,
   at most every 30 s, never in front of a transcription; a listed model is `Ready`, an unlisted one stays `Installing`. No new state,
   no JSON change.
@@ -222,8 +222,8 @@ integration guide. The decisions of that plan were taken as recommended. Where t
   (`Speech synthesis: … ms, prepared … chars, audio … s, outcome …, voice …, model …`), so 8.2 can be measured.
 - **Required app keys:** ten in total (four new: `settings.speech.voice-privacy`, `settings.speech.voice-replies-hint`,
   `settings.speech.voice-unreachable`, `speech.voice-error.voice-not-installed`).
-- **Outbound HTTP:** one new client, `LocalTtsClient`, on the existing named client `local-stt`; allowed suffixes `SttClient`,
-  `SpeechProviderClient`, `CleanupClient`, `TtsClient`. The README lists the exact files that call out versus those that only name
+- **Outbound HTTP:** one new client, `LocalTtsClient`, on the existing named client `local-stt`; the library's own guard
+  pins the files (8.6; apps list exact files, not suffixes). The README lists the exact files that call out versus those that only name
   HTTP types, for an app's own guard.
 - **Added after Pennino's S1 tests (not in the S2 plan):**
   - `KcSpeechOptions.LocalSttAvailable` (default `true`): an app without Klacks.Stt offers and accepts only cloud models, the first
@@ -260,9 +260,9 @@ Where this changes sections 1–8.3, 8.6 wins.
   speech-only app needs no Data Protection, purpose or LLM tables.
 - **Wire model id = `modelId` (string)**, not `modelSettingId` (changes 8.3); the table stores the uuid. `PUT api/llm/tasks/{taskKey}`
   takes `{ modelId | null }`, is `Destructive` (like set-default, changes 8.3's `Write`) and answers 409 for a model that is not usable.
-- **One usability rule** (`LlmModelUsability`) for the default, the task resolve, set-default, the task list and the sync: model on,
-  provider on, endpoint allowed, key present when required, stored key still opens (changes 8.3's "has a key": a keyless local model
-  counts).
+- **Usability:** model on, provider on, endpoint allowed, key present when required (`LlmEndpointPolicy.IsUsable`; changes 8.3's
+  "has a key": a keyless local model counts). The default and task resolve, the task list and `PUT tasks/{taskKey}` also require that
+  the stored key still opens (`LlmModelUsability.TryOpen`); set-default, the sync and the cloud-speech bridge do not decrypt.
 - **Fallback per task** (`KcLlmTask.FallbackToDefault`, default true). **`speech-correction` never falls back** (owner decision
   2026-12-17): without its own usable model the correction is `skipped`. The task card offers "Keine Korrektur" and says "Ohne Modell
   keine Korrektur"; `GET api/llm/tasks` carries `fallbackToDefault`, and its effective model is null then.
