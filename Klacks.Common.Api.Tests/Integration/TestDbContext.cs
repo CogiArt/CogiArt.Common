@@ -1,0 +1,15 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Common.Api.Tests.Integration;
+
+/// <summary>
+/// A context like the one an app keeps: it holds no table of its own and takes the library's configurations.
+/// </summary>
+/// <param name="options">Npgsql with snake_case names</param>
+public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyKlacksCommonConfigurations();
+}

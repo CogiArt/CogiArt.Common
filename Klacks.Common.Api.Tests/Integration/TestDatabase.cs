@@ -1,0 +1,57 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Common.Api.Tests.Integration;
+
+/// <summary>
+/// The database of the integration tests: <c>klacks_common_test</c> only (any other name is refused, so a test never empties a real
+/// database). It is created from the library model once per run and emptied before each test.
+/// </summary>
+internal static class TestDatabase
+{
+    internal const string DatabaseName = "klacks_common_test";
+    private const string ConnectionVariable = "KLACKS_COMMON_TEST_DB";
+    private const string LocalDefault = "Host=localhost;Port=5434;Database=klacks_common_test;Username=postgres;Password=admin";
+    private const string DatabaseKey = "Database";
+
+    private static readonly SemaphoreSlim CreateLock = new(1, 1);
+    private static bool _created;
+
+    internal static string ConnectionString => Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
+
+    internal static string Require(string connectionString)
+    {
+        var builder = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+        var name = builder.TryGetValue(DatabaseKey, out var value) ? value?.ToString() : null;
+        return name == DatabaseName
+            ? connectionString
+            : throw new InvalidOperationException($"Integration tests only run against the database {DatabaseName}.");
+    }
+
+    internal static DbContextOptions<TestDbContext> Options() =>
+        new DbContextOptionsBuilder<TestDbContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options;
+
+    internal static TestDbContext CreateContext() => new(Options());
+
+    internal static async Task ResetAsync()
+    {
+        await using var context = CreateContext();
+        await CreateLock.WaitAsync();
+        try
+        {
+            if (!_created)
+            {
+                await context.Database.EnsureDeletedAsync();
+                await context.Database.EnsureCreatedAsync();
+                _created = true;
+            }
+        }
+        finally
+        {
+            CreateLock.Release();
+        }
+
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference");
+    }
+}
