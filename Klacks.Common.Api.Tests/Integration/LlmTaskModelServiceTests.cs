@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Integration;
@@ -250,15 +251,29 @@ public class LlmTaskModelServiceTests
             LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", null, DefaultModel, "Default model", true));
     }
 
+    [Test]
+    public async Task A_model_deleted_between_the_check_and_the_write_is_refused_like_an_unusable_one()
+    {
+        var vanished = Model("vanished", "vanished-api", TaskProvider);
+        var settings = Substitute.For<ILlmSettingsRepository>();
+        settings.FindModelAsync("vanished", Arg.Any<CancellationToken>()).Returns(vanished);
+        settings.FindProviderAsync(TaskProvider, Arg.Any<CancellationToken>()).Returns(Provider(TaskProvider, TaskBaseUrl));
+
+        var result = await Service(settings).SetAsync(WritingTask, "vanished", CancellationToken.None);
+
+        result.ShouldBe(SetLlmTaskModelResult.ModelNotUsable);
+        (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
     private LlmProviderFactory Factory() =>
         LlmFactoryBuilder.Factory(_services, NewContext(), _protector, NullLogger<LlmProviderFactory>.Instance);
 
-    private LlmTaskModelService Service()
+    private LlmTaskModelService Service(ILlmSettingsRepository? settings = null)
     {
         var context = NewContext();
         var options = Options.Create(LlmFactoryBuilder.Options());
         return new LlmTaskModelService(
-            new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context),
+            settings ?? new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context),
             new LlmTaskRegistry(options), new LlmEndpointPolicy(options), new FixedTimeProvider(Now));
     }
 

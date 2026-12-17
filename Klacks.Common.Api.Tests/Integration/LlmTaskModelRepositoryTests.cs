@@ -67,6 +67,10 @@ public class LlmTaskModelRepositoryTests
     }
 
     [Test]
-    public async Task A_row_for_a_missing_model_is_refused_by_the_database() =>
-        await Should.ThrowAsync<Exception>(() => _repository.UpsertAsync("writing", Guid.NewGuid(), First, CancellationToken.None));
+    public async Task A_row_for_a_missing_model_is_refused_by_the_database()
+    {
+        (await _repository.UpsertAsync("writing", Guid.NewGuid(), First, CancellationToken.None)).ShouldBeFalse();
+
+        (await _repository.ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
 }

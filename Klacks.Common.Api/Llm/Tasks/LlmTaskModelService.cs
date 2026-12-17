@@ -71,7 +71,8 @@ public sealed class LlmTaskModelService(
             return SetLlmTaskModelResult.ModelNotUsable;
         }
 
-        await taskModels.UpsertAsync(taskKey, model.Id, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-        return SetLlmTaskModelResult.Done;
+        return await taskModels.UpsertAsync(taskKey, model.Id, timeProvider.GetUtcNow().UtcDateTime, cancellationToken)
+            ? SetLlmTaskModelResult.Done
+            : SetLlmTaskModelResult.ModelNotUsable;
     }
 }

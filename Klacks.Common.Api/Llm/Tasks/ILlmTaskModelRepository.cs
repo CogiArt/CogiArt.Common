@@ -11,8 +11,8 @@ public interface ILlmTaskModelRepository
     /// <summary>The model chosen for the task, or null without a row.</summary>
     Task<LlmModelSetting?> FindModelOfTaskAsync(string taskKey, CancellationToken cancellationToken);
 
-    /// <summary>Stores the model of the task, replacing an earlier choice.</summary>
-    Task UpsertAsync(string taskKey, Guid modelSettingId, DateTime updatedUtc, CancellationToken cancellationToken);
+    /// <summary>Stores the model of the task, replacing an earlier choice. Returns false and stores nothing when the model no longer exists.</summary>
+    Task<bool> UpsertAsync(string taskKey, Guid modelSettingId, DateTime updatedUtc, CancellationToken cancellationToken);
 
     /// <summary>Removes the choice of the task; the task then uses the default model.</summary>
     Task RemoveAsync(string taskKey, CancellationToken cancellationToken);
