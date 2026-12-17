@@ -15,6 +15,8 @@ public class ModelAreaTests
 {
     private const string LlmTablePrefix = "llm_";
 
+    private const string SpeechTablePrefix = "speech_";
+
     [Test]
     public void A_speech_only_model_has_no_llm_table()
     {
@@ -36,6 +38,20 @@ public class ModelAreaTests
 
         TableNames(context).Where(table => table.StartsWith(LlmTablePrefix, StringComparison.Ordinal))
             .ShouldBe(["llm_model_setting", "llm_model_sync_log", "llm_provider_setting", "llm_task_model"], ignoreOrder: true);
+    }
+
+    [Test]
+    public void A_model_without_speech_has_no_speech_table()
+    {
+        using var preferencesOnly = new PreferencesOnlyTestDbContext(
+            new DbContextOptionsBuilder<PreferencesOnlyTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        using var llmOnly = new LlmWithoutSpeechTestDbContext(
+            new DbContextOptionsBuilder<LlmWithoutSpeechTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
+
+        TableNames(preferencesOnly).ShouldBe(["owner_preference"]);
+        TableNames(llmOnly).Where(table => table.StartsWith(SpeechTablePrefix, StringComparison.Ordinal)).ShouldBeEmpty();
+        TableNames(llmOnly).ShouldContain("owner_preference");
+        TableNames(llmOnly).Count(table => table.StartsWith(LlmTablePrefix, StringComparison.Ordinal)).ShouldBe(4);
     }
 
     private static List<string> TableNames(DbContext context) =>

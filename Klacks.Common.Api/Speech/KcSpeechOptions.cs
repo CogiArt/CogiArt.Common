@@ -25,6 +25,20 @@ public sealed partial class KcSpeechOptions
 
     public const string DefaultCleanupModel = "openwhispr-text-edit-2b";
 
+    public const string AreaNotEnabledMessage =
+        "The speech area is switched off: KlacksCommonOptions.Speech.Enabled is false, so its endpoints cannot be mapped.";
+
+    public const string EnabledOutsideCallbackMessage =
+        "KlacksCommonOptions.Speech.Enabled must be set in the AddKlacksCommon callback: the speech area is registered from it.";
+
+    /// <summary>
+    /// True (the default) when the app uses the speech area: its services, its endpoints (<c>MapKlacksCommonSpeech</c>) and its tables.
+    /// False for an app without speech (only colour scheme and language, or a headless app with the LLM area): nothing of the area is
+    /// registered, <c>MapKlacksCommonSpeech</c> refuses with <see cref="AreaNotEnabledMessage"/> and the app passes
+    /// <c>KlacksCommonAreas.WithoutSpeech</c> to <c>ApplyKlacksCommonConfigurations</c>. Set it in the <c>AddKlacksCommon</c> callback.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
     public string LocalSttUrl { get; set; } = DefaultLocalSttUrl;
 
     /// <summary>

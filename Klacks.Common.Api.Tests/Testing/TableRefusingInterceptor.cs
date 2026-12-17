@@ -6,12 +6,15 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Klacks.Common.Api.Tests.Testing;
 
 /// <summary>
-/// Makes the test database look like an app's database without the LLM tables: every command that names one of them fails like a
-/// missing table would, so a speech-only host proves it never touches them.
+/// Makes the test database look like an app's database without the tables of one area: every command that names a table with the
+/// prefix fails like a missing table would, so a host without that area proves it never touches them.
 /// </summary>
-internal sealed class LlmTableRefusingInterceptor : DbCommandInterceptor
+/// <param name="tablePrefix">The table prefix of the area, for example <see cref="Llm"/> or <see cref="Speech"/></param>
+internal sealed class TableRefusingInterceptor(string tablePrefix) : DbCommandInterceptor
 {
-    private const string LlmTablePrefix = "llm_";
+    internal const string Llm = "llm_";
+
+    internal const string Speech = "speech_";
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result) =>
@@ -35,8 +38,8 @@ internal sealed class LlmTableRefusingInterceptor : DbCommandInterceptor
         DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(Refuse(command, result));
 
-    private static T Refuse<T>(DbCommand command, T result) =>
-        command.CommandText.Contains(LlmTablePrefix, StringComparison.OrdinalIgnoreCase)
-            ? throw new InvalidOperationException("relation of the LLM area does not exist")
+    private T Refuse<T>(DbCommand command, T result) =>
+        command.CommandText.Contains(tablePrefix, StringComparison.OrdinalIgnoreCase)
+            ? throw new InvalidOperationException($"relation {tablePrefix}… does not exist")
             : result;
 }

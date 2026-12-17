@@ -298,3 +298,10 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   error the library shows no text and no toast anywhere it maps HTTP errors (preferences, LLM page and cards, speech cards, recording,
   microphone test, voice); the step still fails (choices go back, forms stay open, discover/import/model update end as at an ended
   session). `LoadAnswer` and `WriteResult` gained an optional `handledByApp`. A provider-lock answer still switches to locked.
+- **Speech is an optional area (R1):** `KlacksCommonOptions.Speech.Enabled` (default **true**, so nothing changes for an app that says
+  nothing), set in the `AddKlacksCommon` callback like `Llm.Enabled` (`KcSpeechOptions.EnabledOutsideCallbackMessage` otherwise). Off:
+  no speech service, no `local-stt`/`local-cleanup` client, no LLM↔speech bridge, no check of `LocalSttUrl`; `MapKlacksCommonSpeech`
+  stops with `KcSpeechOptions.AreaNotEnabledMessage`. Tables: new flag `KlacksCommonAreas.WithoutSpeech` (an opt-out, because the
+  existing calls `ApplyKlacksCommonConfigurations()` and `(Llm)` must keep the speech tables). Proven hosts: theme + language only, and
+  a headless host with the LLM area and no speech (both in Development, i.e. with scope and build validation, neither touches a
+  `speech_` table).

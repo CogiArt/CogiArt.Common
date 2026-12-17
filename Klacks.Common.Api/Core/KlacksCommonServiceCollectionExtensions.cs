@@ -22,7 +22,9 @@ namespace Klacks.Common.Api.Core;
 /// correction, no cloud model) and needs neither Data Protection, nor a secret purpose, nor the LLM tables. The speech address, the
 /// LLM tasks and (with the LLM area) the secret purpose are checked when the app starts. The library never configures Data
 /// Protection: the app calls <c>AddDataProtection</c> (application name, key ring) and the default <see cref="ISecretProtector"/> only
-/// consumes its <c>IDataProtectionProvider</c>.
+/// consumes its <c>IDataProtectionProvider</c>. The speech area is on by default; an app without speech switches it off with
+/// <see cref="KcSpeechOptions.Enabled"/> in the same callback (same rule as the LLM switch): then nothing of it is registered, its
+/// address is not checked and the bridge to the LLM area is left out too.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -32,6 +34,7 @@ public static class KlacksCommonServiceCollectionExtensions
         var probe = new KlacksCommonOptions();
         configure?.Invoke(probe);
         var llmEnabled = probe.Llm.Enabled;
+        var speechEnabled = probe.Speech.Enabled;
 
         var options = services.AddOptions<KlacksCommonOptions>();
         if (configure is not null)
@@ -39,7 +42,8 @@ public static class KlacksCommonServiceCollectionExtensions
             options.Configure(configure);
         }
 
-        options.Validate(value => value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
+        options.Validate(value => !value.Speech.Enabled || value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
+            .Validate(value => value.Speech.Enabled == speechEnabled, KcSpeechOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
@@ -53,10 +57,18 @@ public static class KlacksCommonServiceCollectionExtensions
         if (llmEnabled)
         {
             services.AddKlacksCommonLlm<TContext>();
+        }
+
+        if (llmEnabled && speechEnabled)
+        {
             services.AddKlacksCommonLlmSpeech();
         }
 
-        services.AddKlacksCommonSpeech<TContext>();
+        if (speechEnabled)
+        {
+            services.AddKlacksCommonSpeech<TContext>();
+        }
+
         return services;
     }
 }

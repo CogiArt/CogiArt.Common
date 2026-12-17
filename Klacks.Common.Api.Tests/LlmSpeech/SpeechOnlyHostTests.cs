@@ -125,7 +125,7 @@ public class SpeechOnlyHostTests
         builder.Services.AddDbContext<TestDbContext>(options => options
             .UseNpgsql(TestDatabase.ConnectionString)
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(new LlmTableRefusingInterceptor()));
+            .AddInterceptors(new TableRefusingInterceptor(TableRefusingInterceptor.Llm)));
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddKlacksCommon<TestDbContext>(options => options.Speech.LocalSttUrl = ServiceAddress);
         builder.Services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => service);

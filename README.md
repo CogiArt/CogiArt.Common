@@ -23,6 +23,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S1: recognition, glossary, AI correction, mic test | `Speech` | `speech` (+ `core` additions) | done, demo proven with fake services (no key, no outside call) |
 | Speech S2: voice output (TTS, voice choice, spoken replies, mute, speech interruption) | `Speech` | `speech` (+ `core` additions) | done, demo proven with a fake voice (no key, no outside call) |
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
+| Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent) | – | – | planned |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
@@ -184,8 +185,9 @@ builder.Services.AddKlacksCommon<AppDbContext>(o => o.SupportedUiLanguages = ["d
 
 protected override void OnModelCreating(ModelBuilder modelBuilder)
 {
-    modelBuilder.ApplyKlacksCommonConfigurations();                       // preferences (and speech) only
+    modelBuilder.ApplyKlacksCommonConfigurations();                       // preferences and speech (speech is on by default)
     // modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm); // with the LLM area, see section 7
+    // modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.WithoutSpeech); // speech switched off, see "Optional areas" below
     // the app adds its own foreign keys, e.g. owner_preference.owner_id -> owner_account
 }
 
@@ -196,6 +198,16 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
 });
 ```
 
+- **Optional areas.** Colour scheme and UI language are always there. Speech is **on by default** (`o.Speech.Enabled = true`), the
+  LLM area **off** (`o.Llm.Enabled = false`). Both switches must be set **inside the `AddKlacksCommon` callback** (it also runs on a
+  probe instance at registration; a later `Configure` that changes them stops the start with `…EnabledOutsideCallbackMessage`). With
+  `o.Speech.Enabled = false` nothing of the speech area is registered (no services, no named clients `local-stt`/`local-cleanup`, no
+  speech bridges to the LLM area; the client `cloud-stt` belongs to the LLM area and stays registered with it), `LocalSttUrl` is not checked, `MapKlacksCommonSpeech` stops with
+  `KcSpeechOptions.AreaNotEnabledMessage`, and the app passes `KlacksCommonAreas.WithoutSpeech` to `ApplyKlacksCommonConfigurations`
+  (no `speech_` table). Combinations: theme + language only (`Speech.Enabled = false`, `WithoutSpeech`); a headless agent app with the
+  LLM area and no speech (`Speech.Enabled = false`, `Llm.Enabled = true`, `Llm | WithoutSpeech`); none of them needs a UI entry. The
+  existing call `ApplyKlacksCommonConfigurations()` / `(KlacksCommonAreas.Llm)` keeps adding the speech tables, so an app that says
+  nothing changes nothing.
 - Each app keeps **its own DbContext and migrations**. After the first integration, `dotnet ef migrations add` must produce **no**
   change for Distill, because table, column, index and constraint names are Distill's. New apps get the tables with their first
   migration.

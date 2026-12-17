@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -46,7 +47,8 @@ namespace Klacks.Common.Api.Speech;
 /// speakable, or the kind of failure like the transcription. <c>GET voice</c> says whether the voice is ready and what the owner chose.
 /// Enums are read and written with
 /// the app's JSON options (the app registers <c>JsonStringEnumConverter</c>). The library sets no policy: the app's callback attaches
-/// its own to each endpoint by its <see cref="KcEndpointKind"/>.
+/// its own to each endpoint by its <see cref="KcEndpointKind"/>. It maps only when the speech area is on
+/// (<see cref="KcSpeechOptions.Enabled"/>), else it stops with <see cref="KcSpeechOptions.AreaNotEnabledMessage"/>.
 /// </summary>
 public static class SpeechEndpoints
 {
@@ -56,6 +58,11 @@ public static class SpeechEndpoints
         this IEndpointRouteBuilder routes,
         Action<IEndpointConventionBuilder, KcEndpointKind> configure)
     {
+        if (!routes.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Speech.Enabled)
+        {
+            throw new InvalidOperationException(KcSpeechOptions.AreaNotEnabledMessage);
+        }
+
         configure(
             routes.MapGet(SpeechRoutes.Settings, (SpeechSettingsService service, CancellationToken cancellationToken) =>
                 service.GetAsync(cancellationToken)),

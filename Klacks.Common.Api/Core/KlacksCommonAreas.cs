@@ -3,12 +3,14 @@
 namespace Klacks.Common.Api.Core;
 
 /// <summary>
-/// The optional areas whose tables <see cref="KlacksCommonModelBuilderExtensions.ApplyKlacksCommonConfigurations"/> adds to the
-/// app's model; the preferences and the speech tables are always added.
+/// The areas that change which tables <see cref="KlacksCommonModelBuilderExtensions.ApplyKlacksCommonConfigurations"/> adds to the
+/// app's model. The preference tables are always added; the speech tables unless the app passes <see cref="WithoutSpeech"/> (the
+/// speech area is on by default, so leaving it out is an opt-out); the LLM tables only with <see cref="Llm"/>.
 /// </summary>
 [Flags]
 public enum KlacksCommonAreas
 {
     None = 0,
     Llm = 1,
+    WithoutSpeech = 2,
 }
