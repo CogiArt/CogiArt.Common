@@ -3,7 +3,7 @@
 /**
  * Settings page of the demo, laid out like the profile page of the sister products: the headline, a section header in capitals
  * with a line below and the library's cards as tiles: the appearance card (theme and UI language) and, in the section "Speech", the
- * speech settings, the name list, the microphone test and the demo's own input bar that uses the headless speech input. An error
+ * speech settings, the name list, the microphone test, the voice and the demo's own input bar that uses the headless speech input. An error
  * text the library reports (a load or a save failed) is shown above the sections.
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
@@ -13,6 +13,7 @@ import {
   SpeechGlossaryCardComponent,
   SpeechMicrophoneTestCardComponent,
   SpeechSettingsCardComponent,
+  SpeechVoiceCardComponent,
 } from '@klacks/common/speech';
 import { DemoNotifier } from '../demo-notifier';
 import { SpeechInputBarComponent } from '../speech-input-bar/speech-input-bar.component';
@@ -25,6 +26,7 @@ import { SpeechInputBarComponent } from '../speech-input-bar/speech-input-bar.co
     SpeechSettingsCardComponent,
     SpeechGlossaryCardComponent,
     SpeechMicrophoneTestCardComponent,
+    SpeechVoiceCardComponent,
     SpeechInputBarComponent,
   ],
   templateUrl: './settings-page.component.html',

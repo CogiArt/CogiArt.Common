@@ -69,5 +69,40 @@
     @if (speech.messageKey(); as key) {
       <p id="demo-speech-message" class="demo-speech-warning" role="status">{{ key | translate: speech.messageParams() }}</p>
     }
+
+    <div class="demo-speech-row demo-voice-row">
+      <button id="demo-voice-answer" type="button" class="btn btn-sm normal-btn" (click)="playDemoAnswer()">
+        {{ 'demo.speech.voice.answer' | translate }}
+      </button>
+      <button
+        id="demo-voice-mute"
+        type="button"
+        class="btn btn-sm normal-btn"
+        [attr.aria-pressed]="voice.muted()"
+        [disabled]="voice.status() === null"
+        (click)="toggleMuted()"
+      >
+        {{ (voice.muted() ? 'demo.speech.voice.replies-off' : 'demo.speech.voice.replies-on') | translate }}
+      </button>
+      @if (voice.speaking()) {
+        <button id="demo-voice-stop" type="button" class="btn btn-sm normal-btn" [attr.aria-label]="'speech.output.stop' | translate" (click)="voice.stop()">
+          {{ 'demo.speech.voice.stop' | translate }}
+        </button>
+      }
+    </div>
+    <p id="demo-voice-state" class="card-note" aria-live="polite">
+      @if (voice.speaking()) {
+        {{ (voice.answering() ? 'demo.speech.voice.speaking-answer' : 'demo.speech.voice.speaking') | translate }}
+      }
+      @if (speech.listening()) {
+        <span id="demo-speech-listening">{{ 'demo.speech.voice.listening' | translate }}</span>
+      }
+    </p>
+    @if (voice.failureKey(); as key) {
+      <p id="demo-voice-failure" class="demo-speech-warning" role="status">{{ key | translate }}</p>
+    }
+    @if (muteErrorKey(); as key) {
+      <p id="demo-voice-mute-error" class="demo-speech-warning" role="alert">{{ key | translate }}</p>
+    }
   </div>
 </section>

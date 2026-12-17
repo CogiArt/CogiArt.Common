@@ -30,6 +30,7 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
   ],
   ['/api/speech/status', { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' }],
   ['/api/speech/glossary', { builtIn: [{ term: 'Mirabelle', mishearings: ['mira bell'] }], own: [] }],
+  ['/api/speech/voice', { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' }],
 ];
 
 describe('SettingsPageComponent', () => {
@@ -43,7 +44,7 @@ describe('SettingsPageComponent', () => {
     const backend = TestBed.inject(HttpTestingController);
     for (let round = 0; round < 3; round++) {
       for (const [url, body] of SPEECH_ANSWERS) {
-        for (const request of backend.match(url)) request.flush(body);
+        for (const request of backend.match(url)) if (!request.cancelled) request.flush(body);
       }
       await fixture.whenStable();
       fixture.detectChanges();
@@ -88,7 +89,7 @@ describe('SettingsPageComponent', () => {
     expect(text('#kc-appearance-header')).not.toBe('profile.settings.title');
   });
 
-  it('shows the section "Speech" with the three library cards and the demo input bar', async () => {
+  it('shows the section "Speech" with the four library cards and the demo input bar', async () => {
     await render('de');
 
     expect(text('h2#demo-settings-speech-heading')).toBe('Sprache');
@@ -96,6 +97,8 @@ describe('SettingsPageComponent', () => {
     expect(section?.querySelector('kc-speech-settings-card')).not.toBeNull();
     expect(section?.querySelector('kc-speech-glossary-card')).not.toBeNull();
     expect(section?.querySelector('kc-speech-microphone-test-card')).not.toBeNull();
+    expect(section?.querySelector('kc-speech-voice-card#demo-speech-voice-card')).not.toBeNull();
+    expect(section?.querySelector('demo-speech-input-bar button#demo-voice-answer')).not.toBeNull();
     expect(section?.querySelector('demo-speech-input-bar input#demo-speech-input')).not.toBeNull();
     expect(text('#demo-speech-phase')).toBe('Bereit');
   });

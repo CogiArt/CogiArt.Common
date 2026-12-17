@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
+using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Demo.Api;
 using Klacks.Common.Demo.Api.FakeStt;
@@ -12,7 +13,9 @@ using Microsoft.EntityFrameworkCore;
 // Demo host of the library: the preferences and the speech area over the database klacks_common_demo (migrated at start), the
 // supported UI languages from Demo:SupportedUiLanguages and the demo request header on every endpoint that writes (every kind but
 // Read). Speech runs without any real service or key: Demo:Speech points the library at the fake speech service and the fake
-// cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode).
+// cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode). The
+// fake speech service also stands in for the voice (Demo:Speech:VoiceMode); Demo:Speech:FakeCloudProvider names a stand-in cloud
+// provider, and Demo:Speech:LocalSttAvailable=false runs the demo like an app without a local speech service.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -23,6 +26,8 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
 builder.Services.AddDbContext<DemoDbContext>(options => DemoDatabase.Configure(options, connectionString));
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
+builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName);
+builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
 {
     if (supportedLanguages.Length > 0)

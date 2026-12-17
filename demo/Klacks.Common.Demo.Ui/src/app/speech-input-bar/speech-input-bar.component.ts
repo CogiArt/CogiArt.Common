@@ -6,14 +6,18 @@
  * field. The talk-mode button is the controller's press (on a computer it switches the talk mode; then holding the space bar in the
  * field talks, via kcHoldToTalk), the record button its toggle (start, and a second click sends). A text that came back without the
  * correction it asked for is marked and explained. The bar asks the status again whenever the speech settings change.
+ * It also plays the app's role for the voice (the root SpeechOutputController): "Demo answer" calls prepare in its click handler and
+ * then streams a fixed answer of three sentences as begin, three text events and end, so the voice reads it sentence by sentence
+ * when spoken replies are on; the speaker button is the stored switch for spoken replies (muted/setMuted); the stop button ends
+ * the voice while it speaks; a mark shows while the microphone listens during an answer (speech interruption).
  * @param text - The content of the field
  * @param lastText - The last recognised text; null before the first one
  */
-import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
-import { KcHoldToTalkDirective, SpeechInputController, SpeechSettingsRevisionService } from '@klacks/common/speech';
-import { DEMO_SPEECH_PHASE_KEYS } from './speech-input-bar.constants';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { KcHoldToTalkDirective, SpeechInputController, SpeechOutputController, SpeechSettingsRevisionService } from '@klacks/common/speech';
+import { DEMO_ANSWER_KEYS, DEMO_SPEECH_PHASE_KEYS } from './speech-input-bar.constants';
 
 @Component({
   selector: 'demo-speech-input-bar',
@@ -25,22 +29,44 @@ import { DEMO_SPEECH_PHASE_KEYS } from './speech-input-bar.constants';
 })
 export class SpeechInputBarComponent {
   protected readonly speech = inject(SpeechInputController);
+  protected readonly voice = inject(SpeechOutputController);
+  protected readonly muteErrorKey = signal<string | null>(null);
   protected readonly phaseKeys = DEMO_SPEECH_PHASE_KEYS;
   protected readonly text = signal('');
   protected readonly lastText = signal<string | null>(null);
 
   private readonly revision = inject(SpeechSettingsRevisionService).revision;
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     effect(() => {
       this.revision();
-      untracked(() => this.speech.refresh());
+      untracked(() => {
+        this.speech.refresh();
+        this.voice.refresh();
+      });
     });
     this.speech.transcripts.pipe(takeUntilDestroyed()).subscribe((speech) => {
       this.lastText.set(speech.text);
       const current = this.text().trim();
       this.text.set(current === '' ? speech.text : `${current} ${speech.text}`);
     });
+  }
+
+  protected playDemoAnswer(): void {
+    this.voice.prepare();
+    this.voice.answer({ kind: 'begin' });
+    for (const key of DEMO_ANSWER_KEYS) this.voice.answer({ kind: 'text', text: `${this.translate.instant(key) as string} ` });
+    this.voice.answer({ kind: 'end' });
+  }
+
+  protected toggleMuted(): void {
+    this.muteErrorKey.set(null);
+    this.voice
+      .setMuted(!this.voice.muted())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => this.muteErrorKey.set(result.errorKey));
   }
 
   protected onInput(event: Event): void {
