@@ -119,6 +119,19 @@ public class StoredKeyCloudSpeechProviderClientTests
         string.Join("\n", _logs.AllText).ShouldNotContain("not-a-protected-payload");
     }
 
+    [Test]
+    public async Task A_provider_whose_stored_key_no_longer_opens_is_not_offered_for_speech()
+    {
+        var provider = Provider(CloudSpeechModels.GroqProviderId);
+        provider.ProtectedApiKey = LlmFactoryBuilder.Protector().Protect(Key);
+        await AddAsync(provider);
+        var source = Source();
+
+        (await source.ListUsableProviderIdsAsync(CancellationToken.None)).ShouldBeEmpty();
+        (await new CloudSpeechProviders(source).ListUsableAsync(CancellationToken.None)).ShouldBeEmpty();
+        (await source.CreateClientAsync(CloudSpeechModels.GroqProviderId, CancellationToken.None)).ShouldBeNull();
+    }
+
     private StoredKeyCloudSpeechProviderClient Source()
     {
         var settings = new LlmSettingsRepository<TestDbContext>(_context);
@@ -128,7 +141,8 @@ public class StoredKeyCloudSpeechProviderClientTests
             settings,
             new LlmEndpointPolicy(Options.Create(LlmFactoryBuilder.Options())),
             _services.GetRequiredService<IHttpClientFactory>(),
-            factory);
+            factory,
+            LlmFactoryBuilder.Usability(_protector));
     }
 
     private async Task AddAsync(LlmProviderSetting provider)

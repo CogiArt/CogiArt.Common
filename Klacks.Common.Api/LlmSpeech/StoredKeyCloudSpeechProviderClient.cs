@@ -10,7 +10,9 @@ namespace Klacks.Common.Api.LlmSpeech;
 /// <summary>
 /// The default cloud speech providers of an app that keeps its keys in the library's provider table. A cloud recognition model can be
 /// used when its own provider (<see cref="CloudSpeechModels"/>) is stored, switched on, holds a key (also when it is stored as needing
-/// none) and its endpoint is allowed (<see cref="LlmEndpointPolicy.IsUsable"/>). Its client is the named client
+/// none) that still opens (<see cref="LlmModelUsability.IsKeyUnreadable"/>; a key of another key ring is not offered, the status then
+/// says that the key is missing and the provider card of the LLM area says that it no longer opens) and its endpoint is allowed
+/// (<see cref="LlmEndpointPolicy.IsUsable"/>). Its client is the named client
 /// <see cref="LlmHttpClientNames.CloudStt"/> (so the app's <see cref="ILlmHttpClientCustomizer"/> applies), configured by the provider
 /// factory from the stored key: base address and key header. Null when the provider cannot be used or its key cannot be decrypted; the
 /// key never reaches a log line. An app with its own source registers it before <c>AddKlacksCommon</c>.
@@ -19,8 +21,13 @@ namespace Klacks.Common.Api.LlmSpeech;
 /// <param name="endpointPolicy">The endpoint rule and readiness with the app's switch for a key over plain http</param>
 /// <param name="httpClientFactory">Creates the named cloud speech client</param>
 /// <param name="providers">Configures the client from the stored provider and its decrypted key</param>
+/// <param name="usability">Tells whether the stored key still opens</param>
 public sealed class StoredKeyCloudSpeechProviderClient(
-    ILlmSettingsRepository settings, LlmEndpointPolicy endpointPolicy, IHttpClientFactory httpClientFactory, LlmProviderFactory providers)
+    ILlmSettingsRepository settings,
+    LlmEndpointPolicy endpointPolicy,
+    IHttpClientFactory httpClientFactory,
+    LlmProviderFactory providers,
+    LlmModelUsability usability)
     : ICloudSpeechProviderSource
 {
     public async Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken)
@@ -50,5 +57,6 @@ public sealed class StoredKeyCloudSpeechProviderClient(
     private bool Serves(LlmProviderSetting provider) =>
         CloudSpeechModels.All.Any(model => string.Equals(model.ProviderId, provider.ProviderId, StringComparison.Ordinal))
         && !string.IsNullOrEmpty(provider.ProtectedApiKey)
-        && endpointPolicy.IsUsable(provider);
+        && endpointPolicy.IsUsable(provider)
+        && !usability.IsKeyUnreadable(provider);
 }
