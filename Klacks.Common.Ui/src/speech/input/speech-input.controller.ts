@@ -11,7 +11,8 @@
  * correction (the server decides whether it runs and says in correction how it went); the recognised text goes out through
  * transcripts with the text before the local smoothing (when the server smoothed it) and the correction outcome, and an empty
  * text gives a hint instead. lastCorrection keeps the outcome of the last text and uncorrected is true when the correction timed
- * out or failed, so the bar can mark the text for a check; the mark is cleared when the next recording begins. The bar never waits
+ * out or failed, so the bar can mark the text for a check; the mark is cleared when the next recording begins, and by
+ * resetCorrection, which the app calls once it has sent the text (the mark then belongs to no text any more). The bar never waits
  * for the correction: phase "sending" must not disable the app's field, the owner keeps typing while the text is on its way.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
  * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
@@ -212,6 +213,10 @@ export class SpeechInputController {
 
   clearMessage(): void {
     this.setMessage(null);
+  }
+
+  resetCorrection(): void {
+    this.correction.set(null);
   }
 
   cancel(): void {

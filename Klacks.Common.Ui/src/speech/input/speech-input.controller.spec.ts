@@ -898,6 +898,18 @@ describe('SpeechInputController', () => {
       expect(microphone.lastCorrection()).toBeNull();
       expect(microphone.messageKey()).toBe('assistant.microphone.nothing-recognised');
     });
+
+    it('controller_resetCorrection_clears_the_mark_after_the_app_sent_the_text_and_leaves_the_rest', async () => {
+      await answer({ text: 'eins', correction: 'uncorrected-error' });
+      expect(microphone.lastCorrection()).toBe('uncorrected-error');
+      expect(microphone.uncorrected()).toBe(true);
+
+      microphone.resetCorrection();
+
+      expect(microphone.lastCorrection()).toBeNull();
+      expect(microphone.uncorrected()).toBe(false);
+      expect(microphone.phase()).toBe('idle');
+    });
   });
 
   it('controller_calls_the_before_recording_hook_and_works_without_it', async () => {
