@@ -24,7 +24,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S2: voice output (TTS, voice choice, spoken replies, mute, speech interruption) | `Speech` | `speech` (+ `core` additions) | done, demo proven with a fake voice (no key, no outside call) |
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
-| Speech S3: model install service (install-only, idempotent) | – | – | planned |
+| Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -236,7 +236,7 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   that is not valid JSON also gives 400, but with an empty body and no `errors`, so the mapping must cope with a 400 without them.
   (Checked against the demo API on 2026-12-17.)
 
-### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output)
+### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output; S3: model installation)
 
 #### API
 
@@ -263,7 +263,10 @@ that address, never logged), `InternalServiceHost` (one container host that coun
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
 `SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
-"Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 8). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
+"Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 8),
+`InstallVoiceModel` (default `true`: the installer also installs the voice model) and `AdditionalModelIds` (default empty: further
+Klacks.Stt model ids the installer installs; each must look like a model id, `^[a-z0-9][a-z0-9._-]{0,99}$`, and must not be a cloud
+model, else the start fails with `KcSpeechOptions.InvalidAdditionalModelIdMessage`). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
 http(s) address without user info, query or fragment. A malformed `CleanupUrl` only means "no cleanup service".
 
 Ports (all optional; without them nothing throws; an app that must bring its own resolver or cloud source makes that fail-closed, see section 8):
@@ -296,7 +299,7 @@ Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus
 |---|---|---|
 | `GET api/speech/settings` | Read | never an address or a key |
 | `PUT api/speech/settings` | Write | JSON, at most 16384 bytes; 400 keys `Engine`, `ReplyVoice`, `RecognitionModel` |
-| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel }`; the only place that reads Klacks.Stt's model list (at most every 30 s) |
+| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel }`; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
 | `POST api/speech/transcribe?language=..&correct=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
 | `GET api/speech/glossary` | Read | `{ builtIn, own }` |
 | `POST api/speech/glossary` | Write | 201 with the entry; 400 `Term`/`Mishearings`, 409 full (100 entries) |
@@ -335,7 +338,31 @@ The app's assistant skills `SetReplyVoice`/`SetSpokenReplies` call `SpeechVoiceS
 the voice before the change and throws `ArgumentException` for a voice outside `SpeechVoiceIds.All`; `SetSpokenRepliesAsync(on)`
 returns the switch before the change); there is no route for them, and the skills, their texts and knowledge stay in the app.
 
-Outbound HTTP of the speech area (the exact list of every calling file of the library, LLM included, is in section 7): `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
+Model installation (S3): with the speech area on, `AddKlacksCommon` registers a hosted service (`SpeechModelInstallService`) that
+installs the models the app needs on Klacks.Stt: the chosen local recognition model (none while a cloud model is chosen), the voice
+model (`InstallVoiceModel`) and `AdditionalModelIds`, in that order, each with one `POST v1/models/{id}` (no body, limit 45 min, only
+models the list does not show yet). It runs at start, after every saved speech setting (`SpeechSettingsService` wakes it) and when the
+model list of the status or voice route changed; a failed pass is tried again after 30 s, doubling up to 6 h, a pass with an
+installation still running elsewhere after 30 s, and with the engine off or `LocalSttAvailable = false` it does nothing and looks again
+every 5 min. It only installs: it never uninstalls, never sets a default model of Klacks.Stt and changes nothing else, so several apps
+can share one Klacks.Stt; a second caller of the same model waits on Klacks.Stt and gets 200, and a 409 would count as "still
+running", not as an error. A chosen Ribbon model that cannot be installed is followed by Parakeet (Distill's fallback). The installer
+owns the install state (`chosenModel` of the status route, `models` and the reasons `ModelsInstalling`/`ModelsInstallRetrying` of the
+voice route); the model list read by those routes only updates the installed set. **Klacks.Stt accepts an installation only with its
+admin key:** with a client key (`ApiKey` that only opens transcription, speech and the model list) every installation answers 401,
+the pass counts as failed and is tried again with backoff, and the cards say "will be tried again" until an admin installs the models.
+Every installation call writes one Information line (ids and numbers only, never an address or a key):
+
+```
+Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}
+```
+
+`Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `Refused` (any other answer) or `Unreachable`.
+A failed model does not stop the next one; an unreachable service ends the pass. A test host or an app that must not install anything
+removes the `IHostedService` registration whose implementation type is `SpeechModelInstallService` after `AddKlacksCommon` (as
+`ModelInstallerRegistration.WithoutModelInstaller` in the test project does).
+
+Outbound HTTP of the speech area (the exact list of every calling file of the library, LLM included, is in section 7): `LocalSttClient` (health, model list, model installation, transcription; named client `local-stt`, with
 `LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over),
 `LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key) and `LocalTtsClient` (synthesis and the voice
 check, on `local-stt`). The two named clients follow no redirect, use no proxy, have no own timeout (every call has its own limit) and
@@ -449,7 +476,9 @@ What else changes for Distill when it switches to the library:
 #### UI voice output (`@klacks/common/speech`, S2)
 
 - Card `<kc-speech-voice-card>` (spoken replies switch, voice choice of ten, speech interruption switch, state, sample button with stop);
-  it provides its own page service. The app places it next to the other speech cards.
+  it provides its own page service. The app places it next to the other speech cards. While the speech models are being installed
+  (or will be tried again) it asks the voice state again every 10 s without a spinner (`SpeechOutputController.refreshQuietly`), so
+  it reaches ready by itself (S3).
 - `SpeechOutputController` is **root**, so the card, the app's bar, its message speakers and its explanation buttons share one voice
   and one stop. Signals: `status`, `refreshing`, `enabled` (ready and spoken replies on), `muted`, `speaking`, `answering`,
   `readingKey`, `failureKey`. Playback uses the Web Audio API (no `<audio>` element, so a strict Content-Security-Policy is fine).
@@ -595,7 +624,7 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
 `OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
-`IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-17 with `grep -rlE` over
+`IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-18 with `grep -rlE` over
 `Klacks.Common.Api/`, 18 files; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
 **Every new caller is added to that test list on purpose**, and to the app's list with it.
 
@@ -628,6 +657,7 @@ Llm/Clients/LlmHttpClientLimits.cs
 Llm/Clients/LlmHttpClientNames.cs
 Llm/Clients/LlmHttpClientSetup.cs
 Llm/Clients/NoLlmHttpClientCustomizer.cs
+Llm/Clients/SizeCappedContent.cs
 Llm/LlmServiceCollectionExtensions.cs
 Speech/Cleanup/LocalCleanupContract.cs
 Speech/Cleanup/LocalCleanupHttpClientSetup.cs

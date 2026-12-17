@@ -171,7 +171,7 @@ guide. The open questions of that plan were taken as follows. Where this changes
   exact files of README 7, not suffixes). `LocalSttClient` also lists the models; there is no separate models client.
 - **Install status without an installer (S3):** `SpeechModelInventory` reads Klacks.Stt's `v1/models` only for `GET api/speech/status`,
   at most every 30 s, never in front of a transcription; a listed model is `Ready`, an unlisted one stays `Installing`. No new state,
-  no JSON change.
+  no JSON change. *Replaced by S3 (8.9):* the installer owns the state; the inventory only updates the installed set.
 - **`correction` outcome:** `corrected` (cleanup changed the text, or a checked step answered, changed or not), `uncorrected-timeout`
   (a step ran into the deadline, or less than 500 ms was left for the correction), `uncorrected-error` (exception, refused, truncated,
   empty, reasoning-only, leftover pseudonym, moved too far, or the name list failed), `skipped` (not asked, both switches off, no model,
@@ -264,7 +264,9 @@ Where this changes sections 1–8.3, 8.6 wins.
   takes `{ modelId | null }`, is `Destructive` (like set-default, changes 8.3's `Write`) and answers 409 for a model that is not usable.
 - **Usability:** model on, provider on, endpoint allowed, key present when required (`LlmEndpointPolicy.IsUsable`; changes 8.3's
   "has a key": a keyless local model counts). The default and task resolve, the task list and `PUT tasks/{taskKey}` also require that
-  the stored key still opens (`LlmModelUsability.TryOpen`); set-default, the sync and the cloud-speech bridge do not decrypt.
+  the stored key still opens (`LlmModelUsability.TryOpen`); set-default and the sync do not decrypt. *Changed with S3 (8.9):* the
+  cloud-speech bridge (`StoredKeyCloudSpeechProviderClient`) does decrypt: a provider whose stored key no longer opens
+  (`LlmModelUsability.IsKeyUnreadable`) is not offered for speech.
 - **Fallback per task** (`KcLlmTask.FallbackToDefault`, default true). **`speech-correction` never falls back** (owner decision
   2026-12-17): without its own usable model the correction is `skipped`. The task card offers "Keine Korrektur" and says "Ohne Modell
   keine Korrektur"; `GET api/llm/tasks` carries `fallbackToDefault`, and its effective model is null then.
@@ -332,3 +334,38 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   have none. A mismatch stops the start with a message naming the switch and the fix (`KlacksCommonModelCheck.*Message`). A hosted
   service rather than a startup filter, so a headless host is checked as well. Tested for the four mismatches, both at once, and the
   four consistent combinations.
+
+### 8.9 S3 as built (2026-12-18)
+
+- **What is installed:** a hosted service (`SpeechModelInstallService`, speech area only) runs one pass of `SpeechModelInstaller`:
+  the chosen local recognition model (none while a cloud model is chosen), the voice model (new option `InstallVoiceModel`, default
+  true) and the new option `AdditionalModelIds` (checked at start: model-id shape, no cloud id), in that order, deduplicated, only
+  ids Klacks.Stt does not list yet. One `POST v1/models/{id}` per model through `LocalSttClient.InstallAsync` (no body, 45 min);
+  a chosen Ribbon that fails is followed by Parakeet (Distill). Nothing is uninstalled, no default is set (8.1 "shared Klacks.Stt").
+- **When:** at start, after every saved speech setting (`SpeechSettingsService` wakes the trigger; Distill wakes it only for some
+  changes, the library for every change, a pass with nothing to do costs one model list), and when the model list read by the status
+  or voice route differs from the installed set. Backoff after a failed pass 30 s, doubling, at most 6 h; engine off or
+  `LocalSttAvailable = false`: nothing, look again after 5 min.
+- **Answers:** 200/201 installed; 409 = still running elsewhere (Klacks.Stt never sends it today, a second caller of the same model
+  waits there and gets 200), state stays `Installing`, recheck after 30 s without growing the backoff; 401/403 `NotAllowed`, 404
+  `UnknownModel`, any other answer `Refused`, no answer `Unreachable` (ends the pass). Each is its own outcome
+  (`SpeechModelInstallOutcome`) rather than Distill's `SpeechFailureKind?`.
+- **Klacks.Stt needs its admin key to install.** A client key opens only the model list, transcription and speech, so every
+  installation answers 401 and the cards stay at "will be tried again". An app that shares one Klacks.Stt with a client key has to
+  install the models with the admin key once (or give the library the admin key); this is a set-up decision of the app.
+- **One owner of the state:** the installer sets `SpeechModelInstallStatus.Current` (`Installing`, `Ready`, `FailedWillRetry`,
+  `NotNeeded`); `SpeechModelInventory` only refreshes the installed set (interim rule of 8.4 replaced). The status route's
+  `chosenModel` and the voice route's `models`/reasons read it, so the UI no longer shows "installing" forever.
+- **UI:** the voice card now asks the voice state again every 10 s, quietly (`SpeechOutputController.refreshQuietly`, no spinner,
+  a failed question keeps the last state), while the reason is `ModelsInstalling` or `ModelsInstallRetrying`; the settings card
+  already polled (S1).
+- **Log:** one Information line per installation call, ids and numbers only:
+  `Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}`; a pass that throws logs only the exception type.
+- **Demo:** the fake Klacks.Stt keeps an installed set in memory and answers `POST v1/models/{id}` like Klacks.Stt;
+  `Demo:Speech:InstallMode` `installed` (default) | `slow` (`Demo:Speech:InstallSeconds`, default 20) | `refuse` (502). With
+  `VoiceMode=missing` the voice installation is refused, so the voice card shows "will be tried again" (before S3: "not installed").
+- **Two LLM fixes in the same slice:** the cloud-speech bridge no longer offers a provider whose stored key does not open (see 8.6),
+  and the error "stored key cannot be read" is logged once per provider and stored key value per process (`UnreadableKeyLog`), no
+  longer on every resolve.
+- **Not verified:** a real Klacks.Stt (install, the 401 with a client key, two apps installing the same model at once); a 409 is
+  covered by tests only.
