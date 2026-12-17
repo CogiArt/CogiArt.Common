@@ -3,6 +3,7 @@
 using System.Net.Sockets;
 using System.Net;
 using System.Text;
+using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
 using Klacks.Common.Api.Speech;
@@ -16,7 +17,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 
 /// <summary>
 /// The real client of the local speech service on the wire (a listener on this machine, nothing else): the request carries no Origin
-/// (nor cookie nor referer) and no key, a speech service on this machine is reachable, a service on a private network is called at
+/// (nor cookie nor referer) and no key and has a multipart body, a redirect is not followed (the audio stays with the configured
+/// host), a speech service on this machine is reachable, a service on a private network is called at
 /// exactly its configured address with the key (no private-network block in the library), and the client has no log lines of its own
 /// and no timeout of its own.
 /// </summary>
@@ -29,6 +31,49 @@ public class LocalSttHttpClientTests
     private const string ContentLengthHeader = "Content-Length:";
 
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(15);
+
+    [Test]
+    public async Task The_request_on_the_wire_has_a_multipart_body_and_no_key_and_no_browser_header()
+    {
+        using var listener = StartListener();
+        var served = ServeOnceAsync(listener, OkAnswer);
+        using var services = new ServiceCollection().AddLocalSttHttpClient().BuildServiceProvider();
+        var client = new LocalSttClient(services.GetRequiredService<IHttpClientFactory>(), NullLogger<LocalSttClient>.Instance, TimeProvider.System);
+
+        var result = await client.TranscribeAsync(UrlOf(listener), TestWav.Pcm16Mono(), "de", SpeechModelIds.Recognition, CancellationToken.None)
+            .WaitAsync(TestTimeout);
+
+        result.Text.ShouldBe("wire");
+        var head = (await served.WaitAsync(TestTimeout)).Split(HeaderEnd)[0];
+        var lines = head.Split("\r\n");
+        lines[0].ShouldBe("POST /v1/audio/transcriptions HTTP/1.1");
+        lines.ShouldContain(line => line.StartsWith("Content-Type: multipart/form-data; boundary=", StringComparison.Ordinal));
+        foreach (var forbidden in new[] { "Origin:", "Cookie:", "Referer:", "Authorization:" })
+        {
+            lines.ShouldNotContain(line => line.StartsWith(forbidden, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Test]
+    public async Task A_redirect_is_not_followed_so_the_audio_stays_with_the_configured_host()
+    {
+        using var target = StartListener();
+        using var origin = StartListener();
+        _ = ServeOnceAsync(target, OkAnswer);
+        var originRequest = ServeOnceAsync(
+            origin,
+            $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {UrlOf(target)}v1/audio/transcriptions\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        using var services = new ServiceCollection().AddLocalSttHttpClient().BuildServiceProvider();
+        var client = new LocalSttClient(services.GetRequiredService<IHttpClientFactory>(), NullLogger<LocalSttClient>.Instance, TimeProvider.System);
+
+        var result = await client.TranscribeAsync(UrlOf(origin), TestWav.Pcm16Mono(), "de", SpeechModelIds.Recognition, CancellationToken.None)
+            .WaitAsync(TestTimeout);
+
+        result.Failure.ShouldBe(SpeechFailureKind.Refused);
+        (await originRequest.WaitAsync(TestTimeout)).ShouldStartWith("POST /v1/audio/transcriptions HTTP/1.1");
+        target.Pending().ShouldBeFalse();
+    }
+
 
     [Test]
     public async Task A_service_on_a_private_network_is_called_at_its_configured_address_with_the_key()

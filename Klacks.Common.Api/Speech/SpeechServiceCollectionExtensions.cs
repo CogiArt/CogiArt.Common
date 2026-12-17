@@ -2,10 +2,12 @@
 
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Transcription;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -14,7 +16,8 @@ namespace Klacks.Common.Api.Speech;
 
 /// <summary>
 /// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
-/// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none.
+/// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the steps of the post-processing
+/// (<see cref="ISpeechCleaner"/>, <see cref="ISpeechAiCorrector"/>), which skip until real ones are registered.
 /// </summary>
 internal static class SpeechServiceCollectionExtensions
 {
@@ -22,6 +25,8 @@ internal static class SpeechServiceCollectionExtensions
         where TContext : DbContext
     {
         services.TryAddScoped<ICloudSpeechProviderSource, NoCloudSpeechProviders>();
+        services.TryAddScoped<ISpeechCleaner, SkippingSpeechCleaner>();
+        services.TryAddScoped<ISpeechAiCorrector, SkippingSpeechAiCorrector>();
         services.AddSingleton<LocalSpeechTarget>();
         services.AddLocalSttHttpClient();
         services.AddLocalCleanupHttpClient();
@@ -37,6 +42,9 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
         services.AddScoped<SpeechSettingsService>();
         services.AddScoped<SpeechStatusService>();
+        services.AddScoped<ICloudSttClient, CloudSttClient>();
+        services.AddScoped<ISpeechTranscriptRefiner, SpeechTranscriptRefiner>();
+        services.AddScoped<SpeechTranscriptionService>();
         return services;
     }
 }

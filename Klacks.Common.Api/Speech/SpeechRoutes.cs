@@ -9,4 +9,5 @@ public static class SpeechRoutes
 {
     public const string Settings = "api/speech/settings";
     public const string Status = "api/speech/status";
+    public const string Transcribe = "api/speech/transcribe";
 }

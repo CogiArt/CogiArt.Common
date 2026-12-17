@@ -253,7 +253,7 @@ public class SpeechSettingsEndpointTests
 
     [Test]
     public void The_speech_endpoints_report_their_kinds() =>
-        _host.SpeechKinds.ShouldBe([KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Read]);
+        _host.SpeechKinds.ShouldBe([KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Read]);
 
     [Test]
     public async Task A_body_over_the_limit_without_a_length_is_413_and_stores_nothing()

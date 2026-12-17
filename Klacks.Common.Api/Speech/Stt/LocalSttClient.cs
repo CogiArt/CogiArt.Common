@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net.Http.Headers;
 using Klacks.Common.Api.Core.Http;
 using Klacks.Common.Api.Speech.Status;
+using Klacks.Common.Api.Speech.Transcription;
 using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.Speech.Stt;
@@ -10,7 +12,9 @@ namespace Klacks.Common.Api.Speech.Stt;
 /// The one class that calls the local speech service (Klacks.Stt), through its named client (no redirects, no log lines of its own),
 /// with the configured key of the service, if any (added by <see cref="LocalSttApiKeyHandler"/>), and never any browser header (the
 /// service refuses a request that carries an <c>Origin</c>). The health check is one GET of <c>health</c> without reading the body,
-/// limited to <see cref="SpeechRules.HealthTimeoutSeconds"/> seconds. The list of models is one GET of <c>v1/models</c> limited to
+/// limited to <see cref="SpeechRules.HealthTimeoutSeconds"/> seconds. A transcription is one multipart POST of <c>v1/audio/transcriptions</c>
+/// (the audio, the language, the model) limited to <see cref="SpeechRules.TranscribeTimeoutSeconds"/> seconds, the answer included,
+/// and read by <see cref="SpeechAnswerReader"/>; no answer is <see cref="SpeechFailureKind.Unreachable"/>. The list of models is one GET of <c>v1/models</c> limited to
 /// <see cref="SpeechRules.ModelsTimeoutSeconds"/> seconds, its answer read up to <see cref="SpeechRules.MaxModelsAnswerBytes"/>; an
 /// error status (a redirect included, it is not followed), an unusable answer and no answer give null. Installing a model is not part
 /// of the library. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
@@ -37,6 +41,34 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
         {
             logger.LogInformation("The local speech service did not answer the health check ({ExceptionType})", exception.GetType().Name);
             return SpeechFailureKind.Unreachable;
+        }
+    }
+
+    public async Task<SpeechTranscriptionResult> TranscribeAsync(
+        string serviceUrl, byte[] wav, string language, string model, CancellationToken cancellationToken)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SpeechRules.TranscribeTimeoutSeconds), time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        try
+        {
+            using var client = httpClientFactory.CreateClient(LocalSttContract.HttpClientName);
+            using var content = new MultipartFormDataContent();
+            var audio = new ByteArrayContent(wav);
+            audio.Headers.ContentType = new MediaTypeHeaderValue(SpeechRules.WavMediaType);
+            content.Add(audio, LocalSttContract.FileField, LocalSttContract.FileName);
+            content.Add(new StringContent(language), LocalSttContract.LanguageField);
+            content.Add(new StringContent(model), LocalSttContract.ModelField);
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(serviceUrl), LocalSttContract.TranscriptionsRoute))
+            {
+                Content = content,
+            };
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            return await SpeechAnswerReader.ReadAsync(response, linked.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation("The local speech service did not answer a transcription ({ExceptionType})", exception.GetType().Name);
+            return SpeechTranscriptionResult.Failed(SpeechFailureKind.Unreachable);
         }
     }
 
