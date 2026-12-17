@@ -26,6 +26,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 [NonParallelizable]
 public class SpeechModelInstallHostTests
 {
+    private const string HostInstallKey = "admin-key-host-4e";
+
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
 
     [SetUp]
@@ -52,6 +54,28 @@ public class SpeechModelInstallHostTests
     }
 
     [Test]
+    public async Task A_started_host_without_an_install_key_posts_nothing_and_needs_the_admin_key()
+    {
+        var stt = new FakeLocalSttService((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json"),
+        }));
+
+        await using var host = await TestHost.StartSpeechAsync(
+            overrides: services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
+        var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
+        using (var limit = new CancellationTokenSource(WaitLimit))
+        {
+            while (status.Current != SpeechModelInstallState.NeedsAdminKey)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10), limit.Token);
+            }
+        }
+
+        stt.Requests.ShouldNotContain(request => request.Method == HttpMethod.Post);
+    }
+
+    [Test]
     public async Task A_started_host_installs_the_missing_models_and_reaches_ready()
     {
         var installed = new HashSet<string>(StringComparer.Ordinal);
@@ -74,7 +98,8 @@ public class SpeechModelInstallHostTests
         });
 
         await using var host = await TestHost.StartSpeechAsync(
-            overrides: services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
+            speech => speech.InstallKey = HostInstallKey,
+            services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
         using (var limit = new CancellationTokenSource(WaitLimit))
         {
@@ -86,7 +111,9 @@ public class SpeechModelInstallHostTests
 
         stt.Requests.Where(request => request.Method == HttpMethod.Post).Select(request => request.Uri.AbsolutePath)
             .ShouldBe(["/v1/models/" + SpeechModelIds.Recognition, "/v1/models/" + SpeechModelIds.Voice]);
+        stt.Requests.Where(request => request.Method == HttpMethod.Post).ShouldAllBe(request => request.Authorization == "Bearer " + HostInstallKey);
         status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Ready);
+        string.Join(Environment.NewLine, host.Logs.AllText).ShouldNotContain(HostInstallKey);
         host.Logs.Messages.Count(message => message.StartsWith("Speech model install: ", StringComparison.Ordinal)).ShouldBe(2);
         string.Join(Environment.NewLine, host.Logs.AllText).ShouldNotContain(TestHost.TestSpeechServiceUrl);
     }

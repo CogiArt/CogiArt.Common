@@ -111,6 +111,16 @@ public sealed partial class KcSpeechOptions
 
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 
+    /// <summary>
+    /// The admin key of the speech service, used only for installing models (<c>POST v1/models/{id}</c>); every other call keeps
+    /// <see cref="ApiKey"/>. It comes from the server's configuration only (configuration file or environment), is never stored in the
+    /// database, never sent to the browser and never logged. Without it the library installs nothing and reports
+    /// <c>NeedsAdminKey</c> while a needed model is missing; it never falls back to <see cref="ApiKey"/> for an installation.
+    /// </summary>
+    public string? InstallKey { get; set; }
+
+    public bool HasInstallKey => !string.IsNullOrWhiteSpace(InstallKey);
+
     /// <summary>The speech address in its normalised form (trailing slash); null when it has not the shape of a service address.</summary>
     public string? NormalizedLocalSttUrl => ServiceAddressRule.Normalize(LocalSttUrl);
 

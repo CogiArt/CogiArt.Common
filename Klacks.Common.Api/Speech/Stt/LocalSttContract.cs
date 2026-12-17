@@ -22,4 +22,5 @@ internal static class LocalSttContract
     internal const string DataProperty = "data";
     internal const string IdProperty = "id";
     internal const string BearerScheme = "Bearer";
+    internal static readonly HttpRequestOptionsKey<bool> InstallRequest = new("klacks-common.local-stt.install");
 }

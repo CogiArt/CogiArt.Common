@@ -348,11 +348,21 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   `LocalSttAvailable = false`: nothing, look again after 5 min.
 - **Answers:** 200/201 installed; 409 = still running elsewhere (Klacks.Stt never sends it today, a second caller of the same model
   waits there and gets 200), state stays `Installing`, recheck after 30 s without growing the backoff; 401/403 `NotAllowed`, 404
-  `UnknownModel`, any other answer `Refused`, no answer `Unreachable` (ends the pass). Each is its own outcome
+  `UnknownModel`, 5xx `ServiceError`, any other answer `Refused`, no answer `Unreachable` (ends the pass). Each is its own outcome
   (`SpeechModelInstallOutcome`) rather than Distill's `SpeechFailureKind?`.
-- **Klacks.Stt needs its admin key to install.** A client key opens only the model list, transcription and speech, so every
-  installation answers 401 and the cards stay at "will be tried again". An app that shares one Klacks.Stt with a client key has to
-  install the models with the admin key once (or give the library the admin key); this is a set-up decision of the app.
+- **Klacks.Stt needs its admin key to install.** A client key opens only the model list, transcription and speech. Changed the same
+  day (lead follow-up, least privilege): the installation uses its own option **`Speech.InstallKey`**, transcription, voice and the
+  model list keep `Speech.ApiKey`; there is **no fallback** from one to the other (`LocalSttApiKeyHandler` sends an installation only
+  with the install key and never sends one without it). Rules for the key: it comes **only from the server's configuration**
+  (configuration file or environment, e.g. `Speech:InstallKey`), it is never stored in the database, never sent to the UI and never
+  logged (the process keeps only the SHA-256 fingerprint of a refused key).
+- **No install key, or 401/403:** while a needed model is missing the pass ends at once with the new state `NeedsAdminKey` (failure
+  kind `ModelsInstallNeedsAdminKey`, 409, text `speech.models.needs-admin-key` / `settings.speech.model-needs-admin-key`: "only the
+  admin key of the speech service can install them"), nothing is posted, and the background service waits only for a request (a
+  settings change or a changed model list), never by time. A key that got 401/403 is not used again in this process. With every
+  needed model listed the state is `Ready` without any key (an admin installed them).
+- **Retry only on 5xx (new outcome `ServiceError`) and no answer**; 409 stays "in progress" (30 s). 404 and any other answer
+  (3xx, 4xx) end as the new state `Refused` (kind `ModelsInstallRefused`, text `speech.models.refused`), not retried until a request.
 - **One owner of the state:** the installer sets `SpeechModelInstallStatus.Current` (`Installing`, `Ready`, `FailedWillRetry`,
   `NotNeeded`); `SpeechModelInventory` only refreshes the installed set (interim rule of 8.4 replaced). The status route's
   `chosenModel` and the voice route's `models`/reasons read it, so the UI no longer shows "installing" forever.
@@ -362,7 +372,9 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Log:** one Information line per installation call, ids and numbers only:
   `Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}`; a pass that throws logs only the exception type.
 - **Demo:** the fake Klacks.Stt keeps an installed set in memory and answers `POST v1/models/{id}` like Klacks.Stt;
-  `Demo:Speech:InstallMode` `installed` (default) | `slow` (`Demo:Speech:InstallSeconds`, default 20) | `refuse` (502). With
+  `Demo:Speech:InstallMode` `installed` (default) | `slow` (`Demo:Speech:InstallSeconds`, default 20) | `refuse` (502). It installs
+  only with its admin key `demo-fake-stt-admin-key`, which the demo's `appsettings.json` sets as `Demo:Speech:InstallKey`; remove it
+  to see "needs the admin key". With
   `VoiceMode=missing` the voice installation is refused, so the voice card shows "will be tried again" (before S3: "not installed").
 - **Two LLM fixes in the same slice:** the cloud-speech bridge no longer offers a provider whose stored key does not open (see 8.6),
   and the error "stored key cannot be read" is logged once per provider and stored key value per process (`UnreadableKeyLog`), no

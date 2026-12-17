@@ -20,6 +20,7 @@ public static class DemoSettings
     public const string FakeCloudProviderKey = "Demo:Speech:FakeCloudProvider";
     public const string FakeCloudUrlKey = "Demo:Speech:FakeCloudUrl";
     public const string LlmSectionKey = "Demo:Llm";
+    public const string FakeSttAdminKey = "demo-fake-stt-admin-key";
     public const char LanguageSeparator = ',';
     public const string RequestHeader = "X-Kc-Demo-Request";
     public const string RequestHeaderValue = "1";

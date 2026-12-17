@@ -20,7 +20,12 @@ namespace Klacks.Common.Api.Speech.Install;
 /// one service. The state and the installed models in <see cref="SpeechModelInstallStatus"/> follow each step. A model the service
 /// does not install does not stop the next one (a broken download of the recognition model must not cost the voice), and Parakeet is
 /// installed in place of a chosen Ribbon that failed, so the speech input works; a service that does not answer ends the pass. After
-/// any failure the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries again); a model the
+/// a service error (5xx) or no answer the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries
+/// again); after a refusal for good (unknown id, another 4xx) with <see cref="SpeechModelInstallState.Refused"/> (not tried again until a
+/// request). Installing needs <see cref="KcSpeechOptions.InstallKey"/>: without it, or once the service answered 401/403 for that key
+/// (remembered by fingerprint for this process), a missing model ends the pass with
+/// <see cref="SpeechModelInstallState.NeedsAdminKey"/> and nothing is posted; with every needed model listed the pass is ready
+/// without any key. A model the
 /// service is installing right now (another app may have started it) is no failure, and the pass then ends with
 /// <see cref="SpeechModelInstallState.Installing"/>. Every installation call writes one Information line (<see cref="DurationTemplate"/>):
 /// the model id, the milliseconds and the outcome, never the address or the key.
@@ -66,13 +71,20 @@ public sealed class SpeechModelInstaller(
         var present = new HashSet<string>(installed, StringComparer.Ordinal);
         var asked = new HashSet<string>(StringComparer.Ordinal);
         var needed = new Queue<string>(Needed(settings.RecognitionModel));
+        var installKey = options.Value.Speech.HasInstallKey ? options.Value.Speech.InstallKey! : null;
         var failed = false;
+        var refused = false;
         var inProgress = false;
         while (needed.TryDequeue(out var modelId))
         {
             if (present.Contains(modelId) || !asked.Add(modelId))
             {
                 continue;
+            }
+
+            if (installKey is null || status.IsInstallKeyRefused(installKey))
+            {
+                return Report(SpeechModelInstallState.NeedsAdminKey);
             }
 
             Report(SpeechModelInstallState.Installing);
@@ -88,18 +100,27 @@ public sealed class SpeechModelInstaller(
                     continue;
                 case SpeechModelInstallOutcome.Unreachable:
                     return Report(SpeechModelInstallState.FailedWillRetry);
+                case SpeechModelInstallOutcome.NotAllowed:
+                    status.MarkInstallKeyRefused(installKey);
+                    return Report(SpeechModelInstallState.NeedsAdminKey);
+                case SpeechModelInstallOutcome.ServiceError:
+                    failed = true;
+                    break;
+                default:
+                    refused = true;
+                    break;
             }
 
-            failed = true;
             if (modelId == SpeechModelIds.Ribbon && settings.RecognitionModel == SpeechModelIds.Ribbon)
             {
                 needed.Enqueue(SpeechModelIds.Recognition);
             }
         }
 
-        return Report(failed
-            ? SpeechModelInstallState.FailedWillRetry
-            : inProgress ? SpeechModelInstallState.Installing : SpeechModelInstallState.Ready);
+        return Report(failed ? SpeechModelInstallState.FailedWillRetry
+            : refused ? SpeechModelInstallState.Refused
+            : inProgress ? SpeechModelInstallState.Installing
+            : SpeechModelInstallState.Ready);
     }
 
     private IEnumerable<string> Needed(string recognitionModel)

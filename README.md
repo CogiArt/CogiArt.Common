@@ -259,7 +259,7 @@ app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per K
 ```
 
 `o.Speech` (`KcSpeechOptions`): `LocalSttUrl` (default `http://127.0.0.1:5095/`), `ApiKey` (bearer token for Klacks.Stt, only to
-that address, never logged), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
+that address, never logged), `InstallKey` (Klacks.Stt's **admin** key, used only for model installation, see S3 below), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
 `SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
@@ -347,17 +347,30 @@ installation still running elsewhere after 30 s, and with the engine off or `Loc
 every 5 min. It only installs: it never uninstalls, never sets a default model of Klacks.Stt and changes nothing else, so several apps
 can share one Klacks.Stt; a second caller of the same model waits on Klacks.Stt and gets 200, and a 409 would count as "still
 running", not as an error. A chosen Ribbon model that cannot be installed is followed by Parakeet (Distill's fallback). The installer
-owns the install state (`chosenModel` of the status route, `models` and the reasons `ModelsInstalling`/`ModelsInstallRetrying` of the
-voice route); the model list read by those routes only updates the installed set. **Klacks.Stt accepts an installation only with its
-admin key:** with a client key (`ApiKey` that only opens transcription, speech and the model list) every installation answers 401,
-the pass counts as failed and is tried again with backoff, and the cards say "will be tried again" until an admin installs the models.
+owns the install state (`chosenModel` of the status route, `models` and the reasons `ModelsInstalling`/`ModelsInstallRetrying`/
+`ModelsInstallNeedsAdminKey`/`ModelsInstallRefused` of the voice route); the model list read by those routes only updates the installed
+set.
+
+**Installation key (least privilege).** Klacks.Stt accepts an installation only with its admin key. The installer sends
+`o.Speech.InstallKey` and nothing else on `POST v1/models/{id}`; listing, transcription and voice send `o.Speech.ApiKey` (a client key).
+There is no fallback between the two: without `InstallKey` no installation is ever sent. Set it **only from the server's
+configuration** (configuration file or environment, e.g. `Speech__InstallKey`); the library never stores it in the database, never
+returns it to the UI and never logs it. States:
+- no `InstallKey` while a needed model is missing, or the service answered 401/403 for it: `NeedsAdminKey` (409 kind
+  `ModelsInstallNeedsAdminKey`, texts `speech.models.needs-admin-key`, `settings.speech.model-needs-admin-key`); nothing is retried by
+  time, a refused key is not used again in this process (only its SHA-256 fingerprint is kept), and a settings change or a changed
+  model list wakes the installer again; once an admin has installed the models the state is `Ready` without any key;
+- 404 or another non-success answer that is not 5xx: `Refused` (kind `ModelsInstallRefused`, texts `speech.models.refused`,
+  `settings.speech.model-refused`), likewise not retried by time;
+- 5xx (`ServiceError`) and no answer: `FailedWillRetry` with the backoff above; 409: still running elsewhere.
 Every installation call writes one Information line (ids and numbers only, never an address or a key):
 
 ```
 Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}
 ```
 
-`Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `Refused` (any other answer) or `Unreachable`.
+`Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `ServiceError` (5xx), `Refused` (any other
+answer) or `Unreachable`.
 A failed model does not stop the next one; an unreachable service ends the pass. A test host or an app that must not install anything
 removes the `IHostedService` registration whose implementation type is `SpeechModelInstallService` after `AddKlacksCommon` (as
 `ModelInstallerRegistration.WithoutModelInstaller` in the test project does).
@@ -822,7 +835,8 @@ WAV. `Demo:Speech:VoiceMode` chooses `ok` (default), `busy` (429, `Retry-After: 
 404 for an unknown id, a second caller waits): `Demo:Speech:InstallMode` chooses `installed` (default, every model is there at
 start), `slow` (none at start, each installation takes `Demo:Speech:InstallSeconds`, default 20, so the speech and voice cards show
 "being loaded" and then ready by themselves) or `refuse` (none at start, 502 `download_failed`, the cards show "tried again"), e.g.
-`$env:Demo__Speech__InstallMode='slow'`. The installed set lives in memory: a restart starts again. To run the demo like an app
+`$env:Demo__Speech__InstallMode='slow'`. The fake installs only with its admin key `demo-fake-stt-admin-key` (401 otherwise), which
+`appsettings.json` sets as `Demo:Speech:InstallKey`; `$env:Demo__Speech__InstallKey=' '` (a blank value; an empty one removes the variable in PowerShell) shows "needs the admin key". The installed set lives in memory: a restart starts again. To run the demo like an app
 without a local speech service:
 `Demo__Speech__LocalSttAvailable=false`, `Demo__Speech__LocalSttUrl=http://127.0.0.1:9/` (a closed port, so any call to it would show)
 and, optionally, `Demo__Speech__FakeCloudProvider=groq` (a stand-in cloud provider whose client points at the fake service's

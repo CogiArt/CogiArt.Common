@@ -6,6 +6,8 @@ describe('speechModelInstallKey', () => {
   it.each([
     ['ModelsInstalling', 'speech.models.installing'],
     ['ModelsInstallRetrying', 'speech.models.retrying'],
+    ['ModelsInstallNeedsAdminKey', 'speech.models.needs-admin-key'],
+    ['ModelsInstallRefused', 'speech.models.refused'],
     ['VoiceNotInstalled', null],
     ['Refused', null],
     ['constructor', null],

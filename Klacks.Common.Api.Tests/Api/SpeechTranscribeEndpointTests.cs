@@ -433,6 +433,8 @@ public class SpeechTranscribeEndpointTests
 
     [TestCase(SpeechModelInstallState.Installing, "ModelsInstalling")]
     [TestCase(SpeechModelInstallState.FailedWillRetry, "ModelsInstallRetrying")]
+    [TestCase(SpeechModelInstallState.NeedsAdminKey, "ModelsInstallNeedsAdminKey")]
+    [TestCase(SpeechModelInstallState.Refused, "ModelsInstallRefused")]
     public async Task A_refusal_while_the_models_are_installed_is_409_with_that_kind(SpeechModelInstallState state, string kind)
     {
         await ConfigureAsync();

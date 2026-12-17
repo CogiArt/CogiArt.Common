@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
+using System.Text;
 using Klacks.Common.Api.Speech.Settings;
 
 namespace Klacks.Common.Api.Speech.Status;
@@ -16,11 +18,20 @@ public sealed class SpeechModelInstallStatus
 {
     private volatile int _current = (int)SpeechModelInstallState.Installing;
     private volatile IReadOnlySet<string> _installed = new HashSet<string>(StringComparer.Ordinal);
+    private volatile string? _refusedInstallKey;
 
     public SpeechModelInstallState Current => (SpeechModelInstallState)_current;
 
     /// <summary>The models the speech service listed last (or the installer installed since).</summary>
     public IReadOnlySet<string> Installed => _installed;
+
+    /// <summary>Remembers that the service refused this installation key, so it is not used again in this process.</summary>
+    /// <param name="installKey">The refused key; only its fingerprint is kept</param>
+    public void MarkInstallKeyRefused(string installKey) => _refusedInstallKey = Fingerprint(installKey);
+
+    /// <param name="installKey">The configured installation key</param>
+    public bool IsInstallKeyRefused(string installKey) =>
+        _refusedInstallKey is { } refused && string.Equals(refused, Fingerprint(installKey), StringComparison.Ordinal);
 
     /// <param name="state">The new state</param>
     public void Set(SpeechModelInstallState state) => _current = (int)state;
@@ -37,11 +48,15 @@ public sealed class SpeechModelInstallStatus
     public SpeechModelInstallState StateOf(string chosen) =>
         _installed.Contains(chosen)
             ? SpeechModelInstallState.Ready
-            : Current == SpeechModelInstallState.FailedWillRetry ? SpeechModelInstallState.FailedWillRetry : SpeechModelInstallState.Installing;
+            : Current is SpeechModelInstallState.FailedWillRetry or SpeechModelInstallState.NeedsAdminKey or SpeechModelInstallState.Refused
+                ? Current
+                : SpeechModelInstallState.Installing;
 
     /// <summary>
     /// The kind to report for a failure of the speech service: a refusal or a missing voice while the models are being installed is
-    /// <see cref="SpeechFailureKind.ModelsInstalling"/>, after a failed installation <see cref="SpeechFailureKind.ModelsInstallRetrying"/>;
+    /// <see cref="SpeechFailureKind.ModelsInstalling"/>, after a failed installation <see cref="SpeechFailureKind.ModelsInstallRetrying"/>,
+    /// without an accepted installation key <see cref="SpeechFailureKind.ModelsInstallNeedsAdminKey"/>, after a refusal for good
+    /// <see cref="SpeechFailureKind.ModelsInstallRefused"/>;
     /// any other kind, any kind once the models are ready, and any kind of a model that is installed (while another one is not)
     /// stays as it is.
     /// </summary>
@@ -58,7 +73,12 @@ public sealed class SpeechModelInstallStatus
         {
             SpeechModelInstallState.Installing => SpeechFailureKind.ModelsInstalling,
             SpeechModelInstallState.FailedWillRetry => SpeechFailureKind.ModelsInstallRetrying,
+            SpeechModelInstallState.NeedsAdminKey => SpeechFailureKind.ModelsInstallNeedsAdminKey,
+            SpeechModelInstallState.Refused => SpeechFailureKind.ModelsInstallRefused,
             _ => kind,
         };
     }
+
+    private static string Fingerprint(string installKey) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(installKey.Trim())));
 }

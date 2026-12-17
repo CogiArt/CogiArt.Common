@@ -42,6 +42,8 @@ export const SpeechFailureKind = {
   BAD_ANSWER: 'BadAnswer',
   MODELS_INSTALLING: 'ModelsInstalling',
   MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
+  MODELS_INSTALL_NEEDS_ADMIN_KEY: 'ModelsInstallNeedsAdminKey',
+  MODELS_INSTALL_REFUSED: 'ModelsInstallRefused',
   CLOUD_KEY_MISSING: 'CloudKeyMissing',
   CLOUD_FAILED: 'CloudFailed',
 } as const;
@@ -51,6 +53,8 @@ export const SpeechModelInstallState = {
   READY: 'Ready',
   FAILED_WILL_RETRY: 'FailedWillRetry',
   NOT_NEEDED: 'NotNeeded',
+  NEEDS_ADMIN_KEY: 'NeedsAdminKey',
+  REFUSED: 'Refused',
 } as const;
 
 export const SynthesisFailure = {
@@ -58,6 +62,8 @@ export const SynthesisFailure = {
   VOICE_NOT_INSTALLED: 'VoiceNotInstalled',
   MODELS_INSTALLING: 'ModelsInstalling',
   MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
+  MODELS_INSTALL_NEEDS_ADMIN_KEY: 'ModelsInstallNeedsAdminKey',
+  MODELS_INSTALL_REFUSED: 'ModelsInstallRefused',
   BUSY: 'Busy',
   UNREACHABLE: 'Unreachable',
   REFUSED: 'Refused',

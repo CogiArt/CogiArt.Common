@@ -35,6 +35,8 @@ describe('voiceStatusTextKey', () => {
       [status(false, 'VoiceNotInstalled'), 'speech.voice-error.voice-not-installed'],
       [status(false, 'ModelsInstalling'), 'speech.models.installing'],
       [status(false, 'ModelsInstallRetrying'), 'speech.models.retrying'],
+      [status(false, 'ModelsInstallNeedsAdminKey'), 'speech.models.needs-admin-key'],
+      [status(false, 'ModelsInstallRefused'), 'speech.models.refused'],
       [status(false, 'Unreachable'), 'settings.speech.voice-unreachable'],
       [status(false, 'Refused'), 'settings.speech.voice-refused'],
       [status(false, 'BadAnswer'), 'settings.speech.voice-refused'],

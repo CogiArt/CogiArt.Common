@@ -19,11 +19,15 @@ export const LocalUnreachableKeys = {
 export const SpeechModelKeys = {
   INSTALLING: 'speech.models.installing',
   RETRYING: 'speech.models.retrying',
+  NEEDS_ADMIN_KEY: 'speech.models.needs-admin-key',
+  REFUSED: 'speech.models.refused',
 } as const;
 
 export const RecognitionModelKeys = {
   INSTALLING: 'settings.speech.model-loading',
   RETRYING: 'settings.speech.model-retrying',
+  NEEDS_ADMIN_KEY: 'settings.speech.model-needs-admin-key',
+  REFUSED: 'settings.speech.model-refused',
 } as const;
 
 export const SpeechSaveErrorKeys = {

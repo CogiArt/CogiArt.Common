@@ -15,6 +15,8 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   [SynthesisFailure.VOICE_NOT_INSTALLED]: SpeechVoiceErrorKeys.VOICE_NOT_INSTALLED,
   [SpeechFailureKind.MODELS_INSTALLING]: SpeechModelKeys.INSTALLING,
   [SpeechFailureKind.MODELS_INSTALL_RETRYING]: SpeechModelKeys.RETRYING,
+  [SpeechFailureKind.MODELS_INSTALL_NEEDS_ADMIN_KEY]: SpeechModelKeys.NEEDS_ADMIN_KEY,
+  [SpeechFailureKind.MODELS_INSTALL_REFUSED]: SpeechModelKeys.REFUSED,
   [SpeechFailureKind.UNREACHABLE]: VoiceStatusKeys.UNREACHABLE,
   [SpeechFailureKind.REFUSED]: VoiceStatusKeys.REFUSED,
   [SpeechFailureKind.BAD_ANSWER]: VoiceStatusKeys.REFUSED,

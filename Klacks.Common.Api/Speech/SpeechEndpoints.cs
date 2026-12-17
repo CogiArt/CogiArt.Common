@@ -307,6 +307,8 @@ public static class SpeechEndpoints
             case SpeechFailureKind.VoiceNotInstalled:
             case SpeechFailureKind.ModelsInstalling:
             case SpeechFailureKind.ModelsInstallRetrying:
+            case SpeechFailureKind.ModelsInstallNeedsAdminKey:
+            case SpeechFailureKind.ModelsInstallRefused:
             case SpeechFailureKind.CloudKeyMissing:
             case SpeechFailureKind.NoLocalService:
                 return Results.Conflict(body);

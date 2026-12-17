@@ -52,7 +52,7 @@ public class SpeechModelInstallServiceTests
         _trigger = new SpeechModelInstallTrigger();
         _logs = new LogCapture();
         _listCalls = 0;
-        var options = Options.Create(new KlacksCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress } });
+        var options = Options.Create(new KlacksCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, InstallKey = "admin-key-5d" } });
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(new LoggerFactory([new CapturingLoggerProvider(_logs)]));
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
@@ -229,6 +229,26 @@ public class SpeechModelInstallServiceTests
         await UntilAsync(() => _status.StateOf(SpeechModelIds.Ribbon) == SpeechModelInstallState.Ready);
 
         _listCalls.ShouldBe(2);
+    }
+
+    [TestCase(SpeechModelInstallOutcome.NotAllowed, SpeechModelInstallState.NeedsAdminKey)]
+    [TestCase(SpeechModelInstallOutcome.Refused, SpeechModelInstallState.Refused)]
+    [TestCase(SpeechModelInstallOutcome.UnknownModel, SpeechModelInstallState.Refused)]
+    public async Task After_a_refusal_it_is_not_tried_again_by_time_only_on_a_request(
+        SpeechModelInstallOutcome outcome, SpeechModelInstallState expected)
+    {
+        ListAnswers(new HashSet<string>(StringComparer.Ordinal));
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
+
+        await _service.StartAsync(CancellationToken.None);
+        await UntilAsync(() => _status.Current == expected);
+        _time.Advance(TimeSpan.FromSeconds(SpeechModelInstallRules.MaxRetrySeconds));
+        await Task.Delay(TimeSpan.FromMilliseconds(50));
+
+        _listCalls.ShouldBe(1);
+        _time.TimersCreated.ShouldBe(0);
+        _trigger.Request();
+        await UntilAsync(() => _listCalls == 2);
     }
 
     [Test]

@@ -7,7 +7,8 @@ namespace Klacks.Common.Api.Speech.Install;
 /// is installed now); <c>InProgress</c>: the service says the model is being installed right now (another app on the same service may
 /// have started it), so it is looked at again soon and nothing failed; <c>NotAllowed</c>: the key does not open the installation (a
 /// client key of a shared service; only its admin key installs); <c>UnknownModel</c>: the service does not know the id;
-/// <c>Refused</c>: any other error status; <c>Unreachable</c>: no answer or no answer within the limit.
+/// <c>Refused</c>: any other status that is no success (a redirect or a 4xx; not tried again until a settings change);
+/// <c>Unreachable</c>: no answer or no answer within the limit; <c>ServiceError</c>: a 5xx (tried again with a growing wait).
 /// </summary>
 public enum SpeechModelInstallOutcome
 {
@@ -17,4 +18,5 @@ public enum SpeechModelInstallOutcome
     UnknownModel = 3,
     Refused = 4,
     Unreachable = 5,
+    ServiceError = 6,
 }

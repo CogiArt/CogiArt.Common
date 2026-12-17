@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Speech.Install;
 /// <see cref="SpeechModelInstallRules.RetryDelay"/>; while the service installs a model for someone else it looks again after
 /// <see cref="SpeechModelInstallRules.RecheckWhileInProgressSeconds"/> seconds without growing that wait; with speech switched off or
 /// without a local speech service after <see cref="SpeechModelInstallRules.RecheckWhileOffSeconds"/> seconds. Once the models are ready
-/// it only waits for the next request of <see cref="SpeechModelInstallTrigger"/> (a settings change, or a list of models that no longer
+/// (or a needed model needs the service's admin key, or the service refused one for good) it only waits for the next request of <see cref="SpeechModelInstallTrigger"/> (a settings change, or a list of models that no longer
 /// matches), which also cuts every other wait short. A pass that throws is logged by exception type only and counts as failed; no
 /// exception leaves the loop (it would stop the host), and the service ends quietly when the application stops.
 /// </summary>
@@ -41,6 +41,8 @@ public sealed class SpeechModelInstallService(
                 switch (state)
                 {
                     case SpeechModelInstallState.Ready:
+                    case SpeechModelInstallState.NeedsAdminKey:
+                    case SpeechModelInstallState.Refused:
                         failures = 0;
                         await trigger.WaitAsync(stoppingToken);
                         continue;

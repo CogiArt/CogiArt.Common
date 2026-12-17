@@ -24,6 +24,9 @@ namespace Klacks.Common.Api.Tests.Speech;
 [TestFixture]
 public class SpeechModelInstallerTests
 {
+    private const string ApiKey = "client-key-31aa";
+    private const string InstallKey = "admin-key-77bc";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     private FakeSpeechSettingsRepository _repository = null!;
@@ -42,7 +45,7 @@ public class SpeechModelInstallerTests
         _status = new SpeechModelInstallStatus();
         _time = new ManualTimeProvider(Now);
         _logs = new LogCapture();
-        _speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress };
+        _speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, ApiKey = ApiKey, InstallKey = InstallKey };
     }
 
     [Test]
@@ -96,11 +99,9 @@ public class SpeechModelInstallerTests
         await _client.DidNotReceiveWithAnyArgs().InstallAsync(default!, default!, default);
     }
 
-    [TestCase(SpeechModelInstallOutcome.Refused, 2)]
-    [TestCase(SpeechModelInstallOutcome.NotAllowed, 2)]
-    [TestCase(SpeechModelInstallOutcome.UnknownModel, 2)]
+    [TestCase(SpeechModelInstallOutcome.ServiceError, 2)]
     [TestCase(SpeechModelInstallOutcome.Unreachable, 1)]
-    public async Task A_failed_installation_ends_the_pass_as_failed(SpeechModelInstallOutcome outcome, int calls)
+    public async Task A_service_error_or_no_answer_ends_the_pass_as_failed_to_be_tried_again(SpeechModelInstallOutcome outcome, int calls)
     {
         Listed();
         _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
@@ -112,13 +113,71 @@ public class SpeechModelInstallerTests
         _logs.Messages.ShouldContain(message => message.Contains(SpeechModelIds.Recognition) && message.Contains(outcome.ToString()));
     }
 
+    [TestCase(SpeechModelInstallOutcome.Refused)]
+    [TestCase(SpeechModelInstallOutcome.UnknownModel)]
+    public async Task A_refusal_of_the_service_ends_the_pass_as_refused_without_retrying(SpeechModelInstallOutcome outcome)
+    {
+        Listed();
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Refused);
+
+        _status.Current.ShouldBe(SpeechModelInstallState.Refused);
+        await _client.Received(2).InstallAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Refused);
+        _status.Explain(SpeechFailureKind.VoiceNotInstalled, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.ModelsInstallRefused);
+    }
+
+    [Test]
+    public async Task A_key_the_service_does_not_accept_ends_the_pass_and_is_not_used_again()
+    {
+        Listed();
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.NotAllowed);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+
+        await _client.Received(1).InstallAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _status.IsInstallKeyRefused(InstallKey).ShouldBeTrue();
+        _status.IsInstallKeyRefused("another-key").ShouldBeFalse();
+        _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+        _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Recognition).ShouldBe(SpeechFailureKind.ModelsInstallNeedsAdminKey);
+        string.Join(Environment.NewLine, _logs.AllText).ShouldNotContain(InstallKey);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task Without_an_install_key_a_missing_model_needs_the_admin_key_and_nothing_is_posted(string? installKey)
+    {
+        _speech.InstallKey = installKey;
+        Listed(SpeechModelIds.Recognition);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+
+        await _client.DidNotReceiveWithAnyArgs().InstallAsync(default!, default!, default);
+        _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Ready);
+        _status.Explain(SpeechFailureKind.VoiceNotInstalled, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.ModelsInstallNeedsAdminKey);
+    }
+
+    [Test]
+    public async Task Without_an_install_key_every_listed_model_is_ready()
+    {
+        _speech.InstallKey = null;
+        Listed(SpeechModelIds.Recognition, SpeechModelIds.Voice);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Ready);
+
+        await _client.DidNotReceiveWithAnyArgs().InstallAsync(default!, default!, default);
+    }
+
     [Test]
     public async Task A_refused_recognition_model_still_lets_the_voice_be_installed()
     {
         Listed();
         _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Recognition, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.Refused);
 
-        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.FailedWillRetry);
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Refused);
 
         await _client.Received(1).InstallAsync(TestSpeechTarget.LocalAddress, SpeechModelIds.Voice, Arg.Any<CancellationToken>());
         _status.Explain(SpeechFailureKind.VoiceNotInstalled, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.VoiceNotInstalled);
@@ -143,14 +202,14 @@ public class SpeechModelInstallerTests
         Listed();
         _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Ribbon, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.Refused);
 
-        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.FailedWillRetry);
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Refused);
 
         await _client.Received(1).InstallAsync(TestSpeechTarget.LocalAddress, SpeechModelIds.Recognition, Arg.Any<CancellationToken>());
         _status.RecognitionModelFor(SpeechModelIds.Ribbon).ShouldBe(SpeechModelIds.Recognition);
-        _status.StateOf(SpeechModelIds.Ribbon).ShouldBe(SpeechModelInstallState.FailedWillRetry);
+        _status.StateOf(SpeechModelIds.Ribbon).ShouldBe(SpeechModelInstallState.Refused);
         _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Recognition).ShouldBe(SpeechFailureKind.Refused);
         _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.Refused);
-        _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Ribbon).ShouldBe(SpeechFailureKind.ModelsInstallRetrying);
+        _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Ribbon).ShouldBe(SpeechFailureKind.ModelsInstallRefused);
     }
 
     [Test]
@@ -202,12 +261,23 @@ public class SpeechModelInstallerTests
         _status.Explain(SpeechFailureKind.VoiceNotInstalled, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.ModelsInstalling);
     }
 
-    [Test]
-    public async Task A_failure_wins_over_a_model_in_progress()
+    [TestCase(SpeechModelInstallOutcome.Refused, SpeechModelInstallState.Refused)]
+    [TestCase(SpeechModelInstallOutcome.ServiceError, SpeechModelInstallState.FailedWillRetry)]
+    public async Task A_failure_wins_over_a_model_in_progress(SpeechModelInstallOutcome voice, SpeechModelInstallState expected)
     {
         Listed();
         _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Recognition, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.InProgress);
-        _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Voice, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.Refused);
+        _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Voice, Arg.Any<CancellationToken>()).Returns(voice);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task A_service_error_wins_over_a_refusal_so_the_pass_is_tried_again()
+    {
+        Listed();
+        _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Recognition, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.Refused);
+        _client.InstallAsync(Arg.Any<string>(), SpeechModelIds.Voice, Arg.Any<CancellationToken>()).Returns(SpeechModelInstallOutcome.ServiceError);
 
         (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.FailedWillRetry);
     }
@@ -274,7 +344,7 @@ public class SpeechModelInstallerTests
         Listed(SpeechModelIds.Recognition, SpeechModelIds.Voice);
         _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.UnknownModel);
 
-        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.FailedWillRetry);
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Refused);
 
         _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Ready);
         _status.Explain(SpeechFailureKind.Refused, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.Refused);

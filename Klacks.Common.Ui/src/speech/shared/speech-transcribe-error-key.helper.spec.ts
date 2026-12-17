@@ -22,6 +22,8 @@ describe('speechTranscribeErrorKey', () => {
   it('gives the calm hint for a 409 while the speech models are installed or tried again, and "not set up" otherwise', () => {
     expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstalling' })).toBe(SpeechModelKeys.INSTALLING);
     expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstallRetrying' })).toBe(SpeechModelKeys.RETRYING);
+    expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstallNeedsAdminKey' })).toBe('speech.models.needs-admin-key');
+    expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstallRefused' })).toBe('speech.models.refused');
     expect(speechTranscribeErrorKey(409, null)).toBe(SpeechErrorKeys.NOT_CONFIGURED);
     expect(speechTranscribeErrorKey(409, { kind: 'Surprise' })).toBe(SpeechErrorKeys.NOT_CONFIGURED);
   });

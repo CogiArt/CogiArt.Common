@@ -13,8 +13,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 
 /// <summary>
 /// The installation of one model on the local speech service: one POST of <c>v1/models/{id}</c> (the id escaped) without a body;
-/// 200 and 201 mean installed, 409 in progress, 401 and 403 not allowed (a client key of a shared service), 404 an unknown model, any
-/// other status (a redirect included, it is not followed) refused, no answer or an answer after 45 minutes unreachable; a cancelled
+/// 200 and 201 mean installed, 409 in progress, 401 and 403 not allowed (a client key of a shared service), 404 an unknown model, a
+/// 5xx a service error (tried again), any other status (a redirect included, it is not followed) refused, no answer or an answer after 45 minutes unreachable; a cancelled
 /// caller gets the cancellation; the log names the model id and the status code or exception type, never the address or the
 /// service's own words.
 /// </summary>
@@ -67,8 +67,10 @@ public class LocalSpeechModelInstallClientTests
     [TestCase(HttpStatusCode.Unauthorized, SpeechModelInstallOutcome.NotAllowed)]
     [TestCase(HttpStatusCode.Forbidden, SpeechModelInstallOutcome.NotAllowed)]
     [TestCase(HttpStatusCode.NotFound, SpeechModelInstallOutcome.UnknownModel)]
-    [TestCase(HttpStatusCode.BadGateway, SpeechModelInstallOutcome.Refused)]
-    [TestCase(HttpStatusCode.ServiceUnavailable, SpeechModelInstallOutcome.Refused)]
+    [TestCase(HttpStatusCode.BadGateway, SpeechModelInstallOutcome.ServiceError)]
+    [TestCase(HttpStatusCode.ServiceUnavailable, SpeechModelInstallOutcome.ServiceError)]
+    [TestCase(HttpStatusCode.InternalServerError, SpeechModelInstallOutcome.ServiceError)]
+    [TestCase(HttpStatusCode.BadRequest, SpeechModelInstallOutcome.Refused)]
     [TestCase(HttpStatusCode.Redirect, SpeechModelInstallOutcome.Refused)]
     public async Task Each_answer_has_its_outcome_and_the_log_names_only_the_id_and_the_status(HttpStatusCode status, SpeechModelInstallOutcome expected)
     {

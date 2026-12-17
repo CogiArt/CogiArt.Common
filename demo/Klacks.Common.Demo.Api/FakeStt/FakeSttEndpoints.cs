@@ -9,7 +9,8 @@ namespace Klacks.Common.Demo.Api.FakeStt;
 /// <summary>
 /// A stand-in for the local speech service (Klacks.Stt) below <c>/fake-stt/</c>, so the demo runs without the real service, without
 /// a key and without any outside call: <c>GET health</c> answers 200, <c>GET v1/models</c> lists the installed models in the
-/// service's shape (<c>{"data":[{"id":…}]}</c>), <c>POST v1/models/{id}</c> installs one like the real service
+/// service's shape (<c>{"data":[{"id":…}]}</c>), <c>POST v1/models/{id}</c> installs one like the real service, only with its admin key
+/// <see cref="DemoSettings.FakeSttAdminKey"/> (401 otherwise, like a client key on the real service)
 /// (<see cref="FakeSttModels"/>, <c>Demo:Speech:InstallMode</c>), and <c>POST v1/audio/transcriptions</c> ignores the audio and answers a fixed
 /// demo sentence in the language of the form field <c>language</c> (lower case, without a full stop, with one mishearing of a demo
 /// name and, in German, a filler), so the name list, the cleanup and the AI correction each have something to do. The voice:
@@ -30,6 +31,7 @@ public static class FakeSttEndpoints
     private const string VoiceField = "voice";
     private const string ModelNotInstalledCode = "model_not_installed";
     private const string DownloadFailedCode = "download_failed";
+    private const string AdminAuthorization = "Bearer " + DemoSettings.FakeSttAdminKey;
 
 
     private static readonly IReadOnlyDictionary<string, string> Sentences = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -64,8 +66,10 @@ public static class FakeSttEndpoints
         return Results.Json(new { text = sentence });
     }
 
-    private static async Task<IResult> InstallAsync(string id, FakeSttModels models, CancellationToken cancellationToken) =>
-        await models.InstallAsync(Uri.UnescapeDataString(id), cancellationToken) switch
+    private static async Task<IResult> InstallAsync(string id, HttpRequest request, FakeSttModels models, CancellationToken cancellationToken) =>
+        !string.Equals(request.Headers.Authorization.ToString(), AdminAuthorization, StringComparison.Ordinal)
+            ? Results.StatusCode(StatusCodes.Status401Unauthorized)
+            : await models.InstallAsync(Uri.UnescapeDataString(id), cancellationToken) switch
         {
             StatusCodes.Status502BadGateway => Results.Json(
                 new { error = new { code = DownloadFailedCode } }, statusCode: StatusCodes.Status502BadGateway),

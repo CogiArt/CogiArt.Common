@@ -20,8 +20,9 @@ namespace Klacks.Common.Api.Speech.Stt;
 /// <see cref="SpeechRules.ModelsTimeoutSeconds"/> seconds, its answer read up to <see cref="SpeechRules.MaxModelsAnswerBytes"/>; an
 /// error status (a redirect included, it is not followed), an unusable answer and no answer give null. An installation is one POST of
 /// <c>v1/models/{id}</c> (the id escaped) without a body, limited to <see cref="SpeechModelInstallRules.InstallTimeoutMinutes"/> minutes
-/// (the service answers only when the model is there; its body is never read): 200 and 201 are installed, 409 in progress, 401 and 403
-/// not allowed, 404 an unknown model, any other status refused, no answer unreachable. Nothing is ever uninstalled. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
+/// (the service answers only when the model is there; its body is never read), with the installation key only (never the api key; without
+/// an installation key nothing is sent): 200 and 201 are installed, 409 in progress, 401 and 403 not allowed, 404 an unknown model, a 5xx
+/// a service error, any other status refused, no answer unreachable. Nothing is ever uninstalled. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
 /// exception type is logged (with the model id of an installation): never the audio, the address, the key, the answer or an exception text.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the client of the speech service</param>
@@ -110,6 +111,7 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
             using var client = httpClientFactory.CreateClient(LocalSttContract.HttpClientName);
             var route = LocalSttContract.ModelInstallRoutePrefix + Uri.EscapeDataString(modelId);
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(serviceUrl), route));
+            request.Options.Set(LocalSttContract.InstallRequest, true);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             var outcome = InstallOutcomeOf(response.StatusCode);
             if (outcome != SpeechModelInstallOutcome.Installed)
@@ -136,6 +138,7 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
         HttpStatusCode.Conflict => SpeechModelInstallOutcome.InProgress,
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => SpeechModelInstallOutcome.NotAllowed,
         HttpStatusCode.NotFound => SpeechModelInstallOutcome.UnknownModel,
+        >= HttpStatusCode.InternalServerError => SpeechModelInstallOutcome.ServiceError,
         _ => SpeechModelInstallOutcome.Refused,
     };
 }
