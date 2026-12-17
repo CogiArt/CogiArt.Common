@@ -1,10 +1,14 @@
 {
   "common.cancel": "Annuler",
+  "common.close": "Fermer",
   "common.delete": "Supprimer",
   "common.loading": "Chargement…",
+  "common.no": "Non",
   "common.password-hide": "Masquer le mot de passe",
   "common.password-show": "Afficher le mot de passe",
+  "common.save": "Enregistrer",
   "common.saved": "Enregistré.",
+  "common.yes": "Oui",
   "errors.generic": "Cela n'a pas fonctionné. Veuillez réessayer.",
   "errors.unreachable": "{{appName}} ne répond pas. Le programme tourne-t-il encore ?"
 }
