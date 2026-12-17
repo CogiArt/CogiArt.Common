@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Klacks.Common.Api/Klacks.Common.Api.csproj" />
+  <Project Path="Klacks.Common.Api.Tests/Klacks.Common.Api.Tests.csproj" />
+</Solution>
