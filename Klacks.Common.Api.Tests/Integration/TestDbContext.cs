@@ -6,10 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Klacks.Common.Api.Tests.Integration;
 
 /// <summary>
-/// A context like the one an app keeps: it holds no table of its own and takes the library's configurations.
+/// A context like the one an app keeps: it holds no table of its own and takes the library's configurations, the LLM area included.
 /// </summary>
 /// <param name="options">Npgsql with snake_case names</param>
 public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyKlacksCommonConfigurations();
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm);
 }

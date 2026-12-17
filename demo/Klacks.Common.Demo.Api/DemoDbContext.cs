@@ -11,5 +11,5 @@ namespace Klacks.Common.Demo.Api;
 /// <param name="options">Npgsql with snake_case names (set in Program.cs and in <see cref="DemoDbContextFactory"/>)</param>
 public sealed class DemoDbContext(DbContextOptions<DemoDbContext> options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyKlacksCommonConfigurations();
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm);
 }
