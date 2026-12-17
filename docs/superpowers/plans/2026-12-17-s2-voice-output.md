@@ -26,7 +26,7 @@ README section 6. Klacks.Stt `main` = `9eb30064` (TTS contract read from `Klacks
 ## Global Constraints
 
 - Everything of S1's Global Constraints applies unchanged (header line, English summary doc comment, one top-level type per file, no
-  magic strings/numbers, no "Distill"/"Pennino"/"Dodi"/"Klacksy" in `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` outside specs/testing,
+  magic strings/numbers, no "Distill"/"Pennino" (the names `ProductNameGuardTests` checks; Task 1 adds "Dodi" and "Klacksy" to its list and to the UI `product-name.guard.spec.ts`) in `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` outside specs/testing,
   styles only from global tokens, every endpoint carries a `KcEndpointKind`, optional ports leave nothing broken when absent, test DB
   `klacks_common_test`, demo DB `klacks_common_demo`). Copied doc comments that name Distill are reworded ("the app").
 - Push only `main`, no tags. Never write to `C:\ReadOnly\Klacks.Distill`, Klacks.Pennino, Klacks.Stt or the super-repo.
@@ -104,8 +104,8 @@ UI (`Klacks.Common.Ui/src/speech/`):
 **Files:**
 - Create: `Speech/Synthesis/SpeechSynthesisRules.cs`, `SpeechSynthesisInput.cs`, `SpeechSynthesisResult.cs`, `TtsTextSanitizer.cs`,
   `ISpokenTextFilter.cs`, `NoSpokenTextFilter.cs`, `SpokenTextPreparer.cs`, `ILocalTtsClient.cs`, `LocalTtsClient.cs`, `LocalTtsContract.cs`.
-- Modify: `Speech/SpeechServiceCollectionExtensions.cs` (`TryAddSingleton<ISpokenTextFilter, NoSpokenTextFilter>`,
-  `AddSingleton<SpokenTextPreparer>`, `AddScoped<ILocalTtsClient, LocalTtsClient>`).
+- Modify: `Speech/SpeechServiceCollectionExtensions.cs` (`TryAddScoped<ISpokenTextFilter, NoSpokenTextFilter>`,
+  `AddScoped<SpokenTextPreparer>` (scoped like S1's ports, so an app may register a scoped filter), `AddScoped<ILocalTtsClient, LocalTtsClient>`).
 - Test: `Klacks.Common.Api.Tests/Speech/TtsTextSanitizerTests.cs`, `Speech/SpokenTextPreparerTests.cs`, `Speech/LocalTtsClientTests.cs`,
   `Architecture/OutboundHttpGuardTests.cs`, `Testing/FakeSpokenTextFilter.cs`.
 
@@ -140,11 +140,13 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `Without_an_app_filter_the_preparer_keeps_a_token_like_word` (`"NAME-0001 kommt."` → `"NAME-0001 kommt."`).
   - `The_filter_runs_after_the_format_characters_are_removed` (fake filter records its inputs: the second input has no U+200B).
   - `The_request_carries_input_voice_and_language_and_no_model_or_speed` (body keys exactly `input`, `voice`, `language`).
-  - `OutboundHttpGuardTests.Only_classes_with_an_allowed_client_suffix_use_http`: scans `Klacks.Common.Api/**/*.cs` for `IHttpClientFactory`,
-    `HttpClient`, `SendAsync(`, `GetAsync(`, `PostAsync(`; every file that has one is named `*SttClient.cs`, `*SpeechProviderClient.cs`,
-    `*CleanupClient.cs`, `*TtsClient.cs` or is one of the named-client setup/handler files (`LocalSttHttpClientSetup.cs`,
-    `LocalCleanupHttpClientSetup.cs`, `LocalSttApiKeyHandler.cs`, `ICloudSpeechProviderSource.cs`, `CappedContentReader.cs`); plus a bad
-    sample (`FooService.cs` with `SendAsync(`) that the rule flags.
+  - `OutboundHttpGuardTests.Only_classes_with_an_allowed_client_suffix_send_http`: scans `Klacks.Common.Api/**/*.cs` (without `obj/`) for
+    the call-site pattern `IHttpClientFactory|HttpRequestMessage|new HttpClient|\.SendAsync\(` (service methods named `GetAsync` must not
+    match); every hit is named `*SttClient.cs`, `*SpeechProviderClient.cs`, `*CleanupClient.cs` or `*TtsClient.cs`, with one allowed
+    exception `LocalSttApiKeyHandler.cs` (a `DelegatingHandler` of the named client). Today's hits (checked at `c78036e`): `LocalSttClient`,
+    `CloudSttClient`, `LocalCleanupClient`, `LocalSttApiKeyHandler`; after Task 1 also `LocalTtsClient`. Plus a bad sample
+    (`FooService.cs` with `.SendAsync(`) that the rule flags.
+  - `ProductNameGuardTests` and `product-name.guard.spec.ts` gain "Dodi" and "Klacksy" (persona and Klacks assistant names).
 - [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Tts|FullyQualifiedName~Spoken|FullyQualifiedName~OutboundHttp"` → FAIL (types missing).
 - [ ] **Step 3: Implement** by copying the Distill files named above; `SpokenTextPreparer` becomes a class with the injected filter instead of
   the static call of `SpokenTokenFilter`; `LocalTtsClient` reads the models with S1's `LocalSpeechModelList`.
@@ -255,7 +257,8 @@ UI (`Klacks.Common.Ui/src/speech/`):
   `input/speech-input.controller.spec.ts` (+2).
 
 **Interfaces:**
-- Consumes: Task 3; `LanguageService.language` (stop on change), `SpeechSettingsRevisionService.changed()`, `speechSaveErrorKey`,
+- Consumes: Task 3 (`splitSentences(buffer, final, tokenPrefixes)`, `KC_SPOKEN_TOKEN_PREFIXES`, `SpeechPlaybackQueueService`,
+  `DataSpeechService.synthesize`/`voiceStatus`, `synthesisFailureOf`/`synthesisErrorKey`); `LanguageService.language` (stop on change), `SpeechSettingsRevisionService.changed()`, `speechSaveErrorKey`,
   `speechModelInstallKey`, `WriteResult`.
 - Produces: `@Injectable({ providedIn: 'root' }) SpeechOutputController` — **root**, so the voice card, the app's bar, its message
   speakers and its explanation extras share one voice:
@@ -274,7 +277,8 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `sample(text: string): void` (needs a ready voice only, not the switch).
   - Mute (decision 3): `setMuted(muted: boolean): Observable<WriteResult>` = GET settings → PUT `{ engine, spokenReplies: !muted }` →
     `refresh()` + `SpeechSettingsRevisionService.changed()`; refusal → `speechSaveErrorKey`, 401 → `sessionEnded`.
-  - `SpeechInputController.begin()` calls `inject(SpeechOutputController).stop()` **before** `hooks?.beforeRecording()` (decision 2).
+  - `SpeechInputController` gets a field `private readonly output = inject(SpeechOutputController)`; `begin()` calls `this.output.stop()`
+    **before** `hooks?.beforeRecording()` (decision 2).
 - i18n: `speech.output.stop` ("Computergenerierte Stimme: Vorlesen beenden"), `speech.output.read` ("Vorlesen"),
   `speech.output.read-stop` ("Vorlesen beenden") — the persona-free versions of Distill's `assistant.speech.stop` / `assistant.message.play|stop`.
 
@@ -285,6 +289,8 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `setMuted_repeats_the_stored_engine_and_refreshes_the_status`; `setMuted_maps_a_refusal_to_its_key_and_401_to_session_ended`.
   - `a_busy_voice_stops_and_shows_the_busy_text_without_retry` (one request only).
   - `a_late_synthesis_answer_after_stop_is_not_played`.
+  - `with_app_prefixes_a_token_split_across_two_text_events_is_spoken_in_one_piece` (`KC_SPOKEN_TOKEN_PREFIXES = ['NAME']`, events
+    `"Bitte ruf NAME-"`, `"0001 morgen an, danke dir sehr."` → one synthesize call with the whole sentence).
   - `controller_stops_the_voice_before_a_recording_without_any_app_hook` and `controller_runs_the_app_hook_after_stopping_the_voice` (input spec).
 - [ ] **Step 2: Run** `npx ng test --watch=false` → FAIL.
 - [ ] **Step 3: Implement** by copying `AssistantSpeechService`; the four Distill modes (sampling, greeting, explanation, message) become
@@ -331,7 +337,7 @@ UI (`Klacks.Common.Ui/src/speech/`):
 - Modify: `settings/speech-input-preferences.service.ts` (+ `bargeIn`, `switchBargeIn`), `shared/speech-input-preferences.helper.ts`
   (+ `bargeInOf`, `bargeInValue`), `shared/barge-in-value.type.ts` (new), `shared/speech-input.constants.ts` (+ `BargeInSetting`,
   `VoiceActivity.BARGE_IN_THRESHOLD_FACTOR = 2.5`, `BARGE_IN_RELEASE_FACTOR = 1`, `BARGE_IN_MIN_SPEECH_MS = 400`, `PRE_ROLL_MS = 400`,
-  `LISTEN_LINGER_MS = 500`; S1 has only `ONSET_RMS` and `MIN_ONSET_RMS` there), `shared/voice-activity.helper.ts` (+ `bargeInConfirmed`), `shared/speech-storage-keys.constants.ts`,
+  `LISTEN_LINGER_MS = 500`; S1's `VoiceActivity` has none of these, checked by grep over `src/`), `shared/voice-activity.helper.ts` (+ `bargeInConfirmed`), `shared/speech-storage-keys.constants.ts`,
   `core/kc-storage-key.type.ts`, `input/speech-input.controller.ts` (listening: `listening` signal, `listen`, `stopListening`, `bargeIn`),
   `voice/speech-voice-card.component.{ts,html}` (the switch row, `bargeInDenied`), speech i18n (`settings.speech.barge-in*`).
 - Test: Distill barge-in/listening cases of `assistant-microphone.service.spec.ts` (the cases S1 left out) into `speech-input.controller.spec.ts`,
@@ -358,13 +364,13 @@ UI (`Klacks.Common.Ui/src/speech/`):
 
 **Files:**
 - Modify in `demo/Klacks.Common.Demo.Api/`: `FakeStt/FakeSttEndpoints.cs` (`v1/models` also lists `supertonic-3-int8`; `POST v1/audio/speech`
-  checks JSON with `input`, `voice` in the ten ids and `language`, answers a generated WAV: 16000 Hz, mono, 16-bit PCM, 0.6 s, 440 Hz sine
-  at a quiet amplitude, built in `FakeStt/DemoWav.cs`; `Demo:Speech:VoiceMode` = `ok` (default) | `busy` (429, `Retry-After: 5`) |
+  checks JSON with `input`, `voice` in the ten ids and `language`, answers a generated WAV: 16000 Hz, mono, 16-bit PCM, 1.8 s, 440 Hz sine
+  at a quiet amplitude, built in `FakeStt/DemoWav.cs` (long enough for Playwright to click stop or record while it plays); `Demo:Speech:VoiceMode` = `ok` (default) | `busy` (429, `Retry-After: 5`) |
   `missing` (voice not listed, speech route 503 `{"error":{"code":"model_not_installed"}}`); refuses an `Origin` header like the rest).
 - Modify in `demo/Klacks.Common.Demo.Ui/`: settings page (+ `<kc-speech-voice-card id="demo-speech-voice-card">`), `speech-input-bar`
-  (a speak button that sends the last recognised text or a fixed demo sentence through `SpeechOutputController.read('demo-bar', text,
-  { needsSpokenReplies: false, endsWhenAnswerBegins: true })`, a stop button while `speaking()`, a mute switch bound to `muted()`/`setMuted`,
-  the listening mark), `app.config.ts` (nothing new is required; `spokenTokenPrefixes` left out), i18n files with the four new required keys
+  (a "demo answer" button that plays the app role: in its click handler `prepare()`, then `answer({kind:'begin'})`, three `text` events
+  with a fixed demo answer of three sentences over 24 characters each, `answer({kind:'end'})`; so the mute switch (bound to
+  `muted()`/`setMuted`) decides whether it speaks, `answering()` is true and the listening mark can show; a stop button while `speaking()`), `app.config.ts` (nothing new is required; `spokenTokenPrefixes` left out), i18n files with the four new required keys
   (neutral demo wording, de/en/fr/it).
 - Test: `demo/.../src/i18n/demo-translations.spec.ts` (all ten `SPEECH_REQUIRED_APP_KEYS`), `settings-page.component.spec.ts` (renders the voice card).
 
@@ -376,8 +382,10 @@ UI (`Klacks.Common.Ui/src/speech/`):
   `ng serve`; Edge headless with Playwright (as S1, `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream
   --autoplay-policy=no-user-gesture-required`): voice card in de/en/fr/it without raw keys; status "bereit"; switch replies off/on and choose
   M3 (psql: `spoken_replies`, `reply_voice` in `speech_setting`); sample button → `POST /api/speech/synthesize` 200 `audio/wav`, the stop
-  icon appears and disappears (assert on the response and the icon, not on sound); demo bar speak → same, stop mid-way; record while it
-  speaks → the stop icon disappears before the recording phase; `VoiceMode=missing` → card "nicht installiert", sample disabled;
+  icon appears and disappears (assert on the response and the icon, not on sound); demo answer → three synthesize calls one after the
+  other, stop mid-way → no further call; mute on → demo answer sends no synthesize POST; record while it speaks → the stop icon
+  disappears before the recording phase; barge-in stays off in the headless run (the fake microphone cannot speak on cue; it is
+  unit-tested in Task 6); `VoiceMode=missing` → card "nicht installiert", sample disabled;
   `VoiceMode=busy` → `speech.voice-error.busy` text. Then `pwsh scripts/verify-fresh-clone.ps1 -Source C:\Repos\Klacks.Common -Ref HEAD` → exit 0.
 - [ ] **Step 5: Commit** `feat(demo): fake voice, voice card and speak/stop in the demo bar`, push; run `pwsh scripts/verify-fresh-clone.ps1` (origin/main) → exit 0.
 
