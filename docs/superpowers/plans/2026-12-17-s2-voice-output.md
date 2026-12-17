@@ -134,7 +134,7 @@ UI (`Klacks.Common.Ui/src/speech/`):
     error status (also a redirect) → Refused, success that is no PCM mono 16-bit WAV or over 4 MiB → BadAnswer, no answer → Unreachable;
     caller cancellation passes through; log lines name only the kind or the exception type.
 
-- [ ] **Step 1: Write the failing tests:** port Distill `TtsTextSanitizerTests` (12), `SpokenTextPreparerTests` (22; the token cases run
+- [x] **Step 1: Write the failing tests:** port Distill `TtsTextSanitizerTests` (12), `SpokenTextPreparerTests` (22; the token cases run
   against `FakeSpokenTextFilter` that replaces `NAME-0001` by `unknown`, the filter's own 91 `SpokenTokenFilterTests` stay in Distill),
   `LocalTtsClientTests` (38, on S1's `FuncHttpMessageHandler`/`ManualTimeProvider`). New:
   - `Without_an_app_filter_the_preparer_keeps_a_token_like_word` (`"NAME-0001 kommt."` → `"NAME-0001 kommt."`).
@@ -147,11 +147,11 @@ UI (`Klacks.Common.Ui/src/speech/`):
     `CloudSttClient`, `LocalCleanupClient`, `LocalSttApiKeyHandler`; after Task 1 also `LocalTtsClient`. Plus a bad sample
     (`FooService.cs` with `.SendAsync(`) that the rule flags.
   - `ProductNameGuardTests` and `product-name.guard.spec.ts` gain "Dodi" and "Klacksy" (persona and Klacks assistant names).
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Tts|FullyQualifiedName~Spoken|FullyQualifiedName~OutboundHttp"` → FAIL (types missing).
-- [ ] **Step 3: Implement** by copying the Distill files named above; `SpokenTextPreparer` becomes a class with the injected filter instead of
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Tts|FullyQualifiedName~Spoken|FullyQualifiedName~OutboundHttp"` → FAIL (types missing).
+- [x] **Step 3: Implement** by copying the Distill files named above; `SpokenTextPreparer` becomes a class with the injected filter instead of
   the static call of `SpokenTokenFilter`; `LocalTtsClient` reads the models with S1's `LocalSpeechModelList`.
-- [ ] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS (S1 tests and guards included).
-- [ ] **Step 5: Commit** `git add Klacks.Common.Api Klacks.Common.Api.Tests` → `feat(api): text preparation and local voice client`, push.
+- [x] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS (S1 tests and guards included).
+- [x] **Step 5: Commit** `git add Klacks.Common.Api Klacks.Common.Api.Tests` → `feat(api): text preparation and local voice client`, push.
 
 ### Task 2: Synthesize and voice routes, voice settings for skills, duration log
 
@@ -190,7 +190,7 @@ UI (`Klacks.Common.Ui/src/speech/`):
     → deserialize with `JsonSerializerDefaults.Web` (fail → 400 key `$`) → `Validator.TryValidateObject` (400 with `Text`/`Language`) →
     service → `TextTooLong` 400 key `Text` → failure status like transcribe → `Results.File(wav, "audio/wav")` or 204.
 
-- [ ] **Step 1: Write the failing tests:** port Distill `SynthesizeSpeechCommandHandlerTests` (15), `GetVoiceStatusQueryHandlerTests` (12),
+- [x] **Step 1: Write the failing tests:** port Distill `SynthesizeSpeechCommandHandlerTests` (15), `GetVoiceStatusQueryHandlerTests` (12),
   `SpeechSynthesizeApiTests` (32), `VoiceStatusApiTests` (10), the four speech cases of `NarrowSettingCommandTests` (`Set_spoken_replies_never_changes_engine_or_voice`,
   `Set_voice_never_changes_engine_or_switch`, `Without_a_stored_row_only_the_engine_and_the_new_value_are_stored`, `Set_voice_refuses_a_voice_outside_the_list`),
   the two speech cases of `NarrowSettingWriteTests` (`The_speech_writes_keep_engine_and_the_other_value`, `The_speech_writes_without_a_row_write_nothing`),
@@ -205,11 +205,11 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `A_synthesis_never_refreshes_the_inventory` (models client called 0 times).
   - `The_speech_endpoints_report_their_kinds` extended to the ten routes.
   - `A_busy_voice_answers_429_with_retry_after_and_kind_busy`.
-- [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Synthes|FullyQualifiedName~Voice|FullyQualifiedName~SpeechWire|FullyQualifiedName~LogLeak|FullyQualifiedName~SpeechSettingsRepository"` → FAIL.
-- [ ] **Step 3: Implement** by copying the Distill handlers into the three services and the controller actions into `SpeechEndpoints`
+- [x] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Synthes|FullyQualifiedName~Voice|FullyQualifiedName~SpeechWire|FullyQualifiedName~LogLeak|FullyQualifiedName~SpeechSettingsRepository"` → FAIL.
+- [x] **Step 3: Implement** by copying the Distill handlers into the three services and the controller actions into `SpeechEndpoints`
   (minimal API, raw body, no form binding).
-- [ ] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
-- [ ] **Step 5: Commit** `feat(api): synthesize and voice routes, voice settings service and synthesis duration log`, push.
+- [x] **Step 4: Run** `dotnet test Klacks.Common.slnx` → all PASS.
+- [x] **Step 5: Commit** `feat(api): synthesize and voice routes, voice settings service and synthesis duration log`, push.
 
 ### Task 3: UI data, models, helpers, sentence splitter and playback queue
 
@@ -238,15 +238,15 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `provideKlacksCommon({ spokenTokenPrefixes?: readonly string[] })` → `KC_SPOKEN_TOKEN_PREFIXES` (Distill passes
     `['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF']`).
 
-- [ ] **Step 1: Write the failing tests:** copy the Distill specs above (splitter: the three token cases pass Distill's prefixes as the third
+- [x] **Step 1: Write the failing tests:** copy the Distill specs above (splitter: the three token cases pass Distill's prefixes as the third
   argument). New:
   - `splitter_without_prefixes_cuts_after_a_word_that_looks_like_a_prefix` (`"Die Nummer ist NAME. 0001 folgt jetzt hier."` → two pieces).
   - `voice_status_text_maps_every_reason` (ready, null, NotConfigured, VoiceNotInstalled, ModelsInstalling, ModelsInstallRetrying, Unreachable, Refused, BadAnswer).
   - `provideKlacksCommon_gives_an_empty_prefix_list_by_default_and_the_app_list_when_given`.
-- [ ] **Step 2: Run** `cd Klacks.Common.Ui && npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying; `ApiRoutes` → `KC_API_BASE` + `SpeechRoutes`; doc comments without the app name.
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): voice data service, failure texts, sentence splitter and playback queue`, push.
+- [x] **Step 2: Run** `cd Klacks.Common.Ui && npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying; `ApiRoutes` → `KC_API_BASE` + `SpeechRoutes`; doc comments without the app name.
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
+- [x] **Step 5: Commit** `feat(ui): voice data service, failure texts, sentence splitter and playback queue`, push.
 
 ### Task 4: SpeechOutputController, and recording stops the voice
 
@@ -282,7 +282,7 @@ UI (`Klacks.Common.Ui/src/speech/`):
 - i18n: `speech.output.stop` ("Computergenerierte Stimme: Vorlesen beenden"), `speech.output.read` ("Vorlesen"),
   `speech.output.read-stop` ("Vorlesen beenden") — the persona-free versions of Distill's `assistant.speech.stop` / `assistant.message.play|stop`.
 
-- [ ] **Step 1: Write the failing tests:** port the 40 Distill cases (greeting/explanation/message cases become `read` with the options
+- [x] **Step 1: Write the failing tests:** port the 40 Distill cases (greeting/explanation/message cases become `read` with the options
   above; `turns.answerEvents` becomes `answer()` calls). New:
   - `a_sample_in_the_card_stops_a_running_answer` (one controller instance; `answering()` false after `sample`).
   - `toggleRead_starts_then_stops_the_same_key_and_switches_to_another_key`.
@@ -292,11 +292,11 @@ UI (`Klacks.Common.Ui/src/speech/`):
   - `with_app_prefixes_a_token_split_across_two_text_events_is_spoken_in_one_piece` (`KC_SPOKEN_TOKEN_PREFIXES = ['NAME']`, events
     `"Bitte ruf NAME-"`, `"0001 morgen an, danke dir sehr."` → one synthesize call with the whole sentence).
   - `controller_stops_the_voice_before_a_recording_without_any_app_hook` and `controller_runs_the_app_hook_after_stopping_the_voice` (input spec).
-- [ ] **Step 2: Run** `npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying `AssistantSpeechService`; the four Distill modes (sampling, greeting, explanation, message) become
+- [x] **Step 2: Run** `npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying `AssistantSpeechService`; the four Distill modes (sampling, greeting, explanation, message) become
   `sampling` + `readingKey` + the two option flags; no dependency on any app service.
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): headless speech output controller; recording stops the voice`, push.
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
+- [x] **Step 5: Commit** `feat(ui): headless speech output controller; recording stops the voice`, push.
 
 ### Task 5: Voice settings card
 
@@ -320,16 +320,16 @@ UI (`Klacks.Common.Ui/src/speech/`):
   `settings.speech.voice-privacy`, `settings.speech.voice-replies-hint`, `settings.speech.voice-unreachable`,
   `speech.voice-error.voice-not-installed` (ten keys in total). The library files carry neutral fallbacks for none of them (as S1).
 
-- [ ] **Step 1: Write the failing tests:** copy the Distill specs (without barge-in). New:
+- [x] **Step 1: Write the failing tests:** copy the Distill specs (without barge-in). New:
   - `card_disables_the_sample_until_the_voice_is_ready_and_shows_not_installed`.
   - `card_reverts_the_switch_and_shows_the_refusal_key_when_the_save_fails`.
   - `card_saves_without_toast_when_the_notifier_has_no_success`.
   - `missingAppKeys_lists_the_ten_speech_keys_for_an_empty_app_file`.
   - `the_sample_sentence_names_the_app_through_appName`.
-- [ ] **Step 2: Run** `npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying the card, page service and texts (de/en/fr/it); `ToastService` → `KC_NOTIFIER`, `app-explanation` → `kc-explanation`.
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS (product-name, style-token, i18n-catalogue, one-type-per-file guards).
-- [ ] **Step 5: Commit** `feat(ui): voice settings card`, push.
+- [x] **Step 2: Run** `npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying the card, page service and texts (de/en/fr/it); `ToastService` → `KC_NOTIFIER`, `app-explanation` → `kc-explanation`.
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS (product-name, style-token, i18n-catalogue, one-type-per-file guards).
+- [x] **Step 5: Commit** `feat(ui): voice settings card`, push.
 
 ### Task 6: Speech interruption (barge-in)
 
@@ -352,13 +352,13 @@ UI (`Klacks.Common.Ui/src/speech/`):
   `ONSET_RMS × 2.5`, 400 ms of speech → `output.stop()` and a normal recording that keeps the pre-roll, closes 500 ms after the answer
   ended; a mute while only listening shows nothing; only answers count (not sample, not reads).
 
-- [ ] **Step 1: Write the failing tests:** copy the Distill cases named above. New: `storage_key_with_prefix_distill_dot_is_distill_barge_in`
+- [x] **Step 1: Write the failing tests:** copy the Distill cases named above. New: `storage_key_with_prefix_distill_dot_is_distill_barge_in`
   and `barge_in_never_listens_during_a_read_or_a_sample`.
-- [ ] **Step 2: Run** `npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** by copying the listening part of `AssistantMicrophoneService` into `SpeechInputController` (`this.speech` →
+- [x] **Step 2: Run** `npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** by copying the listening part of `AssistantMicrophoneService` into `SpeechInputController` (`this.speech` →
   the injected `SpeechOutputController`).
-- [ ] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): speech interruption over spoken replies`, push.
+- [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS.
+- [x] **Step 5: Commit** `feat(ui): speech interruption over spoken replies`, push.
 
 ### Task 7: Demo: fake voice, voice card, speak and stop in the demo bar; fresh clone
 
@@ -374,11 +374,11 @@ UI (`Klacks.Common.Ui/src/speech/`):
   (neutral demo wording, de/en/fr/it).
 - Test: `demo/.../src/i18n/demo-translations.spec.ts` (all ten `SPEECH_REQUIRED_APP_KEYS`), `settings-page.component.spec.ts` (renders the voice card).
 
-- [ ] **Step 1: Write the failing tests:** demo translations contain the ten keys in all four languages; the settings page renders
+- [x] **Step 1: Write the failing tests:** demo translations contain the ten keys in all four languages; the settings page renders
   `kc-speech-voice-card`; a demo API test (`Klacks.Common.Api.Tests` is untouched) is not needed: `DemoWav` is checked by the run below.
-- [ ] **Step 2: Run** `cd demo/Klacks.Common.Demo.Ui && npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** the files above.
-- [ ] **Step 4: Verify by running:** `dotnet ef migrations has-pending-model-changes --project demo/Klacks.Common.Demo.Api` → no changes. Demo API +
+- [x] **Step 2: Run** `cd demo/Klacks.Common.Demo.Ui && npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** the files above.
+- [x] **Step 4: Verify by running:** `dotnet ef migrations has-pending-model-changes --project demo/Klacks.Common.Demo.Api` → no changes. Demo API +
   `ng serve`; Edge headless with Playwright (as S1, `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream
   --autoplay-policy=no-user-gesture-required`): voice card in de/en/fr/it without raw keys; status "bereit"; switch replies off/on and choose
   M3 (psql: `spoken_replies`, `reply_voice` in `speech_setting`); sample button → `POST /api/speech/synthesize` 200 `audio/wav`, the stop
@@ -387,17 +387,17 @@ UI (`Klacks.Common.Ui/src/speech/`):
   disappears before the recording phase; barge-in stays off in the headless run (the fake microphone cannot speak on cue; it is
   unit-tested in Task 6); `VoiceMode=missing` → card "nicht installiert", sample disabled;
   `VoiceMode=busy` → `speech.voice-error.busy` text. Then `pwsh scripts/verify-fresh-clone.ps1 -Source C:\Repos\Klacks.Common -Ref HEAD` → exit 0.
-- [ ] **Step 5: Commit** `feat(demo): fake voice, voice card and speak/stop in the demo bar`, push; run `pwsh scripts/verify-fresh-clone.ps1` (origin/main) → exit 0.
+- [x] **Step 5: Commit** `feat(demo): fake voice, voice card and speak/stop in the demo bar`, push; run `pwsh scripts/verify-fresh-clone.ps1` (origin/main) → exit 0.
 
 ### Task 8: README and proposal 8.5
 
-- [ ] **Step 1:** README: status row S2 → done; section 6 gains "Voice output": routes table rows (`POST api/speech/synthesize` Write,
+- [x] **Step 1:** README: status row S2 → done; section 6 gains "Voice output": routes table rows (`POST api/speech/synthesize` Write,
   `GET api/speech/voice` Read), the synthesis duration line, `ISpokenTextFilter` port (Distill: `SpokenTokenFilter` + its withheld words),
   `SpeechVoiceSettingsService` for skills, outbound-HTTP sentence with the four suffixes and `LocalTtsClient`, UI: `<kc-speech-voice-card>`,
   `SpeechOutputController` (root; Distill mapping of greeting/explanation/message/answer events in one table), `spokenTokenPrefixes`,
   storage key `barge-in`, the four new required app keys, "recording stops the voice without configuration".
-- [ ] **Step 2:** `docs/interfaces-proposal-2026-12-17.md`: add "8.5 S2 as built" (the decisions below as taken, and the conflicts list).
-- [ ] **Step 3:** Commit `docs: S2 voice output integration guide`, push.
+- [x] **Step 2:** `docs/interfaces-proposal-2026-12-17.md`: add "8.5 S2 as built" (the decisions below as taken, and the conflicts list).
+- [x] **Step 3:** Commit `docs: S2 voice output integration guide`, push.
 
 ---
 
