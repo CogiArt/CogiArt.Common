@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// The speech status asks the configured service whenever the local engine applies (stored, or by default without a row); with speech
 /// switched off it is not configured and nothing is asked. A service that answers success is ready, one that does not answer is
 /// unreachable, one that answers an error is refused. A reachable service is asked for its models at most once in 30 seconds; a
-/// listed chosen model is ready, an unlisted one is on its way; nothing is ever installed. A cloud model is ready only when the app
+/// listed chosen model is ready, an unlisted one is on its way; the status never installs. A cloud model is ready only when the app
 /// names its provider as usable, and then the local service is not asked.
 /// </summary>
 [TestFixture]
@@ -85,7 +85,7 @@ public class SpeechStatusServiceTests
         await Service().GetAsync(CancellationToken.None);
 
         await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
-        typeof(ILocalSpeechModelsClient).GetMethods().Select(method => method.Name).ShouldBe([nameof(ILocalSpeechModelsClient.ListInstalledAsync)]);
+        await _modelsClient.DidNotReceiveWithAnyArgs().InstallAsync(default!, default!, default);
 
         _time.Advance(TimeSpan.FromSeconds(1));
         await Service().GetAsync(CancellationToken.None);

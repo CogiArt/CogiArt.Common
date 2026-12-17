@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net;
 using System.Net.Http.Headers;
 using Klacks.Common.Api.Core.Http;
+using Klacks.Common.Api.Speech.Install;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Transcription;
 using Microsoft.Extensions.Logging;
@@ -16,9 +18,11 @@ namespace Klacks.Common.Api.Speech.Stt;
 /// (the audio, the language, the model) limited to <see cref="SpeechRules.TranscribeTimeoutSeconds"/> seconds, the answer included,
 /// and read by <see cref="SpeechAnswerReader"/>; no answer is <see cref="SpeechFailureKind.Unreachable"/>. The list of models is one GET of <c>v1/models</c> limited to
 /// <see cref="SpeechRules.ModelsTimeoutSeconds"/> seconds, its answer read up to <see cref="SpeechRules.MaxModelsAnswerBytes"/>; an
-/// error status (a redirect included, it is not followed), an unusable answer and no answer give null. Installing a model is not part
-/// of the library. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
-/// exception type is logged: never the audio, the address, the key, the answer or an exception text.
+/// error status (a redirect included, it is not followed), an unusable answer and no answer give null. An installation is one POST of
+/// <c>v1/models/{id}</c> (the id escaped) without a body, limited to <see cref="SpeechModelInstallRules.InstallTimeoutMinutes"/> minutes
+/// (the service answers only when the model is there; its body is never read): 200 and 201 are installed, 409 in progress, 401 and 403
+/// not allowed, 404 an unknown model, any other status refused, no answer unreachable. Nothing is ever uninstalled. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
+/// exception type is logged (with the model id of an installation): never the audio, the address, the key, the answer or an exception text.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the client of the speech service</param>
 /// <param name="logger">Receives the kind of a failure</param>
@@ -96,4 +100,42 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
             return null;
         }
     }
+
+    public async Task<SpeechModelInstallOutcome> InstallAsync(string serviceUrl, string modelId, CancellationToken cancellationToken)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(SpeechModelInstallRules.InstallTimeoutMinutes), time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        try
+        {
+            using var client = httpClientFactory.CreateClient(LocalSttContract.HttpClientName);
+            var route = LocalSttContract.ModelInstallRoutePrefix + Uri.EscapeDataString(modelId);
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(serviceUrl), route));
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            var outcome = InstallOutcomeOf(response.StatusCode);
+            if (outcome != SpeechModelInstallOutcome.Installed)
+            {
+                logger.LogWarning(
+                    "The local speech service did not install the model {ModelId} ({StatusCode})", modelId, (int)response.StatusCode);
+            }
+
+            return outcome;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation(
+                "The local speech service did not answer the installation of the model {ModelId} ({ExceptionType})",
+                modelId,
+                exception.GetType().Name);
+            return SpeechModelInstallOutcome.Unreachable;
+        }
+    }
+
+    private static SpeechModelInstallOutcome InstallOutcomeOf(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.OK or HttpStatusCode.Created => SpeechModelInstallOutcome.Installed,
+        HttpStatusCode.Conflict => SpeechModelInstallOutcome.InProgress,
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => SpeechModelInstallOutcome.NotAllowed,
+        HttpStatusCode.NotFound => SpeechModelInstallOutcome.UnknownModel,
+        _ => SpeechModelInstallOutcome.Refused,
+    };
 }

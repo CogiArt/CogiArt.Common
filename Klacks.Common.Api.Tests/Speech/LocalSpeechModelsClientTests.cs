@@ -13,7 +13,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// <summary>
 /// The list of the models of the local speech service: a GET of <c>v1/models</c> read for its ids (null for an error status, an
 /// unusable answer, no answer or an answer after its time limit); a cancelled caller gets the cancellation; the log never names the
-/// address or the service's own words. The client cannot install a model.
+/// address or the service's own words. Installing is covered by <see cref="LocalSpeechModelInstallClientTests"/>.
 /// </summary>
 [TestFixture]
 public class LocalSpeechModelsClientTests
