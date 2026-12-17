@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, of } from 'rxjs';
 import { kcTranslateLoader, provideKlacksCommon, UI_LANGUAGES } from '@klacks/common/core';
-import { SpeechAnswerEvent, SpeechOutputController } from '@klacks/common/speech';
+import { SpeechAnswerEvent, SpeechInputController, SpeechOutputController } from '@klacks/common/speech';
 import { DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from '../demo.constants';
 import { DemoNotifier } from '../demo-notifier';
 import { DemoTranslateLoader } from '../demo-translate-loader';
@@ -96,5 +96,24 @@ describe('SpeechInputBarComponent', () => {
     await render();
 
     expect(button('demo-voice-stop')).toBeNull();
+  });
+
+  it('field_is_a_multi_line_textarea_where_holding_space_talks_and_enter_stays_a_new_line', async () => {
+    localStorage.setItem(`${DEMO_STORAGE_PREFIX}talk-mode`, 'on');
+    await render();
+    const controller = fixture.debugElement.injector.get(SpeechInputController);
+    const talk = vi.spyOn(controller, 'talk').mockImplementation(() => undefined);
+    const field = element().querySelector<HTMLTextAreaElement>('textarea#demo-speech-input');
+    expect(field).not.toBeNull();
+    field?.focus();
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    field?.dispatchEvent(enter);
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    field?.dispatchEvent(space);
+
+    expect(enter.defaultPrevented).toBe(false);
+    expect(space.defaultPrevented).toBe(true);
+    expect(talk).toHaveBeenCalledTimes(1);
   });
 });

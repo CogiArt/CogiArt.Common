@@ -310,3 +310,11 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   `cloud-stt`; not `local-stt`, `local-cleanup`), and the merge of same-name clients (the library's settings win; app clients get
   other names). New fail-closed options `Speech.RequireAppCorrectionResolver` and `Speech.RequireAppCloudSpeechProviderSource`
   (default false): the start fails while the library's own default of that port is the active registration.
+
+### 8.8 Follow-ups for the speech bar and the area switches (2026-12-17)
+
+- **Hold-to-talk on a textarea (B1):** `[kcHoldToTalk]` also sits on a multi-line `<textarea>`, with the same rules as on the
+  `<input>`: hold the space bar 300 ms to talk, a typed space that turns out to be a hold is taken back exactly (at the caret, also
+  mid-text; a selection the space replaced comes back, selected), a short tap stays a space. Enter and Shift+Enter are never
+  intercepted, keys during an IME composition are ignored. New: the space is only taken back when the text is still "before + space
+  + after"; text that changed otherwise during the hold (e.g. a transcript arriving) is left alone. The demo bar's field is a textarea.

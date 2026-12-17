@@ -127,3 +127,160 @@ describe('KcHoldToTalkDirective', () => {
     expect(log()).toEqual([]);
   });
 });
+
+@Component({
+  imports: [KcHoldToTalkDirective],
+  template: `
+    <textarea
+      id="area"
+      [kcHoldToTalk]="true"
+      (talkStart)="log.push('start')"
+      (talkEnd)="log.push('end')"
+      (talkCancel)="log.push('cancel')"
+      (textRestored)="log.push('restored:' + $event)"
+    ></textarea>
+  `,
+})
+class TextareaHostComponent {
+  readonly log: string[] = [];
+}
+
+describe('KcHoldToTalkDirective on a textarea', () => {
+  let fixture: ComponentFixture<TextareaHostComponent>;
+  let area: HTMLTextAreaElement;
+
+  const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true, ...init });
+    area.dispatchEvent(event);
+    return event;
+  };
+  const log = (): string[] => fixture.componentInstance.log;
+  const typeSpace = (): void => {
+    const start = area.selectionStart;
+    area.setRangeText(' ', start, area.selectionEnd, 'end');
+  };
+  const place = (value: string, start: number, end: number = start): void => {
+    area.value = value;
+    area.focus();
+    area.setSelectionRange(start, end);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fixture = TestBed.createComponent(TextareaHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    area = (fixture.nativeElement as HTMLElement).querySelector('#area') as HTMLTextAreaElement;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('talks at once in the empty textarea, without typing, and ends when the key is let go', () => {
+    area.focus();
+
+    expect(key('keydown').defaultPrevented).toBe(true);
+    key('keyup');
+
+    expect(log()).toEqual(['start', 'end']);
+  });
+
+  it('takes back exactly the space typed at a caret in the middle of several lines and puts the caret back', () => {
+    place('erste Zeile\nzweite Zeile', 5);
+
+    expect(key('keydown').defaultPrevented).toBe(false);
+    typeSpace();
+    expect(area.value).toBe('erste  Zeile\nzweite Zeile');
+    key('keydown', { repeat: true });
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(area.value).toBe('erste Zeile\nzweite Zeile');
+    expect([area.selectionStart, area.selectionEnd]).toEqual([5, 5]);
+    expect(log()).toEqual(['restored:erste Zeile\nzweite Zeile', 'start']);
+  });
+
+  it('gives back the selected text the typed space replaced, with the selection, when the key is held', () => {
+    place('Hallo Welt\nnoch was', 6, 10);
+
+    key('keydown');
+    typeSpace();
+    expect(area.value).toBe('Hallo  \nnoch was');
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(area.value).toBe('Hallo Welt\nnoch was');
+    expect([area.selectionStart, area.selectionEnd]).toEqual([6, 10]);
+    expect(log()).toEqual(['restored:Hallo Welt\nnoch was', 'start']);
+  });
+
+  it('keeps a space tapped in the middle of the text', () => {
+    place('Hallo\nWelt', 2);
+
+    expect(key('keydown').defaultPrevented).toBe(false);
+    typeSpace();
+    key('keyup');
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(area.value).toBe('Ha llo\nWelt');
+    expect(log()).toEqual([]);
+
+    key('keydown');
+    typeSpace();
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    expect(area.value).toBe('Ha llo\nWelt');
+    expect(log()).toEqual(['restored:Ha llo\nWelt', 'start']);
+  });
+
+  it('never touches Enter or Shift+Enter: idle, while a hold is pending and while talking', () => {
+    place('Hallo', 5);
+    expect(key('keydown', { key: 'Enter' }).defaultPrevented).toBe(false);
+    expect(key('keydown', { key: 'Enter', shiftKey: true }).defaultPrevented).toBe(false);
+
+    key('keydown');
+    typeSpace();
+    expect(key('keydown', { key: 'Enter' }).defaultPrevented).toBe(false);
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    expect(log()).toEqual([]);
+
+    place('', 0);
+    key('keydown');
+    expect(log()).toEqual(['start']);
+    expect(key('keydown', { key: 'Enter' }).defaultPrevented).toBe(false);
+    expect(key('keydown', { key: 'Enter', shiftKey: true }).defaultPrevented).toBe(false);
+    expect(log()).toEqual(['start']);
+  });
+
+  it('ignores a space typed during an IME composition', () => {
+    place('', 0);
+    const composing = key('keydown', { isComposing: true });
+
+    expect(composing.isComposing).toBe(true);
+    expect(composing.defaultPrevented).toBe(false);
+    expect(log()).toEqual([]);
+
+    place('かな', 2);
+    key('keydown', { isComposing: true });
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    expect(area.value).toBe('かな');
+    expect(log()).toEqual([]);
+
+    expect(key('keydown').defaultPrevented).toBe(false);
+    typeSpace();
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    expect(area.value).toBe('かな');
+    expect(log()).toEqual(['restored:かな', 'start']);
+  });
+
+  it('leaves text that changed otherwise during the hold as it is, and still talks', () => {
+    place('Hallo', 5);
+
+    key('keydown');
+    typeSpace();
+    area.value = 'Hallo Welt';
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(area.value).toBe('Hallo Welt');
+    expect(log()).toEqual(['start']);
+  });
+});

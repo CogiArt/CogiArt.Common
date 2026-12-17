@@ -3,9 +3,10 @@
 /**
  * A small input bar of the demo that shows how an app uses the library's headless speech input: it provides its own
  * SpeechInputController, draws the field, the two buttons, the level and the texts itself, and puts every recognised text into the
- * field. The talk-mode button is the controller's press (on a computer it switches the talk mode; then holding the space bar in the
- * field talks, via kcHoldToTalk), the record button its toggle (start, and a second click sends). A text that came back without the
- * correction it asked for is marked and explained. The bar asks the status again whenever the speech settings change.
+ * field. The field is a multi-line textarea (Enter and Shift+Enter stay new lines). The talk-mode button is the controller's press
+ * (on a computer it switches the talk mode; then holding the space bar in the field talks, via kcHoldToTalk), the record button its
+ * toggle (start, and a second click sends). A text that came back without the correction it asked for is marked and explained.
+ * The bar asks the status again whenever the speech settings change.
  * It also plays the app's role for the voice (the root SpeechOutputController): "Demo answer" calls prepare in its click handler and
  * then streams a fixed answer of three sentences as begin, three text events and end, so the voice reads it sentence by sentence
  * when spoken replies are on; the speaker button is the stored switch for spoken replies (muted/setMuted); the stop button ends
@@ -70,6 +71,6 @@ export class SpeechInputBarComponent {
   }
 
   protected onInput(event: Event): void {
-    this.text.set((event.target as HTMLInputElement).value);
+    this.text.set((event.target as HTMLTextAreaElement).value);
   }
 }

@@ -416,8 +416,11 @@ What else changes for Distill when it switches to the library:
 - The app's input bar: provide `SpeechInputController` where the bar lives (`providers: [SpeechInputController]`), draw icon, level
   and texts yourself, call `refresh()` when the bar appears and after the speech settings changed (`SpeechSettingsRevisionService`),
   `press()` on the mic icon (switches the talk mode on a computer, records on a phone or tablet), `toggle()` to record/send, and put
-  `[kcHoldToTalk]="controller.talkMode()"` on the `<input>` with `(talkStart)="talk()"`, `(talkEnd)="endTalk()"`,
-  `(talkCancel)="cancel()"`, `(textRestored)`. Subscribe to `transcripts` (`{ text, beforeCleanup, correction }`) and mark the text
+  `[kcHoldToTalk]="controller.talkMode()"` on the `<input>` or the multi-line `<textarea>` with `(talkStart)="talk()"`,
+  `(talkEnd)="endTalk()"`, `(talkCancel)="cancel()"`, `(textRestored)`. Same rules in both: holding the space bar 300 ms talks, a
+  tap types its space at the caret (also mid-text, replacing a selection); a hold takes exactly that space back (a replaced
+  selection comes back, selected) and emits `textRestored`; when the text changed otherwise during the hold it is left alone. Enter
+  and Shift+Enter are never intercepted, keys during an IME composition are ignored. Subscribe to `transcripts` (`{ text, beforeCleanup, correction }`) and mark the text
   while `uncorrected()` is true, with `speech.correction.uncorrected-timeout|uncorrected-error` as hint (the demo's
   `speech-input-bar` component is a complete example). Never disable the field while `phase()` is `sending`.
 - After the app has sent the text, call `resetCorrection()`: it clears `lastCorrection()` and `uncorrected()`, so the mark does not

@@ -12,9 +12,9 @@
     }
 
     <div class="demo-speech-row">
-      <input
+      <textarea
         id="demo-speech-input"
-        type="text"
+        rows="3"
         class="form-control"
         [attr.aria-label]="'demo.speech.bar.field' | translate"
         [class.demo-speech-uncorrected]="speech.uncorrected()"
@@ -26,7 +26,7 @@
         (talkEnd)="speech.endTalk()"
         (talkCancel)="speech.cancel()"
         (textRestored)="text.set($event)"
-      />
+      ></textarea>
       @if (speech.talkModeOffered) {
         <button
           id="demo-speech-talk-mode"
