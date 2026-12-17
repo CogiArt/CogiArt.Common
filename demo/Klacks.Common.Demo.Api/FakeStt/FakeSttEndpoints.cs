@@ -8,11 +8,12 @@ namespace Klacks.Common.Demo.Api.FakeStt;
 
 /// <summary>
 /// A stand-in for the local speech service (Klacks.Stt) below <c>/fake-stt/</c>, so the demo runs without the real service, without
-/// a key and without any outside call: <c>GET health</c> answers 200, <c>GET v1/models</c> lists the two local recognition models in
-/// the service's shape (<c>{"data":[{"id":…}]}</c>), and <c>POST v1/audio/transcriptions</c> ignores the audio and answers a fixed
+/// a key and without any outside call: <c>GET health</c> answers 200, <c>GET v1/models</c> lists the installed models in the
+/// service's shape (<c>{"data":[{"id":…}]}</c>), <c>POST v1/models/{id}</c> installs one like the real service
+/// (<see cref="FakeSttModels"/>, <c>Demo:Speech:InstallMode</c>), and <c>POST v1/audio/transcriptions</c> ignores the audio and answers a fixed
 /// demo sentence in the language of the form field <c>language</c> (lower case, without a full stop, with one mishearing of a demo
 /// name and, in German, a filler), so the name list, the cleanup and the AI correction each have something to do. The voice:
-/// <c>v1/models</c> also lists the voice model and <c>POST v1/audio/speech</c> checks the JSON (<c>input</c>, <c>voice</c> one of
+/// the voice model is one of the installed models and <c>POST v1/audio/speech</c> checks the JSON (<c>input</c>, <c>voice</c> one of
 /// the offered voices, <c>language</c>; 400 otherwise) and answers <see cref="DemoWav"/>, all as <c>Demo:Speech:VoiceMode</c> says
 /// (<see cref="DemoVoiceMode"/>: busy answers 429, missing lists no voice and answers 503 <c>model_not_installed</c>). Like the real
 /// service it refuses every request that carries an <c>Origin</c> header (403), so a browser can never call it directly.
@@ -28,8 +29,8 @@ public static class FakeSttEndpoints
     private const string InputField = "input";
     private const string VoiceField = "voice";
     private const string ModelNotInstalledCode = "model_not_installed";
+    private const string DownloadFailedCode = "download_failed";
 
-    private static readonly string[] RecognitionModelIds = ["parakeet-tdt-0.6b-v3-int8", "ribbon-1-int8"];
 
     private static readonly IReadOnlyDictionary<string, string> Sentences = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -43,7 +44,8 @@ public static class FakeSttEndpoints
     {
         var group = routes.MapGroup(Prefix).AddEndpointFilter(RefuseBrowserCalls);
         group.MapGet("health", () => Results.Ok());
-        group.MapGet("v1/models", (IConfiguration configuration) => Results.Json(new { data = ModelIds(configuration).Select(id => new { id }) }));
+        group.MapGet("v1/models", (FakeSttModels models) => Results.Json(new { data = models.Installed().Select(id => new { id }) }));
+        group.MapPost("v1/models/{**id}", InstallAsync);
         group.MapPost("v1/audio/transcriptions", TranscribeAsync).DisableAntiforgery();
         group.MapPost("v1/audio/speech", SpeakAsync);
         return routes;
@@ -62,8 +64,13 @@ public static class FakeSttEndpoints
         return Results.Json(new { text = sentence });
     }
 
-    private static IEnumerable<string> ModelIds(IConfiguration configuration) =>
-        VoiceMode(configuration) == DemoVoiceMode.Missing ? RecognitionModelIds : [.. RecognitionModelIds, SpeechModelIds.Voice];
+    private static async Task<IResult> InstallAsync(string id, FakeSttModels models, CancellationToken cancellationToken) =>
+        await models.InstallAsync(Uri.UnescapeDataString(id), cancellationToken) switch
+        {
+            StatusCodes.Status502BadGateway => Results.Json(
+                new { error = new { code = DownloadFailedCode } }, statusCode: StatusCodes.Status502BadGateway),
+            var status => Results.StatusCode(status),
+        };
 
     private static string VoiceMode(IConfiguration configuration) =>
         configuration[DemoSettings.VoiceModeKey]?.Trim().ToLowerInvariant() is { Length: > 0 } mode ? mode : DemoVoiceMode.Ok;

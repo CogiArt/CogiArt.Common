@@ -788,7 +788,12 @@ correction model. `Demo:Speech:CorrectionMode` chooses `fix` (default: capital l
 
 The fake Klacks.Stt also stands in for the voice: `v1/models` lists `supertonic-3-int8` and `v1/audio/speech` answers a quiet 1.8 s
 WAV. `Demo:Speech:VoiceMode` chooses `ok` (default), `busy` (429, `Retry-After: 5`) or `missing` (voice not listed, 503
-`model_not_installed`). To run the demo like an app without a local speech service:
+`model_not_installed`; its installation answers 502). It installs models like the real service (`POST v1/models/{id}`, 200/201,
+404 for an unknown id, a second caller waits): `Demo:Speech:InstallMode` chooses `installed` (default, every model is there at
+start), `slow` (none at start, each installation takes `Demo:Speech:InstallSeconds`, default 20, so the speech and voice cards show
+"being loaded" and then ready by themselves) or `refuse` (none at start, 502 `download_failed`, the cards show "tried again"), e.g.
+`$env:Demo__Speech__InstallMode='slow'`. The installed set lives in memory: a restart starts again. To run the demo like an app
+without a local speech service:
 `Demo__Speech__LocalSttAvailable=false`, `Demo__Speech__LocalSttUrl=http://127.0.0.1:9/` (a closed port, so any call to it would show)
 and, optionally, `Demo__Speech__FakeCloudProvider=groq` (a stand-in cloud provider whose client points at the fake service's
 transcription route; no key, no outside call).

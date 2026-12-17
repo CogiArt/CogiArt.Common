@@ -15,6 +15,8 @@ public static class DemoSettings
     public const string SpeechSectionKey = "Demo:Speech";
     public const string CorrectionModeKey = "Demo:Speech:CorrectionMode";
     public const string VoiceModeKey = "Demo:Speech:VoiceMode";
+    public const string InstallModeKey = "Demo:Speech:InstallMode";
+    public const string InstallSecondsKey = "Demo:Speech:InstallSeconds";
     public const string FakeCloudProviderKey = "Demo:Speech:FakeCloudProvider";
     public const string FakeCloudUrlKey = "Demo:Speech:FakeCloudUrl";
     public const string LlmSectionKey = "Demo:Llm";

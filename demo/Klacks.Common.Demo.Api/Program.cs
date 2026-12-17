@@ -19,7 +19,8 @@ using Microsoft.EntityFrameworkCore;
 // supported UI languages from Demo:SupportedUiLanguages and the demo request header on every endpoint that writes (every kind but
 // Read). Speech runs without any real service or key: Demo:Speech points the library at the fake speech service and the fake
 // cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode). The
-// fake speech service also stands in for the voice (Demo:Speech:VoiceMode); Demo:Speech:FakeCloudProvider names a stand-in cloud
+// fake speech service also stands in for the voice (Demo:Speech:VoiceMode) and installs models like the real one
+// (Demo:Speech:InstallMode installed|slow|refuse, Demo:Speech:InstallSeconds), so the library's installer has something to do; Demo:Speech:FakeCloudProvider names a stand-in cloud
 // provider, and Demo:Speech:LocalSttAvailable=false runs the demo like an app without a local speech service. Stored LLM keys are
 // protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings). The LLM area is switched on
 // with the tasks writing and speech-correction; Demo:Llm is bound into its options (e.g. ProviderSettingsLocked,
@@ -41,6 +42,7 @@ if (!string.Equals(builder.Configuration[DemoSettings.CorrectionModeKey], DemoCo
 }
 
 builder.Services.AddSingleton<ILlmHttpClientCustomizer, DemoLlmHttpClientCustomizer>();
+builder.Services.AddSingleton<FakeSttModels>();
 builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName);
 builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
