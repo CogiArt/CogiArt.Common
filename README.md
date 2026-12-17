@@ -22,7 +22,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Colour scheme + UI language | `Preferences` | `core`, `theme`, `language`, `appearance` | done, demo proven |
 | Speech S1: recognition, glossary, AI correction, mic test | `Speech` | `speech` (+ `core` additions) | done, demo proven with fake services (no key, no outside call) |
 | Speech S2: voice output (TTS, voice choice, spoken replies, mute, speech interruption) | `Speech` | `speech` (+ `core` additions) | done, demo proven with a fake voice (no key, no outside call) |
-| LLM: providers, models, sync log, **model per task** | – | – | planned |
+| LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Speech S3: model install service (install-only, idempotent) | – | – | planned |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
@@ -169,7 +169,8 @@ builder.Services.AddKlacksCommon<AppDbContext>(o => o.SupportedUiLanguages = ["d
 
 protected override void OnModelCreating(ModelBuilder modelBuilder)
 {
-    modelBuilder.ApplyKlacksCommonConfigurations();
+    modelBuilder.ApplyKlacksCommonConfigurations();                       // preferences (and speech) only
+    // modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm); // with the LLM area, see section 7
     // the app adds its own foreign keys, e.g. owner_preference.owner_id -> owner_account
 }
 
@@ -231,6 +232,12 @@ http(s) address without user info, query or fragment. A malformed `CleanupUrl` o
 
 Ports (all optional; without them nothing throws):
 
+The "Library default" column holds for an app **without** the LLM area. With `Llm.Enabled` the library registers two bridges
+instead (only where the app registered nothing of its own before `AddKlacksCommon`): `ICloudSpeechProviderSource` =
+`StoredKeyCloudSpeechProviderClient` (keys from `llm_provider_setting`, client `cloud-stt` with the app's `ILlmHttpClientCustomizer`)
+and `ISpeechCorrectionModelResolver` = `LlmTaskSpeechCorrectionModelResolver`. **Warning:** that correction model sends the text
+**unmasked**; an app with pseudonymisation (Distill) must register its own resolver.
+
 With the LLM area on (`Llm.Enabled`), the library registers its own `ISpeechCorrectionModelResolver`: it corrects **only** with the
 model the owner chose for the task `speech-correction`, and only while that model can answer. Task not declared, no model chosen,
 the chosen model switched off or deleted, its provider off, no key or a key that no longer decrypts: no correction (`skipped`, the
@@ -289,38 +296,13 @@ The app's assistant skills `SetReplyVoice`/`SetSpokenReplies` call `SpeechVoiceS
 the voice before the change and throws `ArgumentException` for a voice outside `SpeechVoiceIds.All`; `SetSpokenRepliesAsync(on)`
 returns the switch before the change); there is no route for them, and the skills, their texts and knowledge stay in the app.
 
-Outbound HTTP: the library calls out only from classes whose names end in `SttClient`, `SpeechProviderClient`, `CleanupClient` or
-`TtsClient` (guarded by `OutboundHttpGuardTests`): `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
+Outbound HTTP of the speech area (the exact list of every calling file of the library, LLM included, is in section 7): `LocalSttClient` (health, model list, transcription; named client `local-stt`, with
 `LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over),
 `LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key) and `LocalTtsClient` (synthesis and the voice
 check, on `local-stt`). The two named clients follow no redirect, use no proxy, have no own timeout (every call has its own limit) and
 no own log lines.
 
-For an app's own outbound-HTTP guard, the exact files of `Klacks.Common.Api/` (checked on 2026-12-17 with
-`grep -rlE "HttpClient|IHttpClientFactory|HttpMessageHandler|DelegatingHandler|HttpRequestMessage|HttpResponseMessage|SendAsync\(|AddHttpClient|SocketsHttpHandler|HttpContent"`
-and the guard's own pattern `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`):
-
-```
-# call out (build or send a request)
-Speech/Stt/LocalSttClient.cs
-Speech/Cloud/CloudSttClient.cs
-Speech/Cleanup/LocalCleanupClient.cs
-Speech/Synthesis/LocalTtsClient.cs
-Speech/Stt/LocalSttApiKeyHandler.cs          # DelegatingHandler of local-stt: adds the bearer key, passes the request on
-
-# only name HTTP types (no request is built or sent)
-Core/Http/CappedContentReader.cs              # reads an HttpContent with a size cap
-Speech/Stt/SpeechAnswerReader.cs              # reads an HttpResponseMessage
-Speech/Cloud/ICloudSpeechProviderSource.cs    # port: returns the app's HttpClient
-Speech/Cloud/NoCloudSpeechProviders.cs        # default port: returns null
-Speech/Stt/LocalSttHttpClientSetup.cs         # AddHttpClient("local-stt") + SocketsHttpHandler (no redirect, no proxy)
-Speech/Cleanup/LocalCleanupHttpClientSetup.cs # AddHttpClient("local-cleanup") + SocketsHttpHandler
-Speech/Stt/LocalSttContract.cs                # const HttpClientName
-Speech/Cleanup/LocalCleanupContract.cs        # const HttpClientName
-Speech/SpeechServiceCollectionExtensions.cs   # DI registration
-```
-
-`Speech/SpeechEndpoints.cs` also matches a loose `JsonContent` pattern, but only through the server-side `HttpRequest.HasJsonContentType()`.
+For an app's own outbound-HTTP guard: see section 7, "Outbound HTTP: exact files".
 
 **App with a single model setting (provider, base URL, key):** `CloudSpeechProviderHosts.ProviderIdFor(baseUrl)` maps the exact host
 to the provider id (`api.openai.com` → `openai`, `api.mistral.ai` → `mistral`, `api.groq.com` → `groq`; any other host → null). The
@@ -446,6 +428,204 @@ What else changes for Distill when it switches to the library:
 - Library texts the voice adds: `speech.output.stop|read|read-stop`, `settings.speech.voice-*`, `speech.voice-error.*` (incl.
   `no-local-service`), `settings.speech.barge-in*`. The demo bar (`demo/.../speech-input-bar`) shows a demo answer, stop and the mute
   toggle.
+
+### 7. LLM (providers, models, model sync and its log, model per task, provider lock)
+
+#### API
+
+```csharp
+builder.Services.AddDataProtection()                       // the app's job; the library never calls AddDataProtection,
+    .SetApplicationName("Klacks.Pennino")                  // SetApplicationName or PersistKeysTo… and never touches the key ring
+    .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+builder.Services.AddSingleton<ILlmHttpClientCustomizer, AppLlmHttpClientCustomizer>(); // optional, before AddKlacksCommon
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Llm.Enabled = true;                                   // must be set here (see below)
+    o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1";      // no default: the start fails without one; keep the app's existing purpose
+    o.Llm.Tasks = [new KcLlmTask("writing", "app.task.writing"),
+                   new KcLlmTask(LlmTaskKeys.SpeechCorrection, "ai-settings.task.label.speech-correction")];
+    o.Llm.ProviderSettingsLocked = false;                   // true: providers are read-only (403 on writes)
+    o.Llm.DeepSeekDisableThinking = false;                  // true: DeepSeek gets thinking: disabled on every call
+    o.Llm.AllowKeyOverPlainHttp = false;                    // true: a keyed provider over plain http to another machine is allowed
+});
+
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm);   // the four llm_ tables; must agree with Llm.Enabled
+
+await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(cancellationToken); // at start, after migrate
+app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's policies, as in section 5 */ });
+```
+
+- **`Llm.Enabled`** (default `false`): set it **inside the `AddKlacksCommon` callback**. The area is registered from it (the callback
+  also runs once on a probe instance at registration); set later, nothing is registered and `MapKlacksCommonLlm` throws
+  (`AreaNotEnabledMessage`). Off, the app needs no Data Protection, no secret purpose and no LLM tables, and the speech area keeps
+  `NoSpeechCorrectionModel`/`NoCloudSpeechProviders`. A speech-only app calls `ApplyKlacksCommonConfigurations()` without the area and
+  gets no `llm_` table.
+- **`SecretPurpose`**: the Data Protection purpose under which provider keys are stored (`DataProtectionSecretProtector`, port
+  `ISecretProtector` with `Protect`/`Unprotect`). The app keeps its existing purpose, so stored keys still open. A key that no longer
+  opens makes its provider unusable (logged once as an error, never the value).
+- **Tasks** (`KcLlmTask(Key, LabelKey, FallbackToDefault = true)`): kebab-case keys, at most `LlmTaskKeys.MaxKeyLength` characters,
+  each once (start error otherwise). `ILlmProviderFactory.ResolveForTaskAsync(key)` returns the usable model chosen for the task;
+  without one, the default model when the task falls back (`FallbackToDefault`), else null. **`speech-correction` never falls back**,
+  whatever the app declares (owner decision 2026-12-17, see section 6). An undeclared key throws `ArgumentException`. A stored choice
+  that stops being usable stays stored; a row of a key the app no longer declares is ignored and never deleted.
+- **Usable** (`LlmModelUsability`, one rule for the default, the task resolve, set-default, the task list and the sync): model on,
+  provider on, base URL allowed by the endpoint rule, key present when the provider requires one, stored key still opens.
+- **Endpoint rule**: https, or plain http to this machine, or plain http without a key; `AllowKeyOverPlainHttp = true` also allows a
+  keyed provider over plain http to another machine (a LAN gateway without TLS). `GET api/llm/administration` returns
+  `{ providerSettingsLocked, allowKeyOverPlainHttp }`, and the UI applies the same rule. The library blocks no LAN or private address;
+  that is the app's customizer.
+- **Set-default rule**: only a usable model becomes the default (409 otherwise); the default cannot be switched off or deleted.
+- **Provider lock** (`ProviderSettingsLocked`): creating, changing, deleting and discovering providers answer **403** with the problem
+  title `providerSettingsLocked` (`ProviderSettingsLockFilter`, added after the app's own filters, so the app's refusal comes first;
+  no fresh-sign-in mark). Models, the sync, the default and the tasks stay writable. The UI hides the provider commands and shows the
+  locked note; a page loaded before the lock shows the locked text in its dialog (checked in the demo 2026-12-17).
+- **Errors and logs**: a provider's error body is never passed on (it can echo the key, the prompt or account data); every client
+  reports a fixed English text chosen by a known marker or the HTTP status. Logs carry ids, counts, status codes, durations and
+  exception types, never a key, a protected key, a prompt, an answer or a provider's error text.
+
+Ports (all optional; registered with `TryAdd`, so the app's registration before `AddKlacksCommon` wins):
+
+| Port | Library default | Distill fills it with |
+|---|---|---|
+| `ILlmHttpClientCustomizer` (`CreatePrimaryHandler(clientName, services)`, `CreateHandlers(clientName, services)`, `IsRefusedDestination(exception)`) for the named clients `llm` (5 min), `llm-sync` (30 s, + `ResponseObservingHandler`), `llm-discovery` (5 s), `cloud-stt` | `SocketsHttpHandler` without redirect and proxy, no extra handler | its `StoredEndpointHandler`, connect callback and approvals; "discovery always blocks private addresses" |
+| `ILlmUsageMeter` (`MayCallAsync(estimatedTokens)`, `RecordAsync(input, output)`) for the sync's test calls and the speech correction | unlimited, records nothing | `AssistantUsageMeter` (daily budget) |
+| `ILlmProviderChangeAudit` (`EndpointChangedAsync(providerId, httpContext)`) after a provider's address changed | nothing | `SignInEventRecorder` |
+| `ILlmProviderWebSearch` (`SearchAsync(known)`) for the provider discovery | not available | `ProviderWebSearch` (DeepSeek/Anthropic, budget-bound) |
+| `ISecretProtector` | Data Protection with `SecretPurpose` | its own registration (the same purpose also protects its mailbox passwords) |
+| `ISpeechCorrectionModelResolver`, `ICloudSpeechProviderSource` | the two bridges (section 6) | its own resolver with pseudonymisation; its own cloud source |
+
+Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two task routes):
+
+| Route | Kind | Notes |
+|---|---|---|
+| `GET api/llm/providers` | Read | never a key, only `hasApiKey` |
+| `POST api/llm/providers` | SecretWrite | locked |
+| `POST api/llm/providers/discover` | Write | locked; probes the catalogue hosts through `llm-discovery` |
+| `PUT api/llm/providers/{providerId}` | SecretWrite | locked |
+| `DELETE api/llm/providers/{providerId}` | Destructive | locked |
+| `POST api/llm/providers/{providerId}/models/sync` | Write | |
+| `GET api/llm/administration` | Read | `{ providerSettingsLocked, allowKeyOverPlainHttp }` |
+| `GET api/llm/models` / `POST api/llm/models` | Read / Write | |
+| `POST api/llm/models/sync` | Write | test call per new model, asks `ILlmUsageMeter` first |
+| `GET api/llm/models/sync-log?limit=` | Read | 1–100 |
+| `PUT api/llm/models/{modelId}/enabled` | Destructive | not for the default |
+| `DELETE api/llm/models/{modelId}` | Destructive | not for the default |
+| `PUT api/llm/models/{modelId}/default` | Destructive | 409 when not usable |
+| `GET api/llm/tasks` | Read | `taskKey`, `labelKey`, `modelId`, `effectiveModelId`, `effectiveModelName`, `fastModelRecommended`, `fallbackToDefault` |
+| `PUT api/llm/tasks/{taskKey}` | Destructive | `{ modelId | null }`; null deletes the row; 409 when the model is not usable |
+
+Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
+`OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
+`IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-17 with `grep -rlE` over
+`Klacks.Common.Api/`, 17 files). **Every new caller is added to that test list on purpose**, and to the app's list with it.
+
+```
+# build or send a request (paths below Klacks.Common.Api/)
+Llm/Clients/Anthropic/AnthropicLlmProviderClient.cs
+Llm/Clients/BaseHttpLlmProviderClient.cs
+Llm/Clients/DeepSeekLlmProviderClient.cs
+Llm/Clients/Gemini/GeminiLlmProviderClient.cs
+Llm/Clients/GenericOpenAiCompatibleLlmProviderClient.cs
+Llm/Clients/MistralLlmProviderClient.cs
+Llm/Clients/OpenAiCompatibleLlmProviderClient.cs
+Llm/Clients/ResponseObservingHandler.cs          # DelegatingHandler of llm-sync: observes the answer, passes the request on
+Llm/Discovery/ConnectivityProbeLlmProviderClient.cs
+Llm/Providers/LlmProviderFactory.cs              # creates the named clients, sends nothing itself
+Llm/Sync/ModelEndpointLlmProviderClient.cs
+LlmSpeech/StoredKeyCloudSpeechProviderClient.cs  # builds the cloud-stt client for the speech area
+Speech/Cleanup/LocalCleanupClient.cs
+Speech/Cloud/CloudSttClient.cs
+Speech/Stt/LocalSttApiKeyHandler.cs              # DelegatingHandler of local-stt: adds the bearer key, passes the request on
+Speech/Stt/LocalSttClient.cs
+Speech/Synthesis/LocalTtsClient.cs
+
+# only name HTTP types (no request is built or sent)
+Core/Http/CappedContentReader.cs
+Llm/Clients/ILlmHttpClientCustomizer.cs
+Llm/Clients/LlmHttpClientLimits.cs
+Llm/Clients/LlmHttpClientNames.cs
+Llm/Clients/LlmHttpClientSetup.cs
+Llm/Clients/NoLlmHttpClientCustomizer.cs
+Llm/Clients/OpenAiLlmProviderClient.cs
+Llm/LlmServiceCollectionExtensions.cs
+Speech/Cleanup/LocalCleanupContract.cs
+Speech/Cleanup/LocalCleanupHttpClientSetup.cs
+Speech/Cloud/ICloudSpeechProviderSource.cs
+Speech/Cloud/NoCloudSpeechProviders.cs
+Speech/SpeechServiceCollectionExtensions.cs
+Speech/Stt/LocalSttContract.cs
+Speech/Stt/LocalSttHttpClientSetup.cs
+Speech/Stt/SpeechAnswerReader.cs
+```
+
+The second block comes from the looser pattern
+`HttpClient|IHttpClientFactory|HttpMessageHandler|DelegatingHandler|HttpRequestMessage|HttpResponseMessage|SendAsync\(|AddHttpClient|SocketsHttpHandler|HttpContent`.
+
+#### UI (`@klacks/common/llm`)
+
+```html
+<kc-llm-settings-section>
+  <!-- optional: the app's own cards (Distill: general, polling, briefing) go into the slot below the task card -->
+</kc-llm-settings-section>
+```
+
+- The section holds the intro, the providers, models, model-per-task and sync-log cards, and their dialogs (opened through
+  `KC_DIALOG_OPENER`). Config: `llmHooks` (`KC_LLM_HOOKS`, `afterAiStep()` after a setup step) and `llmWebSearch` (`KC_LLM_WEB_SEARCH`,
+  the provider names shown for the web search; empty = no web search offered), see section 4.
+- `core` now imports `@ng-bootstrap/ng-bootstrap` and `@angular/forms` (dialogs, inputs), so **every** app maps both in its two
+  tsconfig files (section 2), adds `@popperjs/core` and the `@angular/localize/init` polyfill (ng-bootstrap needs `$localize`), also an
+  app that does not show the LLM section.
+- Required app keys (`LLM_REQUIRED_APP_KEYS`, check with `missingRequiredAppKeys`): `ai-settings.intro`,
+  `ai-settings.intro-details-title`, `ai-settings.intro-details`, `ai-settings.provider.privacy-title`, `ai-settings.provider.privacy`,
+  `ai-settings.provider.empty`, `ai-settings.model.empty`, `ai-settings.model.no-default`, `ai-settings.readiness.lead`,
+  `ai-settings.model.sync-hint`, `ai-settings.sync-log.hint` (placeholders `{{shown}}`, `{{kept}}`),
+  `ai-settings.sync.skipped.budget-exhausted`, `ai-settings.provider.discover-search-skipped-budget`. They name what the app sends
+  where, so the library does not word them. The app also words the label key of each task it declares.
+- Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-correction` offers "Keine Korrektur" and says "Ohne
+  Modell keine Korrektur" (another non-falling-back task: "Kein Modell"). `speech-correction` also says "schnelles Modell empfohlen";
+  models matching the slow pattern list (o-series, `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)", a hint only. A
+  stored model that is switched off shows "<model> ist deaktiviert" next to what answers instead.
+
+#### Distill integration notes
+
+- Same tables, columns, routes, JSON and i18n keys; with every task inheriting, Distill behaves as today, except for the points below.
+- `ISecretProtector` becomes the library interface; Distill keeps its registration with purpose **`Klacks.Distill.Secrets.v1`** and
+  app name `Klacks.Distill` (unchanged), because the same purpose protects its mailbox passwords.
+- **Deviation:** a provider's error text is no longer passed on raw (fixed English texts instead). Anything that showed or matched the
+  upstream words (Distill's model test result, the DeepSeek `tool_choice` fallback) now sees the fixed text.
+- **Set-default rule** unchanged (only a usable model, 409 otherwise, the default cannot be off or deleted), but "usable" now honours
+  `AllowKeyOverPlainHttp` (Distill leaves it `false` = today's rule). `PUT …/default` and `PUT tasks/{taskKey}` are `Destructive`.
+- **LAN blocking** moves out of the library: Distill's `StoredEndpointHandler`, connect callback, approvals and "discovery always
+  blocks private addresses" go into its `ILlmHttpClientCustomizer`. `ProviderWebSearch` → `ILlmProviderWebSearch`,
+  `SignInEventRecorder` → `ILlmProviderChangeAudit`, `AssistantUsageMeter` → `ILlmUsageMeter`; `AssistantLlmResolver` calls
+  `ResolveForTaskAsync` for declared tasks. Distill binds `Distill:Administration:ProviderSettingsLocked` to `Llm.ProviderSettingsLocked`.
+- `GET api/llm/administration` gained `allowKeyOverPlainHttp`; `GET api/llm/tasks` is new.
+- Distill must keep its own `ISpeechCorrectionModelResolver` (pseudonymisation). If it took the library's, dictated text would go
+  unmasked, and only to the model chosen for `speech-correction` (never the default).
+- Guard tests to rewrite: `AssistantProviderAccessGuardTests`, `LlmStoredEndpointGuardTests`, `ProviderSettingsLockGuardTests` (the lock
+  now sits on four library routes), `UnrestrictedRouteGuardTests` (against the endpoint table above); fakes `FakeLlmProviderFactory`,
+  `FakeAssistantLlmResolver` follow the rename. `docs/api.md:986` ("exactly one model, no fallback") is outdated.
+
+#### Pennino migration note
+
+Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, check `ck_llm_setting_single_row`; `preset varchar(30)`
+= `deepseek | openai | local | custom`, `base_url varchar(500)`, `model_name varchar(200)`, `protected_api_key varchar(4000) null`,
+`updated_utc timestamptz`). Its keys are protected under the purpose `Klacks.Pennino.Secrets.v1`, with its own app name and key ring.
+
+1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1"` (the same string, so the stored key opens without
+   re-protecting), tasks `writing` and `speech-correction`; `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
+2. A Pennino migration adds the four `llm_` tables, then a data step (one time, in the same migration or at start after migrate):
+   `LlmProviderPresetSeeder.SeedAsync`; one provider from the row (`deepseek`/`openai` → that preset id; `local`/`custom` → a new id,
+   e.g. `local` or `custom`) with `base_url`, **`protected_api_key` copied as it is**, `requires_api_key` = key present,
+   `is_enabled = true`; one `llm_model_setting` (`model_id` via `SyncedModelRules.NewModelId`, `api_model_id` = `model_name`,
+   `is_enabled = true`, `is_default = true`, `added_by_sync = false`); one `llm_task_model` row `writing` → that model.
+   `speech-correction` stays unset, so **dictation is not AI-corrected until the owner picks a model for it** (owner decision).
+3. Drop `llm_setting` after a checked run.
+4. The `local` preset points at a LAN or loopback address: the library blocks no LAN address. A keyless local model works as is; a
+   **keyed** gateway over plain http to another machine needs `AllowKeyOverPlainHttp = true`.
+5. Pennino's writing call uses `ResolveForTaskAsync("writing")`; its own cloud-speech source and `CloudSpeechProviderHosts` use can go
+   (the bridge reads the keys from `llm_provider_setting`).
+6. Its outbound guard lists the exact files above (not suffixes).
 
 ## Development
 

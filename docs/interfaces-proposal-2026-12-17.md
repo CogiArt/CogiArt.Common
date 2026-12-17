@@ -249,3 +249,33 @@ integration guide. The decisions of that plan were taken as recommended. Where t
   question clears it and gives none again, also when the reason changes. While the models are being installed the calm install hint
   stays on every question (Distill's behaviour). A voice state that could not be read (`status` null) gives no hint, because whether
   spoken replies are on is then unknown. Before, such an answer stayed text without any hint.
+
+### 8.6 LLM as built (2026-12-17)
+
+The LLM area is built as planned in `docs/superpowers/plans/2026-12-17-llm-area.md`; the README (section 7) is the integration guide.
+Where this changes sections 1–8.3, 8.6 wins.
+
+- **Opt-in area:** `KcLlmOptions.Enabled` (default off, set in the `AddKlacksCommon` callback). Off, nothing of the area is registered,
+  `MapKlacksCommonLlm` throws, and `ApplyKlacksCommonConfigurations()` without `KlacksCommonAreas.Llm` adds no `llm_` table, so a
+  speech-only app needs no Data Protection, purpose or LLM tables.
+- **Wire model id = `modelId` (string)**, not `modelSettingId` (changes 8.3); the table stores the uuid. `PUT api/llm/tasks/{taskKey}`
+  takes `{ modelId | null }`, is `Destructive` (like set-default, changes 8.3's `Write`) and answers 409 for a model that is not usable.
+- **One usability rule** (`LlmModelUsability`) for the default, the task resolve, set-default, the task list and the sync: model on,
+  provider on, endpoint allowed, key present when required, stored key still opens (changes 8.3's "has a key": a keyless local model
+  counts).
+- **Fallback per task** (`KcLlmTask.FallbackToDefault`, default true). **`speech-correction` never falls back** (owner decision
+  2026-12-17): without its own usable model the correction is `skipped`. The task card offers "Keine Korrektur" and says "Ohne Modell
+  keine Korrektur"; `GET api/llm/tasks` carries `fallbackToDefault`, and its effective model is null then.
+- **Endpoint rule stays in the library, switchable:** `AllowKeyOverPlainHttp` (default false = Distill). No LAN or private-address
+  blocking in the library; an app adds it through `ILlmHttpClientCustomizer` on the named clients `llm`, `llm-sync`, `llm-discovery`,
+  `cloud-stt`. The UI follows the same switch (`GET api/llm/administration`).
+- **Provider lock in the library** (`ProviderSettingsLocked`, 403 with title `providerSettingsLocked` on the four provider writes).
+- **Ports:** `ISecretProtector` (Data Protection with the app's `SecretPurpose`, no default purpose; the library never configures Data
+  Protection), `ILlmUsageMeter`, `ILlmProviderChangeAudit`, `ILlmProviderWebSearch` (default: not available; the UI names the web-search
+  providers only from the app's `llmWebSearch`, default none), and the two speech bridges `LlmTaskSpeechCorrectionModelResolver` and
+  `StoredKeyCloudSpeechProviderClient` (only with the area on, only where the app registered nothing).
+- **Provider error text is never passed on raw** (deviation from Distill): fixed English texts by marker or status.
+- **Outbound HTTP** is pinned by an exact file list (`OutboundHttpGuardTests`, 17 files); apps list files, not suffixes (README 7).
+- **Demo:** an OpenAI-compatible fake provider in the demo API (`/fake-llm/v1`), tasks `writing` and `speech-correction`, a
+  loopback-only customizer, so discovery and sync never leave the machine. Browser-checked on 2026-12-17 in de/en/fr/it (Edge headless).
+- **Open for PC 1:** the Pennino migration (README 7, facts from PC 1) is a note, not executed; Distill has not integrated the area yet.
