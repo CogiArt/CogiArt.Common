@@ -258,7 +258,7 @@ public class AnthropicLlmProviderClient : ILLMProvider
 
         var accumulator = new StreamEventAccumulator(options, _logger);
 
-        while (!reader.EndOfStream && !cancellationToken.IsCancellationRequested)
+        while (!cancellationToken.IsCancellationRequested)
         {
             var line = await reader.ReadLineAsync(cancellationToken);
             if (line == null) break;
