@@ -2,9 +2,10 @@
 
 /**
  * The demo's own settings: the header its API requires on every write, the prefix of its browser storage keys and its name for
- * the library texts that name the app.
+ * the library texts that name the app, and the console notice of its microphone permission reset.
  */
 export const DEMO_REQUEST_HEADER = 'X-Kc-Demo-Request';
 export const DEMO_REQUEST_HEADER_VALUE = '1';
 export const DEMO_STORAGE_PREFIX = 'kc-demo.';
-export const DEMO_APP_NAME = 'Klacks.Common Demo';
+export const DEMO_APP_NAME = 'Klacks.Common Demo';export const DEMO_MIC_PERMISSION_RESET_NOTICE =
+  'Demo: the microphone permission would be reset here by the app (e.g. its desktop shell); a browser page cannot do it.';

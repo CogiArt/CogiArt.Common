@@ -430,15 +430,15 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
 - Test: `demo/.../src/i18n/demo-translations.spec.ts` (+ `SPEECH_REQUIRED_APP_KEYS`), `settings-page.component.spec.ts` (renders the three cards),
   `Klacks.Common.Api.Tests` unchanged.
 
-- [ ] **Step 1: Write the failing tests:** demo translations contain every `SPEECH_REQUIRED_APP_KEYS` key in de/en/fr/it; settings page renders `kc-speech-settings-card`, `kc-speech-glossary-card`, `kc-speech-microphone-test-card`.
-- [ ] **Step 2: Run** `cd demo/Klacks.Common.Demo.Ui && npx ng test --watch=false` → FAIL.
-- [ ] **Step 3: Implement** the files above; migrate `klacks_common_demo` at start as before.
-- [ ] **Step 4: Verify by running:** demo API + `ng serve`; in a browser on PC 2 (Playwright + Edge headless if the Chrome extension is absent,
+- [x] **Step 1: Write the failing tests:** demo translations contain every `SPEECH_REQUIRED_APP_KEYS` key in de/en/fr/it; settings page renders `kc-speech-settings-card`, `kc-speech-glossary-card`, `kc-speech-microphone-test-card`.
+- [x] **Step 2: Run** `cd demo/Klacks.Common.Demo.Ui && npx ng test --watch=false` → FAIL.
+- [x] **Step 3: Implement** the files above; migrate `klacks_common_demo` at start as before.
+- [x] **Step 4: Verify by running:** demo API + `ng serve`; in a browser on PC 2 (Playwright + Edge headless if the Chrome extension is absent,
   as in slice 1): switch speech off/on, choose Ribbon (status Ready), see cloud models disabled "no key", add/change/delete a name, run the mic
   check (headless: fake media stream via `--use-fake-device-for-media-stream`), record and transcribe → demo sentence with the name corrected,
   `correction` corrected; `CorrectionMode=slow` → uncorrected mark after ≈3 s; check `speech_setting` and `speech_glossary_entry` rows by psql.
   Then `pwsh scripts/verify-fresh-clone.ps1 -Source C:\Repos\Klacks.Common -Ref HEAD` → exit 0.
-- [ ] **Step 5: Commit** `feat(demo): speech cards with fake Klacks.Stt, cleanup and correction`, push; run `pwsh scripts/verify-fresh-clone.ps1` (origin/main) → exit 0.
+- [x] **Step 5: Commit** `feat(demo): speech cards with fake Klacks.Stt, cleanup and correction`, push; run `pwsh scripts/verify-fresh-clone.ps1` (origin/main) → exit 0.
 
 ### Task 8: README and decisions
 

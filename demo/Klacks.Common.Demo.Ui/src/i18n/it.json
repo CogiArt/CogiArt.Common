@@ -1,5 +1,26 @@
 {
   "demo.settings.section.appearance": "Aspetto",
+  "demo.settings.section.speech": "Voce",
   "demo.settings.title": "Impostazioni",
-  "profile.settings.language-hint": "La lingua vale per tutti i testi di questa demo."
+  "demo.speech.bar.correction": "Correzione: {{correction}}",
+  "demo.speech.bar.field": "Inserimento con riconoscimento vocale",
+  "demo.speech.bar.hint": "Esempio di barra di inserimento: «Registra» registra, un secondo clic invia. Con la modalità parlato attiva, parli finché tieni premuta la barra spaziatrice nel campo. La demo riconosce sempre la stessa frase di esempio.",
+  "demo.speech.bar.level": "Livello {{level}}",
+  "demo.speech.bar.record": "Registra",
+  "demo.speech.bar.send": "Invia",
+  "demo.speech.bar.talk-mode-off": "Modalità parlato disattivata",
+  "demo.speech.bar.talk-mode-on": "Modalità parlato attiva",
+  "demo.speech.bar.title": "Barra di inserimento (demo)",
+  "demo.speech.bar.unavailable": "Il riconoscimento vocale al momento non è pronto.",
+  "demo.speech.phase.idle": "Pronto",
+  "demo.speech.phase.recording": "Registrazione …",
+  "demo.speech.phase.sending": "Riconoscimento …",
+  "demo.speech.phase.starting": "Apertura del microfono …",
+  "profile.settings.language-hint": "La lingua vale per tutti i testi di questa demo.",
+  "settings.speech.cleanup.not-configured": "Nessun servizio locale di rifinitura configurato. La demo imposta il suo indirizzo nella propria configurazione (Demo:Speech:CleanupUrl).",
+  "settings.speech.glossary.intro": "La demo scrive correttamente i nomi dopo il riconoscimento vocale: ciò che è elencato qui come errore di ascolto viene sostituito dal nome, solo come parola intera. L'elenco resta su questo server; solo con la correzione IA i nomi vanno insieme al testo riconosciuto al modello di correzione.",
+  "settings.speech.glossary.mishearings-hint": "Separare più voci con virgole, per esempio: Mira Bell, Mirabel",
+  "settings.speech.microphone.hint": "La demo non salva la registrazione. Va alla demo e poi al suo servizio vocale sostitutivo, che risponde sempre la stessa frase di esempio.",
+  "settings.speech.privacy": "La demo invia una registrazione solo al proprio servizio vocale sostitutivo su questo computer; nessun fornitore cloud è configurato. Non inserisci né indirizzo né chiave. Le modifiche vengono salvate subito.",
+  "speech.status.unreachable": "Il servizio vocale della demo non risponde. Riavvia l'API della demo, lo porta con sé."
 }

@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { missingAppKeys } from '@klacks/common/appearance';
-import { TranslationCatalogue } from '@klacks/common/core';
+import { missingRequiredAppKeys, TranslationCatalogue } from '@klacks/common/core';
+import { SPEECH_REQUIRED_APP_KEYS } from '@klacks/common/speech';
 import deTexts from './de.json';
 import enTexts from './en.json';
 import frTexts from './fr.json';
@@ -12,6 +13,10 @@ const CATALOGUES: Readonly<Record<string, TranslationCatalogue>> = { de: deTexts
 describe('demo language files', () => {
   it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the appearance card needs from the app', (language) => {
     expect(missingAppKeys(CATALOGUES[language])).toEqual([]);
+  });
+
+  it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the speech cards need from the app', (language) => {
+    expect(missingRequiredAppKeys(CATALOGUES[language], SPEECH_REQUIRED_APP_KEYS)).toEqual([]);
   });
 
   it('have the same sorted keys in every language and no empty text', () => {

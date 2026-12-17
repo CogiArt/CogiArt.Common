@@ -1,12 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Preferences;
+using Klacks.Common.Api.Speech;
+using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Demo.Api;
+using Klacks.Common.Demo.Api.FakeStt;
 using Microsoft.EntityFrameworkCore;
 
-// Demo host of the library: the preferences area over the database klacks_common_demo (migrated at start), the supported UI
-// languages from Demo:SupportedUiLanguages and the demo request header on every endpoint that writes (every kind but Read).
+// Demo host of the library: the preferences and the speech area over the database klacks_common_demo (migrated at start), the
+// supported UI languages from Demo:SupportedUiLanguages and the demo request header on every endpoint that writes (every kind but
+// Read). Speech runs without any real service or key: Demo:Speech points the library at the fake speech service and the fake
+// cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode).
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -15,12 +21,17 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 builder.Services.AddDbContext<DemoDbContext>(options => DemoDatabase.Configure(options, connectionString));
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
 {
     if (supportedLanguages.Length > 0)
     {
         options.SupportedUiLanguages = supportedLanguages;
     }
+
+    builder.Configuration.GetSection(DemoSettings.SpeechSectionKey).Bind(options.Speech);
+    options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
 });
 builder.Services.AddProblemDetails();
 
@@ -31,12 +42,17 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<DemoDbContext>().Database.MigrateAsync();
 }
 
-app.MapKlacksCommonPreferences((endpoint, kind) =>
+void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKind kind)
 {
     if (kind != KcEndpointKind.Read)
     {
         endpoint.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
     }
-});
+}
+
+app.MapKlacksCommonPreferences(RequireDemoHeaderOnWrites);
+app.MapKlacksCommonSpeech(RequireDemoHeaderOnWrites);
+app.MapFakeStt();
+app.MapFakeCleanup();
 
 await app.RunAsync();

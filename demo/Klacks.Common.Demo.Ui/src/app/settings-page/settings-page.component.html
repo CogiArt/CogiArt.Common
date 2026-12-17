@@ -20,5 +20,24 @@
     </div>
   </section>
 
+  <section aria-labelledby="demo-settings-speech-heading">
+    <h2 id="demo-settings-speech-heading" class="demo-settings-section-heading">
+      {{ 'demo.settings.section.speech' | translate }}
+    </h2>
+
+    <div id="demo-settings-speech-row" class="container-profilline demo-settings-row">
+      <kc-speech-settings-card
+        id="demo-speech-settings-card"
+        class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card"
+      />
+      <kc-speech-glossary-card id="demo-speech-glossary-card" class="container-profile-small border-right-card border-bottom-card" />
+      <kc-speech-microphone-test-card
+        id="demo-speech-microphone-test-card"
+        class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card"
+      />
+      <demo-speech-input-bar id="demo-speech-input-bar" class="border-right-card border-bottom-card" />
+    </div>
+  </section>
+
   <div class="bottom-border-space"></div>
 </main>

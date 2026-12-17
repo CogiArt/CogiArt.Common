@@ -13,6 +13,25 @@ import { DemoNotifier } from '../demo-notifier';
 import { DemoTranslateLoader } from '../demo-translate-loader';
 import { SettingsPageComponent } from './settings-page.component';
 
+const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
+  [
+    '/api/speech/settings',
+    {
+      engine: 'LocalStt',
+      spokenReplies: true,
+      replyVoice: 'supertonic:F1',
+      aiCorrection: true,
+      cleanup: false,
+      cleanupService: 'Ready',
+      cleanupOftenSlow: false,
+      recognitionModel: 'parakeet-tdt-0.6b-v3-int8',
+      usableCloudModels: [],
+    },
+  ],
+  ['/api/speech/status', { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' }],
+  ['/api/speech/glossary', { builtIn: [{ term: 'Mirabelle', mishearings: ['mira bell'] }], own: [] }],
+];
+
 describe('SettingsPageComponent', () => {
   let fixture: ComponentFixture<SettingsPageComponent>;
   let notifier: DemoNotifier;
@@ -20,10 +39,22 @@ describe('SettingsPageComponent', () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const text = (selector: string): string => element().querySelector(selector)?.textContent?.trim() ?? '';
 
+  const answerSpeech = async (): Promise<void> => {
+    const backend = TestBed.inject(HttpTestingController);
+    for (let round = 0; round < 3; round++) {
+      for (const [url, body] of SPEECH_ANSWERS) {
+        for (const request of backend.match(url)) request.flush(body);
+      }
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+  };
+
   const render = async (language: string): Promise<void> => {
     await firstValueFrom(TestBed.inject(TranslateService).use(language));
     fixture = TestBed.createComponent(SettingsPageComponent);
     fixture.detectChanges();
+    await answerSpeech();
   };
 
   beforeEach(() => {
@@ -57,6 +88,18 @@ describe('SettingsPageComponent', () => {
     expect(text('#kc-appearance-header')).not.toBe('profile.settings.title');
   });
 
+  it('shows the section "Speech" with the three library cards and the demo input bar', async () => {
+    await render('de');
+
+    expect(text('h2#demo-settings-speech-heading')).toBe('Sprache');
+    const section = element().querySelector('section[aria-labelledby="demo-settings-speech-heading"]');
+    expect(section?.querySelector('kc-speech-settings-card')).not.toBeNull();
+    expect(section?.querySelector('kc-speech-glossary-card')).not.toBeNull();
+    expect(section?.querySelector('kc-speech-microphone-test-card')).not.toBeNull();
+    expect(section?.querySelector('demo-speech-input-bar input#demo-speech-input')).not.toBeNull();
+    expect(text('#demo-speech-phase')).toBe('Bereit');
+  });
+
   it('offers all eight themes and the four languages of the demo', async () => {
     await render('en');
 
@@ -68,7 +111,7 @@ describe('SettingsPageComponent', () => {
   it.each(UI_LANGUAGES.map((language) => [language]))('shows no raw key in %s', async (language) => {
     await render(language);
 
-    expect(element().textContent).not.toMatch(/\b(?:demo|profile|theme)\.[a-z-]+\.[a-z-]+/);
+    expect(element().textContent).not.toMatch(/\b(?:demo|profile|theme|settings|speech|common|assistant)\.[a-z-]+\.[a-z-]+/);
   });
 
   it('shows the error text the library reports and none before', async () => {

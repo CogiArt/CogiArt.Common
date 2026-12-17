@@ -2,17 +2,31 @@
 
 /**
  * Settings page of the demo, laid out like the profile page of the sister products: the headline, a section header in capitals
- * with a line below and the library's appearance card (theme and UI language) as a tile. An error text the library reports
- * (load or save of the preferences failed) is shown above the section.
+ * with a line below and the library's cards as tiles: the appearance card (theme and UI language) and, in the section "Speech", the
+ * speech settings, the name list, the microphone test and the demo's own input bar that uses the headless speech input. An error
+ * text the library reports (a load or a save failed) is shown above the sections.
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { AppearanceCardComponent } from '@klacks/common/appearance';
+import {
+  SpeechGlossaryCardComponent,
+  SpeechMicrophoneTestCardComponent,
+  SpeechSettingsCardComponent,
+} from '@klacks/common/speech';
 import { DemoNotifier } from '../demo-notifier';
+import { SpeechInputBarComponent } from '../speech-input-bar/speech-input-bar.component';
 
 @Component({
   selector: 'demo-settings-page',
-  imports: [TranslateModule, AppearanceCardComponent],
+  imports: [
+    TranslateModule,
+    AppearanceCardComponent,
+    SpeechSettingsCardComponent,
+    SpeechGlossaryCardComponent,
+    SpeechMicrophoneTestCardComponent,
+    SpeechInputBarComponent,
+  ],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

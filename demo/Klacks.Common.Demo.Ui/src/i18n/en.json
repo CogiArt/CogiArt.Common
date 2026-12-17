@@ -1,5 +1,26 @@
 {
   "demo.settings.section.appearance": "Appearance",
+  "demo.settings.section.speech": "Speech",
   "demo.settings.title": "Settings",
-  "profile.settings.language-hint": "The language applies to every text of this demo."
+  "demo.speech.bar.correction": "Correction: {{correction}}",
+  "demo.speech.bar.field": "Input with speech recognition",
+  "demo.speech.bar.hint": "Sample input bar: «Record» records, a second click sends. With the talk mode on, you talk while you hold the space bar in the field. The demo always recognises the same sample sentence.",
+  "demo.speech.bar.level": "Level {{level}}",
+  "demo.speech.bar.record": "Record",
+  "demo.speech.bar.send": "Send",
+  "demo.speech.bar.talk-mode-off": "Talk mode off",
+  "demo.speech.bar.talk-mode-on": "Talk mode on",
+  "demo.speech.bar.title": "Input bar (demo)",
+  "demo.speech.bar.unavailable": "Speech recognition is not ready right now.",
+  "demo.speech.phase.idle": "Ready",
+  "demo.speech.phase.recording": "Recording …",
+  "demo.speech.phase.sending": "Recognising …",
+  "demo.speech.phase.starting": "Opening the microphone …",
+  "profile.settings.language-hint": "The language applies to every text of this demo.",
+  "settings.speech.cleanup.not-configured": "No local smoothing service is set up. The demo sets its address in its configuration (Demo:Speech:CleanupUrl).",
+  "settings.speech.glossary.intro": "The demo spells names correctly after the speech recognition: what is listed here as a mishearing is replaced by the name, as a whole word only. The list stays on this server; only with the AI correction do the names go along with the recognised text to the correction model.",
+  "settings.speech.glossary.mishearings-hint": "Separate several with commas, for example: Mira Bell, Mirabel",
+  "settings.speech.microphone.hint": "The demo does not store the recording. It goes to the demo and on to its stand-in speech service, which always answers the same sample sentence.",
+  "settings.speech.privacy": "The demo sends a recording only to its own stand-in speech service on this computer; no cloud provider is set up. You enter no address and no key. Changes are saved at once.",
+  "speech.status.unreachable": "The demo's speech service does not answer. Restart the demo API, it brings the service along."
 }

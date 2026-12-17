@@ -1,0 +1,51 @@
+@use "../../../../../Klacks.Common.Ui/src/core/styles/page";
+
+:host {
+  display: block;
+  width: min(940px, 100%);
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.demo-speech-row {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  margin-block: var(--spaceMd);
+}
+
+.demo-speech-row .form-control {
+  flex: 1 1 auto;
+}
+
+.demo-speech-level {
+  margin-inline-start: var(--spaceSm);
+}
+
+.demo-speech-transcript {
+  margin: var(--spaceSm) 0;
+  padding: var(--spaceXs) var(--spaceSm);
+  border-radius: var(--radiusXs);
+}
+
+.demo-speech-uncorrected {
+  outline: var(--borderWidthThin) solid var(--colorWarning);
+}
+
+.demo-speech-warning {
+  color: var(--colorWarning);
+}

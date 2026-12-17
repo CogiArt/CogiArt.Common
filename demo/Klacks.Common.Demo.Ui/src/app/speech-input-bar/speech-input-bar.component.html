@@ -1,0 +1,73 @@
+<section class="card demo-speech-bar" aria-labelledby="demo-speech-bar-title">
+  <div class="card-head">
+    <h3 class="container-header" id="demo-speech-bar-title">{{ 'demo.speech.bar.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p id="demo-speech-bar-hint" class="card-note">{{ 'demo.speech.bar.hint' | translate }}</p>
+
+    @if (!speech.available()) {
+      <p id="demo-speech-unavailable" class="card-note" role="status">{{ 'demo.speech.bar.unavailable' | translate }}</p>
+    }
+
+    <div class="demo-speech-row">
+      <input
+        id="demo-speech-input"
+        type="text"
+        class="form-control"
+        [attr.aria-label]="'demo.speech.bar.field' | translate"
+        [class.demo-speech-uncorrected]="speech.uncorrected()"
+        [attr.aria-describedby]="speech.uncorrected() ? 'demo-speech-uncorrected' : null"
+        [value]="text()"
+        (input)="onInput($event)"
+        [kcHoldToTalk]="speech.talkMode() && speech.available()"
+        (talkStart)="speech.talk()"
+        (talkEnd)="speech.endTalk()"
+        (talkCancel)="speech.cancel()"
+        (textRestored)="text.set($event)"
+      />
+      @if (speech.talkModeOffered) {
+        <button
+          id="demo-speech-talk-mode"
+          type="button"
+          class="btn btn-sm normal-btn"
+          [attr.aria-pressed]="speech.talkMode()"
+          [disabled]="!speech.available()"
+          (click)="speech.press()"
+        >
+          {{ (speech.talkMode() ? 'demo.speech.bar.talk-mode-on' : 'demo.speech.bar.talk-mode-off') | translate }}
+        </button>
+      }
+      <button
+        id="demo-speech-record"
+        type="button"
+        class="btn btn-sm normal-btn"
+        [disabled]="!speech.available() || speech.phase() === 'sending' || speech.phase() === 'starting'"
+        (click)="speech.toggle()"
+      >
+        {{ (speech.phase() === 'recording' ? 'demo.speech.bar.send' : 'demo.speech.bar.record') | translate }}
+      </button>
+    </div>
+
+    <p id="demo-speech-phase" class="card-note" aria-live="polite">
+      {{ phaseKeys[speech.phase()] | translate }}
+      @if (speech.phase() === 'recording') {
+        <span id="demo-speech-level" class="demo-speech-level">{{ 'demo.speech.bar.level' | translate: { level: speech.level() } }}</span>
+      }
+    </p>
+
+    @if (lastText(); as recognised) {
+      <p id="demo-speech-transcript" class="demo-speech-transcript" [class.demo-speech-uncorrected]="speech.uncorrected()">{{ recognised }}</p>
+    }
+    @if (speech.uncorrected()) {
+      <p id="demo-speech-uncorrected" class="demo-speech-warning" role="status">{{ 'speech.correction.' + speech.lastCorrection() | translate }}</p>
+    }
+    @if (speech.lastCorrection(); as correction) {
+      <p id="demo-speech-correction" class="card-note">{{ 'demo.speech.bar.correction' | translate: { correction } }}</p>
+    }
+    @if (speech.messageKey(); as key) {
+      <p id="demo-speech-message" class="demo-speech-warning" role="status">{{ key | translate: speech.messageParams() }}</p>
+    }
+  </div>
+</section>

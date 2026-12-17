@@ -1,5 +1,26 @@
 {
   "demo.settings.section.appearance": "Darstellung",
+  "demo.settings.section.speech": "Sprache",
   "demo.settings.title": "Einstellungen",
-  "profile.settings.language-hint": "Die Sprache gilt für alle Texte dieser Demo."
+  "demo.speech.bar.correction": "Korrektur: {{correction}}",
+  "demo.speech.bar.field": "Eingabe mit Spracherkennung",
+  "demo.speech.bar.hint": "Beispiel einer Eingabezeile: «Aufnehmen» nimmt auf, ein zweiter Klick sendet. Mit eingeschaltetem Sprechmodus sprichst du, solange du die Leertaste im Feld hältst. Die Demo erkennt immer denselben Beispielsatz.",
+  "demo.speech.bar.level": "Pegel {{level}}",
+  "demo.speech.bar.record": "Aufnehmen",
+  "demo.speech.bar.send": "Senden",
+  "demo.speech.bar.talk-mode-off": "Sprechmodus aus",
+  "demo.speech.bar.talk-mode-on": "Sprechmodus an",
+  "demo.speech.bar.title": "Eingabezeile (Demo)",
+  "demo.speech.bar.unavailable": "Die Spracherkennung ist gerade nicht bereit.",
+  "demo.speech.phase.idle": "Bereit",
+  "demo.speech.phase.recording": "Nimmt auf …",
+  "demo.speech.phase.sending": "Wird erkannt …",
+  "demo.speech.phase.starting": "Mikrofon wird geöffnet …",
+  "profile.settings.language-hint": "Die Sprache gilt für alle Texte dieser Demo.",
+  "settings.speech.cleanup.not-configured": "Kein lokaler Glätt-Dienst eingerichtet. Die Demo setzt seine Adresse in ihrer Konfiguration (Demo:Speech:CleanupUrl).",
+  "settings.speech.glossary.intro": "Die Demo schreibt Namen nach der Spracherkennung richtig: Was hier als Verhörer steht, wird durch den Namen ersetzt, nur als ganzes Wort. Die Liste bleibt auf diesem Server; nur mit der KI-Korrektur gehen die Namen zusammen mit dem erkannten Text an das Korrekturmodell.",
+  "settings.speech.glossary.mishearings-hint": "Mehrere mit Komma trennen, zum Beispiel: Mira Bell, Mirabel",
+  "settings.speech.microphone.hint": "Die Demo speichert die Aufnahme nicht. Sie geht an die Demo und weiter an ihren Ersatz-Sprachdienst, der immer denselben Beispielsatz antwortet.",
+  "settings.speech.privacy": "Die Demo schickt eine Aufnahme nur an ihren eigenen Ersatz-Sprachdienst auf diesem Computer; kein Cloud-Anbieter ist eingerichtet. Du trägst keine Adresse und keinen Schlüssel ein. Änderungen speichern sich sofort.",
+  "speech.status.unreachable": "Der Sprachdienst der Demo antwortet nicht. Starte die Demo-API neu, sie bringt ihn mit."
 }
