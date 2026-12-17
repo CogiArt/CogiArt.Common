@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core.Usage;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
@@ -16,8 +17,9 @@ namespace Klacks.Common.Api.Speech;
 
 /// <summary>
 /// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
-/// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the steps of the post-processing
-/// (<see cref="ISpeechCleaner"/>, <see cref="ISpeechAiCorrector"/>), which skip until real ones are registered.
+/// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the ports of the post-processing
+/// (<see cref="ISpeechCorrectionModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
+/// no budget).
 /// </summary>
 internal static class SpeechServiceCollectionExtensions
 {
@@ -25,8 +27,11 @@ internal static class SpeechServiceCollectionExtensions
         where TContext : DbContext
     {
         services.TryAddScoped<ICloudSpeechProviderSource, NoCloudSpeechProviders>();
-        services.TryAddScoped<ISpeechCleaner, SkippingSpeechCleaner>();
-        services.TryAddScoped<ISpeechAiCorrector, SkippingSpeechAiCorrector>();
+        services.TryAddScoped<ISpeechCorrectionModelResolver, NoSpeechCorrectionModel>();
+        services.TryAddScoped<ISpeechGlossaryNameSource, NoSpeechGlossaryNames>();
+        services.TryAddScoped<ILlmUsageMeter, UnlimitedLlmUsageMeter>();
+        services.AddScoped<ISpeechCleaner, SpeechCleaner>();
+        services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
         services.AddSingleton<LocalSpeechTarget>();
         services.AddLocalSttHttpClient();
         services.AddLocalCleanupHttpClient();

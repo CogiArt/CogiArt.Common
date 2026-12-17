@@ -36,7 +36,10 @@ and the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-sett
   But `speech_setting` maps **all** Distill columns, and settings GET/PUT carry `spokenReplies`/`replyVoice` with Distill's voice check,
   because the JSON must be identical and S2 adds no migration on that table.
 - Out of scope (S3): installing models (`POST v1/models/{id}`, install trigger, background installer). S1 only **reads** which models exist.
-- Latency (8.2): correction limit 3 s, cleanup limit 3 s, temperature 0, thinking off, no streaming, slow hint 5 of the last 10 (cleanup).
+- Latency (8.2, decision 13): ONE shared post-processing deadline of 3 s (`SpeechPostProcessingLimits.DeadlineMilliseconds`) for cleanup and
+  AI correction together, counted from the end of the name list; the correction gets what the cleanup left and is skipped as
+  `uncorrected-timeout` when less than `SpeechPostProcessingLimits.MinCorrectionMilliseconds` = 500 ms is left. Temperature 0, thinking off,
+  no streaming, slow hint 5 of the last 10 (cleanup).
   Output token cap = `min(fixed cap, estimate(transcript) × 2 + 32)` with fixed caps 1024 (correction) and 512 (cleanup) and
   `estimate(chars) = ceil(chars / 3)` (Distill `UsageEstimate`).
 - Logs: never audio, transcript, glossary term, key, address or a service's answer text. Durations at Information level, one line per transcription.
@@ -46,7 +49,8 @@ and the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-sett
 
 1. **Klacks.Stt not running, or a cloud model chosen whose provider has no key:** status says not ready with the right reason, transcribe
    answers the failure kind (409/429/502) and never falls back cloud→local or local→cloud. Tests in Task 2.
-2. **Correction or cleanup model is slow or answers rubbish:** the answer comes back within the 3 s limit of that step with the name-list
+2. **Correction or cleanup model is slow or answers rubbish:** the answer comes back within the one shared 3 s post-processing deadline
+   (also when a model ignores its cancellation) with the name-list
    text and `correction: uncorrected-timeout|uncorrected-error`; a truncated, empty, reasoning-only or far-moved answer is never used.
    Tests in Tasks 2 and 3.
 3. **App fills no optional port** (no cloud source, no correction resolver, no name source, no usage meter, no mic-permission reset, no
@@ -207,7 +211,8 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   `Speech/Cloud/ICloudSttClient.cs`, `CloudSttClient.cs`; `Speech/Transcription/*`; `Speech/Glossary/SpeechGlossaryRule.cs`, `SpeechGlossaryApplier.cs`;
   `Speech/Correction/ISpeechAiCorrector.cs`, `Speech/Cleanup/ISpeechCleaner.cs` (interfaces only; Task 3 implements and registers them).
   Task 2 registers `TryAddScoped` defaults `SkippingSpeechAiCorrector` and `SkippingSpeechCleaner` (`Speech/Transcription/`, both answer
-  `Skipped`) so the container validates at every commit; Task 3 registers the real ones with `AddScoped`, which replaces them.
+  `Skipped`) so the container validates at every commit; Task 3 registers the real ones with `AddScoped` and deletes the two skipping
+  classes (the real ones skip by themselves without a model, a cleanup address or a budget).
 - Modify: `SpeechEndpoints.cs` (+ `POST api/speech/transcribe`, kind Write, request size limit `SpeechRules.MaxAudioBytes` = 10485760).
 - Test: `Speech/LocalSttClientTests.cs`, `Speech/CloudSttClientTests.cs`, `Speech/SpeechTranscriptionServiceTests.cs`,
   `Speech/SpeechTranscriptRefinerTests.cs`, `Speech/SpeechGlossaryApplierTests.cs`, `Api/SpeechTranscribeEndpointTests.cs`, `Integration/SpeechWireTests.cs`.
@@ -220,8 +225,9 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
     below `BaseAddress`; every failure `CloudFailed`; logs provider id, status and kind only.
   - `ILocalSttClient.TranscribeAsync(string serviceUrl, byte[] wav, string language, string model, CancellationToken)` (Distill, model per request).
   - `SpeechStepOutcome` enum `{ Changed, Unchanged, Skipped, TimedOut, Failed }`; `SpeechStepResult(string? Text, SpeechStepOutcome Outcome)`.
-  - `ISpeechAiCorrector.CorrectAsync(string text, string language, IReadOnlyList<string> terms, CancellationToken): Task<SpeechStepResult>`;
-    `ISpeechCleaner.CleanAsync(string text, string language, IReadOnlyList<string> terms, CancellationToken): Task<SpeechStepResult>`
+  - `ISpeechAiCorrector.CorrectAsync(string text, string language, IReadOnlyList<string> terms, TimeSpan timeLimit, CancellationToken): Task<SpeechStepResult>`;
+    `ISpeechCleaner.CleanAsync(string text, string language, IReadOnlyList<string> terms, TimeSpan timeLimit, CancellationToken): Task<SpeechStepResult>`
+    (`timeLimit` = the share of the shared deadline the refiner hands over, decision 13; `SpeechStepResult` also carries the `ModelId` it asked)
     (Distill returned `string?`; the outcome is new for `correction`).
   - `RefinedTranscript(string Text, string? BeforeCleanup, string Correction)`; `ISpeechTranscriptRefiner.RefineAsync(text, language, correct, cleanup, ct)`.
   - `SpeechCorrectionOutcomes` constants `Corrected = "corrected"`, `UncorrectedTimeout = "uncorrected-timeout"`, `UncorrectedError = "uncorrected-error"`, `Skipped = "skipped"`.
@@ -287,7 +293,10 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   `SpeechLogLeakTests` (3, extended to the duration line and the cloud path). New:
   - `Without_a_resolver_the_correction_is_skipped_and_nothing_is_charged` (default container).
   - `The_output_cap_is_the_smaller_of_the_fixed_cap_and_twice_the_input_plus_32`: `For(1024, 30 chars) == 52`, `For(1024, 3000 chars) == 1024`, `For(512, "") == 32`.
-  - `A_model_that_answers_after_the_limit_is_timed_out_within_three_seconds` (FakeTimeProvider advanced 3 s → `TimedOut`, answer ignored).
+  - `A_model_that_answers_after_the_limit_is_timed_out_within_three_seconds` (ManualTimeProvider advanced to the given limit → `TimedOut`, answer ignored).
+  - Shared deadline (refiner, decision 13): `A_cleanup_that_uses_up_the_deadline_skips_the_correction_with_uncorrected_timeout`,
+    `A_cleanup_that_never_answers_is_cut_off_at_the_deadline_and_the_correction_is_skipped`,
+    `The_total_post_processing_never_exceeds_the_deadline_even_when_the_correction_ignores_its_cancellation` (fake time, no sleeps).
   - `A_truncated_or_reasoning_only_answer_is_failed`.
 - [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Correct|FullyQualifiedName~Cleanup|FullyQualifiedName~Cleaner|FullyQualifiedName~LogLeak"` → FAIL.
 - [ ] **Step 3: Implement** by copying `SpeechAiCorrector`, `SpeechCleaner`, prompts (texts verbatim), guards and domain files; replace
@@ -475,13 +484,20 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
    it also implements `ILocalSpeechModelsClient`, so there is no `LocalSpeechModelsClient`), `CloudSttClient`, `LocalCleanupClient`.
 12. **Test clock:** Distill's tests use their own `ManualTimeProvider`, not `FakeTimeProvider`; the library tests copy it.
 
+13. **Shared post-processing deadline (PC 1, 2026-12-17, changes Tasks 2 and 3):** cleanup and AI correction share ONE deadline of 3 s
+   (`SpeechPostProcessingLimits`), counted in `SpeechTranscriptRefiner` from the end of the name list: the cleanup gets all of it, the
+   correction what is left, and is not started (outcome `uncorrected-timeout`) when less than 500 ms is left. The refiner cuts every step
+   off at its limit with `WaitAsync`, so a model that ignores its cancellation cannot pass the deadline. On any failure the text is the
+   recognition with the name list applied (as in Distill). Distill gave each step its own 3 s, one after the other (up to 6 s).
+   `SpeechCorrectionLimits.ModelTimeLimitSeconds` and `SpeechCleanupServiceLimits.TimeLimitSeconds` are gone.
+
 ## Distill code that conflicts with section 8
 
 - Output caps are fixed (correction 1024, cleanup 512). 8.2 asks for `min(cap, input × 2 + 32)`.
 - The transcription answer has no outcome field: correction and cleanup failures are silent, and the bar cannot mark uncorrected text.
 - There are no durations in the logs. The corrector and cleaner log only the outcome and the length.
 - Cleanup and correction run one after the other: a cleanup that times out (3 s) is followed by the correction (3 s), so the worst case is
-  about 6 s after the recognition, not 3 s.
+  about 6 s after the recognition, not 3 s. **Resolved by decision 13:** the library gives both one shared deadline of 3 s.
 - The "slow" hint exists only for the cleanup (5 of the last 10). The correction has none.
 - 8.2 says "the raw text is returned" on failure, but Distill returns the text after the name list. The plan keeps Distill's behaviour.
 - The corrector depends on Distill's pseudonymisation (`PseudonymTokenShape` leftover check), its daily budget (`AssistantUsageMeter`) and
