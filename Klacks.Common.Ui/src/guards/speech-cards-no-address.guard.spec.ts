@@ -22,7 +22,11 @@ describe('the speech cards ask for no address and no key', () => {
 
   it('scans the speech cards', () => {
     expect(templates.map((path) => basename(path))).toEqual(
-      expect.arrayContaining(['speech-settings-card.component.html', 'speech-glossary-card.component.html']),
+      expect.arrayContaining([
+        'speech-settings-card.component.html',
+        'speech-glossary-card.component.html',
+        'speech-microphone-test-card.component.html',
+      ]),
     );
   });
 

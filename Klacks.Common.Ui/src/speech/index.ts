@@ -2,7 +2,10 @@
 
 export * from './glossary/speech-glossary-card.component';
 export * from './glossary/speech-glossary-page.service';
+export * from './input/kc-hold-to-talk.directive';
+export * from './input/speech-input.controller';
 export * from './media/microphone-access.service';
+export * from './microphone/speech-microphone-test-card.component';
 export * from './required-app-keys.constants';
 export * from './settings/speech-input-preferences.service';
 export * from './settings/speech-settings-card.component';
@@ -27,6 +30,8 @@ export * from './shared/speech-model-install-state.type';
 export * from './shared/speech-reason.type';
 export * from './shared/speech-settings.interface';
 export * from './shared/speech-status.interface';
+export * from './shared/speech-storage-keys.constants';
 export * from './shared/speech.constants';
+export * from './shared/test-phase.type';
 export * from './shared/transcription-result.interface';
 export * from './shared/update-speech-settings-request.interface';

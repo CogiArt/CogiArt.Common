@@ -1,0 +1,843 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal, WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
+import { TalkKey } from '../shared/speech-input.constants';
+import { KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, UiLanguage } from '../../core';
+import { AudioRecording } from '../shared/audio-recording.interface';
+import { CaptureStart } from '../shared/capture-start.type';
+import { SpeechStatus } from '../shared/speech-status.interface';
+import { TranscriptionResult } from '../shared/transcription-result.interface';
+import { DataSpeechService } from '../shared/data-speech.service';
+import { AudioCaptureService } from '../media/audio-capture.service';
+import { MicrophoneAccessService } from '../media/microphone-access.service';
+import { LanguageService } from '../../language';
+import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
+import { SpeechInputController } from './speech-input.controller';
+
+const RECORDING: AudioRecording = { samples: new Float32Array(1600).fill(0.1), sampleRate: 16000, quiet: false };
+const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' };
+const BLOCK_MS = 128;
+const LOUD = 0.05;
+const QUIET = 0.001;
+
+describe('SpeechInputController', () => {
+  let microphone: SpeechInputController;
+  let language: WritableSignal<UiLanguage>;
+  let capture: {
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    release: ReturnType<typeof vi.fn>;
+    keepAll: ReturnType<typeof vi.fn>;
+    session: WritableSignal<number | null>;
+    muted: WritableSignal<boolean>;
+    busy: ReturnType<typeof vi.fn>;
+  };
+  let access: { microphoneGranted: ReturnType<typeof vi.fn> };
+  let starting: boolean;
+  let api: { status: ReturnType<typeof vi.fn>; transcribe: ReturnType<typeof vi.fn> };
+  let hooks: { beforeRecording: ReturnType<typeof vi.fn> };
+  let corrections: string[];
+  let preferences: {
+    pauseMs: WritableSignal<number>;
+    talkMode: WritableSignal<boolean>;
+    switchTalkMode: ReturnType<typeof vi.fn>;
+  };
+  let onBlock: (rms: number, blockMs: number) => void;
+  let storage: { read: ReturnType<typeof vi.fn> };
+  let statusAnswer: Subject<SpeechStatus>;
+  let transcription: Subject<TranscriptionResult>;
+  let onLost: () => void;
+  let heard: string[];
+  let originals: (string | null)[];
+
+  const record = async (): Promise<void> => {
+    microphone.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const blocks = (rms: number, count: number): void => {
+    for (let index = 0; index < count; index++) onBlock(rms, BLOCK_MS);
+  };
+  const ready = (): void => {
+    microphone.refresh();
+    statusAnswer.next(READY);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    language = signal<UiLanguage>('de');
+    statusAnswer = new Subject<SpeechStatus>();
+    transcription = new Subject<TranscriptionResult>();
+    capture = {
+      start: vi.fn(
+        async (
+          _device: string | null,
+          _onLevel: (bars: number) => void,
+          lost: () => void,
+          _seconds: number,
+          block: (rms: number, blockMs: number) => void,
+        ): Promise<CaptureStart> => {
+          onLost = lost;
+          onBlock = block;
+          capture.session.set((capture.session() ?? 0) + 1);
+          return 'started';
+        },
+      ),
+      stop: vi.fn(() => {
+        capture.session.set(null);
+        capture.muted.set(false);
+        return RECORDING;
+      }),
+      release: vi.fn(() => {
+        capture.session.set(null);
+        capture.muted.set(false);
+      }),
+      keepAll: vi.fn(),
+      session: signal<number | null>(null),
+      muted: signal(false),
+      busy: vi.fn(() => starting || capture.session() !== null),
+    };
+    starting = false;
+    access = { microphoneGranted: vi.fn(async () => true) };
+    api = { status: vi.fn(() => statusAnswer.asObservable()), transcribe: vi.fn(() => transcription.asObservable()) };
+    hooks = { beforeRecording: vi.fn() };
+    preferences = {
+      pauseMs: signal(1000),
+      talkMode: signal(false),
+      switchTalkMode: vi.fn(async (on: boolean) => {
+        preferences.talkMode.set(on);
+        return 'ok';
+      }),
+    };
+    storage = { read: vi.fn(() => null) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AudioCaptureService, useValue: capture },
+        { provide: DataSpeechService, useValue: api },
+        { provide: PreferenceStorageService, useValue: storage },
+        { provide: LanguageService, useValue: { language } },
+        { provide: KC_SPEECH_INPUT_HOOKS, useValue: hooks },
+        SpeechInputController,
+        { provide: SpeechInputPreferencesService, useValue: preferences },
+        { provide: MicrophoneAccessService, useValue: access },
+      ],
+    });
+    microphone = TestBed.inject(SpeechInputController);
+    heard = [];
+    originals = [];
+    corrections = [];
+    microphone.transcripts.subscribe((spoken) => {
+      heard.push(spoken.text);
+      originals.push(spoken.beforeCleanup);
+      corrections.push(spoken.correction);
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('is available only while the recognition is ready', () => {
+    expect(microphone.available()).toBe(false);
+
+    microphone.refresh();
+    statusAnswer.next({ engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' });
+    expect(microphone.available()).toBe(false);
+
+    microphone.refresh();
+    statusAnswer.next(READY);
+    expect(microphone.available()).toBe(true);
+  });
+
+  it('is not available when the status cannot be read', () => {
+    microphone.refresh();
+    statusAnswer.error(new Error('no answer'));
+
+    expect(microphone.available()).toBe(false);
+  });
+
+  it('tells the app before it starts the system default microphone with the 30 second cap, and records', async () => {
+    await record();
+
+    expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
+    expect(capture.start).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function), 30, expect.any(Function));
+    expect(microphone.phase()).toBe('recording');
+  });
+
+  it('uses the microphone chosen in the profile test, and falls back to the default when it is gone', async () => {
+    storage.read.mockImplementation((key: string) => (key === SpeechStorageKeys.AUDIO_INPUT_DEVICE ? 'usb-1' : null));
+    capture.start.mockResolvedValueOnce('no-device').mockResolvedValueOnce('started');
+
+    await record();
+
+    expect(capture.start.mock.calls.map((call) => call[0])).toEqual(['usb-1', null]);
+    expect(microphone.phase()).toBe('recording');
+  });
+
+  describe('a missing or muted microphone', () => {
+    const storeChoice = (label: string | null): void => {
+      storage.read.mockImplementation((key: string) => {
+        if (key === SpeechStorageKeys.AUDIO_INPUT_DEVICE) return 'usb-1';
+        return key === SpeechStorageKeys.AUDIO_INPUT_LABEL ? label : null;
+      });
+    };
+    const unplugged = (): void => {
+      capture.start.mockImplementation(
+        async (device: string | null, _onLevel: (bars: number) => void, lost: () => void, _seconds: number, block: (rms: number, blockMs: number) => void): Promise<CaptureStart> => {
+          if (device !== null) return 'no-device';
+          onLost = lost;
+          onBlock = block;
+          capture.session.set((capture.session() ?? 0) + 1);
+          return 'started';
+        },
+      );
+    };
+    const mutedAtStart = (): void => {
+      const open = capture.start.getMockImplementation();
+      capture.start.mockImplementation(async (...args: unknown[]) => {
+        const started = await (open as (...values: unknown[]) => Promise<CaptureStart>)(...args);
+        if (started === 'started') capture.muted.set(true);
+        return started;
+      });
+    };
+
+    it('a_missing_chosen_microphone_falls_back_to_the_default_and_names_it', async () => {
+      storeChoice('LH-97D LED');
+      unplugged();
+
+      await record();
+
+      expect(microphone.phase()).toBe('recording');
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing');
+      expect(microphone.messageParams()).toEqual({ name: 'LH-97D LED' });
+
+      microphone.toggle();
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('speaks of the chosen microphone in general words when no name was kept', async () => {
+      storeChoice(null);
+      unplugged();
+
+      await record();
+
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing-unnamed');
+      expect(microphone.messageParams()).toEqual({});
+    });
+
+    it('says nothing about a missing microphone when the chosen one opens', async () => {
+      storeChoice('LH-97D LED');
+
+      await record();
+
+      expect(microphone.messageKey()).toBeNull();
+    });
+
+    it('a_muted_microphone_sends_nothing', async () => {
+      mutedAtStart();
+
+      await record();
+      TestBed.tick();
+
+      expect(microphone.phase()).toBe('idle');
+      expect(capture.release).toHaveBeenCalled();
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.record.muted');
+      microphone.toggle();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('says both facts in one text when the chosen microphone is missing and the system default is muted', async () => {
+      storeChoice('LH-97D LED');
+      unplugged();
+      mutedAtStart();
+
+      await record();
+
+      expect(microphone.phase()).toBe('idle');
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing-muted');
+      expect(microphone.messageParams()).toEqual({ name: 'LH-97D LED' });
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('ends the recording at once when the microphone is muted while recording, and sends nothing', async () => {
+      await record();
+      expect(microphone.phase()).toBe('recording');
+
+      capture.muted.set(true);
+      TestBed.tick();
+
+      expect(microphone.phase()).toBe('idle');
+      expect(capture.release).toHaveBeenCalled();
+      expect(capture.stop).not.toHaveBeenCalled();
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.record.muted');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('names both facts when the system default that stood in is muted later', async () => {
+      storeChoice(null);
+      unplugged();
+      await record();
+
+      capture.muted.set(true);
+      TestBed.tick();
+
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing-muted-unnamed');
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    describe('in the talk mode', () => {
+      const holdKey = async (): Promise<void> => {
+        preferences.talkMode.set(true);
+        microphone.talk();
+        await vi.advanceTimersByTimeAsync(0);
+        TestBed.tick();
+      };
+      const phone = (): SpeechInputController => {
+        vi.spyOn(globalThis.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15) Mobile');
+        return TestBed.runInInjectionContext(() => new SpeechInputController());
+      };
+
+      afterEach(() => vi.restoreAllMocks());
+
+      it('ends a recording of the held key whose microphone is muted at the start, and letting the key go keeps the text and sends nothing', async () => {
+        mutedAtStart();
+
+        await holdKey();
+        expect(microphone.phase()).toBe('idle');
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.record.muted');
+
+        microphone.endTalk();
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.record.muted');
+        expect(capture.stop).not.toHaveBeenCalled();
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+
+      it('ends a recording of the held key at once when the microphone is muted while the key is held, and sends nothing when it is let go', async () => {
+        await holdKey();
+        await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS);
+        expect(microphone.phase()).toBe('recording');
+
+        capture.muted.set(true);
+        TestBed.tick();
+        microphone.endTalk();
+
+        expect(microphone.phase()).toBe('idle');
+        expect(capture.release).toHaveBeenCalled();
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.record.muted');
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+
+      it('names the missing microphone while the key is held and sends once when it is let go', async () => {
+        storeChoice('LH-97D LED');
+        unplugged();
+
+        await holdKey();
+        expect(microphone.phase()).toBe('recording');
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing');
+        expect(microphone.messageParams()).toEqual({ name: 'LH-97D LED' });
+        await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS);
+        microphone.endTalk();
+
+        expect(api.transcribe).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the hint on the missing microphone when a short tap of the key drops the recording', async () => {
+        storeChoice('LH-97D LED');
+        unplugged();
+
+        await holdKey();
+        microphone.endTalk();
+
+        expect(microphone.phase()).toBe('idle');
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing');
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+
+      it('says both facts in one text for the held key when the chosen microphone is missing and the system default is muted', async () => {
+        storeChoice('LH-97D LED');
+        unplugged();
+        mutedAtStart();
+
+        await holdKey();
+        microphone.endTalk();
+
+        expect(microphone.phase()).toBe('idle');
+        expect(microphone.messageKey()).toBe('settings.speech.microphone.device.missing-muted');
+        expect(microphone.messageParams()).toEqual({ name: 'LH-97D LED' });
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+
+      it('never falls back to the system default when the key was let go before the missing microphone was reported', async () => {
+        storeChoice('LH-97D LED');
+        let report: (started: CaptureStart) => void = () => undefined;
+        capture.start.mockImplementationOnce(() => new Promise<CaptureStart>((resolve) => (report = resolve)));
+        preferences.talkMode.set(true);
+
+        microphone.talk();
+        microphone.endTalk();
+        report('no-device');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(capture.start.mock.calls.map((call) => call[0])).toEqual(['usb-1']);
+        expect(microphone.phase()).toBe('idle');
+        expect(microphone.messageKey()).toBeNull();
+      });
+
+      it('names the missing microphone for a tap on a phone, and ends that recording with both facts when it is muted later', async () => {
+        storeChoice('LH-97D LED');
+        unplugged();
+        const handheld = phone();
+
+        handheld.press();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(handheld.phase()).toBe('recording');
+        expect(handheld.messageKey()).toBe('settings.speech.microphone.device.missing');
+
+        capture.muted.set(true);
+        TestBed.tick();
+
+        expect(handheld.phase()).toBe('idle');
+        expect(handheld.messageKey()).toBe('settings.speech.microphone.device.missing-muted');
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+
+      it('ends a tap recording on a phone whose microphone is muted at the start, and sends nothing', async () => {
+        mutedAtStart();
+        const handheld = phone();
+
+        handheld.press();
+        await vi.advanceTimersByTimeAsync(0);
+        TestBed.tick();
+
+        expect(handheld.phase()).toBe('idle');
+        expect(handheld.messageKey()).toBe('settings.speech.microphone.record.muted');
+        expect(api.transcribe).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  it('sends exactly one transcription in the page language with the AI correction asked for when the second click ends the recording, and hands out the text', async () => {
+    language.set('fr');
+    await record();
+    microphone.toggle();
+
+    expect(microphone.phase()).toBe('sending');
+    expect(api.transcribe).toHaveBeenCalledTimes(1);
+    const [blob, lang, correct] = api.transcribe.mock.calls[0] as [Blob, string, boolean];
+    expect(lang).toBe('fr');
+    expect(correct).toBe(true);
+    expect(blob.type).toBe('audio/wav');
+
+    transcription.next({ correction: 'corrected', text: '  Quelles notes sont ouvertes ? ' });
+
+    expect(heard).toEqual(['Quelles notes sont ouvertes ?']);
+    expect(originals).toEqual([null]);
+    expect(microphone.phase()).toBe('idle');
+    expect(microphone.messageKey()).toBeNull();
+  });
+
+  it('hands out the text before the smoothing with the smoothed text, trimmed, and none when it is blank', async () => {
+    await record();
+    microphone.toggle();
+    transcription.next({ correction: 'corrected', text: 'Zeig mir die Notizen.', beforeCleanup: ' Ähm, zeig mir die Notizen. ' });
+    transcription = new Subject<TranscriptionResult>();
+
+    await record();
+    microphone.toggle();
+    transcription.next({ correction: 'corrected', text: 'Zeig mir die Notizen.', beforeCleanup: '  ' });
+
+    expect(heard).toEqual(['Zeig mir die Notizen.', 'Zeig mir die Notizen.']);
+    expect(originals).toEqual(['Ähm, zeig mir die Notizen.', null]);
+  });
+
+  it('ignores a click while the permission is asked or the audio is sent', async () => {
+    capture.start.mockImplementationOnce(() => new Promise<CaptureStart>(() => undefined));
+    microphone.toggle();
+    expect(microphone.phase()).toBe('starting');
+    microphone.toggle();
+    expect(capture.start).toHaveBeenCalledTimes(1);
+
+    microphone.cancel();
+    capture.start.mockResolvedValue('started');
+    await record();
+    microphone.toggle();
+    microphone.toggle();
+    expect(api.transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops by itself after 30 seconds and sends', async () => {
+    await record();
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(microphone.phase()).toBe('recording');
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(microphone.phase()).toBe('sending');
+    expect(api.transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels without sending anything, also while sending, and ignores a late answer', async () => {
+    await record();
+    microphone.cancel();
+
+    expect(microphone.phase()).toBe('idle');
+    expect(capture.release).toHaveBeenCalled();
+    expect(api.transcribe).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.transcribe).not.toHaveBeenCalled();
+
+    await record();
+    microphone.toggle();
+    microphone.cancel();
+    transcription.next({ correction: 'corrected', text: 'late' });
+
+    expect(heard).toEqual([]);
+    expect(microphone.phase()).toBe('idle');
+  });
+
+  it('cancels when the page language changes and when the service ends', async () => {
+    await record();
+    language.set('en');
+    TestBed.tick();
+
+    expect(microphone.phase()).toBe('idle');
+    expect(api.transcribe).not.toHaveBeenCalled();
+
+    await record();
+    TestBed.resetTestingModule();
+    expect(capture.release).toHaveBeenCalled();
+  });
+
+  it('gives a hint for an empty text and hands out nothing', async () => {
+    await record();
+    microphone.toggle();
+    transcription.next({ correction: 'corrected', text: '   ' });
+
+    expect(heard).toEqual([]);
+    expect(microphone.messageKey()).toBe('assistant.microphone.nothing-recognised');
+    expect(microphone.phase()).toBe('idle');
+  });
+
+  it('clears the hint at the next recording', async () => {
+    await record();
+    microphone.toggle();
+    transcription.next({ correction: 'corrected', text: '' });
+    expect(microphone.messageKey()).not.toBeNull();
+
+    await record();
+
+    expect(microphone.messageKey()).toBeNull();
+  });
+
+  it.each([
+    ['denied', 'settings.speech.microphone.record.denied'],
+    ['no-device', 'settings.speech.microphone.record.no-device'],
+    ['failed', 'settings.speech.microphone.record.failed'],
+  ] as const)('shows the text for a microphone that fails with %s', async (failure, key) => {
+    capture.start.mockResolvedValue(failure);
+
+    await record();
+
+    expect(microphone.messageKey()).toBe(key);
+    expect(microphone.phase()).toBe('idle');
+  });
+
+  it('says nothing was recorded when the capture gives nothing', async () => {
+    capture.stop.mockReturnValue(null);
+    await record();
+    microphone.toggle();
+
+    expect(microphone.messageKey()).toBe('settings.speech.microphone.record.nothing');
+    expect(api.transcribe).not.toHaveBeenCalled();
+  });
+
+  it('says the microphone is gone when it vanishes while recording, and sends nothing', async () => {
+    await record();
+    onLost();
+
+    expect(microphone.messageKey()).toBe('settings.speech.microphone.record.lost');
+    expect(microphone.phase()).toBe('idle');
+    expect(api.transcribe).not.toHaveBeenCalled();
+  });
+
+  it('refuses a recording that is too large for the route, before anything is sent', async () => {
+    capture.stop.mockReturnValue({ samples: new Float32Array(5_300_000), sampleRate: 16000, quiet: false });
+    await record();
+    microphone.toggle();
+
+    expect(microphone.messageKey()).toBe('speech.error.too-large');
+    expect(api.transcribe).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, null, 'speech.error.not-configured'],
+    [429, null, 'speech.error.busy'],
+    [502, { kind: 'Unreachable' }, 'speech.error.unreachable'],
+    [0, null, 'errors.unreachable'],
+  ])('shows the translated text for a transcription that failed with %s', async (status, body, key) => {
+    await record();
+    microphone.toggle();
+    transcription.error(new HttpErrorResponse({ status, error: body }));
+
+    expect(microphone.messageKey()).toBe(key);
+    expect(microphone.phase()).toBe('idle');
+    expect(heard).toEqual([]);
+  });
+
+  it('shows no text for a 401, the sign-in page takes over, and sends once', async () => {
+    await record();
+    microphone.toggle();
+    transcription.error(new HttpErrorResponse({ status: 401 }));
+
+    expect(microphone.messageKey()).toBeNull();
+    expect(api.transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  describe('talk mode', () => {
+    const talk = async (): Promise<void> => {
+      microphone.talk();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    it('is switched on and off by a press of the icon, without a recording', async () => {
+      microphone.press();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(microphone.talkMode()).toBe(true);
+
+      microphone.press();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(microphone.talkMode()).toBe(false);
+      expect(capture.start).not.toHaveBeenCalled();
+    });
+
+    it('records with a press of the icon on a phone, which has no space bar', async () => {
+      vi.spyOn(globalThis.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15) Mobile');
+      const phone = TestBed.runInInjectionContext(() => new SpeechInputController());
+
+      phone.press();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(phone.talkModeOffered).toBe(false);
+      expect(phone.phase()).toBe('recording');
+      expect(preferences.switchTalkMode).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
+
+    it('stays off and says why when the microphone is refused', async () => {
+      preferences.switchTalkMode.mockResolvedValue('denied');
+
+      microphone.press();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.talkMode()).toBe(false);
+      expect(microphone.messageKey()).toBe('settings.speech.microphone.record.denied');
+    });
+
+    it('ends a running recording with a press of the icon and leaves the mode alone', async () => {
+      preferences.talkMode.set(true);
+      await record();
+
+      microphone.press();
+
+      expect(capture.stop).toHaveBeenCalledTimes(1);
+      expect(microphone.talkMode()).toBe(true);
+    });
+
+    it('does not record on the key while the mode is off', async () => {
+      await talk();
+
+      expect(capture.start).not.toHaveBeenCalled();
+    });
+
+    it('records while the key is held, also through a pause, and sends once when it is let go', async () => {
+      preferences.talkMode.set(true);
+      await talk();
+      blocks(LOUD, 10);
+      blocks(0, 200);
+      expect(microphone.phase()).toBe('recording');
+      await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS);
+
+      microphone.endTalk();
+      microphone.endTalk();
+
+      expect(microphone.phase()).toBe('sending');
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the recording when the key is let go before the microphone is open', async () => {
+      preferences.talkMode.set(true);
+      microphone.talk();
+      microphone.endTalk();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.phase()).toBe('idle');
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('drops a tap that ends a moment after the microphone opened', async () => {
+      preferences.talkMode.set(true);
+      await talk();
+      await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS - 1);
+      microphone.endTalk();
+
+      expect(microphone.phase()).toBe('idle');
+      expect(capture.release).toHaveBeenCalled();
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the recording was cancelled before the key is let go', async () => {
+      preferences.talkMode.set(true);
+      await talk();
+      microphone.cancel();
+      microphone.endTalk();
+
+      expect(microphone.phase()).toBe('idle');
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('lets the pause end a recording of the icon again after one of the key', async () => {
+      preferences.talkMode.set(true);
+      await talk();
+      await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS);
+      microphone.endTalk();
+      transcription.next({ correction: 'corrected', text: 'Hallo' });
+      await record();
+      blocks(LOUD, 10);
+      blocks(0, 200);
+
+      expect(api.transcribe).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('speech pause', () => {
+    it('ends the recording after 1000 ms of silence once speech was heard, and only puts the text into the field', async () => {
+      await record();
+      blocks(LOUD, 3);
+      blocks(QUIET, 7);
+      expect(microphone.phase()).toBe('recording');
+
+      blocks(QUIET, 1);
+
+      expect(microphone.phase()).toBe('sending');
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+      transcription.next({ correction: 'corrected', text: 'Welche Notizen sind offen' });
+      expect(heard).toEqual(['Welche Notizen sind offen']);
+      expect(microphone.phase()).toBe('idle');
+    });
+
+    it('never ends a recording in which nobody spoke yet', async () => {
+      await record();
+
+      blocks(QUIET, 40);
+
+      expect(microphone.phase()).toBe('recording');
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('ends a recording of a very quiet microphone after the pause too', async () => {
+      ready();
+      await record();
+
+      blocks(0.00005, 8);
+      blocks(0.006, 6);
+      blocks(0.00005, 7);
+      expect(microphone.phase()).toBe('recording');
+      blocks(0.00005, 1);
+
+      expect(microphone.phase()).toBe('sending');
+    });
+
+    it('uses the pause of this browser', async () => {
+      preferences.pauseMs.set(2000);
+      await record();
+      blocks(LOUD, 1);
+      blocks(QUIET, 15);
+      expect(microphone.phase()).toBe('recording');
+
+      blocks(QUIET, 1);
+
+      expect(microphone.phase()).toBe('sending');
+    });
+  });
+
+  describe('the correction outcome', () => {
+    const answer = async (result: TranscriptionResult): Promise<void> => {
+      transcription = new Subject<TranscriptionResult>();
+      await record();
+      microphone.toggle();
+      transcription.next(result);
+    };
+
+    it('controller_emits_text_before_cleanup_and_correction', async () => {
+      await answer({ text: 'Zeig mir die Notizen.', beforeCleanup: 'ähm zeig mir die notizen', correction: 'corrected' });
+
+      expect(heard).toEqual(['Zeig mir die Notizen.']);
+      expect(originals).toEqual(['ähm zeig mir die notizen']);
+      expect(corrections).toEqual(['corrected']);
+      expect(microphone.lastCorrection()).toBe('corrected');
+      expect(microphone.uncorrected()).toBe(false);
+    });
+
+    it('controller_marks_uncorrected_for_timeout_and_error_not_for_skipped', async () => {
+      expect(microphone.lastCorrection()).toBeNull();
+
+      await answer({ text: 'eins', correction: 'uncorrected-timeout' });
+      expect(microphone.uncorrected()).toBe(true);
+
+      await answer({ text: 'zwei', correction: 'skipped' });
+      expect(microphone.uncorrected()).toBe(false);
+
+      await answer({ text: 'drei', correction: 'uncorrected-error' });
+      expect(microphone.uncorrected()).toBe(true);
+
+      expect(corrections).toEqual(['uncorrected-timeout', 'skipped', 'uncorrected-error']);
+    });
+
+    it('clears the mark when the next recording begins, and keeps no outcome for an empty text', async () => {
+      await answer({ text: 'eins', correction: 'uncorrected-timeout' });
+      expect(microphone.uncorrected()).toBe(true);
+
+      await record();
+      expect(microphone.lastCorrection()).toBeNull();
+      expect(microphone.uncorrected()).toBe(false);
+      microphone.toggle();
+      transcription.next({ text: '  ', correction: 'uncorrected-error' });
+
+      expect(microphone.lastCorrection()).toBeNull();
+      expect(microphone.messageKey()).toBe('assistant.microphone.nothing-recognised');
+    });
+  });
+
+  it('controller_calls_the_before_recording_hook_and_works_without_it', async () => {
+    await record();
+    expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
+    microphone.cancel();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AudioCaptureService, useValue: capture },
+        { provide: DataSpeechService, useValue: api },
+        { provide: PreferenceStorageService, useValue: storage },
+        { provide: LanguageService, useValue: { language } },
+        { provide: SpeechInputPreferencesService, useValue: preferences },
+        SpeechInputController,
+      ],
+    });
+    const bare = TestBed.inject(SpeechInputController);
+
+    bare.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(bare.phase()).toBe('recording');
+    expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
+  });
+});

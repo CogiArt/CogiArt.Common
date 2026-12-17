@@ -1,0 +1,341 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Headless microphone of an app's input bar; the app provides it where its bar lives and draws the icon, the level and the texts
+ * itself. press is the click on its icon: it ends a running recording, else it switches the talk mode on or off (kept in this
+ * browser; refused, the reason is shown and it stays off), and on a phone or tablet, which has no space bar to hold, it records
+ * like toggle. While the talk mode is on, talk starts a recording when the owner holds the space bar (see kcHoldToTalk) and endTalk
+ * sends it when the key is let go; while the key is held no pause ends it, and a key let go before the microphone was open, or a
+ * moment after, drops it. toggle starts a recording (with the microphone chosen in the microphone test card, else the system
+ * default), a second toggle ends it and sends it once to the speech recognition in the page language, asking for the AI
+ * correction (the server decides whether it runs and says in correction how it went); the recognised text goes out through
+ * transcripts with the text before the local smoothing (when the server smoothed it) and the correction outcome, and an empty
+ * text gives a hint instead. lastCorrection keeps the outcome of the last text and uncorrected is true when the correction timed
+ * out or failed, so the bar can mark the text for a check; the mark is cleared when the next recording begins. The bar never waits
+ * for the correction: phase "sending" must not disable the app's field, the owner keeps typing while the text is on its way.
+ * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
+ * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
+ * sending anything. Before a recording starts the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any (e.g. to
+ * stop a voice that reads an answer aloud). The audio lives in memory only, until it is sent. The icon is offered only while the
+ * recognition is ready (refresh asks the status route). When the chosen microphone is not connected, the recording uses the
+ * system default and the message names the missing microphone (by the name kept with the choice, else in general words); a start
+ * that was dropped meanwhile (a key let go, cancel) never falls back and never opens the system default. A recording whose
+ * microphone is muted, at the start or later, ends at once, sends nothing and says that the microphone delivers no sound and
+ * where the mute may be; when the system default stood in for a missing microphone, one text says both.
+ * @param status - What the status route said last; null before the first answer or when it failed
+ * @param available - The recognition is ready
+ * @param phase - idle, starting (the permission is asked), recording or sending
+ * @param level - Lit bars of the level meter
+ * @param messageKey - i18n key of the last hint or failure; null when there is none
+ * @param messageParams - The values the text of messageKey names (the name of the missing microphone)
+ * @param talkMode - The talk mode is on, on a computer
+ * @param talkModeOffered - The icon switches the talk mode (not on a phone or tablet)
+ * @param lastCorrection - How the correction of the last recognised text went; null before the first text and once a new recording begins
+ * @param uncorrected - The last text came back without the correction it asked for (timed out or failed)
+ * @param transcripts - Each recognised text, with the text before the smoothing or null, and the correction outcome
+ */
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { Subject, Subscription } from 'rxjs';
+import { KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
+import { LanguageService } from '../../language';
+import { AudioCaptureService } from '../media/audio-capture.service';
+import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
+import { toAudioDeviceId } from '../shared/audio-device-id.helper';
+import { toAudioDeviceLabel } from '../shared/audio-device-label.helper';
+import { CaptureStart } from '../shared/capture-start.type';
+import { DataSpeechService } from '../shared/data-speech.service';
+import { isHandheldDevice } from '../shared/handheld-device.helper';
+import { missingMicrophoneMessage, mutedMicrophoneMessage } from '../shared/microphone-message.helper';
+import { MicrophoneMessage } from '../shared/microphone-message.interface';
+import { MICROPHONE_RECORD_FAILURE_KEYS, MicrophoneRecordKeys } from '../shared/microphone-test-keys.constants';
+import { RecognisedSpeech } from '../shared/recognised-speech.interface';
+import { nextRecordingVoice, RECORDING_VOICE_START } from '../shared/recording-voice.helper';
+import { RecordingVoiceState } from '../shared/recording-voice-state.interface';
+import { SpeechCorrection } from '../shared/speech-correction.type';
+import { SpeechErrorKeys } from '../shared/speech-error-keys.constants';
+import { SpeechInput, SpeechInputKeys, TalkKey } from '../shared/speech-input.constants';
+import { SpeechStatus } from '../shared/speech-status.interface';
+import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
+import { speechTranscribeErrorKey } from '../shared/speech-transcribe-error-key.helper';
+import { MILLISECONDS_PER_SECOND, SpeechCorrectionOutcome, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
+import { TestPhase } from '../shared/test-phase.type';
+import { pauseEndsRecording } from '../shared/voice-activity.helper';
+import { encodeWav } from '../shared/wav-encoder.helper';
+
+const NO_PARAMS: Readonly<Record<string, string>> = {};
+const UNCORRECTED: ReadonlySet<SpeechCorrection> = new Set<SpeechCorrection>([
+  SpeechCorrectionOutcome.UNCORRECTED_TIMEOUT,
+  SpeechCorrectionOutcome.UNCORRECTED_ERROR,
+]);
+
+@Injectable()
+export class SpeechInputController {
+  private readonly api = inject(DataSpeechService);
+  private readonly browser = inject(DOCUMENT).defaultView?.navigator;
+  private readonly capture = inject(AudioCaptureService);
+  private readonly storage = inject(PreferenceStorageService);
+  private readonly language = inject(LanguageService).language;
+  private readonly hooks = inject(KC_SPEECH_INPUT_HOOKS, { optional: true });
+  private readonly preferences = inject(SpeechInputPreferencesService);
+
+  private readonly statusValue = signal<SpeechStatus | null>(null);
+  private readonly phaseValue = signal<TestPhase>('idle');
+  private readonly levelValue = signal(0);
+  private readonly message = signal<string | null>(null);
+  private readonly params = signal<Readonly<Record<string, string>>>(NO_PARAMS);
+  private readonly correction = signal<SpeechCorrection | null>(null);
+  private fellBack = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private request: Subscription | null = null;
+  private statusRequest: Subscription | null = null;
+  private run = 0;
+  private micLost = false;
+  private lastLanguage: UiLanguage | null = null;
+  private voice: RecordingVoiceState = RECORDING_VOICE_START;
+  private held = false;
+  private recordingSince = 0;
+
+  readonly status = this.statusValue.asReadonly();
+  readonly available = computed(() => this.statusValue()?.ready === true);
+  readonly phase = this.phaseValue.asReadonly();
+  readonly level = this.levelValue.asReadonly();
+  readonly talkModeOffered = !isHandheldDevice(this.browser?.userAgent ?? '', this.browser?.maxTouchPoints ?? 0);
+  readonly talkMode = computed(() => this.talkModeOffered && this.preferences.talkMode());
+  readonly messageKey = this.message.asReadonly();
+  readonly messageParams = this.params.asReadonly();
+  readonly lastCorrection = this.correction.asReadonly();
+  readonly uncorrected = computed(() => {
+    const correction = this.correction();
+    return correction !== null && UNCORRECTED.has(correction);
+  });
+  readonly transcripts = new Subject<RecognisedSpeech>();
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancel());
+    effect(() => {
+      const language = this.language();
+      untracked(() => {
+        if (this.lastLanguage !== null && this.lastLanguage !== language) this.cancel();
+        this.lastLanguage = language;
+      });
+    });
+    effect(() => {
+      const mutedWhileRecording = this.capture.muted() && this.phaseValue() === 'recording';
+      untracked(() => {
+        if (mutedWhileRecording) this.failMuted();
+      });
+    });
+  }
+
+  refresh(): void {
+    this.statusRequest?.unsubscribe();
+    this.statusRequest = this.api.status().subscribe({
+      next: (status) => this.statusValue.set(status),
+      error: () => this.statusValue.set(null),
+    });
+  }
+
+  toggle(): void {
+    if (this.phaseValue() === 'recording') {
+      this.finish();
+    } else if (this.phaseValue() === 'idle') {
+      void this.begin();
+    }
+  }
+
+  press(): void {
+    if (this.phaseValue() === 'recording' || !this.talkModeOffered) {
+      this.toggle();
+    } else if (this.phaseValue() === 'idle') {
+      void this.switchTalkMode();
+    }
+  }
+
+  talk(): void {
+    if (!this.talkMode() || this.phaseValue() !== 'idle') return;
+    this.held = true;
+    void this.begin();
+  }
+
+  endTalk(): void {
+    if (!this.held) return;
+    this.held = false;
+    if (this.phaseValue() === 'recording' && Date.now() - this.recordingSince >= TalkKey.MIN_RECORDING_MS) {
+      this.finish();
+    } else if (this.phaseValue() !== 'sending') {
+      this.cancel();
+    }
+  }
+
+  clearMessage(): void {
+    this.setMessage(null);
+  }
+
+  cancel(): void {
+    this.held = false;
+    this.run++;
+    this.clearTimer();
+    this.request?.unsubscribe();
+    this.request = null;
+    if (this.phaseValue() !== 'idle') this.capture.release();
+    this.levelValue.set(0);
+    this.phaseValue.set('idle');
+  }
+
+  private async switchTalkMode(): Promise<void> {
+    this.setMessage(null);
+    const answer = await this.preferences.switchTalkMode(!this.preferences.talkMode());
+    if (answer !== 'ok') this.setMessage(MICROPHONE_RECORD_FAILURE_KEYS[answer]);
+  }
+
+  private async begin(): Promise<void> {
+    this.hooks?.beforeRecording();
+    this.voice = RECORDING_VOICE_START;
+    this.correction.set(null);
+    this.setMessage(null);
+    this.levelValue.set(0);
+    this.micLost = false;
+    this.phaseValue.set('starting');
+    const run = ++this.run;
+    const started = await this.open(run);
+    if (run !== this.run) return;
+    if (started !== 'started') {
+      this.held = false;
+      this.phaseValue.set('idle');
+      if (started !== 'cancelled') this.setMessage(MICROPHONE_RECORD_FAILURE_KEYS[started]);
+      return;
+    }
+    if (this.micLost) {
+      this.failLost();
+      return;
+    }
+    if (this.capture.muted()) {
+      this.failMuted();
+      return;
+    }
+    this.showFallback();
+    this.recordingSince = Date.now();
+    this.phaseValue.set('recording');
+    this.timer = setTimeout(() => this.finish(), SpeechInput.RECORDING_SECONDS * MILLISECONDS_PER_SECOND);
+  }
+
+  private onBlock(rms: number, blockMs: number): void {
+    if (this.phaseValue() !== 'recording') return;
+    this.voice = nextRecordingVoice(this.voice, rms, blockMs);
+    if (!this.held && pauseEndsRecording(this.voice.activity, this.preferences.pauseMs())) this.finish();
+  }
+
+  private async open(run: number): Promise<CaptureStart> {
+    const stored = toAudioDeviceId(this.storage.read(SpeechStorageKeys.AUDIO_INPUT_DEVICE));
+    this.fellBack = false;
+    const first = await this.start(stored);
+    if (stored === null || first !== 'no-device') return first;
+    if (run !== this.run) return 'cancelled';
+    this.fellBack = true;
+    return this.start(null);
+  }
+
+  private start(deviceId: string | null): Promise<CaptureStart> {
+    return this.capture.start(
+      deviceId,
+      (bars) => this.levelValue.set(bars),
+      () => this.onMicrophoneLost(),
+      SpeechInput.RECORDING_SECONDS,
+      (rms, blockMs) => this.onBlock(rms, blockMs),
+    );
+  }
+
+  private onMicrophoneLost(): void {
+    this.micLost = true;
+    if (this.phaseValue() === 'recording') this.failLost();
+  }
+
+  private failLost(): void {
+    this.held = false;
+    this.run++;
+    this.clearTimer();
+    this.capture.release();
+    this.levelValue.set(0);
+    this.phaseValue.set('idle');
+    this.setMessage(MicrophoneRecordKeys.LOST);
+  }
+
+  private failMuted(): void {
+    this.held = false;
+    this.run++;
+    this.clearTimer();
+    this.capture.release();
+    this.levelValue.set(0);
+    this.phaseValue.set('idle');
+    this.say(this.fellBack ? missingMicrophoneMessage(this.storedLabel(), true) : mutedMicrophoneMessage());
+  }
+
+  private showFallback(): void {
+    if (this.fellBack) {
+      this.say(missingMicrophoneMessage(this.storedLabel(), false));
+    } else {
+      this.setMessage(null);
+    }
+  }
+
+  private storedLabel(): string | null {
+    return toAudioDeviceLabel(this.storage.read(SpeechStorageKeys.AUDIO_INPUT_LABEL));
+  }
+
+  private say(message: MicrophoneMessage): void {
+    this.setMessage(message.key, message.params);
+  }
+
+  private setMessage(key: string | null, params: Readonly<Record<string, string>> = NO_PARAMS): void {
+    this.message.set(key);
+    this.params.set(params);
+  }
+
+  private finish(): void {
+    if (this.capture.muted()) {
+      this.failMuted();
+      return;
+    }
+    this.held = false;
+    this.clearTimer();
+    this.levelValue.set(0);
+    const recording = this.capture.stop();
+    if (recording === null) {
+      this.phaseValue.set('idle');
+      this.setMessage(MicrophoneRecordKeys.NOTHING_RECORDED);
+      return;
+    }
+    const wav = encodeWav(recording.samples, recording.sampleRate);
+    if (wav.byteLength > SpeechLimits.MAX_AUDIO_BYTES) {
+      this.phaseValue.set('idle');
+      this.setMessage(SpeechErrorKeys.TOO_LARGE);
+      return;
+    }
+    this.phaseValue.set('sending');
+    this.request = this.api.transcribe(new Blob([wav], { type: WAV_MEDIA_TYPE }), this.language(), true).subscribe({
+      next: (answer) => {
+        this.request = null;
+        this.phaseValue.set('idle');
+        const text = answer.text.trim();
+        if (text === '') {
+          this.setMessage(SpeechInputKeys.NOTHING_RECOGNISED);
+        } else {
+          this.correction.set(answer.correction);
+          this.transcripts.next({ text, beforeCleanup: answer.beforeCleanup?.trim() || null, correction: answer.correction });
+        }
+      },
+      error: (failure: unknown) => {
+        this.request = null;
+        this.phaseValue.set('idle');
+        this.setMessage(speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null));
+      },
+    });
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+}

@@ -1,0 +1,183 @@
+<section class="card" aria-labelledby="kc-microphone-test-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-microphone-test-title">{{ 'settings.speech.microphone.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p id="kc-microphone-test-hint" class="card-note">{{ 'settings.speech.microphone.hint' | translate }}@if (extras) {<ng-container *ngComponentOutlet="extras; inputs: extrasInputs" />}</p>
+
+    @if (test.speechNotConfigured()) {
+      <p id="kc-microphone-test-not-configured" class="card-note" role="status">
+        {{ 'settings.speech.microphone.not-configured' | translate }}
+      </p>
+    }
+
+    <div class="block">
+      <label class="block-label" for="kc-microphone-test-device">{{ 'settings.speech.microphone.device.label' | translate }}</label>
+      <div class="device-row">
+        <select
+          #deviceSelect
+          class="form-select"
+          id="kc-microphone-test-device"
+          [disabled]="test.phase() !== 'idle'"
+          aria-describedby="kc-microphone-test-device-hint"
+          (change)="test.selectDevice(deviceSelect.value)"
+        >
+          <option value="" [selected]="test.selectedDeviceId() === ''">{{ 'settings.speech.microphone.device.default' | translate }}</option>
+          @for (device of test.devices(); track device.deviceId; let index = $index) {
+            <option [value]="device.deviceId" [selected]="device.deviceId === test.selectedDeviceId()">
+              {{ device.label !== '' ? device.label : ('settings.speech.microphone.device.unnamed' | translate: { number: index + 1 }) }}
+            </option>
+          }
+          @if (test.missingDevice(); as missing) {
+            <option id="kc-microphone-test-device-missing" [value]="missing.deviceId" [selected]="missing.deviceId === test.selectedDeviceId()">
+              @if (missing.label !== '') {
+                {{ missingOptionKeys.named | translate: { name: missing.label } }}
+              } @else {
+                {{ missingOptionKeys.unnamed | translate }}
+              }
+            </option>
+          }
+        </select>
+        <button
+          kcIconCommand
+          type="button"
+          id="kc-microphone-test-refresh"
+          [label]="'settings.speech.microphone.device.refresh' | translate"
+          (click)="test.refreshDevices()"
+        >
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="form-text" id="kc-microphone-test-device-hint" role="status" aria-live="polite">
+        @if (test.missingHint(); as hint) {
+          <span id="kc-microphone-test-device-missing-hint">{{ hint.key | translate: hint.params }}</span>
+        }
+        @if (!test.labelsKnown()) {
+          {{ 'settings.speech.microphone.device.labels-hint' | translate }}
+        }
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h4 id="kc-microphone-test-check-title" class="block-title">{{ 'settings.speech.microphone.check.title' | translate }}</h4>
+        <button
+          type="button"
+          class="btn btn-sm normal-btn me-0"
+          id="kc-microphone-test-check-run"
+          aria-describedby="kc-microphone-test-check-title"
+          [class.disabled]="test.diagnosing() || test.phase() !== 'idle'"
+          [attr.aria-disabled]="test.diagnosing() || test.phase() !== 'idle'"
+          [attr.aria-busy]="test.diagnosing()"
+          (click)="test.runCheck()"
+        >
+          {{ 'settings.speech.microphone.check.run' | translate }}
+        </button>
+      </div>
+      <ul id="kc-microphone-test-checks" class="check-list" aria-labelledby="kc-microphone-test-check-title" aria-live="polite">
+        @for (line of test.lines(); track line.id) {
+          <li class="check" [id]="'kc-microphone-test-check-' + line.id" [attr.data-state]="line.state">
+            <fa-icon class="check-icon" [icon]="stateIcons[line.state]" [animation]="line.state === 'running' ? 'spin' : undefined" aria-hidden="true" />
+            <span class="check-name">{{ checkNames[line.id] | translate }}</span>
+            &ngsp;
+            <span class="check-text">{{ line.textKey | translate }}</span>
+          </li>
+        }
+      </ul>
+      @if (test.permissionResetOffered()) {
+        <button
+          kcIconCommand
+          type="button"
+          id="kc-microphone-test-permission-reset"
+          aria-describedby="kc-microphone-test-check-microphone"
+          [label]="'settings.speech.microphone.permission-reset' | translate"
+          [attr.aria-disabled]="test.diagnosing() ? true : null"
+          (click)="test.resetPermission()"
+        >
+          <fa-icon [icon]="icons.resetPermission" aria-hidden="true" />
+        </button>
+      }
+    </div>
+
+    <div class="block">
+      <h4 id="kc-microphone-test-record-title" class="block-title">{{ 'settings.speech.microphone.record.title' | translate }}</h4>
+      <div class="commands">
+        <button
+          kcIconCommand
+          type="button"
+          id="kc-microphone-test-record"
+          [label]="
+            (test.phase() === 'recording' ? 'settings.speech.microphone.record.stop' : 'settings.speech.microphone.record.start') | translate: recordingSeconds
+          "
+          [tone]="test.phase() === 'recording' ? 'active' : 'default'"
+          [attr.aria-disabled]="test.phase() === 'starting' || test.phase() === 'sending' || test.diagnosing()"
+          (click)="test.toggleRecording()"
+        >
+          <fa-icon [icon]="test.phase() === 'recording' ? icons.stopRecording : icons.record" aria-hidden="true" />
+        </button>
+        <button
+          kcIconCommand
+          type="button"
+          id="kc-microphone-test-play"
+          [label]="(test.playing() ? 'settings.speech.microphone.record.stop-play' : 'settings.speech.microphone.record.play') | translate"
+          [tone]="test.playing() ? 'active' : 'default'"
+          [attr.aria-disabled]="!test.hasRecording() || test.phase() !== 'idle'"
+          (click)="test.togglePlayback()"
+        >
+          <fa-icon [icon]="test.playing() ? icons.stopPlayback : icons.play" aria-hidden="true" />
+        </button>
+        <div
+          id="kc-microphone-test-meter"
+          class="meter"
+          role="meter"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="barCount"
+          [attr.aria-valuenow]="test.level()"
+          [attr.aria-label]="'settings.speech.microphone.record.level' | translate"
+        >
+          @for (bar of bars; track bar) {
+            <span class="bar" [class.lit]="bar < test.level()"></span>
+          }
+        </div>
+      </div>
+
+      <p id="kc-microphone-test-state" class="state" role="status" aria-live="polite">
+        @switch (test.phase()) {
+          @case ('starting') {
+            {{ 'settings.speech.microphone.record.starting' | translate }}
+          }
+          @case ('recording') {
+            {{ 'settings.speech.microphone.record.recording' | translate }}
+          }
+          @case ('sending') {
+            {{ 'settings.speech.microphone.record.sending' | translate }}
+          }
+        }
+      </p>
+
+      <p id="kc-microphone-test-quiet" class="card-note" role="status" aria-live="polite">
+        @if (test.muted()) {
+          {{ 'settings.speech.microphone.record.muted' | translate }}
+        } @else if (test.quiet()) {
+          {{ 'settings.speech.microphone.record.quiet' | translate }}
+        }
+      </p>
+
+      <div id="kc-microphone-test-result" class="result-box" role="status" aria-live="polite">
+        @if (test.resultText(); as text) {
+          <div class="result" id="kc-microphone-test-result-text">{{ text }}</div>
+        } @else if (test.resultText() === '') {
+          <div class="result empty" id="kc-microphone-test-result-empty">{{ 'settings.speech.microphone.record.empty' | translate }}</div>
+        }
+      </div>
+
+      <div id="kc-microphone-test-error" class="tile-error" role="alert" aria-live="assertive">
+        @if (test.errorKey(); as key) {
+          <div class="alert alert-danger">{{ key | translate }}</div>
+        }
+      </div>
+    </div>
+  </div>
+</section>

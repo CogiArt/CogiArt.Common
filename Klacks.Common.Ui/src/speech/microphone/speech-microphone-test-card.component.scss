@@ -1,0 +1,143 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.block {
+  margin-bottom: var(--space2xl);
+}
+
+.block-label {
+  display: block;
+  margin-bottom: var(--spaceMd);
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.block-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+}
+
+.check-list {
+  @include page.settings-list;
+}
+
+.check {
+  @include page.settings-list-row;
+
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.check-icon {
+  flex: none;
+  width: 20px;
+  color: var(--colorInactive);
+}
+
+.check[data-state='ok'] .check-icon {
+  color: var(--standartGreenColor, var(--accentColor));
+}
+
+.check[data-state='failed'] .check-icon {
+  color: var(--standartRedColor);
+}
+
+.check-name {
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.check-text {
+  flex: 1 1 100%;
+  padding-inline-start: calc(var(--space3xl) + var(--spaceXs));
+  color: var(--standartTextColor);
+}
+
+.commands {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceMd);
+}
+
+.meter {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spaceXs);
+  height: 24px;
+  margin-inline-start: var(--spaceMd);
+}
+
+.bar {
+  width: 8px;
+  height: 100%;
+  border-radius: var(--radiusXs);
+  background-color: var(--cardBorderColor);
+}
+
+.bar.lit {
+  background-color: var(--accentColor);
+}
+
+.state {
+  min-height: 1.5em;
+  margin: var(--spaceMd) 0 0;
+  color: var(--colorInactive);
+}
+
+.result-box {
+  min-height: 1.5em;
+}
+
+.result {
+  padding: var(--spaceLg);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorSubCards);
+  color: var(--standartTextColor);
+  overflow-wrap: anywhere;
+}
+
+.result.empty {
+  color: var(--colorLabel);
+}
+
+.tile-error {
+  min-height: 1.5em;
+  margin-top: var(--spaceMd);
+  margin-bottom: var(--space2xl);
+}
