@@ -7,6 +7,7 @@ using System.Text;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Clients.Anthropic;
+using Klacks.Common.Api.Llm.Clients.Gemini;
 using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ namespace Klacks.Common.Api.Tests.Llm;
 /// The model client "llm" never takes more than <c>Llm.MaxResponseBytes</c> of an answer: a buffered answer over the cap (with or
 /// without a length) and a stream that grows past it end with the library's fixed text and no word of the answer; a stream is
 /// aborted, not drained. An answer just under the cap is read. The clients are built through the real registration with a scripted
-/// primary handler and a small cap; the answers carry no Content-Length unless a test says so.
+/// primary handler and a small cap, for every provider class; the answers carry no Content-Length unless a test says so.
 /// </summary>
 [TestFixture]
 public class LlmResponseSizeCapTests
@@ -55,10 +56,24 @@ public class LlmResponseSizeCapTests
             .ShouldBe(2 * 1024 * 1024);
     }
 
-    [TestCase("openai", false)]
-    [TestCase("openai", true)]
-    [TestCase("anthropic", false)]
-    [TestCase("anthropic", true)]
+    private static IEnumerable<TestCaseData> AllClients()
+    {
+        yield return new TestCaseData("ollama").SetArgDisplayNames("Generic");
+        yield return new TestCaseData("openai").SetArgDisplayNames("OpenAI");
+        yield return new TestCaseData("deepseek").SetArgDisplayNames("DeepSeek");
+        yield return new TestCaseData("mistral").SetArgDisplayNames("Mistral");
+        yield return new TestCaseData("anthropic").SetArgDisplayNames("Anthropic");
+        yield return new TestCaseData("google").SetArgDisplayNames("Gemini");
+    }
+
+    private static IEnumerable<TestCaseData> AllClientsWithAndWithoutLength() =>
+        AllClients().SelectMany(data => new[]
+        {
+            new TestCaseData(data.Arguments[0], false).SetArgDisplayNames($"{data.Arguments[0]}, no length"),
+            new TestCaseData(data.Arguments[0], true).SetArgDisplayNames($"{data.Arguments[0]}, with length"),
+        });
+
+    [TestCaseSource(nameof(AllClientsWithAndWithoutLength))]
     public async Task An_oversized_answer_ends_with_the_fixed_text_and_no_upstream_words(string providerId, bool withLength)
     {
         _customizer.Respond = _ => Answer(HttpStatusCode.OK, Padded(Cap * 4), withLength, MediaTypeNames.Application.Json);
@@ -86,8 +101,7 @@ public class LlmResponseSizeCapTests
         response.Content.ShouldBe("ok");
     }
 
-    [TestCase("openai")]
-    [TestCase("anthropic")]
+    [TestCaseSource(nameof(AllClients))]
     public async Task A_stream_that_grows_past_the_cap_is_aborted_with_the_fixed_text(string providerId)
     {
         var body = new CountingEventStream(providerId == "anthropic"
@@ -110,8 +124,7 @@ public class LlmResponseSizeCapTests
         body.BytesRead.ShouldBeLessThan(Cap + ReadAheadAllowanceBytes);
     }
 
-    [TestCase("openai")]
-    [TestCase("anthropic")]
+    [TestCaseSource(nameof(AllClients))]
     public async Task An_oversized_error_body_of_a_stream_ends_with_the_fixed_text(string providerId)
     {
         _customizer.Respond = _ => Answer(HttpStatusCode.InternalServerError, Padded(Cap * 4), false, MediaTypeNames.Application.Json);
@@ -147,13 +160,21 @@ public class LlmResponseSizeCapTests
 
     private ILLMProvider Provider(string providerId)
     {
-        var options = Options.Create(new KlacksCommonOptions());
-        ILLMProvider provider = providerId == "anthropic"
-            ? new AnthropicLlmProviderClient(Client(), NullLogger<AnthropicLlmProviderClient>.Instance, options)
-            : new OpenAiLlmProviderClient(Client(), NullLogger<OpenAiLlmProviderClient>.Instance, options);
+        var clientType = providerId switch
+        {
+            "anthropic" => typeof(AnthropicLlmProviderClient),
+            "google" => typeof(GeminiLlmProviderClient),
+            "openai" => typeof(OpenAiLlmProviderClient),
+            "deepseek" => typeof(DeepSeekLlmProviderClient),
+            "mistral" => typeof(MistralLlmProviderClient),
+            _ => typeof(GenericOpenAiCompatibleLlmProviderClient),
+        };
+        var logger = typeof(NullLogger<>).MakeGenericType(clientType).GetField(nameof(NullLogger<object>.Instance))!.GetValue(null);
+        var provider = (ILLMProvider)Activator.CreateInstance(clientType, Client(), logger, Options.Create(new KlacksCommonOptions()))!;
         provider.Configure(new LLMProvider
         {
-            ProviderId = providerId, ProviderName = providerId, BaseUrl = "https://llm.test/v1/", ApiKey = "configured-key",
+            ProviderId = providerId, ProviderName = providerId,
+            BaseUrl = providerId == "google" ? "https://llm.test/v1beta/" : "https://llm.test/v1/", ApiKey = "configured-key",
             ApiVersion = "2023-06-01", RequiresApiKey = true, IsEnabled = true,
         });
         return provider;

@@ -547,8 +547,9 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   a counting stream that throws `LlmResponseTooLargeException` at the first byte over the cap. That covers every read on `llm`: the
   buffered answer, the error body of a stream, and the stream itself, which is **aborted, not drained** (a line without an end cannot
   grow past the cap either). The caller sees only the fixed text `LlmProviderErrorTexts.ResponseTooLarge` ("The provider's answer is
-  larger than allowed"): in `LLMProviderResponse.Error` (the OpenAI family prefixes its usual "Internal error processing request: ",
-  Anthropic returns the text alone) or as the message of the exception of `ProcessStreamAsync`; never a word of the answer. It is not
+  larger than allowed"): in `LLMProviderResponse.Error` behind each client's usual prefix (generic OpenAI-compatible and Mistral
+  "Internal error processing request: ", OpenAI and DeepSeek "<provider name>: ", Gemini "Internal error: ", Anthropic none; tested
+  for all six) or as the message of the exception of `ProcessStreamAsync`; never a word of the answer. It is not
   transient (no retry) and no `InvalidOperationException` (DeepSeek's tool-choice retry does not fetch it again). The cap counts the
   **whole body**, on a stream the event framing too (some 100–300 bytes per chunk), so a very long or reasoning-heavy streamed answer
   can reach 2 MB before its text does; raise the option for such a model. The other read paths keep their own caps:
