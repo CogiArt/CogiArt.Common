@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Speech;
+
+/// <summary>
+/// The routes of the speech area, the same the Klacks web UIs already call.
+/// </summary>
+public static class SpeechRoutes
+{
+    public const string Settings = "api/speech/settings";
+    public const string Status = "api/speech/status";
+}

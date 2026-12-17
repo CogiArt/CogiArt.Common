@@ -1,0 +1,42 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Speech.Cleanup;
+using Klacks.Common.Api.Speech.Cloud;
+using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.Settings;
+using Klacks.Common.Api.Speech.Status;
+using Klacks.Common.Api.Speech.Stt;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Klacks.Common.Api.Speech;
+
+/// <summary>
+/// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
+/// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none.
+/// </summary>
+internal static class SpeechServiceCollectionExtensions
+{
+    internal static IServiceCollection AddKlacksCommonSpeech<TContext>(this IServiceCollection services)
+        where TContext : DbContext
+    {
+        services.TryAddScoped<ICloudSpeechProviderSource, NoCloudSpeechProviders>();
+        services.AddSingleton<LocalSpeechTarget>();
+        services.AddLocalSttHttpClient();
+        services.AddLocalCleanupHttpClient();
+        services.AddSingleton<LocalSttClient>();
+        services.AddSingleton<ILocalSttClient>(provider => provider.GetRequiredService<LocalSttClient>());
+        services.AddSingleton<ILocalSpeechModelsClient>(provider => provider.GetRequiredService<LocalSttClient>());
+        services.AddSingleton<ILocalCleanupClient, LocalCleanupClient>();
+        services.AddSingleton<SpeechCleanupSlownessTally>();
+        services.AddSingleton<SpeechModelInstallStatus>();
+        services.AddSingleton<SpeechModelInventory>();
+        services.AddScoped<CloudSpeechProviders>();
+        services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository<TContext>>();
+        services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
+        services.AddScoped<SpeechSettingsService>();
+        services.AddScoped<SpeechStatusService>();
+        return services;
+    }
+}

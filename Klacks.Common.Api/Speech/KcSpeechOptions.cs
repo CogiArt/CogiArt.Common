@@ -1,0 +1,66 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.RegularExpressions;
+using Klacks.Common.Api.Core.Endpoints;
+using Klacks.Common.Api.Speech.Glossary;
+
+namespace Klacks.Common.Api.Speech;
+
+/// <summary>
+/// The speech settings an app gives the library (it binds its own configuration section into them): where the local speech service
+/// (Klacks.Stt) listens, its optional key, the one internal host of a container network, the optional local cleanup service and the
+/// app's built-in name list. The owner never enters an address. <see cref="LocalSttUrl"/> must have the shape of
+/// <see cref="ServiceAddressRule"/> (http or https, no user info, query or fragment); otherwise the app does not start. The library
+/// makes no rule about the host: whether a private, LAN or loopback address, or plain http to another machine (where a key would
+/// travel unencrypted), may be used is the app's decision before it binds the value. The key is sent as a bearer token with every call
+/// to the speech service, and only to the configured address; it is never logged and never shown. The cleanup address is used when it
+/// has the same shape; an empty or malformed one means that there is no cleanup service and never stops the start.
+/// </summary>
+public sealed partial class KcSpeechOptions
+{
+    public const string DefaultLocalSttUrl = "http://127.0.0.1:5095/";
+
+    public const string InvalidAddressMessage =
+        "Speech LocalSttUrl must be an absolute http or https address without user info, query or fragment.";
+
+    public const string DefaultCleanupModel = "openwhispr-text-edit-2b";
+
+    public string LocalSttUrl { get; set; } = DefaultLocalSttUrl;
+
+    /// <summary>The address of the local cleanup service; empty when there is none (the default).</summary>
+    public string? CleanupUrl { get; set; }
+
+    /// <summary>The model name sent to the cleanup service.</summary>
+    public string CleanupModel { get; set; } = DefaultCleanupModel;
+
+    /// <summary>The key of the speech service; empty when the service needs none (the owner's own computer).</summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>
+    /// The one host of a container network that counts as this server for the default of spoken replies (for example the speech
+    /// service of the same company server): a single DNS label in lower case, not punycode, only together with <see cref="ApiKey"/>.
+    /// </summary>
+    public string? InternalServiceHost { get; set; }
+
+    /// <summary>The app's own names with their mishearings, used together with the owner's entries (an entry of the owner wins); empty by default.</summary>
+    public IReadOnlyList<SpeechGlossaryRule> BuiltInGlossary { get; set; } = [];
+
+    public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
+
+    /// <summary>The speech address in its normalised form (trailing slash); null when it has not the shape of a service address.</summary>
+    public string? NormalizedLocalSttUrl => ServiceAddressRule.Normalize(LocalSttUrl);
+
+    /// <summary>The cleanup address in its normalised form (trailing slash); null when none is configured or it is malformed.</summary>
+    public string? NormalizedCleanupUrl => ServiceAddressRule.Normalize(CleanupUrl);
+
+    /// <summary>True when the host is the configured internal service host and a key is set.</summary>
+    /// <param name="host">The host of a speech address</param>
+    public bool IsInternalServiceHost(string host) =>
+        HasApiKey
+        && !string.IsNullOrWhiteSpace(InternalServiceHost)
+        && InternalHostPattern().IsMatch(InternalServiceHost)
+        && string.Equals(host, InternalServiceHost, StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"^(?!xn--)[a-z][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex InternalHostPattern();
+}

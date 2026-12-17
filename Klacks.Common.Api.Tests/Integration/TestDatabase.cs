@@ -52,6 +52,6 @@ internal static class TestDatabase
             CreateLock.Release();
         }
 
-        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference");
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry");
     }
 }

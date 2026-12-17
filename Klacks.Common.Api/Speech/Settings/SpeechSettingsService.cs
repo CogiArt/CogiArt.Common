@@ -1,0 +1,86 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Speech.Cleanup;
+using Klacks.Common.Api.Speech.Cloud;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Speech.Settings;
+
+/// <summary>
+/// Reads and changes the speech settings. Reading answers the ones that apply now (the stored row, or the defaults of
+/// <see cref="LocalSpeechTarget"/>), never an address; for the local cleanup it says whether a cleanup service is configured and, only
+/// then, whether it answers its health check, and whether the recent cleanups were often too slow; it names the cloud models that can
+/// be chosen. A change is partial: only what the request names is written (the engine always), so a request with the engine alone
+/// never turns a default into a stored choice. A voice outside <see cref="SpeechVoiceIds.All"/>, a recognition model outside
+/// <see cref="SpeechModelIds.RecognitionChoices"/> or a cloud model whose provider is not usable is refused, and nothing is stored then.
+/// The cleanup may be switched on while no cleanup service is configured; it then does nothing. The time of a change is the UTC
+/// system time. Choosing a model installs nothing.
+/// </summary>
+/// <param name="repository">Reads and stores the single settings row</param>
+/// <param name="target">Supplies the defaults</param>
+/// <param name="options">The configured cleanup address</param>
+/// <param name="cleanupClient">Asks the cleanup service for its health</param>
+/// <param name="slowness">The recent time-outs of the cleanup</param>
+/// <param name="cloudProviders">Knows which cloud models have a usable provider</param>
+/// <param name="time">Names the time of a change</param>
+public sealed class SpeechSettingsService(
+    ISpeechSettingsRepository repository,
+    LocalSpeechTarget target,
+    IOptions<KlacksCommonOptions> options,
+    ILocalCleanupClient cleanupClient,
+    SpeechCleanupSlownessTally slowness,
+    CloudSpeechProviders cloudProviders,
+    TimeProvider time)
+{
+    public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
+    {
+        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        return new SpeechSettingsSummary(
+            settings.Engine,
+            settings.SpokenReplies,
+            settings.ReplyVoice,
+            settings.AiCorrection,
+            settings.Cleanup,
+            await CleanupServiceAsync(cancellationToken),
+            slowness.OftenSlow,
+            settings.RecognitionModel,
+            await cloudProviders.ListUsableAsync(cancellationToken));
+    }
+
+    /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
+    public async Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
+    {
+        if (input.ReplyVoice is not null && !SpeechVoiceIds.All.Contains(input.ReplyVoice, StringComparer.Ordinal))
+        {
+            return UpdateSpeechSettingsResult.ReplyVoiceNotAllowed;
+        }
+
+        if (input.RecognitionModel is not null && !await IsAllowedAsync(input.RecognitionModel, cancellationToken))
+        {
+            return UpdateSpeechSettingsResult.RecognitionModelNotAllowed;
+        }
+
+        await repository.SaveAsync(
+            input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, input.Cleanup, input.RecognitionModel,
+            time.GetUtcNow().UtcDateTime, cancellationToken);
+        return UpdateSpeechSettingsResult.Updated;
+    }
+
+    private async Task<SpeechCleanupServiceState> CleanupServiceAsync(CancellationToken cancellationToken)
+    {
+        if (options.Value.Speech.NormalizedCleanupUrl is not { } serviceUrl)
+        {
+            return SpeechCleanupServiceState.NotConfigured;
+        }
+
+        return await cleanupClient.IsReadyAsync(serviceUrl, cancellationToken)
+            ? SpeechCleanupServiceState.Ready
+            : SpeechCleanupServiceState.Unreachable;
+    }
+
+    private async Task<bool> IsAllowedAsync(string model, CancellationToken cancellationToken) =>
+        CloudSpeechModels.Find(model) is { } cloudModel
+            ? await cloudProviders.FindUsableAsync(cloudModel, cancellationToken)
+            : SpeechModelIds.RecognitionChoices.Contains(model, StringComparer.Ordinal);
+}

@@ -14,8 +14,7 @@ table/column/constraint names, storage keys and i18n keys stay Distill's. New co
 answer carries `correction`, output tokens are capped by input length, and every transcription logs its durations (numbers and ids only).
 
 **Tech Stack:** as slice 1 (`docs/superpowers/plans/2026-12-17-durchstich-theme-language.md`): .NET 10, EF Core 10.0.15, Npgsql 10.0.3,
-EFCore.NamingConventions 10.0.1, NUnit/NSubstitute/Shouldly, `Microsoft.Extensions.TimeProvider.Testing` (FakeTimeProvider, Distill's
-version); Angular ^22.3, @ngx-translate/core ^15, Vitest, `@fortawesome/angular-fontawesome` ^5 + `free-solid-svg-icons` ^6.6 (already
+EFCore.NamingConventions 10.0.1, NUnit/NSubstitute/Shouldly, Distill's `ManualTimeProvider` (copied into the tests; decision 12); Angular ^22.3, @ngx-translate/core ^15, Vitest, `@fortawesome/angular-fontawesome` ^5 + `free-solid-svg-icons` ^6.6 (already
 in the library `package.json`, new for the demo path mapping).
 
 **Spec:** `docs/interfaces-proposal-2026-12-17.md` (sections 2–6 and the decisions of section 8: 8.1 speech parity, 8.2 latency budget)
@@ -65,8 +64,8 @@ and the hand-off `docs/superpowers/handoffs/2026-12-17-klacks-common-shared-sett
 API (`Klacks.Common.Api/`, namespaces follow folders):
 
 - `Core/Text/TextSanitizer.cs` (copy), `Core/Http/BoundedBodyReader.cs`, `Core/Http/CappedContentReader.cs` (copies),
-  `Core/Endpoints/ProviderBaseUrlRule.cs`, `Core/Endpoints/LocalMachineHostRule.cs` (Distill `LlmProviderEndpointRule.IsThisMachine`
-  only), `Core/Endpoints/LocalModelEndpoint.cs` (copies; shared with the later LLM area, so they live in Core),
+  `Core/Endpoints/ServiceAddressRule.cs` (shape only, decision 10), `Core/Endpoints/LocalMachineHostRule.cs` (Distill `LlmProviderEndpointRule.IsThisMachine`
+  only),
   `Core/Usage/ILlmUsageMeter.cs`, `Core/Usage/UnlimitedLlmUsageMeter.cs`, `Core/Usage/UsageEstimate.cs`.
 - `Speech/` root: `SpeechEndpoints.cs` (mapping), `SpeechRoutes.cs`, `KcSpeechOptions.cs`, `SpeechServiceCollectionExtensions.cs`
   (internal, called by `AddKlacksCommon`), `SpeechModelConfiguration.cs`, `SpeechTables.cs`.
@@ -77,7 +76,7 @@ API (`Klacks.Common.Api/`, namespaces follow folders):
 - `Speech/Status/`: `SpeechStatus.cs`, `SpeechFailureKind.cs`, `SpeechModelInstallState.cs`, `SpeechModelInstallStatus.cs` (copy),
   `SpeechModelInventory.cs` (new, read-only refresh), `SpeechStatusService.cs`.
 - `Speech/Stt/`: `ILocalSttClient.cs`, `LocalSttClient.cs`, `LocalSttContract.cs` (+ `ModelsRoute`), `LocalSttApiKeyHandler.cs`,
-  `LocalSttHttpClientSetup.cs`, `ILocalSpeechModelsClient.cs` + `LocalSpeechModelsClient.cs` (list only), `LocalSpeechModelList.cs`,
+  `LocalSttHttpClientSetup.cs`, `ILocalSpeechModelsClient.cs` (list only, implemented by `LocalSttClient`, decision 11), `LocalSpeechModelList.cs`,
   `SpeechAnswerReader.cs`, `WavHeaderRule.cs`, `SpeechRules.cs`.
 - `Speech/Cloud/`: `ICloudSpeechProviderSource.cs`, `NoCloudSpeechProviders.cs`, `CloudSpeechModel.cs`, `CloudSpeechModels.cs`,
   `CloudSpeechProviders.cs`, `ICloudSttClient.cs`, `CloudSttClient.cs`.
@@ -464,6 +463,17 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
    passes `appName: 'Distill'` or overrides those keys in its own file.
 8. **Built-in name list:** comes from `KcSpeechOptions.BuiltInGlossary`. Distill passes its `SpeechGlossaryBuiltIns.All` unchanged. The
    library ships none, because the list holds product names.
+
+10. **Addresses (PC 1, 2026-12-17, changes Task 1):** the private-address/LAN guard stays in the app. The library checks only the
+   shape of `LocalSttUrl` and `CleanupUrl` (`Core/Endpoints/ServiceAddressRule`: absolute http or https, no user info, query or
+   fragment, trailing slash); it never blocks or assumes anything about private, LAN or loopback hosts, and plain http to another
+   machine is allowed. `ProviderBaseUrlRule` and `LocalModelEndpoint` are not copied; `LocalMachineHostRule` only picks the default of
+   spoken replies. `InvalidAddressMessage` = `"Speech LocalSttUrl must be an absolute http or https address without user info, query or fragment."`.
+   Distill must keep its "no key over plain http to another host" and "cleanup only local" checks before it binds the options.
+11. **Outbound HTTP (PC 1, 2026-12-17):** all outbound HTTP of the library lives in classes whose names end in `SttClient`,
+   `SpeechProviderClient` or `CleanupClient` (Pennino's guard allow-lists them): `LocalSttClient` (health, model list, transcription;
+   it also implements `ILocalSpeechModelsClient`, so there is no `LocalSpeechModelsClient`), `CloudSttClient`, `LocalCleanupClient`.
+12. **Test clock:** Distill's tests use their own `ManualTimeProvider`, not `FakeTimeProvider`; the library tests copy it.
 
 ## Distill code that conflicts with section 8
 

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Preferences;
+using Klacks.Common.Api.Speech;
 
 namespace Klacks.Common.Api.Core;
 
@@ -8,7 +9,10 @@ namespace Klacks.Common.Api.Core;
 /// The settings an including app gives the library.
 /// </summary>
 /// <param name="SupportedUiLanguages">The UI languages the app ships texts for; the server refuses any other. Default: all of <see cref="UiLanguages.All"/></param>
+/// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class KlacksCommonOptions
 {
     public IReadOnlyList<string> SupportedUiLanguages { get; set; } = UiLanguages.All;
+
+    public KcSpeechOptions Speech { get; set; } = new();
 }
