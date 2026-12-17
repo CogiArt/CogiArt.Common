@@ -211,6 +211,27 @@ describe('SpeechOutputController', () => {
       expect(speech.failureKey()).toBe('speech.voice-error.voice-not-installed');
     });
 
+    it('asks again quietly: no loading state, and a failed answer keeps the state it had', () => {
+      enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
+      statusAnswer = new Subject<VoiceStatus>();
+
+      speech.refreshQuietly();
+      expect(speech.refreshing()).toBe(false);
+      statusAnswer.error(new Error('no answer'));
+      expect(speech.status()?.reason).toBe('ModelsInstalling');
+    });
+
+    it('takes the answer of a quiet question', () => {
+      enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
+      statusAnswer = new Subject<VoiceStatus>();
+
+      speech.refreshQuietly();
+      statusAnswer.next(READY);
+
+      expect(speech.status()).toEqual(READY);
+      expect(speech.refreshing()).toBe(false);
+    });
+
     it('gives no hint while the models are installed when spoken replies are off', () => {
       enable({ ...READY, ready: false, reason: 'ModelsInstalling', spokenReplies: false });
       speech.prepare();

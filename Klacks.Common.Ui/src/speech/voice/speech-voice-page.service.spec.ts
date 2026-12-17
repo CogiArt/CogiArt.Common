@@ -4,7 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
+import { KC_WAIT } from '../../core';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { SpeechSaveErrorKeys } from '../shared/speech-error-keys.constants';
@@ -21,6 +22,7 @@ describe('SpeechVoicePageService', () => {
   let http: HttpTestingController;
   let speech: {
     refresh: ReturnType<typeof vi.fn>;
+    refreshQuietly: ReturnType<typeof vi.fn>;
     sample: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
     status: ReturnType<typeof signal<VoiceStatus | null>>;
@@ -29,10 +31,13 @@ describe('SpeechVoicePageService', () => {
     failureKey: ReturnType<typeof signal<string | null>>;
   };
   let revision: SpeechSettingsRevisionService;
+  let wait: Subject<void>;
 
   beforeEach(() => {
+    wait = new Subject<void>();
     speech = {
       refresh: vi.fn(),
+      refreshQuietly: vi.fn(),
       sample: vi.fn(),
       stop: vi.fn(),
       status: signal<VoiceStatus | null>(null),
@@ -47,6 +52,7 @@ describe('SpeechVoicePageService', () => {
         kcTestConfig(),
         SpeechVoicePageService,
         { provide: SpeechOutputController, useValue: speech },
+        { provide: KC_WAIT, useValue: () => wait },
       ],
     });
     page = TestBed.inject(SpeechVoicePageService);
@@ -75,6 +81,41 @@ describe('SpeechVoicePageService', () => {
 
     http.expectOne(SETTINGS).flush(STORED);
     expect(speech.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for the voice state again quietly while the speech models are being installed, until they are there', () => {
+    http.expectOne(SETTINGS).flush(STORED);
+    const installing: VoiceStatus = {
+      ready: false,
+      reason: 'ModelsInstalling',
+      spokenReplies: true,
+      replyVoice: 'supertonic:F1',
+      models: 'Installing',
+    };
+
+    speech.status.set(installing);
+    TestBed.tick();
+    wait.next();
+    expect(speech.refreshQuietly).toHaveBeenCalledTimes(1);
+    speech.status.set({ ...installing, reason: 'ModelsInstallRetrying', models: 'FailedWillRetry' });
+    TestBed.tick();
+    wait.next();
+    expect(speech.refreshQuietly).toHaveBeenCalledTimes(2);
+
+    speech.status.set({ ...installing, ready: true, reason: null, models: 'Ready' });
+    TestBed.tick();
+
+    expect(wait.observed).toBe(false);
+    expect(speech.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask again for a voice that is missing for another reason', () => {
+    http.expectOne(SETTINGS).flush(STORED);
+
+    speech.status.set({ ready: false, reason: 'VoiceNotInstalled', spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' });
+    TestBed.tick();
+
+    expect(wait.observed).toBe(false);
   });
 
   describe('saveVoice', () => {

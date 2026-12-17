@@ -7,7 +7,8 @@
  * of the bar, or this card saved). saveVoice changes only the switch or the voice (the engine is repeated, the address and the key
  * stay as stored) and returns whether it worked, or the i18n key of the refusal, or that the session ended (no text then); a save
  * that worked tells the speech cards and the bar, which reloads the settings and the voice state. playSample speaks one fixed
- * sentence through the same route and queue; it must be called inside the click handler. Provided by the card, so the data ends
+ * sentence through the same route and queue; it must be called inside the click handler. While the speech models are being installed
+ * (or will be tried again) the state of the voice is asked again quietly, so the card reaches ready by itself. Provided by the card, so the data ends
  * with it, and the voice stops when the card ends.
  * @param settings - The stored settings; null before the first answer
  * @param settingsLoading - True while the settings load
@@ -19,13 +20,16 @@
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, effect, inject, Injectable, untracked } from '@angular/core';
-import { catchError, map, Observable, of, tap } from 'rxjs';
-import { GENERIC_ERROR_KEY, HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf, WriteResult } from '../../core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { catchError, distinctUntilChanged, EMPTY, map, Observable, of, repeat, switchMap, tap } from 'rxjs';
+import { GENERIC_ERROR_KEY, HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
+import { SPEECH_MODEL_POLL_MS, SpeechFailureKind } from '../shared/speech.constants';
 import { SpeechSettings } from '../shared/speech-settings.interface';
+import { VoiceStatus } from '../shared/voice-status.interface';
 import { VoiceSettingsUpdate } from '../shared/voice-settings-update.interface';
 
 @Injectable()
@@ -35,6 +39,7 @@ export class SpeechVoicePageService {
   private readonly revision = inject(SpeechSettingsRevisionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly handledByApp = injectErrorHandledByApp();
+  private readonly wait = inject(KC_WAIT);
 
   private readonly settingsResource = new LoadedResource<SpeechSettings | null>(() => this.api.settings(), null, this.destroyRef);
 
@@ -51,6 +56,14 @@ export class SpeechVoicePageService {
       this.revision.revision();
       untracked(() => this.reload());
     });
+    toObservable(this.voice)
+      .pipe(
+        map((status) => this.modelsPending(status)),
+        distinctUntilChanged(),
+        switchMap((pending) => (pending ? this.wait(SPEECH_MODEL_POLL_MS).pipe(repeat()) : EMPTY)),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.speech.refreshQuietly());
     this.destroyRef.onDestroy(() => this.speech.stop());
   }
 
@@ -82,5 +95,9 @@ export class SpeechVoicePageService {
 
   stopSample(): void {
     this.speech.stop();
+  }
+
+  private modelsPending(status: VoiceStatus | null): boolean {
+    return status?.reason === SpeechFailureKind.MODELS_INSTALLING || status?.reason === SpeechFailureKind.MODELS_INSTALL_RETRYING;
   }
 }

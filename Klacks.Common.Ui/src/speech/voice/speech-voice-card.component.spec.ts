@@ -4,7 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
-import { KC_ERROR_HANDLED_BY_APP, KcNotifier } from '../../core';
+import { NEVER } from 'rxjs';
+import { KC_ERROR_HANDLED_BY_APP, KC_WAIT, KcNotifier } from '../../core';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { VoiceStatus } from '../shared/voice-status.interface';
 import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
@@ -44,7 +45,13 @@ describe('SpeechVoiceCardComponent', () => {
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     TestBed.configureTestingModule({
       imports: [SpeechVoiceCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier: appNotifier ?? notifier }), kcTestTranslation()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        kcTestConfig({ notifier: appNotifier ?? notifier }),
+        kcTestTranslation(),
+        { provide: KC_WAIT, useValue: () => NEVER },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);

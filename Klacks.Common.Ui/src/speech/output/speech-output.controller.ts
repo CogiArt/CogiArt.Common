@@ -26,7 +26,8 @@
  * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
- * the i18n key of the refusal, or that the session ended.
+ * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
+ * the last state when the question fails (the voice card asks so while the speech models are being installed).
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param muted - The state is known and the switch for spoken replies is off
@@ -126,6 +127,14 @@ export class SpeechOutputController {
         this.statusValue.set(null);
         this.refreshingValue.set(false);
       },
+    });
+  }
+
+  refreshQuietly(): void {
+    this.statusRequest?.unsubscribe();
+    this.statusRequest = this.api.voiceStatus().subscribe({
+      next: (status) => this.statusValue.set(status),
+      error: () => undefined,
     });
   }
 
