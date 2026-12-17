@@ -71,9 +71,11 @@ public class LlmTaskEndpointTests
         tasks.Select(task => task.GetProperty("taskKey").GetString()).ShouldBe([WritingTask, LlmTaskKeys.SpeechCorrection]);
         tasks.Select(task => task.GetProperty("fastModelRecommended").GetBoolean()).ShouldBe([false, true]);
         tasks[0].EnumerateObject().Select(property => property.Name).ShouldBe(
-            ["taskKey", "labelKey", "modelId", "effectiveModelId", "effectiveModelName", "fastModelRecommended"], ignoreOrder: true);
-        tasks.ShouldAllBe(task => task.GetProperty("modelId").ValueKind == JsonValueKind.Null
-            && task.GetProperty("effectiveModelId").GetString() == DefaultModel);
+            ["taskKey", "labelKey", "modelId", "effectiveModelId", "effectiveModelName", "fastModelRecommended", "fallbackToDefault"], ignoreOrder: true);
+        tasks.ShouldAllBe(task => task.GetProperty("modelId").ValueKind == JsonValueKind.Null);
+        tasks.Select(task => task.GetProperty("fallbackToDefault").GetBoolean()).ShouldBe([true, false]);
+        tasks[0].GetProperty("effectiveModelId").GetString().ShouldBe(DefaultModel);
+        tasks[1].GetProperty("effectiveModelId").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Test]

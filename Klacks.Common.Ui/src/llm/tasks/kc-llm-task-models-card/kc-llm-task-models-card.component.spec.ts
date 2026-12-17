@@ -28,6 +28,9 @@ const CORRECTION = taskOf({
   taskKey: 'speech-correction',
   labelKey: 'ai-settings.task.label.speech-correction',
   fastModelRecommended: true,
+  fallbackToDefault: false,
+  effectiveModelId: null,
+  effectiveModelName: null,
 });
 
 describe('KcLlmTaskModelsCardComponent', () => {
@@ -76,7 +79,7 @@ describe('KcLlmTaskModelsCardComponent', () => {
     await open();
 
     expect(rows().map((row) => textOf(row.querySelector('label')))).toEqual(['app.task.writing', 'Correction of the speech input']);
-    expect(rows().map(selectedText)).toEqual(['Default model (Chat)', 'Default model (Chat)']);
+    expect(rows().map(selectedText)).toEqual(['Default model (Chat)', 'No correction']);
     expect(optionTexts(rowAt(0))).toEqual([
       'Default model (Chat)',
       'Chat · DeepSeek',
@@ -126,6 +129,33 @@ describe('KcLlmTaskModelsCardComponent', () => {
 
     expect(selectedText(rowAt(0))).toBe('Default model (Chat)');
     expect(textOf(rowAt(0).querySelector('.disabled-hint'))).toBe('Off model is switched off');
+  });
+
+  it('speech-correction without its own model offers "No correction" first and says that without a model nothing is corrected', async () => {
+    await open();
+
+    expect(optionTexts(rowAt(1))).toEqual([
+      'No correction',
+      'Chat · DeepSeek',
+      'Reasoner · DeepSeek – slow (reasoning model)',
+    ]);
+    expect(textOf(rowAt(1).querySelector('.no-model-hint'))).toBe('No model, no correction');
+    expect(textOf(rowAt(1).querySelector('.fast-hint'))).toBe('fast model recommended');
+    expect(rowAt(0).querySelector('.no-model-hint')).toBeNull();
+  });
+
+  it('a switched-off model of speech-correction shows the disabled text and "No correction", never the default', async () => {
+    await open([{ ...CORRECTION, modelId: 'off' }]);
+
+    expect(selectedText(rowAt(0))).toBe('No correction');
+    expect(textOf(rowAt(0).querySelector('.disabled-hint'))).toBe('Off model is switched off');
+  });
+
+  it('an app task that does not fall back offers "No model" first', async () => {
+    await open([taskOf({ taskKey: 'summary', labelKey: 'app.task.summary', fallbackToDefault: false, effectiveModelId: null, effectiveModelName: null })]);
+
+    expect(selectedText(rowAt(0))).toBe('No model');
+    expect(textOf(rowAt(0).querySelector('.no-model-hint'))).toBe('Without a model this task does not run');
   });
 
   it('a 409 shows the not-usable text and keeps the old choice', async () => {

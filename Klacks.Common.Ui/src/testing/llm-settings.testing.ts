@@ -36,5 +36,6 @@ export const taskOf = (overrides: Partial<LlmTask> = {}): LlmTask => ({
   effectiveModelId: 'chat',
   effectiveModelName: 'Chat',
   fastModelRecommended: false,
+  fallbackToDefault: true,
   ...overrides,
 });

@@ -25,7 +25,9 @@
               (change)="choose(task, $any($event.target))"
             >
               <option [value]="defaultValue" [selected]="selectedValue(task) === defaultValue">
-                @if (defaultModelName(); as name) {
+                @if (noModelTexts(task); as texts) {
+                  {{ texts.option | translate }}
+                } @else if (defaultModelName(); as name) {
                   {{ 'ai-settings.task.default-option' | translate: { name } }}
                 } @else {
                   {{ 'ai-settings.task.default-option-none' | translate }}
@@ -40,6 +42,9 @@
             <div class="task-notes" [id]="'kc-task-model-notes-' + task.taskKey">
               @if (task.fastModelRecommended) {
                 <p class="task-note fast-hint">{{ 'ai-settings.task.fast-recommended' | translate }}</p>
+              }
+              @if (noModelTexts(task); as texts) {
+                <p class="task-note no-model-hint">{{ texts.hint | translate }}</p>
               }
               @if (disabledModelName(task); as model) {
                 <p class="task-note disabled-hint">{{ 'ai-settings.task.model-disabled' | translate: { model } }}</p>

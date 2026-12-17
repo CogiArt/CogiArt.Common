@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Providers;
@@ -71,20 +72,73 @@ public class LlmTaskModelServiceTests
     }
 
     [Test]
-    public async Task Without_rows_every_task_resolves_like_the_default()
+    public async Task Without_rows_writing_resolves_like_the_default_and_speech_correction_to_no_model()
     {
         var factory = Factory();
         var expected = await factory.ResolveDefaultAsync(CancellationToken.None);
 
-        foreach (var task in new[] { WritingTask, LlmTaskKeys.SpeechCorrection })
-        {
-            var llm = await Factory().ResolveForTaskAsync(task, CancellationToken.None);
+        var llm = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
 
-            llm.ShouldNotBeNull();
-            llm.ApiModelId.ShouldBe(expected!.ApiModelId);
-            llm.Provider.GetType().ShouldBe(expected.Provider.GetType());
-            llm.LocalCandidateBaseUrl.ShouldBe(expected.LocalCandidateBaseUrl);
+        llm.ShouldNotBeNull();
+        llm.ApiModelId.ShouldBe(expected!.ApiModelId);
+        llm.Provider.GetType().ShouldBe(expected.Provider.GetType());
+        llm.LocalCandidateBaseUrl.ShouldBe(expected.LocalCandidateBaseUrl);
+        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_usable_model_chosen_for_speech_correction_is_resolved()
+    {
+        (await Service().SetAsync(LlmTaskKeys.SpeechCorrection, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+
+        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None)).ShouldNotBeNull().ApiModelId.ShouldBe(TaskApiModel);
+    }
+
+    [TestCase("model off")]
+    [TestCase("provider off")]
+    [TestCase("key missing")]
+    [TestCase("key undecryptable")]
+    [TestCase("model deleted")]
+    public async Task A_speech_correction_model_that_is_not_usable_gives_no_model_never_the_default(string breakage)
+    {
+        (await Service().SetAsync(LlmTaskKeys.SpeechCorrection, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var provider = await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider);
+            var model = await context.Set<LlmModelSetting>().SingleAsync(row => row.ModelId == TaskModel);
+            switch (breakage)
+            {
+                case "model off": model.IsEnabled = false; break;
+                case "provider off": provider.IsEnabled = false; break;
+                case "key missing": provider.ProtectedApiKey = null; break;
+                case "model deleted": context.Remove(model); break;
+                default: provider.ProtectedApiKey = "not-a-protected-payload"; break;
+            }
+
+            await context.SaveChangesAsync();
         }
+
+        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None)).ShouldBeNull();
+        (await Factory().ResolveDefaultAsync(CancellationToken.None)).ShouldNotBeNull();
+        var list = await Service().ListAsync(CancellationToken.None);
+        list[1].EffectiveModelId.ShouldBeNull();
+        list[1].FallbackToDefault.ShouldBeFalse();
+    }
+
+    [Test]
+    public void Speech_correction_never_falls_back_even_when_the_app_declares_it_so()
+    {
+        var registry = new LlmTaskRegistry(Options.Create(new KlacksCommonOptions
+        {
+            Llm = new KcLlmOptions
+            {
+                Tasks = [new KcLlmTask(WritingTask, "w"), new KcLlmTask(LlmTaskKeys.SpeechCorrection, "s", FallbackToDefault: true), new KcLlmTask("summary", "x", FallbackToDefault: false)],
+            },
+        }));
+
+        registry.FallsBackToDefault(WritingTask).ShouldBeTrue();
+        registry.FallsBackToDefault(LlmTaskKeys.SpeechCorrection).ShouldBeFalse();
+        registry.FallsBackToDefault("summary").ShouldBeFalse();
     }
 
     [Test]
@@ -93,7 +147,7 @@ public class LlmTaskModelServiceTests
         (await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None)).ShouldBe(SetLlmTaskModelResult.Done);
 
         (await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None))!.ApiModelId.ShouldBe(TaskApiModel);
-        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None))!.ApiModelId.ShouldBe(DefaultApiModel);
+        (await Factory().ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, CancellationToken.None)).ShouldBeNull();
     }
 
     [TestCase("model off")]
@@ -245,10 +299,9 @@ public class LlmTaskModelServiceTests
 
         var after = await Service().ListAsync(CancellationToken.None);
 
-        before[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, TaskModel, "Task model", false));
-        after[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false));
-        after[1].ShouldBe(new LlmTaskSummary(
-            LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", null, DefaultModel, "Default model", true));
+        before[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, TaskModel, "Task model", false, true));
+        after[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false, true));
+        after[1].ShouldBe(new LlmTaskSummary(LlmTaskKeys.SpeechCorrection, "llm.task.speech-correction", null, null, null, true, false));
     }
 
     [Test]
@@ -278,7 +331,7 @@ public class LlmTaskModelServiceTests
         var list = await Service().ListAsync(CancellationToken.None);
         var resolved = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
 
-        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false));
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false, true));
         resolved.ShouldNotBeNull().ApiModelId.ShouldBe(DefaultApiModel);
     }
 
@@ -293,7 +346,7 @@ public class LlmTaskModelServiceTests
 
         var list = await Service().ListAsync(CancellationToken.None);
 
-        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", null, null, null, false));
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", null, null, null, false, true));
         (await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None)).ShouldBeNull();
     }
 

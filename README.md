@@ -231,6 +231,13 @@ http(s) address without user info, query or fragment. A malformed `CleanupUrl` o
 
 Ports (all optional; without them nothing throws):
 
+With the LLM area on (`Llm.Enabled`), the library registers its own `ISpeechCorrectionModelResolver`: it corrects **only** with the
+model the owner chose for the task `speech-correction`, and only while that model can answer. Task not declared, no model chosen,
+the chosen model switched off or deleted, its provider off, no key or a key that no longer decrypts: no correction (`skipped`, the
+text is the recognition with the name list applied). It never falls back to the default or the writing model (owner decision
+2026-12-17: dictated text goes only to a model picked for it, and a slow default model would miss the 3-second limit). The task card
+shows "Keine Korrektur" as the first choice of this task and the hint "Ohne Modell keine Korrektur".
+
 | Port | Library default | Distill fills it with |
 |---|---|---|
 | `ICloudSpeechProviderSource` (usable provider ids; a ready `HttpClient` with base address and auth headers per provider) | none: cloud models show "no key", a chosen one answers 409 `CloudKeyMissing` | its `llm_provider_setting` rows and the guarded `cloud-stt` client configured by `LlmProviderFactory.CreateProvider`; the key never passes through the library |

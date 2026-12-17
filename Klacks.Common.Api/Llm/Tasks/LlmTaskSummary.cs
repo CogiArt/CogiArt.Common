@@ -11,6 +11,9 @@ namespace Klacks.Common.Api.Llm.Tasks;
 /// <param name="ModelId">The model id stored for the task, or null when the task uses the default model</param>
 /// <param name="EffectiveModelId">The model id that answers today, or null when no usable model exists</param>
 /// <param name="EffectiveModelName">The display name of that model, or null</param>
+/// <param name="FallbackToDefault">True when the task uses the default model while none of its own is usable; false when it then runs
+/// without a model (speech correction)</param>
 /// <param name="FastModelRecommended">True for tasks that wait on the answer (speech correction): a fast model is recommended</param>
 public sealed record LlmTaskSummary(
-    string TaskKey, string LabelKey, string? ModelId, string? EffectiveModelId, string? EffectiveModelName, bool FastModelRecommended);
+    string TaskKey, string LabelKey, string? ModelId, string? EffectiveModelId, string? EffectiveModelName, bool FastModelRecommended,
+    bool FallbackToDefault);

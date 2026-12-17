@@ -64,16 +64,63 @@ public class LlmTaskSpeechCorrectionModelResolverTests
     }
 
     [Test]
-    public async Task Without_the_task_declared_the_default_model_corrects()
+    public async Task Without_the_task_declared_nothing_corrects_not_even_the_default_model()
     {
         var factory = Substitute.For<ILlmProviderFactory>();
         factory.ResolveDefaultAsync(Arg.Any<CancellationToken>()).Returns(new ConfiguredLlm(Substitute.For<ILLMProvider>(), DefaultApiModelId));
         var resolver = new LlmTaskSpeechCorrectionModelResolver(factory, Registry("writing"));
 
-        var model = (await resolver.ResolveAsync(CancellationToken.None)).ShouldNotBeNull();
+        (await resolver.ResolveAsync(CancellationToken.None)).ShouldBeNull();
 
-        model.ModelId.ShouldBe(DefaultApiModelId);
+        await factory.DidNotReceiveWithAnyArgs().ResolveDefaultAsync(default);
         await factory.DidNotReceiveWithAnyArgs().ResolveForTaskAsync(default!, default);
+    }
+
+    [TestCase("unset")]
+    [TestCase("chosen then disabled")]
+    [TestCase("chosen then deleted")]
+    public async Task With_a_usable_default_model_but_no_usable_model_of_its_own_the_correction_is_skipped(string state)
+    {
+        await TestDatabase.ResetAsync();
+        var protector = LlmFactoryBuilder.Protector();
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            seed.Set<LlmProviderSetting>().Add(new LlmProviderSetting
+            {
+                Id = Guid.NewGuid(), ProviderId = "groq", ProviderName = "Groq", BaseUrl = "https://api.groq.com/openai/v1/",
+                ProtectedApiKey = protector.Protect("groq-key"), RequiresApiKey = true, IsEnabled = true, Priority = 1,
+            });
+            await seed.SaveChangesAsync();
+            var taskModel = Model("groq-task", TaskApiModelId, isDefault: false);
+            seed.Set<LlmModelSetting>().AddRange(Model("groq-default", DefaultApiModelId, isDefault: true), taskModel);
+            await seed.SaveChangesAsync();
+            if (state != "unset")
+            {
+                seed.Set<LlmTaskModel>().Add(new LlmTaskModel
+                {
+                    TaskKey = LlmTaskKeys.SpeechCorrection, ModelSettingId = taskModel.Id, UpdatedUtc = DateTime.UtcNow,
+                });
+                await seed.SaveChangesAsync();
+                if (state == "chosen then disabled")
+                {
+                    taskModel.IsEnabled = false;
+                }
+                else
+                {
+                    seed.Remove(taskModel);
+                }
+
+                await seed.SaveChangesAsync();
+            }
+        }
+
+        await using var services = new ServiceCollection().AddLlmTestServices().AddKlacksCommonLlmHttpClients().BuildServiceProvider();
+        await using var context = TestDatabase.CreateContext();
+        var factory = LlmFactoryBuilder.Factory(services, context, protector, NullLogger<LlmProviderFactory>.Instance);
+        (await factory.ResolveDefaultAsync(CancellationToken.None)).ShouldNotBeNull();
+
+        (await new LlmTaskSpeechCorrectionModelResolver(factory, Registry(LlmTaskKeys.SpeechCorrection)).ResolveAsync(CancellationToken.None))
+            .ShouldBeNull();
     }
 
     [Test]

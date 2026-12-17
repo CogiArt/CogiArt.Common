@@ -183,10 +183,14 @@
   "ai-settings.task.error.not-usable": "Dieses Modell kann gerade nicht genutzt werden: Es ist ausgeschaltet, oder sein Anbieter ist ausgeschaltet oder hat keinen Schlüssel.",
   "ai-settings.task.error.unknown": "{{appName}} kennt diese Aufgabe oder dieses Modell nicht mehr. Die Liste wurde neu geladen.",
   "ai-settings.task.fast-recommended": "schnelles Modell empfohlen",
-  "ai-settings.task.hint": "Jede Aufgabe nutzt das Standardmodell, bis du ihr ein eigenes gibst. Ist das gewählte Modell ausgeschaltet oder sein Anbieter nicht bereit, nimmt {{appName}} wieder das Standardmodell, ohne deine Wahl zu löschen.",
+  "ai-settings.task.hint": "Jede Aufgabe nutzt das Standardmodell, bis du ihr ein eigenes gibst. Ist das gewählte Modell ausgeschaltet oder sein Anbieter nicht bereit, nimmt {{appName}} wieder das Standardmodell, ohne deine Wahl zu löschen. Ausnahme: Eine Aufgabe mit der ersten Wahl «Keine Korrektur» oder «Kein Modell» nimmt nie das Standardmodell; ohne eigenes Modell, das bereit ist, läuft sie nicht.",
   "ai-settings.task.hint-title": "Welches Modell welche Aufgabe macht",
   "ai-settings.task.label.speech-correction": "Korrektur der Spracheingabe",
   "ai-settings.task.model-disabled": "{{model}} ist deaktiviert",
+  "ai-settings.task.no-correction-hint": "Ohne Modell keine Korrektur",
+  "ai-settings.task.no-correction-option": "Keine Korrektur",
+  "ai-settings.task.no-model-hint": "Ohne Modell läuft diese Aufgabe nicht",
+  "ai-settings.task.no-model-option": "Kein Modell",
   "ai-settings.task.slow-model": "langsam (Denkmodell)",
   "ai-settings.task.title": "Modell pro Aufgabe"
 }

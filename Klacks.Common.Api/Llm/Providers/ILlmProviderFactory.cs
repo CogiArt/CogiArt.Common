@@ -11,7 +11,8 @@ public interface ILlmProviderFactory
 
     /// <summary>
     /// Builds the provider of the model the owner chose for a task; without a choice, or when the chosen model is not usable right
-    /// now, the default model. Throws <see cref="ArgumentException"/> for a key the app did not declare.
+    /// now, the default model when the task falls back to it (<see cref="KcLlmTask.FallbackToDefault"/>), else null (always null for
+    /// the speech correction). Throws <see cref="ArgumentException"/> for a key the app did not declare.
     /// </summary>
     /// <param name="taskKey">A task key the app declared in its options</param>
     Task<ConfiguredLlm?> ResolveForTaskAsync(string taskKey, CancellationToken cancellationToken);

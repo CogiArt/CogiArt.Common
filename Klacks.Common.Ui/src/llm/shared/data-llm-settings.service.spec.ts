@@ -306,9 +306,10 @@ describe('DataLlmSettingsService', () => {
       taskKey: 'speech-correction',
       labelKey: 'ai-settings.task.label.speech-correction',
       modelId: 'fast',
-      effectiveModelId: 'chat',
-      effectiveModelName: 'Chat',
+      effectiveModelId: 'fast',
+      effectiveModelName: 'Fast',
       fastModelRecommended: true,
+      fallbackToDefault: false,
     };
     let tasks: readonly LlmTask[] | undefined;
     service.tasks().subscribe((list) => (tasks = list));

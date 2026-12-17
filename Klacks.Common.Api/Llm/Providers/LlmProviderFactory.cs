@@ -64,10 +64,10 @@ public sealed class LlmProviderFactory(
                 return configured;
             }
 
-            logger.LogInformation("The model chosen for task {TaskKey} is not usable; the default model answers", taskKey);
+            logger.LogInformation("The model chosen for task {TaskKey} is not usable", taskKey);
         }
 
-        return await ResolveDefaultAsync(cancellationToken);
+        return registry.FallsBackToDefault(taskKey) ? await ResolveDefaultAsync(cancellationToken) : null;
     }
 
     /// <summary>

@@ -7,7 +7,8 @@
  * allowed by the API's rule with the app's switch for a key over plain http). A model whose
  * API id looks like a reasoning model carries "slow" in its option text, a task that waits on the answer says that a fast model is
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
- * hints, never a block. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
+ * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction)
+ * offers "No correction" (speech correction) or "No model" in place of the default and says that it does not run without a model. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice.
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
  * @param errors - i18n key of the last refusal per task key
@@ -23,8 +24,15 @@ import { isSlowModel } from '../../shared/is-slow-model.helper';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { TaskModelOption } from './task-model-option.interface';
+import { TaskNoModelTexts } from './task-no-model-texts.interface';
 
 const DEFAULT_VALUE = '';
+const LLM_TASK_SPEECH_CORRECTION = 'speech-correction';
+const SPEECH_CORRECTION_NO_MODEL_TEXTS: TaskNoModelTexts = {
+  option: 'ai-settings.task.no-correction-option',
+  hint: 'ai-settings.task.no-correction-hint',
+};
+const NO_MODEL_TEXTS: TaskNoModelTexts = { option: 'ai-settings.task.no-model-option', hint: 'ai-settings.task.no-model-hint' };
 
 @Component({
   selector: 'kc-llm-task-models-card',
@@ -62,6 +70,11 @@ export class KcLlmTaskModelsCardComponent {
         slow: isSlowModel(model.apiModelId),
       }));
   });
+
+  protected noModelTexts(task: LlmTask): TaskNoModelTexts | null {
+    if (task.fallbackToDefault !== false) return null;
+    return task.taskKey === LLM_TASK_SPEECH_CORRECTION ? SPEECH_CORRECTION_NO_MODEL_TEXTS : NO_MODEL_TEXTS;
+  }
 
   protected selectedValue(task: LlmTask): string {
     return task.modelId !== null && task.modelId === task.effectiveModelId ? task.modelId : DEFAULT_VALUE;

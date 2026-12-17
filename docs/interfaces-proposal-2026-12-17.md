@@ -145,6 +145,12 @@ Slice 1 (theme + UI language) is built as proposed. These decisions change the l
   `{ modelSettingId | null }` (`KcEndpointKind.Write`). The card "Modell pro Aufgabe" sits below the models card. The
   `speech-correction` slot shows "schnelles Modell empfohlen", and models matched by one constant name-pattern list (o-series,
   `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)" as a hint only, never as a block.
+- **Changed 2026-12-17 (owner decision): the speech correction never falls back.** Each task declares `FallbackToDefault`
+  (`KcLlmTask`, default `true`); the library forces `false` for `speech-correction`. Such a task resolves only its own usable model
+  (`ResolveForTaskAsync` then returns null, the same `LlmModelUsability` rule decides), so the correction is `skipped` when the
+  task is not declared, unset or its model is not usable. `GET api/llm/tasks` adds `fallbackToDefault`; the effective model of such
+  a task is null without its own usable model, and the card offers "Keine Korrektur" instead of "Standardmodell (<name>)" and
+  says "Ohne Modell keine Korrektur". `writing` and every other task keep the fallback described above.
 
 ### 8.4 S1 as built (2026-12-17)
 

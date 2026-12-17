@@ -8,9 +8,10 @@ using Klacks.Common.Api.Speech.Correction;
 namespace Klacks.Common.Api.LlmSpeech;
 
 /// <summary>
-/// The default correction model of an app that keeps its models in the library: the model of the task
-/// <see cref="LlmTaskKeys.SpeechCorrection"/> when the app declared that task (falling back to the default model when the task's model
-/// is not usable), otherwise the default model; null when no model is usable, so the correction is skipped. The text goes to the model
+/// The default correction model of an app that keeps its models in the library: only the model the owner chose for the task
+/// <see cref="LlmTaskKeys.SpeechCorrection"/>, and only while it is usable. Without that task, without a choice or when the chosen
+/// model is not usable (switched off, deleted, provider off, key missing or not decryptable) it is null and the correction is skipped;
+/// it never falls back to the default model, which may be a slow cloud model the owner did not pick for dictated text. The text goes to the model
 /// unmasked: an app that must mask names registers its own <see cref="ISpeechCorrectionModelResolver"/> before <c>AddKlacksCommon</c>.
 /// </summary>
 /// <param name="factory">Resolves the model and its provider at the moment of the call</param>
@@ -21,7 +22,7 @@ public sealed class LlmTaskSpeechCorrectionModelResolver(ILlmProviderFactory fac
     {
         var llm = registry.IsDeclared(LlmTaskKeys.SpeechCorrection)
             ? await factory.ResolveForTaskAsync(LlmTaskKeys.SpeechCorrection, cancellationToken)
-            : await factory.ResolveDefaultAsync(cancellationToken);
+            : null;
         return llm is null ? null : new LlmSpeechCorrectionModel(llm);
     }
 }
