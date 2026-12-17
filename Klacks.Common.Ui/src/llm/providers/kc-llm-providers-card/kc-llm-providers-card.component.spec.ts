@@ -547,6 +547,29 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(host.querySelector('.locked-note')).toBeNull();
     });
 
+    it('switches to the locked state at once, without a reload, when a delete answers the lock of a page opened before it', async () => {
+      await open([providerOf(), providerOf({ providerId: 'openai', providerName: 'OpenAI' })]);
+      await lockAnswer(false);
+      mockModal(Promise.resolve(true));
+
+      trashOf(rows()[1]).click();
+      await afterClick();
+      http
+        .expectOne({ method: 'DELETE', url: '/api/llm/providers/openai' })
+        .flush({ status: 403, title: 'providerSettingsLocked' }, { status: 403, statusText: 'Forbidden' });
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('.locked-note'))).toBe(
+        "Your company's IT has set the AI providers. You can see them here but not change them. You can still update and choose models.",
+      );
+      expect(host.querySelector('.add-provider')).toBeNull();
+      expect(host.querySelector('.discover-providers')).toBeNull();
+      expect(host.querySelector('.edit-button')).toBeNull();
+      expect(host.querySelector('.delete-button')).toBeNull();
+      expect(rows().length).toBe(2);
+      http.expectNone('/api/llm/administration');
+    });
+
     it('keeps every command when the lock cannot be read (the API still refuses)', async () => {
       await open([providerOf()]);
       TestBed.inject(LlmSettingsPageService).loadAdministration();

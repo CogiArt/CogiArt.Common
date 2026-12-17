@@ -484,7 +484,8 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
 - **Provider lock** (`ProviderSettingsLocked`): creating, changing, deleting and discovering providers answer **403** with the problem
   title `providerSettingsLocked` (`ProviderSettingsLockFilter`, added after the app's own filters, so the app's refusal comes first;
   no fresh-sign-in mark). Models, the sync, the default and the tasks stay writable. The UI hides the provider commands and shows the
-  locked note; a page loaded before the lock shows the locked text in its dialog (checked in the demo 2026-12-17).
+  locked note; a page loaded before the lock shows the locked text in its dialog (checked in the demo 2026-12-17) and switches to the
+  locked state at once on that 403 (note visible, add/discover/edit/delete hidden, no reload).
 - **Errors and logs**: a provider's error body is never passed on (it can echo the key, the prompt or account data); every client
   reports a fixed English text chosen by a known marker or the HTTP status. Logs carry ids, counts, status codes, durations and
   exception types, never a key, a protected key, a prompt, an answer or a provider's error text.

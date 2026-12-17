@@ -3,7 +3,8 @@
 /**
  * Data flow of the LLM settings section: the providers, the models and the tasks the app declared. Each list loads on its
  * own, so one failing list does not hide the others. A provider change the IT lock refused (403 "providerSettingsLocked") gives
- * the text of the lock. Every write returns null when it worked, else the i18n key of the
+ * the text of the lock and switches the page to the locked state at once (a page opened before the lock was set), without a
+ * reload. Every write returns null when it worked, else the i18n key of the
  * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
  * or adding a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the
  * sign-in page takes over and says nothing). Adding or deleting a provider reloads the providers and the models, because the
@@ -39,7 +40,7 @@
  * @param syncLogAnswered - True once the log was loaded successfully
  * @param modelSyncRunning - True while a model update runs
  * @param providerSettingsLocked - True when the IT locked the AI providers: they can be read but not added, discovered, changed
- * or deleted
+ * or deleted; also true once a provider change answered the lock (until the page ends)
  * @param allowKeyOverPlainHttp - The app's switch for a key over plain http to another computer, from the administration
  * answer; null until it answered (the address rule of the forms then stays strict and the readiness does not judge the address)
  * @param loading - True while any of the three lists loads
@@ -103,9 +104,6 @@ const importResultOf = (candidate: ProviderCandidate, status: CandidateImportSta
   apiUnreachable: false,
 });
 
-const lockErrorKey = (error: unknown, status: number): string | null =>
-  providerLockErrorKey(status, error instanceof HttpErrorResponse ? error.error : null);
-
 @Injectable()
 export class LlmSettingsPageService {
   private readonly llm = inject(DataLlmSettingsService);
@@ -125,6 +123,7 @@ export class LlmSettingsPageService {
     this.destroyRef,
   );
   private readonly syncRunning = signal(false);
+  private readonly lockAnswered = signal(false);
 
   readonly providers = this.providerList.value;
   readonly models = this.modelList.value;
@@ -138,7 +137,9 @@ export class LlmSettingsPageService {
     const administration = this.administrationValue.value();
     return administration === null ? null : administration.allowKeyOverPlainHttp === true;
   });
-  readonly providerSettingsLocked = computed(() => this.administrationValue.value()?.providerSettingsLocked === true);
+  readonly providerSettingsLocked = computed(
+    () => this.lockAnswered() || this.administrationValue.value()?.providerSettingsLocked === true,
+  );
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.taskList.loading());
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.taskList.errorKey(),
@@ -192,7 +193,7 @@ export class LlmSettingsPageService {
         return of<ProviderDiscoveryOutcome>({
           candidates: [],
           webSearch: NO_WEB_SEARCH,
-          errorKey: sessionEnded ? null : (lockErrorKey(error, status) ?? errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS)),
+          errorKey: sessionEnded ? null : (this.lockErrorKey(error, status) ?? errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS)),
           sessionEnded,
         });
       }),
@@ -306,9 +307,15 @@ export class LlmSettingsPageService {
     );
   }
 
+  private lockErrorKey(error: unknown, status: number): string | null {
+    const key = providerLockErrorKey(status, error instanceof HttpErrorResponse ? error.error : null);
+    if (key !== null) this.lockAnswered.set(true);
+    return key;
+  }
+
   private refinedErrorKey(error: unknown, status: number, errorKeys: Readonly<Partial<Record<number, string>>>): string {
     const field = status === HttpStatus.BAD_REQUEST && error instanceof HttpErrorResponse ? providerFieldErrorKey(error.error) : null;
-    return field ?? lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys);
+    return field ?? this.lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys);
   }
 
   private write(
@@ -324,7 +331,7 @@ export class LlmSettingsPageService {
     errorKeys: Readonly<Partial<Record<number, string>>>,
     reload: () => void,
   ): Observable<WriteResult> {
-    return this.attemptWith(call, reload, (error, status) => lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys));
+    return this.attemptWith(call, reload, (error, status) => this.lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys));
   }
 
   private attemptRefined(

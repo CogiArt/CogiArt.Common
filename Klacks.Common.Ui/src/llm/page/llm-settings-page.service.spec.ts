@@ -1159,6 +1159,49 @@ describe('LlmSettingsPageService', () => {
       one('DELETE', '/api/llm/providers/deepseek').flush(null, LOCKED);
 
       expect(remove.key).toBe('errors.generic');
+      expect(service.providerSettingsLocked()).toBe(false);
+    });
+
+    it.each([
+      ['save', (): void => {
+        outcomeOf(service.saveProvider(provider(), form()));
+        one('PUT', '/api/llm/providers/deepseek').flush(LOCKED_BODY, LOCKED);
+      }],
+      ['add', (): void => {
+        outcomeOf(service.addProvider(addForm()));
+        one('POST', '/api/llm/providers').flush(LOCKED_BODY, LOCKED);
+      }],
+      ['delete', (): void => {
+        result(service.deleteProvider('deepseek'));
+        one('DELETE', '/api/llm/providers/deepseek').flush(LOCKED_BODY, LOCKED);
+      }],
+      ['discover', (): void => {
+        service.discoverProviders().subscribe();
+        one('POST', '/api/llm/providers/discover').flush(LOCKED_BODY, LOCKED);
+      }],
+      ['import', (): void => {
+        service.importProviders([
+          {
+            providerId: 'my-ai',
+            providerName: 'My AI',
+            baseUrl: 'https://my-ai.example.org/v1/',
+            apiVersion: null,
+            requiresApiKey: true,
+            docsUrl: null,
+            source: 'catalog',
+            connectivity: 'Reachable',
+          },
+        ]).subscribe();
+        one('POST', '/api/llm/providers').flush(LOCKED_BODY, LOCKED);
+      }],
+    ])('switches to locked at once when a %s answers the lock, although the page loaded before the lock', (_name, refuse) => {
+      service.loadAdministration();
+      one('GET', '/api/llm/administration').flush({ providerSettingsLocked: false });
+      expect(service.providerSettingsLocked()).toBe(false);
+
+      refuse();
+
+      expect(service.providerSettingsLocked()).toBe(true);
     });
   });
 
