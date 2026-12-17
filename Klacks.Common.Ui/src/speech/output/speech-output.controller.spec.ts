@@ -156,7 +156,6 @@ describe('SpeechOutputController', () => {
       ['VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
       ['NoLocalService', 'speech.voice-error.no-local-service'],
       ['Unreachable', 'speech.voice-error.unreachable'],
-      ['NotConfigured', 'speech.voice-error.not-configured'],
     ])('gives the quiet hint for %s once per session, not on every question', async (reason, key) => {
       enable({ ...READY, ready: false, reason });
       speech.prepare();
@@ -171,6 +170,13 @@ describe('SpeechOutputController', () => {
 
       expect(speech.failureKey()).toBeNull();
       expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('gives no hint when speech itself is switched off, where spoken replies may still be on by default', () => {
+      enable({ ...READY, ready: false, reason: 'NotConfigured' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
     });
 
     it('gives the quiet hint only once even when the reason changes in the same session', () => {

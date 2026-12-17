@@ -4,7 +4,7 @@ import { voiceUnavailableKey } from './voice-unavailable-key.helper';
 
 describe('voiceUnavailableKey', () => {
   it.each([
-    ['NotConfigured', 'speech.voice-error.not-configured'],
+    ['NotConfigured', null],
     ['VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
     ['Unreachable', 'speech.voice-error.unreachable'],
     ['Refused', 'speech.voice-error.refused'],

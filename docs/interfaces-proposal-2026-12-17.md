@@ -237,8 +237,9 @@ integration guide. The decisions of that plan were taken as recommended. Where t
   covered by unit tests.
 - **Decided: quiet hint once per session** (found in the demo run, lead decision 2026-12-17): with spoken replies on and a voice
   that cannot speak, `SpeechOutputController.prepare()` leaves the answer as text and sets `failureKey` once per session (the life of
-  the root controller) to the existing text of the reason: `NotConfigured`, `VoiceNotInstalled`, `Unreachable`, `Refused`,
-  `BadAnswer`, `NoLocalService` → `speech.voice-error.*` (helper `voiceUnavailableKey`; no new text, no persona text). The next
+  the root controller) to the existing text of the reason: `VoiceNotInstalled`, `Unreachable`, `Refused`, `BadAnswer`,
+  `NoLocalService` → `speech.voice-error.*` (helper `voiceUnavailableKey`; no new text, no persona text). `NotConfigured` (speech
+  switched off) gives none, because spoken replies default to on for a local service even when the owner switched speech off. The next
   question clears it and gives none again, also when the reason changes. While the models are being installed the calm install hint
   stays on every question (Distill's behaviour). A voice state that could not be read (`status` null) gives no hint, because whether
   spoken replies are on is then unknown. Before, such an answer stayed text without any hint.

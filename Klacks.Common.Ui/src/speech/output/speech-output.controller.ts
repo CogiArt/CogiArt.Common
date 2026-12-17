@@ -21,7 +21,7 @@
  * and the text stays text. When a question is prepared with spoken replies switched on while the speech models are still being
  * installed (or will be tried again), the answer stays text, the failure text is the calm hint about the models instead, and the
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
- * replies switched on while the voice cannot speak for another reason (speech switched off, voice model not installed, service not
+ * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
  * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
