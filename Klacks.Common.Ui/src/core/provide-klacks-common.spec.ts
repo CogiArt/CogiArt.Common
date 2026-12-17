@@ -15,6 +15,7 @@ import {
   KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
   KC_SPEECH_INPUT_HOOKS,
+  KC_SPEECH_SETTINGS_OPENER,
   KC_SPOKEN_TOKEN_PREFIXES,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
@@ -48,6 +49,14 @@ describe('provideKlacksCommon', () => {
     expect(TestBed.inject(KC_EXPLANATION_EXTRAS, null, { optional: true })).toBeNull();
     expect(TestBed.inject(KC_MIC_PERMISSION_RESET, null, { optional: true })).toBeNull();
     expect(TestBed.inject(KC_SPEECH_INPUT_HOOKS, null, { optional: true })).toBeNull();
+    expect(TestBed.inject(KC_SPEECH_SETTINGS_OPENER, null, { optional: true })).toBeNull();
+  });
+
+  it('provides the speech settings opener when the app gives it', () => {
+    const openSpeechSettings = vi.fn();
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ openSpeechSettings })] });
+
+    expect(TestBed.inject(KC_SPEECH_SETTINGS_OPENER)).toBe(openSpeechSettings);
   });
 
   it('provides the microphone permission reset and the speech input hooks when the app gives them', () => {

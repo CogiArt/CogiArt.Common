@@ -3,7 +3,7 @@
 /**
  * Composition root of the demo: HTTP client with the demo request header, translations (library texts merged with the demo's
  * own), the library configuration with all four languages, the demo notifier (passed as a class; the library
- * wires its failures to it) and the demo's microphone permission reset, and the start of theme, language and the server
+ * wires its failures to it), the demo's microphone permission reset and its speech settings opener (scrolls to the card), and the start of theme, language and the server
  * preferences. The first page waits until the language file is loaded.
  */
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -16,6 +16,7 @@ import { LanguageService } from '@klacks/common/language';
 import { ThemeService } from '@klacks/common/theme';
 import { DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from './demo.constants';
 import { demoMicPermissionReset } from './demo-mic-permission-reset';
+import { demoOpenSpeechSettings } from './demo-open-speech-settings';
 import { DemoNotifier } from './demo-notifier';
 import { demoRequestInterceptor } from './demo-request.interceptor';
 import { DemoTranslateLoader } from './demo-translate-loader';
@@ -29,6 +30,7 @@ export const appConfig: ApplicationConfig = {
       supportedLanguages: UI_LANGUAGES,
       notifier: DemoNotifier,
       micPermissionReset: demoMicPermissionReset,
+      openSpeechSettings: demoOpenSpeechSettings,
     }),
     importProvidersFrom(
       TranslateModule.forRoot({

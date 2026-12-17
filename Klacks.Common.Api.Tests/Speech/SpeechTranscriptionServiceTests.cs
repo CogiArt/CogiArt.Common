@@ -100,6 +100,23 @@ public class SpeechTranscriptionServiceTests
         await _cloudClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
     }
 
+    [TestCase(SpeechModelIds.Recognition)]
+    [TestCase(SpeechModelIds.Ribbon)]
+    public async Task A_local_model_whose_service_does_not_answer_never_switches_to_a_usable_cloud_model(string localModel)
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = localModel };
+        _client.TranscribeAsync(default!, default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechTranscriptionResult.Failed(SpeechFailureKind.Unreachable));
+
+        var result = await TranscribeAsync();
+
+        result.Failure.ShouldBe(SpeechFailureKind.Unreachable);
+        result.Text.ShouldBeNull();
+        await _client.ReceivedWithAnyArgs(1).TranscribeAsync(default!, default!, default!, default!, default);
+        await _cloudClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
+        _repository.Stored!.RecognitionModel.ShouldBe(localModel);
+    }
+
     private SpeechTranscriptionService Handler(CloudSpeechProviders providers) =>
         new(_repository, TestSpeechTarget.Create(), _client, providers, _cloudClient, _models, _refiner,
             new CapturingLogger<SpeechTranscriptionService>(_logs), _time);

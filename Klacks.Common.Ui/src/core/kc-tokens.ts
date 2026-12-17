@@ -14,6 +14,8 @@
  * KC_MIC_PERMISSION_RESET - optional; resets the microphone permission of the app's window (e.g. a desktop shell); the microphone
  *   test offers it only when the app provides it
  * KC_SPEECH_INPUT_HOOKS - optional; told before a recording of the speech input starts
+ * KC_SPEECH_SETTINGS_OPENER - optional; opens the app's speech settings (where the recognition model is chosen); the hint that the
+ *   local speech service is not reachable offers it as a button only when the app provides it
  * KC_SPOKEN_TOKEN_PREFIXES - the prefixes of the app's tokens whose digits the voice must never speak apart from them (defaults to
  *   none)
  * KC_DIALOG_OPENER - opens the library's dialogs (defaults to openKcDialog over NgbModal: no dismiss while the dialog is busy, and
@@ -55,6 +57,7 @@ export const KC_LANGUAGE_HOOKS = new InjectionToken<KcLanguageHooks>('KC_LANGUAG
 export const KC_EXPLANATION_EXTRAS = new InjectionToken<Type<unknown>>('KC_EXPLANATION_EXTRAS');
 export const KC_MIC_PERMISSION_RESET = new InjectionToken<() => Promise<void>>('KC_MIC_PERMISSION_RESET');
 export const KC_SPEECH_INPUT_HOOKS = new InjectionToken<KcSpeechInputHooks>('KC_SPEECH_INPUT_HOOKS');
+export const KC_SPEECH_SETTINGS_OPENER = new InjectionToken<() => void>('KC_SPEECH_SETTINGS_OPENER');
 export const KC_SPOKEN_TOKEN_PREFIXES = new InjectionToken<readonly string[]>('KC_SPOKEN_TOKEN_PREFIXES', {
   providedIn: 'root',
   factory: () => [],

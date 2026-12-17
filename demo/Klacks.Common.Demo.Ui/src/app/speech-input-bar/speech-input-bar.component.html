@@ -66,7 +66,9 @@
     @if (speech.lastCorrection(); as correction) {
       <p id="demo-speech-correction" class="card-note">{{ 'demo.speech.bar.correction' | translate: { correction } }}</p>
     }
-    @if (speech.messageKey(); as key) {
+    @if (speech.localUnreachable()) {
+      <kc-speech-local-unreachable-hint id="demo-speech-local-unreachable" class="demo-speech-warning" />
+    } @else if (speech.messageKey(); as key) {
       <p id="demo-speech-message" class="demo-speech-warning" role="status">{{ key | translate: speech.messageParams() }}</p>
     }
 

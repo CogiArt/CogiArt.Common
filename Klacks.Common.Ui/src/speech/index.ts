@@ -3,6 +3,7 @@
 export * from './glossary/speech-glossary-card.component';
 export * from './glossary/speech-glossary-page.service';
 export * from './input/kc-hold-to-talk.directive';
+export * from './input/kc-speech-local-unreachable-hint.component';
 export * from './input/speech-input.controller';
 export * from './media/microphone-access.service';
 export * from './media/speech-playback-queue.service';

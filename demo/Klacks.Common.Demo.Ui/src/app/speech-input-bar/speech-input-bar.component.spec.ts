@@ -24,12 +24,12 @@ describe('SpeechInputBarComponent', () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const button = (id: string): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(`#${id}`);
 
-  const render = async (voice: object = VOICE): Promise<void> => {
+  const render = async (voice: object = VOICE, status: object = STATUS): Promise<void> => {
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     fixture = TestBed.createComponent(SpeechInputBarComponent);
     fixture.detectChanges();
     const backend = TestBed.inject(HttpTestingController);
-    for (const request of backend.match('/api/speech/status')) request.flush(STATUS);
+    for (const request of backend.match('/api/speech/status')) request.flush(status);
     for (const request of backend.match('/api/speech/voice')) request.flush(voice);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -42,7 +42,13 @@ describe('SpeechInputBarComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideKlacksCommon({ storagePrefix: DEMO_STORAGE_PREFIX, appName: DEMO_APP_NAME, supportedLanguages: UI_LANGUAGES, notifier: new DemoNotifier() }),
+        provideKlacksCommon({
+          storagePrefix: DEMO_STORAGE_PREFIX,
+          appName: DEMO_APP_NAME,
+          supportedLanguages: UI_LANGUAGES,
+          notifier: new DemoNotifier(),
+          openSpeechSettings: () => undefined,
+        }),
         importProvidersFrom(
           TranslateModule.forRoot({ loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new DemoTranslateLoader()) } }),
         ),
@@ -115,5 +121,20 @@ describe('SpeechInputBarComponent', () => {
     expect(enter.defaultPrevented).toBe(false);
     expect(space.defaultPrevented).toBe(true);
     expect(talk).toHaveBeenCalledTimes(1);
+  });
+
+  it('local_speech_service_not_reachable_shows_the_library_hint_with_the_model_choice', async () => {
+    await render(VOICE, { engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' });
+
+    const hint = element().querySelector('kc-speech-local-unreachable-hint');
+    expect(hint).not.toBeNull();
+    expect(hint?.textContent).toContain(DEMO_APP_NAME);
+    expect(hint?.querySelector('button')).not.toBeNull();
+  });
+
+  it('no_hint_while_the_recognition_is_ready', async () => {
+    await render();
+
+    expect(element().querySelector('kc-speech-local-unreachable-hint')).toBeNull();
   });
 });

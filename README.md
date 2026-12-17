@@ -120,6 +120,7 @@ provideKlacksCommon({
   explanationExtras: MyExplainButtons,            // optional, nothing missing when left out
   micPermissionReset: () => shell.resetMicPermission(),   // optional (KC_MIC_PERMISSION_RESET), see section 6
   speechInputHooks: { beforeRecording: () => shell.pauseMedia() }, // optional (KC_SPEECH_INPUT_HOOKS), see section 6
+  openSpeechSettings: () => router.navigate(['/settings/speech']), // optional (KC_SPEECH_SETTINGS_OPENER), see section 6
   spokenTokenPrefixes: ['NAME', 'MAIL'],          // optional (KC_SPOKEN_TOKEN_PREFIXES), see section 6; default none
   llmHooks: { afterAiStep: () => … },             // optional (KC_LLM_HOOKS), see section 7
   llmWebSearch: ['DeepSeek', 'Anthropic'],        // optional (KC_LLM_WEB_SEARCH), see section 7; default none = no web search
@@ -423,6 +424,16 @@ What else changes for Distill when it switches to the library:
   and Shift+Enter are never intercepted, keys during an IME composition are ignored. Subscribe to `transcripts` (`{ text, beforeCleanup, correction }`) and mark the text
   while `uncorrected()` is true, with `speech.correction.uncorrected-timeout|uncorrected-error` as hint (the demo's
   `speech-input-bar` component is a complete example). Never disable the field while `phase()` is `sending`.
+- **Local speech service not reachable (never an automatic cloud switch):** the library never switches to a cloud model by itself,
+  and there is no timeout fallback and no fallback model setting. When the status says `Unreachable` or a recording comes back 502
+  with the kind `Unreachable` (the server answers this kind only for a local model; a cloud model fails as `CloudFailed` or
+  `CloudKeyMissing`), `SpeechInputController.localUnreachable()` turns true and `messageKey()` is `speech.error.local-unreachable`
+  ("the local speech service on the computer running {{appName}} is not answering; you can choose a cloud model in the speech
+  recognition settings"). The recording is not sent again. Show `<kc-speech-local-unreachable-hint>` in place of the message while
+  `localUnreachable()` is true: with the app's `openSpeechSettings` (`KC_SPEECH_SETTINGS_OPENER: () => void`) it has a "Choose model"
+  button (`speech.local-unreachable.choose-model`) that calls it; without it the hint is text only. The mark goes away with the next
+  recording, `clearMessage()` and any other status answer. Other failures (refused, busy, cloud failed, a missing key, an error the
+  app handles itself) never show it. The demo's opener scrolls to the speech settings card.
 - After the app has sent the text, call `resetCorrection()`: it clears `lastCorrection()` and `uncorrected()`, so the mark does not
   stay on an empty field (it is also cleared when the next recording begins).
 - Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`, `barge-in`

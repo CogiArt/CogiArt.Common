@@ -318,3 +318,11 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   mid-text; a selection the space replaced comes back, selected), a short tap stays a space. Enter and Shift+Enter are never
   intercepted, keys during an IME composition are ignored. New: the space is only taken back when the text is still "before + space
   + after"; text that changed otherwise during the hold (e.g. a transcript arriving) is left alone. The demo bar's field is a textarea.
+- **Local speech service not reachable (B2, owner decision):** the library never switches to the cloud automatically: no timeout
+  fallback, no fallback model setting, the recording is never sent again. When the chosen model is local and its service does not
+  answer (status `Unreachable`, or transcription 502 `Unreachable`, a kind the server answers only for a local model),
+  `SpeechInputController.localUnreachable()` is true and `messageKey()` is `speech.error.local-unreachable` (four languages, names
+  `{{appName}}`, says a cloud model *can be chosen* in the speech settings). New optional UI port `KC_SPEECH_SETTINGS_OPENER: () => void`
+  (`provideKlacksCommon({ openSpeechSettings })`); the new component `<kc-speech-local-unreachable-hint>` shows the text and, only with
+  that port, a "Choose model" button that calls it. The server's existing rule stays: an installation without any local speech
+  service (`Speech.LocalSttAvailable = false`) uses a cloud model by configuration; that is a set-up decision, not a fallback.

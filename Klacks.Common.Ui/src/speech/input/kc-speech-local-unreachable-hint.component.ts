@@ -1,0 +1,32 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The hint an app's input bar shows while SpeechInputController.localUnreachable() is true: the local speech service on the computer
+ * running the app does not answer, and a cloud model can be chosen in the speech settings. It never switches anything itself; with
+ * the app's KC_SPEECH_SETTINGS_OPENER it offers a "Choose model" button that calls it, without it the hint is text only.
+ */
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { TranslateModule } from '@ngx-translate/core';
+import { KC_SPEECH_SETTINGS_OPENER } from '../../core';
+import { LocalUnreachableKeys, SpeechErrorKeys } from '../shared/speech-error-keys.constants';
+
+@Component({
+  selector: 'kc-speech-local-unreachable-hint',
+  imports: [TranslateModule],
+  template: `
+    <p class="kc-speech-local-unreachable" role="status">
+      {{ textKey | translate }}
+      @if (openSettings; as open) {
+        <button type="button" class="btn btn-sm btn-link kc-speech-local-unreachable-choose" (click)="open()">
+          {{ chooseKey | translate }}
+        </button>
+      }
+    </p>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcSpeechLocalUnreachableHintComponent {
+  protected readonly openSettings = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true });
+  protected readonly textKey = SpeechErrorKeys.LOCAL_UNREACHABLE;
+  protected readonly chooseKey = LocalUnreachableKeys.CHOOSE_MODEL;
+}

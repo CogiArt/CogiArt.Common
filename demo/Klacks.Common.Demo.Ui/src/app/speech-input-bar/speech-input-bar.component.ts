@@ -6,7 +6,8 @@
  * field. The field is a multi-line textarea (Enter and Shift+Enter stay new lines). The talk-mode button is the controller's press
  * (on a computer it switches the talk mode; then holding the space bar in the field talks, via kcHoldToTalk), the record button its
  * toggle (start, and a second click sends). A text that came back without the correction it asked for is marked and explained.
- * The bar asks the status again whenever the speech settings change.
+ * The bar asks the status again whenever the speech settings change. While the local speech service does not answer it shows the
+ * library's hint, which offers the model choice (the demo's opener scrolls to the speech settings card), in place of the message.
  * It also plays the app's role for the voice (the root SpeechOutputController): "Demo answer" calls prepare in its click handler and
  * then streams a fixed answer of three sentences as begin, three text events and end, so the voice reads it sentence by sentence
  * when spoken replies are on; the speaker button is the stored switch for spoken replies (muted/setMuted); the stop button ends
@@ -17,12 +18,18 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { KcHoldToTalkDirective, SpeechInputController, SpeechOutputController, SpeechSettingsRevisionService } from '@klacks/common/speech';
+import {
+  KcHoldToTalkDirective,
+  KcSpeechLocalUnreachableHintComponent,
+  SpeechInputController,
+  SpeechOutputController,
+  SpeechSettingsRevisionService,
+} from '@klacks/common/speech';
 import { DEMO_ANSWER_KEYS, DEMO_SPEECH_PHASE_KEYS } from './speech-input-bar.constants';
 
 @Component({
   selector: 'demo-speech-input-bar',
-  imports: [TranslateModule, KcHoldToTalkDirective],
+  imports: [TranslateModule, KcHoldToTalkDirective, KcSpeechLocalUnreachableHintComponent],
   providers: [SpeechInputController],
   templateUrl: './speech-input-bar.component.html',
   styleUrl: './speech-input-bar.component.scss',

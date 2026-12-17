@@ -666,7 +666,7 @@ describe('SpeechInputController', () => {
   it.each([
     [409, null, 'speech.error.not-configured'],
     [429, null, 'speech.error.busy'],
-    [502, { kind: 'Unreachable' }, 'speech.error.unreachable'],
+    [502, { kind: 'Unreachable' }, 'speech.error.local-unreachable'],
     [0, null, 'errors.unreachable'],
   ])('shows the translated text for a transcription that failed with %s', async (status, body, key) => {
     await record();
@@ -695,6 +695,83 @@ describe('SpeechInputController', () => {
 
     expect(microphone.messageKey()).toBeNull();
     expect(api.transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  describe('local speech service not reachable', () => {
+    const failTranscription = async (status: number, body: unknown): Promise<void> => {
+      await record();
+      microphone.toggle();
+      transcription.error(new HttpErrorResponse({ status, error: body }));
+    };
+
+    it('offers the model choice when the local service did not answer the recording, and never sends it again', async () => {
+      expect(microphone.localUnreachable()).toBe(false);
+
+      await failTranscription(502, { kind: 'Unreachable' });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(microphone.localUnreachable()).toBe(true);
+      expect(microphone.messageKey()).toBe('speech.error.local-unreachable');
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+      expect(Object.keys(api)).toEqual(['status', 'transcribe']);
+    });
+
+    it('never calls transcribe with a cloud model after a local failure', async () => {
+      await failTranscription(502, { kind: 'Unreachable' });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+      expect(api.transcribe.mock.calls[0]).toHaveLength(3);
+      expect(api.transcribe.mock.calls[0].slice(1)).toEqual(['de', true]);
+      expect(api.status).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [502, { kind: 'Refused' }],
+      [502, { kind: 'BadAnswer' }],
+      [502, { kind: 'CloudFailed' }],
+      [409, { kind: 'CloudKeyMissing' }],
+      [409, null],
+      [429, null],
+      [0, null],
+      [APP_HANDLED_STATUS.status, APP_HANDLED_BODY],
+    ])('offers no model choice for a transcription that failed with %s %o', async (status, body) => {
+      await failTranscription(status, body);
+
+      expect(microphone.localUnreachable()).toBe(false);
+    });
+
+    it('offers the model choice while the status says the local service does not answer, until it says otherwise', () => {
+      microphone.refresh();
+      statusAnswer.next({ engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' });
+      expect(microphone.localUnreachable()).toBe(true);
+
+      microphone.refresh();
+      statusAnswer.next(READY);
+      expect(microphone.localUnreachable()).toBe(false);
+
+      microphone.refresh();
+      statusAnswer.next({ engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' });
+      microphone.refresh();
+      statusAnswer.next({ engine: 'LocalStt', ready: false, reason: 'CloudKeyMissing', chosenModel: 'NotNeeded' });
+      expect(microphone.localUnreachable()).toBe(false);
+
+      microphone.refresh();
+      statusAnswer.next({ engine: 'LocalStt', ready: false, reason: 'Refused', chosenModel: 'Ready' });
+      expect(microphone.localUnreachable()).toBe(false);
+    });
+
+    it('drops the model choice when the next recording begins and when the message is cleared', async () => {
+      await failTranscription(502, { kind: 'Unreachable' });
+      await record();
+      expect(microphone.localUnreachable()).toBe(false);
+
+      microphone.cancel();
+      await failTranscription(502, { kind: 'Unreachable' });
+      microphone.clearMessage();
+      expect(microphone.localUnreachable()).toBe(false);
+      expect(microphone.messageKey()).toBeNull();
+    });
   });
 
   describe('talk mode', () => {

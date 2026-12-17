@@ -44,6 +44,10 @@
  * @param lastCorrection - How the correction of the last recognised text went; null before the first text and once a new recording begins
  * @param uncorrected - The last text came back without the correction it asked for (timed out or failed)
  * @param listening - The microphone listens during a spoken answer (speech interruption)
+ * @param localUnreachable - The local speech service did not answer (the status said so, or a recording came back 502 Unreachable,
+ *   which the server answers only for a local model); the bar shows kc-speech-local-unreachable-hint, which offers the model choice.
+ *   The controller never switches to a cloud model and never sends a recording again; the mark goes away with the next recording,
+ *   with clearMessage and with a status that says anything else
  * @param transcripts - Each recognised text, with the text before the smoothing or null, and the correction outcome
  */
 import { DOCUMENT } from '@angular/common';
@@ -72,8 +76,9 @@ import { SpeechErrorKeys } from '../shared/speech-error-keys.constants';
 import { SpeechInput, SpeechInputKeys, TalkKey, VoiceActivity } from '../shared/speech-input.constants';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
+import { isLocalUnreachable } from '../shared/local-unreachable.helper';
 import { speechTranscribeErrorKey } from '../shared/speech-transcribe-error-key.helper';
-import { MILLISECONDS_PER_SECOND, SpeechCorrectionOutcome, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
+import { MILLISECONDS_PER_SECOND, SpeechCorrectionOutcome, SpeechLimits, SpeechReason, WAV_MEDIA_TYPE } from '../shared/speech.constants';
 import { TestPhase } from '../shared/test-phase.type';
 import { bargeInConfirmed, nextVoiceActivity, pauseEndsRecording, VOICE_ACTIVITY_START } from '../shared/voice-activity.helper';
 import { VoiceActivityState } from '../shared/voice-activity-state.interface';
@@ -106,6 +111,7 @@ export class SpeechInputController {
   private readonly message = signal<string | null>(null);
   private readonly params = signal<Readonly<Record<string, string>>>(NO_PARAMS);
   private readonly correction = signal<SpeechCorrection | null>(null);
+  private readonly localDown = signal(false);
   private fellBack = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private request: Subscription | null = null;
@@ -139,6 +145,7 @@ export class SpeechInputController {
     const session = this.listenSession();
     return session !== null && this.capture.session() === session;
   });
+  readonly localUnreachable = this.localDown.asReadonly();
   readonly transcripts = new Subject<RecognisedSpeech>();
 
   constructor() {
@@ -175,8 +182,14 @@ export class SpeechInputController {
   refresh(): void {
     this.statusRequest?.unsubscribe();
     this.statusRequest = this.api.status().subscribe({
-      next: (status) => this.statusValue.set(status),
-      error: () => this.statusValue.set(null),
+      next: (status) => {
+        this.statusValue.set(status);
+        this.localDown.set(status.reason === SpeechReason.UNREACHABLE);
+      },
+      error: () => {
+        this.statusValue.set(null);
+        this.localDown.set(false);
+      },
     });
   }
 
@@ -214,6 +227,7 @@ export class SpeechInputController {
 
   clearMessage(): void {
     this.setMessage(null);
+    this.localDown.set(false);
   }
 
   resetCorrection(): void {
@@ -245,6 +259,7 @@ export class SpeechInputController {
     this.voice = RECORDING_VOICE_START;
     this.correction.set(null);
     this.setMessage(null);
+    this.localDown.set(false);
     this.levelValue.set(0);
     this.micLost = false;
     this.phaseValue.set('starting');
@@ -450,11 +465,14 @@ export class SpeechInputController {
       error: (failure: unknown) => {
         this.request = null;
         this.phaseValue.set('idle');
-        this.setMessage(
-          this.handledByApp(failure)
-            ? null
-            : speechTranscribeErrorKey(statusOf(failure), failure instanceof HttpErrorResponse ? failure.error : null),
-        );
+        if (this.handledByApp(failure)) {
+          this.setMessage(null);
+          return;
+        }
+        const body = failure instanceof HttpErrorResponse ? failure.error : null;
+        const localDown = isLocalUnreachable(statusOf(failure), body);
+        this.localDown.set(localDown);
+        this.setMessage(localDown ? SpeechErrorKeys.LOCAL_UNREACHABLE : speechTranscribeErrorKey(statusOf(failure), body));
       },
     });
   }

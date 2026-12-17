@@ -19,6 +19,7 @@ import {
   KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
   KC_SPEECH_INPUT_HOOKS,
+  KC_SPEECH_SETTINGS_OPENER,
   KC_SPOKEN_TOKEN_PREFIXES,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
@@ -44,6 +45,7 @@ export function provideKlacksCommon(config: KlacksCommonConfig): EnvironmentProv
   if (config.explanationExtras) providers.push({ provide: KC_EXPLANATION_EXTRAS, useValue: config.explanationExtras });
   if (config.micPermissionReset) providers.push({ provide: KC_MIC_PERMISSION_RESET, useValue: config.micPermissionReset });
   if (config.speechInputHooks) providers.push({ provide: KC_SPEECH_INPUT_HOOKS, useValue: config.speechInputHooks });
+  if (config.openSpeechSettings) providers.push({ provide: KC_SPEECH_SETTINGS_OPENER, useValue: config.openSpeechSettings });
   if (config.spokenTokenPrefixes) providers.push({ provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: config.spokenTokenPrefixes });
   if (config.llmHooks) providers.push({ provide: KC_LLM_HOOKS, useValue: config.llmHooks });
   if (config.llmWebSearch !== undefined) providers.push({ provide: KC_LLM_WEB_SEARCH, useValue: config.llmWebSearch });

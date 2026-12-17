@@ -4,11 +4,16 @@ export const SpeechErrorKeys = {
   NOT_CONFIGURED: 'speech.error.not-configured',
   BUSY: 'speech.error.busy',
   UNREACHABLE: 'speech.error.unreachable',
+  LOCAL_UNREACHABLE: 'speech.error.local-unreachable',
   REFUSED: 'speech.error.refused',
   BAD_ANSWER: 'speech.error.bad-answer',
   TOO_LARGE: 'speech.error.too-large',
   REJECTED: 'speech.error.rejected',
   CLOUD_FAILED: 'speech.error.cloud-failed',
+} as const;
+
+export const LocalUnreachableKeys = {
+  CHOOSE_MODEL: 'speech.local-unreachable.choose-model',
 } as const;
 
 export const SpeechModelKeys = {
