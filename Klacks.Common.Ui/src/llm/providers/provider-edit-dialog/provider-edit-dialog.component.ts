@@ -7,7 +7,7 @@
  * success, a failure or a cancel, and an empty field keeps the stored key. A changed scheme, server or port makes the
  * server delete the stored key; the dialog warns before that happens, and also says so while "needs a key" is off for a provider
  * that holds a key (the server deletes the key when it is saved without the need). The address is checked with the one endpoint
- * rule of the API: https, or http to this computer, or http to another computer only without a key; a blank address checks the
+ * rule of the API: https, or http to the computer running the app, or http to another computer only without a key; a blank address checks the
  * stored one. The key is also emptied when the dialog is destroyed, which is what Esc and a click on the backdrop do. While
  * the save runs, the dialog cannot be closed or sent again (cancel is off and the opener refuses a dismiss), and it is no
  * longer busy when it closes itself. When the session ended (401) it closes without a text; when it is destroyed during the

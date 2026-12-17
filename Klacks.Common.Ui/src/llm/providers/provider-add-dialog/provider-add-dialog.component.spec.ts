@@ -191,7 +191,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
       await open();
 
       expect(textOf(host.querySelector('#kc-provider-add-address-hint'))).toContain(
-        'http:// works only for a provider on this computer, for example http://localhost:11434/v1/, or for a provider that needs no key',
+        'http:// works only for a provider on the computer running TestApp, for example http://localhost:11434/v1/, or for a provider that needs no key',
       );
     });
   });

@@ -281,3 +281,15 @@ Where this changes sections 1–8.3, 8.6 wins.
 - **Demo:** an OpenAI-compatible fake provider in the demo API (`/fake-llm/v1`), tasks `writing` and `speech-correction`, a
   loopback-only customizer, so discovery and sync never leave the machine. Browser-checked on 2026-12-17 in de/en/fr/it (Edge headless).
 - **Open for PC 1:** the Pennino migration (README 7, facts from PC 1) is a note, not executed; Distill has not integrated the area yet.
+
+### 8.7 Follow-ups decided with the consumers (2026-12-17)
+
+Built after the first integrations (Pennino, Distill, and a possible headless agent app). Where this changes 8.1–8.6, 8.7 wins.
+
+- **Wording for server mode (W1):** no library text says "this computer" any more, because the app may run on a server and the
+  browser is then on another computer. The LLM address texts (`ai-settings.provider.address-hint`, `…address-hint-add`,
+  `…error.add-invalid`, `…error.address-not-allowed`, `…error.invalid`, `ai-settings.readiness.address-not-allowed`) say "the computer
+  running {{appName}}" (de "der Rechner, auf dem {{appName}} läuft", fr "l'ordinateur où tourne {{appName}}", it "il computer su cui
+  gira {{appName}}"). The i18n guard refuses "this computer" in every library catalogue and language. Texts about the user's own device
+  (the sound settings of the computer, the computer-generated voice) stay. The identifier `isThisComputer` stays. App keys (for
+  example `speech.status.unreachable`, `settings.speech.privacy`) are the app's wording; the demo's own texts were not changed.

@@ -130,6 +130,9 @@ importProvidersFrom(TranslateModule.forRoot({
 
 - `kcTranslateLoader` merges the library's area files (de, en, fr, it) first and the app's file last. Where both have a key, the
   app's text wins.
+- Server mode: the app may run on another computer than the browser, so no library text says "this computer"; the LLM address texts
+  say "the computer running {{appName}}" (de "der Rechner, auf dem {{appName}} läuft"). The i18n guard keeps it so. An app words its
+  own required keys (where its speech service runs) the same way when it can run on a server.
 - Required app keys: the library does not word app-specific texts. Each area exports its list (`APPEARANCE_REQUIRED_APP_KEYS`:
   `profile.settings.language-hint`; `SPEECH_REQUIRED_APP_KEYS`: see section 6). `missingAppKeys(appTranslations)` (appearance)
   and `missingRequiredAppKeys(appTranslations, SPEECH_REQUIRED_APP_KEYS)` (core) return the keys an app file lacks. Use them in an

@@ -4,7 +4,7 @@
  * Tells why the default model cannot write notes, as an i18n key with the names it needs, or null when it can. Mirrors the
  * rule of the API (LlmProviderReadiness, LlmProviderEndpointRule), checked in this order: no default model, the default
  * model is off, its provider is missing, off, needs a key that is not stored, has no address, or has an address the API
- * does not allow (only https; plain http only to this computer, or to another one when no key is needed and none is
+ * does not allow (only https; plain http only to the computer running the app, or to another one when no key is needed and none is
  * stored, or also with a key when the app allows it; never with a user name in the address). An address that cannot be read
  * here gives no warning, because a wrong warning is worse than a missing one; for the same reason the address is not judged
  * while the app's switch is not known yet (null). providerCanAnswer: the same rule for one provider (switched on, key stored

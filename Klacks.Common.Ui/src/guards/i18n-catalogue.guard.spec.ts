@@ -27,6 +27,12 @@ const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
 const FAMILIAR_FRENCH_PRONOUN = /(?:^|[^\p{L}])(?:tu|toi|ton|ta|tes|te|t['’])(?![\p{L}])|-(?:toi|tu)(?![\p{L}])/iu;
 const FORMAL_ADDRESS = /\b(?:Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres)\b/;
 const LANGUAGES: string[] = [...UI_LANGUAGES];
+const THIS_COMPUTER: Readonly<Record<string, RegExp>> = {
+  de: /\b(?:diese[mnrs]?)\s+(?:Computer|Rechner|Maschine)\b/iu,
+  en: /\bthis\s+(?:computer|machine)\b/iu,
+  fr: /\b(?:cet\s+ordinateur|cette\s+machine)\b/iu,
+  it: /\b(?:questo\s+(?:computer|pc)|questa\s+macchina)\b/iu,
+};
 
 type Catalogue = Record<string, unknown>;
 
@@ -73,6 +79,13 @@ describe('i18n catalogue of the library', () => {
         return placeholders(source).join() === placeholders(text).join() ? [] : [`${key}: placeholders differ`];
       });
       expect(problems).toEqual([]);
+    });
+
+    it.each(LANGUAGES)('never says "this computer" in %s, because the app may run on a server (it names the computer running the app)', (language) => {
+      const offenders = Object.entries(catalogue(language))
+        .filter(([, text]) => typeof text === 'string' && THIS_COMPUTER[language].test(text))
+        .map(([key]) => key);
+      expect(offenders).toEqual([]);
     });
 
     it('writes German in Swiss spelling and with du, French with vous', () => {

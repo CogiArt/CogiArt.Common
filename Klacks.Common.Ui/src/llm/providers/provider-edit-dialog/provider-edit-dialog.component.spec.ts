@@ -578,7 +578,7 @@ describe('KcLlmProviderEditDialogComponent', () => {
     it('describes the address rule: https, http to this computer, or http to another computer for a provider that needs no key', async () => {
       await open();
 
-      expect(textOf(field('kc-provider-edit-address-hint'))).toContain('http:// works only for a provider on this computer or for a provider that needs no key');
+      expect(textOf(field('kc-provider-edit-address-hint'))).toContain('http:// works only for a provider on the computer running TestApp or for a provider that needs no key');
     });
   });
 

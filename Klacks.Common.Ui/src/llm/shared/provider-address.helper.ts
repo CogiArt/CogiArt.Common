@@ -3,11 +3,11 @@
 /**
  * Mirrors the rules of the API for a provider address. endpointChanged: a changed scheme, host or port (the path and the case
  * of the host do not count) makes the server drop the stored key; the page shows its warning from this answer before anything
- * is saved. isAllowedProviderAddress: the one endpoint rule of the API for adding and changing a provider: https; http to this
- * computer also with a key; http to another computer only while the provider needs no key (the server deletes a stored key
+ * is saved. isAllowedProviderAddress: the one endpoint rule of the API for adding and changing a provider: https; http to the
+ * computer running the app (the server in server mode, never the browser's computer) also with a key; http to another computer only while the provider needs no key (the server deletes a stored key
  * when the box is off, so it then holds none), or also with a key when the app allows it (allowKeyOverPlainHttp, from
  * GET api/llm/administration); never a user name or password, a query or a fragment. isThisComputer: localhost,
- * 127.x.x.x or [::1].
+ * 127.x.x.x or [::1], i.e. the computer running the app (the texts say so; the name stays for the callers).
  * storedAddressLength: the length the server counts, because it appends a trailing slash.
  * @param storedBaseUrl - The address stored today; null when there is none
  * @param typedBaseUrl - What the owner typed (blank = keep the stored address)

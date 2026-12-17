@@ -2,7 +2,7 @@
 
 /**
  * The i18n key of the one-line text for the state of the speech recognition: ready, or the reason it is not (not set up,
- * the service does not answer, the service refused). A chosen cloud model has texts of its own: it needs no model on this computer
+ * the service does not answer, the service refused). A chosen cloud model has texts of its own: it needs no model on the computer running the app
  * (chosenModel), and its provider is not asked, so the text only says that it is set up, or that its key is missing. Null while the state is not known.
  * @param status - The answer of the status route; null before the first answer
  */
