@@ -1,0 +1,24 @@
+<main id="demo-settings-container" class="container-dashboard">
+  <h1 id="demo-settings-headline" class="container-headline">
+    {{ 'demo.settings.title' | translate }}
+  </h1>
+
+  @if (message(); as key) {
+    <p id="demo-settings-error" class="demo-settings-error" role="alert">{{ key | translate }}</p>
+  }
+
+  <section aria-labelledby="demo-settings-appearance-heading">
+    <h2 id="demo-settings-appearance-heading" class="demo-settings-section-heading">
+      {{ 'demo.settings.section.appearance' | translate }}
+    </h2>
+
+    <div id="demo-settings-appearance-row" class="container-profilline demo-settings-row">
+      <kc-appearance-card
+        id="demo-appearance-card"
+        class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card"
+      />
+    </div>
+  </section>
+
+  <div class="bottom-border-space"></div>
+</main>

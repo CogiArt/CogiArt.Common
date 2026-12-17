@@ -7,6 +7,7 @@ import { isScannedSource, scanDeclarationCounts, topLevelClassAndInterfaceNames 
 const APP_ROOT = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(APP_ROOT, '..', '..');
 const KNOWN_FILE = 'src/test-host/main.ts';
+const KNOWN_DEMO_FILE = '../demo/Klacks.Common.Demo.Ui/src/app/demo-notifier.ts';
 const MAX_DECLARATIONS_PER_FILE = 1;
 const RULE =
   'Every class and every interface lives in its own file (Klacks rule). ' +
@@ -46,6 +47,7 @@ describe('one class or interface per file', () => {
 
     it('scans the app', () => {
       expect(files).toContain(KNOWN_FILE);
+      expect(files).toContain(KNOWN_DEMO_FILE);
     });
   });
 

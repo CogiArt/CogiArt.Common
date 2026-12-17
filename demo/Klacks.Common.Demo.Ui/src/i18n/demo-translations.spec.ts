@@ -1,0 +1,25 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { missingAppKeys } from '@klacks/common/appearance';
+import { TranslationCatalogue } from '@klacks/common/core';
+import deTexts from './de.json';
+import enTexts from './en.json';
+import frTexts from './fr.json';
+import itTexts from './it.json';
+
+const CATALOGUES: Readonly<Record<string, TranslationCatalogue>> = { de: deTexts, en: enTexts, fr: frTexts, it: itTexts };
+
+describe('demo language files', () => {
+  it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the appearance card needs from the app', (language) => {
+    expect(missingAppKeys(CATALOGUES[language])).toEqual([]);
+  });
+
+  it('have the same sorted keys in every language and no empty text', () => {
+    const germanKeys = Object.keys(deTexts);
+    expect(germanKeys).toEqual([...germanKeys].sort());
+    for (const [language, catalogue] of Object.entries(CATALOGUES)) {
+      expect(Object.keys(catalogue), language).toEqual(germanKeys);
+      expect(Object.values(catalogue).filter((value) => !value.trim()), language).toEqual([]);
+    }
+  });
+});

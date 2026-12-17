@@ -12,6 +12,9 @@ import { join } from 'path';
 
 export const BUILD_OUTPUT_FOLDERS: readonly string[] = ['node_modules', 'dist', '.angular'];
 
+/** Sources of the demo app, relative to the Klacks.Common.Ui root; the guards hold it to the library's rules. */
+export const DEMO_SOURCE_ROOT = '../demo/Klacks.Common.Demo.Ui/src';
+
 export function collectFiles(
   directory: string,
   isWanted: (path: string) => boolean,

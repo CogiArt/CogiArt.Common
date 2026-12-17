@@ -14,10 +14,10 @@
  */
 import { readFileSync } from 'fs';
 import { join, relative } from 'path';
-import { BUILD_OUTPUT_FOLDERS, collectFiles } from './source-files.testing';
+import { BUILD_OUTPUT_FOLDERS, collectFiles, DEMO_SOURCE_ROOT } from './source-files.testing';
 import { ForeignCustomProperty } from './foreign-custom-property.interface';
 
-const STYLE_SCANNED_ROOT = 'src';
+const STYLE_SCANNED_ROOTS: readonly string[] = ['src', DEMO_SOURCE_ROOT];
 const TEST_SUPPORT_FOLDER = 'src/testing/';
 const STYLESHEET_EXTENSION = '.scss';
 const TEMPLATE_EXTENSION = '.html';
@@ -224,11 +224,11 @@ function violationCount(file: string, source: string): number {
 }
 
 /**
- * Lists the scanned files: stylesheets, templates and production scripts under src, without the testing folder and the token files.
+ * Lists the scanned files: stylesheets, templates and production scripts under src and the demo app's src, without the testing folder and the token files.
  * @param uiRoot - Absolute path of the library project root (Klacks.Common.Ui); returned paths are relative to it in posix form
  */
 export function scanStyleTokenFiles(uiRoot: string): string[] {
-  return collectFiles(join(uiRoot, STYLE_SCANNED_ROOT), isScannedFile, BUILD_OUTPUT_FOLDERS)
+  return STYLE_SCANNED_ROOTS.flatMap((root) => collectFiles(join(uiRoot, root), isScannedFile, BUILD_OUTPUT_FOLDERS))
     .map((path) => toPosix(relative(uiRoot, path)))
     .filter((file) => !file.startsWith(TEST_SUPPORT_FOLDER) && !TOKEN_DEFINITION_FILES.includes(file))
     .sort();

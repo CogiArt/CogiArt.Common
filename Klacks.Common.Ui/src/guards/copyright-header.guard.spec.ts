@@ -3,7 +3,7 @@
 import { closeSync, openSync, readSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { BUILD_OUTPUT_FOLDERS, collectFiles } from '../testing/source-files.testing';
+import { BUILD_OUTPUT_FOLDERS, collectFiles, DEMO_SOURCE_ROOT } from '../testing/source-files.testing';
 
 const APP_ROOT = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(APP_ROOT, '..', '..');
@@ -13,7 +13,8 @@ const HEADER_LINE = '// Copyright (c) Heribert Gasparoli. SPDX-License-Identifie
 const HEADER_BYTES = Buffer.from(HEADER_LINE, 'utf8');
 const LINE_FEED = 0x0a;
 const CARRIAGE_RETURN = 0x0d;
-const SCANNED_ROOTS: readonly string[] = ['src'];
+const SCANNED_ROOTS: readonly string[] = ['src', DEMO_SOURCE_ROOT];
+const KNOWN_DEMO_FILE = '../demo/Klacks.Common.Demo.Ui/src/main.ts';
 const TYPESCRIPT_EXTENSION = '.ts';
 const RULE =
   `Line 1 of every .ts file in src/ (production code, specs and test support alike) must be exactly ` +
@@ -63,6 +64,7 @@ describe('copyright header', () => {
 
   it('scans the app', () => {
     expect(files.map((file) => toPosix(relative(UI_ROOT, file)))).toContain(KNOWN_FILE);
+    expect(files.map((file) => toPosix(relative(UI_ROOT, file)))).toContain(KNOWN_DEMO_FILE);
   });
 
   it('starts every TypeScript file with the copyright header and no byte-order mark', () => {

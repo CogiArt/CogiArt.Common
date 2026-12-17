@@ -144,6 +144,7 @@ describe('look values come only from the global style tokens', () => {
     expect(files).toContain('src/core/styles/kc-global.scss');
     expect(files).toContain('src/core/styles/standard-styles/standard-icon-command.scss');
     expect(files).toContain('src/appearance/appearance-card.component.ts');
+    expect(files).toContain('../demo/Klacks.Common.Demo.Ui/src/app/settings-page/settings-page.component.scss');
     for (const definition of TOKEN_DEFINITION_FILES) {
       expect(existsSync(join(UI_ROOT, definition)), definition).toBe(true);
       expect(files).not.toContain(definition);

@@ -1,0 +1,80 @@
+@use "standard-home-page.scss";
+
+.container-headline {
+  flex-direction: column;
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorHeadline);
+  width: 100%;
+  margin: 0;
+}
+
+$breakpoint-medium: 1369px;
+$breakpoint-narrow: 1320px;
+$breakpoint-phone: 480px;
+
+.demo-settings-error {
+  margin: var(--spaceLg) 0 0;
+  margin-inline-start: var(--pageInsetWide);
+  color: var(--colorInvalid);
+}
+
+.demo-settings-row {
+  flex-wrap: wrap;
+  row-gap: var(--space2xl);
+  padding-inline-start: var(--pageInsetWide);
+
+  @media screen and (max-width: $breakpoint-medium) {
+    padding-inline-start: var(--cardInset);
+  }
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    padding-inline-start: 0;
+  }
+}
+
+.demo-settings-section-heading {
+  box-sizing: border-box;
+  max-width: min(940px, calc(100% - var(--pageInsetWide)));
+  margin: var(--space6xl) 0 var(--space2xl);
+  margin-inline-start: var(--pageInsetWide);
+  padding: 0 0 var(--spaceXs);
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  letter-spacing: var(--letterSpacingCaps);
+  text-transform: uppercase;
+  color: var(--colorWorkplaceHeadline);
+
+  @media screen and (max-width: $breakpoint-medium) {
+    max-width: min(940px, calc(100% - var(--cardInset)));
+    margin-inline-start: var(--cardInset);
+  }
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    max-width: min(940px, 100%);
+    margin-inline-start: 0;
+  }
+}
+
+.first {
+  margin-inline-start: 0;
+}
+
+.container-profile-small {
+  width: min(400px, 100%);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+}
+
+.container-profile-login-margin {
+  margin-inline-end: calc(3 * var(--space5xl) + var(--space2xl));
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    margin-inline-end: var(--space2xl);
+  }
+
+  @media screen and (max-width: $breakpoint-phone) {
+    margin-inline-end: 0;
+  }
+}

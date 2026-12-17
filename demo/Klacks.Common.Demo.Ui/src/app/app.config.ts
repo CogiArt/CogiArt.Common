@@ -1,0 +1,47 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Composition root of the demo: HTTP client with the demo request header, translations (library texts merged with the demo's
+ * own), the library configuration with all four languages and the demo notifier, and the start of theme, language and the server
+ * preferences. The first page waits until the language file is loaded.
+ */
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer } from '@angular/core';
+import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
+import { tap } from 'rxjs';
+import { kcTranslateLoader, provideKlacksCommon, UI_LANGUAGES } from '@klacks/common/core';
+import { PreferenceSyncService } from '@klacks/common/appearance';
+import { LanguageService } from '@klacks/common/language';
+import { ThemeService } from '@klacks/common/theme';
+import { DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from './demo.constants';
+import { DemoNotifier } from './demo-notifier';
+import { demoRequestInterceptor } from './demo-request.interceptor';
+import { DemoTranslateLoader } from './demo-translate-loader';
+
+const notifier = new DemoNotifier();
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideHttpClient(withInterceptors([demoRequestInterceptor])),
+    provideKlacksCommon({
+      storagePrefix: DEMO_STORAGE_PREFIX,
+      appName: DEMO_APP_NAME,
+      supportedLanguages: UI_LANGUAGES,
+      notifier,
+    }),
+    { provide: DemoNotifier, useValue: notifier },
+    importProvidersFrom(
+      TranslateModule.forRoot({
+        loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new DemoTranslateLoader()) },
+      }),
+    ),
+    provideAppInitializer(() => {
+      const preferences = inject(PreferenceSyncService);
+      preferences.failures.subscribe((key) => notifier.error(key));
+      inject(ThemeService).start();
+      return inject(LanguageService)
+        .start()
+        .pipe(tap(() => preferences.load()));
+    }),
+  ],
+};

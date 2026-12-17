@@ -10,9 +10,9 @@
 import { readFileSync } from 'fs';
 import { join, relative } from 'path';
 import * as ts from 'typescript';
-import { collectFiles } from './source-files.testing';
+import { collectFiles, DEMO_SOURCE_ROOT } from './source-files.testing';
 
-export const SCANNED_ROOTS: readonly string[] = ['src'];
+export const SCANNED_ROOTS: readonly string[] = ['src', DEMO_SOURCE_ROOT];
 
 const SOURCE_EXTENSION = '.ts';
 const SPEC_SUFFIX = '.spec.ts';

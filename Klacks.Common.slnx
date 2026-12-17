@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/demo/">
+    <Project Path="demo/Klacks.Common.Demo.Api/Klacks.Common.Demo.Api.csproj" />
+  </Folder>
   <Project Path="Klacks.Common.Api/Klacks.Common.Api.csproj" />
   <Project Path="Klacks.Common.Api.Tests/Klacks.Common.Api.Tests.csproj" />
 </Solution>
