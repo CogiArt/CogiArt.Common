@@ -53,8 +53,8 @@ app ends up with two copies.
 ### 2. Angular: path mapping (the library uses the app's packages)
 
 The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
-`@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome` and `@fortawesome/free-solid-svg-icons` directly (the last four
-lines came with the speech area; the app needs both FontAwesome packages in its own `package.json`, versions as in
+`@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome` and `@fortawesome/free-solid-svg-icons` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
+came with the speech area; the app needs both FontAwesome packages in its own `package.json`, versions as in
 `Klacks.Common.Ui/package.json`). They live outside the
 app folder, so the app must map these imports to **its own** `node_modules`. This is proven by the demo
 (`demo/Klacks.Common.Demo.Ui`) and the fresh-clone script:
