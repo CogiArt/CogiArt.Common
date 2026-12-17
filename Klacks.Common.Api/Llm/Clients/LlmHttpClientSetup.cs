@@ -1,0 +1,68 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Klacks.Common.Api.Llm.Clients;
+
+/// <summary>
+/// Registers the four named clients of the LLM area. Redirects are never followed (a redirect could carry the key header and the text to
+/// another host), no proxy is used, and a connection is reused for at most <see cref="LlmHttpClientLimits.PooledConnectionMinutes"/>
+/// minutes. The library refuses no destination: an app that keeps rules about private or LAN addresses, approvals or a proxy puts them
+/// into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
+/// update client also carries <see cref="ResponseObservingHandler"/>; the cloud speech client writes no log lines of its own.
+/// </summary>
+public static class LlmHttpClientSetup
+{
+    public static IServiceCollection AddKlacksCommonLlmHttpClients(this IServiceCollection services)
+    {
+        services.TryAddSingleton<ILlmHttpClientCustomizer, NoLlmHttpClientCustomizer>();
+
+        Customized(services.AddHttpClient(
+            LlmHttpClientNames.Llm,
+            client => client.Timeout = TimeSpan.FromMinutes(LlmHttpClientLimits.LlmTimeoutMinutes)));
+
+        Customized(services.AddHttpClient(
+                LlmHttpClientNames.Sync,
+                client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(LlmHttpClientLimits.SyncTimeoutSeconds);
+                    client.MaxResponseContentBufferSize = LlmHttpClientLimits.SyncMaxAnswerBytes;
+                })
+            .AddHttpMessageHandler(provider => new ResponseObservingHandler(provider.GetRequiredService<ILlmHttpClientCustomizer>())));
+
+        Customized(services.AddHttpClient(
+            LlmHttpClientNames.Discovery,
+            client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(LlmHttpClientLimits.DiscoveryTimeoutSeconds);
+                client.MaxResponseContentBufferSize = LlmHttpClientLimits.DiscoveryMaxAnswerBytes;
+            }));
+
+        Customized(services.AddHttpClient(LlmHttpClientNames.CloudStt, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .RemoveAllLoggers());
+        return services;
+    }
+
+    private static void Customized(IHttpClientBuilder builder)
+    {
+        var name = builder.Name;
+        builder
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+                provider.GetRequiredService<ILlmHttpClientCustomizer>().CreatePrimaryHandler(name, provider) ?? DefaultPrimaryHandler())
+            .ConfigureAdditionalHttpMessageHandlers((handlers, provider) =>
+            {
+                foreach (var handler in provider.GetRequiredService<ILlmHttpClientCustomizer>().CreateHandlers(name, provider))
+                {
+                    handlers.Add(handler);
+                }
+            });
+    }
+
+    private static SocketsHttpHandler DefaultPrimaryHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(LlmHttpClientLimits.PooledConnectionMinutes),
+    };
+}

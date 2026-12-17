@@ -1,0 +1,14 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Llm.Clients;
+
+/// <summary>
+/// The named HTTP clients of the LLM area: model calls, model update, provider discovery and cloud speech recognition.
+/// </summary>
+public static class LlmHttpClientNames
+{
+    public const string Llm = "llm";
+    public const string Sync = "llm-sync";
+    public const string Discovery = "llm-discovery";
+    public const string CloudStt = "cloud-stt";
+}

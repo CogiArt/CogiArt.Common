@@ -8,14 +8,15 @@ namespace Klacks.Common.Api.Tests.Architecture;
 /// <summary>
 /// Outbound HTTP of the library stays in the classes an including app can allow-list by their name: a file that builds or sends a
 /// request (<c>IHttpClientFactory</c>, <c>HttpRequestMessage</c>, <c>new HttpClient</c>, <c>.SendAsync(</c>) must be named
-/// <c>*SttClient</c>, <c>*SpeechProviderClient</c>, <c>*CleanupClient</c> or <c>*TtsClient</c>; the one exception is the key handler of
-/// the named client of the speech service, a <c>DelegatingHandler</c>.
+/// <c>*SttClient</c>, <c>*SpeechProviderClient</c>, <c>*CleanupClient</c>, <c>*TtsClient</c> or <c>*LlmProviderClient</c>; the exceptions are
+/// the key handler of the named client of the speech service and the observing handler of the model update client (both
+/// <c>DelegatingHandler</c>s that pass the request on) and the LLM provider factory (it creates named clients and sends nothing).
 /// </summary>
 [TestFixture]
 public partial class OutboundHttpGuardTests
 {
-    private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient"];
-    private static readonly string[] AllowedFiles = ["LocalSttApiKeyHandler"];
+    private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient", "LlmProviderClient"];
+    private static readonly string[] AllowedFiles = ["LocalSttApiKeyHandler", "LlmProviderFactory", "ResponseObservingHandler"];
 
     [Test]
     public void Only_classes_with_an_allowed_client_suffix_send_http()
@@ -37,7 +38,12 @@ public partial class OutboundHttpGuardTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        senders.ShouldBe(["CloudSttClient", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient"]);
+        senders.ShouldBe(
+        [
+            "BaseHttpLlmProviderClient", "CloudSttClient", "DeepSeekLlmProviderClient", "GenericOpenAiCompatibleLlmProviderClient",
+            "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "MistralLlmProviderClient",
+            "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler",
+        ]);
     }
 
     [Test]
