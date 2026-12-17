@@ -22,7 +22,6 @@ export const WEB_RISK_ICON = faTriangleExclamation;
 
 export const WEB_SOURCE: ProviderCandidateSource = 'web';
 
-export const WEB_SEARCH_PROVIDER_NAMES: readonly string[] = ['DeepSeek', 'Anthropic'];
 export const WEB_SEARCH_PROVIDER_SEPARATOR = ', ';
 
 export const WEB_SEARCH_DONE: WebSearchAvailability = 'Done';

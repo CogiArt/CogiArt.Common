@@ -20,5 +20,5 @@ export interface KlacksCommonConfig {
   readonly speechInputHooks?: KcSpeechInputHooks;
   readonly spokenTokenPrefixes?: readonly string[];
   readonly llmHooks?: KcLlmHooks;
-  readonly llmWebSearch?: boolean;
+  readonly llmWebSearch?: readonly string[];
 }

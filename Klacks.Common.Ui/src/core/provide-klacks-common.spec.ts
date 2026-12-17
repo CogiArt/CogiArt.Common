@@ -137,19 +137,19 @@ describe('provideKlacksCommon', () => {
     expect(() => TestBed.inject(KC_LLM_HOOKS).afterAiStep()).not.toThrow();
   });
 
-  it('llmWebSearch defaults to false', () => {
+  it('llmWebSearch defaults to no provider, so no web search is offered', () => {
     TestBed.configureTestingModule({ providers: [kcTestConfig()] });
 
-    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toBe(false);
+    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toEqual([]);
   });
 
   it('provides the LLM hooks and the web search switch when the app gives them', () => {
     const llmHooks = { afterAiStep: vi.fn() };
-    TestBed.configureTestingModule({ providers: [kcTestConfig({ llmHooks, llmWebSearch: true })] });
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ llmHooks, llmWebSearch: ['Alpha AI', 'Beta AI'] })] });
 
     TestBed.inject(KC_LLM_HOOKS).afterAiStep();
 
     expect(llmHooks.afterAiStep).toHaveBeenCalledTimes(1);
-    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toBe(true);
+    expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toEqual(['Alpha AI', 'Beta AI']);
   });
 });

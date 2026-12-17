@@ -120,6 +120,8 @@ provideKlacksCommon({
   micPermissionReset: () => shell.resetMicPermission(),   // optional (KC_MIC_PERMISSION_RESET), see section 6
   speechInputHooks: { beforeRecording: () => shell.pauseMedia() }, // optional (KC_SPEECH_INPUT_HOOKS), see section 6
   spokenTokenPrefixes: ['NAME', 'MAIL'],          // optional (KC_SPOKEN_TOKEN_PREFIXES), see section 6; default none
+  llmHooks: { afterAiStep: () => … },             // optional (KC_LLM_HOOKS), see section 7
+  llmWebSearch: ['DeepSeek', 'Anthropic'],        // optional (KC_LLM_WEB_SEARCH), see section 7; default none = no web search
 }),
 importProvidersFrom(TranslateModule.forRoot({
   loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new AppLoader()) },

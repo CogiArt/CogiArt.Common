@@ -15,7 +15,9 @@
  * the dialog stays closable and the request is dropped when it goes). The new candidates are added after the catalog ones,
  * the choices stay, and the status line says what became of the search. A web candidate is marked as unverified on its row,
  * and while one is listed a visible warning says that its address can be fake.
- * @param webSearchOffered - True when the app offers the web search (KC_LLM_WEB_SEARCH); without it the globe is not shown
+ * @param webSearchOffered - True when the app names at least one provider whose web search it uses (KC_LLM_WEB_SEARCH); without
+ *   one the globe is not shown
+ * @param searchProviders - Those provider names as the app gives them, joined for the text that says when the search works
  * @param loading - True while the list loads
  * @param busy - True while the chosen providers are created
  * @param searching - True while the web search runs
@@ -62,7 +64,6 @@ import {
   WEB_SEARCH_DONE,
   WEB_SEARCH_ICON,
   WEB_SEARCH_NOTHING_NEW_KEY,
-  WEB_SEARCH_PROVIDER_NAMES,
   WEB_SEARCH_PROVIDER_SEPARATOR,
   WEB_SEARCH_TEXT_KEYS,
   WEB_SOURCE,
@@ -86,7 +87,8 @@ export class KcLlmProviderDiscoverDialogComponent {
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
   readonly activeModal = inject(NgbActiveModal);
-  readonly webSearchOffered = inject(KC_LLM_WEB_SEARCH);
+  private readonly webSearchProviders = inject(KC_LLM_WEB_SEARCH);
+  readonly webSearchOffered = this.webSearchProviders.length > 0;
 
   readonly importedKey = IMPORTED_KEY;
   readonly docsIcon = DOCS_ICON;
@@ -97,7 +99,7 @@ export class KcLlmProviderDiscoverDialogComponent {
   readonly webSearchIcon = WEB_SEARCH_ICON;
   readonly webRiskIcon = WEB_RISK_ICON;
   readonly webSource = WEB_SOURCE;
-  readonly searchProviders = WEB_SEARCH_PROVIDER_NAMES.join(WEB_SEARCH_PROVIDER_SEPARATOR);
+  readonly searchProviders = this.webSearchProviders.join(WEB_SEARCH_PROVIDER_SEPARATOR);
 
   readonly loading = signal(true);
   readonly busy = signal(false);

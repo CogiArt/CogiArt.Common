@@ -19,7 +19,8 @@
  * KC_DIALOG_OPENER - opens the library's dialogs (defaults to openKcDialog over NgbModal: no dismiss while the dialog is busy, and
  *   the dialog ends with its opener); an app may wrap it, e.g. to let every dismiss through once its session has ended
  * KC_LLM_HOOKS - told after an AI setup step (defaults to doing nothing)
- * KC_LLM_WEB_SEARCH - true when the app offers a web search for the provider discovery (defaults to false)
+ * KC_LLM_WEB_SEARCH - the names of the providers whose web search the app uses for the provider discovery, shown in its texts;
+ *   empty (the default) means the app offers no web search
  */
 import { inject, InjectionToken, Type } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -68,4 +69,4 @@ export const KC_LLM_HOOKS = new InjectionToken<KcLlmHooks>('KC_LLM_HOOKS', {
   providedIn: 'root',
   factory: (): KcLlmHooks => ({ afterAiStep: () => undefined }),
 });
-export const KC_LLM_WEB_SEARCH = new InjectionToken<boolean>('KC_LLM_WEB_SEARCH', { providedIn: 'root', factory: () => false });
+export const KC_LLM_WEB_SEARCH = new InjectionToken<readonly string[]>('KC_LLM_WEB_SEARCH', { providedIn: 'root', factory: () => [] });

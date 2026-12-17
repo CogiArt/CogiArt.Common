@@ -35,10 +35,11 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
   };
   const toastTexts = (): string[] => notifier.success.mock.calls.map(([key]) => key);
 
-  let webSearchOffered = true;
+  const APP_SEARCH_PROVIDERS: readonly string[] = ['DeepSeek', 'Anthropic'];
+  let webSearchProviders: readonly string[] = APP_SEARCH_PROVIDERS;
 
   beforeEach(() => {
-    webSearchOffered = true;
+    webSearchProviders = APP_SEARCH_PROVIDERS;
     notifier.error.mockClear();
     notifier.success.mockClear();
   });
@@ -63,7 +64,7 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
         LlmSettingsPageService,
         { provide: NgbActiveModal, useValue: activeModal },
         kcTestTranslation(),
-        kcTestConfig({ notifier, llmWebSearch: webSearchOffered }),
+        kcTestConfig({ notifier, llmWebSearch: webSearchProviders }),
       ],
     });
     useEnglish();
@@ -563,7 +564,7 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
     const webWire = (providerId: string): ProviderCandidateWire => wireOf(providerId, { source: 'Web' });
 
     it('without llmWebSearch the discover dialog shows no web search button', async () => {
-      webSearchOffered = false;
+      webSearchProviders = [];
       await openWith([wireOf('a')]);
 
       expect(host.querySelector('#kc-provider-discover-search')).toBeNull();
@@ -673,6 +674,15 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       request.flush(null, NO_CONTENT);
       await settle(fixture);
       settleReloads();
+    });
+
+    it('names the providers the app gives when the web search is not configured', async () => {
+      webSearchProviders = ['Alpha AI'];
+      await openWith([wireOf('a'), webWire('web-x')]);
+
+      await answer(await search(), 'NotConfigured', [wireOf('a'), webWire('web-x')]);
+
+      expect(textOf(host)).toContain('whose web search TestApp supports (today: Alpha AI)');
     });
 
     it.each([
