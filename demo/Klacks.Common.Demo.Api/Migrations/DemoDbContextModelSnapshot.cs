@@ -23,6 +23,208 @@ namespace Klacks.Common.Demo.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Settings.LlmModelSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AddedBySync")
+                        .HasColumnType("boolean")
+                        .HasColumnName("added_by_sync");
+
+                    b.Property<string>("ApiModelId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("api_model_id");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model_id");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("model_name");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_llm_model_setting");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("ix_llm_model_setting_is_default")
+                        .HasFilter("\"is_default\" = true");
+
+                    b.HasIndex("ModelId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_llm_model_setting_model_id");
+
+                    b.HasIndex("ProviderId")
+                        .HasDatabaseName("ix_llm_model_setting_provider_id");
+
+                    b.ToTable("llm_model_setting", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Settings.LlmProviderSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApiVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("api_version");
+
+                    b.Property<string>("BaseUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("base_url");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("ProtectedApiKey")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("protected_api_key");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider_id");
+
+                    b.Property<string>("ProviderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_name");
+
+                    b.Property<bool>("RequiresApiKey")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_api_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_llm_provider_setting");
+
+                    b.HasAlternateKey("ProviderId")
+                        .HasName("ak_llm_provider_setting_provider_id");
+
+                    b.HasIndex("ProviderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_llm_provider_setting_provider_id");
+
+                    b.ToTable("llm_provider_setting", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Sync.LlmModelSyncLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<string>>("DeactivatedModelNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("deactivated_model_names");
+
+                    b.Property<int>("DeactivatedModelsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("deactivated_models_count");
+
+                    b.PrimitiveCollection<List<string>>("FailedModelNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("failed_model_names");
+
+                    b.Property<int>("FailedModelsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_models_count");
+
+                    b.PrimitiveCollection<List<string>>("NewModelNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("new_model_names");
+
+                    b.Property<int>("NewModelsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_models_count");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider_id");
+
+                    b.Property<string>("ProviderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_name");
+
+                    b.Property<DateTime>("SyncedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_llm_model_sync_log");
+
+                    b.HasIndex("SyncedUtc")
+                        .HasDatabaseName("ix_llm_model_sync_log_synced_utc");
+
+                    b.ToTable("llm_model_sync_log", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Tasks.LlmTaskModel", b =>
+                {
+                    b.Property<string>("TaskKey")
+                        .HasColumnType("text")
+                        .HasColumnName("task_key");
+
+                    b.Property<Guid>("ModelSettingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("model_setting_id");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("TaskKey")
+                        .HasName("pk_llm_task_model");
+
+                    b.HasIndex("ModelSettingId")
+                        .HasDatabaseName("ix_llm_task_model_model_setting_id");
+
+                    b.ToTable("llm_task_model", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Common.Api.Preferences.OwnerPreference", b =>
                 {
                     b.Property<int>("OwnerId")
@@ -132,6 +334,65 @@ namespace Klacks.Common.Demo.Api.Migrations
 
                             t.HasCheckConstraint("ck_speech_setting_single_row", "id = 1");
                         });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Settings.LlmModelSetting", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.Llm.Settings.LlmProviderSetting", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .HasPrincipalKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_llm_model_setting_llm_provider_setting_provider_id");
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Sync.LlmModelSyncLog", b =>
+                {
+                    b.OwnsMany("Klacks.Common.Api.Llm.Sync.LlmModelSyncTestResult", "ModelTestResults", b1 =>
+                        {
+                            b1.Property<Guid>("LlmModelSyncLogId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("ApiModelId")
+                                .IsRequired();
+
+                            b1.Property<int>("DurationMs");
+
+                            b1.Property<int?>("ErrorKind");
+
+                            b1.Property<string>("ModelName")
+                                .IsRequired();
+
+                            b1.Property<bool>("Passed");
+
+                            b1.HasKey("LlmModelSyncLogId", "__synthesizedOrdinal")
+                                .HasName("pk_llm_model_sync_log");
+
+                            b1.ToTable("llm_model_sync_log");
+
+                            b1
+                                .ToJson("model_test_results")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LlmModelSyncLogId")
+                                .HasConstraintName("fk_llm_model_sync_log_llm_model_sync_log_llm_model_sync_log_id");
+                        });
+
+                    b.Navigation("ModelTestResults");
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Llm.Tasks.LlmTaskModel", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.Llm.Settings.LlmModelSetting", null)
+                        .WithMany()
+                        .HasForeignKey("ModelSettingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_llm_task_model_llm_model_setting_model_setting_id");
                 });
 #pragma warning restore 612, 618
         }

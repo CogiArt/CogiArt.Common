@@ -7,6 +7,7 @@ using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
@@ -20,11 +21,14 @@ namespace Klacks.Common.Api.Tests.Api;
 /// <summary>
 /// A minimal app host over the test database that maps the preferences and the speech area like an including app (enums as strings
 /// through <c>ConfigureHttpJsonOptions</c>), records the endpoint kinds the library hands to its configure callbacks and captures every
-/// log line. The speech service address is <see cref="TestSpeechServiceUrl"/> (a closed port) unless the test configures another.
+/// log line. Data Protection is an ephemeral provider (no key ring is written) and the secret purpose is <see cref="TestSecretPurpose"/>.
+/// The speech service address is <see cref="TestSpeechServiceUrl"/> (a closed port) unless the test configures another.
 /// </summary>
 internal sealed class TestHost : IAsyncDisposable
 {
     internal const string TestSpeechServiceUrl = "http://127.0.0.1:9/";
+
+    internal const string TestSecretPurpose = "Klacks.Common.Tests.Secrets.v1";
 
     private readonly WebApplication _app;
 
@@ -73,11 +77,13 @@ internal sealed class TestHost : IAsyncDisposable
         builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
         builder.Services.AddDbContext<TestDbContext>(options =>
             options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
+        builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddKlacksCommon<TestDbContext>(options =>
         {
             options.SupportedUiLanguages = supportedLanguages;
             options.Speech.LocalSttUrl = TestSpeechServiceUrl;
+            options.Llm.SecretPurpose = TestSecretPurpose;
             speech?.Invoke(options.Speech);
         });
         builder.Services.AddProblemDetails();

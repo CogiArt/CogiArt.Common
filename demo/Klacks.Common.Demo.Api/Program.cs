@@ -8,6 +8,7 @@ using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Demo.Api;
 using Klacks.Common.Demo.Api.FakeStt;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 // Demo host of the library: the preferences and the speech area over the database klacks_common_demo (migrated at start), the
@@ -15,7 +16,8 @@ using Microsoft.EntityFrameworkCore;
 // Read). Speech runs without any real service or key: Demo:Speech points the library at the fake speech service and the fake
 // cleanup service of this host, and the demo's correction model stands in for a language model (Demo:Speech:CorrectionMode). The
 // fake speech service also stands in for the voice (Demo:Speech:VoiceMode); Demo:Speech:FakeCloudProvider names a stand-in cloud
-// provider, and Demo:Speech:LocalSttAvailable=false runs the demo like an app without a local speech service.
+// provider, and Demo:Speech:LocalSttAvailable=false runs the demo like an app without a local speech service. Stored LLM keys are
+// protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings).
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -23,6 +25,7 @@ var connectionString = builder.Configuration.GetConnectionString(DemoSettings.Co
 var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguagesKey] ?? string.Empty)
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
 builder.Services.AddDbContext<DemoDbContext>(options => DemoDatabase.Configure(options, connectionString));
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
@@ -36,6 +39,7 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     }
 
     builder.Configuration.GetSection(DemoSettings.SpeechSectionKey).Bind(options.Speech);
+    options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
 });
 builder.Services.AddProblemDetails();

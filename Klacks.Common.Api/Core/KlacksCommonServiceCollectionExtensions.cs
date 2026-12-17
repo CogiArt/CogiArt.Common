@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Llm;
+using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +13,9 @@ namespace Klacks.Common.Api.Core;
 /// <summary>
 /// Registers the library's services over the app's own database context. The ports (<see cref="ICurrentOwnerId"/>,
 /// <see cref="IUiLanguageChangedHook"/>, <see cref="TimeProvider"/> and those of the speech area) get defaults only when the app
-/// registered none, so an app may register its own before this call. The speech address is checked when the app starts.
+/// registered none, so an app may register its own before this call. The speech address, the LLM tasks and the secret purpose are
+/// checked when the app starts. The library never configures Data Protection: the app calls <c>AddDataProtection</c> (application name,
+/// key ring) and the default <see cref="ISecretProtector"/> only consumes its <c>IDataProtectionProvider</c>.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -24,13 +28,17 @@ public static class KlacksCommonServiceCollectionExtensions
             options.Configure(configure);
         }
 
-        options.Validate(value => value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage).ValidateOnStart();
+        options.Validate(value => value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
+            .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
+            .Validate(value => !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICurrentOwnerId, SingleOwnerId>();
         services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
+        services.TryAddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         services.AddKlacksCommonSpeech<TContext>();
         return services;
     }

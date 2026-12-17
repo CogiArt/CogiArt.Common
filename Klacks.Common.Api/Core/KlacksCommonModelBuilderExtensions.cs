@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ public static class KlacksCommonModelBuilderExtensions
     {
         OwnerPreferenceModelConfiguration.Apply(modelBuilder);
         SpeechModelConfiguration.Apply(modelBuilder);
+        LlmModelConfiguration.Apply(modelBuilder);
         return modelBuilder;
     }
 }
