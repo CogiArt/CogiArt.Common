@@ -11,12 +11,14 @@ namespace Klacks.Common.Api.Llm.Providers;
 /// The one decision whether a stored model can answer: its provider exists, model and provider are usable by the stored settings
 /// (<see cref="LlmEndpointPolicy"/>) and the provider's stored key, if any, still opens. The resolver, the task list and the task choice
 /// all ask here, so the list never shows a model as effective that the resolver would pass over. A key that does not open is logged
-/// with the provider id and the exception type only.
+/// with the provider id and the exception type only, once per provider and stored value for the life of the process (<see cref="UnreadableKeyLog"/>).
 /// </summary>
 /// <param name="endpointPolicy">Decides whether a stored model and provider are usable by their settings</param>
 /// <param name="protector">Decrypts the stored API key</param>
+/// <param name="reported">Remembers which unreadable keys were already logged</param>
 /// <param name="logger">Receives the error when a stored key cannot be decrypted</param>
-public sealed class LlmModelUsability(LlmEndpointPolicy endpointPolicy, ISecretProtector protector, ILogger<LlmModelUsability> logger)
+public sealed class LlmModelUsability(
+    LlmEndpointPolicy endpointPolicy, ISecretProtector protector, UnreadableKeyLog reported, ILogger<LlmModelUsability> logger)
 {
     /// <summary>
     /// True when the model can answer; <paramref name="apiKey"/> is then the decrypted key, or null for a provider that stores none.
@@ -70,6 +72,11 @@ public sealed class LlmModelUsability(LlmEndpointPolicy endpointPolicy, ISecretP
         }
         catch (CryptographicException exception)
         {
+            if (!reported.ShouldReport(provider.ProviderId, provider.ProtectedApiKey))
+            {
+                return false;
+            }
+
             logger.LogError(
                 "The stored API key of provider {ProviderId} cannot be decrypted ({ExceptionType}); enter the key again",
                 provider.ProviderId, exception.GetType().Name);

@@ -37,8 +37,9 @@ internal static class LlmFactoryBuilder
     internal static IServiceCollection AddLlmTestServices(this IServiceCollection services) =>
         services.AddLogging().AddSingleton(Microsoft.Extensions.Options.Options.Create(Options()));
 
-    internal static LlmModelUsability Usability(ISecretProtector protector, ILogger<LlmModelUsability>? logger = null) =>
-        new(new LlmEndpointPolicy(Microsoft.Extensions.Options.Options.Create(Options())), protector,
+    internal static LlmModelUsability Usability(
+        ISecretProtector protector, ILogger<LlmModelUsability>? logger = null, UnreadableKeyLog? reported = null) =>
+        new(new LlmEndpointPolicy(Microsoft.Extensions.Options.Options.Create(Options())), protector, reported ?? new UnreadableKeyLog(),
             logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance);
 
     internal static LlmProviderFactory Factory(
