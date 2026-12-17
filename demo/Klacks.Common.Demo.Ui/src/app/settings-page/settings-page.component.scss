@@ -33,6 +33,19 @@ $breakpoint-phone: 480px;
   }
 }
 
+.demo-settings-llm {
+  display: block;
+  padding-inline-start: var(--pageInsetWide);
+
+  @media screen and (max-width: $breakpoint-medium) {
+    padding-inline-start: var(--cardInset);
+  }
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    padding-inline-start: 0;
+  }
+}
+
 .demo-settings-section-heading {
   box-sizing: border-box;
   max-width: min(940px, calc(100% - var(--pageInsetWide)));
