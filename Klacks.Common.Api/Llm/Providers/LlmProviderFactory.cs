@@ -1,10 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.Cryptography;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Clients.Anthropic;
 using Klacks.Common.Api.Llm.Clients.Gemini;
-using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Llm.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,17 +20,15 @@ namespace Klacks.Common.Api.Llm.Providers;
 /// <param name="settings">Stored providers and models</param>
 /// <param name="taskModels">The model chosen per task</param>
 /// <param name="registry">The tasks the app declared</param>
-/// <param name="endpointPolicy">Decides whether a stored model and provider are usable</param>
-/// <param name="protector">Decrypts the stored API key</param>
-/// <param name="logger">Receives the error when a stored key cannot be decrypted</param>
+/// <param name="usability">Decides whether a stored model can answer and decrypts its provider's key</param>
+/// <param name="logger">Receives the note when a task's model is passed over</param>
 public sealed class LlmProviderFactory(
     IServiceProvider serviceProvider,
     IHttpClientFactory httpClientFactory,
     ILlmSettingsRepository settings,
     ILlmTaskModelRepository taskModels,
     LlmTaskRegistry registry,
-    LlmEndpointPolicy endpointPolicy,
-    ISecretProtector protector,
+    LlmModelUsability usability,
     ILogger<LlmProviderFactory> logger) : ILlmProviderFactory
 {
     public const string UndeclaredTaskMessage = "The task is not declared by the app.";
@@ -80,13 +76,23 @@ public sealed class LlmProviderFactory(
     /// </summary>
     /// <param name="stored">The stored provider</param>
     /// <param name="httpClient">The HTTP client the provider talks through</param>
-    public ILLMProvider? CreateProvider(LlmProviderSetting stored, HttpClient httpClient)
+    public ILLMProvider? CreateProvider(LlmProviderSetting stored, HttpClient httpClient) =>
+        usability.TryOpenKey(stored, out var apiKey) ? Build(stored, apiKey, httpClient) : null;
+
+    private async Task<ConfiguredLlm?> ConfigureAsync(LlmModelSetting model, CancellationToken cancellationToken)
     {
-        if (!TryUnprotectApiKey(stored, out var apiKey))
+        var stored = await settings.FindProviderAsync(model.ProviderId, cancellationToken);
+        if (!usability.TryOpen(model, stored, out var apiKey))
         {
             return null;
         }
 
+        var provider = Build(stored!, apiKey, httpClientFactory.CreateClient(LlmHttpClientNames.Llm));
+        return new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null);
+    }
+
+    private ILLMProvider Build(LlmProviderSetting stored, string? apiKey, HttpClient httpClient)
+    {
         var providerType = ProviderTypes.GetValueOrDefault(stored.ProviderId, typeof(GenericOpenAiCompatibleLlmProviderClient));
         var provider = (ILLMProvider)ActivatorUtilities.CreateInstance(serviceProvider, providerType, httpClient);
         provider.Configure(new LLMProvider
@@ -100,41 +106,5 @@ public sealed class LlmProviderFactory(
             RequiresApiKey = stored.RequiresApiKey,
         });
         return provider;
-    }
-
-    private async Task<ConfiguredLlm?> ConfigureAsync(LlmModelSetting model, CancellationToken cancellationToken)
-    {
-        var stored = await settings.FindProviderAsync(model.ProviderId, cancellationToken);
-        if (stored is null || !endpointPolicy.IsUsable(model, stored))
-        {
-            return null;
-        }
-
-        var provider = CreateProvider(stored, httpClientFactory.CreateClient(LlmHttpClientNames.Llm));
-        return provider is null
-            ? null
-            : new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored.BaseUrl : null);
-    }
-
-    private bool TryUnprotectApiKey(LlmProviderSetting stored, out string? apiKey)
-    {
-        apiKey = null;
-        if (string.IsNullOrEmpty(stored.ProtectedApiKey))
-        {
-            return true;
-        }
-
-        try
-        {
-            apiKey = protector.Unprotect(stored.ProtectedApiKey);
-            return true;
-        }
-        catch (CryptographicException exception)
-        {
-            logger.LogError(
-                "The stored API key of provider {ProviderId} cannot be decrypted ({ExceptionType}); enter the key again",
-                stored.ProviderId, exception.GetType().Name);
-            return false;
-        }
     }
 }

@@ -265,6 +265,38 @@ public class LlmTaskModelServiceTests
         (await Repository().ListAsync(CancellationToken.None)).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task List_shows_the_default_as_effective_when_the_stored_key_of_the_task_model_no_longer_opens()
+    {
+        await Service().SetAsync(WritingTask, TaskModel, CancellationToken.None);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == TaskProvider)).ProtectedApiKey = "not-a-protected-payload";
+            await context.SaveChangesAsync();
+        }
+
+        var list = await Service().ListAsync(CancellationToken.None);
+        var resolved = await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None);
+
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", TaskModel, DefaultModel, "Default model", false));
+        resolved.ShouldNotBeNull().ApiModelId.ShouldBe(DefaultApiModel);
+    }
+
+    [Test]
+    public async Task List_shows_no_effective_model_when_the_key_of_the_default_no_longer_opens()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == DefaultProvider)).ProtectedApiKey = "not-a-protected-payload";
+            await context.SaveChangesAsync();
+        }
+
+        var list = await Service().ListAsync(CancellationToken.None);
+
+        list[0].ShouldBe(new LlmTaskSummary(WritingTask, "llm.task.writing", null, null, null, false));
+        (await Factory().ResolveForTaskAsync(WritingTask, CancellationToken.None)).ShouldBeNull();
+    }
+
     private LlmProviderFactory Factory() =>
         LlmFactoryBuilder.Factory(_services, NewContext(), _protector, NullLogger<LlmProviderFactory>.Instance);
 
@@ -274,7 +306,7 @@ public class LlmTaskModelServiceTests
         var options = Options.Create(LlmFactoryBuilder.Options());
         return new LlmTaskModelService(
             settings ?? new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context),
-            new LlmTaskRegistry(options), new LlmEndpointPolicy(options), new FixedTimeProvider(Now));
+            new LlmTaskRegistry(options), LlmFactoryBuilder.Usability(_protector), new FixedTimeProvider(Now));
     }
 
     private LlmTaskModelRepository<TestDbContext> Repository() => new(NewContext());

@@ -37,6 +37,10 @@ internal static class LlmFactoryBuilder
     internal static IServiceCollection AddLlmTestServices(this IServiceCollection services) =>
         services.AddLogging().AddSingleton(Microsoft.Extensions.Options.Options.Create(Options()));
 
+    internal static LlmModelUsability Usability(ISecretProtector protector, ILogger<LlmModelUsability>? logger = null) =>
+        new(new LlmEndpointPolicy(Microsoft.Extensions.Options.Options.Create(Options())), protector,
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance);
+
     internal static LlmProviderFactory Factory(
         IServiceProvider services, TestDbContext context, ISecretProtector protector, ILogger<LlmProviderFactory> logger,
         ILlmSettingsRepository? settings = null)
@@ -48,8 +52,7 @@ internal static class LlmFactoryBuilder
             settings ?? new LlmSettingsRepository<TestDbContext>(context),
             new LlmTaskModelRepository<TestDbContext>(context),
             new LlmTaskRegistry(options),
-            new LlmEndpointPolicy(options),
-            protector,
+            Usability(protector, new ForwardingLogger<LlmModelUsability>(logger)),
             logger);
     }
 }
