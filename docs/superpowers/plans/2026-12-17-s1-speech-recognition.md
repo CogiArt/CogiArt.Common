@@ -247,7 +247,7 @@ UI (`Klacks.Common.Ui/src/`, new entry `@klacks/common/speech` → `speech/index
   - `Refiner_maps_every_step_combination_to_its_correction` (table test over rules 1–5).
   - `A_successful_transcription_answers_correction_and_omits_a_null_before_cleanup` (JSON keys exactly `text`, `correction`).
   - `The_microphone_test_without_correct_answers_skipped_and_asks_no_model`.
-  - `Every_transcription_logs_one_duration_line_with_numbers_and_ids_only` (captured logger: the line has the six placeholders, contains neither transcript nor glossary term).
+  - `Every_transcription_logs_one_duration_line_with_numbers_and_ids_only` (captured logger: the line has all eight placeholders, contains neither transcript nor glossary term).
   - `A_chosen_cloud_model_never_reaches_the_local_service_and_a_local_one_never_the_cloud` (kept from Distill, asserted on both fakes).
 - [ ] **Step 2: Run** `dotnet test Klacks.Common.slnx --filter "FullyQualifiedName~Transcri|FullyQualifiedName~Stt|FullyQualifiedName~Refiner|FullyQualifiedName~Glossary"` → FAIL.
 - [ ] **Step 3: Implement** by copying; the transcribe endpoint reads the raw body with `BoundedBodyReader`, checks query language before
