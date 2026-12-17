@@ -326,3 +326,9 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   (`provideKlacksCommon({ openSpeechSettings })`); the new component `<kc-speech-local-unreachable-hint>` shows the text and, only with
   that port, a "Choose model" button that calls it. The server's existing rule stays: an installation without any local speech
   service (`Speech.LocalSttAvailable = false`) uses a cloud model by configuration; that is a set-up decision, not a fallback.
+- **Start check of model and area switches (B3):** `AddKlacksCommon<TContext>` registers the hosted service
+  `KlacksCommonModelCheckService<TContext>`; at host start it resolves the app's context in a scope and compares its EF model (no
+  database query) with `Speech.Enabled` and `Llm.Enabled`: an area that is on needs all its entity types, an area that is off must
+  have none. A mismatch stops the start with a message naming the switch and the fix (`KlacksCommonModelCheck.*Message`). A hosted
+  service rather than a startup filter, so a headless host is checked as well. Tested for the four mismatches, both at once, and the
+  four consistent combinations.

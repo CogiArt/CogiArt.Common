@@ -1,0 +1,34 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Core;
+
+/// <summary>
+/// Stops the host start when the app's EF model and the area switches disagree (<see cref="KlacksCommonModelCheck"/>). It resolves the
+/// app's context in its own scope and reads only its model; no database is asked. A hosted service, so a headless host without a
+/// request pipeline is checked too.
+/// </summary>
+/// <param name="scopes">Creates the scope the app's context is resolved in</param>
+/// <param name="options">The area switches</param>
+public sealed class KlacksCommonModelCheckService<TContext>(IServiceScopeFactory scopes, IOptions<KlacksCommonOptions> options) : IHostedService
+    where TContext : DbContext
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        using var scope = scopes.CreateScope();
+        var model = scope.ServiceProvider.GetRequiredService<TContext>().Model;
+        var mismatches = KlacksCommonModelCheck.Mismatches(model, options.Value.Speech.Enabled, options.Value.Llm.Enabled);
+        if (mismatches.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, mismatches));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}

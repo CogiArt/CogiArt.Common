@@ -122,12 +122,12 @@ public class SpeechOnlyHostTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Services.AddDbContext<TestDbContext>(options => options
+        builder.Services.AddDbContext<SpeechOnlyTestDbContext>(options => options
             .UseNpgsql(TestDatabase.ConnectionString)
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(new TableRefusingInterceptor(TableRefusingInterceptor.Llm)));
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        builder.Services.AddKlacksCommon<TestDbContext>(options => options.Speech.LocalSttUrl = ServiceAddress);
+        builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(options => options.Speech.LocalSttUrl = ServiceAddress);
         builder.Services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => service);
         builder.Services.AddProblemDetails();
         return builder.Build();

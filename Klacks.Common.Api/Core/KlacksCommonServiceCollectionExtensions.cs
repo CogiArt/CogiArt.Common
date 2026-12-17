@@ -28,7 +28,9 @@ namespace Klacks.Common.Api.Core;
 /// <see cref="KcSpeechOptions.Enabled"/> in the same callback (same rule as the LLM switch): then nothing of it is registered, its
 /// address is not checked and the bridge to the LLM area is left out too. With <see cref="KcSpeechOptions.RequireAppCorrectionResolver"/>
 /// or <see cref="KcSpeechOptions.RequireAppCloudSpeechProviderSource"/> the start fails while the active (last) registration of that
-/// port is the library's own default; a factory registration counts as the app's.
+/// port is the library's own default; a factory registration counts as the app's. At host start
+/// <see cref="KlacksCommonModelCheckService{TContext}"/> compares the app's EF model with the two switches (speech tables exactly when
+/// speech is on, LLM tables exactly when the LLM area is on) and stops the start on a mismatch; only the model is read.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -64,6 +66,7 @@ public static class KlacksCommonServiceCollectionExtensions
         services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
+        services.AddHostedService<KlacksCommonModelCheckService<TContext>>();
         if (llmEnabled)
         {
             services.AddKlacksCommonLlm<TContext>();

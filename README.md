@@ -209,6 +209,13 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   LLM area and no speech (`Speech.Enabled = false`, `Llm.Enabled = true`, `Llm | WithoutSpeech`); none of them needs a UI entry. The
   existing call `ApplyKlacksCommonConfigurations()` / `(KlacksCommonAreas.Llm)` keeps adding the speech tables, so an app that says
   nothing changes nothing.
+- **Start check: model and switches must agree.** `AddKlacksCommon<TContext>` registers a hosted service
+  (`KlacksCommonModelCheckService<TContext>`, so a headless host is checked too) that, at host start, resolves `TContext` in a scope and
+  reads only its EF model (no database query). Speech on needs the `speech_` tables, speech off must not have them; the same for the
+  LLM area and the `llm_` tables. A mismatch stops the start with an `InvalidOperationException` that names the switch and the fix
+  (`KlacksCommonModelCheck.SpeechWithoutTablesMessage`, `SpeechTablesWithoutAreaMessage`, `LlmWithoutTablesMessage`,
+  `LlmTablesWithoutAreaMessage`; both are listed when both areas disagree). Fix: pass the matching `KlacksCommonAreas` flags
+  (`WithoutSpeech` exactly when `Speech.Enabled = false`, `Llm` exactly when `Llm.Enabled = true`) or change the switch.
 - Each app keeps **its own DbContext and migrations**. After the first integration, `dotnet ef migrations add` must produce **no**
   change for Distill, because table, column, index and constraint names are Distill's. New apps get the tables with their first
   migration.
@@ -735,7 +742,8 @@ customizer.
 
 **Tables.** The library's tables are its own (`owner_preference`, `speech_setting`, `speech_glossary_entry`, the four `llm_` tables;
 names and keys as in Distill). An app with older tables of the same purpose migrates the rows once into them; the library never
-reads an app table directly (only through the ports above).
+reads an app table directly (only through the ports above). The start check (section 5) holds here too: with an area on, the app's model must
+contain that area's library tables, even while the app's own older tables still exist next to them.
 
 ## Development
 
