@@ -46,8 +46,8 @@
  * @param listening - The microphone listens during a spoken answer (speech interruption)
  * @param localUnreachable - The local speech service did not answer (the status said so, or a recording came back 502 Unreachable,
  *   which the server answers only for a local model); the bar shows kc-speech-local-unreachable-hint, which offers the model choice.
- *   The controller never switches to a cloud model and never sends a recording again; the mark goes away with the next recording,
- *   with clearMessage and with a status that says anything else
+ *   The controller never switches to a cloud model and never sends a recording again; the mark (and its text in messageKey) goes
+ *   away with the next recording, with clearMessage and with a status that says anything else
  * @param transcripts - Each recognised text, with the text before the smoothing or null, and the correction outcome
  */
 import { DOCUMENT } from '@angular/common';
@@ -184,11 +184,11 @@ export class SpeechInputController {
     this.statusRequest = this.api.status().subscribe({
       next: (status) => {
         this.statusValue.set(status);
-        this.localDown.set(status.reason === SpeechReason.UNREACHABLE);
+        this.markLocalDown(status.reason === SpeechReason.UNREACHABLE);
       },
       error: () => {
         this.statusValue.set(null);
-        this.localDown.set(false);
+        this.markLocalDown(false);
       },
     });
   }
@@ -244,6 +244,11 @@ export class SpeechInputController {
     if (this.phaseValue() !== 'idle') this.capture.release();
     this.levelValue.set(0);
     this.phaseValue.set('idle');
+  }
+
+  private markLocalDown(down: boolean): void {
+    this.localDown.set(down);
+    if (!down && this.message() === SpeechErrorKeys.LOCAL_UNREACHABLE) this.setMessage(null);
   }
 
   private async switchTalkMode(): Promise<void> {

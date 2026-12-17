@@ -761,13 +761,33 @@ describe('SpeechInputController', () => {
       expect(microphone.localUnreachable()).toBe(false);
     });
 
+    it('drops the text of the hint with the mark once the status says otherwise, e.g. after a cloud model was chosen', async () => {
+      await failTranscription(502, { kind: 'Unreachable' });
+      expect(microphone.messageKey()).toBe('speech.error.local-unreachable');
+
+      ready();
+
+      expect(microphone.localUnreachable()).toBe(false);
+      expect(microphone.messageKey()).toBeNull();
+    });
+
+    it('keeps another message when a status answers', async () => {
+      await failTranscription(429, null);
+
+      ready();
+
+      expect(microphone.messageKey()).toBe('speech.error.busy');
+    });
+
     it('drops the model choice when the next recording begins and when the message is cleared', async () => {
       await failTranscription(502, { kind: 'Unreachable' });
+      expect(microphone.localUnreachable()).toBe(true);
       await record();
       expect(microphone.localUnreachable()).toBe(false);
 
       microphone.cancel();
       await failTranscription(502, { kind: 'Unreachable' });
+      expect(microphone.localUnreachable()).toBe(true);
       microphone.clearMessage();
       expect(microphone.localUnreachable()).toBe(false);
       expect(microphone.messageKey()).toBeNull();
