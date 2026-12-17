@@ -20,7 +20,10 @@
  * ready and the switch on and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once
  * and the text stays text. When a question is prepared with spoken replies switched on while the speech models are still being
  * installed (or will be tried again), the answer stays text, the failure text is the calm hint about the models instead, and the
- * state of the voice is asked again, so the next question speaks once the models are there. setMuted switches the stored spoken
+ * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
+ * replies switched on while the voice cannot speak for another reason (speech switched off, voice model not installed, service not
+ * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
+ * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended.
@@ -51,6 +54,7 @@ import { SpeechAnswerEvent } from '../shared/speech-answer-event.type';
 import { SpeechReadOptions } from '../shared/speech-read-options.interface';
 import { splitSentences } from '../shared/speech-sentence-splitter.helper';
 import { synthesisErrorKey, synthesisFailureOf } from '../shared/synthesis-failure.helper';
+import { voiceUnavailableKey } from '../shared/voice-unavailable-key.helper';
 import { VoiceStatus } from '../shared/voice-status.interface';
 
 const AUTOMATIC_READ: SpeechReadOptions = { needsSpokenReplies: true, endsWhenAnswerBegins: false };
@@ -80,6 +84,7 @@ export class SpeechOutputController {
   private requestCounter = 0;
   private lastLanguage: UiLanguage | null = null;
   private statusRequest: Subscription | null = null;
+  private unavailableHintGiven = false;
 
   readonly status = this.statusValue.asReadonly();
   readonly failureKey = this.failure.asReadonly();
@@ -171,10 +176,14 @@ export class SpeechOutputController {
       return;
     }
     const status = this.statusValue();
-    const hint = status?.spokenReplies === true ? speechModelInstallKey(status.reason) : null;
-    if (hint === null) return;
-    this.failure.set(hint);
-    this.refresh();
+    if (status?.spokenReplies !== true) return;
+    const installHint = speechModelInstallKey(status.reason);
+    if (installHint !== null) {
+      this.failure.set(installHint);
+      this.refresh();
+      return;
+    }
+    this.giveUnavailableHintOnce(status.reason);
   }
 
   answer(event: SpeechAnswerEvent): void {
@@ -230,6 +239,13 @@ export class SpeechOutputController {
     this.reading.set(null);
     this.readOptions = null;
     this.queue.stop();
+  }
+
+  private giveUnavailableHintOnce(reason: string | null): void {
+    const hint = voiceUnavailableKey(reason);
+    if (hint === null || this.unavailableHintGiven) return;
+    this.unavailableHintGiven = true;
+    this.failure.set(hint);
   }
 
   private mayRead(options: SpeechReadOptions): boolean {

@@ -235,6 +235,10 @@ integration guide. The decisions of that plan were taken as recommended. Where t
   phase, busy shows `speech.voice-error.busy` after one request, missing shows "not installed" with the sample disabled, local-off shows
   only cloud models and no "unreachable". Barge-in was not driven in the browser (the fake microphone cannot speak on cue); it is
   covered by unit tests.
-- **Open (found in the demo run):** with a missing voice and spoken replies on, a demo answer stays text **without** any hint; the
-  controller gives a hint only while the models are being installed (Distill's behaviour). The plan's review focus 3 asked for "a calm
-  hint"; decide whether `VoiceNotInstalled` should show one too.
+- **Decided: quiet hint once per session** (found in the demo run, lead decision 2026-12-17): with spoken replies on and a voice
+  that cannot speak, `SpeechOutputController.prepare()` leaves the answer as text and sets `failureKey` once per session (the life of
+  the root controller) to the existing text of the reason: `NotConfigured`, `VoiceNotInstalled`, `Unreachable`, `Refused`,
+  `BadAnswer`, `NoLocalService` → `speech.voice-error.*` (helper `voiceUnavailableKey`; no new text, no persona text). The next
+  question clears it and gives none again, also when the reason changes. While the models are being installed the calm install hint
+  stays on every question (Distill's behaviour). A voice state that could not be read (`status` null) gives no hint, because whether
+  spoken replies are on is then unknown. Before, such an answer stayed text without any hint.

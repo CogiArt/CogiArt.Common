@@ -405,6 +405,10 @@ What else changes for Distill when it switches to the library:
 - `SpeechOutputController` is **root**, so the card, the app's bar, its message speakers and its explanation buttons share one voice
   and one stop. Signals: `status`, `refreshing`, `enabled` (ready and spoken replies on), `muted`, `speaking`, `answering`,
   `readingKey`, `failureKey`. Playback uses the Web Audio API (no `<audio>` element, so a strict Content-Security-Policy is fine).
+  With spoken replies on and a voice that cannot speak (speech off, voice not installed, service not answering or refusing, no local
+  speech service), `prepare` leaves the answer as text and sets `failureKey` to the matching `speech.voice-error.*` text once per
+  session; while the models are being installed it sets the calm install hint on every question (Distill's behaviour). Show
+  `failureKey` quietly near the input bar.
   Methods and Distill's call sites:
 
   | Distill | Library call |

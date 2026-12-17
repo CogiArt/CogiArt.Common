@@ -152,6 +152,57 @@ describe('SpeechOutputController', () => {
       expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim()]);
     });
 
+    it.each([
+      ['VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
+      ['NoLocalService', 'speech.voice-error.no-local-service'],
+      ['Unreachable', 'speech.voice-error.unreachable'],
+      ['NotConfigured', 'speech.voice-error.not-configured'],
+    ])('gives the quiet hint for %s once per session, not on every question', async (reason, key) => {
+      enable({ ...READY, ready: false, reason });
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.failureKey()).toBe(key);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(FakeAudioContext.instances).toEqual([]);
+
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.failureKey()).toBeNull();
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('gives the quiet hint only once even when the reason changes in the same session', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+      enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
+    });
+
+    it('gives no quiet hint when spoken replies are off or the state of the voice is not known', () => {
+      enable({ ...READY, ready: false, reason: 'VoiceNotInstalled', spokenReplies: false });
+      speech.prepare();
+      expect(speech.failureKey()).toBeNull();
+
+      speech.refresh();
+      statusAnswer.error(new Error('no answer'));
+      speech.prepare();
+      expect(speech.failureKey()).toBeNull();
+    });
+
+    it('still gives the quiet hint once after the calm install hint was shown', () => {
+      enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
+      speech.prepare();
+      expect(speech.failureKey()).toBe('speech.models.installing');
+
+      statusAnswer.next({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
+      speech.prepare();
+      expect(speech.failureKey()).toBe('speech.voice-error.voice-not-installed');
+    });
+
     it('gives no hint while the models are installed when spoken replies are off', () => {
       enable({ ...READY, ready: false, reason: 'ModelsInstalling', spokenReplies: false });
       speech.prepare();
