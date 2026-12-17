@@ -13,6 +13,15 @@ internal sealed class FakeSpokenTextFilter(string withheld = FakeSpokenTextFilte
 {
     internal const string Token = "NAME-0001";
     internal const string DefaultWithheld = "unknown";
+    internal const string LongWithheld = "withheld-name-unknown";
+
+    /// <summary>Tokens up to the input limit; with <see cref="LongWithheld"/> the prepared text is beyond the prepared limit.</summary>
+    internal static readonly string TextThatGrowsBeyondTheLimit =
+        string.Concat(Enumerable.Repeat(Token + " ", SpeechSynthesisRules.MaxTextChars / (Token.Length + 1)));
+
+    /// <summary>The length of <see cref="TextThatGrowsBeyondTheLimit"/> once prepared with <see cref="LongWithheld"/>.</summary>
+    internal static int GrownLength =>
+        (SpeechSynthesisRules.MaxTextChars / (Token.Length + 1) * (LongWithheld.Length + 1)) - 1;
 
     private readonly Lock _gate = new();
     private readonly List<(string Text, string Language)> _inputs = [];

@@ -1,0 +1,159 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Speech.Settings;
+using Klacks.Common.Api.Speech.Status;
+using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Synthesis;
+using Klacks.Common.Api.Speech.Voice;
+using Klacks.Common.Api.Tests.Testing;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Speech;
+
+/// <summary>
+/// Whether the voice can be used now: the configured service is asked whenever the local engine applies (stored, or by default without
+/// a row); with speech switched off it is not configured and nothing is asked. The switch for spoken replies and the voice are always
+/// part of the answer and never decide readiness. Before the voice check the list of models is refreshed (at most once in 30
+/// seconds), so a missing voice reads as not installed once the service lists the recognition model.
+/// </summary>
+[TestFixture]
+public class VoiceStatusServiceTests
+{
+    private const string Voice = "supertonic:F3";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+
+    private FakeSpeechSettingsRepository _repository = null!;
+    private ILocalTtsClient _client = null!;
+    private ILocalSpeechModelsClient _modelsClient = null!;
+    private SpeechModelInstallStatus _models = null!;
+    private VoiceStatusService _service = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _repository = new FakeSpeechSettingsRepository();
+        _client = Substitute.For<ILocalTtsClient>();
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs((SpeechFailureKind?)null);
+        _modelsClient = Substitute.For<ILocalSpeechModelsClient>();
+        _modelsClient.ListInstalledAsync(default!, default).ReturnsForAnyArgs((IReadOnlySet<string>?)null);
+        _models = ReadyModels.Create();
+        var target = TestSpeechTarget.Create();
+        _service = new VoiceStatusService(
+            _repository, target, _client, _models, new SpeechModelInventory(_modelsClient, target, _models, new ManualTimeProvider(Now)));
+    }
+
+    [Test]
+    public async Task Without_a_stored_row_the_configured_service_is_asked_with_the_defaults()
+    {
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeTrue();
+        status.Reason.ShouldBeNull();
+        status.SpokenReplies.ShouldBeTrue();
+        status.ReplyVoice.ShouldBe(SpeechVoiceIds.Default);
+        await _client.Received(1).CheckVoiceInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task With_speech_off_it_is_not_configured_with_the_stored_choice_and_the_service_is_not_asked()
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.None, SpokenReplies = false, ReplyVoice = Voice };
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(SpeechFailureKind.NotConfigured);
+        status.SpokenReplies.ShouldBeFalse();
+        status.ReplyVoice.ShouldBe(Voice);
+        await _client.DidNotReceiveWithAnyArgs().CheckVoiceInstalledAsync(default!, default);
+        await _modelsClient.DidNotReceiveWithAnyArgs().ListInstalledAsync(default!, default);
+    }
+
+    [Test]
+    public async Task A_service_that_lists_the_voice_is_ready_also_with_the_switch_off()
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, SpokenReplies = false, ReplyVoice = Voice };
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeTrue();
+        status.Reason.ShouldBeNull();
+        status.SpokenReplies.ShouldBeFalse();
+        await _client.Received(1).CheckVoiceInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(SpeechFailureKind.VoiceNotInstalled)]
+    [TestCase(SpeechFailureKind.Unreachable)]
+    [TestCase(SpeechFailureKind.Refused)]
+    [TestCase(SpeechFailureKind.BadAnswer)]
+    public async Task A_failure_of_the_service_is_the_reason(SpeechFailureKind kind)
+    {
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(kind);
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(kind);
+        status.Models.ShouldBe(SpeechModelInstallState.Ready);
+    }
+
+    [TestCase(SpeechModelInstallState.Installing, SpeechFailureKind.ModelsInstalling)]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, SpeechFailureKind.ModelsInstallRetrying)]
+    public async Task A_missing_voice_while_the_models_are_installed_says_so(SpeechModelInstallState state, SpeechFailureKind expected)
+    {
+        _models.NoneYet(state);
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.VoiceNotInstalled);
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(expected);
+        status.Models.ShouldBe(state);
+    }
+
+    [Test]
+    public async Task An_unreachable_service_stays_unreachable_while_the_models_are_installed()
+    {
+        _models.Set(SpeechModelInstallState.Installing);
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.Unreachable);
+
+        (await _service.GetAsync(CancellationToken.None)).Reason.ShouldBe(SpeechFailureKind.Unreachable);
+    }
+
+    [Test]
+    public async Task With_speech_off_the_state_of_the_models_is_part_of_the_answer()
+    {
+        _models.Set(SpeechModelInstallState.NotNeeded);
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.None };
+
+        (await _service.GetAsync(CancellationToken.None)).Models.ShouldBe(SpeechModelInstallState.NotNeeded);
+    }
+
+    [Test]
+    public async Task The_voice_status_refreshes_the_inventory_so_a_missing_voice_is_not_installed_rather_than_installing()
+    {
+        _models.NoneYet(SpeechModelInstallState.Installing);
+        _modelsClient.ListInstalledAsync(default!, default)
+            .ReturnsForAnyArgs(new HashSet<string>([SpeechModelIds.Recognition], StringComparer.Ordinal));
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.VoiceNotInstalled);
+
+        var status = await _service.GetAsync(CancellationToken.None);
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(SpeechFailureKind.VoiceNotInstalled);
+        status.Models.ShouldBe(SpeechModelInstallState.Ready);
+        await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task The_inventory_is_asked_at_most_once_in_thirty_seconds()
+    {
+        await _service.GetAsync(CancellationToken.None);
+        await _service.GetAsync(CancellationToken.None);
+
+        await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+        await _client.Received(2).CheckVoiceInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+    }
+}

@@ -231,4 +231,37 @@ public class SpeechSettingsRepositoryTests
 
         exception.SqlState.ShouldBe(CheckViolation);
     }
+
+    [Test]
+    public async Task The_speech_writes_keep_engine_and_the_other_value()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var repository = new SpeechSettingsRepository<TestDbContext>(context);
+            await repository.SaveAsync(SpeechEngine.None, true, OtherVoice, null, null, null, First, CancellationToken.None);
+            (await repository.UpdateSpokenRepliesAsync(false, Second, CancellationToken.None)).ShouldBeTrue();
+            (await repository.UpdateReplyVoiceAsync("supertonic:F2", Second, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var row = await check.Set<SpeechSetting>().AsNoTracking().SingleAsync();
+        row.Engine.ShouldBe(SpeechEngine.None);
+        row.SpokenReplies.ShouldBe(false);
+        row.ReplyVoice.ShouldBe("supertonic:F2");
+        row.UpdatedUtc.ShouldBe(Second);
+    }
+
+    [Test]
+    public async Task The_speech_writes_without_a_row_write_nothing()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var repository = new SpeechSettingsRepository<TestDbContext>(context);
+            (await repository.UpdateSpokenRepliesAsync(false, Second, CancellationToken.None)).ShouldBeFalse();
+            (await repository.UpdateReplyVoiceAsync(OtherVoice, Second, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.Set<SpeechSetting>().AsNoTracking().CountAsync()).ShouldBe(0);
+    }
 }

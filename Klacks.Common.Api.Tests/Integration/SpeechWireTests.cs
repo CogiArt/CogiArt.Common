@@ -5,9 +5,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Synthesis;
 using Klacks.Common.Api.Speech.Transcription;
 using Klacks.Common.Api.Tests.Api;
 using Klacks.Common.Api.Tests.Testing;
@@ -22,13 +24,15 @@ namespace Klacks.Common.Api.Tests.Integration;
 /// recorder in front of every named HTTP client of the host: exactly one request, to the configured address and the transcription route
 /// (also with the cleanup switched on and a cleanup address configured, as long as the caller does not ask for the correction); its
 /// body holds the audio byte for byte, the language and the model; no Origin, cookie, referer or guard header is forwarded although the
-/// browser sent them. (Distill's wire tests cover the synthesis of S2; these are their counterpart for the recognition.)
+/// browser sent them. A spoken sentence likewise leaves as exactly one request to the speech route of the configured address (any
+/// host, no loopback rule), its body holds the text as prepared by the app's filter and no token, and no browser header is forwarded.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
 public class SpeechWireTests
 {
     private const string TranscribePath = "/api/speech/transcribe";
+    private const string SynthesizePath = "/api/speech/synthesize";
     private const string SettingsPath = "/api/speech/settings";
     private const string ServiceAddress = "http://192.168.50.7:5095/";
     private const string CleanupAddress = "http://192.168.50.8:8090/";
@@ -44,10 +48,7 @@ public class SpeechWireTests
     public async Task OneTimeSetUp()
     {
         await TestDatabase.ResetAsync();
-        _service = new FakeLocalSttService((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("{\"text\":\"Guten Tag\"}", Encoding.UTF8, "application/json"),
-        }));
+        _service = FakeLocalSttService.LikeTheService();
         _host = await TestHost.StartSpeechAsync(
             speech =>
             {
@@ -57,6 +58,7 @@ public class SpeechWireTests
             services =>
             {
                 services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service);
+                services.AddScoped<ISpokenTextFilter>(_ => new FakeSpokenTextFilter());
                 services.ConfigureAll<HttpClientFactoryOptions>(options =>
                     options.HttpMessageHandlerBuilderActions.Add(builder =>
                         builder.AdditionalHandlers.Add(new OutboundRecordingHandler(_outbound, LeaveNothingForOtherHosts))));
@@ -135,6 +137,59 @@ public class SpeechWireTests
         (await response.Content.ReadFromJsonAsync<Dictionary<string, string>>())!["correction"].ShouldBe(SpeechCorrectionOutcomes.Skipped);
         _outbound.ToArray().ShouldHaveSingleItem().Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/transcriptions"));
     }
+
+    [Test]
+    public async Task The_only_outbound_request_of_a_synthesis_goes_to_the_configured_address()
+    {
+        var response = await SpeakAsync("Guten Tag zusammen.", "de");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadAsByteArrayAsync()).ShouldBe(FakeLocalSttService.SpokenWav);
+        var request = _outbound.ToArray().ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/speech"));
+        _service.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_outbound_body_of_a_synthesis_holds_the_prepared_text_and_no_token()
+    {
+        await SpeakAsync("**Wichtig:** NAME-0001 schrieb an [NAME-0001](/x).", "de");
+
+        using var document = JsonDocument.Parse(_service.Requests.Single().Body!);
+        var input = document.RootElement.GetProperty("input").GetString()!;
+        input.ShouldBe("Wichtig: unknown schrieb an unknown.");
+        foreach (var forbidden in new[] { "NAME", "0001", "**", "[", "](" })
+        {
+            input.ShouldNotContain(forbidden, Case.Insensitive);
+        }
+    }
+
+    [Test]
+    public async Task A_synthesis_forwards_no_origin_cookie_or_guard_header()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, SynthesizePath)
+        {
+            Content = new StringContent("{\"text\":\"Hallo Welt.\",\"language\":\"de\"}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Origin", "http://127.0.0.1:5080");
+        request.Headers.Add("Referer", "http://127.0.0.1:5080/notes");
+        request.Headers.Add("Cookie", "session=browser-cookie-marker");
+        request.Headers.Add("X-Requested-With", "fetch");
+
+        (await _client.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var received = _service.Requests.Single();
+        foreach (var name in BrowserHeaders)
+        {
+            received.HeaderNames.ShouldNotContain(name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        received.Authorization.ShouldBeNull();
+    }
+
+    private Task<HttpResponseMessage> SpeakAsync(string text, string language) =>
+        _client.PostAsync(SynthesizePath, new StringContent(JsonSerializer.Serialize(new { text, language }), Encoding.UTF8, "application/json"));
 
     private static HttpResponseMessage? LeaveNothingForOtherHosts(HttpRequestMessage request) =>
         request.RequestUri!.AbsoluteUri.StartsWith(ServiceAddress, StringComparison.Ordinal)

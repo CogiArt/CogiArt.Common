@@ -2,6 +2,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Net.Mime;
 using System.Text.Json;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
@@ -9,7 +10,9 @@ using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Synthesis;
 using Klacks.Common.Api.Speech.Transcription;
+using Klacks.Common.Api.Speech.Voice;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -35,12 +38,20 @@ namespace Klacks.Common.Api.Speech;
 /// entries; <c>POST glossary</c> adds an entry (201 with the stored entry, no location), <c>PUT glossary/{id}</c> changes one (204) and
 /// <c>DELETE glossary/{id}</c> removes one (204): a write body follows the rules of <c>PUT settings</c> with the limit
 /// <see cref="SpeechGlossaryLimits.MaxBodyBytes"/>, a refused entry is a 400 with the key <c>Term</c> or <c>Mishearings</c>, a full
-/// list a 409 and an unknown id a 404 (both as problem details without a text). Enums are read and written with
+/// list a 409 and an unknown id a 404 (both as problem details without a text). <c>POST synthesize</c> reads the raw JSON body
+/// <c>{ text, language }</c> itself: the content type first (<c>application/json</c> only, otherwise 415), then the size (413 over
+/// <see cref="SpeechSynthesisRules.MaxBodyBytes"/>, before it is read when the length says so, and never read beyond it), then the
+/// JSON (400 with the key <c>$</c> when it cannot be read), then the fields (400 with the key <c>Text</c> or <c>Language</c>), then the
+/// prepared text (400 with the key <c>Text</c> when it is too long once prepared); it answers <c>audio/wav</c>, 204 when nothing is
+/// speakable, or the kind of failure like the transcription. <c>GET voice</c> says whether the voice is ready and what the owner chose.
+/// Enums are read and written with
 /// the app's JSON options (the app registers <c>JsonStringEnumConverter</c>). The library sets no policy: the app's callback attaches
 /// its own to each endpoint by its <see cref="KcEndpointKind"/>.
 /// </summary>
 public static class SpeechEndpoints
 {
+    private static readonly JsonSerializerOptions SynthesisInputJson = new(JsonSerializerDefaults.Web);
+
     public static IEndpointRouteBuilder MapKlacksCommonSpeech(
         this IEndpointRouteBuilder routes,
         Action<IEndpointConventionBuilder, KcEndpointKind> configure)
@@ -83,6 +94,16 @@ public static class SpeechEndpoints
         configure(
             routes.MapDelete(SpeechRoutes.GlossaryEntry, DeleteGlossaryEntryAsync),
             KcEndpointKind.Destructive);
+
+        configure(
+            routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)),
+            KcEndpointKind.Write);
+
+        configure(
+            routes.MapGet(SpeechRoutes.Voice, (VoiceStatusService service, CancellationToken cancellationToken) =>
+                service.GetAsync(cancellationToken)),
+            KcEndpointKind.Read);
 
         return routes;
     }
@@ -187,10 +208,7 @@ public static class SpeechEndpoints
         var failures = new List<ValidationResult>();
         if (!Validator.TryValidateObject(input, new ValidationContext(input), failures, validateAllProperties: true))
         {
-            return (null, Results.ValidationProblem(failures
-                .SelectMany(failure => failure.MemberNames.Select(member => (member, failure.ErrorMessage ?? SpeechErrorTexts.BodyNotValid)))
-                .GroupBy(pair => pair.member, pair => pair.Item2)
-                .ToDictionary(group => group.Key, group => group.ToArray())));
+            return (null, ValidationRefusal(failures));
         }
 
         return (input, null);
@@ -235,6 +253,67 @@ public static class SpeechEndpoints
         return Answer(request.HttpContext.Response, result);
     }
 
+    private static async Task<IResult> SynthesizeAsync(
+        HttpRequest request, SpeechSynthesisService service, CancellationToken cancellationToken)
+    {
+        if (!IsJsonContentType(request.ContentType))
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (request.ContentLength > SpeechSynthesisRules.MaxBodyBytes)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var body = await BoundedBodyReader.ReadAsync(request.Body, SpeechSynthesisRules.MaxBodyBytes, cancellationToken);
+        if (body is null)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var input = ReadSynthesisInput(body);
+        if (input is null)
+        {
+            return Refused(SpeechErrorTexts.BodyKey, SpeechErrorTexts.BodyNotValid);
+        }
+
+        var failures = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(input, new ValidationContext(input), failures, validateAllProperties: true))
+        {
+            return ValidationRefusal(failures);
+        }
+
+        var result = await service.SynthesizeAsync(input.Text, input.Language, cancellationToken);
+        if (result.TextTooLong)
+        {
+            return Refused(SpeechErrorTexts.TextKey, SpeechErrorTexts.TextTooLong);
+        }
+
+        if (result.Failure is { } failure)
+        {
+            return FailureAnswer(request.HttpContext.Response, failure, result.RetryAfterSeconds);
+        }
+
+        return result.Wav is { } wav ? Results.File(wav, SpeechRules.WavMediaType) : Results.NoContent();
+    }
+
+    private static SpeechSynthesisInput? ReadSynthesisInput(byte[] body)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<SpeechSynthesisInput>(body, SynthesisInputJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsJsonContentType(string? contentType) =>
+        MediaTypeHeaderValue.TryParse(contentType, out var parsed)
+        && string.Equals(parsed.MediaType.Value, MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsWavContentType(string? contentType) =>
         MediaTypeHeaderValue.TryParse(contentType, out var parsed)
         && string.Equals(parsed.MediaType.Value, SpeechRules.WavMediaType, StringComparison.OrdinalIgnoreCase);
@@ -247,6 +326,11 @@ public static class SpeechEndpoints
                 result.Text ?? string.Empty, result.BeforeCleanup, result.Correction ?? SpeechCorrectionOutcomes.Skipped));
         }
 
+        return FailureAnswer(response, failure, result.RetryAfterSeconds);
+    }
+
+    private static IResult FailureAnswer(HttpResponse response, SpeechFailureKind failure, int? retryAfterSeconds)
+    {
         var body = new SpeechFailure(failure);
         switch (failure)
         {
@@ -257,7 +341,7 @@ public static class SpeechEndpoints
             case SpeechFailureKind.CloudKeyMissing:
                 return Results.Conflict(body);
             case SpeechFailureKind.Busy:
-                if (result.RetryAfterSeconds is { } seconds)
+                if (retryAfterSeconds is { } seconds)
                 {
                     response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
                 }
@@ -267,6 +351,12 @@ public static class SpeechEndpoints
                 return Results.Json(body, statusCode: StatusCodes.Status502BadGateway);
         }
     }
+
+    private static IResult ValidationRefusal(IEnumerable<ValidationResult> failures) =>
+        Results.ValidationProblem(failures
+            .SelectMany(failure => failure.MemberNames.Select(member => (member, failure.ErrorMessage ?? SpeechErrorTexts.BodyNotValid)))
+            .GroupBy(pair => pair.member, pair => pair.Item2)
+            .ToDictionary(group => group.Key, group => group.ToArray()));
 
     private static IResult Refused(string key, string text) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [key] = [text] });

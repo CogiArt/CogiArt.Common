@@ -265,6 +265,13 @@ public class SpeechSettingsEndpointTests
             "POST api/speech/glossary Write",
             "PUT api/speech/glossary/{id:guid} Destructive",
             "DELETE api/speech/glossary/{id:guid} Destructive",
+            "POST api/speech/synthesize Write",
+            "GET api/speech/voice Read",
+        ]);
+        _host.SpeechKinds.ShouldBe(
+        [
+            KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Read, KcEndpointKind.Read, KcEndpointKind.Write,
+            KcEndpointKind.Destructive, KcEndpointKind.Destructive, KcEndpointKind.Write, KcEndpointKind.Read,
         ]);
     }
 

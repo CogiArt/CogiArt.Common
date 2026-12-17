@@ -10,6 +10,7 @@ using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
 using Klacks.Common.Api.Speech.Synthesis;
 using Klacks.Common.Api.Speech.Transcription;
+using Klacks.Common.Api.Speech.Voice;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -55,6 +56,9 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<SpeechTranscriptionService>();
         services.AddScoped<SpokenTextPreparer>();
         services.AddScoped<ILocalTtsClient, LocalTtsClient>();
+        services.AddScoped<SpeechSynthesisService>();
+        services.AddScoped<VoiceStatusService>();
+        services.AddScoped<SpeechVoiceSettingsService>();
         return services;
     }
 }

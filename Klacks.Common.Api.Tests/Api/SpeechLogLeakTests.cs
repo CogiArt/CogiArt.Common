@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
@@ -11,7 +12,9 @@ using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
+using Klacks.Common.Api.Speech.Synthesis;
 using Klacks.Common.Api.Speech.Transcription;
+using Klacks.Common.Api.Speech.Voice;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +28,10 @@ namespace Klacks.Common.Api.Tests.Api;
 /// No log line of a transcription contains the transcript, a glossary term, the audio, the key, the address of a service or a service's
 /// words: on the local and the cloud path, with the cleanup and the AI correction switched on, for a success, a refused cleanup, a
 /// failing correction and a failing recognition, with every category at Trace. The answers carry neither the key, the address, the
-/// audio nor the words of a service. The duration line is written each time.
+/// audio nor the words of a service. The duration line is written each time. The same holds for spoken replies: the real synthesis
+/// service and the real voice client run every outcome (success, busy, refused with a message, a missing voice, a success that is no
+/// audio, no answer, a throwing service) with markers in the spoken text, in the service's error message and in its answer body, and
+/// no marker reaches a log line, an exception text, the failure answer or the string form of the input, the result or the status.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -131,6 +137,89 @@ public class SpeechLogLeakTests
             [("transcript", TextMarker), ("term", Term), ("mishearing", Mishearing)],
             responses,
             entries).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task No_outcome_leaks_the_text_the_service_words_or_the_address()
+    {
+        var logs = new LogCapture();
+        var outcomes = new List<Func<CapturedSttRequest, HttpResponseMessage>>
+        {
+            _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(TestWav.Pcm16Mono()) },
+            _ => SpeechBusy(),
+            _ => Json(HttpStatusCode.InternalServerError, "{\"error\":{\"message\":\"" + ServiceWords + TextMarker + "\"}}"),
+            _ => Json(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"code\":\"model_not_installed\",\"message\":\"" + ServiceWords + "\"}}"),
+            _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ModelWords + TextMarker) },
+            _ => throw new HttpRequestException(ServiceWords + TextMarker + ServiceHost),
+            _ => throw new InvalidOperationException(ServiceWords + TextMarker),
+        };
+        var answerBodies = new List<string>();
+
+        foreach (var outcome in outcomes)
+        {
+            var result = await SynthesizeAsync(outcome, logs);
+
+            answerBodies.Add(JsonSerializer.Serialize(result.Failure is { } failure ? new SpeechFailure(failure) : (object)new { ok = true }));
+            result.ToString().ShouldNotContain(TextMarker);
+        }
+
+        var everything = string.Join("\n", logs.AllText.Concat(answerBodies));
+        everything.ShouldNotBeEmpty();
+        foreach (var marker in new[] { TextMarker, ServiceWords, ModelWords, ServiceHost })
+        {
+            everything.ShouldNotContain(marker);
+        }
+
+        logs.Exceptions.ShouldBeEmpty();
+        logs.ErrorCount.ShouldBe(0);
+        logs.Entries.Count(entry => entry.Template == SpeechSynthesisDurationLog.Message).ShouldBe(outcomes.Count);
+    }
+
+    [Test]
+    public void The_input_the_result_and_the_status_never_print_the_text_or_the_audio()
+    {
+        var input = new SpeechSynthesisInput { Text = TextMarker, Language = "de" };
+
+        input.ToString().ShouldNotContain(TextMarker);
+        SpeechSynthesisResult.Synthesized(Encoding.ASCII.GetBytes(TextMarker)).ToString().ShouldNotContain(TextMarker);
+        SpeechSynthesisResult.Failed(SpeechFailureKind.Busy, 5).ToString().ShouldNotContain(TextMarker);
+        new VoiceStatus(false, SpeechFailureKind.Unreachable, true, "supertonic:F1", SpeechModelInstallState.Ready).ToString()
+            .ShouldNotContain(TextMarker);
+    }
+
+    private static async Task<SpeechSynthesisResult> SynthesizeAsync(Func<CapturedSttRequest, HttpResponseMessage> respond, LogCapture logs)
+    {
+        var service = new FakeLocalSttService((captured, _) => Task.FromResult(respond(captured)));
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(LocalSttContract.HttpClientName)
+            .Returns(_ => new HttpClient(service, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan });
+        var repository = new FakeSpeechSettingsRepository { Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt } };
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+        var client = new LocalTtsClient(factory, new CapturingLogger<LocalTtsClient>(logs), time);
+        var synthesis = new SpeechSynthesisService(
+            repository,
+            TestSpeechTarget.Create($"https://{ServiceHost}/"),
+            client,
+            ReadyModels.Create(),
+            new SpokenTextPreparer(new NoSpokenTextFilter()),
+            new CapturingLogger<SpeechSynthesisService>(logs),
+            time);
+
+        try
+        {
+            return await synthesis.SynthesizeAsync(TextMarker + " bleibt hier.", "de", CancellationToken.None);
+        }
+        catch (InvalidOperationException)
+        {
+            return SpeechSynthesisResult.Failed(SpeechFailureKind.Unreachable);
+        }
+    }
+
+    private static HttpResponseMessage SpeechBusy()
+    {
+        var response = Json(HttpStatusCode.TooManyRequests, "{\"error\":{\"code\":\"busy\",\"message\":\"" + ServiceWords + "\"}}");
+        response.Headers.TryAddWithoutValidation("Retry-After", "5");
+        return response;
     }
 
     private void UseModel(FakeCorrectionModel model) =>
