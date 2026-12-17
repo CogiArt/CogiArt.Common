@@ -1,0 +1,101 @@
+<section class="card" aria-labelledby="kc-providers-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
+    @if (!page.providerSettingsLocked()) {
+      <span class="head-commands">
+        <button kcIconCommand type="button" class="discover-providers" [label]="'ai-settings.provider.discover' | translate" (click)="discover()">
+          <fa-icon [icon]="icons.discover" aria-hidden="true" />
+        </button>
+        <button kcIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" [tone]="addTone()" (click)="add()">
+          <fa-icon [icon]="icons.add" aria-hidden="true" />
+        </button>
+      </span>
+    }
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <div class="action-error" role="alert" aria-live="assertive">
+      @if (actionErrorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
+    <kc-explanation
+      explanationId="kc-providers-privacy"
+      [explainTopic]="'ai-processing'"
+      [title]="'ai-settings.provider.privacy-title' | translate"
+      [text]="'ai-settings.provider.privacy' | translate"
+    />
+
+    @if (page.providerSettingsLocked()) {
+      <p class="locked-note">{{ 'ai-settings.provider.locked' | translate }}</p>
+    }
+
+    @if (page.providers().length === 0) {
+      @if (!page.loading() && page.loadErrorKey() === null && !page.providerSettingsLocked()) {
+        <div class="empty">
+          <p>{{ 'ai-settings.provider.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      <ul class="rows">
+        @for (provider of page.providers(); track provider.providerId) {
+          <li class="row provider-row">
+            <span class="row-text">
+              <span class="name">{{ provider.providerName }}</span>
+              <small class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</small>
+            </span>
+            @if (!provider.requiresApiKey) {
+              <span class="state-icon key-state key-not-needed" [attr.title]="'ai-settings.provider.key-not-needed' | translate">
+                <fa-icon [icon]="icons.keyNotNeeded" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-not-needed' | translate }}</span>
+              </span>
+            } @else if (provider.hasApiKey) {
+              <span class="state-icon key-state key-stored" [attr.title]="'ai-settings.provider.key-stored' | translate">
+                <fa-icon [icon]="icons.keyStored" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-stored' | translate }}</span>
+              </span>
+            } @else {
+              <span class="state-icon key-state key-missing" [attr.title]="'ai-settings.provider.key-missing' | translate">
+                <fa-icon [icon]="icons.keyMissing" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-missing' | translate }}</span>
+              </span>
+            }
+            <span
+              class="state-icon enabled-state"
+              [class.is-on]="provider.isEnabled"
+              [attr.title]="(provider.isEnabled ? 'ai-settings.provider.state-on' : 'ai-settings.provider.state-off') | translate"
+            >
+              <fa-icon [icon]="provider.isEnabled ? icons.on : icons.off" aria-hidden="true" />
+              <span class="visually-hidden">{{ 'ai-settings.provider.column.enabled' | translate }}: {{ (provider.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
+            </span>
+            @if (!page.providerSettingsLocked()) {
+              <button
+                kcIconCommand
+                type="button"
+                class="edit-button"
+                [label]="'ai-settings.provider.edit-title' | translate: { name: provider.providerName }"
+                (click)="edit(provider)"
+              >
+                <fa-icon [icon]="icons.edit" aria-hidden="true" />
+              </button>
+              @let isDefaultProvider = defaultProviderIds().has(provider.providerId);
+              <button
+                kcIconCommand
+                type="button"
+                class="delete-button"
+                tone="danger"
+                [label]="(isDefaultProvider ? 'ai-settings.provider.delete-blocked-label' : 'ai-settings.provider.delete-label') | translate: { name: provider.providerName }"
+                [disabled]="isDefaultProvider || busyProviderId() !== null"
+                (click)="remove(provider)"
+              >
+                <fa-icon [icon]="icons.remove" aria-hidden="true" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</section>

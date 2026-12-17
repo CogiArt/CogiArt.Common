@@ -1,0 +1,142 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="kc-provider-discover-title">{{ 'ai-settings.provider.discover' | translate }}</h2>
+  <span class="filler"></span>
+  @if (webSearchOffered && !finished()) {
+    <button
+      kcIconCommand
+      type="button"
+      id="kc-provider-discover-search"
+      [label]="'ai-settings.provider.discover-search' | translate"
+      [disabled]="!canSearch()"
+      [attr.aria-busy]="searching()"
+      (click)="searchWeb()"
+    >
+      <fa-icon [icon]="webSearchIcon" aria-hidden="true" />
+    </button>
+  }
+</div>
+<div class="modal-body" [attr.aria-busy]="loading() || busy() || searching()">
+  <div class="status" id="kc-provider-discover-status" role="status">
+    @if (loading()) {
+      {{ 'ai-settings.provider.discover-loading' | translate }}
+    } @else if (busy()) {
+      {{ 'ai-settings.provider.discover-importing' | translate }}
+    } @else if (searching()) {
+      {{ 'ai-settings.provider.discover-searching' | translate }}
+    } @else if (finished()) {
+      {{ importedKey | translate: { count: createdCount() } }}
+    } @else if (searchNoticeKey(); as key) {
+      {{ key | translate: { count: searchFoundCount(), providers: searchProviders } }}
+    }
+  </div>
+
+  <div class="field-error" id="kc-provider-discover-error" role="alert" aria-live="assertive">
+    @if (errorKey() ?? searchErrorKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  @if (results().length > 0) {
+    <ul class="results" id="kc-provider-discover-results">
+      @for (result of results(); track result.providerId) {
+        <li class="result" [class.is-created]="result.status === 'created'" [class.is-failed]="result.status === 'failed'">
+          <fa-icon class="result-icon" [icon]="importIcons[result.status]" aria-hidden="true" />
+          <span class="name">{{ result.providerName }}</span>
+          <span class="result-text">
+            @if (importTextKeys[result.status]; as textKey) {
+              {{ textKey | translate }}
+            } @else if (result.errorKey; as key) {
+              {{ key | translate }}
+            }
+          </span>
+        </li>
+      }
+    </ul>
+    @if (finished() && createdCount() > 0) {
+      <p class="note" id="kc-provider-discover-hint">{{ 'ai-settings.provider.discover-created-hint' | translate }}</p>
+    }
+  } @else if (!loading() && errorKey() === null) {
+    @if (candidates().length === 0) {
+      <p class="empty" id="kc-provider-discover-empty">{{ 'ai-settings.provider.discover-empty' | translate }}</p>
+    } @else {
+      <kc-explanation
+        explanationId="kc-provider-discover-intro"
+        [explainTopic]="'provider-discovery'"
+        [title]="'ai-settings.provider.discover-intro-title' | translate"
+        [text]="'ai-settings.provider.discover-intro' | translate"
+      />
+      @if (hasWebCandidates()) {
+        <p class="warning" id="kc-provider-discover-web-risk" role="note">
+          <fa-icon [icon]="webRiskIcon" aria-hidden="true" />
+          <span>{{ 'ai-settings.provider.discover-web-risk' | translate }}</span>
+        </p>
+      }
+      <ul class="candidates" id="kc-provider-discover-list">
+        @for (candidate of candidates(); track candidate.providerId) {
+          @let selectable = isSelectable(candidate);
+          @let boxId = 'kc-provider-discover-' + candidate.providerId;
+          <li class="candidate" [class.is-web]="candidate.source === webSource">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              #box
+              [id]="boxId"
+              [checked]="isSelected(candidate.providerId)"
+              [disabled]="busy() || !selectable"
+              [attr.title]="selectable ? null : ('ai-settings.provider.discover-not-selectable' | translate)"
+              [attr.aria-describedby]="boxId + '-state'"
+              (change)="toggle(candidate, box.checked)"
+            />
+            <label class="candidate-text" [for]="boxId">
+              <span class="name">{{ candidate.providerName }}</span>
+              <small class="address">{{ candidate.baseUrl }}</small>
+            </label>
+            <span class="candidate-state" [id]="boxId + '-state'">
+              @if (candidate.source === webSource) {
+                <span class="web-marker">
+                  <fa-icon [icon]="webSearchIcon" aria-hidden="true" />
+                  {{ 'ai-settings.provider.discover-web-unverified' | translate }}
+                </span>
+              }
+              <span class="key-marker">
+                {{ (candidate.requiresApiKey ? 'ai-settings.provider.discover-needs-key' : 'ai-settings.provider.discover-needs-no-key') | translate }}
+              </span>
+              <span class="connectivity" [class.is-unreachable]="!selectable">
+                <fa-icon [icon]="connectivityIcons[candidate.connectivity]" aria-hidden="true" />
+                {{ connectivityTextKeys[candidate.connectivity] | translate }}
+              </span>
+            </span>
+            @if (docsLink(candidate); as link) {
+              <a
+                class="docs-link"
+                [href]="link"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.title]="'ai-settings.provider.discover-docs' | translate: { name: candidate.providerName }"
+                [attr.aria-label]="'ai-settings.provider.discover-docs' | translate: { name: candidate.providerName }"
+              >
+                <fa-icon [icon]="docsIcon" aria-hidden="true" />
+              </a>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>
+<div class="modal-footer">
+  @if (finished()) {
+    <button type="button" class="btn btn-primary close-btn" id="kc-provider-discover-close" #closeButton (click)="close()">{{ 'common.close' | translate }}</button>
+  } @else {
+    <button type="button" class="btn cancel-btn" id="kc-provider-discover-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button
+      type="button"
+      class="btn btn-primary adopt-btn"
+      id="kc-provider-discover-adopt"
+      [disabled]="busy() || loading() || searching() || selectedCount() === 0"
+      (click)="adopt()"
+    >
+      {{ 'ai-settings.provider.discover-adopt' | translate: { count: selectedCount() } }}
+    </button>
+  }
+</div>

@@ -1,0 +1,88 @@
+@use "../../../core/styles/standard-styles/modal-buttons.scss";
+
+.status:empty {
+  display: none;
+}
+
+.status,
+.note,
+.empty {
+  margin: 0 0 var(--spaceLg);
+  color: var(--colorLabel);
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.candidates,
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate,
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd) var(--spaceLg);
+  padding: var(--spaceMd) 0;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+}
+
+.candidate-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  color: var(--colorInactive);
+}
+
+.candidate-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.is-unreachable,
+.is-failed .result-icon {
+  color: var(--alertWarningText);
+}
+
+.is-created .result-icon {
+  color: var(--accentColor);
+}
+
+.docs-link {
+  color: var(--colorInactive);
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  margin: var(--spaceMd) 0 var(--spaceLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusMd);
+  background-color: var(--alertWarningBackground);
+  color: var(--alertWarningText);
+}
+
+.web-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--alertWarningText);
+}

@@ -1,0 +1,182 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="kc-provider-edit-title">
+      {{ 'ai-settings.provider.edit-title' | translate: { name: provider()?.providerName } }}
+    </h2>
+  </div>
+  <div class="modal-body">
+    <div class="field">
+      <label class="form-label" for="kc-provider-edit-name">{{ 'ai-settings.provider.field.name' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="kc-provider-edit-name"
+        name="provider-name"
+        autocomplete="off"
+        #nameInput
+        [value]="providerName()"
+        [attr.maxlength]="nameMaxLength"
+        aria-describedby="kc-provider-edit-name-hint kc-provider-edit-error"
+        (input)="providerName.set(nameInput.value)"
+      />
+      <div class="form-text" id="kc-provider-edit-name-hint">{{ 'ai-settings.provider.field.name-hint' | translate }}</div>
+    </div>
+
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="kc-provider-edit-enabled"
+        #enabled
+        [checked]="enabledShown()"
+        [disabled]="keyTyped()"
+        aria-describedby="kc-provider-edit-enabled-hint"
+        (change)="isEnabled.set(enabled.checked)"
+      />
+      <label class="form-check-label" for="kc-provider-edit-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
+      <div class="form-text" id="kc-provider-edit-enabled-hint">{{ 'ai-settings.provider.key-switches-on' | translate }}</div>
+    </div>
+
+    @if (!clearKey() && requiresApiKey()) {
+      <div class="field">
+        <kc-username-hint [identity]="identity()" />
+        <label class="form-label" for="kc-provider-edit-key">{{ 'ai-settings.provider.key' | translate }}</label>
+        <kc-password-input
+          inputId="kc-provider-edit-key"
+          name="api-key"
+          autocomplete="new-password"
+          [passwordManagerOptOut]="true"
+          showLabelKey="ai-settings.provider.key-show"
+          hideLabelKey="ai-settings.provider.key-hide"
+          [maxLength]="keyMaxLength"
+          describedBy="kc-provider-edit-key-hint kc-provider-edit-error"
+          [(value)]="apiKey"
+        />
+        <kc-explanation
+          explanationId="kc-provider-edit-key-hint"
+          [explainTopic]="'ai-providers'"
+          [title]="'ai-settings.provider.key-hint-title' | translate"
+          [text]="'ai-settings.provider.key-hint' | translate"
+        />
+      </div>
+    }
+
+    @if (provider()?.hasApiKey && requiresApiKey()) {
+      <div class="form-check field">
+        <input
+          class="form-check-input"
+          type="checkbox"
+          id="kc-provider-edit-clear"
+          #clear
+          [checked]="clearKey()"
+          (change)="toggleClearKey(clear.checked)"
+        />
+        <label class="form-check-label" for="kc-provider-edit-clear">{{ 'ai-settings.provider.clear-key' | translate }}</label>
+      </div>
+    }
+
+    <div class="field">
+      <label class="form-label" for="kc-provider-edit-address">{{ 'ai-settings.provider.address' | translate }}</label>
+      <input
+        class="form-control"
+        type="url"
+        id="kc-provider-edit-address"
+        name="provider-address"
+        autocomplete="off"
+        spellcheck="false"
+        #address
+        [value]="baseUrl()"
+        [attr.maxlength]="addressMaxLength"
+        aria-describedby="kc-provider-edit-address-hint"
+        (input)="baseUrl.set(address.value)"
+      />
+      @if (provider()?.baseUrl === null) {
+        <div class="form-text" id="kc-provider-edit-address-hint">{{ 'ai-settings.provider.address-required-hint' | translate }}</div>
+      } @else {
+        <kc-explanation
+          explanationId="kc-provider-edit-address-hint"
+          [explainTopic]="'ai-providers'"
+          [title]="'ai-settings.provider.address-hint-title' | translate"
+          [text]="'ai-settings.provider.address-hint' | translate"
+        />
+      }
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="kc-provider-edit-api-version">{{ 'ai-settings.provider.field.api-version' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="kc-provider-edit-api-version"
+        name="provider-api-version"
+        autocomplete="off"
+        spellcheck="false"
+        #apiVersionInput
+        [value]="apiVersion()"
+        [attr.maxlength]="apiVersionMaxLength"
+        aria-describedby="kc-provider-edit-api-version-hint kc-provider-edit-error"
+        (input)="apiVersion.set(apiVersionInput.value)"
+      />
+      <div class="form-text" id="kc-provider-edit-api-version-hint">{{ 'ai-settings.provider.field.api-version-hint' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="kc-provider-edit-priority">{{ 'ai-settings.provider.field.priority' | translate }}</label>
+      <input
+        class="form-control priority-input"
+        type="number"
+        id="kc-provider-edit-priority"
+        name="provider-priority"
+        autocomplete="off"
+        inputmode="numeric"
+        step="1"
+        #priorityInput
+        [value]="priorityText()"
+        [attr.min]="priorityRange.min"
+        [attr.max]="priorityRange.max"
+        aria-describedby="kc-provider-edit-priority-hint kc-provider-edit-error"
+        (input)="priorityText.set(priorityInput.value)"
+      />
+      <div class="form-text" id="kc-provider-edit-priority-hint">{{ 'ai-settings.provider.field.priority-hint' | translate: priorityRange }}</div>
+    </div>
+
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="kc-provider-edit-requires-key"
+        #requiresKey
+        [checked]="requiresApiKey()"
+        aria-describedby="kc-provider-edit-requires-key-hint"
+        (change)="toggleRequiresKey(requiresKey.checked)"
+      />
+      <label class="form-check-label" for="kc-provider-edit-requires-key">{{ 'ai-settings.provider.field.requires-key' | translate }}</label>
+      <div class="form-text" id="kc-provider-edit-requires-key-hint" role="status">
+        @if (showKeyDeleteHint()) {
+          {{ 'ai-settings.provider.key-delete-on-save' | translate }}
+        }
+      </div>
+    </div>
+
+    @if (showAddressWarning()) {
+      <div class="alert alert-warning address-warning" role="status">
+        {{ 'ai-settings.provider.address-change-warning' | translate }}
+      </div>
+    }
+
+    <div class="field-error" id="kc-provider-edit-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate: priorityRange }}</p>
+        @if (keyEmptied()) {
+          <p class="error-text">{{ 'ai-settings.provider.key-retype' | translate }}</p>
+        }
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="kc-provider-edit-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn btn-primary save-btn" id="kc-provider-edit-submit" [disabled]="busy()">
+      {{ 'common.save' | translate }}
+    </button>
+  </div>
+</form>
