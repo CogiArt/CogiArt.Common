@@ -22,5 +22,7 @@
   "settings.speech.glossary.mishearings-hint": "Mehrere mit Komma trennen, zum Beispiel: Mira Bell, Mirabel",
   "settings.speech.microphone.hint": "Die Demo speichert die Aufnahme nicht. Sie geht an die Demo und weiter an ihren Ersatz-Sprachdienst, der immer denselben Beispielsatz antwortet.",
   "settings.speech.privacy": "Die Demo schickt eine Aufnahme nur an ihren eigenen Ersatz-Sprachdienst auf diesem Computer; kein Cloud-Anbieter ist eingerichtet. Du trägst keine Adresse und keinen Schlüssel ein. Änderungen speichern sich sofort.",
-  "speech.status.unreachable": "Der Sprachdienst der Demo antwortet nicht. Starte die Demo-API neu, sie bringt ihn mit."
+  "settings.speech.voice-unreachable": "Die Ersatz-Stimme der Demo antwortet nicht. Starte die Demo-API neu, sie bringt sie mit.",
+  "speech.status.unreachable": "Der Sprachdienst der Demo antwortet nicht. Starte die Demo-API neu, sie bringt ihn mit.",
+  "speech.voice-error.voice-not-installed": "Der Ersatz-Sprachdienst der Demo bietet gerade keine Stimme an. Starte die Demo-API mit ihrer normalen Konfiguration neu."
 }

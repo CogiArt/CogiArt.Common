@@ -37,7 +37,9 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "settings.speech.glossary.mishearings-hint": "Mehrere mit Komma trennen, zum Beispiel: Klaxi, Klacksi",
     "settings.speech.microphone.hint": "TestApp speichert die Aufnahme nicht. Die Aufnahme geht an TestApp und weiter an dein Klacks.Stt, oder an den Cloud-Anbieter, wenn du ein Cloud-Modell gewählt hast.",
     "settings.speech.privacy": "TestApp schickt eine Aufnahme nur an Klacks.Stt auf diesem Computer, ausser du wählst unter «Modell» einen Cloud-Anbieter: Dann geht sie an ihn. Das Startskript von TestApp startet Klacks.Stt und sagt TestApp, wo es läuft: Du trägst keine Adresse und keinen Schlüssel ein. Klacks.Stt gehört nicht zu TestApp und muss einmal separat installiert werden. Änderungen speichern sich sofort.",
+    "settings.speech.voice-unreachable": "Die Sprachausgabe auf diesem Computer läuft nicht. Starte TestApp mit seinem Startskript, das startet sie mit.",
     "speech.status.unreachable": "Die Spracherkennung auf diesem Computer läuft nicht. Starte TestApp mit seinem Startskript, das startet sie mit.",
+    "speech.voice-error.voice-not-installed": "Die Stimme ist noch nicht installiert. TestApp lädt die Sprachmodelle beim Start automatisch.",
   },
   en: {
     "profile.settings.language-hint": "The app hint about the language.",
@@ -46,7 +48,9 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "settings.speech.glossary.mishearings-hint": "Separate several with commas, for example: Klaxi, Klacksi",
     "settings.speech.microphone.hint": "TestApp does not store the recording. It goes to TestApp and on to your Klacks.Stt, or to the cloud provider when you chose a cloud model.",
     "settings.speech.privacy": "TestApp sends a recording only to Klacks.Stt on this computer, unless you choose a cloud provider under «Model»: then it goes there. The TestApp start script starts Klacks.Stt and tells TestApp where it runs: you never enter an address or a key. Klacks.Stt is not part of TestApp and has to be installed once separately. Changes are saved at once.",
+    "settings.speech.voice-unreachable": "Speech output on this computer is not running. Start TestApp with its start script, which starts it too.",
     "speech.status.unreachable": "Speech recognition on this computer is not running. Start TestApp with its start script, which starts it too.",
+    "speech.voice-error.voice-not-installed": "The voice is not installed yet. TestApp loads the speech models automatically at the start.",
   },
   fr: {
     "profile.settings.language-hint": "L'indication de l'app sur la langue.",
@@ -55,7 +59,9 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "settings.speech.glossary.mishearings-hint": "Séparez-en plusieurs par des virgules, par exemple : Klaxi, Klacksi",
     "settings.speech.microphone.hint": "TestApp ne conserve pas l'enregistrement. Il va à TestApp, puis à votre Klacks.Stt, ou au fournisseur cloud si vous avez choisi un modèle cloud.",
     "settings.speech.privacy": "TestApp n'envoie un enregistrement qu'à Klacks.Stt sur cet ordinateur, sauf si vous choisissez un fournisseur cloud sous « Modèle » : il lui est alors envoyé. Le script de démarrage de TestApp démarre Klacks.Stt et indique à TestApp où il tourne : vous ne saisissez ni adresse ni clé. Klacks.Stt ne fait pas partie de TestApp et doit être installé une fois séparément. Les modifications sont enregistrées aussitôt.",
+    "settings.speech.voice-unreachable": "La sortie vocale ne tourne pas sur cet ordinateur. Démarrez TestApp avec son script de démarrage, qui la démarre aussi.",
     "speech.status.unreachable": "La reconnaissance vocale ne tourne pas sur cet ordinateur. Démarrez TestApp avec son script de démarrage, qui la démarre aussi.",
+    "speech.voice-error.voice-not-installed": "La voix n’est pas encore installée. TestApp charge les modèles vocaux automatiquement au démarrage.",
   },
   it: {
     "profile.settings.language-hint": "L'indicazione dell'app sulla lingua.",
@@ -64,7 +70,9 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "settings.speech.glossary.mishearings-hint": "Separane più di uno con virgole, ad esempio: Klaxi, Klacksi",
     "settings.speech.microphone.hint": "TestApp non salva la registrazione. Va a TestApp e poi al tuo Klacks.Stt, o al fornitore cloud se hai scelto un modello cloud.",
     "settings.speech.privacy": "TestApp invia una registrazione solo a Klacks.Stt su questo computer, a meno che tu non scelga un fornitore cloud in «Modello»: allora va a lui. Lo script di avvio di TestApp avvia Klacks.Stt e dice a TestApp dove gira: non inserisci né indirizzo né chiave. Klacks.Stt non fa parte di TestApp e va installato una volta separatamente. Le modifiche si salvano subito.",
+    "settings.speech.voice-unreachable": "La sintesi vocale su questo computer non è in funzione. Avvia TestApp con il suo script di avvio, che la avvia insieme.",
     "speech.status.unreachable": "Il riconoscimento vocale su questo computer non è in funzione. Avvia TestApp con il suo script di avvio, che lo avvia insieme.",
+    "speech.voice-error.voice-not-installed": "La voce non è ancora installata. TestApp carica i modelli vocali automaticamente all’avvio.",
   },
 };
 

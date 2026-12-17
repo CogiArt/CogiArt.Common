@@ -22,5 +22,7 @@
   "settings.speech.glossary.mishearings-hint": "Séparer plusieurs par des virgules, par exemple : Mira Bell, Mirabel",
   "settings.speech.microphone.hint": "La démo n'enregistre pas l'enregistrement. Il va à la démo, puis à son service vocal de remplacement, qui répond toujours la même phrase d'exemple.",
   "settings.speech.privacy": "La démo envoie un enregistrement uniquement à son propre service vocal de remplacement sur cet ordinateur ; aucun fournisseur cloud n'est configuré. Tu ne saisis ni adresse ni clé. Les modifications sont enregistrées immédiatement.",
-  "speech.status.unreachable": "Le service vocal de la démo ne répond pas. Redémarre l'API de démo, elle l'apporte avec elle."
+  "settings.speech.voice-unreachable": "La voix de remplacement de la démo ne répond pas. Redémarrez l'API de démo, elle l'apporte avec elle.",
+  "speech.status.unreachable": "Le service vocal de la démo ne répond pas. Redémarre l'API de démo, elle l'apporte avec elle.",
+  "speech.voice-error.voice-not-installed": "Le service vocal de remplacement de la démo ne propose aucune voix pour le moment. Redémarrez l'API de démo avec sa configuration normale."
 }

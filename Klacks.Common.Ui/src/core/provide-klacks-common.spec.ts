@@ -13,6 +13,7 @@ import {
   KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
   KC_SPEECH_INPUT_HOOKS,
+  KC_SPOKEN_TOKEN_PREFIXES,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
@@ -119,5 +120,13 @@ describe('provideKlacksCommon', () => {
         notifier: { error: vi.fn() },
       }),
     ).toThrowError(/fallbackLanguage "fr" is not one of the supported languages \(de, en\)/);
+  });
+  it('provideKlacksCommon_gives_an_empty_prefix_list_by_default_and_the_app_list_when_given', () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig()] });
+    expect(TestBed.inject(KC_SPOKEN_TOKEN_PREFIXES)).toEqual([]);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ spokenTokenPrefixes: ['NAME', 'MAIL'] })] });
+    expect(TestBed.inject(KC_SPOKEN_TOKEN_PREFIXES)).toEqual(['NAME', 'MAIL']);
   });
 });

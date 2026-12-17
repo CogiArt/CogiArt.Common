@@ -53,6 +53,20 @@ export const SpeechModelInstallState = {
   NOT_NEEDED: 'NotNeeded',
 } as const;
 
+export const SynthesisFailure = {
+  NOT_CONFIGURED: 'NotConfigured',
+  VOICE_NOT_INSTALLED: 'VoiceNotInstalled',
+  MODELS_INSTALLING: 'ModelsInstalling',
+  MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
+  BUSY: 'Busy',
+  UNREACHABLE: 'Unreachable',
+  REFUSED: 'Refused',
+  BAD_ANSWER: 'BadAnswer',
+  REJECTED: 'Rejected',
+  NETWORK: 'Network',
+  OTHER: 'Other',
+} as const;
+
 export const SpeechCorrectionOutcome = {
   CORRECTED: 'corrected',
   UNCORRECTED_TIMEOUT: 'uncorrected-timeout',

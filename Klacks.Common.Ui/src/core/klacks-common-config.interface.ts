@@ -17,4 +17,5 @@ export interface KlacksCommonConfig {
   readonly explanationExtras?: Type<unknown>;
   readonly micPermissionReset?: () => Promise<void>;
   readonly speechInputHooks?: KcSpeechInputHooks;
+  readonly spokenTokenPrefixes?: readonly string[];
 }

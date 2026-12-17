@@ -11,4 +11,6 @@ export const SPEECH_REQUIRED_APP_KEYS: readonly string[] = [
   'settings.speech.glossary.mishearings-hint',
   'settings.speech.microphone.hint',
   'speech.status.unreachable',
+  'settings.speech.voice-unreachable',
+  'speech.voice-error.voice-not-installed',
 ];

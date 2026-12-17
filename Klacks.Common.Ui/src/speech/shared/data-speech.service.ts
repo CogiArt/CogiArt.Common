@@ -2,25 +2,29 @@
 
 /**
  * HTTP client of the speech routes below the app's API base (KC_API_BASE), through the app's HttpClient: the settings (read and
- * save), the status of the recognition, and the transcription. transcribe sends the raw WAV bytes as the body (no multipart, no
+ * save), the status of the recognition, the transcription, the voice and its status. transcribe sends the raw WAV bytes as the body (no multipart, no
  * JSON) with the media type audio/wav and the language as a query parameter; with correct it also asks for the AI correction (the
  * query parameter correct=true; the server decides whether it runs, falls back to the recognised text on its own and says in
- * correction how it went). It is sent once, with no retry, because a repeated request would send the audio again.
+ * correction how it went). It is sent once, with no retry, because a repeated request would send the audio again. synthesize sends
+ * one piece of text as JSON and gets the audio as bytes (null for the answer 204, "nothing to speak"); it is sent once too, and a
+ * failure carries its error body as bytes. voiceStatus asks whether the voice can be used and what was chosen for it.
  * @param body - The new speech settings
  * @param wav - The recording as a mono 16-bit PCM WAV file
- * @param language - The language of the recording: de, en, fr or it
+ * @param text - The piece of text to speak
+ * @param language - The language of the recording or of the voice: de, en, fr or it
  * @param correct - True asks the server for the AI correction of the recognised text (the input bar); false never spends tokens (the microphone test)
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import { KC_API_BASE, UiLanguage } from '../../core';
+import { map, Observable } from 'rxjs';
+import { HttpStatus, KC_API_BASE, UiLanguage } from '../../core';
 import { SPEECH_CORRECT_PARAMETER, SPEECH_LANGUAGE_PARAMETER, WAV_MEDIA_TYPE } from './speech.constants';
 import { SpeechRoutes } from './speech-routes.constants';
 import { SpeechSettings } from './speech-settings.interface';
 import { SpeechStatus } from './speech-status.interface';
 import { TranscriptionResult } from './transcription-result.interface';
 import { UpdateSpeechSettingsRequest } from './update-speech-settings-request.interface';
+import { VoiceStatus } from './voice-status.interface';
 
 const CONTENT_TYPE = 'Content-Type';
 
@@ -46,5 +50,19 @@ export class DataSpeechService {
       headers: { [CONTENT_TYPE]: WAV_MEDIA_TYPE },
       params: correct ? { [SPEECH_LANGUAGE_PARAMETER]: language, [SPEECH_CORRECT_PARAMETER]: true } : { [SPEECH_LANGUAGE_PARAMETER]: language },
     });
+  }
+
+  synthesize(text: string, language: UiLanguage): Observable<ArrayBuffer | null> {
+    return this.http
+      .post(`${this.apiBase}${SpeechRoutes.SYNTHESIZE}`, { text, language }, { responseType: 'arraybuffer', observe: 'response' })
+      .pipe(
+        map((response) =>
+          response.status === HttpStatus.NO_CONTENT || response.body === null || response.body.byteLength === 0 ? null : response.body,
+        ),
+      );
+  }
+
+  voiceStatus(): Observable<VoiceStatus> {
+    return this.http.get<VoiceStatus>(`${this.apiBase}${SpeechRoutes.VOICE}`);
   }
 }

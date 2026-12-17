@@ -7,5 +7,7 @@ export const SpeechRoutes = {
   GLOSSARY: '/speech/glossary',
   SETTINGS: '/speech/settings',
   STATUS: '/speech/status',
+  SYNTHESIZE: '/speech/synthesize',
   TRANSCRIBE: '/speech/transcribe',
+  VOICE: '/speech/voice',
 } as const;

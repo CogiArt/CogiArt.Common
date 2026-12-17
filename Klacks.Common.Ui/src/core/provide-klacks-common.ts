@@ -16,6 +16,7 @@ import {
   KC_MIC_PERMISSION_RESET,
   KC_NOTIFIER,
   KC_SPEECH_INPUT_HOOKS,
+  KC_SPOKEN_TOKEN_PREFIXES,
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
@@ -40,6 +41,7 @@ export function provideKlacksCommon(config: KlacksCommonConfig): EnvironmentProv
   if (config.explanationExtras) providers.push({ provide: KC_EXPLANATION_EXTRAS, useValue: config.explanationExtras });
   if (config.micPermissionReset) providers.push({ provide: KC_MIC_PERMISSION_RESET, useValue: config.micPermissionReset });
   if (config.speechInputHooks) providers.push({ provide: KC_SPEECH_INPUT_HOOKS, useValue: config.speechInputHooks });
+  if (config.spokenTokenPrefixes) providers.push({ provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: config.spokenTokenPrefixes });
   return makeEnvironmentProviders(providers);
 }
 
