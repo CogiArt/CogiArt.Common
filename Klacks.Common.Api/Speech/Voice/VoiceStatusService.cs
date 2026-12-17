@@ -8,8 +8,9 @@ namespace Klacks.Common.Api.Speech.Voice;
 
 /// <summary>
 /// Tells whether the voice can be used now. With the local engine (stored, or the default when nothing is stored) the list of models
-/// is refreshed first (<see cref="SpeechModelInventory"/>, at most once per <see cref="SpeechModelInventory.FreshSeconds"/> seconds),
-/// then the configured speech service is asked whether it lists the voice model; with speech switched off the answer is
+/// is refreshed (<see cref="SpeechModelInventory"/>, at most once per <see cref="SpeechModelInventory.FreshSeconds"/> seconds) while,
+/// at the same time, the configured speech service is asked whether it lists the voice model, so a hanging service costs one models
+/// time limit and not two; with speech switched off the answer is
 /// <see cref="SpeechFailureKind.NotConfigured"/> and nothing is asked. The switch for spoken replies and the voice that apply are
 /// always part of the answer and never decide whether the voice is ready, and so is the state of the models; while they are still on
 /// their way or after their installation failed, a missing voice or a refusal is reported as
@@ -36,8 +37,10 @@ public sealed class VoiceStatusService(
             return new VoiceStatus(false, SpeechFailureKind.NotConfigured, settings.SpokenReplies, settings.ReplyVoice, models.Current);
         }
 
-        await inventory.RefreshAsync(cancellationToken);
-        var reason = await client.CheckVoiceInstalledAsync(target.Address, cancellationToken);
+        var refresh = inventory.RefreshAsync(cancellationToken);
+        var check = client.CheckVoiceInstalledAsync(target.Address, cancellationToken);
+        await Task.WhenAll(refresh, check);
+        var reason = await check;
         return new VoiceStatus(
             reason is null,
             reason is { } kind ? models.Explain(kind, SpeechModelIds.Voice) : null,

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -155,5 +156,39 @@ public class VoiceStatusServiceTests
 
         await _modelsClient.Received(1).ListInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
         await _client.Received(2).CheckVoiceInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
+    }
+    [Test]
+    public async Task A_hanging_service_answers_the_voice_status_within_one_models_timeout()
+    {
+        var time = new ManualTimeProvider(Now);
+        var hanging = new FakeLocalSttService(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(LocalSttContract.HttpClientName)
+            .Returns(_ => new HttpClient(hanging, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan });
+        var logs = new LogCapture();
+        var target = TestSpeechTarget.Create();
+        var service = new VoiceStatusService(
+            _repository,
+            target,
+            new LocalTtsClient(factory, new CapturingLogger<LocalTtsClient>(logs), time),
+            _models,
+            new SpeechModelInventory(new LocalSttClient(factory, new CapturingLogger<LocalSttClient>(logs), time), target, _models, time));
+
+        var call = service.GetAsync(CancellationToken.None);
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (time.TimersCreated < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        time.Advance(TimeSpan.FromSeconds(SpeechRules.ModelsTimeoutSeconds) + TimeSpan.FromMilliseconds(100));
+        var status = await call.WaitAsync(TimeSpan.FromSeconds(10));
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(SpeechFailureKind.Unreachable);
     }
 }
