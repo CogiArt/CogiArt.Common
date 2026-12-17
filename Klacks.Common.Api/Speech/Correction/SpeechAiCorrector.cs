@@ -45,24 +45,27 @@ public sealed class SpeechAiCorrector(
     {
         using var limit = new CancellationTokenSource(timeLimit, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        string? askedModelId = null;
         try
         {
-            return await CorrectWithinAsync(text, language, terms, linked.Token);
+            return await CorrectWithinAsync(text, language, terms, modelId => askedModelId = modelId, linked.Token);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return Ended(Timeout, SpeechStepResult.TimedOut);
+            return Ended(Timeout, new SpeechStepResult(null, SpeechStepOutcome.TimedOut, askedModelId));
         }
     }
 
     private async Task<SpeechStepResult> CorrectWithinAsync(
-        string text, string language, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+        string text, string language, IReadOnlyList<string> terms, Action<string> modelAsked, CancellationToken cancellationToken)
     {
         var model = await ResolveAsync(cancellationToken);
         if (model is null)
         {
             return Ended(NoModel, SpeechStepResult.Skipped);
         }
+
+        modelAsked(model.ModelId);
 
         IReadOnlyList<string> offered = model.MasksText
             ? terms

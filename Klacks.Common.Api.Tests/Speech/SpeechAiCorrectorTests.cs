@@ -197,7 +197,9 @@ public class SpeechAiCorrectorTests
         running.IsCompleted.ShouldBeFalse();
         _time.Advance(TimeSpan.FromMilliseconds(1));
 
-        (await running.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBe(SpeechStepResult.TimedOut);
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(30));
+        result.Outcome.ShouldBe(SpeechStepOutcome.TimedOut);
+        result.ModelId.ShouldBe(FakeCorrectionModel.Id);
         _usage.Added.Count.ShouldBe(1);
     }
 
