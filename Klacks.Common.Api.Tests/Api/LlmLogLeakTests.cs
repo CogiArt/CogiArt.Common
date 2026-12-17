@@ -29,7 +29,7 @@ public class LlmLogLeakTests
     private const string ChangedKey = "llm-leak-key-changed-77b2";
     private const string UserInfo = "leakuser:leakpass-3c";
     private const string ProviderWords = "LLMLEAKMARKER-91f0";
-    private const string ModelsAnswer = """{"data":[{"id":"chat-model","name":"Chat"}]}""";
+    private const string ModelsAnswer = """{"data":[{"id":"chat-model","name":"Chat LLMLEAKMARKER-91f0"}]}""";
     private const string ErrorAnswer = """{"error":{"message":"rejected LLMLEAKMARKER-91f0","type":"invalid_request_error"}}""";
 
     [Test]

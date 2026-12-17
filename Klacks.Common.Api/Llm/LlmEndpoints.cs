@@ -28,8 +28,8 @@ namespace Klacks.Common.Api.Llm;
 /// not usable for a task). A stored endpoint change (create, or a new address or key requirement) is told to the app's
 /// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
-/// update and the model choice stay open. The library sets no policy: the app's callback attaches its own by the
-/// <see cref="KcEndpointKind"/>.
+/// update and the model choice stay open. <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
+/// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>.
 /// </summary>
 public static class LlmEndpoints
 {
@@ -150,7 +150,7 @@ public static class LlmEndpoints
         HttpRequest request, LlmProviderDiscoveryService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         var webSearch = false;
-        if (request.HasJsonContentType() || request.ContentLength is > 0)
+        if (request.ContentLength is > 0 || (request.ContentLength is null && request.HasJsonContentType()))
         {
             var (input, refusal) = await ReadAsync<DiscoverLlmProvidersInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
             if (input is null)

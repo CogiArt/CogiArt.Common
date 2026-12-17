@@ -327,6 +327,16 @@ public class LlmProviderApiTests
     }
 
     [Test]
+    public async Task Discovery_with_an_empty_json_body_runs_without_the_web_search()
+    {
+        var response = await _client.PostAsync(
+            $"{ProvidersPath}/discover", new StringContent(string.Empty, System.Text.Encoding.UTF8, "application/json"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("webSearch").GetString().ShouldBe("NotAvailable");
+    }
+
+    [Test]
     public async Task Discovery_with_the_web_search_asked_answers_not_available_without_the_app_search()
     {
         var response = await _client.PostAsJsonAsync($"{ProvidersPath}/discover", new { webSearch = true });
