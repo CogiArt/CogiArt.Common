@@ -85,7 +85,7 @@
   "settings.speech.microphone.record.title": "Enregistrement",
   "settings.speech.microphone.title": "Test du microphone et de la reconnaissance vocale",
   "settings.speech.model": "Modèle",
-  "settings.speech.model-cloud-warning": "Votre voix quitte votre propre serveur : chaque enregistrement va à ce fournisseur, tel quel et sans que les noms soient remplacés. C'est lui qui décide combien de temps il le garde. Il le facture sur votre clé, et cela ne compte pas dans la limite quotidienne de {{appName}}. S'il ne répond pas, vous voyez une erreur ; {{appName}} ne change jamais de modèle de lui-même.",
+  "settings.speech.model-cloud-warning": "Votre voix quitte votre propre serveur : chaque enregistrement va à ce fournisseur, tel quel et sans que les noms soient remplacés. C'est lui qui décide combien de temps il le garde. Il le facture sur votre clé, et cela ne compte pas dans la limite journalière de {{appName}}. S'il ne répond pas, vous voyez une erreur ; {{appName}} ne change jamais de modèle de lui-même.",
   "settings.speech.model-group-cloud": "Fournisseurs cloud (l'enregistrement quitte la maison)",
   "settings.speech.model-group-local": "Chez vous",
   "settings.speech.model-hint": "Parakeet et Ribbon 1 tournent uniquement dans votre propre Klacks.Stt. Dans notre petit test, les deux ont compris aussi bien. Parakeet est le modèle par défaut, écrit les nombres en chiffres (« 24 », « 15h30 ») et demande moins de mémoire. Ribbon 1 écrit les nombres comme vous les dites (« vingt-quatre ») et demande environ 400 Mo de mémoire en plus. {{appName}} télécharge une seule fois un modèle nouvellement choisi, environ 500 Mo. Avec un modèle cloud, votre enregistrement va au fournisseur. Vous ne pouvez le choisir que lorsque sa clé est enregistrée dans la section « IA ». Nous n'avons pas encore testé les modèles cloud avec de vrais enregistrements.",
@@ -167,7 +167,7 @@
   "speech.voice-error.bad-answer": "Klacks.Stt a renvoyé une sortie vocale illisible.",
   "speech.voice-error.busy": "La sortie vocale est occupée pour le moment. Reposez votre question si vous voulez entendre la réponse.",
   "speech.voice-error.no-local-service": "{{appName}} n'a pas de voix propre, rien ne peut donc être lu à voix haute.",
-  "speech.voice-error.not-configured": "La sortie vocale est désactivée. Activez la reconnaissance vocale dans les paramètres, section «Voix».",
+  "speech.voice-error.not-configured": "La sortie vocale est désactivée. Activez la reconnaissance vocale dans les paramètres, section « Voix ».",
   "speech.voice-error.refused": "Klacks.Stt a refusé ou n'a pas exécuté la sortie vocale.",
   "speech.voice-error.rejected": "Le texte n'a pas été accepté pour la sortie vocale.",
   "speech.voice-error.unreachable": "Klacks.Stt n'a pas répondu à temps pour la sortie vocale, ou pas du tout."

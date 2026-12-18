@@ -35,7 +35,7 @@
   "devices.list-title": "Appareils associés",
   "devices.never-used": "jamais utilisé",
   "devices.paired-done": "Appareil associé.",
-  "devices.pairing.burnt": "Le code a été saisi faux trop souvent et n’est plus valable. Affichez un nouveau code.",
+  "devices.pairing.burnt": "Le code a été mal saisi trop souvent et n’est plus valable. Affichez un nouveau code.",
   "devices.pairing.close": "Fermer",
   "devices.pairing.code-hint": "Saisissez ce code dans {{client}}. Vérifiez-y qu’il se connecte à {{server}}.",
   "devices.pairing.copied": "Copié",

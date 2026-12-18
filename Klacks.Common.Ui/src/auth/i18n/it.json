@@ -42,7 +42,7 @@
   "auth.log.method.password-recovery-code": "Password e codice di recupero",
   "auth.log.method.password-totp": "Password e codice",
   "auth.log.newer": "Più recenti",
-  "auth.log.older": "Più vecchi",
+  "auth.log.older": "Meno recenti",
   "auth.log.outcome.failed": "Non riuscito",
   "auth.log.outcome.succeeded": "Riuscito",
   "auth.log.page": "Pagina {{page}}",

@@ -159,7 +159,7 @@
   "speech.save-error.model": "{{appName}} non accetta questo modello. Sceglilo di nuovo.",
   "speech.save-error.too-large": "I dati inseriti sono troppo grandi.",
   "speech.save-error.voice": "{{appName}} non accetta questa voce. Sceglila di nuovo.",
-  "speech.status.cloud-key-missing": "Manca la chiave del modello cloud scelto, oppure il suo fornitore è spento. Configuralo nelle impostazioni, sezione «IA», o scegli un altro modello.",
+  "speech.status.cloud-key-missing": "Manca la chiave del modello cloud scelto, oppure il suo fornitore è disabilitato. Configuralo nelle impostazioni, sezione «IA», o scegli un altro modello.",
   "speech.status.cloud-ready": "Il modello cloud è configurato.",
   "speech.status.not-configured": "Il riconoscimento vocale è spento.",
   "speech.status.ready": "Klacks.Stt risponde.",
