@@ -18,6 +18,7 @@ public static class PreferenceEndpoints
         this IEndpointRouteBuilder routes,
         Action<IEndpointConventionBuilder, KcEndpointKind> configure)
     {
+        configure = KcOwnerEndpoints.Marked(configure);
         configure(
             routes.MapGet(PreferenceRoutes.Preferences, (OwnerPreferenceService service, CancellationToken cancellationToken) =>
                 service.GetAsync(cancellationToken)),

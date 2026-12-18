@@ -36,13 +36,15 @@ using Microsoft.EntityFrameworkCore;
 // machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
 // demo_delete_note (destructive). The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
-// library's session routes, the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
+// library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
+// header stays an extra on writes), the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
 // migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
 // --setup-link instead of starting (KcOwnerCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
 // UseForwardedHeaders. Demo:Hosting is bound into the hosting options; the server profile (ASPNETCORE_ENVIRONMENT=Server,
 // appsettings.Server.json) switches the server mode on with its own database, persists the key ring to Hosting.KeyRingPath and
 // protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a certificate the start check
-// refuses the start); there the first setup needs the setup code (Demo:Auth:SetupCodeFile) and an authenticator.
+// refuses the start), and it starts only with a public origin below example.org or example.com (DemoServerGuard: its fake services answer
+// without a sign-in); there the first setup needs the setup code (Demo:Auth:SetupCodeFile) and an authenticator.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -51,6 +53,7 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 var hosting = builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Get<KcHostingOptions>() ?? new KcHostingOptions();
+DemoServerGuard.EnsureSafe(hosting);
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
 if (hosting.IsServer && !string.IsNullOrWhiteSpace(hosting.KeyRingPath))
 {
@@ -123,6 +126,12 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.UseAuthentication();
 app.UseAuthorization();
 
+void RequireOwnerAndDemoHeader(IEndpointConventionBuilder endpoint, KcEndpointKind kind)
+{
+    endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName);
+    RequireDemoHeaderOnWrites(endpoint, kind);
+}
+
 void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKind kind)
 {
     if (kind != KcEndpointKind.Read)
@@ -131,9 +140,9 @@ void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKi
     }
 }
 
-app.MapKlacksCommonPreferences(RequireDemoHeaderOnWrites);
-app.MapKlacksCommonSpeech(RequireDemoHeaderOnWrites);
-app.MapKlacksCommonLlm(RequireDemoHeaderOnWrites);
+app.MapKlacksCommonPreferences(RequireOwnerAndDemoHeader);
+app.MapKlacksCommonSpeech(RequireOwnerAndDemoHeader);
+app.MapKlacksCommonLlm(RequireOwnerAndDemoHeader);
 app.MapKlacksCommonAuth((endpoint, kind) =>
 {
     if (kind is KcAuthEndpointKind.AnonymousWrite or KcAuthEndpointKind.OwnerWrite)

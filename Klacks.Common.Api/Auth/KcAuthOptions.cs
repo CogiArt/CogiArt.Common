@@ -45,6 +45,8 @@ public sealed class KcAuthOptions
 
     public const string ServerOwnerWithoutAuthenticatorMessage =
         "The server mode needs an authenticator for the existing owner, and none is set up. Set it up in the local mode first, or reset the owner and set up again with the setup link.";
+    public const string UnprotectedOwnerEndpointsMessage =
+        "With the Auth area on, every owner endpoint of the library must require authorization (pin it to the Auth scheme with RequireScheme in the area's configure callback); unprotected:";
     public const string OwnerStateUnreadableMessage =
         "The owner state could not be read at start, and the server mode does not start without checking that the owner has an authenticator. Check the database connection and start again.";
     public const string InvalidSetupPagePathMessage = "Auth SetupPagePath must be an absolute path like /setup.";

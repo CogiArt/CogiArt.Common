@@ -41,6 +41,7 @@ internal static class AuthServiceCollectionExtensions
         services.TryAddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
         services.AddSingleton<ISetupCodeGate, SetupCodeGate>();
         services.AddSingleton<KcAuthFloodGate>();
+        services.AddHostedService<OwnerEndpointCheckService>();
         services.AddHostedService<SetupCodeStartupService>();
         services.AddHostedService<AuthSweepService>();
         services.AddScoped<IOwnerReset, OwnerReset<TContext>>();

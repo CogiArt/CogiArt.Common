@@ -58,6 +58,7 @@ public static class SpeechEndpoints
         this IEndpointRouteBuilder routes,
         Action<IEndpointConventionBuilder, KcEndpointKind> configure)
     {
+        configure = KcOwnerEndpoints.Marked(configure);
         if (!routes.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Speech.Enabled)
         {
             throw new InvalidOperationException(KcSpeechOptions.AreaNotEnabledMessage);

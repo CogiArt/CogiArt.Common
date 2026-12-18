@@ -39,6 +39,7 @@ public static class LlmEndpoints
         this IEndpointRouteBuilder routes,
         Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
+        configure = KcOwnerEndpoints.Marked(configure);
         if (!routes.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Llm.Enabled)
         {
             throw new InvalidOperationException(KcLlmOptions.AreaNotEnabledMessage);
