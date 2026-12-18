@@ -49,6 +49,10 @@ public static class KcHostingConfigurationCheck
         "ForwardedHeaders_Enabled (ASPNETCORE_FORWARDEDHEADERS_ENABLED) must be off in the server mode: it trusts forwarded headers from every caller; the library applies them from the trusted proxy only.";
     public const string LanAccessRequiredProblem =
         "The API listens on an address other than this computer (urls, ASPNETCORE_URLS, Kestrel:Endpoints, a listener added in code, or the port settings http_ports/https_ports, e.g. ASPNETCORE_HTTP_PORTS, which listen on every interface). The local mode serves this computer only; to serve the local network set Hosting:AllowLanAccess = true (options.Hosting.AllowLanAccess) and name the LAN host names in Hosting:LanHosts, or use the server mode behind a reverse proxy.";
+    public const string ResolvedAllowedHostsProblem =
+        "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow exactly the host of Hosting.PublicOrigin in the server mode; '*', another host or an empty list (every request fails) is refused.";
+    public const string LocalResolvedAllowedHostsProblem =
+        "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow only this computer's names (localhost, 127.0.0.1, [::1]) in the local mode, with Hosting:AllowLanAccess also Hosting:LanHosts; '*', another host or an empty list (every request fails) is refused. An app with its own host filter switches the library's off (Hosting:LocalHostFilteringEnabled = false).";
     public const string AllowedOriginsProblem =
         "Hosting.AllowedOrigins must hold origins (scheme://host[:port], e.g. chrome-extension://<id> or http://localhost:4300) or chrome-extension://* / moz-extension://*; '*', 'null', paths and other wildcards are refused.";
     public const string LanHostsProblem =
@@ -141,6 +145,35 @@ public static class KcHostingConfigurationCheck
     /// <param name="url">A binding URL or a bound address</param>
     public static bool IsBeyondThisComputer(string url) =>
         !KcListeners.IsLoopbackUrl(url) && !KcListeners.IsUnixSocketUrl(url) && !KcListeners.IsUnixSocketAddress(url) && !KcListeners.IsNamedPipeUrl(url);
+
+    /// <summary>
+    /// The problems of the resolved host filter (after every Configure and PostConfigure of the app): the server mode allows exactly the
+    /// public host, the local mode with the library's host filter on only its local hosts (<see cref="KcAllowedOrigins.LocalHosts"/>);
+    /// a wildcard, another host and an empty list are refused. The local mode with its filter off is not judged.
+    /// </summary>
+    /// <param name="options">The hosting options</param>
+    /// <param name="allowedHosts">The resolved <c>HostFilteringOptions.AllowedHosts</c></param>
+    public static IReadOnlyList<string> FindResolvedHostProblems(KcHostingOptions options, IList<string>? allowedHosts)
+    {
+        var entries = (allowedHosts ?? []).Select(entry => entry.Trim()).ToList();
+        if (options.IsServer)
+        {
+            var host = KcPublicOriginRule.HostOf(options.PublicOrigin);
+            return host is not null && entries.Count > 0 && entries.All(entry => string.Equals(entry, host, StringComparison.OrdinalIgnoreCase))
+                ? []
+                : [ResolvedAllowedHostsProblem];
+        }
+
+        if (!options.LocalHostFilteringEnabled)
+        {
+            return [];
+        }
+
+        return entries.Count > 0 && entries.All(entry => !entry.Contains(KcHostingDefaults.AnyHost, StringComparison.Ordinal)
+                && KcAllowedOrigins.IsLocalHost(entry, options))
+            ? []
+            : [LocalResolvedAllowedHostsProblem];
+    }
 
     private static IEnumerable<string> FindOriginListProblems(KcHostingOptions options)
     {
