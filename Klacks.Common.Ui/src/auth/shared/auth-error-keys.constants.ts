@@ -14,4 +14,5 @@ export const AuthErrorKeys = {
   NO_ENROLMENT: 'auth.error.no-enrolment',
   NOT_POSSIBLE: 'auth.error.not-possible',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
+  RECOVERY_RESTRICTED: 'auth.error.recovery-restricted',
 } as const;

@@ -9,6 +9,7 @@
   "auth.error.not-possible": "Al momento non è possibile. Ricarica la pagina.",
   "auth.error.password-mismatch": "Le due password non coincidono.",
   "auth.error.password-rules": "La password deve avere da {{min}} a {{max}} caratteri.",
+  "auth.error.recovery-restricted": "Questa sessione è limitata perché hai effettuato l'accesso con un codice di recupero. Configura una nuova app di autenticazione, esci e accedi di nuovo con la password e un codice dell'app; poi funzionerà.",
   "auth.error.setup-code": "Il codice di configurazione non è corretto o è scaduto.",
   "auth.error.too-many": "Troppi tentativi. Attendi {{seconds}} secondi, poi riprova.",
   "auth.error.wrong": "L'accesso non è riuscito. Controlla password e codice.",

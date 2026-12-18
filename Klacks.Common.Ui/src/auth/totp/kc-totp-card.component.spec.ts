@@ -90,4 +90,19 @@ describe('KcTotpCardComponent', () => {
     expect(host.querySelector('#kc-step-up')).toBeNull();
     expect(textOf(host.querySelector('#kc-totp-error'))).toBe('Confirmed. Now run the action once more.');
   });
+
+  it('explains the recovery restriction and never offers the step-up for it', async () => {
+    await create(ON);
+    await type('kc-totp-code', '111111');
+    await click('kc-totp-renew');
+    http
+      .expectOne('/api/session/recovery-codes')
+      .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Restricted': 'recovery', 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+
+    expect(host.querySelector('#kc-step-up')).toBeNull();
+    expect(textOf(host.querySelector('#kc-totp-error'))).toBe(
+      'This session is restricted because you signed in with a recovery code. Set up a new authenticator app, sign out and sign in again with your password and a code from the app; then it works.',
+    );
+  });
 });

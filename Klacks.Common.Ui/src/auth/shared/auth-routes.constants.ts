@@ -21,4 +21,6 @@ export const AuthRoutes = {
 
 export const FRESH_SIGN_IN_HEADER = 'X-Kc-Fresh-Sign-In';
 export const FRESH_SIGN_IN_REQUIRED = 'required';
+export const RECOVERY_RESTRICTED_HEADER = 'X-Kc-Restricted';
+export const RECOVERY_RESTRICTED = 'recovery';
 export const RETRY_AFTER_HEADER = 'Retry-After';

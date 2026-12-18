@@ -2,7 +2,7 @@
 
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { AuthErrorKeys } from './auth-error-keys.constants';
-import { authFailure } from './auth-failure.helper';
+import { authFailure, isRecoveryRestricted } from './auth-failure.helper';
 
 const refused = (status: number, headers: Record<string, string> = {}, error: unknown = null): HttpErrorResponse =>
   new HttpErrorResponse({ status, headers: new HttpHeaders(headers), error });
@@ -36,5 +36,14 @@ describe('authFailure', () => {
       retryAfterSeconds: null,
       freshSignInRequired: true,
     });
+  });
+
+  it('reads 403 with the restricted header as the recovery restriction, never as a step-up, also when both headers come', () => {
+    const restricted = refused(403, { 'X-Kc-Restricted': 'recovery', 'X-Kc-Fresh-Sign-In': 'required' });
+
+    expect(authFailure(restricted)).toEqual({ errorKey: AuthErrorKeys.RECOVERY_RESTRICTED, retryAfterSeconds: null, freshSignInRequired: false });
+    expect(isRecoveryRestricted(restricted)).toBe(true);
+    expect(isRecoveryRestricted(refused(403))).toBe(false);
+    expect(isRecoveryRestricted(refused(401, { 'X-Kc-Restricted': 'recovery' }))).toBe(false);
   });
 });

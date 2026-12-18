@@ -9,6 +9,7 @@
   "auth.error.not-possible": "Das ist gerade nicht möglich. Lade die Seite neu.",
   "auth.error.password-mismatch": "Die beiden Passwörter stimmen nicht überein.",
   "auth.error.password-rules": "Das Passwort braucht {{min}} bis {{max}} Zeichen.",
+  "auth.error.recovery-restricted": "Diese Sitzung ist eingeschränkt, weil du dich mit einem Wiederherstellungscode angemeldet hast. Richte eine neue Authentifizierungs-App ein, melde dich ab und mit Passwort und Code der App wieder an; dann geht es.",
   "auth.error.setup-code": "Der Einrichtungscode stimmt nicht oder ist abgelaufen.",
   "auth.error.too-many": "Zu viele Versuche. Warte {{seconds}} Sekunden und versuche es dann erneut.",
   "auth.error.wrong": "Die Anmeldung hat nicht geklappt. Prüfe Passwort und Code.",
