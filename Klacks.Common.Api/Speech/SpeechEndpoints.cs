@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net.Mime;
 using System.Text.Json;
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
 using Klacks.Common.Api.Speech.Glossary;
@@ -66,32 +67,32 @@ public static class SpeechEndpoints
 
         configure(
             routes.MapGet(SpeechRoutes.Settings, (SpeechSettingsService service, CancellationToken cancellationToken) =>
-                service.GetAsync(cancellationToken)),
+                service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapGet(SpeechRoutes.Status, (SpeechStatusService service, CancellationToken cancellationToken) =>
-                service.GetAsync(cancellationToken)),
+                service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapGet(SpeechRoutes.Glossary, (SpeechGlossaryService service, CancellationToken cancellationToken) =>
-                service.GetAsync(cancellationToken)),
+                service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapPost(SpeechRoutes.Glossary, AddGlossaryEntryAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechGlossaryLimits.MaxBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechGlossaryLimits.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
@@ -105,12 +106,12 @@ public static class SpeechEndpoints
 
         configure(
             routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapGet(SpeechRoutes.Voice, (VoiceStatusService service, CancellationToken cancellationToken) =>
-                service.GetAsync(cancellationToken)),
+                service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         return routes;

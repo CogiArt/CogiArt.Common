@@ -58,6 +58,7 @@ public class AuthModelNameTests
         Column(entity, nameof(OwnerSession.DeviceBrowser), table).ShouldBe(("device_browser", "smallint", false));
         Column(entity, nameof(OwnerSession.CreatedIp), table).ShouldBe(("created_ip", "character varying(45)", true));
         Column(entity, nameof(OwnerSession.RevokedUtc), table).ShouldBe(("revoked_utc", Utc, true));
+        Column(entity, nameof(OwnerSession.RecoveryRestricted), table).ShouldBe(("recovery_restricted", "boolean", false));
         Indexes(entity).ShouldBe(["ix_owner_session_token_hash", "ix_owner_session_owner_id"], ignoreOrder: true);
         entity.GetIndexes().Single(index => index.GetDatabaseName() == "ix_owner_session_token_hash").IsUnique.ShouldBeTrue();
         Checks(entity).ShouldBe(

@@ -18,7 +18,7 @@ namespace Klacks.Common.Api.Mcp.Endpoints;
 /// <summary>
 /// Maps the MCP area. The owner's routes (<see cref="McpRoutes"/>: settings, list, create, revoke) are pinned to the app's owner scheme
 /// with <see cref="KcEndpointAuthorization.RequireScheme"/> (an MCP token never opens them; the MCP scheme itself is refused as owner
-/// scheme), answer with <c>Cache-Control: no-store</c> and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is
+/// scheme), carry the recovery gate (<see cref="KcRecoveryRestriction"/>: a session opened with a recovery code may only read them), answer with <c>Cache-Control: no-store</c> and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is
 /// <see cref="KcEndpointKind.SecretWrite"/>, revoke <see cref="KcEndpointKind.Destructive"/>). Create answers 201 with the token (the only
 /// time it leaves the server), 400 with the key <c>Label</c> or <c>Scope</c>, 409 over the active limit; revoke answers 204 (also again)
 /// or 404 for an unknown or invisible token. The MCP route (<see cref="KcMcpOptions.Route"/>) is the SDK's endpoint with
@@ -52,16 +52,10 @@ public static class McpEndpoints
             throw new InvalidOperationException(OwnerSchemeIsMcpSchemeMessage);
         }
 
-        Owner(endpoints.MapGet(McpRoutes.Settings, Settings), ownerScheme, KcEndpointKind.Read, configure);
+        Owner(endpoints.MapGet(McpRoutes.Settings, Settings).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
-            service.ListAsync(cancellationToken)), ownerScheme, KcEndpointKind.Read, configure);
-        var create = endpoints.MapPost(McpRoutes.Tokens, CreateAsync);
-        if (NeedsFreshSignIn(endpoints, ownerScheme))
-        {
-            create.RequireFreshOwnerSignIn();
-        }
-
-        Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
+            service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
+        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme));
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
@@ -83,9 +77,16 @@ public static class McpEndpoints
     }
 
     private static void Owner(
-        RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind>? configure)
+        RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind>? configure,
+        bool freshSignIn = false)
     {
-        builder.RequireScheme(ownerScheme).AddEndpointFilter(async (context, next) =>
+        builder.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession();
+        if (freshSignIn)
+        {
+            builder.RequireFreshOwnerSignIn();
+        }
+
+        builder.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = KcMcpAuthentication.NoStore;
             return await next(context);

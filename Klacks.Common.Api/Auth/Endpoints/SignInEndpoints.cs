@@ -116,7 +116,7 @@ public static class SignInEndpoints
             }
         }
 
-        if (await OpenSessionAsync(context, issuer, recorder, verifiedHash, SignInEventKind.SignIn, method, device, replaced) is { } failed)
+        if (await OpenSessionAsync(context, issuer, recorder, verifiedHash, SignInEventKind.SignIn, method, device, replaced, recoveryWay) is { } failed)
         {
             return failed;
         }
@@ -141,12 +141,12 @@ public static class SignInEndpoints
     }
 
     /// <summary>Opens the session, sets the cookie and records the success.</summary>
-    /// <returns>Null when the session was opened; 401 when the password changed meanwhile</returns>
+    /// <returns>Null when the session was opened; 401 when the password changed meanwhile or a restricted session found no place</returns>
     internal static async Task<IResult?> OpenSessionAsync(
         HttpContext context, OwnerSessionIssuer issuer, SignInEventRecorder recorder, string verifiedHash, SignInEventKind kind,
-        OwnerAuthMethod method, SignInDevice device, Guid? replaced)
+        OwnerAuthMethod method, SignInDevice device, Guid? replaced, bool recoveryRestricted = false)
     {
-        var opened = await issuer.OpenAsync(verifiedHash, method, device, replaced);
+        var opened = await issuer.OpenAsync(verifiedHash, method, device, replaced, recoveryRestricted);
         if (opened is null)
         {
             return Results.Unauthorized();

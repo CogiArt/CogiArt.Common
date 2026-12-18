@@ -1,11 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth;
 using Microsoft.AspNetCore.Builder;
 
 namespace Klacks.Common.Api.Core;
 
 /// <summary>
-/// Wraps the configure callback of an area so every endpoint it maps carries <see cref="KcOwnerEndpointMetadata"/> before the app
+/// Wraps the configure callback of an area so every endpoint it maps carries <see cref="KcOwnerEndpointMetadata"/> and the recovery gate
+/// (<see cref="KcRecoveryRestriction"/>: a session opened with a recovery code is refused unless the route is allowed) before the app
 /// attaches its policy.
 /// </summary>
 public static class KcOwnerEndpoints
@@ -16,6 +18,7 @@ public static class KcOwnerEndpoints
         (builder, kind) =>
         {
             builder.WithMetadata(KcOwnerEndpointMetadata.Instance);
+            builder.RequireUnrestrictedOwnerSession();
             configure(builder, kind);
         };
 }

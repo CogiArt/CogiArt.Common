@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.SecondFactor;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -155,6 +156,65 @@ public class OwnerSessionRepositoryTests
 
         (await _sessions.DeleteEndedBeforeAsync(_time.GetUtcNow().UtcDateTime.AddDays(-30), CancellationToken.None)).ShouldBe(1);
         (await Row()).Id.ShouldBe(current.Id);
+    }
+
+    [Test]
+    public async Task The_restriction_is_fixed_at_the_open_and_reaches_the_validated_session()
+    {
+        var restricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        var free = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null))!;
+
+        (await Validator().ValidateAsync(restricted.PlainToken, CancellationToken.None)).ShouldNotBeNull().RecoveryRestricted.ShouldBeTrue();
+        (await Validator().ValidateAsync(free.PlainToken, CancellationToken.None)).ShouldNotBeNull().RecoveryRestricted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Enabling_the_authenticator_in_a_restricted_session_keeps_it_restricted()
+    {
+        var restricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        var factors = new OwnerSecondFactorRepository<AuthTestDbContext>(_context);
+
+        (await factors.EnableTotpAsync("protected", 1, Start.UtcDateTime, [], restricted.Id)).ShouldBeTrue();
+
+        var row = await Row();
+        row.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordTotp);
+        row.RecoveryRestricted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_restricted_sign_in_pushes_out_only_restricted_sessions()
+    {
+        var owner = new List<OpenedOwnerSession>();
+        for (var index = 0; index < 9; index++)
+        {
+            owner.Add((await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!);
+            _time.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var firstRestricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        _time.Advance(TimeSpan.FromMinutes(2));
+        var secondRestricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true));
+
+        secondRestricted.ShouldNotBeNull();
+        (await Validator().ValidateAsync(firstRestricted.PlainToken, CancellationToken.None)).ShouldBeNull();
+        foreach (var session in owner)
+        {
+            (await Validator().ValidateAsync(session.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+        }
+    }
+
+    [Test]
+    public async Task A_restricted_sign_in_is_refused_when_only_unrestricted_sessions_could_give_way()
+    {
+        var owner = new List<OpenedOwnerSession>();
+        for (var index = 0; index < 10; index++)
+        {
+            owner.Add((await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!);
+            _time.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true)).ShouldBeNull();
+        (await _context.Set<OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(10);
     }
 
     [Test]

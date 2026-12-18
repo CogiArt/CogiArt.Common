@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -21,21 +22,21 @@ public static class PreferenceEndpoints
         configure = KcOwnerEndpoints.Marked(configure);
         configure(
             routes.MapGet(PreferenceRoutes.Preferences, (OwnerPreferenceService service, CancellationToken cancellationToken) =>
-                service.GetAsync(cancellationToken)),
+                service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapPut(PreferenceRoutes.Theme, async (OwnerThemeInput input, OwnerPreferenceService service, CancellationToken cancellationToken) =>
                 await service.UpdateThemeAsync(input, cancellationToken)
                     ? Results.NoContent()
-                    : Refused(OwnerPreferenceErrorTexts.ThemeKey, OwnerPreferenceErrorTexts.ThemeNotAllowed)),
+                    : Refused(OwnerPreferenceErrorTexts.ThemeKey, OwnerPreferenceErrorTexts.ThemeNotAllowed)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPut(PreferenceRoutes.Language, async (OwnerUiLanguageInput input, OwnerPreferenceService service, CancellationToken cancellationToken) =>
                 await service.UpdateUiLanguageAsync(input, cancellationToken)
                     ? Results.NoContent()
-                    : Refused(OwnerPreferenceErrorTexts.LanguageKey, OwnerPreferenceErrorTexts.LanguageNotAllowed)),
+                    : Refused(OwnerPreferenceErrorTexts.LanguageKey, OwnerPreferenceErrorTexts.LanguageNotAllowed)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         return routes;

@@ -8,4 +8,5 @@ namespace Klacks.Common.Api.Auth.Sessions;
 /// <param name="Id">The row id of the session</param>
 /// <param name="AuthenticatedUtc">The last real sign-in or step-up, the base of the freshness rule</param>
 /// <param name="AuthMethod">How the session was opened</param>
-public sealed record ValidatedOwnerSession(Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod);
+/// <param name="RecoveryRestricted">Whether the session was opened on the recovery way and is restricted for its whole life</param>
+public sealed record ValidatedOwnerSession(Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod, bool RecoveryRestricted);

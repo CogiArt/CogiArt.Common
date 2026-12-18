@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
 using Klacks.Common.Api.Llm.Audit;
@@ -47,7 +48,7 @@ public static class LlmEndpoints
 
         configure(
             routes.MapGet(LlmRoutes.Providers, (LlmProviderService service, CancellationToken cancellationToken) =>
-                service.ListAsync(cancellationToken)),
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         Locked(
@@ -58,7 +59,7 @@ public static class LlmEndpoints
 
         Locked(
             routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write,
             configure);
 
@@ -72,30 +73,30 @@ public static class LlmEndpoints
 
         configure(
             routes.MapGet(LlmRoutes.Administration, (IOptions<KlacksCommonOptions> options, LlmEndpointPolicy policy) =>
-                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp)),
+                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapGet(LlmRoutes.Models, (LlmModelService service, CancellationToken cancellationToken) =>
-                service.ListAsync(cancellationToken)),
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
             routes.MapPost(LlmRoutes.Models, AddModelAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ModelSync, (LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, null, cancellationToken)),
+                SyncAsync(service, null, cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, providerId, cancellationToken)),
+                SyncAsync(service, providerId, cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
-        configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync), KcEndpointKind.Read);
+        configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
 
         configure(
             routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync)
@@ -108,7 +109,7 @@ public static class LlmEndpoints
 
         configure(
             routes.MapGet(LlmRoutes.Tasks, (LlmTaskModelService service, CancellationToken cancellationToken) =>
-                service.ListAsync(cancellationToken)),
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(

@@ -11,10 +11,10 @@ public interface IOwnerSessionRepository
     /// <summary>
     /// Adds the session in one transaction that locks the owner row: only while the stored password hash is still
     /// <paramref name="verifiedPasswordHash"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
-    /// sessions are revoked.
+    /// sessions are revoked (for a restricted session only restricted ones).
     /// </summary>
-    /// <returns>False when no owner exists, the password hash changed meanwhile, or a password-only session is asked for an owner with an
-    /// authenticator</returns>
+    /// <returns>False when no owner exists, the password hash changed meanwhile, a password-only session is asked for an owner with an
+    /// authenticator, or a restricted session finds too few restricted sessions to push out</returns>
     Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId);
 
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>

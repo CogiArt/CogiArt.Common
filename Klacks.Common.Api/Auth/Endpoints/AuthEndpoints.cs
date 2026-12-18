@@ -13,7 +13,8 @@ namespace Klacks.Common.Api.Auth.Endpoints;
 /// <summary>
 /// Maps the session routes (<see cref="AuthRoutes"/>). The anonymous ones (state, setup, sign-in, sign-out) read the cookie themselves;
 /// the owner's are pinned to the Auth scheme (<see cref="KcEndpointAuthorization.RequireScheme"/>, so no other scheme, e.g. an MCP token,
-/// opens them); the password change needs a fresh sign-in (<see cref="KcFreshSignIn"/>). Every answer is <c>Cache-Control: no-store</c>;
+/// opens them) and carry the recovery gate (<see cref="KcRecoveryRestriction"/>: a session opened with a recovery code may read, step up and
+/// set up a new authenticator, nothing else); the password change needs a fresh sign-in (<see cref="KcFreshSignIn"/>). Every answer is <c>Cache-Control: no-store</c>;
 /// the routes that check a secret run behind the flood limit (<see cref="KcAuthFloodGate"/>). The app's callback gets each route with its
 /// <see cref="KcAuthEndpointKind"/> (for its CSRF filter). The app needs <c>UseAuthentication</c> and <c>UseAuthorization</c> (behind a
 /// proxy <c>UseForwardedHeaders</c> before them). Mapping needs the area switched on, else it stops with
@@ -39,12 +40,12 @@ public static class AuthEndpoints
         Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync), KcAuthEndpointKind.AnonymousWrite, configure);
         Fresh(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, configure, flood);
-        Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
         Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
-        Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
-        Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood);
-        Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync), auth.SchemeName, configure, flood);
-        Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync), auth.SchemeName, configure, flood);
+        Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, configure, flood);
         Fresh(endpoints.MapPost(AuthRoutes.TotpDisable, SecondFactorEndpoints.DisableAsync), auth.SchemeName, configure, flood);
         Fresh(endpoints.MapPost(AuthRoutes.RecoveryCodes, SecondFactorEndpoints.RenewRecoveryCodesAsync), auth.SchemeName, configure, flood);
         return endpoints;
@@ -61,7 +62,7 @@ public static class AuthEndpoints
         RouteHandlerBuilder builder, string scheme, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure,
         KcAuthFloodGate? flood = null)
     {
-        builder.RequireScheme(scheme);
+        builder.RequireScheme(scheme).RequireUnrestrictedOwnerSession();
         return Common(builder, kind, configure, flood);
     }
 
