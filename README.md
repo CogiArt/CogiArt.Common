@@ -891,6 +891,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   429; every answer of the route and of the owner routes carries `Cache-Control: no-store`. The SDK refuses a JSON-RPC batch with
   400 before any handler runs, so one POST is one message and the limits count messages. A client must send
   `Accept: application/json, text/event-stream` (else 406); answers come as one SSE `event: message`.
+  **Order of the answers (2026-12-18, P4):** every method but POST is answered 405 by an anonymous endpoint, so an app's
+  `FallbackPolicy` no longer turns GET/DELETE into 401. A POST is signed in **first**: without a valid token it gets 401 (or 403/429
+  above) whatever its body, so a non-JSON POST or an oversized body gets 401, not 415/413; the 413 of the route gate and the SDK's
+  406/415 come only after a successful sign-in. A client therefore sees a missing token before a malformed request.
 - **Brake against guessing (before hash and database):** failed sign-ins are counted per client address in a window
   (`FailedSignInsPerAddress` 20 per `FailureWindowSeconds` 60): a full window refuses that address with 429 before any hash or
   lookup (the header is only parsed for its shape first, for the loopback rule below), also for a valid token, until the window ends. A malformed token is refused without lookup once the global window

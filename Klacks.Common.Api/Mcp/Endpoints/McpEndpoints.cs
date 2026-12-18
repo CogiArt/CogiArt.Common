@@ -22,7 +22,7 @@ namespace Klacks.Common.Api.Mcp.Endpoints;
 /// time it leaves the server), 400 with the key <c>Label</c> or <c>Scope</c>, 409 over the active limit; revoke answers 204 (also again)
 /// or 404 for an unknown or invisible token. The MCP route (<see cref="KcMcpOptions.Route"/>) is the SDK's endpoint with
 /// <see cref="McpEndpointMetadata"/>, the policy <see cref="KcMcpAuthentication.PolicyName"/> and the gate <see cref="McpRouteGate"/>;
-/// every other method there is 405. With the Auth area on and the owner scheme being its cookie scheme, creating a token needs a fresh
+/// every other method there is 405, anonymous, so an app's fallback policy cannot turn it into 401 (it answers nothing but 405). With the Auth area on and the owner scheme being its cookie scheme, creating a token needs a fresh
 /// sign-in (<see cref="KcFreshSignIn"/>, unless <see cref="KcAuthOptions.FreshSignInForMcpTokens"/> is off). The app needs <c>UseAuthentication</c> and <c>UseAuthorization</c> (and, behind a proxy,
 /// <c>UseForwardedHeaders</c> before them). Mapping needs the area switched on, else it stops with
 /// <see cref="KcMcpOptions.AreaNotEnabledMessage"/>.
@@ -71,7 +71,7 @@ public static class McpEndpoints
                 var inner = builder.RequestDelegate ?? throw new InvalidOperationException(KcMcpOptions.AreaNotEnabledMessage);
                 builder.RequestDelegate = context => McpRouteGate.InvokeAsync(context, inner);
             });
-        endpoints.Map(mcp.Route, McpRouteGate.RefuseOtherMethods).WithOrder(OtherMethodsOrder);
+        endpoints.Map(mcp.Route, McpRouteGate.RefuseOtherMethods).WithOrder(OtherMethodsOrder).AllowAnonymous();
         return endpoints;
     }
 

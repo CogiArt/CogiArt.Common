@@ -9,6 +9,7 @@ using Klacks.Common.Api.Mcp;
 using Klacks.Common.Api.Mcp.Endpoints;
 using Klacks.Common.Api.Mcp.Tokens;
 using Klacks.Common.Api.Tests.Integration;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -305,6 +306,19 @@ public class McpEndpointsTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
 
+    [TestCase("GET")]
+    [TestCase("DELETE")]
+    public async Task With_an_app_fallback_policy_other_methods_are_still_405(string method)
+    {
+        await StartAsync(services: services => services.AddAuthorization(authorization =>
+            authorization.FallbackPolicy = new AuthorizationPolicyBuilder(TestOwnerAuthenticationHandler.SchemeName).RequireAuthenticatedUser().Build()));
+
+        using var response = await _client.SendAsync(new HttpRequestMessage(new HttpMethod(method), "/mcp"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
+        response.Content.Headers.Allow.ShouldBe(["POST"]);
+    }
+
     [Test]
     public async Task A_body_over_the_limit_is_413()
     {
@@ -408,7 +422,7 @@ public class McpEndpointsTests
         single.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    private async Task StartAsync(Action<KcMcpOptions>? configure = null)
+    private async Task StartAsync(Action<KcMcpOptions>? configure = null, Action<IServiceCollection>? services = null)
     {
         _app = await McpTestHost.StartAsync(
             app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName, (builder, kind) =>
@@ -423,7 +437,8 @@ public class McpEndpointsTests
                 options.Scopes = ["work", "all"];
                 options.DefaultScope = "work";
                 configure?.Invoke(options);
-            });
+            },
+            services);
         _client = _app.GetTestClient();
     }
 
