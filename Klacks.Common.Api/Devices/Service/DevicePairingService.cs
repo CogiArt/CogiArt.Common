@@ -14,8 +14,9 @@ namespace Klacks.Common.Api.Devices.Service;
 /// <summary>
 /// The anonymous pairing step. In this order: the origin rule (refused before anything counts), the device name (refused before anything
 /// counts), the client address (a request whose address cannot be determined is refused, so no shared "unknown" counter can lock every
-/// client out), the brake of the client address (counted before the code is looked at; a pairing clears it), the global failure interval
-/// of the code store (refused before any code counts), the code (every try counts on every waiting code; a code that reaches its limit is
+/// client out), the global failure interval of the code store (read only, so a try it refuses charges no brake), the brake of the client
+/// address (counted before the code is looked at; a pairing clears it), the global failure interval again inside the code store (refused
+/// before any code counts), the code (every try counts on every waiting code; a code that reaches its limit is
 /// burnt and audited), then one transaction that checks the code's session and the
 /// device limit and stores the device with its audit row. From the reservation to the end one try/finally holds the code: it goes back
 /// to waiting (device limit, or any failure before the store answered) unless it was completed or discarded; once the store reports the
@@ -66,6 +67,11 @@ public sealed class DevicePairingService(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
+        if (codes.PausedFor(now) is { } paused)
+        {
+            return new DevicePairResult(DevicePairOutcome.Throttled, RetryAfter: paused);
+        }
+
         var ipHash = await addresses.OfAsync(client.Ip);
         IReadOnlyList<AuthThrottleCounter> counter = [AuthThrottleCounters.ForPairingAddress(client.Ip)];
         var reservation = await brake.ReserveAsync(counter, [], now);

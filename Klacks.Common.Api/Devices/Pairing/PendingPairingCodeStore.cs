@@ -91,6 +91,17 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
         return new PairingCodeReservation(reserved, burnt);
     }
 
+    /// <summary>Reads the global pause after a wrong try, without counting anything (so a refused try charges no other brake).</summary>
+    /// <param name="nowUtc">The moment of the try</param>
+    /// <returns>The time left of the pause, or null when tries are open</returns>
+    public TimeSpan? PausedFor(DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return nowUtc < _nextTryUtc ? _nextTryUtc - nowUtc : null;
+        }
+    }
+
     /// <summary>Marks a reserved code as used for the device.</summary>
     /// <returns>False when the code was ended (<see cref="EndAll"/>) while it was reserved: the device must not stay</returns>
     public bool Complete(PendingPairingCode code, Guid deviceId)

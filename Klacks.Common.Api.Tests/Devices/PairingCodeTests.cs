@@ -190,6 +190,23 @@ public class PairingCodeTests
     }
 
     [Test]
+    public void The_pause_after_a_wrong_try_can_be_read_without_counting()
+    {
+        var store = Store();
+        var code = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        store.PausedFor(Now).ShouldBeNull();
+        store.Reserve(WrongHash(), Now);
+
+        for (var look = 0; look < 100; look++)
+        {
+            store.PausedFor(Now.AddMilliseconds(500)).ShouldBe(TimeSpan.FromMilliseconds(500));
+        }
+
+        store.PausedFor(Second(1)).ShouldBeNull();
+        store.Reserve(HashOf(code), Second(1)).Code.ShouldNotBeNull();
+    }
+
+    [Test]
     public async Task Parallel_tries_with_the_right_code_reserve_it_once()
     {
         var store = Store();

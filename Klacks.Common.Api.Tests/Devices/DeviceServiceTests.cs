@@ -208,6 +208,23 @@ public class DeviceServiceTests
     }
 
     [Test]
+    public async Task Tries_refused_by_the_global_pause_never_charge_the_address_brake()
+    {
+        var code = await CodeAsync();
+        (await Pair("0000-0000", ip: "198.51.100.1")).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        for (var refused = 0; refused < 10; refused++)
+        {
+            var paused = await Pair("0000-0000");
+            paused.Outcome.ShouldBe(DevicePairOutcome.Throttled);
+            paused.RetryAfter.ShouldNotBeNull().ShouldBeGreaterThan(TimeSpan.Zero);
+        }
+
+        (await _context.Set<AuthThrottleEntry>().AsNoTracking().CountAsync(row => row.Key.Contains("203.0.113"))).ShouldBe(0);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
     public async Task A_failing_audit_of_a_burnt_code_never_breaks_the_try()
     {
         _options.Devices.MaxPairingFailures = 1;
