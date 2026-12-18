@@ -25,6 +25,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
+| MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -263,13 +264,13 @@ that address, never logged), `InstallKey` (Klacks.Stt's **admin** key, used only
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
 `SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
-"Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 8),
+"Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 9),
 `InstallVoiceModel` (default `true`: the installer also installs the voice model) and `AdditionalModelIds` (default empty: further
 Klacks.Stt model ids the installer installs; each must look like a model id, `^[a-z0-9][a-z0-9._-]{0,99}$`, and must not be a cloud
 model, else the start fails with `KcSpeechOptions.InvalidAdditionalModelIdMessage`). The start fails with `KcSpeechOptions.InvalidAddressMessage` when `LocalSttUrl` is not an absolute
 http(s) address without user info, query or fragment. A malformed `CleanupUrl` only means "no cleanup service".
 
-Ports (all optional; without them nothing throws; an app that must bring its own resolver or cloud source makes that fail-closed, see section 8):
+Ports (all optional; without them nothing throws; an app that must bring its own resolver or cloud source makes that fail-closed, see section 9):
 
 The "Library default" column holds for an app **without** the LLM area. With `Llm.Enabled` the library registers two bridges
 instead (only where the app registered nothing of its own before `AddKlacksCommon`): `ICloudSpeechProviderSource` =
@@ -729,7 +730,7 @@ The second block comes from the looser pattern
 - `GET api/llm/administration` gained `allowKeyOverPlainHttp`; `GET api/llm/tasks` is new.
 - Distill must keep its own `ISpeechCorrectionModelResolver` (pseudonymisation). If it took the library's, dictated text would go
   unmasked, and only to the model chosen for `speech-correction` (never the default). Distill registers it before `AddKlacksCommon`
-  and sets `o.Speech.RequireAppCorrectionResolver = true`, so a wrong order stops the start instead of sending unmasked text (section 8).
+  and sets `o.Speech.RequireAppCorrectionResolver = true`, so a wrong order stops the start instead of sending unmasked text (section 9).
 - The recovery-way branch of Distill's `errorKeyFor` becomes `provideKlacksCommon({ errorHandledByApp })` (section 4): the library then
   shows no text or toast for those answers.
 - Address texts now say "the computer running {{appName}}" instead of "this computer" (server mode); Distill passes its `appName`.
@@ -760,10 +761,121 @@ Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, ch
    (the bridge reads the keys from `llm_provider_setting`).
 6. Its outbound guard lists the exact files above (not suffixes).
 7. If Pennino keeps its own cloud-speech source for a transition, it registers it before `AddKlacksCommon` and sets
-   `o.Speech.RequireAppCloudSpeechProviderSource = true` (section 8). An app without dictation sets `o.Speech.Enabled = false` and
+   `o.Speech.RequireAppCloudSpeechProviderSource = true` (section 9). An app without dictation sets `o.Speech.Enabled = false` and
    passes `KlacksCommonAreas.Llm | KlacksCommonAreas.WithoutSpeech` (section 5).
 
-### 8. Integrating into an app that already has its own speech/LLM tables and services
+### 8. MCP (access tokens for external AI tools, the MCP route, jobs)
+
+The library brings the **plumbing** of an MCP server (Model Context Protocol, SDK `ModelContextProtocol.AspNetCore` 2.4.0,
+stateless Streamable HTTP): access tokens, their sign-in on one route, limits, the tool dispatcher with its rules, jobs, and a token
+card. **The tools stay in the app.** The area is off by default; an app without MCP compiles the SDK in but maps nothing (an app
+with a package allow-list adds `ModelContextProtocol.AspNetCore`).
+
+#### API
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Mcp.Enabled = true;                       // only inside the callback; set outside, the start fails
+    o.Mcp.TokenPrefix = "myapp_mcp_";           // ^[a-z][a-z0-9_]{1,30}_$, shown in front of every token
+    o.Mcp.ServerName = "myapp";                 // the MCP server name the clients see
+    o.Mcp.ServerInstructions = "...";           // optional
+    // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
+    // o.Mcp.OriginMode = McpOriginMode.AllowList; o.Mcp.AllowedOrigins = ["https://..."];
+});
+builder.Services.AddKlacksCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
+builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
+builder.Services.AddAuthorization();                       // REQUIRED: the library only adds AddAuthorizationCore + its policy
+
+app.UseForwardedHeaders();                                  // behind a proxy, BEFORE authentication (see below)
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
+```
+
+- **Tables:** `modelBuilder.ApplyKlacksCommonConfigurations(... | KlacksCommonAreas.Mcp)` adds `mcp_access_token` (the start check
+  refuses Mcp on without the table and the table without Mcp on). The app adds its migration.
+- **`MapKlacksCommonMcp(ownerScheme, configure?)`** throws when the area is off, and when `ownerScheme` is blank or the MCP scheme
+  itself. It maps the MCP route (`o.Mcp.Route`, default `/mcp`, POST only; GET/DELETE and any other method 405 with `Allow: POST`)
+  and the owner routes below, each pinned to `ownerScheme` alone; `configure(endpoint, kind)` works like in the other areas.
+- **Token:** `prefix + 43 Base64url characters` (32 random bytes). Only its SHA-256 (lower hex, `character(64)`, unique index) is
+  stored; the token itself is in the create answer **once** and nowhere else (not in the list, not in logs; `ToString()` of the
+  types shows no secret). Display: prefix + last four characters. Lifetime `TokenLifetimeDays` (90), at most
+  `MaxActiveTokensPerOwner` (10) active per owner (checked under a table lock), revocation is idempotent, `last_used_utc` is written
+  at most every `LastUsedWriteIntervalSeconds` (60). Which tokens an owner sees and revokes: `IMcpTokenVisibility` (default: the
+  owner's own tokens, by `ICurrentOwnerId`); register your own before `AddKlacksCommon` to widen it (e.g. an admin).
+- **Sign-in only on the MCP route:** the scheme `KcMcpAuthentication.SchemeName` (`KlacksCommonMcpToken`) answers only on endpoints
+  with `McpEndpointMetadata`; it is **never** the default scheme, and the MCP route accepts nothing else (policy
+  `KcMcpAuthentication.PolicyName`). The caller is in the tool call as `McpCaller(TokenId, OwnerId, Scope)`.
+- **Pinning a scheme on the app's own endpoints:** `endpoint.RequireScheme(scheme)` (`KcEndpointAuthorization`) builds a policy with
+  exactly that scheme plus an authenticated user. Owner endpoints use the app's cookie/session scheme, never the MCP scheme.
+- **Answers:** no token / unknown / expired / revoked: 401 + `WWW-Authenticate: Bearer`, the same answer for all; an `Origin` header
+  (default `OriginMode = RefuseAny`, or not on `AllowedOrigins`): 403; body over `MaxRequestBodyBytes` (64 KB): 413; rate limits:
+  429; every answer of the route and of the owner routes carries `Cache-Control: no-store`. The SDK refuses a JSON-RPC batch with
+  400 before any handler runs, so one POST is one message and the limits count messages. A client must send
+  `Accept: application/json, text/event-stream` (else 406); answers come as one SSE `event: message`.
+- **Brake against guessing (before hash and database):** failed sign-ins are counted per client address in a window
+  (`FailedSignInsPerAddress` 20 per `FailureWindowSeconds` 60): a full window refuses that address with 429 before any hash or
+  lookup, also for a valid token, until the window ends. A malformed token is refused without lookup once the global window
+  (`FailedSignInsGlobal` 200) is full; a well-formed one only once the higher lookup ceiling (`FailedLookupsGlobal`, 10x = 2000) is
+  full. Each failed lookup waits `FailedLookupDelayMilliseconds` (1000); the failure is counted **before** that wait, so a client
+  that hangs up does not escape it. At most `MaxTrackedAddresses` (10 000) addresses are tracked; when the tracker is full, an ended
+  or the oldest below-limit window is dropped (O(1)), never a full one, and a malformed token from an untrackable address is refused.
+  One Warning per filled global window. Per token `CallsPerToken` (60) and in total `CallsGlobal` (600) per `CallWindowSeconds`.
+- **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
+  the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
+  otherwise every client shares the proxy's address and one guesser locks everybody out. IPv6 addresses count per /64, IPv4-mapped
+  ones as IPv4.
+- **Log filters:** the library sets the SDK's category `ModelContextProtocol` to `None` (it would log method names) and
+  `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). The app's own logging configuration (appsettings
+  `Logging:LogLevel`, `AddFilter`) can override both; check it with `McpGuards.LogFilterViolations`. The authorization middleware's
+  own Information lines (policy failed) are not filtered by the library.
+- **Tools:** `IKcMcpTool` with `McpToolDescriptor(Name, Description, InputSchema, McpToolHints(ReadOnly, Destructive, Idempotent,
+  OpenWorld))`; the hints have **no defaults**, every tool states them. Checked at start (`McpToolRules`): name
+  `^[a-z][a-z0-9_]{0,63}$`, distinct, a description, an object schema, not read-only and destructive at once; a tool registered with
+  the SDK directly must state its read-only and destructive hints. The dispatcher answers an unknown tool with InvalidParams, wraps
+  every result in an "untrusted external content" frame, caps it at 60 000 characters and logs only the exception type of a failing
+  tool. `McpToolResult.Refused(code)` is an error answer without frame.
+- **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
+  scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitSeconds` (25), `Find` gives
+  the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerProcess` 2, `JobStartsPerTokenPerHour` 20;
+  finished jobs are kept `JobRetentionMinutes` (30), at most `MaxRetainedJobs` (256). **Revoking a token writes the revocation and
+  then cancels its running jobs**; a job must call `context.IsTokenActiveAsync(ct)` right before it persists anything. A failing job
+  logs only its exception type. A restart drops every job.
+- **Guard helpers for the app's tests** (`McpGuards`, no test framework, each returns violation lines): `EndpointViolations(services,
+  ownerScheme)` (the MCP route is mapped and requires the MCP policy; no other endpoint names the MCP policy or scheme; every owner
+  route below `api/mcp/` is pinned to the owner scheme alone), `ToolViolations(services)`, `LogFilterViolations(services)`.
+- **Outbound HTTP:** the area sends nothing; the outbound list above is unchanged.
+
+| Route | Kind | Notes |
+|---|---|---|
+| `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
+| `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner }` |
+| `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc }`, never the token |
+| `POST api/mcp/tokens` | SecretWrite | `{ label, scope? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`; 409 too many active tokens |
+| `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
+
+#### UI (`@klacks/common/mcp`)
+
+```html
+<kc-mcp-token-card />
+```
+
+- Create (label, scope when the app has scopes), show the token once with a copy button, list (prefix…last four, created, expires,
+  last used, state), revoke with a confirmation, connection snippets with the placeholder `<TOKEN>` (the real token is never put into
+  a snippet).
+- `KC_MCP_PUBLIC_BASE_URL`: the public address the external tool reaches the app at (fallback `window.location.origin`).
+- Required app keys: `MCP_REQUIRED_APP_KEYS` (check with `missingRequiredAppKeys`); they say what an external AI tool can do with the
+  app's data and that the data goes to that tool's provider, so the library does not word them.
+
+#### Not verified / residual risks
+
+- Not run against a real MCP client (Claude Code, Claude Desktop); the demo check script uses raw HTTP.
+- A valid token from a blocked address is refused until its window ends; a guesser with more than `MaxTrackedAddresses` addresses
+  can still push out below-limit windows; a well-formed guess still costs one indexed lookup (and its delay).
+- The origin rule runs after the sign-in: a request without a token gets 401 whatever its origin.
+
+### 9. Integrating into an app that already has its own speech/LLM tables and services
 
 For an app that ran its own speech or LLM code before (Distill, Pennino) and moves to the library step by step.
 

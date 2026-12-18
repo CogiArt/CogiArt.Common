@@ -381,3 +381,36 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   longer on every resolve.
 - **Not verified:** a real Klacks.Stt (install, the 401 with a client key, two apps installing the same model at once); a 409 is
   covered by tests only.
+
+### 8.10 MCP as built (2026-12-18)
+
+- **Area `Mcp`, off by default** (`o.Mcp.Enabled`, only inside the `AddKlacksCommon` callback; `TokenPrefix` and `ServerName` are
+  required when on). Table `mcp_access_token` only via `KlacksCommonAreas.Mcp`, with the start check both ways. SDK
+  `ModelContextProtocol.AspNetCore` 2.4.0 in `Klacks.Common.Api`, stateless HTTP transport; every including app compiles it.
+- **Pinned SDK facts (tests `McpSdkFactsTests`):** POST only (GET/DELETE 405), `Accept` must name JSON and SSE (406), answers are one
+  SSE `event: message`, `tools/list` works without `initialize`, a notification answers 202, **a JSON-RPC batch is refused with 400
+  before any handler** (so the limits count per POST = per message), the SDK logs method names under `ModelContextProtocol`.
+- **Tokens:** SHA-256 only, shown once, prefix + last four, 90 days, at most 10 active per owner (table lock), idempotent revoke,
+  throttled last-used writes, visibility hook `IMcpTokenVisibility` (default own `owner_id`).
+- **Sign-in:** own scheme `KlacksCommonMcpToken`, only on the endpoint with `McpEndpointMetadata`, never the default; the route
+  requires only that policy. Owner routes are pinned to the app's scheme given to `MapKlacksCommonMcp(ownerScheme)`; the MCP scheme
+  is refused there. General helper `RequireScheme(scheme)` for the app's own endpoints.
+- **Brake:** per client address (`Connection.RemoteIpAddress`, after the app's `UseForwardedHeaders`; `X-Forwarded-For` is never
+  read), refusing before hash and lookup; global window for malformed tokens, a 10x higher lookup ceiling for well-formed ones; a
+  delay per failed lookup, counted before the wait; bounded tracker with O(1) eviction that never drops a full window. Call limits
+  per token and global.
+- **Route gate** (wraps the MCP endpoint, so the app's pipeline cannot skip it): no-store, origin rule (`RefuseAny` default or
+  `AllowList`), body cap 413, call limiter 429, other methods 405. The origin rule runs after the sign-in.
+- **Tools:** app-side `IKcMcpTool`, hints explicit per tool without defaults, checked at start; dispatcher with untrusted frame, cap
+  and type-only error logs.
+- **Jobs:** `McpJobRegistry` with per-job cancellation linked to app stopping; revoke writes first, then `CancelFor(tokenId)`;
+  `IsTokenActiveAsync` before persisting; limits per token, process and hour; retention.
+- **Logs:** `ModelContextProtocol` at `None`, the token handler at `Warning`; the app's configuration can override both
+  (`McpGuards.LogFilterViolations`).
+- **Guards for apps:** `McpGuards.EndpointViolations`, `ToolViolations`, `LogFilterViolations`.
+- **UI:** `@klacks/common/mcp` `<kc-mcp-token-card>` with `KC_MCP_PUBLIC_BASE_URL` and `MCP_REQUIRED_APP_KEYS`.
+- **Deviations from the reference app (Pennino):** `visibility` column became `scope` + `owner_id`; the brake refuses before the
+  lookup (the reference looked up and only turned 401 into 429) and has global windows; origin allow-list mode added; no middleware
+  the app must place; jobs generic with per-job cancellation and the write budget as a per-token start limit; tool hints explicit
+  (the reference hard-coded `DestructiveHint = false`).
+- **Not verified:** a real MCP client (Claude Code/Desktop) against the demo; behaviour behind a real reverse proxy.
