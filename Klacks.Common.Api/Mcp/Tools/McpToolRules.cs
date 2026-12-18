@@ -10,8 +10,8 @@ namespace Klacks.Common.Api.Mcp.Tools;
 /// The rules every tool must meet before the host starts: app tools have distinct well-formed names, a description, an object schema and
 /// hints that are not read-only and destructive at once; tools registered directly with the SDK state their read-only and destructive
 /// annotations. Scopes (<see cref="HaveValidScopes"/>, <see cref="SdkToolsFitScopes"/>): when the app declares scopes, an app tool that is
-/// not read-only names its allowed scopes, every named scope is declared, and an SDK tool is read-only (the SDK calls it itself, so the
-/// library cannot check its scope). At call time <see cref="MayUse"/> decides, fail closed.
+/// not read-only names its allowed scopes, every named scope is declared, and there is no SDK tool at all (the SDK calls those itself,
+/// so the library could not refuse a token whose scope was removed). At call time <see cref="MayUse"/> decides, fail closed.
 /// </summary>
 public static partial class McpToolRules
 {
@@ -35,7 +35,7 @@ public static partial class McpToolRules
     /// <param name="tools">The tools registered with the SDK itself</param>
     /// <param name="scopes">The scopes the app declares</param>
     public static bool SdkToolsFitScopes(IEnumerable<McpServerTool> tools, IReadOnlyList<string> scopes) =>
-        scopes.Count == 0 || tools.All(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == true);
+        scopes.Count == 0 || !tools.Any();
 
     /// <summary>
     /// True when a token of this scope may see and call the tool. A token scope the app does not declare (removed since, or any scope

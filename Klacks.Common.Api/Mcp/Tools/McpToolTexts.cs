@@ -21,7 +21,7 @@ public static class McpToolTexts
         "MCP tool scopes: with Scopes declared every tool that is not read-only must name AllowedScopes; AllowedScopes must be a " +
         "non-empty list of declared scopes, and without declared scopes no tool may name any.";
     public const string SdkToolWithScopesMessage =
-        "With MCP Scopes declared, every tool registered directly with the MCP SDK must be read-only: the library cannot check its scope.";
+        "With MCP Scopes declared, no tool may be registered directly with the MCP SDK: the SDK calls it itself and the library cannot check its scope; use AddKlacksCommonMcpTool.";
     public const string SdkToolWithoutHintsMessage =
         "Every tool registered directly with the MCP SDK must state ReadOnly and Destructive annotations; prefer AddKlacksCommonMcpTool.";
 }

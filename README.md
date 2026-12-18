@@ -883,8 +883,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   other token, including one without a scope. `tools/list` shows only what the token may call; a call outside its scope is
   answered with the error code `scope_not_allowed` before the tool runs. The scopes are flat words, no hierarchy: a tool that
   `read` and `write` tokens may both use lists both. **Tools registered directly with the SDK** (`McpServerOptions.ToolCollection`)
-  are called by the SDK itself and never reach the library's check (pinned by a test); with scopes declared they must therefore be
-  read-only, else the start stops. `McpGuards.ToolViolations` names the same violations.
+  are called by the SDK itself and never reach the library's check (a test shows the call reaching such a tool); with scopes
+  declared **no** such tool is allowed (read-only ones included), else the start stops. `McpGuards.ToolViolations` names the same
+  violations.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitSeconds` (25), `Find` gives
   the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one

@@ -18,7 +18,7 @@ namespace Klacks.Common.Api.Mcp.Guards;
 /// readable lines, empty when all is well. <see cref="EndpointViolations"/>: the MCP route is mapped and requires the MCP policy; no other
 /// endpoint names the MCP policy or the MCP scheme; every owner route of the area (<c>api/mcp/…</c>) is pinned to the owner scheme alone.
 /// <see cref="ToolViolations"/>: every app tool meets <see cref="McpToolRules"/> (scope rules included) and every tool registered with the
-/// SDK itself states its read-only and destructive hints and, when the app declares scopes, is read-only. <see cref="LogFilterViolations"/>: the token handler logs nothing below Warning and the SDK's category
+/// SDK itself states its read-only and destructive hints; when the app declares scopes there is no such SDK tool at all. <see cref="LogFilterViolations"/>: the token handler logs nothing below Warning and the SDK's category
 /// nothing at all (an app's own logging configuration can override the library's filters).
 /// </summary>
 public static class McpGuards
@@ -31,7 +31,7 @@ public static class McpGuards
     private const string InvalidTool = "An MCP tool breaks the tool rules: ";
     private const string SdkToolWithoutHints = "An MCP tool registered with the SDK states no read-only or destructive hint: ";
     private const string InvalidToolScopes = "An MCP tool breaks the scope rules (AllowedScopes against the declared Scopes): ";
-    private const string SdkToolWithScopes = "An MCP tool registered with the SDK is not read-only while the app declares scopes: ";
+    private const string SdkToolWithScopes = "An MCP tool is registered with the SDK while the app declares scopes: ";
     private const string HandlerLogsTooMuch = "The MCP token handler logs below Warning: ";
     private const string SdkLogs = "The MCP SDK logs: ";
 

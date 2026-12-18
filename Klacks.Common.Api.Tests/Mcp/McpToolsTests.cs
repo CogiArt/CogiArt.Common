@@ -208,15 +208,22 @@ public class McpToolsTests
     }
 
     [Test]
-    public async Task An_sdk_tool_is_called_by_the_sdk_itself_so_the_scope_check_does_not_reach_it()
+    public async Task With_declared_scopes_even_a_read_only_sdk_tool_stops_the_start()
     {
         var tool = McpServerTool.Create((Func<string>)(() => "sdk-ran"), new McpServerToolCreateOptions { Name = "sdk_read", ReadOnly = true, Destructive = false });
-        await StartAsync(scopes: ["work", "old"], tokenScope: "old");
-        await _app!.DisposeAsync();
-        var token = _token;
-        _app = null;
-        await StartAsync(services => services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool)), scopes: ["work"], createToken: false);
-        _token = token;
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services =>
+            services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool))));
+
+        failure.Message.ShouldBe(McpToolTexts.SdkToolWithScopesMessage);
+    }
+
+    [Test]
+    public async Task Without_declared_scopes_a_read_only_sdk_tool_starts_and_is_called_by_the_sdk_itself()
+    {
+        var tool = McpServerTool.Create((Func<string>)(() => "sdk-ran"), new McpServerToolCreateOptions { Name = "sdk_read", ReadOnly = true, Destructive = false });
+        await StartAsync(services => services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool)), scopes: [],
+            tools: services => services.AddKlacksCommonMcpTool<ProbeTools.Echo>());
 
         var call = (await CallAsync("tools/call", new { name = "sdk_read" })).GetProperty("result");
 
