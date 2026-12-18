@@ -1,0 +1,28 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Mcp.Tokens;
+
+/// <summary>
+/// One token in the list: never the token string, never its hash. The UI shows prefix and suffix (e.g. <c>app_mcp_…X2aB</c>).
+/// </summary>
+/// <param name="Id">The token's id</param>
+/// <param name="Label">The owner's name for it</param>
+/// <param name="Prefix">The app's token prefix</param>
+/// <param name="DisplaySuffix">The last four characters</param>
+/// <param name="Scope">The app-defined scope or null</param>
+/// <param name="State">Active, expired or revoked at the moment of the list</param>
+/// <param name="CreatedUtc">When it was created</param>
+/// <param name="ExpiresUtc">When it stops (or stopped) working</param>
+/// <param name="LastUsedUtc">Its last use, written at most once per interval; null when never used</param>
+/// <param name="RevokedUtc">When it was revoked; null when not</param>
+public sealed record McpTokenSummary(
+    Guid Id,
+    string Label,
+    string Prefix,
+    string DisplaySuffix,
+    string? Scope,
+    McpTokenState State,
+    DateTime CreatedUtc,
+    DateTime ExpiresUtc,
+    DateTime? LastUsedUtc,
+    DateTime? RevokedUtc);

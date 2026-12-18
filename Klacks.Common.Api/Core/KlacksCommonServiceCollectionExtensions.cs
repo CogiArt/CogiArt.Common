@@ -96,6 +96,11 @@ public static class KlacksCommonServiceCollectionExtensions
             services.AddKlacksCommonSpeech<TContext>();
         }
 
+        if (mcpEnabled)
+        {
+            services.AddKlacksCommonMcp<TContext>();
+        }
+
         return services;
     }
 
