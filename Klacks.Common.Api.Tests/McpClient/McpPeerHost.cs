@@ -1,0 +1,160 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
+using ModelContextProtocol.Protocol;
+
+namespace Klacks.Common.Api.Tests.McpClient;
+
+/// <summary>
+/// A stand-alone MCP server for the McpClient tests, built from the SDK alone: Kestrel on a free loopback port, stateless Streamable
+/// HTTP at <see cref="Route"/>, a bearer token it expects (any other answers 401), a tool list and a call handler the test can change at
+/// any time, and a record of what reached it (methods, authorization values, cookies, <c>Mcp-Param-*</c> headers, every POST body).
+/// It is its own host on its own port, never an endpoint of the app under test (plan Q14).
+/// </summary>
+internal sealed class McpPeerHost : IAsyncDisposable
+{
+    internal const string Route = "/mcp";
+    internal const string ReadToolName = "peer_list_items";
+    internal const string WriteToolName = "peer_create_item";
+    internal const string ServerName = "peer-server";
+    internal const string ServerVersion = "1.0.0";
+    private const string BearerPrefix = "Bearer ";
+    private const string ParamHeaderPrefix = "Mcp-Param-";
+
+    private readonly WebApplication _app;
+
+    private McpPeerHost(WebApplication app, string token)
+    {
+        _app = app;
+        Token = token;
+    }
+
+    internal string Token { get; set; }
+
+    internal string BaseUrl { get; private set; } = string.Empty;
+
+    internal int Port { get; private set; }
+
+    internal List<Tool> Tools { get; set; } = [ReadTool(), WriteTool()];
+
+    internal Func<CallToolRequestParams, CallToolResult> OnCall { get; set; } = request => Text("ok:" + request.Name);
+
+    internal string? SetCookie { get; set; }
+
+    internal ConcurrentQueue<string> Methods { get; } = new();
+
+    internal ConcurrentQueue<string> Authorizations { get; } = new();
+
+    internal ConcurrentQueue<string> Cookies { get; } = new();
+
+    internal ConcurrentQueue<string> ParamHeaders { get; } = new();
+
+    internal ConcurrentQueue<string> Bodies { get; } = new();
+
+    internal ConcurrentQueue<JsonObject?> CallArguments { get; } = new();
+
+    internal int Requests => Methods.Count;
+
+    internal static async Task<McpPeerHost> StartAsync(string token, string serverName = ServerName)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        McpPeerHost? self = null;
+        builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation { Name = serverName, Version = ServerVersion })
+            .WithHttpTransport(transport => transport.Stateless = true)
+            .WithListToolsHandler((_, _) => ValueTask.FromResult(new ListToolsResult { Tools = self!.Tools }))
+            .WithCallToolHandler((request, _) =>
+            {
+                self!.CallArguments.Enqueue(request.Params?.Arguments is { } arguments
+                    ? JsonSerializer.SerializeToNode(arguments) as JsonObject
+                    : null);
+                return ValueTask.FromResult(self.OnCall(request.Params!));
+            });
+        var app = builder.Build();
+        self = new McpPeerHost(app, token);
+        app.Use(async (context, next) => await self.RecordAsync(context, next));
+        app.MapMcp(Route);
+        await app.StartAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        self.Port = new Uri(address).Port;
+        self.BaseUrl = $"http://127.0.0.1:{self.Port}{Route}";
+        return self;
+    }
+
+    internal static Tool ReadTool(string description = "Lists the items.") => new()
+    {
+        Name = ReadToolName,
+        Description = description,
+        InputSchema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{\"filter\":{\"type\":\"string\"}}}").RootElement,
+        Annotations = new ToolAnnotations { ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false },
+    };
+
+    internal static Tool WriteTool() => new()
+    {
+        Name = WriteToolName,
+        Description = "Creates an item.",
+        InputSchema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}").RootElement,
+        Annotations = new ToolAnnotations { ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = false, OpenWorldHint = false },
+    };
+
+    internal static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
+
+    public async ValueTask DisposeAsync() => await _app.DisposeAsync();
+
+    private async Task RecordAsync(HttpContext context, Func<Task> next)
+    {
+        var authorization = context.Request.Headers.Authorization.ToString();
+        Authorizations.Enqueue(authorization);
+        if (context.Request.Headers.TryGetValue(HeaderNames.Cookie, out var cookie))
+        {
+            Cookies.Enqueue(cookie.ToString());
+        }
+
+        foreach (var header in context.Request.Headers.Where(pair => pair.Key.StartsWith(ParamHeaderPrefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            ParamHeaders.Enqueue(header.Key + "=" + header.Value);
+        }
+
+        var method = await MethodAsync(context.Request);
+        Methods.Enqueue(method);
+        if (SetCookie is not null)
+        {
+            context.Response.Headers.Append(HeaderNames.SetCookie, SetCookie);
+        }
+
+        if (authorization != BearerPrefix + Token)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            return;
+        }
+
+        await next();
+    }
+
+    private async Task<string> MethodAsync(HttpRequest request)
+    {
+        if (!HttpMethods.IsPost(request.Method))
+        {
+            return request.Method;
+        }
+
+        request.EnableBuffering();
+        using var reader = new StreamReader(request.Body, leaveOpen: true);
+        var body = await reader.ReadToEndAsync();
+        request.Body.Position = 0;
+        Bodies.Enqueue(body);
+        return JsonNode.Parse(body)?["method"]?.GetValue<string>() ?? string.Empty;
+    }
+}
