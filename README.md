@@ -1274,7 +1274,7 @@ services answer without a sign-in: the demo therefore refuses the server mode un
 
 One owner per installation signs in with a password, optionally (local mode) or necessarily (server mode) with an authenticator
 app (TOTP, RFC 6238) and single-use recovery codes. Ported from Distill `3e584f76` (login, setup code, sessions, brake, sign-in log,
-TOTP, step-up, owner reset) without app names. Passkeys are **not** part of this round (next step).
+TOTP, step-up, owner reset) without app names. Passkeys are **not** part of the library (6c deferred, see below).
 
 #### API
 
@@ -1393,7 +1393,8 @@ A guard keeps storage and console out of the entry.
 
 #### Not verified / residual risks
 
-- Passkeys (6c) not built. A real reverse proxy and Linux not run with Auth.
+- Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+- A real reverse proxy and Linux not run with Auth.
 - The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
 - Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
 - Clients behind one unknown address share its bucket; with a full database leak the known-good keys can be tested offline.

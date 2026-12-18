@@ -514,4 +514,4 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   request as in Distill) and HMAC for recovery codes (PBKDF2 kept, so Distill's rows keep verifying).
 - **UI:** separate entry `@klacks/common/auth` (sign-in, setup, TOTP card with QR via `uqr`, recovery codes once, step-up, sign-in log),
   de/en/fr/it; core stays free of it (guard).
-- **6c passkeys:** not built; next.
+- **6c passkeys:** deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
