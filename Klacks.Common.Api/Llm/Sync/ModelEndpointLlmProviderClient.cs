@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Klacks.Common.Api.Core.Http;
+using Klacks.Common.Api.Core.Outbound;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Providers;
 using Klacks.Common.Api.Llm.Settings;
@@ -15,14 +16,15 @@ namespace Klacks.Common.Api.Llm.Sync;
 /// Talks to a stored provider for the model update through the provider's own client (<see cref="LlmProviderFactory.CreateProvider"/>),
 /// so each provider is asked with its own key headers, and only at its stored endpoint (the HTTP client's base address). The HTTP client
 /// (<see cref="LlmHttpClientNames.Sync"/>) follows no redirect, caps a buffered answer at <see cref="LlmHttpClientLimits.SyncMaxAnswerBytes"/>
-/// and gives up after <see cref="LlmHttpClientLimits.SyncTimeoutSeconds"/>; the library refuses no destination (a local Ollama must
-/// work), only the app's <see cref="ILlmHttpClientCustomizer"/> may.
+/// and gives up after <see cref="LlmHttpClientLimits.SyncTimeoutSeconds"/>; by default the library refuses no destination (a local
+/// Ollama must work), only the opt-in outbound address guard (<see cref="KcOutboundAddressGuard"/>) or the app's
+/// <see cref="ILlmHttpClientCustomizer"/> may.
 /// The list: one GET of "models" below the endpoint (Anthropic with <c>?limit=1000</c>, Google with <c>?pageSize=1000</c>, the largest
 /// page each allows; other providers without a query, which an OpenAI-compatible host might refuse); one page only, so an answer with
 /// <c>has_more: true</c>, a non-empty <c>nextPageToken</c> or <c>next_page_token</c> is marked incomplete; read at most <see cref="LlmHttpClientLimits.SyncMaxAnswerBytes"/>; OpenAI and Anthropic shape
 /// (<c>data[].id</c> with <c>name</c> or <c>display_name</c>) and Gemini shape (<c>models[].name</c> without the "models/" prefix, with
 /// <c>displayName</c>). A key that cannot be decrypted is <see cref="ModelListOutcome.NoKey"/> and nothing is sent; no answer (refused,
-/// timed out) is Unreachable, and a destination the app's customizer refused (<see cref="ILlmHttpClientCustomizer.IsRefusedDestination"/>) is
+/// timed out) is Unreachable, and a destination the guard (<see cref="KcOutboundAddressRefusedException"/>) or the app's customizer refused (<see cref="ILlmHttpClientCustomizer.IsRefusedDestination"/>) is
 /// <see cref="ModelListOutcome.DestinationNotApproved"/>; 401 and 403 are <see cref="ModelListOutcome.KeyRejected"/> (the provider refused the key); any other
 /// answer than a readable 2xx list is ProviderError.
 /// The test call: the fixed prompt "Reply with ok", no system prompt, no history, at most 5 output tokens, temperature 0, at most
@@ -91,7 +93,7 @@ public sealed class ModelEndpointLlmProviderClient(
         {
             logger.LogWarning("The model list of provider {ProviderId} could not be read ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
             return new ModelList(
-                customizer.IsRefusedDestination(exception)
+                customizer.IsRefusedDestination(exception) || KcOutboundAddressRefusedException.IsIn(exception)
                     ? ModelListOutcome.DestinationNotApproved
                     : ModelListOutcome.Unreachable,
                 []);

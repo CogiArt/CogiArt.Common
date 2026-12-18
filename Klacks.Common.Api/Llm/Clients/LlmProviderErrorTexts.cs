@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using Klacks.Common.Api.Core.Outbound;
 using Klacks.Common.Api.Llm.Providers;
 
 namespace Klacks.Common.Api.Llm.Clients;
@@ -28,12 +29,17 @@ public static class LlmProviderErrorTexts
     private const int FirstServerErrorStatus = 500;
 
     /// <summary>
-    /// The text a failed request is reported with: the library's own message of a provider error answer, otherwise only the type of
-    /// the failure, because the message of a parser or transport exception can quote the provider's answer.
+    /// The text a failed request is reported with: the library's own message of a provider error answer, the fixed text of the outbound
+    /// address guard's refusal (<see cref="KcOutboundAddressRefusedException.RefusedMessage"/>), otherwise only the type of the failure,
+    /// because the message of a parser or transport exception can quote the provider's answer.
     /// </summary>
     /// <param name="exception">The failure of a request</param>
-    public static string ForException(Exception exception) =>
-        exception is LLMProviderHttpException or LlmResponseTooLargeException ? exception.Message : $"Request failed ({exception.GetType().Name})";
+    public static string ForException(Exception exception) => exception switch
+    {
+        LLMProviderHttpException or LlmResponseTooLargeException => exception.Message,
+        _ when KcOutboundAddressRefusedException.IsIn(exception) => KcOutboundAddressRefusedException.RefusedMessage,
+        _ => $"Request failed ({exception.GetType().Name})",
+    };
 
     /// <summary>The fixed text for an error status without a known marker in the body.</summary>
     /// <param name="statusCode">The HTTP status of the provider's answer</param>

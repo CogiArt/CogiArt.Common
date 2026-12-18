@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Auth;
+using Klacks.Common.Api.Core.Outbound;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Mcp;
@@ -21,6 +22,7 @@ namespace Klacks.Common.Api.Core;
 /// <param name="Auth">The owner sign-in kit (setup, sign-in, brake, log, authenticator, step-up); off by default</param>
 /// <param name="Devices">Device pairing (a client pairs once with a one-time code and then uses a device token); off by default, needs Auth</param>
 /// <param name="McpClient">The MCP client of other apps' MCP servers (connections, tool acceptance, calls, audit); off by default, needs Auth</param>
+/// <param name="OutboundAddressGuard">The opt-in guard of the model and cloud speech clients against private and internal addresses; off by default</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class KlacksCommonOptions
 {
@@ -39,4 +41,6 @@ public sealed class KlacksCommonOptions
     public KcDevicesOptions Devices { get; set; } = new();
 
     public KcMcpClientOptions McpClient { get; set; } = new();
+
+    public KcOutboundAddressGuardOptions OutboundAddressGuard { get; set; } = new();
 }

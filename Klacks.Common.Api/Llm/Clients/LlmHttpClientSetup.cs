@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Core.Outbound;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Llm.Clients;
@@ -13,8 +15,11 @@ namespace Klacks.Common.Api.Llm.Clients;
 /// app's own primary handler from the customizer must switch cookies off itself), and a connection is reused for at most <see cref="LlmHttpClientLimits.PooledConnectionMinutes"/>
 /// minutes. The model client takes no answer larger than <see cref="KcLlmOptions.MaxResponseBytes"/> (2 MB by default): it buffers at
 /// most that much, and its <see cref="ResponseSizeCapHandler"/> (the outermost handler) aborts a longer body, also a stream read line by
-/// line, with <see cref="LlmProviderErrorTexts.ResponseTooLarge"/>. The library refuses no destination: an app that keeps rules about private or LAN addresses, approvals or a proxy puts them
-/// into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
+/// line, with <see cref="LlmProviderErrorTexts.ResponseTooLarge"/>. By default the library refuses no destination (a local Ollama must
+/// work). With the opt-in <see cref="KcOutboundAddressGuardOptions"/> (<c>OutboundAddressGuard.Enabled</c>) every one of the four
+/// clients gets the connect step of <see cref="KcOutboundAddressGuard"/>, which refuses private and internal addresses that are not on
+/// its allow-list; an app primary handler the guard cannot check then fails closed. An app that keeps other rules (approvals, a proxy)
+/// puts them into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
 /// update client also carries <see cref="ResponseObservingHandler"/>; the cloud speech client writes no log lines of its own.
 /// </summary>
 public static class LlmHttpClientSetup
@@ -22,6 +27,8 @@ public static class LlmHttpClientSetup
     public static IServiceCollection AddKlacksCommonLlmHttpClients(this IServiceCollection services)
     {
         services.TryAddSingleton<ILlmHttpClientCustomizer, NoLlmHttpClientCustomizer>();
+        services.TryAddSingleton(provider => new KcOutboundAddressGuard(
+            provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.OutboundAddressGuard, provider.GetService<ILoggerFactory>()));
 
         Customized(services.AddHttpClient(
                 LlmHttpClientNames.Llm,
@@ -61,8 +68,9 @@ public static class LlmHttpClientSetup
     {
         var name = builder.Name;
         builder
-            .ConfigurePrimaryHttpMessageHandler(provider =>
-                provider.GetRequiredService<ILlmHttpClientCustomizer>().CreatePrimaryHandler(name, provider) ?? DefaultPrimaryHandler())
+            .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<KcOutboundAddressGuard>().Apply(
+                name,
+                provider.GetRequiredService<ILlmHttpClientCustomizer>().CreatePrimaryHandler(name, provider) ?? DefaultPrimaryHandler()))
             .ConfigureAdditionalHttpMessageHandlers((handlers, provider) =>
             {
                 foreach (var handler in provider.GetRequiredService<ILlmHttpClientCustomizer>().CreateHandlers(name, provider))

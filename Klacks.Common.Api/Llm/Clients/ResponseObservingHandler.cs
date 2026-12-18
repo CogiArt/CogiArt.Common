@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core.Outbound;
+
 namespace Klacks.Common.Api.Llm.Clients;
 
 /// <summary>
@@ -28,7 +30,7 @@ public sealed class ResponseObservingHandler(ILlmHttpClientCustomizer customizer
         catch (Exception exception) when (observation is not null)
         {
             (observation.StatusCode, observation.Failed, observation.Cancelled) = (null, true, exception is OperationCanceledException);
-            observation.Blocked = customizer.IsRefusedDestination(exception);
+            observation.Blocked = customizer.IsRefusedDestination(exception) || KcOutboundAddressRefusedException.IsIn(exception);
             throw;
         }
     }

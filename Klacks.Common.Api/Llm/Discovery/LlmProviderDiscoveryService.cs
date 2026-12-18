@@ -12,7 +12,8 @@ namespace Klacks.Common.Api.Llm.Discovery;
 /// answer says the web search is not available. With it, the app's <see cref="ILlmProviderWebSearch"/> runs first while no other
 /// search or model update runs (<see cref="ILlmModelSyncGate"/>; null when one does), and its candidates follow the catalogue
 /// candidates, probed like them; the catalogue candidates are answered whatever became of the search. A candidate is never stored.
-/// The library refuses no destination; an app that keeps private addresses out does so in its client customizer.
+/// By default the library refuses no destination; the opt-in outbound address guard (<c>OutboundAddressGuard</c>) or the app's client
+/// customizer may keep private addresses out.
 /// </summary>
 /// <param name="repository">Reads the stored providers</param>
 /// <param name="probe">Checks whether an endpoint answers</param>

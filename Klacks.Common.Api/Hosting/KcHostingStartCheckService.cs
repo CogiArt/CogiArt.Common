@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Core.Outbound;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HostFiltering;
@@ -20,7 +21,8 @@ namespace Klacks.Common.Api.Hosting;
 /// <see cref="InvalidOperationException"/> that names every problem (<see cref="KcHostingConfigurationCheck"/>, <see cref="KcKeyRingCheck"/>,
 /// <see cref="KcDataPathCheck"/>, the resolved host filter of both modes, the app's own forwarded-headers options in the server mode; the app's folders are its content root and the folder of its binaries); the local mode stops it
 /// only for a listener beyond this computer without <c>AllowLanAccess</c> or a malformed origin or LAN host entry, and logs the warnings of
-/// <see cref="KcHostingWarnings"/>. After the start the local mode compares the bound addresses with this computer (a listener added in
+/// <see cref="KcHostingWarnings"/>. The server mode with the LLM area on logs <see cref="KcOutboundAddressGuardOptions.ServerModeUndecidedWarning"/>
+/// while <c>OutboundAddressGuard.Enabled</c> is unset. After the start the local mode compares the bound addresses with this computer (a listener added in
 /// code; <see cref="StartedAsync"/>) and the server mode compares the
 /// bound addresses with the trust: while the socket is the trusted proxy, any other bound address (a listener added in code, invisible to
 /// the configuration) stops the host; every socket file gets the mode 0660 and is read back, and a failure stops the host
@@ -88,6 +90,11 @@ public sealed class KcHostingStartCheckService(
             logger.LogWarning("{HostingWarning}", warning);
         }
 
+        if (IsOutboundGuardUndecided(hosting, options.Value))
+        {
+            logger.LogWarning("{HostingWarning}", KcOutboundAddressGuardOptions.ServerModeUndecidedWarning);
+        }
+
         if (HasWebServer())
         {
             logger.LogInformation(
@@ -145,6 +152,15 @@ public sealed class KcHostingStartCheckService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// True in the server mode with the LLM area on (its clients take addresses the owner enters) while the app has neither switched
+    /// the outbound address guard on nor confirmed it off. Only a warning: the guard is never switched on by the library.
+    /// </summary>
+    /// <param name="hosting">The hosting options</param>
+    /// <param name="all">The library options</param>
+    internal static bool IsOutboundGuardUndecided(KcHostingOptions hosting, KlacksCommonOptions all) =>
+        hosting.IsServer && all.Llm.Enabled && all.OutboundAddressGuard.Enabled is null;
 
     private static string RefusedPrefix(KcHostingOptions hosting) =>
         hosting.IsServer ? KcHostingConfigurationCheck.StartRefusedPrefix : KcHostingConfigurationCheck.LocalStartRefusedPrefix;
