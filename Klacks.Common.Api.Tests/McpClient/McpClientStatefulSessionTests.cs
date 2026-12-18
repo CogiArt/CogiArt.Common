@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using Klacks.Common.Api.McpClient.Remote;
 using Microsoft.AspNetCore.Http;
@@ -28,10 +29,16 @@ public class McpClientStatefulSessionTests
     private const string ToolsListMethod = "tools/list";
     private const string ToolsCallMethod = "tools/call";
     private const int DeadlineSeconds = 10;
-    private const int ShortDeadlineSeconds = 1;
+    private const string OtherVersion = "9.9.9";
+    private const string TextArgument = "text";
+    private const string ArgumentValue = "hi";
+    private const string BearerPrefix = "Bearer ";
+    private const int EndBoundSlackSeconds = 3;
     private const int MaxTools = 64;
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan StalledEndBound = TimeSpan.FromSeconds(McpClientSessionEndHandler.SessionEndSeconds + 3);
+    private static readonly TimeSpan StalledEndBound = TimeSpan.FromSeconds(McpClientSessionEndHandler.SessionEndSeconds + EndBoundSlackSeconds);
+    private static readonly TimeSpan TimerSlack = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
 
     private McpPeerHost _peer = null!;
     private ServiceProvider _services = null!;
@@ -101,12 +108,12 @@ public class McpClientStatefulSessionTests
         var elapsed = watch.Elapsed;
 
         (await call).Failure.ShouldBeNull();
-        elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(McpClientSessionEndHandler.SessionEndSeconds) - TimeSpan.FromMilliseconds(200));
+        elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(McpClientSessionEndHandler.SessionEndSeconds) - TimerSlack);
         elapsed.ShouldBeLessThan(StalledEndBound);
         var session = _peer.IssuedSessions.Distinct().ShouldHaveSingleItem();
         _peer.SessionRequests.Single(request => request.Key == HttpMethods.Delete).Value.ShouldBe(session);
         _peer.StallDeletes = false;
-        (await Client.TestAsync(_peer.BaseUrl, Token, ShortDeadlineSeconds, CancellationToken.None)).Failure.ShouldBeNull();
+        (await Client.TestAsync(_peer.BaseUrl, Token, DeadlineSeconds, CancellationToken.None)).Failure.ShouldBeNull();
     }
 
     [TestCase(InitializedNotification)]
@@ -120,13 +127,18 @@ public class McpClientStatefulSessionTests
         (await Task.WhenAny(call, Task.Delay(HangGuard))).ShouldBe(call);
 
         var result = await call;
-        TestContext.Out.WriteLine($"forgotten on {forgottenOn}: {result.Failure} after {watch.ElapsedMilliseconds} ms; " +
-            string.Join(", ", _peer.Answers.Select(answer => answer.Key + "=" + answer.Value)));
         _peer.Answers.First(answer => answer.Key == forgottenOn).Value.ShouldBe(StatusCodes.Status404NotFound);
         result.Failure.ShouldBe(McpClientRemoteFailure.ProtocolError);
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(DeadlineSeconds));
         _peer.CallArguments.ShouldBeEmpty();
         _peer.SessionRequests.Count(request => request.Key == InitializeMethod).ShouldBe(1);
+        var failedSession = _peer.IssuedSessions.Distinct().ShouldHaveSingleItem();
+
+        _peer.ForgetSessionOn = null;
+        (await CallAsync(McpPeerHost.ServerName)).Failure.ShouldBeNull();
+
+        _peer.IssuedSessions.Distinct().Where(id => id != failedSession).ShouldHaveSingleItem();
+        _peer.CallArguments.ShouldHaveSingleItem();
     }
 
     [TestCase(StatusCodes.Status404NotFound)]
@@ -153,6 +165,13 @@ public class McpClientStatefulSessionTests
         listed.Failure.ShouldBe(McpClientRemoteFailure.ProtocolError);
         listed.Value.ShouldBeNull();
         _peer.SessionRequests.Count(request => request.Key == InitializeMethod).ShouldBe(1);
+        var failedSession = _peer.IssuedSessions.Distinct().ShouldHaveSingleItem();
+
+        _peer.ForgetSessionOn = null;
+        (await CallAsync(McpPeerHost.ServerName)).Failure.ShouldBeNull();
+
+        _peer.IssuedSessions.Distinct().Where(id => id != failedSession).ShouldHaveSingleItem();
+        _peer.CallArguments.ShouldHaveSingleItem();
     }
 
     [Test]
@@ -161,7 +180,7 @@ public class McpClientStatefulSessionTests
         await using var other = await McpPeerHost.StartAsync(Token, OtherServerName, stateless: false);
 
         var called = await Client.CallAsync(
-            other.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { ["text"] = "x" }, McpPeerHost.ServerName, null, DeadlineSeconds,
+            other.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { [TextArgument] = ArgumentValue }, McpPeerHost.ServerName, null, DeadlineSeconds,
             CancellationToken.None);
 
         called.Failure.ShouldBe(McpClientRemoteFailure.ServerChanged);
@@ -175,7 +194,7 @@ public class McpClientStatefulSessionTests
     public async Task Another_server_version_ends_the_call_before_tools_call()
     {
         var called = await Client.CallAsync(
-            _peer.BaseUrl, Token, McpPeerHost.ReadToolName, null, McpPeerHost.ServerName, "9.9.9", DeadlineSeconds, CancellationToken.None);
+            _peer.BaseUrl, Token, McpPeerHost.ReadToolName, null, McpPeerHost.ServerName, OtherVersion, DeadlineSeconds, CancellationToken.None);
 
         called.Failure.ShouldBe(McpClientRemoteFailure.VersionChanged);
         _peer.Methods.ShouldNotContain(ToolsCallMethod);
@@ -201,7 +220,7 @@ public class McpClientStatefulSessionTests
                 Endpoint = new Uri(_peer.BaseUrl),
                 TransportMode = HttpTransportMode.StreamableHttp,
                 EnableStandaloneGetStream = true,
-                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + Token },
+                AdditionalHeaders = new Dictionary<string, string> { [nameof(HttpRequestHeaders.Authorization)] = BearerPrefix + Token },
             },
             http,
             loggerFactory: null,
@@ -212,7 +231,7 @@ public class McpClientStatefulSessionTests
             var watch = Stopwatch.StartNew();
             while (!_peer.Methods.Contains(HttpMethods.Get) && watch.Elapsed < HangGuard)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(50));
+                await Task.Delay(PollInterval);
             }
         }
 
@@ -227,7 +246,7 @@ public class McpClientStatefulSessionTests
 
     private Task<McpClientRemoteResult<ModelContextProtocol.Protocol.CallToolResult>> CallAsync(string expectedName) =>
         Client.CallAsync(
-            _peer.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { ["text"] = "hi" }, expectedName, null, DeadlineSeconds,
+            _peer.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { [TextArgument] = ArgumentValue }, expectedName, null, DeadlineSeconds,
             CancellationToken.None);
 
     private RemoteMcpServerClient Client => _services.GetRequiredService<RemoteMcpServerClient>();

@@ -27,6 +27,11 @@ public class McpClientStatefulLogTests
     private const string ConnectionKey = "peer";
     private const string ToolsCallMethod = "tools/call";
     private const string KeySeparator = "__";
+    private const string ConnectionName = "Peer app";
+    private const string FilterArgument = "filter";
+    private const string FilterValue = "a";
+    private const string SdkCategoryPrefix = "ModelContextProtocol";
+    private const string HttpClientCategoryPrefix = "System.Net.Http.HttpClient.";
     private const int DeadlineSeconds = 10;
 
     [Test]
@@ -41,7 +46,7 @@ public class McpClientStatefulLogTests
             collection.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(capture)).SetMinimumLevel(LogLevel.Debug));
         });
 
-        var connectionId = (await Scoped<McpClientConnectionService>(services).AddAsync(ConnectionKey, "Peer app", peer.BaseUrl, Token)).Connection!.Id;
+        var connectionId = (await Scoped<McpClientConnectionService>(services).AddAsync(ConnectionKey, ConnectionName, peer.BaseUrl, Token)).Connection!.Id;
         var tools = Scoped<McpClientToolService>(services);
         foreach (var tool in (await tools.RefreshAsync(connectionId, CancellationToken.None))!.Tools!)
         {
@@ -49,7 +54,7 @@ public class McpClientStatefulLogTests
         }
 
         var run = Scoped<IKcMcpClientService>(services).BeginRun();
-        (await run.CallToolAsync(ConnectionKey + KeySeparator + McpPeerHost.ReadToolName, new JsonObject { ["filter"] = "a" }, CancellationToken.None))
+        (await run.CallToolAsync(ConnectionKey + KeySeparator + McpPeerHost.ReadToolName, new JsonObject { [FilterArgument] = FilterValue }, CancellationToken.None))
             .Outcome.ShouldBe(McpClientCallOutcome.Ok);
         var client = services.GetRequiredService<RemoteMcpServerClient>();
         peer.StallDeletes = true;
@@ -59,7 +64,7 @@ public class McpClientStatefulLogTests
         (await client.CallAsync(peer.BaseUrl, Token, McpPeerHost.ReadToolName, null, McpPeerHost.ServerName, null, DeadlineSeconds, CancellationToken.None))
             .Failure.ShouldBe(McpClientRemoteFailure.ProtocolError);
         (await run.CallToolAsync(ConnectionKey + KeySeparator + McpPeerHost.ReadToolName, null, CancellationToken.None))
-            .Outcome.ShouldNotBe(McpClientCallOutcome.Ok);
+            .Outcome.ShouldBe(McpClientCallOutcome.ProtocolError);
 
         var sessions = peer.IssuedSessions.Distinct().ToList();
         sessions.Count.ShouldBeGreaterThan(1);
@@ -71,9 +76,9 @@ public class McpClientStatefulLogTests
             text.ShouldAllBe(line => !line.Contains(session, StringComparison.OrdinalIgnoreCase));
         }
 
-        capture.Entries.ShouldAllBe(entry => !entry.Category.StartsWith("ModelContextProtocol", StringComparison.Ordinal));
-        capture.Entries.ShouldAllBe(entry => !entry.Category.StartsWith("System.Net.Http.HttpClient." + McpClientHttpClientNames.Remote, StringComparison.Ordinal));
-        TestContext.Out.WriteLine($"{capture.Entries.Count} entries in {string.Join(", ", capture.Entries.Select(entry => entry.Category).Distinct())}");
+        capture.Entries.ShouldAllBe(entry => !entry.Category.StartsWith(SdkCategoryPrefix, StringComparison.Ordinal));
+        capture.Entries.ShouldAllBe(entry => !entry.Category.StartsWith(HttpClientCategoryPrefix + McpClientHttpClientNames.Remote, StringComparison.Ordinal));
+
     }
 
     private static T Scoped<T>(ServiceProvider services)
