@@ -6,8 +6,18 @@
 # phase2 (key ring persisted, stalled upstream), checks the API log, collects the logs of all containers into ONE file
 # out/run-<UTC timestamp>.log and ALWAYS removes the project again (down -v --remove-orphans), also on failure and Ctrl+C.
 # Generated values (database password, key-ring certificate password, peer token) live only in this process's environment and are
-# masked in the log. Exit code 0 only when every step passed. Usage: deploy/linux-check/run.sh   (from any folder)
+# masked in the log. At the end the three images the kit built (kc-linux-check/api|nginx|tools:local) are removed too, unless
+# --keep-images is given; pulled base images are left alone. Exit code 0 only when every step passed.
+# Usage: deploy/linux-check/run.sh [--keep-images]   (from any folder)
 set -Eeuo pipefail
+
+KEEP_IMAGES=false
+for arg in "$@"; do
+    case "$arg" in
+        --keep-images) KEEP_IMAGES=true ;;
+        *) echo "unknown argument: $arg (allowed: --keep-images)" >&2; exit 2 ;;
+    esac
+done
 
 PROJECT=kc-linux-check
 KIT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -61,6 +71,12 @@ cleanup() {
     collect_logs
     echo "== removing the project $PROJECT (down -v --remove-orphans)"
     timeout 120 "${DC[@]}" down -v --remove-orphans --timeout 10 2>&1
+    if [ "$KEEP_IMAGES" = true ]; then
+        echo "== keeping the built images (--keep-images)"
+    else
+        echo "== removing the built images"
+        timeout 60 docker image rm "$PROJECT/api:local" "$PROJECT/nginx:local" "$PROJECT/tools:local" 2>&1
+    fi
     ((rc == 0 && FAILURES > 0)) && rc=1
     if ((rc == 0)); then echo "== RESULT: all steps passed"; else echo "== RESULT: FAILED ($FAILURES failed step group(s), exit $rc)"; fi
     echo "== log: $LOG ($((SECONDS))s)"

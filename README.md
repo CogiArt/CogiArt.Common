@@ -26,7 +26,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
-| Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
+| Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real nginx proven by `deploy/linux-check/` on Ubuntu 24.04 (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys deferred (6c, until Distill switches) |
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 | McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); no real other app (Distill, Pennino) connected yet; the app's own orchestration loop (S2) not built |
@@ -1470,8 +1470,10 @@ AF_UNIX, where file modes do not exist; links are tested with junctions).
 **Behind a reverse proxy (nginx).** The recommended setup: nginx ends TLS and talks to the API over the Unix socket
 (`Hosting.UnixSocketPath`, every listener a socket, `TrustedProxyNetwork` empty). Checked by the kit `deploy/linux-check/` (Docker
 Compose, demo API, nginx 1.30, `run.sh`; its README lists what each check proves and what is still unverified). **State 2026-12-18:**
-the kit's checks passed on Windows against the demo in the server mode on an AF_UNIX socket with nginx simulated; the first run on
-Linux with the real nginx is still open, so the block below is not yet proven on Linux:
+the kit (commit `107985b`) passed on Linux: Ubuntu 24.04 with Docker on a build runner, real nginx 1.30 over the socket, 90 of 90
+checks, 215 s (socket 0660 in a 2750 folder, Host 421/400, 413 on `/mcp`, `__Host-` cookie, a forged `X-Forwarded-For` overwritten,
+device pairing, MCP with the `Mcp-*` headers, McpClient confirm once, key ring encrypted with an X509 certificate and unchanged after
+an API restart, a stalled upstream ends in 504 after 75 s). The block below is the one that run used:
 
 ```nginx
 upstream kc_api {
@@ -1851,7 +1853,8 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   its key files and the foreign keys of its own tables into the Auth tables were not run through the library; the session cookie and
   token-hash format and the meaning of existing `auth_throttle` rows were not compared (at worst, open sessions end and counters
   restart at the switch).
-- A real reverse proxy and Linux not run with Auth.
+- Auth behind a real nginx on Linux ran in the kit `deploy/linux-check/` (setup, TOTP sign-in, `__Host-` cookie, restart); only the demo,
+  not an app with its own data.
 - The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
 - Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
 - Clients behind one unknown address share its bucket; with a full database leak the known-good keys can be tested offline.
@@ -1983,7 +1986,8 @@ The demo turns the area on (prefix `demo_dev_`, scope `demo`, link scheme `kc-de
 #### Not verified / residual risks
 
 - No real client yet (Tauri shell, extension): the deep link `kc-demo://` / `<app>://pair` and a client storing the token are not run.
-- The pair route through a real reverse proxy in the server mode is not run (the demo check ran local on Windows).
+- The pair route through a real nginx in the server mode on Linux ran in the kit `deploy/linux-check/` (2026-12-18); not with a real
+  client.
 - **Several API instances (D3):** codes, the global failure interval and the token brake live in memory per process. Behind a load
   balancer without sticky sessions a pairing fails at random (the code was made on another instance); run one instance or pin the owner
   and the pair route to one.

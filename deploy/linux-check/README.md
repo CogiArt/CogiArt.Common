@@ -9,9 +9,10 @@ the host, nothing is stored outside this folder except the project's own named v
 
 ```bash
 deploy/linux-check/run.sh        # from any folder; needs docker with the compose plugin (v2) and BuildKit, internet for the build
+deploy/linux-check/run.sh --keep-images   # same, but keeps the three built images (kc-linux-check/api|nginx|tools:local) for a faster rerun
 ```
 
-- **Expected runtime (estimated, not yet measured on Linux):** 4 to 8 minutes on a warm build cache, up to about 12 on a cold one (SDK and runtime images, NuGet restore,
+- **Runtime:** measured 215 s on Ubuntu 24.04 (2026-12-18, 90 of 90 checks passed); estimated up to about 12 minutes on a cold build cache (SDK and runtime images, NuGet restore,
   `apk add`). The stalled-upstream check alone takes 75 s. The run stops itself after 14 minutes (every step has its own `timeout`).
 - **Result:** the last lines say `== RESULT: all steps passed` (exit 0) or `== RESULT: FAILED …` (exit ≠ 0). Every check prints
   `PASS` or `FAIL`.
