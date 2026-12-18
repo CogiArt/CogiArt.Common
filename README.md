@@ -28,6 +28,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys not built (next) |
+| Devices: device pairing with a one-time code (in-memory HMAC, burnt after 5 wrong tries, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event`, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel | `Devices` | `devices` | done, demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -1670,6 +1671,102 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
 - Clients behind one unknown address share its bucket; with a full database leak the known-good keys can be tested offline.
 - `AddAuthentication` registers framework Data Protection defaults if the app did not set up its own key ring (the server-mode start
   check requires a persisted, protected one).
+
+### 12. Devices (device pairing, opt-in)
+
+The owner connects the app's own client (a desktop shell, a browser extension, a phone app) with a short one-time code instead of a
+password: the settings card shows `ABCD-EFGH` for 10 minutes, the client sends it once to `POST api/devices/pair` and gets a device
+token of its own. The token opens only the routes the app marks with `RequireDevice(scope)`; it never opens an owner route, and the
+owner cookie never opens a device route. Plan: `docs/superpowers/plans/2026-12-18-device-pairing.md`. No TV-style device-code flow
+(the client shows a code, the owner confirms it): decided against for now (Q1).
+
+#### API
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Auth.Enabled = true;                         // required: the owner pairs from a signed-in session
+    o.Devices.Enabled = true;                      // default off
+    o.Devices.TokenPrefix = "myapp_dev_";          // ^[a-z][a-z0-9_]{1,30}_$, not the MCP prefix
+    o.Devices.Scopes = ["fetch"];                  // at least one; ^[a-z][a-z0-9_-]{0,49}$
+    o.Devices.DefaultScope = "fetch";              // one of Scopes
+    // o.Devices.LinkScheme = "myapp";             // optional deep link myapp://pair?server=..&code=..; never http(s), file, javascript, data ...
+    // o.Devices.OriginMode = DeviceOriginMode.AllowList; o.Devices.AllowedOrigins = ["chrome-extension://*"]; // default RefuseAny
+});
+
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.Devices); // tables paired_device, device_event
+
+app.MapKlacksCommonAuth(...);
+app.MapKlacksCommonDevices((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite/AnonymousWrite (the pair route) */ });
+app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.User)) // KcDeviceCaller(DeviceId, OwnerId, Scope)
+   .RequireDevice("fetch");
+```
+
+| Option | Default | Range |
+| --- | --- | --- |
+| `PairingCodeLifetimeMinutes` | 10 | 1–30 |
+| `MaxPairingFailures` (wrong tries before a code is burnt) | 5 | 1–10 |
+| `MaxActiveDevices` | 10 | > 0 |
+| `IdleExpiryDays` (a device not used that long stops working) | 90 | 1–365 |
+| `MaxLifetimeDays` | none | > 0 |
+| `LastUsedWriteIntervalSeconds` (last use written at most that often per device) | 300 | > 0 |
+| `RetentionDays` (ended devices kept for the list) / `EventRetentionDays` (audit) | 30 / 180 | > 0 |
+| `Brake` (wrong device tokens per address and in all, per 60 s) | 20 / 200 | > 0 |
+
+A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area without Auth or switched on outside the
+`AddKlacksCommon` callback; `MapKlacksCommonDevices` throws when the area is off.
+
+| Route | Kind | Notes |
+| --- | --- | --- |
+| `GET api/devices/settings` | OwnerRead | `{ serverOrigin, linkScheme, scopes, defaultScope, pairingCodeLifetimeMinutes, maxActiveDevices, idleExpiryDays }` |
+| `GET api/devices` | OwnerRead | at most 200; `{ id, name, label, os, arch, scope, displaySuffix, state, createdUtc, lastUsedUtc, revokedUtc, lastSeenIp, origin }`, never the token |
+| `GET api/devices/events?page=&pageSize=` | OwnerRead | audit `{ id, occurredUtc, kind, deviceId, deviceName, ipHash }`; kinds `Paired`, `Renamed`, `Revoked`, `SelfRevoked`, `RevokedWithSessions`, `CodeBurnt` |
+| `POST api/devices/pairing-code` | OwnerWrite | `{ label?, scope? }`; needs a **fresh sign-in**; 201 `{ code, expiresUtc, link }`; 400 keys `Label`/`Scope`, 409 too many active devices; a new code replaces the owner's waiting one |
+| `GET api/devices/pairing-code` | OwnerRead | `{ state, expiresUtc, deviceId }`, state `None`/`Waiting`/`Paired`/`Burnt`/`Expired`/`Reserved` |
+| `DELETE api/devices/pairing-code` | OwnerWrite | 204, drops a waiting code |
+| `PUT api/devices/{id}` | OwnerWrite | `{ label }` (≤ 40); 204; 400 key `Label`, 404 unknown or revoked |
+| `DELETE api/devices/{id}` | OwnerWrite | 204 (also when already revoked), 404 |
+| `POST api/devices/pair` | AnonymousWrite | `{ code, name, os?, arch? }`; 201 `{ deviceId, token, scope, serverOrigin }` (the token once); 403 code invalid or origin refused, 409 too many devices, 429 + `Retry-After`; brake `pair:ip:` 5 per 15 min per address |
+| `GET api/devices/self` / `DELETE api/devices/self` | device token | the calling device; the client ends itself |
+
+- **Code:** 8 characters Crockford Base32, only its HMAC kept in memory (a restart ends every code), one per owner, bound to the
+  session that made it (a signed-out or reset session cannot complete it). Every wrong try counts on every waiting code; the 5th burns
+  it (audit `CodeBurnt`). A right try reserves the code until the device row is written; a failure releases it.
+- **Token:** prefix + 43 Base64url characters, only its SHA-256 stored, scheme `KlacksCommonDevice`, which answers nothing on routes
+  without `RequireDevice`. The origin rule: `RefuseAny` refuses every browser `Origin` on the pair and device routes; `AllowList` lets the
+  listed origins pair and binds the device to the origin it paired from.
+- **Recovery restriction:** reads are allowed to a session opened with a recovery code; creating or cancelling a code, renaming and
+  revoking are refused (403 + `X-Kc-Restricted: recovery`, UI text `errors.recovery-restricted`).
+- **Lifecycle:** a password change and setting up or removing the authenticator revoke every device (audit `RevokedWithSessions`);
+  the owner reset deletes the devices (the audit stays). The sweeper deletes ended devices after `RetentionDays` and audit rows after
+  `EventRetentionDays`.
+- **Guard for apps:** `DevicesGuards.EndpointViolations(services, ownerScheme)` lists device routes that also take the owner scheme and
+  owner routes that take a device token.
+- **BREAKING (2026-12-18):** `IOwnerSessionRepository.IsActiveAsync` (apps with their own implementation add it); password change and
+  authenticator set-up/removal now revoke devices; `RequireFreshOwnerSignIn` adds endpoint metadata. Apps that switch the area on add a
+  migration for `paired_device` and `device_event`.
+
+#### UI (`@klacks/common/devices`, separate entry)
+
+`<kc-device-card />` on the settings page: intro, limits, "Connect …", the pairing panel (name, scope when there is more than one,
+the code large with countdown, copy and "Open …" when the app has a link scheme, polling every 2 s until paired, burnt or expired;
+closing cancels the code) and the list (label or the client's name, system, access, paired, last used or "never used", last address,
+bound origin, state; rename inline, revoke after a question). The fresh sign-in the code route asks for is the app's step-up
+(`KC_ERROR_HANDLED_BY_APP`). The app brings `DEVICES_REQUIRED_APP_KEYS`: `devices.app.client-name` (the client's name, used as a bare
+name in every language, e.g. "DemoClient", not "the demo client") and `devices.app.scope-explanation`; an optional
+`devices.scope-name.<scope>` names a scope. The code is never stored, logged or put into a URL of the page
+(`guards/devices-secret.guard.spec.ts`).
+
+The demo turns the area on (prefix `demo_dev_`, scope `demo`, link scheme `kc-demo`) with `GET api/demo/device/ping`;
+`pwsh scripts/demo-devices-check.ps1` runs the whole round (code, wrong code, pair, ping, used code, list, revoke, audit).
+
+#### Not verified / residual risks
+
+- No real client yet (Tauri shell, extension): the deep link `kc-demo://` / `<app>://pair` and a client storing the token are not run.
+- The pair route through a real reverse proxy in the server mode is not run (the demo check ran local on Windows).
+- A code made by the session that then changes the password still pairs: the code lives in memory and that session stays active.
+- `ip_hash` is a pseudonym, not an anonymisation (an IPv4 address can be found by trying all of them).
+- The code store and the token brake are per process: several API instances would each count on their own.
 
 ## Development
 

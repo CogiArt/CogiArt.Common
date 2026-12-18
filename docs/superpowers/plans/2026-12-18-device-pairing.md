@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** approved by PC 1 on 2026-12-18 with Q1 (no TV-style device-code flow; a Z16 fallback becomes its own slice if the owner
+**Status:** built 2026-12-18 (tasks 1-9, commits `bf3a963`-`3857d4e`; as built and deviations: proposal 8.16, README section 12). Approved by PC 1 on 2026-12-18 with Q1 (no TV-style device-code flow; a Z16 fallback becomes its own slice if the owner
 insists) and Q2-Q10 as recommended, plus three additions (section "PC 1 additions" below). Being built in this order.
 
 ## PC 1 additions (2026-12-18, decided)

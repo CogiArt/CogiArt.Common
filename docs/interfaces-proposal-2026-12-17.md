@@ -618,3 +618,42 @@ Backlog `docs/backlog-pc1-2026-12-18.md` section (a2), rules from Distill `46ed2
 - **UI:** one place in core: `statusOf` → `HttpStatus.RECOVERY_RESTRICTED`, `errorKeyFor` → `errors.recovery-restricted` (de/en/fr/it) in
   every library card; `KC_ERROR_HANDLED_BY_APP` still wins; `authFailure` gives the same key, never the step-up; `isRecoveryRestricted` in core.
 - **BREAKING:** `ValidatedOwnerSession` gets `RecoveryRestricted`; apps add a migration for the column.
+
+### 8.16 Devices as built (2026-12-18)
+
+Backlog item (c), plan `docs/superpowers/plans/2026-12-18-device-pairing.md` (approved by PC 1: Q1 without the TV-style device-code
+flow, Q2-Q10 as recommended, additions A1-A3); README section 12. Commits `bf3a963` (task 1) to `3857d4e` (task 9).
+
+- **Area** `KlacksCommonAreas.Devices = 16`, needs Auth. Tables `paired_device` (token hash `character(64)`, unique; owner, name,
+  label, os, arch, scope, display suffix, created, last used, revoked, `last_seen_ip`, `origin`) and `device_event` (A1).
+- **Shared with MCP (task 1):** bearer token generator, client address key and failure brake moved to `Core/Tokens`; the MCP brake log
+  template now starts with `{Area}` (MCP behaviour unchanged).
+- **Pairing:** code in memory (HMAC under a per-process key), one per owner, bound to the creating session (checked in the add
+  transaction under the `paired_device` lock), every wrong try counts on every waiting code, burnt after `MaxPairingFailures`;
+  per-address brake `pair:ip:` (5 per 15 min, persistent, cleared on success).
+- **Tokens:** scheme `KlacksCommonDevice`, `RequireDevice(scope)`, `KcDeviceCallerReader`, origin rule `RefuseAny`/`AllowList` with
+  the device bound to its pairing origin; last use written at most every 300 s (A2) together with `last_seen_ip` (A3).
+- **Recovery restriction:** reads allowed; code create/cancel, rename and revoke refused; a new code also needs a fresh sign-in.
+- **Lifecycle:** password change and authenticator set-up/removal revoke every device (one `RevokedWithSessions` row each); the owner
+  reset deletes devices, not the audit.
+- **UI:** `@klacks/common/devices` with `kc-device-card` and `kc-pairing-dialog`; required app keys `devices.app.client-name`,
+  `devices.app.scope-explanation`.
+
+**Deviations from the plan:**
+
+- Check constraints are `ck_paired_device_os`, `ck_paired_device_arch` (the known platform words) and `ck_paired_device_scope`
+  (plan: `ck_paired_device_scope_not_blank`); the planned `ck_paired_device_revoked_after_created` was dropped (both times come from
+  the same clock in the service).
+- Code lifetime range is 1-30 minutes (plan: 2-30).
+- New beyond the plan: `EventRetentionDays` (180), the column `display_suffix`, the event kinds `SelfRevoked`, `RevokedWithSessions`,
+  `CodeBurnt` next to `Paired`/`Renamed`/`Revoked`, and the public code state `Reserved` (a right try is being written).
+- The pairing UI is an inline panel inside the card, not a modal (the card's own confirm dialog stays the only modal).
+- The audit route `GET api/devices/events` has no UI yet (the card shows last use, address and origin per device).
+
+**BREAKING:** `IOwnerSessionRepository.IsActiveAsync`; `KlacksCommonModelCheck.Mismatches` got the optional parameter
+`devicesEnabled` (source-compatible); password change and authenticator set-up/removal revoke devices; `RequireFreshOwnerSignIn`
+adds `KcFreshSignInMetadata`; MCP brake log template (task 1).
+
+**Not verified:** a real client (Tauri shell, extension) and its deep link; the pair route in the server mode behind a real proxy;
+several API instances (code store and brake are per process). Known edge: a code made by the session that then changes the password
+still pairs, since that session stays active.
