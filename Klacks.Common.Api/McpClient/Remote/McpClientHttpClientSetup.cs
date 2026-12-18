@@ -13,7 +13,8 @@ namespace Klacks.Common.Api.McpClient.Remote;
 /// Registers the McpClient area's named client: a primary handler that follows no redirect (a redirect could carry a connection's
 /// token to another host), uses no proxy, keeps and sends no cookie, reuses a connection for a bounded time and opens every connection
 /// through the connect rule of <see cref="McpClientConnectRule"/>; above it <see cref="ResponseSizeCapHandler"/> with
-/// <c>McpClient.MaxResponseBytes</c> as the outermost handler; no timeout of its own (every operation runs under its own deadline) and no
+/// <c>McpClient.MaxResponseBytes</c> as the outermost handler and above that <see cref="McpClientSessionEndHandler"/> (the session-ending
+/// DELETE is bounded); no timeout of its own (every operation runs under its own deadline) and no
 /// log lines of the client (they would name headers). The client has no default headers: each operation's transport carries its own
 /// connection's token.
 /// </summary>
@@ -28,6 +29,7 @@ internal static class McpClientHttpClientSetup
             .ConfigurePrimaryHttpMessageHandler(provider => PrimaryHandler(provider.GetRequiredService<McpClientConnectRule>().ConnectAsync))
             .AddHttpMessageHandler(provider => new ResponseSizeCapHandler(
                 provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.McpClient.MaxResponseBytes ?? KcMcpClientOptions.DefaultMaxResponseBytes))
+            .AddHttpMessageHandler(() => new McpClientSessionEndHandler())
             .RemoveAllLoggers();
         return services;
     }

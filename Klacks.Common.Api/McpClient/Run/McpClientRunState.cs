@@ -3,7 +3,7 @@
 namespace Klacks.Common.Api.McpClient.Run;
 
 /// <summary>
-/// The state of one run, kept in memory by <see cref="McpClientRunRegistry"/>: its owner, end, the calls made, the last write (tool and
+/// The state of one run, kept in memory by <see cref="McpClientRunRegistry"/>: its owner, end, the calls made, every write (tool and
 /// arguments HMAC) and the calls waiting for the owner. Changed only under <see cref="Gate"/>.
 /// </summary>
 internal sealed class McpClientRunState(Guid id, int ownerId, DateTime expiresUtc)
@@ -18,7 +18,7 @@ internal sealed class McpClientRunState(Guid id, int ownerId, DateTime expiresUt
 
     public int CallsUsed { get; set; }
 
-    public (Guid ToolId, string ArgumentsHmac)? LastWrite { get; set; }
+    public HashSet<(Guid ToolId, string ArgumentsHmac)> Writes { get; } = [];
 
     public Dictionary<Guid, McpClientPendingState> Pending { get; } = [];
 

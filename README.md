@@ -1896,7 +1896,7 @@ await mcp.FindRun(run.Id)!.ConfirmAsync(result.Pending!.Id, ct);            // r
 | `MaxResultChars` (framed data per call) | 32000 | 1000–1000000 |
 | `MaxArgumentBytes` | 64 KB | 1 KB–1 MB |
 | `MaxToolCallsPerRun` | 10 | 1–100 |
-| `MaxConcurrentCalls` (process-wide; a call waits for a slot only within its deadline, then `Busy`) | 2 | 1–16 |
+| `MaxConcurrentCalls` (process-wide, and one at a time per connection address; a call waits for its slots only within its deadline, then `Busy`) | 2 | 1–16 |
 | `MaxConnections` (per owner) | 10 | 1–50 |
 | `MaxToolsPerConnection` (more: nothing is stored, status `TooManyTools`) | 64 | 1–256 |
 | `MaxToolDescriptionChars` / `MaxToolSchemaBytes` (longer: the tool is `Unusable`) | 2000 / 32 KB | 100–10000 / 1 KB–256 KB |
@@ -1929,7 +1929,7 @@ live text. When the server name seen at a check differs from the one the tools w
 object, size) → secret scan (any stored token of the owner refuses the call: every key, string and number, each alone and joined,
 folded (control, format and white-space characters removed, lower case), percent-decoded, base64 runs (standard or URL-safe, any
 alignment) and hex runs decoded up to 8192 characters) → budget → the same writing
-call with the same arguments as the last write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
+call with the same arguments as any earlier write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
 any network (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
 the waiting call already stored, without a second audit row; at most `McpClientRun.MaxPendingPerRun` = 5 wait at a time, more answer
 `TooManyPendingCalls`; expired ones are dropped when a run begins or is found; a confirmation runs only while the accepted tool, the
@@ -1940,7 +1940,8 @@ resource blocks (never fetched), cut at `MaxResultChars` without splitting a cha
 base64 forms) is replaced by `[redacted]` in it. A key that names no tool is audited as `hmac:<HMAC of the key>`, never as text. Every end writes one audit row (owner, kind,
 outcome, policy, duration, sizes, keyed HMACs of arguments and result; never a token, argument or result text). Runs and waiting calls
 live in memory: a restart or a second API instance loses them (`PendingNotFound`). Calls on one run handle share the request's
-database context: await them one at a time. `ConfirmAsync` belongs to the owner's own gesture in the app's UI (a click on the
+database context: await them one at a time. Any exception of the SDK becomes a fixed outcome (an unknown one `ProtocolError`); the
+DELETE that ends a session is bounded to 2 seconds, so a server that never answers it does not hold the call. `ConfirmAsync` belongs to the owner's own gesture in the app's UI (a click on the
 waiting call); never offer it to the model as a tool, or the confirmation would confirm nothing. The SDK's log category is off, the named client logs nothing.
 
 **Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token;

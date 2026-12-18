@@ -113,6 +113,18 @@ public class McpClientPendingLimitTests
         (await found.CallToolAsync(WriteKey, Text("fresh"), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
     }
 
+    [Test]
+    public async Task Every_write_of_the_run_is_remembered_not_only_the_last()
+    {
+        var run = Service.BeginRun();
+        var first = await run.CallToolAsync(WriteKey, Text("a"), CancellationToken.None);
+        (await run.ConfirmAsync(first.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        var second = await run.CallToolAsync(WriteKey, Text("b"), CancellationToken.None);
+        (await run.ConfirmAsync(second.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+
+        (await run.CallToolAsync(WriteKey, Text("a"), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.RepeatedWriteRefused);
+    }
+
     private static JsonObject Text(string text) => new() { ["text"] = text };
 
     private static string ReadKey => "peer__" + McpPeerHost.ReadToolName;

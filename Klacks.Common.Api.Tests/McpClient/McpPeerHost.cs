@@ -35,6 +35,8 @@ internal sealed class McpPeerHost : IAsyncDisposable
     private const string ParamHeaderPrefix = "Mcp-Param-";
 
     private readonly WebApplication _app;
+    private int _active;
+    private int _maxActive;
 
     private McpPeerHost(WebApplication app, string token)
     {
@@ -57,6 +59,12 @@ internal sealed class McpPeerHost : IAsyncDisposable
     /// <summary>When set, a tools/call request gets 200 with an event-stream header, then nothing more until the client gives up.</summary>
     internal bool StallCalls { get; set; }
 
+    /// <summary>When set, a DELETE (the client ending its session) is held open without an answer.</summary>
+    internal bool StallDeletes { get; set; }
+
+    /// <summary>The most requests that were in progress at the same time.</summary>
+    internal int MaxActiveRequests => Volatile.Read(ref _maxActive);
+
     internal ConcurrentQueue<string> Methods { get; } = new();
 
     internal ConcurrentQueue<string> Authorizations { get; } = new();
@@ -71,14 +79,15 @@ internal sealed class McpPeerHost : IAsyncDisposable
 
     internal int Requests => Methods.Count;
 
-    internal static async Task<McpPeerHost> StartAsync(string token, string serverName = ServerName, string serverVersion = ServerVersion)
+    internal static async Task<McpPeerHost> StartAsync(
+        string token, string serverName = ServerName, string serverVersion = ServerVersion, bool stateless = true)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
         McpPeerHost? self = null;
         builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation { Name = serverName, Version = serverVersion })
-            .WithHttpTransport(transport => transport.Stateless = true)
+            .WithHttpTransport(transport => transport.Stateless = stateless)
             .WithListToolsHandler((_, _) => ValueTask.FromResult(new ListToolsResult { Tools = self!.Tools }))
             .WithCallToolHandler((request, _) =>
             {
@@ -132,8 +141,43 @@ internal sealed class McpPeerHost : IAsyncDisposable
             ParamHeaders.Enqueue(header.Key + "=" + header.Value);
         }
 
+        var active = Interlocked.Increment(ref _active);
+        InterlockedMax(active);
+        try
+        {
+            await HandleAsync(context, next, authorization);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _active);
+        }
+    }
+
+    private void InterlockedMax(int value)
+    {
+        var current = Volatile.Read(ref _maxActive);
+        while (value > current)
+        {
+            var seen = Interlocked.CompareExchange(ref _maxActive, value, current);
+            if (seen == current)
+            {
+                return;
+            }
+
+            current = seen;
+        }
+    }
+
+    private async Task HandleAsync(HttpContext context, Func<Task> next, string authorization)
+    {
         var method = await MethodAsync(context.Request);
         Methods.Enqueue(method);
+        if (StallDeletes && HttpMethods.IsDelete(context.Request.Method))
+        {
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+            return;
+        }
+
         if (SetCookie is not null)
         {
             context.Response.Headers.Append(HeaderNames.SetCookie, SetCookie);

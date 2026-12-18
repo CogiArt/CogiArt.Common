@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.McpClient;
@@ -114,6 +115,37 @@ public class RemoteMcpServerClientTests
 
         (await Client.TestAsync(_peer.BaseUrl, Token, 1, CancellationToken.None)).Failure.ShouldBe(McpClientRemoteFailure.Busy);
         (await holding).Failure.ShouldBe(McpClientRemoteFailure.Timeout);
+    }
+
+    [Test]
+    public async Task A_server_that_never_answers_the_session_end_does_not_hold_the_call()
+    {
+        await using var stateful = await McpPeerHost.StartAsync(Token, stateless: false);
+        stateful.StallDeletes = true;
+        var watch = Stopwatch.StartNew();
+
+        var call = Client.TestAsync(stateful.BaseUrl, Token, 2, CancellationToken.None);
+        var finished = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(20)));
+
+        finished.ShouldBe(call);
+        (await call).Failure.ShouldBeNull();
+        stateful.Methods.ShouldContain(HttpMethods.Delete);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(8));
+    }
+
+    [Test]
+    public async Task One_connection_gets_one_call_at_a_time()
+    {
+        _peer.StallCalls = true;
+        await using var wide = McpClientServices.Build(TimeProvider.System, options => options.MaxConcurrentCalls = 2);
+        var client = wide.GetRequiredService<RemoteMcpServerClient>();
+
+        var first = client.CallAsync(_peer.BaseUrl, Token, McpPeerHost.ReadToolName, null, McpPeerHost.ServerName, null, 2, CancellationToken.None);
+        await Task.Delay(300);
+        var second = client.TestAsync(_peer.BaseUrl, Token, 3, CancellationToken.None);
+        await Task.WhenAll(first, second);
+
+        _peer.MaxActiveRequests.ShouldBe(1);
     }
 
     [Test]

@@ -12,7 +12,7 @@ using ModelContextProtocol.Protocol;
 namespace Klacks.Common.Api.McpClient.Run;
 
 /// <summary>
-/// One owner request of the app (a "run"): its call budget, the memory of its last write and its calls waiting for the owner. The state
+/// One owner request of the app (a "run"): its call budget, the memory of its writes and its calls waiting for the owner. The state
 /// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
 /// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner
 /// (<see cref="McpClientSecretScan"/>),
@@ -109,7 +109,7 @@ public sealed class McpClientRun
             {
                 refusal = McpClientCallOutcome.CallBudgetExceeded;
             }
-            else if (writes && _state.LastWrite is { } last && last.ToolId == tool.Id && last.ArgumentsHmac == argumentsHmac)
+            else if (writes && _state.Writes.Contains((tool.Id, argumentsHmac)))
             {
                 refusal = McpClientCallOutcome.RepeatedWriteRefused;
             }
@@ -127,7 +127,7 @@ public sealed class McpClientRun
                 }
                 else if (writes)
                 {
-                    _state.LastWrite = (tool.Id, argumentsHmac);
+                    _state.Writes.Add((tool.Id, argumentsHmac));
                 }
             }
         }
@@ -182,7 +182,7 @@ public sealed class McpClientRun
         {
             if (tool.AcceptedReadOnlyHint != true)
             {
-                _state.LastWrite = (tool.Id, pending.ArgumentsHmac);
+                _state.Writes.Add((tool.Id, pending.ArgumentsHmac));
             }
         }
 

@@ -19,8 +19,10 @@ namespace Klacks.Common.Api.McpClient.Remote;
 /// <see cref="McpClientConcurrencyGate"/>, opens its own Streamable HTTP transport over the area's named client (no standalone GET stream,
 /// the connection's token in that transport's headers only, the client not owned, no logger, no OAuth, no sampling, elicitation or roots
 /// handler), runs under a linked token cancelled after its deadline (the body included, because the SDK reads with
-/// <c>ResponseHeadersRead</c>), and disposes the SDK client afterwards. A failure is classified by status code and exception type only
-/// (<see cref="McpClientRemoteFailure"/>); a cancellation by the caller is passed on.
+/// <c>ResponseHeadersRead</c>), and disposes the SDK client afterwards (its session-ending DELETE is bounded by
+/// <see cref="McpClientSessionEndHandler"/>). A failure is classified by status code and exception type only
+/// (<see cref="McpClientRemoteFailure"/>), any exception the SDK throws included (an unknown one is a ProtocolError); only a cancellation
+/// by the caller is passed on. One operation per address runs at a time (<see cref="McpClientConcurrencyGate"/>).
 /// </summary>
 /// <param name="clients">The app's HTTP client factory</param>
 /// <param name="gate">The process-wide slots</param>
@@ -127,7 +129,7 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
     {
         var started = time.GetTimestamp();
         using var deadline = McpClientCallDeadline.Start(deadlineSeconds, cancellationToken);
-        if (!await gate.EnterAsync(deadline.Token))
+        if (!await gate.EnterAsync(url, deadline.Token))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return new(null, McpClientRemoteFailure.Busy, Elapsed(started));
@@ -160,8 +162,7 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
         {
             return new(null, McpClientRemoteFailure.Timeout, Elapsed(started));
         }
-        catch (Exception exception) when (exception is HttpRequestException or McpException or JsonException or IOException
-            or LlmResponseTooLargeException or McpClientAddressRefusedException or InvalidOperationException or TimeoutException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(null, deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested
                 ? McpClientRemoteFailure.Timeout
@@ -169,7 +170,7 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
         }
         finally
         {
-            gate.Release();
+            gate.Release(url);
         }
     }
 
