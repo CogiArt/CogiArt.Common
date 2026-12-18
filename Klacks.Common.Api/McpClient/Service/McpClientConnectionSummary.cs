@@ -1,0 +1,15 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.McpClient.Store;
+
+namespace Klacks.Common.Api.McpClient.Service;
+
+/// <summary>
+/// A connection as the owner's list shows it: never the token, only its last four characters. Next to the server name and version seen
+/// at the last check stand the ones the owner accepted tools from; <see cref="ServerChanged"/> is true when the seen name differs (then
+/// every tool is off until accepted again).
+/// </summary>
+public sealed record McpClientConnectionSummary(
+    Guid Id, string Key, string Name, string BaseUrl, string DisplaySuffix, DateTime TokenSetUtc, bool Enabled, string? ServerName,
+    string? ServerVersion, string? AcceptedServerName, string? AcceptedServerVersion, bool ServerChanged, string? ProtocolVersion,
+    string? ScopesSeen, DateTime? LastCheckedUtc, McpClientConnectionStatus LastStatus, McpClientToolCounts ToolCounts);

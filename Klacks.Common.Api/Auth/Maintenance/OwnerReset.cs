@@ -7,6 +7,7 @@ using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Mcp.Tokens;
 using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Store;
+using Klacks.Common.Api.McpClient.Store;
 using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Common.Api.Auth.Maintenance;
@@ -14,7 +15,8 @@ namespace Klacks.Common.Api.Auth.Maintenance;
 /// <summary>
 /// The reset of every way in (ported from the reference app), in one transaction: the owner row goes (with it the password hash and the
 /// authenticator, and by cascading foreign keys the recovery codes and the sessions), every MCP token goes when the app's model has the
-/// MCP table, every paired device when it has the Devices tables (their audit stays), every row of the brake goes (all locks lifted),
+/// MCP table, every paired device when it has the Devices tables (their audit stays), every McpClient connection (stored tokens of
+/// other apps, with their tools) when it has the McpClient tables (the audit stays), every row of the brake goes (all locks lifted),
 /// and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
 /// the sign-in log and every other table of the app stay. The next start asks for the setup again (with a new setup code where one is
 /// required).
@@ -47,6 +49,7 @@ public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? 
         }
 
         await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
+        await McpClientLifecycle.DeleteAllAsync(context);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);

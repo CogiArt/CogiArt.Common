@@ -1,0 +1,217 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.McpClient.Address;
+using Klacks.Common.Api.McpClient.Store;
+using Klacks.Common.Api.McpClient.Tools;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.McpClient.Service;
+
+/// <summary>
+/// The owner's management of connections: list (never a token, only its last four characters), add (key, label, address, token; the
+/// address rule and the owner's limit), rename or switch on and off, change the address (only together with a new token: the old one
+/// is dropped, every tool goes back to new and off, the accepted server is forgotten), replace the token, delete (tools go with it, the
+/// audit stays). Every change writes an audit row without any secret.
+/// </summary>
+/// <param name="repository">The area's store</param>
+/// <param name="owner">The current owner</param>
+/// <param name="protector">Encrypts tokens</param>
+/// <param name="self">The app's own addresses</param>
+/// <param name="options">The library options</param>
+/// <param name="time">The clock</param>
+public sealed class McpClientConnectionService(
+    IMcpClientRepository repository, ICurrentOwnerId owner, McpClientTokenProtector protector, McpClientSelfAddressReader self,
+    IOptions<KlacksCommonOptions> options, TimeProvider time)
+{
+    public async Task<IReadOnlyList<McpClientConnectionSummary>> ListAsync(CancellationToken cancellationToken)
+    {
+        var summaries = new List<McpClientConnectionSummary>();
+        foreach (var connection in await repository.ListAsync(owner.Value, cancellationToken))
+        {
+            summaries.Add(Summary(connection, await repository.ToolsAsync(connection.Id, cancellationToken)));
+        }
+
+        return summaries;
+    }
+
+    public async Task<McpClientConnectionResult> AddAsync(string? key, string? name, string? baseUrl, string? token)
+    {
+        if (!McpClientInputRules.IsKeyValid(key))
+        {
+            return new(McpClientConnectionOutcome.InvalidKey);
+        }
+
+        if (McpClientInputRules.Name(name) is not { } label)
+        {
+            return new(McpClientConnectionOutcome.InvalidName);
+        }
+
+        if (AddressOutcome(baseUrl, out var normalized) is { } refused)
+        {
+            return new(refused);
+        }
+
+        if (!McpClientInputRules.IsTokenValid(token))
+        {
+            return new(McpClientConnectionOutcome.InvalidToken);
+        }
+
+        var now = Now();
+        var connection = new McpClientConnection
+        {
+            Id = Guid.NewGuid(), OwnerId = owner.Value, Key = key!, Name = label, BaseUrl = normalized!, TokenProtected = protector.Protect(token!),
+            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, Enabled = true, CreatedUtc = now, UpdatedUtc = now,
+        };
+        var outcome = await repository.AddAsync(connection, options.Value.McpClient.MaxConnections, Audit(McpClientAuditKind.ConnectionAdded, connection));
+        return outcome switch
+        {
+            McpClientAddOutcome.Added => new(McpClientConnectionOutcome.Saved, Summary(connection, [])),
+            McpClientAddOutcome.KeyTaken => new(McpClientConnectionOutcome.KeyTaken),
+            _ => new(McpClientConnectionOutcome.TooManyConnections),
+        };
+    }
+
+    public async Task<McpClientConnectionResult> UpdateAsync(Guid id, string? name, bool enabled)
+    {
+        if (McpClientInputRules.Name(name) is not { } label)
+        {
+            return new(McpClientConnectionOutcome.InvalidName);
+        }
+
+        var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
+        if (connection is null)
+        {
+            return new(McpClientConnectionOutcome.NotFound);
+        }
+
+        connection.Name = label;
+        connection.Enabled = enabled;
+        connection.UpdatedUtc = Now();
+        repository.AddAudit(Audit(McpClientAuditKind.ConnectionChanged, connection));
+        await repository.SaveAsync();
+        return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
+    }
+
+    public async Task<McpClientConnectionResult> ChangeEndpointAsync(Guid id, string? baseUrl, string? token)
+    {
+        if (AddressOutcome(baseUrl, out var normalized) is { } refused)
+        {
+            return new(refused);
+        }
+
+        if (!McpClientInputRules.IsTokenValid(token))
+        {
+            return new(McpClientConnectionOutcome.InvalidToken);
+        }
+
+        var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
+        if (connection is null)
+        {
+            return new(McpClientConnectionOutcome.NotFound);
+        }
+
+        var now = Now();
+        SetToken(connection, token!, now);
+        connection.BaseUrl = normalized!;
+        connection.ServerName = null;
+        connection.ServerVersion = null;
+        connection.AcceptedServerName = null;
+        connection.AcceptedServerVersion = null;
+        connection.ProtocolVersion = null;
+        connection.ScopesSeen = null;
+        connection.LastCheckedUtc = null;
+        connection.LastStatus = McpClientConnectionStatus.NeverChecked;
+        var tools = await repository.ToolsAsync(id, CancellationToken.None);
+        foreach (var tool in tools)
+        {
+            Forget(tool);
+        }
+
+        repository.AddAudit(Audit(McpClientAuditKind.EndpointChanged, connection));
+        await repository.SaveAsync();
+        return new(McpClientConnectionOutcome.Saved, Summary(connection, tools));
+    }
+
+    public async Task<McpClientConnectionResult> ReplaceTokenAsync(Guid id, string? token)
+    {
+        if (!McpClientInputRules.IsTokenValid(token))
+        {
+            return new(McpClientConnectionOutcome.InvalidToken);
+        }
+
+        var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
+        if (connection is null)
+        {
+            return new(McpClientConnectionOutcome.NotFound);
+        }
+
+        SetToken(connection, token!, Now());
+        repository.AddAudit(Audit(McpClientAuditKind.TokenReplaced, connection));
+        await repository.SaveAsync();
+        return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
+    }
+
+    public async Task<bool> DeleteAsync(Guid id)
+    {
+        var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
+        if (connection is null)
+        {
+            return false;
+        }
+
+        var audit = Audit(McpClientAuditKind.ConnectionDeleted, connection);
+        audit.ConnectionId = null;
+        return await repository.DeleteAsync(owner.Value, id, audit);
+    }
+
+    public override string ToString() => nameof(McpClientConnectionService);
+
+    internal static McpClientConnectionSummary Summary(McpClientConnection connection, IReadOnlyList<McpClientTool> tools)
+    {
+        var states = tools.Select(McpClientToolStates.Of).ToList();
+        var counts = new McpClientToolCounts(
+            states.Count(state => state == McpClientToolState.Accepted), states.Count(state => state == McpClientToolState.New),
+            states.Count(state => state == McpClientToolState.Changed), states.Count(state => state == McpClientToolState.Gone),
+            states.Count(state => state == McpClientToolState.Unusable));
+        return new McpClientConnectionSummary(
+            connection.Id, connection.Key, connection.Name, connection.BaseUrl, connection.DisplaySuffix, connection.TokenSetUtc, connection.Enabled,
+            connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
+            McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, connection.ScopesSeen, connection.LastCheckedUtc,
+            connection.LastStatus, counts);
+    }
+
+    internal static void Forget(McpClientTool tool)
+    {
+        tool.AcceptedFingerprint = null;
+        tool.AcceptedTitle = null;
+        tool.AcceptedDescription = null;
+        tool.AcceptedInputSchema = null;
+        tool.AcceptedReadOnlyHint = null;
+        tool.AcceptedUtc = null;
+        tool.Policy = McpClientToolPolicy.Off;
+    }
+
+    private McpClientConnectionOutcome? AddressOutcome(string? baseUrl, out string? normalized) =>
+        McpClientAddressRule.Check(baseUrl, options.Value.McpClient.AllowedHttpsHosts, self.Read(), out normalized) switch
+        {
+            McpClientAddressCheck.Ok => null,
+            McpClientAddressCheck.NotLoopback => McpClientConnectionOutcome.BaseUrlNotLoopback,
+            McpClientAddressCheck.HostNotAllowed => McpClientConnectionOutcome.HostNotAllowed,
+            McpClientAddressCheck.IsSelf => McpClientConnectionOutcome.BaseUrlIsSelf,
+            _ => McpClientConnectionOutcome.InvalidBaseUrl,
+        };
+
+    private void SetToken(McpClientConnection connection, string token, DateTime now)
+    {
+        connection.TokenProtected = protector.Protect(token);
+        connection.DisplaySuffix = McpClientInputRules.DisplaySuffix(token);
+        connection.TokenSetUtc = now;
+        connection.UpdatedUtc = now;
+    }
+
+    private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection) =>
+        new() { OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name };
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+}

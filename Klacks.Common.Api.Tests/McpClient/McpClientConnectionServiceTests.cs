@@ -1,0 +1,179 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Klacks.Common.Api.Auth.Maintenance;
+using Klacks.Common.Api.McpClient.Service;
+using Klacks.Common.Api.McpClient.Store;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.McpClient;
+
+/// <summary>
+/// The owner's management of connections over the test database: the token is stored only protected and shown only by its last four
+/// characters; key, label, address and token are checked; the owner's limit and the unique key hold also under parallel adds; another
+/// owner's connection is unknown; a new address needs a new token and forgets every accepted tool and the accepted server; a new token
+/// alone keeps them; deleting takes the tools along and keeps the audit; the owner reset deletes every connection and keeps the audit.
+/// </summary>
+[TestFixture]
+public class McpClientConnectionServiceTests
+{
+    private const string Token = "peer_mcp_secret_token_9xYz";
+    private const string Url = "http://127.0.0.1:5080/mcp";
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+    private ServiceProvider _services = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _services = McpClientServices.Build(new ManualTimeProvider(Start), options => options.MaxConnections = 2);
+    }
+
+    [TearDown]
+    public async Task TearDown() => await _services.DisposeAsync();
+
+    [Test]
+    public async Task A_token_is_stored_protected_and_shown_by_its_last_four_characters_only()
+    {
+        var result = await Service().AddAsync("peer", "Peer app", Url, Token);
+
+        result.Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+        result.Connection!.DisplaySuffix.ShouldBe("9xYz");
+        JsonSerializer.Serialize(result.Connection).ShouldNotContain(Token);
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var row = await context.Set<McpClientConnection>().AsNoTracking().SingleAsync();
+        row.TokenProtected.ShouldNotContain(Token);
+        row.ToString().ShouldBe(nameof(McpClientConnection));
+        _services.GetRequiredService<McpClientTokenProtector>().Unprotect(row.TokenProtected).ShouldBe(Token);
+        (await context.Set<McpClientCall>().AsNoTracking().SingleAsync()).Kind.ShouldBe(McpClientAuditKind.ConnectionAdded);
+    }
+
+    [TestCase("Peer", "Peer", Url, Token, McpClientConnectionOutcome.InvalidKey)]
+    [TestCase("1peer", "Peer", Url, Token, McpClientConnectionOutcome.InvalidKey)]
+    [TestCase("peer", "", Url, Token, McpClientConnectionOutcome.InvalidName)]
+    [TestCase("peer", "Pe\u202Eer", Url, Token, McpClientConnectionOutcome.InvalidName)]
+    [TestCase("peer", "Peer", "http://192.168.1.5/mcp", Token, McpClientConnectionOutcome.BaseUrlNotLoopback)]
+    [TestCase("peer", "Peer", "https://apps.lan/mcp", Token, McpClientConnectionOutcome.HostNotAllowed)]
+    [TestCase("peer", "Peer", "http://u:p@127.0.0.1/mcp", Token, McpClientConnectionOutcome.InvalidBaseUrl)]
+    [TestCase("peer", "Peer", Url, "short", McpClientConnectionOutcome.InvalidToken)]
+    [TestCase("peer", "Peer", Url, "has space inside", McpClientConnectionOutcome.InvalidToken)]
+    public async Task A_field_that_breaks_its_rule_is_refused(string key, string name, string url, string token, McpClientConnectionOutcome expected) =>
+        (await Service().AddAsync(key, name, url, token)).Outcome.ShouldBe(expected);
+
+    [Test]
+    public async Task The_limit_and_the_unique_key_hold()
+    {
+        (await Service().AddAsync("one", "One", Url, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+        (await Service().AddAsync("one", "Again", Url, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.KeyTaken);
+        (await Service().AddAsync("two", "Two", Url, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+        (await Service().AddAsync("three", "Three", Url, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.TooManyConnections);
+    }
+
+    [Test]
+    public async Task Parallel_adds_cannot_pass_the_limit()
+    {
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(index => Task.Run(() => Service().AddAsync("k" + index, "Name", Url, Token))));
+
+        results.Count(result => result.Outcome == McpClientConnectionOutcome.Saved).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Another_owners_connection_is_unknown()
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var foreign = Connection(ownerId: 2);
+        context.Add(foreign);
+        await context.SaveChangesAsync();
+
+        (await Service().UpdateAsync(foreign.Id, "Mine", true)).Outcome.ShouldBe(McpClientConnectionOutcome.NotFound);
+        (await Service().ReplaceTokenAsync(foreign.Id, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.NotFound);
+        (await Service().DeleteAsync(foreign.Id)).ShouldBeFalse();
+        (await Service().ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_new_address_needs_a_new_token_and_forgets_every_acceptance()
+    {
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;
+        await AcceptOneToolAsync(id);
+
+        (await Service().ChangeEndpointAsync(id, "http://127.0.0.1:5081/mcp", null)).Outcome.ShouldBe(McpClientConnectionOutcome.InvalidToken);
+        var changed = await Service().ChangeEndpointAsync(id, "http://127.0.0.1:5081/mcp", "another_token_ABCD");
+
+        changed.Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+        changed.Connection!.BaseUrl.ShouldBe("http://127.0.0.1:5081/mcp");
+        changed.Connection.DisplaySuffix.ShouldBe("ABCD");
+        changed.Connection.AcceptedServerName.ShouldBeNull();
+        changed.Connection.ToolCounts.New.ShouldBe(1);
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var tool = await context.Set<McpClientTool>().AsNoTracking().SingleAsync();
+        tool.Policy.ShouldBe(McpClientToolPolicy.Off);
+        tool.AcceptedFingerprint.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_new_token_alone_keeps_the_acceptance()
+    {
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;
+        await AcceptOneToolAsync(id);
+
+        var replaced = await Service().ReplaceTokenAsync(id, "replaced_token_WXYZ");
+
+        replaced.Connection!.DisplaySuffix.ShouldBe("WXYZ");
+        replaced.Connection.ToolCounts.Accepted.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Deleting_takes_the_tools_and_keeps_the_audit()
+    {
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;
+        await AcceptOneToolAsync(id);
+
+        (await Service().DeleteAsync(id)).ShouldBeTrue();
+
+        await using var context = TestDatabase.CreateMcpClientContext();
+        (await context.Set<McpClientTool>().CountAsync()).ShouldBe(0);
+        (await context.Set<McpClientCall>().AsNoTracking().Select(row => row.Kind).ToListAsync())
+            .ShouldBe([McpClientAuditKind.ConnectionAdded, McpClientAuditKind.ConnectionDeleted], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task The_owner_reset_deletes_every_connection_and_keeps_the_audit()
+    {
+        await Service().AddAsync("peer", "Peer", Url, Token);
+        await using var context = TestDatabase.CreateMcpClientContext();
+
+        await new OwnerReset<McpClientTestDbContext>(context).ResetAsync(Start.UtcDateTime);
+
+        (await context.Set<McpClientConnection>().CountAsync()).ShouldBe(0);
+        (await context.Set<McpClientCall>().CountAsync()).ShouldBe(1);
+    }
+
+    private McpClientConnectionService Service() =>
+        _services.CreateScope().ServiceProvider.GetRequiredService<McpClientConnectionService>();
+
+    private static McpClientConnection Connection(int ownerId) => new()
+    {
+        Id = Guid.NewGuid(), OwnerId = ownerId, Key = "foreign", Name = "Foreign", BaseUrl = Url, TokenProtected = "x", DisplaySuffix = "abcd",
+        CreatedUtc = Start.UtcDateTime, UpdatedUtc = Start.UtcDateTime, TokenSetUtc = Start.UtcDateTime,
+    };
+
+    private static async Task AcceptOneToolAsync(Guid connectionId)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var fingerprint = new string('a', 64);
+        context.Add(new McpClientTool
+        {
+            Id = Guid.NewGuid(), ConnectionId = connectionId, Name = "t", InputSchema = "{}", SeenFingerprint = fingerprint,
+            AcceptedFingerprint = fingerprint, AcceptedInputSchema = "{}", AcceptedDescription = string.Empty, Policy = McpClientToolPolicy.Confirm,
+            FirstSeenUtc = Start.UtcDateTime, LastSeenUtc = Start.UtcDateTime, AcceptedUtc = Start.UtcDateTime,
+        });
+        await context.Set<McpClientConnection>().Where(row => row.Id == connectionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ServerName, "peer").SetProperty(row => row.AcceptedServerName, "peer"));
+        await context.SaveChangesAsync();
+    }
+}

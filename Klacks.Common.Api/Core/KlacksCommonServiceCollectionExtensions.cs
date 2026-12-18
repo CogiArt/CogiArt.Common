@@ -160,6 +160,11 @@ public static class KlacksCommonServiceCollectionExtensions
             services.AddKlacksCommonDevices<TContext>();
         }
 
+        if (mcpClientEnabled)
+        {
+            services.AddKlacksCommonMcpClient<TContext>();
+        }
+
         return services;
     }
 
