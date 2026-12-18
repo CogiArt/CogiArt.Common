@@ -799,6 +799,7 @@ Llm/Providers/LlmProviderFactory.cs              # creates the named clients, se
 Llm/Sync/ModelEndpointLlmProviderClient.cs
 LlmSpeech/StoredKeyCloudSpeechProviderClient.cs  # builds the cloud-stt client for the speech area
 McpClient/Remote/RemoteMcpServerClient.cs        # the McpClient area's one sender (MCP SDK transport over the named client)
+McpClient/Remote/McpClientSessionEndHandler.cs   # DelegatingHandler of the McpClient client: bounds the session-end DELETE, passes the rest on
 Speech/Cleanup/LocalCleanupClient.cs
 Speech/Cloud/CloudSttClient.cs
 Speech/Stt/LocalSttApiKeyHandler.cs              # DelegatingHandler of local-stt: adds the bearer key, passes the request on
