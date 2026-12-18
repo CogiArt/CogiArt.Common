@@ -1,0 +1,59 @@
+:host {
+  display: block;
+}
+
+.pairing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+  padding: var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+}
+
+.pairing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.pairing-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.pairing-hint,
+.pairing-countdown,
+.pairing-waiting {
+  margin: 0;
+}
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.pairing-code {
+  font-family: var(--fontFamilyMono);
+  font-size: var(--fontSizeCodeInput);
+  font-weight: 600;
+  color: var(--standartTextColor);
+}
+
+.pairing-countdown {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.open-btn {
+  align-self: flex-start;
+  gap: var(--spaceSm);
+}
+
+.field {
+  margin-bottom: var(--spaceSm);
+}

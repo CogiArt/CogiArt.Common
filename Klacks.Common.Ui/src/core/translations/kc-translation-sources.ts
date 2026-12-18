@@ -19,6 +19,7 @@ export const KC_TRANSLATION_SOURCES: Readonly<Record<UiLanguage, readonly Catalo
     area(() => import('../../llm/i18n/de.json')),
     area(() => import('../../mcp/i18n/de.json')),
     area(() => import('../../auth/i18n/de.json')),
+    area(() => import('../../devices/i18n/de.json')),
   ],
   en: [
     area(() => import('../i18n/en.json')),
@@ -28,6 +29,7 @@ export const KC_TRANSLATION_SOURCES: Readonly<Record<UiLanguage, readonly Catalo
     area(() => import('../../llm/i18n/en.json')),
     area(() => import('../../mcp/i18n/en.json')),
     area(() => import('../../auth/i18n/en.json')),
+    area(() => import('../../devices/i18n/en.json')),
   ],
   fr: [
     area(() => import('../i18n/fr.json')),
@@ -37,6 +39,7 @@ export const KC_TRANSLATION_SOURCES: Readonly<Record<UiLanguage, readonly Catalo
     area(() => import('../../llm/i18n/fr.json')),
     area(() => import('../../mcp/i18n/fr.json')),
     area(() => import('../../auth/i18n/fr.json')),
+    area(() => import('../../devices/i18n/fr.json')),
   ],
   it: [
     area(() => import('../i18n/it.json')),
@@ -46,5 +49,6 @@ export const KC_TRANSLATION_SOURCES: Readonly<Record<UiLanguage, readonly Catalo
     area(() => import('../../llm/i18n/it.json')),
     area(() => import('../../mcp/i18n/it.json')),
     area(() => import('../../auth/i18n/it.json')),
+    area(() => import('../../devices/i18n/it.json')),
   ],
 };

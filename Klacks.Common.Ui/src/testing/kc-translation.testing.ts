@@ -23,12 +23,16 @@ import authDe from '../auth/i18n/de.json';
 import authEn from '../auth/i18n/en.json';
 import authFr from '../auth/i18n/fr.json';
 import authIt from '../auth/i18n/it.json';
+import devicesDe from '../devices/i18n/de.json';
 import mcpDe from '../mcp/i18n/de.json';
 import llmEn from '../llm/i18n/en.json';
+import devicesEn from '../devices/i18n/en.json';
 import mcpEn from '../mcp/i18n/en.json';
 import llmFr from '../llm/i18n/fr.json';
+import devicesFr from '../devices/i18n/fr.json';
 import mcpFr from '../mcp/i18n/fr.json';
 import llmIt from '../llm/i18n/it.json';
+import devicesIt from '../devices/i18n/it.json';
 import mcpIt from '../mcp/i18n/it.json';
 import speechDe from '../speech/i18n/de.json';
 import speechEn from '../speech/i18n/en.json';
@@ -56,6 +60,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp kann im Moment keine Notizen schreiben, weil",
     "ai-settings.sync-log.hint": "Eine Zeile je Anbieter und Abgleich, der etwas verändert hat. Hier siehst du die neuesten {{shown}} Zeilen; TestApp behält die neuesten {{kept}}. Der Abgleich schaltet nur Modelle aus, die er selbst angelegt hat.",
     "ai-settings.sync.skipped.budget-exhausted": "Tagesbudget aufgebraucht, nicht getestet",
+    "devices.app.client-name": "TestClient",
+    "devices.app.scope-explanation": "Ein verbundener TestClient liest deine Daten, soweit sein Zugriff reicht.",
     "mcp-settings.intro": "TestApp lässt ein externes KI-Werkzeug mit deinen Daten arbeiten, soweit dein Zugriff reicht.",
     "mcp-settings.privacy": "Das Werkzeug und sein Anbieter erhalten die Daten, die es abruft. Du entscheidest, welches Werkzeug du verbindest.",
     "profile.settings.language-hint": "Hinweis der App zur Sprache.",
@@ -84,6 +90,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp cannot write any notes at the moment, because",
     "ai-settings.sync-log.hint": "One row per provider and update that changed something. This list shows the newest {{shown}} rows; TestApp keeps the newest {{kept}}. The update only switches off models that it created itself.",
     "ai-settings.sync.skipped.budget-exhausted": "Daily budget used up, not tested",
+    "devices.app.client-name": "TestClient",
+    "devices.app.scope-explanation": "A paired TestClient reads your data as far as its access reaches.",
     "mcp-settings.intro": "TestApp lets an external AI tool work with your data as far as your access reaches.",
     "mcp-settings.privacy": "The tool and its provider receive the data it fetches. You decide which tool you connect.",
     "mcp-settings.scope-name.read": "Read only",
@@ -113,6 +121,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp ne peut pas rédiger de notes pour le moment, car",
     "ai-settings.sync-log.hint": "Une ligne par fournisseur et par mise à jour qui a changé quelque chose. Cette liste montre les {{shown}} lignes les plus récentes ; TestApp conserve les {{kept}} plus récentes. La mise à jour ne désactive que les modèles qu'elle a créés elle-même.",
     "ai-settings.sync.skipped.budget-exhausted": "Budget quotidien épuisé, pas de test",
+    "devices.app.client-name": "TestClient",
+    "devices.app.scope-explanation": "Un TestClient associé lit vos données dans la limite de son accès.",
     "mcp-settings.intro": "TestApp laisse un outil d’IA externe travailler avec vos données dans la limite de votre accès.",
     "mcp-settings.privacy": "L’outil et son fournisseur reçoivent les données qu’il récupère. Vous décidez quel outil vous connectez.",
     "profile.settings.language-hint": "L'indication de l'app sur la langue.",
@@ -141,6 +151,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "Al momento TestApp non può scrivere note, perché",
     "ai-settings.sync-log.hint": "Una riga per fornitore e per aggiornamento che ha cambiato qualcosa. Questo elenco mostra le {{shown}} righe più recenti; TestApp conserva le {{kept}} più recenti. L'aggiornamento disabilita solo i modelli che ha creato da sé.",
     "ai-settings.sync.skipped.budget-exhausted": "Budget giornaliero esaurito, non testato",
+    "devices.app.client-name": "TestClient",
+    "devices.app.scope-explanation": "Un TestClient collegato legge i tuoi dati nei limiti del suo accesso.",
     "mcp-settings.intro": "TestApp lascia che uno strumento di IA esterno lavori con i tuoi dati nei limiti del tuo accesso.",
     "mcp-settings.privacy": "Lo strumento e il suo fornitore ricevono i dati che richiama. Decidi tu quale strumento collegare.",
     "profile.settings.language-hint": "L'indicazione dell'app sulla lingua.",
@@ -158,10 +170,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe],
-  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn],
-  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr],
-  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt],
+  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe],
+  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn],
+  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr],
+  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {

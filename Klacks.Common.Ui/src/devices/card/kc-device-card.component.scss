@@ -1,0 +1,96 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.limits {
+  @include page.settings-card-note;
+}
+
+.connect-btn {
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.list-title {
+  margin: var(--spaceLg) 0 var(--spaceSm);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.device-list {
+  @include page.settings-list;
+}
+
+.device-row {
+  @include page.settings-list-row;
+}
+
+.device-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.device-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.rename-input {
+  max-width: 100%;
+}
+
+.device-meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.device-actions {
+  display: flex;
+  gap: var(--spaceXs);
+}
+
+.device-state[data-state="Active"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.device-state[data-state="Expired"] {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}
+
+.device-state[data-state="Revoked"] {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { APPEARANCE_REQUIRED_APP_KEYS } from '../appearance/required-app-keys.constants';
 import { UI_LANGUAGES } from '../core';
 import { LLM_REQUIRED_APP_KEYS } from '../llm/required-app-keys.constants';
+import { DEVICES_REQUIRED_APP_KEYS } from '../devices/required-app-keys.constants';
 import { MCP_REQUIRED_APP_KEYS } from '../mcp/required-app-keys.constants';
 import { SPEECH_REQUIRED_APP_KEYS } from '../speech/required-app-keys.constants';
 import { BUILD_OUTPUT_FOLDERS, collectFiles } from '../testing/source-files.testing';
@@ -20,8 +21,8 @@ const UI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = join(UI_ROOT, 'src');
 const I18N = 'i18n';
 const JSON_EXTENSION = '.json';
-const KEY_PREFIXES: readonly string[] = ['theme', 'profile', 'settings', 'speech', 'common', 'errors', 'assistant', 'ai-settings', 'mcp-settings', 'auth'];
-const REQUIRED_APP_KEYS: readonly string[] = [...APPEARANCE_REQUIRED_APP_KEYS, ...SPEECH_REQUIRED_APP_KEYS, ...LLM_REQUIRED_APP_KEYS, ...MCP_REQUIRED_APP_KEYS];
+const KEY_PREFIXES: readonly string[] = ['theme', 'profile', 'settings', 'speech', 'common', 'errors', 'assistant', 'ai-settings', 'mcp-settings', 'auth', 'devices'];
+const REQUIRED_APP_KEYS: readonly string[] = [...APPEARANCE_REQUIRED_APP_KEYS, ...SPEECH_REQUIRED_APP_KEYS, ...LLM_REQUIRED_APP_KEYS, ...MCP_REQUIRED_APP_KEYS, ...DEVICES_REQUIRED_APP_KEYS];
 const NOT_LIBRARY_CODE: readonly string[] = [...BUILD_OUTPUT_FOLDERS, 'testing', 'guards', 'test-host'];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
@@ -52,7 +53,7 @@ export function keysInSource(source: string): string[] {
 
 describe('i18n catalogue of the library', () => {
   it('finds the areas with language files', () => {
-    expect(areas).toEqual(['appearance', 'auth', 'core', 'llm', 'mcp', 'speech', 'theme']);
+    expect(areas).toEqual(['appearance', 'auth', 'core', 'devices', 'llm', 'mcp', 'speech', 'theme']);
   });
 
   describe.each(areas)('area %s', (area) => {

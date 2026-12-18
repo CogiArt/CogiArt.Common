@@ -1,0 +1,109 @@
+<div class="pairing" id="kc-pairing" role="group" aria-labelledby="kc-pairing-title">
+  <div class="pairing-head">
+    <h4 class="pairing-title" id="kc-pairing-title">
+      {{ 'devices.pairing.title' | translate: { client: ('devices.app.client-name' | translate) } }}
+    </h4>
+    <button kcIconCommand type="button" id="kc-pairing-close" [label]="'devices.pairing.close' | translate" (click)="close()">
+      <fa-icon [icon]="icons.close" aria-hidden="true" />
+    </button>
+  </div>
+
+  @if (created(); as code) {
+    @if (endedKey(); as key) {
+      <div class="alert alert-warning" id="kc-pairing-ended" role="alert">{{ key | translate }}</div>
+      <button type="button" class="btn btn-primary" id="kc-pairing-new-code" (click)="newCode()">
+        {{ 'devices.pairing.new-code' | translate }}
+      </button>
+    } @else {
+      <p class="pairing-hint" id="kc-pairing-code-hint">
+        {{ 'devices.pairing.code-hint' | translate: { client: ('devices.app.client-name' | translate), server: settings().serverOrigin } }}
+      </p>
+      <div class="code-row">
+        <output class="pairing-code" id="kc-pairing-code" aria-describedby="kc-pairing-code-hint">{{ code.code }}</output>
+        <button
+          kcIconCommand
+          type="button"
+          id="kc-pairing-copy"
+          [label]="(copied() ? 'devices.pairing.copied' : 'devices.pairing.copy') | translate"
+          [tone]="copied() ? 'active' : 'default'"
+          (click)="copyCode()"
+        >
+          <fa-icon [icon]="copied() ? icons.copied : icons.copy" aria-hidden="true" />
+        </button>
+      </div>
+      <p class="pairing-countdown" id="kc-pairing-countdown" role="timer">
+        {{ 'devices.pairing.countdown' | translate: { time: remaining() } }}
+      </p>
+      <p class="pairing-waiting" id="kc-pairing-waiting" role="status" aria-live="polite">
+        {{ 'devices.pairing.waiting' | translate }}
+      </p>
+      @if (canOpen()) {
+        <button type="button" class="btn btn-secondary open-btn" id="kc-pairing-open" (click)="openClient()">
+          <fa-icon [icon]="icons.open" aria-hidden="true" />
+          {{ 'devices.pairing.open' | translate: { client: ('devices.app.client-name' | translate) } }}
+        </button>
+      }
+    }
+  } @else {
+    <div class="field">
+      <label class="form-label" for="kc-pairing-label">{{ 'devices.pairing.label' | translate }}</label>
+      <input
+        #labelInput
+        class="form-control"
+        type="text"
+        id="kc-pairing-label"
+        name="pairing-label"
+        autocomplete="off"
+        [maxLength]="labelMaxLength"
+        [value]="label()"
+        [disabled]="busy()"
+        [attr.aria-invalid]="labelErrorKey() !== null"
+        aria-describedby="kc-pairing-label-hint kc-pairing-label-error"
+        (input)="label.set(labelInput.value)"
+        (keydown.enter)="showCode()"
+      />
+      <div class="form-text" id="kc-pairing-label-hint">{{ 'devices.pairing.label-hint' | translate: { max: labelMaxLength } }}</div>
+      <div class="field-error" id="kc-pairing-label-error" role="alert" aria-live="assertive">
+        @if (labelErrorKey(); as key) {
+          <p class="error-text">{{ key | translate: { max: labelMaxLength } }}</p>
+        }
+      </div>
+    </div>
+
+    @if (scopes().length > 1) {
+      <div class="field">
+        <label class="form-label" for="kc-pairing-scope">{{ 'devices.pairing.scope' | translate }}</label>
+        <select
+          #scopeSelect
+          class="form-select"
+          id="kc-pairing-scope"
+          name="pairing-scope"
+          [disabled]="busy()"
+          [attr.aria-invalid]="scopeErrorKey() !== null"
+          aria-describedby="kc-pairing-scope-error"
+          (change)="scopeChoice.set(scopeSelect.value)"
+        >
+          @for (option of scopes(); track option) {
+            @let optionName = scopeNameKey(option) | translate;
+            <option [value]="option" [selected]="option === scope()">{{ optionName === scopeNameKey(option) ? option : optionName }}</option>
+          }
+        </select>
+        <div class="field-error" id="kc-pairing-scope-error" role="alert" aria-live="assertive">
+          @if (scopeErrorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
+          }
+        </div>
+      </div>
+    }
+
+    <button type="button" class="btn btn-primary" id="kc-pairing-show-code" [disabled]="busy()" (click)="showCode()">
+      {{ 'devices.pairing.show-code' | translate }}
+    </button>
+  }
+
+  <div class="field-error" id="kc-pairing-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+</div>

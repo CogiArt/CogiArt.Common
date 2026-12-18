@@ -1,0 +1,58 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * HTTP client of the Devices area below the app's API base (KC_API_BASE), through the app's HttpClient: the settings, the list of
+ * devices, a new pairing code (the answer holds the code once), the state of the code, cancelling it, renaming and revoking a device.
+ * Every write is sent once, with no retry.
+ * @param body - The label and the optional scope of the device to come
+ * @param deviceId - The id of a device
+ * @param label - The owner's new label, empty to clear it
+ */
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { KC_API_BASE } from '../../core';
+import { CreatePairingCodeRequest } from './create-pairing-code-request.interface';
+import { CreatedPairingCode } from './created-pairing-code.interface';
+import { deviceRoute, DevicesRoutes } from './devices-routes.constants';
+import { DevicesSettings } from './devices-settings.interface';
+import { PairedDevice } from './paired-device.interface';
+import { PairingCodeStatus } from './pairing-code-status.interface';
+
+@Injectable({ providedIn: 'root' })
+export class DataDevicesService {
+  private readonly http = inject(HttpClient);
+  private readonly apiBase = inject(KC_API_BASE);
+
+  settings(): Observable<DevicesSettings> {
+    return this.http.get<DevicesSettings>(this.url(DevicesRoutes.SETTINGS));
+  }
+
+  devices(): Observable<readonly PairedDevice[]> {
+    return this.http.get<readonly PairedDevice[]>(this.url(DevicesRoutes.DEVICES));
+  }
+
+  createCode(body: CreatePairingCodeRequest): Observable<CreatedPairingCode> {
+    return this.http.post<CreatedPairingCode>(this.url(DevicesRoutes.PAIRING_CODE), body);
+  }
+
+  codeStatus(): Observable<PairingCodeStatus> {
+    return this.http.get<PairingCodeStatus>(this.url(DevicesRoutes.PAIRING_CODE));
+  }
+
+  cancelCode(): Observable<void> {
+    return this.http.delete<void>(this.url(DevicesRoutes.PAIRING_CODE));
+  }
+
+  rename(deviceId: string, label: string): Observable<void> {
+    return this.http.put<void>(this.url(deviceRoute(deviceId)), { label });
+  }
+
+  revoke(deviceId: string): Observable<void> {
+    return this.http.delete<void>(this.url(deviceRoute(deviceId)));
+  }
+
+  private url(route: string): string {
+    return `${this.apiBase}${route}`;
+  }
+}

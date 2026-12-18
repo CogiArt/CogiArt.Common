@@ -1,0 +1,134 @@
+<section class="card" aria-labelledby="kc-devices-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-devices-title">{{ 'devices.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <kc-explanation
+      explanationId="kc-devices-intro"
+      [explainTopic]="'devices'"
+      [title]="'devices.intro-title' | translate: { client: ('devices.app.client-name' | translate) }"
+      [text]="'devices.app.scope-explanation' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-devices-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-devices-reload" [label]="'devices.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as settings) {
+      <p class="limits" id="kc-devices-limits">
+        {{ 'devices.limits' | translate: { max: settings.maxActiveDevices, days: settings.idleExpiryDays } }}
+      </p>
+      @if (pairing()) {
+        <kc-pairing-dialog [settings]="settings" (paired)="onPaired()" (closed)="pairing.set(false)" />
+      } @else {
+        <button type="button" class="btn btn-primary connect-btn" id="kc-devices-connect" [disabled]="busy()" (click)="openPairing()">
+          <fa-icon [icon]="icons.add" aria-hidden="true" />
+          {{ 'devices.connect' | translate: { client: ('devices.app.client-name' | translate) } }}
+        </button>
+      }
+    }
+
+    <div class="field-error" id="kc-devices-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate: { max: labelMaxLength } }}</p>
+      }
+    </div>
+
+    @if (page.devicesAnswered()) {
+      <h4 class="list-title" id="kc-devices-list-title">{{ 'devices.list-title' | translate }}</h4>
+      @if (page.devices().length === 0) {
+        <p class="empty" id="kc-devices-empty">{{ 'devices.empty' | translate }}</p>
+      } @else {
+        <ul class="device-list" id="kc-devices-list" aria-labelledby="kc-devices-list-title">
+          @for (device of page.devices(); track device.id) {
+            <li class="device-row" [attr.data-device]="device.id">
+              <div class="device-text">
+                <span class="device-head">
+                  @if (editingId() === device.id) {
+                    <input
+                      #renameInput
+                      class="form-control rename-input"
+                      type="text"
+                      autocomplete="off"
+                      [maxLength]="labelMaxLength"
+                      [value]="editLabel()"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'devices.rename-field' | translate"
+                      (input)="editLabel.set(renameInput.value)"
+                      (keydown.enter)="saveRename(device)"
+                      (keydown.escape)="cancelRename()"
+                    />
+                  } @else {
+                    <strong class="device-label">{{ title(device) }}</strong>
+                  }
+                  <span class="chip device-state" [attr.data-state]="device.state">{{ stateKey(device) | translate }}</span>
+                </span>
+                @if (device.label !== null) {
+                  <span class="device-meta device-name">{{ 'devices.column.name' | translate }}: {{ device.name }}</span>
+                }
+                @if (platform(device); as words) {
+                  <span class="device-meta device-platform">{{ 'devices.column.platform' | translate }}: {{ words }}</span>
+                }
+                @let scopeName = scopeNameKey(device.scope) | translate;
+                <span class="device-meta device-scope">{{ 'devices.column.scope' | translate }}: {{ scopeName === scopeNameKey(device.scope) ? device.scope : scopeName }}</span>
+                <span class="device-meta device-created">{{ 'devices.column.paired' | translate }}: {{ device.createdUtc | kcTimestamp: language() }}</span>
+                <span class="device-meta device-last-used">
+                  {{ 'devices.column.last-used' | translate }}:
+                  @if (device.lastUsedUtc) {
+                    {{ device.lastUsedUtc | kcTimestamp: language() }}
+                  } @else {
+                    {{ 'devices.never-used' | translate }}
+                  }
+                </span>
+                @if (device.lastSeenIp) {
+                  <span class="device-meta device-address">{{ 'devices.column.address' | translate }}: {{ device.lastSeenIp }}</span>
+                }
+                @if (device.origin) {
+                  <span class="device-meta device-origin">{{ 'devices.column.origin' | translate }}: {{ device.origin }}</span>
+                }
+              </div>
+              @if (device.state === 'Active') {
+                <div class="device-actions">
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="device-rename"
+                    [label]="'devices.rename-label' | translate: { label: title(device) }"
+                    [disabled]="busy()"
+                    (click)="editingId() === device.id ? saveRename(device) : startRename(device)"
+                  >
+                    <fa-icon [icon]="icons.rename" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="device-revoke"
+                    tone="danger"
+                    [label]="'devices.revoke-label' | translate: { label: title(device) }"
+                    [disabled]="busy()"
+                    (click)="revoke(device)"
+                  >
+                    <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</section>

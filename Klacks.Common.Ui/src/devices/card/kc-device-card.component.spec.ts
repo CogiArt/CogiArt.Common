@@ -1,0 +1,236 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpHeaders, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import type { Mock } from 'vitest';
+import { RECOVERY_RESTRICTED, RECOVERY_RESTRICTED_HEADER } from '../../core';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { DevicesSettings } from '../shared/devices-settings.interface';
+import { PairedDevice } from '../shared/paired-device.interface';
+import { KcDeviceCardComponent } from './kc-device-card.component';
+
+const SETTINGS_URL = '/api/devices/settings';
+const DEVICES_URL = '/api/devices';
+const CODE_URL = '/api/devices/pairing-code';
+const ID = '6f1c2b8e-1d2a-4c55-9a7e-0b1f2e3d4c5a';
+const SETTINGS: DevicesSettings = {
+  serverOrigin: 'https://app.example.org',
+  linkScheme: 'kc-demo',
+  scopes: ['fetch', 'read'],
+  defaultScope: 'fetch',
+  pairingCodeLifetimeMinutes: 10,
+  maxActiveDevices: 10,
+  idleExpiryDays: 90,
+};
+const ACTIVE: PairedDevice = {
+  id: ID,
+  name: 'DESKTOP-42',
+  label: 'Office laptop',
+  os: 'win',
+  arch: 'x86-64',
+  scope: 'fetch',
+  displaySuffix: 'wxyz',
+  state: 'Active',
+  createdUtc: '2026-12-01T10:00:00Z',
+  lastUsedUtc: '2026-12-02T10:00:00Z',
+  revokedUtc: null,
+  lastSeenIp: '198.51.100.4',
+  origin: 'chrome-extension://abc',
+};
+const REVOKED: PairedDevice = { ...ACTIVE, id: 'other', label: null, name: 'Old phone', state: 'Revoked', lastUsedUtc: null, origin: null };
+
+describe('KcDeviceCardComponent', () => {
+  let fixture: ComponentFixture<KcDeviceCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
+
+  const create = async (devices: readonly PairedDevice[] = [ACTIVE, REVOKED], settings: DevicesSettings = SETTINGS): Promise<void> => {
+    notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
+    TestBed.configureTestingModule({
+      imports: [KcDeviceCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier }), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(KcDeviceCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne(SETTINGS_URL).flush(settings);
+    http.expectOne(DEVICES_URL).flush(devices);
+    await settle(fixture);
+  };
+
+  const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll<HTMLElement>('.device-row'));
+  const click = async (element: HTMLElement): Promise<void> => {
+    element.click();
+    await settle(fixture);
+  };
+  const mockModal = (result: Promise<unknown>) =>
+    vi
+      .spyOn(TestBed.inject(NgbModal), 'open')
+      .mockReturnValue({ componentInstance: { configure: vi.fn() }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('shows the app texts, the limits and every device with what lets the owner spot a stranger', async () => {
+    await create();
+
+    expect(textOf(host)).toContain('A paired TestClient reads your data');
+    expect(textOf(field('kc-devices-limits'))).toContain('10');
+    const first = textOf(rows()[0]);
+    expect(first).toContain('Office laptop');
+    expect(first).toContain('DESKTOP-42');
+    expect(first).toContain('win · x86-64');
+    expect(first).toContain('198.51.100.4');
+    expect(first).toContain('chrome-extension://abc');
+    expect(textOf(rows()[1])).toContain('never used');
+    expect(rows()[1].querySelector('.device-revoke')).toBeNull();
+  });
+
+  it('revokes after the question and reloads the list', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+
+    await click(rows()[0].querySelector('.device-revoke') as HTMLElement);
+    await settle(fixture);
+    http.expectOne((request) => request.method === 'DELETE' && request.url === `${DEVICES_URL}/${ID}`).flush(null);
+    http.expectOne(DEVICES_URL).flush([REVOKED]);
+    await settle(fixture);
+
+    expect(notifier.success).toHaveBeenCalledWith('devices.revoked');
+    expect(rows().length).toBe(1);
+  });
+
+  it('renames inline with Enter', async () => {
+    await create();
+
+    await click(rows()[0].querySelector('.device-rename') as HTMLElement);
+    const input = rows()[0].querySelector('.rename-input') as HTMLInputElement;
+    typeInto(input, 'Desk');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle(fixture);
+    const put = http.expectOne((request) => request.method === 'PUT' && request.url === `${DEVICES_URL}/${ID}`);
+    expect(put.request.body).toEqual({ label: 'Desk' });
+    put.flush(null);
+    http.expectOne(DEVICES_URL).flush([{ ...ACTIVE, label: 'Desk' }]);
+    await settle(fixture);
+
+    expect(textOf(rows()[0])).toContain('Desk');
+    expect(rows()[0].querySelector('.rename-input')).toBeNull();
+  });
+
+  it('shows the restriction text when a recovery session tries to revoke', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+
+    await click(rows()[0].querySelector('.device-revoke') as HTMLElement);
+    await settle(fixture);
+    http
+      .expectOne((request) => request.method === 'DELETE')
+      .flush(null, { status: 403, statusText: 'Forbidden', headers: new HttpHeaders({ [RECOVERY_RESTRICTED_HEADER]: RECOVERY_RESTRICTED }) });
+    await settle(fixture);
+
+    expect(textOf(field('kc-devices-error'))).not.toBe('');
+    expect(notifier.success).not.toHaveBeenCalled();
+  });
+
+  describe('pairing panel', () => {
+    const showCode = async (): Promise<void> => {
+      await click(field('kc-devices-connect'));
+      typeInto(field<HTMLInputElement>('kc-pairing-label'), 'Office');
+      await settle(fixture);
+      await click(field('kc-pairing-show-code'));
+    };
+
+    it('asks for a code with label and scope and shows it large with a countdown and the client link', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      const post = http.expectOne((request) => request.method === 'POST' && request.url === CODE_URL);
+      expect(post.request.body).toEqual({ label: 'Office', scope: 'fetch' });
+      post.flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: 'kc-demo://pair?server=x&code=ABCD-EFGH' });
+      await settle(fixture);
+
+      expect(textOf(field('kc-pairing-code'))).toBe('ABCD-EFGH');
+      expect(textOf(field('kc-pairing-countdown'))).toMatch(/\d+:\d{2}/);
+      expect(field('kc-pairing-open')).not.toBeNull();
+    });
+
+    it('does not offer a link that does not use the app scheme', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: 'https://evil.example' });
+      await settle(fixture);
+
+      expect(field('kc-pairing-open')).toBeNull();
+    });
+
+    it('closes with the new device once the code is paired', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: null });
+      await settle(fixture);
+
+      vi.advanceTimersByTime(2000);
+      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
+      await settle(fixture);
+      http.expectOne(DEVICES_URL).flush([ACTIVE]);
+      await settle(fixture);
+
+      expect(field('kc-pairing')).toBeNull();
+      expect(notifier.success).toHaveBeenCalledWith('devices.paired-done');
+    });
+
+    it('says why a burnt code ended and offers a new one', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: null });
+      await settle(fixture);
+
+      vi.advanceTimersByTime(2000);
+      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Burnt', expiresUtc: null, deviceId: null });
+      await settle(fixture);
+
+      expect(textOf(field('kc-pairing-ended'))).toContain('too often');
+      await click(field('kc-pairing-new-code'));
+      expect(field('kc-pairing-show-code')).not.toBeNull();
+    });
+
+    it('cancels a waiting code when closed', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: null });
+      await settle(fixture);
+
+      await click(field('kc-pairing-close'));
+      http.expectOne((request) => request.method === 'DELETE' && request.url === CODE_URL).flush(null);
+      await settle(fixture);
+
+      expect(field('kc-pairing')).toBeNull();
+      expect(field('kc-devices-connect')).not.toBeNull();
+    });
+
+    it('shows the refusal of a full device list', async () => {
+      await create();
+      await showCode();
+      http.expectOne(CODE_URL).flush({ title: 'TooManyDevices' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(textOf(field('kc-pairing-error'))).toContain('maximum number of active devices');
+    });
+  });
+});
