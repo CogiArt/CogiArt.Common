@@ -13,6 +13,7 @@ using Klacks.Common.Api.Tests.Integration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.McpClient;
@@ -37,7 +38,11 @@ public class McpClientOutcomeUnknownTests
     private const string TextArgument = "text";
     private const string DraftText = "draft";
     private const string ToolRanText = "tool ran";
-    private const int CallDeadlineSeconds = 3;
+    private const int CallDeadlineSeconds = 10;
+    private const int DeadlineSlackSeconds = 4;
+    private const int ResponseCapBytes = 16 * 1024;
+    private const int OverCapChars = 40 * 1024;
+    private const string RemoteRefusal = "refused by the tool server";
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ToolHoldLimit = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
@@ -59,6 +64,7 @@ public class McpClientOutcomeUnknownTests
             {
                 options.MaxConcurrentCalls = 1;
                 options.CallDeadlineSeconds = CallDeadlineSeconds;
+                options.MaxResponseBytes = ResponseCapBytes;
             },
             collection =>
             {
@@ -142,7 +148,7 @@ public class McpClientOutcomeUnknownTests
         var result = await CallAsync(writes).WaitAsync(HangGuard);
 
         result.Outcome.ShouldBe(expected);
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(CallDeadlineSeconds * 2));
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(CallDeadlineSeconds + DeadlineSlackSeconds));
         _peer.Methods.ShouldContain(ToolsCallMethod);
         (await LastAuditAsync()).Outcome.ShouldBe((short)expected);
     }
@@ -165,6 +171,52 @@ public class McpClientOutcomeUnknownTests
         result.ConnectionName.ShouldBeNull();
         old.CallArguments.ShouldBeEmpty();
         _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_write_held_before_it_left_the_client_to_a_server_that_is_gone_stays_unreachable()
+    {
+        var waiting = await WaitingWriteAsync();
+        _pause.Armed = true;
+
+        var call = _run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None);
+        await _pause.Reached.WaitAsync(HangGuard);
+        await _peer.DisposeAsync();
+        _pause.Release();
+        var result = await call.WaitAsync(HangGuard);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Unreachable);
+        _peer.CallArguments.ShouldBeEmpty();
+        (await LastAuditAsync()).Outcome.ShouldBe((short)McpClientCallOutcome.Unreachable);
+    }
+
+    [TestCase(true, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(false, McpClientCallOutcome.ServerError)]
+    public async Task A_server_error_answer_to_the_call(bool writes, McpClientCallOutcome expected)
+    {
+        _peer.CallStatus = StatusCodes.Status500InternalServerError;
+
+        (await CallAsync(writes)).Outcome.ShouldBe(expected);
+    }
+
+    [TestCase(true, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(false, McpClientCallOutcome.ResponseTooLarge)]
+    public async Task An_answer_over_the_cap(bool writes, McpClientCallOutcome expected)
+    {
+        _peer.OnCall = _ => McpPeerHost.Text(new string('x', OverCapChars));
+
+        (await CallAsync(writes)).Outcome.ShouldBe(expected);
+        _peer.CallArguments.ShouldHaveSingleItem();
+    }
+
+    [TestCase(true, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(false, McpClientCallOutcome.ProtocolError)]
+    public async Task A_json_rpc_error_answer_to_the_call(bool writes, McpClientCallOutcome expected)
+    {
+        _peer.OnCall = _ => throw new McpProtocolException(RemoteRefusal, McpErrorCode.InvalidParams);
+
+        (await CallAsync(writes)).Outcome.ShouldBe(expected);
+        _peer.Answers.Single(answer => answer.Key == ToolsCallMethod).Value.ShouldBe(StatusCodes.Status200OK);
     }
 
     [Test]

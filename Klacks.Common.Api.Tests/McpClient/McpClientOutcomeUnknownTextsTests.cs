@@ -13,6 +13,8 @@ namespace Klacks.Common.Api.Tests.McpClient;
 public class McpClientOutcomeUnknownTextsTests
 {
     private const string Name = "Pennino";
+    private const int TimesNamed = 2;
+    private const int Languages = 4;
 
     [TestCase(null, McpClientOutcomeUnknownTexts.English)]
     [TestCase("en", McpClientOutcomeUnknownTexts.English)]
@@ -26,13 +28,13 @@ public class McpClientOutcomeUnknownTextsTests
         var text = McpClientOutcomeUnknownTexts.For(Name, language);
 
         text.ShouldBe(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, Name));
-        (text.Length - text.Replace(Name, string.Empty, StringComparison.Ordinal).Length).ShouldBe(Name.Length * 2);
+        (text.Length - text.Replace(Name, string.Empty, StringComparison.Ordinal).Length).ShouldBe(Name.Length * TimesNamed);
     }
 
     [Test]
     public void The_four_languages_differ() =>
         new[] { McpClientOutcomeUnknownTexts.English, McpClientOutcomeUnknownTexts.German, McpClientOutcomeUnknownTexts.French, McpClientOutcomeUnknownTexts.Italian }
-            .Distinct().Count().ShouldBe(4);
+            .Distinct().Count().ShouldBe(Languages);
 
     [Test]
     public void The_outcome_has_its_own_english_text() =>

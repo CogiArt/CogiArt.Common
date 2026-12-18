@@ -2103,9 +2103,12 @@ answer that broke off or stalled until the call deadline, a server error (5xx) o
 (3xx/4xx, e.g. 404 for a session the server no longer knows) is a refusal, so the call keeps its old outcome. Proven with a stateful
 server restarted for real (`McpClientOutcomeUnknownTests`): held before it left the client and then answered 404 by the new instance:
 `ProtocolError`; host stopped while the tool ran (it ran once): `OutcomeUnknown`; host stopped after the answer's headers: `OutcomeUnknown`;
-deadline after the request went out: `OutcomeUnknown`; unreachable: `Unreachable`. A reading tool keeps `ProtocolError`/`Timeout` in
-the same cases. Conservative on purpose: a JSON-RPC error inside a 200 answer also counts as unknown for a writing tool (the library
-cannot tell a remote refusal from a local break by the exception alone). The confirmation is used up (a second `ConfirmAsync` finds
+deadline after the request went out: `OutcomeUnknown`; unreachable: `Unreachable`; held before it left the client and the host
+gone meanwhile (the body never went out): `Unreachable` (marking the send any earlier turns this case red). A 500 answer and an
+answer over the cap are `OutcomeUnknown` too (run). A reading tool keeps `ProtocolError`/`Timeout`/`ServerError`/`ResponseTooLarge` in
+the same cases. Conservative on purpose: a JSON-RPC error inside a 200 answer (run: the server refused with InvalidParams) also counts
+as unknown for a writing tool, because the library cannot tell a remote refusal from a local break by the exception alone; an app
+that wants that case told apart needs a library change. The confirmation is used up (a second `ConfirmAsync` finds
 nothing), the same write with the same arguments in the run is `RepeatedWriteRefused`, the audit row stores `OutcomeUnknown`. The
 result carries `Text` = the English notice naming the connection and `ConnectionName`; `McpClientOutcomeUnknownTexts.For(name,
 language)` gives it in en/de/fr/it ("may have been carried out; do not retry; ask the owner to check in <app>"). **An app or agent

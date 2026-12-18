@@ -70,6 +70,9 @@ internal sealed class McpPeerHost : IAsyncDisposable
     /// <summary>When set, a DELETE (the client ending its session) is held open without an answer.</summary>
     internal bool StallDeletes { get; set; }
 
+    /// <summary>When set, a tools/call request is answered with this status and reaches no SDK server (the tool does not run).</summary>
+    internal int? CallStatus { get; set; }
+
     /// <summary>When set, a DELETE (the client ending its session) is answered with this status and reaches no SDK server.</summary>
     internal int? DeleteStatus { get; set; }
 
@@ -256,6 +259,12 @@ internal sealed class McpPeerHost : IAsyncDisposable
         if (authorization != BearerPrefix + Token)
         {
             context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            return;
+        }
+
+        if (CallStatus is { } callStatus && method == ToolsCallMethod)
+        {
+            context.Response.StatusCode = callStatus;
             return;
         }
 
