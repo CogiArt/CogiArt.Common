@@ -13,8 +13,8 @@ namespace Klacks.Common.Api.Tests.Devices;
 /// <summary>
 /// The pairing code and its store: 8 characters of Crockford Base32 without I, L, O, U, shown as two groups, typed in any case with or
 /// without the separator; only an HMAC under a key drawn per process is kept (a plain SHA-256 never matches); one waiting code per owner,
-/// a new one replaces it; every try counts on every waiting code before the comparison and the fifth wrong one burns it; a code is taken
-/// once even by parallel tries; a reserved code that could not be used goes back without its own count; an expired code is refused.
+/// a new one replaces it; every try counts on every waiting code before the comparison and the 50th wrong one burns it; after a wrong try
+/// every try for one second is refused before any code counts (all addresses together); a code is taken once even by parallel tries; a reserved code that could not be used goes back without its own count; an expired code is refused.
 /// </summary>
 [TestFixture]
 public class PairingCodeTests
@@ -79,39 +79,66 @@ public class PairingCodeTests
         var second = store.Create(1, Session, null, "fetch", Now, Lifetime);
 
         store.Reserve(HashOf(first), Now).Code.ShouldBeNull();
-        store.Reserve(HashOf(second), Now).Code.ShouldNotBeNull();
+        store.Reserve(HashOf(second), Second(1)).Code.ShouldNotBeNull();
     }
 
     [Test]
-    public void The_fifth_wrong_try_burns_the_code_and_the_fourth_does_not()
+    public void The_fiftieth_wrong_try_burns_the_code_and_the_forty_ninth_does_not()
     {
         var store = Store();
         var code = store.Create(1, Session, null, "fetch", Now, Lifetime);
-        for (var wrong = 0; wrong < 4; wrong++)
+        for (var wrong = 1; wrong < 50; wrong++)
         {
-            store.Reserve(WrongHash(), Now).Burnt.ShouldBeEmpty();
+            store.Reserve(WrongHash(), Second(wrong)).Burnt.ShouldBeEmpty();
         }
 
-        store.Status(1, Now).State.ShouldBe(PairingCodeState.Waiting);
-        store.Reserve(WrongHash(), Now).Burnt.ShouldBe([1]);
-        store.Status(1, Now).State.ShouldBe(PairingCodeState.Burnt);
-        store.Reserve(HashOf(code), Now).Code.ShouldBeNull();
+        store.Status(1, Second(49)).State.ShouldBe(PairingCodeState.Waiting);
+        store.Reserve(WrongHash(), Second(50)).Burnt.ShouldBe([1]);
+        store.Status(1, Second(50)).State.ShouldBe(PairingCodeState.Burnt);
+        store.Reserve(HashOf(code), Second(51)).Code.ShouldBeNull();
+    }
+
+    [Test]
+    public void Tries_within_a_second_of_a_wrong_one_are_refused_before_any_code_counts()
+    {
+        var store = Store(maxFailures: 2);
+        var code = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        store.Reserve(WrongHash(), Now).RetryAfter.ShouldBeNull();
+
+        for (var flood = 0; flood < 20; flood++)
+        {
+            store.Reserve(WrongHash(), Now.AddMilliseconds(500)).RetryAfter.ShouldBe(TimeSpan.FromMilliseconds(500));
+        }
+
+        var refusedRight = store.Reserve(HashOf(code), Now.AddMilliseconds(999));
+        (refusedRight.Code, refusedRight.RetryAfter).ShouldBe((null, TimeSpan.FromMilliseconds(1)));
+        store.Status(1, Second(1)).State.ShouldBe(PairingCodeState.Waiting);
+        store.Reserve(HashOf(code), Second(1)).Code.ShouldNotBeNull();
+    }
+
+    [Test]
+    public void A_right_try_does_not_hold_back_the_next_one()
+    {
+        var store = Store();
+        var first = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        var second = store.Create(2, Session, null, "fetch", Now, Lifetime);
+
+        store.Reserve(HashOf(first), Now).Code.ShouldNotBeNull();
+        store.Reserve(HashOf(second), Now).Code.ShouldNotBeNull();
     }
 
     [Test]
     public void A_released_code_waits_again_without_its_own_count()
     {
-        var store = Store();
+        var store = Store(maxFailures: 3);
         var code = store.Create(1, Session, null, "fetch", Now, Lifetime);
-        for (var wrong = 0; wrong < 4; wrong++)
-        {
-            store.Reserve(WrongHash(), Now);
-        }
+        store.Reserve(WrongHash(), Now);
+        store.Reserve(WrongHash(), Second(1));
 
-        store.Release(store.Reserve(HashOf(code), Now).Code.ShouldNotBeNull());
+        store.Release(store.Reserve(HashOf(code), Second(2)).Code.ShouldNotBeNull());
 
-        store.Status(1, Now).State.ShouldBe(PairingCodeState.Waiting);
-        store.Reserve(HashOf(code), Now).Code.ShouldNotBeNull();
+        store.Status(1, Second(2)).State.ShouldBe(PairingCodeState.Waiting);
+        store.Reserve(HashOf(code), Second(3)).Code.ShouldNotBeNull();
     }
 
     [Test]
@@ -157,7 +184,14 @@ public class PairingCodeTests
         AuthThrottleCounters.AddressKeyPrefixes.ShouldContain(AuthThrottleCounters.PairingAddressKeyPrefix);
     }
 
-    private static PendingPairingCodeStore Store() => new(Options.Create(new KlacksCommonOptions()));
+    private static PendingPairingCodeStore Store(int? maxFailures = null)
+    {
+        var options = new KlacksCommonOptions();
+        options.Devices.MaxPairingFailures = maxFailures ?? options.Devices.MaxPairingFailures;
+        return new PendingPairingCodeStore(Options.Create(options));
+    }
+
+    private static DateTime Second(int seconds) => Now.AddSeconds(seconds);
 
     private static string HashOf(string shownCode) => PairingCodeGenerator.Hash(PairingCodeGenerator.Normalize(shownCode)!);
 

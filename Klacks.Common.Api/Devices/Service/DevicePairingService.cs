@@ -12,8 +12,10 @@ namespace Klacks.Common.Api.Devices.Service;
 
 /// <summary>
 /// The anonymous pairing step. In this order: the origin rule (refused before anything counts), the device name (refused before anything
-/// counts), the brake of the client address (counted before the code is looked at; a pairing clears it), the code (every try counts on
-/// every waiting code; a code that reaches its limit is burnt and audited), then one transaction that checks the code's session and the
+/// counts), the client address (a request whose address cannot be determined is refused, so no shared "unknown" counter can lock every
+/// client out), the brake of the client address (counted before the code is looked at; a pairing clears it), the global failure interval
+/// of the code store (refused before any code counts), the code (every try counts on every waiting code; a code that reaches its limit is
+/// burnt and audited), then one transaction that checks the code's session and the
 /// device limit and stores the device with its audit row. A code that was right but could not be used goes back to waiting (device limit,
 /// or any failure of the store); a code whose session ended is dropped. Only the token's hash is stored; the token is returned once.
 /// </summary>
@@ -45,6 +47,11 @@ public sealed class DevicePairingService(
             return new DevicePairResult(DevicePairOutcome.InvalidName);
         }
 
+        if (client.Ip is null)
+        {
+            return new DevicePairResult(DevicePairOutcome.AddressUnknown);
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
         IReadOnlyList<AuthThrottleCounter> counter = [AuthThrottleCounters.ForPairingAddress(client.Ip)];
         var reservation = await brake.ReserveAsync(counter, [], now);
@@ -55,6 +62,11 @@ public sealed class DevicePairingService(
 
         var normalized = PairingCodeGenerator.Normalize(request.Code);
         var tried = codes.Reserve(normalized is null ? string.Empty : PairingCodeGenerator.Hash(normalized), now);
+        if (tried.RetryAfter is { } wait)
+        {
+            return new DevicePairResult(DevicePairOutcome.Throttled, RetryAfter: wait);
+        }
+
         if (tried.Burnt.Count > 0)
         {
             await devices.AddEventsAsync(tried.Burnt.Select(_ => DeviceAudit.Event(DeviceEventKind.CodeBurnt, now, client.Ip)).ToList());

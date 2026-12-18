@@ -14,4 +14,5 @@ public enum DevicePairOutcome
     OriginRefused = 3,
     TooManyDevices = 4,
     Throttled = 5,
+    AddressUnknown = 6,
 }

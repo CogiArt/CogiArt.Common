@@ -12,7 +12,9 @@ namespace Klacks.Common.Api.Devices;
 /// code needs a fresh, unrestricted owner session). The app names the token prefix (<see cref="TokenPrefix"/>, never the MCP prefix),
 /// the scopes a device may hold (<see cref="Scopes"/>, at least one; <see cref="DefaultScope"/> one of them) and optionally the link
 /// scheme of its client (<see cref="LinkScheme"/>, e.g. <c>myapp</c> for <c>myapp://pair?server=…&amp;code=…</c>); the library names no
-/// app. A code lives <see cref="PairingCodeLifetimeMinutes"/> minutes and burns after <see cref="MaxPairingFailures"/> wrong tries; at
+/// app. A code lives <see cref="PairingCodeLifetimeMinutes"/> minutes and burns after <see cref="MaxPairingFailures"/> wrong tries (every
+/// wrong try counts on every waiting code); after a wrong try, every try from any address is refused for
+/// <see cref="GlobalPairingFailureIntervalMilliseconds"/> before any code counts, so a flood cannot burn codes faster than that; at
 /// most <see cref="MaxActiveDevices"/> devices per owner are active; a device expires after <see cref="IdleExpiryDays"/> days without use
 /// (and, when set, <see cref="MaxLifetimeDays"/> after pairing); its last use is written at most once per
 /// <see cref="LastUsedWriteIntervalSeconds"/>; revoked and expired devices are deleted after <see cref="RetentionDays"/>, audit rows after
@@ -23,8 +25,10 @@ public sealed partial class KcDevicesOptions
 {
     public const int DefaultPairingCodeLifetimeMinutes = 10;
     public const int MaxPairingCodeLifetimeMinutes = 30;
-    public const int DefaultMaxPairingFailures = 5;
-    public const int MaxMaxPairingFailures = 10;
+    public const int DefaultMaxPairingFailures = 50;
+    public const int MaxMaxPairingFailures = 100;
+    public const int DefaultGlobalPairingFailureIntervalMilliseconds = 1000;
+    public const int MaxGlobalPairingFailureIntervalMilliseconds = 60_000;
     public const int DefaultMaxActiveDevices = 10;
     public const int DefaultIdleExpiryDays = 90;
     public const int MaxIdleExpiryDays = 365;
@@ -50,7 +54,7 @@ public sealed partial class KcDevicesOptions
     public const string InvalidOriginMessage =
         "Devices AllowedOrigins must be origins like https://host or chrome-extension://id, or the wildcards chrome-extension://* and moz-extension://*.";
     public const string InvalidNumberMessage =
-        "Devices PairingCodeLifetimeMinutes (1-30), MaxPairingFailures (1-10), MaxActiveDevices, IdleExpiryDays (1-365), MaxLifetimeDays (null or > 0), " +
+        "Devices PairingCodeLifetimeMinutes (1-30), MaxPairingFailures (1-100), GlobalPairingFailureIntervalMilliseconds (1-60000), MaxActiveDevices, IdleExpiryDays (1-365), MaxLifetimeDays (null or > 0), " +
         "LastUsedWriteIntervalSeconds, RetentionDays, EventRetentionDays and every brake number must be greater than zero.";
 
     private static readonly string[] RefusedLinkSchemes =
@@ -77,6 +81,8 @@ public sealed partial class KcDevicesOptions
     public int? MaxLifetimeDays { get; set; }
 
     public int LastUsedWriteIntervalSeconds { get; set; } = DefaultLastUsedWriteIntervalSeconds;
+
+    public int GlobalPairingFailureIntervalMilliseconds { get; set; } = DefaultGlobalPairingFailureIntervalMilliseconds;
 
     public int RetentionDays { get; set; } = DefaultRetentionDays;
 
@@ -110,6 +116,7 @@ public sealed partial class KcDevicesOptions
         && IdleExpiryDays is > 0 and <= MaxIdleExpiryDays
         && MaxLifetimeDays is null or > 0
         && LastUsedWriteIntervalSeconds > 0
+        && GlobalPairingFailureIntervalMilliseconds is > 0 and <= MaxGlobalPairingFailureIntervalMilliseconds
         && RetentionDays > 0
         && EventRetentionDays > 0
         && Brake is not null && Brake.AreValid();

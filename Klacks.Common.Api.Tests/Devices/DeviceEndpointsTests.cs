@@ -89,6 +89,13 @@ public class DeviceEndpointsTests
         (await Pair(new { code, name = " " })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await Pair("not json")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await Pair(new { code, name = "Laptop" }, origin: "chrome-extension://abc")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var flood = await Pair(new { code = "0000-0000", name = "Laptop" }, address: "198.51.100.77");
+        flood.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        flood.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(1));
+        var unknown = await Pair(new { code, name = "Laptop" }, address: AuthTestHost.NoAddress);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await Json(unknown)).GetProperty("title").GetString().ShouldBe("AddressUnknown");
+        _time.Advance(TimeSpan.FromSeconds(1));
         (await Pair(new { code, name = "Laptop" })).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
@@ -100,6 +107,7 @@ public class DeviceEndpointsTests
         for (var wrong = 0; wrong < 5; wrong++)
         {
             await Pair(new { code = "0000-0000", name = "Laptop" });
+            _time.Advance(TimeSpan.FromSeconds(1));
         }
 
         var refused = await Pair(new { code = "0000-0000", name = "Laptop" });

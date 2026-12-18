@@ -11,7 +11,10 @@ namespace Klacks.Common.Api.Devices.Pairing;
 /// The waiting pairing codes, in memory (a singleton; one instance only, a restart ends every code): one per owner, a new one replaces
 /// the waiting one. Only the code's HMAC is kept (<see cref="PairingCodeGenerator.Hash"/>). Every try counts one failure on every waiting
 /// code before the comparison (a try could have hit any of them), so a client cannot escape the count; the try that reaches
-/// <see cref="KcDevicesOptions.MaxPairingFailures"/> burns a code, which then stays visible as burnt until it would have expired. A right
+/// <see cref="KcDevicesOptions.MaxPairingFailures"/> burns a code, which then stays visible as burnt until it would have expired. After
+/// a wrong try, every try (from any address, right or wrong) is refused for <see cref="KcDevicesOptions.GlobalPairingFailureIntervalMilliseconds"/>
+/// before anything is compared or counted: a flood cannot burn the codes faster than one wrong try per interval, and a refused try
+/// learns nothing about the codes. A right
 /// try reserves the code (compared in fixed time) so parallel tries take it once; the pairing step then completes it (paired, with the
 /// device id) or releases it (back to waiting, its own count taken back: a refusal after the code was right never burns it).
 /// </summary>
@@ -20,6 +23,7 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<int, Entry> _codes = [];
+    private DateTime _nextTryUtc = DateTime.MinValue;
 
     /// <summary>Makes a new code for the owner (replacing a waiting one) and returns it in its shown form, once.</summary>
     /// <param name="ownerId">The owner</param>
@@ -45,12 +49,18 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
     /// <param name="nowUtc">The moment of the try</param>
     public PairingCodeReservation Reserve(string codeHash, DateTime nowUtc)
     {
-        var maxFailures = options.Value.Devices.MaxPairingFailures;
+        var settings = options.Value.Devices;
+        var maxFailures = settings.MaxPairingFailures;
         var typed = Encoding.ASCII.GetBytes(codeHash);
         var burnt = new List<int>();
         PendingPairingCode? reserved = null;
         lock (_gate)
         {
+            if (nowUtc < _nextTryUtc)
+            {
+                return new PairingCodeReservation(null, [], _nextTryUtc - nowUtc);
+            }
+
             foreach (var (ownerId, entry) in _codes)
             {
                 if (entry.State != PairingCodeState.Waiting || entry.Code.ExpiresUtc <= nowUtc)
@@ -69,6 +79,11 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
                     entry.State = PairingCodeState.Burnt;
                     burnt.Add(ownerId);
                 }
+            }
+
+            if (reserved is null)
+            {
+                _nextTryUtc = nowUtc.AddMilliseconds(settings.GlobalPairingFailureIntervalMilliseconds);
             }
         }
 

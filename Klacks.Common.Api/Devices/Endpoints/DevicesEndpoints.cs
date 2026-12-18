@@ -157,6 +157,8 @@ public static class DevicesEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: DevicesEndpointTexts.OriginRefused);
             case DevicePairOutcome.TooManyDevices:
                 return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: DevicesEndpointTexts.TooManyDevices);
+            case DevicePairOutcome.AddressUnknown:
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: DevicesEndpointTexts.AddressUnknown);
             case DevicePairOutcome.Throttled:
                 var seconds = (int)Math.Ceiling(result.RetryAfter!.Value.TotalSeconds);
                 http.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);

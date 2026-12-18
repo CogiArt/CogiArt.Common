@@ -19,5 +19,6 @@ public static class DevicesEndpointTexts
     public const string CodeInvalid = "CodeInvalid";
     public const string OriginRefused = "OriginRefused";
     public const string TooManyDevices = "TooManyDevices";
+    public const string AddressUnknown = "AddressUnknown";
     public const string NoStore = "no-store";
 }

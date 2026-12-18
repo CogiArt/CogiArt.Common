@@ -150,19 +150,50 @@ public class DeviceServiceTests
     }
 
     [Test]
-    public async Task Five_wrong_tries_from_five_addresses_burn_the_code_once_audited()
+    public async Task Wrong_tries_burn_the_code_only_when_its_budget_is_spent_once_audited()
     {
+        _options.Devices.MaxPairingFailures = 3;
         var code = await CodeAsync();
-        for (var address = 1; address <= 5; address++)
+        for (var address = 1; address <= 3; address++)
         {
             (await Pair("0000-0000", ip: "198.51.100." + address)).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+            _time.Advance(TimeSpan.FromSeconds(1));
         }
 
         Owner().CodeStatus().State.ShouldBe(PairingCodeState.Burnt);
         (await Pair(code, ip: "198.51.100.9")).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
-        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync();
-        (audit.Kind, audit.DeviceId).ShouldBe((DeviceEventKind.CodeBurnt, null));
-        audit.IpHash.ShouldBe(DeviceAudit.HashOf("198.51.100.5"));
+        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync(row => row.Kind == DeviceEventKind.CodeBurnt);
+        audit.DeviceId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_flood_from_many_addresses_counts_one_wrong_try_per_second_and_never_burns_the_code()
+    {
+        _options.Devices.MaxPairingFailures = 3;
+        var code = await CodeAsync();
+        var outcomes = new List<DevicePairOutcome>();
+        for (var address = 1; address <= 30; address++)
+        {
+            outcomes.Add((await Pair("0000-0000", ip: "198.51.100." + address)).Outcome);
+        }
+
+        outcomes.Count(outcome => outcome == DevicePairOutcome.CodeInvalid).ShouldBe(1);
+        outcomes.Count(outcome => outcome == DevicePairOutcome.Throttled).ShouldBe(29);
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Waiting);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        (await Pair(code, ip: "198.51.100.200")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
+    public async Task A_client_without_an_address_is_refused_before_anything_counts()
+    {
+        var code = await CodeAsync();
+
+        (await Pair(code, ip: null)).Outcome.ShouldBe(DevicePairOutcome.AddressUnknown);
+
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Waiting);
+        (await _context.Set<AuthThrottleEntry>().CountAsync()).ShouldBe(0);
+        (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.Paired);
     }
 
     [Test]
@@ -173,6 +204,7 @@ public class DeviceServiceTests
         for (var wrong = 0; wrong < 5; wrong++)
         {
             await Pair("0000-0000");
+            _time.Advance(TimeSpan.FromSeconds(1));
         }
 
         var refused = await Pair(code);
@@ -279,7 +311,7 @@ public class DeviceServiceTests
     private async Task<string> CodeAsync(string? label = null, string? scope = null) =>
         (await Owner().CreateCodeAsync(SessionId, label, scope, Server, CancellationToken.None)).Created.ShouldNotBeNull().Code;
 
-    private Task<DevicePairResult> Pair(string code, string name = "Laptop", string? os = null, string? arch = null, string ip = Ip, string? origin = null) =>
+    private Task<DevicePairResult> Pair(string code, string name = "Laptop", string? os = null, string? arch = null, string? ip = Ip, string? origin = null) =>
         Pairing().PairAsync(new DevicePairRequest(code, name, os, arch), new DeviceClient(ip, origin, Server));
 
     private static DeviceClient Client(string ip) => new(ip, null, Server);

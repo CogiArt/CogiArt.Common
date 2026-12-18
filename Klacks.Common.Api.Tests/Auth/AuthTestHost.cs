@@ -23,7 +23,7 @@ namespace Klacks.Common.Api.Tests.Auth;
 
 /// <summary>
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
-/// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/>. Requests go
+/// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown). Requests go
 /// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
 /// rules of the server mode run on the test server), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
 /// </summary>
@@ -31,6 +31,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
 {
     internal const string AddressHeader = "X-Test-Client-Address";
     internal const string DefaultAddress = "203.0.113.10";
+    internal const string NoAddress = "none";
     internal const string Password = "correct horse battery";
     internal const string CookieName = "owner_session";
 
@@ -92,7 +93,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
         app.Use((context, next) =>
         {
             var address = context.Request.Headers[AddressHeader].ToString();
-            context.Connection.RemoteIpAddress = IPAddress.Parse(address.Length > 0 ? address : DefaultAddress);
+            context.Connection.RemoteIpAddress = address == NoAddress ? null : IPAddress.Parse(address.Length > 0 ? address : DefaultAddress);
             return next(context);
         });
         app.UseAuthentication();

@@ -29,7 +29,8 @@ public class KcDevicesOptionsTests
 
         options.Enabled.ShouldBeFalse();
         options.PairingCodeLifetimeMinutes.ShouldBe(10);
-        options.MaxPairingFailures.ShouldBe(5);
+        options.MaxPairingFailures.ShouldBe(50);
+        options.GlobalPairingFailureIntervalMilliseconds.ShouldBe(1000);
         options.MaxActiveDevices.ShouldBe(10);
         options.IdleExpiryDays.ShouldBe(90);
         options.MaxLifetimeDays.ShouldBeNull();
@@ -96,6 +97,8 @@ public class KcDevicesOptionsTests
     {
         StartFails(options => options.PairingCodeLifetimeMinutes = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
         StartFails(options => options.MaxLifetimeDays = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
+        StartFails(options => options.GlobalPairingFailureIntervalMilliseconds = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
+        StartFails(options => options.MaxPairingFailures = 101).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
         StartFails(options => options.Brake.FailedSignInsPerAddress = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
     }
 
