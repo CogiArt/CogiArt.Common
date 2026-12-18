@@ -16,6 +16,8 @@
 #   scripts\test.ps1 -Target C:\path\Klacks.Common.slnx --no-build
 #   scripts\test.ps1 -NoDb --filter "FullyQualifiedName~Guard"
 #        # skips the folder lock only; a test that does touch the database still waits for the advisory lock
+# Pass dotnet options in their long form (--verbosity q, --configuration Release): PowerShell binds short ones such as -v or -c to
+# this script's own parameters (-Verbose, ...), and pwsh -File does not honour a -- separator.
 
 [CmdletBinding(PositionalBinding = $false)]
 param(

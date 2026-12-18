@@ -17,6 +17,9 @@ public class TestDatabaseRunLockTests
     private const string SampleHost = "db.example";
     private const int SamplePort = 6543;
     private const string SampleUser = "tester";
+    private const string TestScript = "scripts/test.ps1";
+    private static readonly TimeSpan ShortWait = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan ShortPoll = TimeSpan.FromMilliseconds(100);
 
     [Test]
     public void Maintenance_connection_keeps_server_and_user_but_uses_postgres_unpooled()
@@ -43,5 +46,20 @@ public class TestDatabaseRunLockTests
 
         TestDatabaseRunLock.TryLock(other).ShouldBeFalse();
         TestDatabaseRunLock.DescribeHolder(other).ShouldContain($"pid {Environment.ProcessId} ");
+    }
+
+    [Test]
+    public void A_waiter_behind_the_holder_gives_up_after_its_limit_and_names_the_holder()
+    {
+        var testConnection = TestDatabase.ConnectionString;
+
+        using var waiter = new NpgsqlConnection(TestDatabaseRunLock.MaintenanceConnectionString(testConnection));
+        waiter.Open();
+
+        var failure = Should.Throw<InvalidOperationException>(
+            () => TestDatabaseRunLock.WaitForLock(waiter, ShortWait, ShortPoll));
+        failure.Message.ShouldContain(TestDatabase.DatabaseName);
+        failure.Message.ShouldContain($"pid {Environment.ProcessId} ");
+        failure.Message.ShouldContain(TestScript);
     }
 }

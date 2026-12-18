@@ -9,7 +9,8 @@ namespace Klacks.Common.Api.Tests.Integration;
 /// use of the test database a run takes a session-level PostgreSQL advisory lock on <see cref="Key"/> in the maintenance database
 /// <c>postgres</c> (the test database is dropped and created again, so it cannot hold the lock). The lock lives on its own unpooled
 /// connection that stays open for the whole test process; PostgreSQL releases it when the process ends, also on a crash or a kill.
-/// A run that finds the lock taken waits up to <see cref="MaxWait"/> (below the 5-minute hang timeout) and then fails naming the holder.
+/// A run that finds the lock taken waits up to <see cref="MaxWait"/> (below the 5-minute hang timeout) and then fails naming the holder;
+/// later uses in the same run fail at once with the same message instead of waiting again.
 /// </summary>
 /// <param name="testConnectionString">Connection string of the test database; host, port and user are reused for the maintenance database</param>
 internal static class TestDatabaseRunLock
@@ -33,6 +34,7 @@ internal static class TestDatabaseRunLock
 
     private static readonly object Gate = new();
     private static NpgsqlConnection? _connection;
+    private static string? _failure;
 
     internal static void Acquire(string testConnectionString)
     {
@@ -43,11 +45,22 @@ internal static class TestDatabaseRunLock
                 return;
             }
 
+            if (_failure is not null)
+            {
+                throw new InvalidOperationException(_failure);
+            }
+
             var connection = new NpgsqlConnection(MaintenanceConnectionString(testConnectionString));
             connection.Open();
             try
             {
-                WaitForLock(connection);
+                WaitForLock(connection, MaxWait, PollInterval);
+            }
+            catch (InvalidOperationException exception)
+            {
+                connection.Dispose();
+                _failure = exception.Message;
+                throw;
             }
             catch
             {
@@ -88,18 +101,18 @@ internal static class TestDatabaseRunLock
             : UnknownHolder;
     }
 
-    private static void WaitForLock(NpgsqlConnection connection)
+    internal static void WaitForLock(NpgsqlConnection connection, TimeSpan maxWait, TimeSpan pollInterval)
     {
         var started = DateTime.UtcNow;
         var lastReport = DateTime.MinValue;
         while (!TryLock(connection))
         {
             var waited = DateTime.UtcNow - started;
-            if (waited >= MaxWait)
+            if (waited >= maxWait)
             {
                 throw new InvalidOperationException(
                     $"The test database {TestDatabase.DatabaseName} is in use by another test run: {DescribeHolder(connection)}. " +
-                    $"Waited {MaxWait.TotalMinutes} minutes. Run the tests through scripts/test.ps1, which waits longer before the tests start.");
+                    $"Waited {maxWait.TotalMinutes:0.##} minutes. Run the tests through scripts/test.ps1, which waits longer before the tests start.");
             }
 
             if (DateTime.UtcNow - lastReport >= ReportInterval)
@@ -109,7 +122,7 @@ internal static class TestDatabaseRunLock
                 lastReport = DateTime.UtcNow;
             }
 
-            Thread.Sleep(PollInterval);
+            Thread.Sleep(pollInterval);
         }
     }
 

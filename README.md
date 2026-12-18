@@ -2029,7 +2029,8 @@ creates it, so two runs at once break each other. Two layers keep them apart:
   and naming the holder (clone, PID, start, command from the lock's `owner.json`). A lock whose owner process is gone or that is
   older than `-MaxAgeMinutes` (90) is taken over with a warning; a lock without `owner.json` (a bare `mkdir` by older tooling) only
   goes stale by age. The lock is released in `finally`, also on a failure or Ctrl+C, and the exit code is dotnet's. `-NoDb` skips
-  the folder lock for a quick filter.
+  the folder lock for a quick filter. Pass dotnet options in their long form (`--verbosity q`, not `-v q`): short ones bind to the
+  script's own parameters.
 - The fixture (`TestDatabaseRunLock`) takes a PostgreSQL session advisory lock in the maintenance database `postgres` before it first
   touches the test database, on its own unpooled connection held until the test process ends; PostgreSQL drops it when the process
   ends, also on a crash or kill. So even a raw `dotnet test` (or a `-NoDb` run with a wrong filter) cannot collide; it waits up to
