@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const McpClientErrorKeys = {
+  KEY: 'mcp-client.error.key',
+  NAME: 'mcp-client.error.name',
+  BASE_URL: 'mcp-client.error.base-url',
+  TOKEN: 'mcp-client.error.token',
+  POLICY: 'mcp-client.error.policy',
+  TOO_MANY: 'mcp-client.error.too-many',
+  TOOL_CHANGED: 'mcp-client.error.tool-changed',
+  GONE: 'mcp-client.error.gone',
+} as const;

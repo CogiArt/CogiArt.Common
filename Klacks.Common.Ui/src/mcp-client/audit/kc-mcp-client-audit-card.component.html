@@ -1,0 +1,95 @@
+<section class="card" aria-labelledby="kc-mcp-client-audit-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-mcp-client-audit-title">{{ 'mcp-client.audit.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <div class="card-body">
+    <p class="note" id="kc-mcp-client-audit-intro">{{ 'mcp-client.audit.intro' | translate }}</p>
+
+    <div class="field filter">
+      <label class="form-label" for="kc-mcp-client-audit-filter">{{ 'mcp-client.audit.filter' | translate }}</label>
+      <select #filterSelect class="form-select" id="kc-mcp-client-audit-filter" (change)="filter(filterSelect.value)">
+        <option value="" [selected]="connectionId() === null">{{ 'mcp-client.audit.filter-all' | translate }}</option>
+        @for (connection of connections(); track connection.id) {
+          <option [value]="connection.id" [selected]="connection.id === connectionId()">{{ connection.name }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (loading() && audit() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+    @if (errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-mcp-client-audit-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-mcp-client-audit-reload" [label]="'mcp-client.reload' | translate" (click)="reload()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (audit(); as current) {
+      @if (current.items.length === 0) {
+        <p class="empty" id="kc-mcp-client-audit-empty">{{ 'mcp-client.audit.empty' | translate }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="table audit-table" id="kc-mcp-client-audit-table" aria-labelledby="kc-mcp-client-audit-title">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'mcp-client.audit.column.time' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.connection' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.tool' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.kind' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.outcome' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.duration' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.sizes' | translate }}</th>
+                <th scope="col">{{ 'mcp-client.audit.column.hmac' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of current.items; track entry.id) {
+                <tr class="audit-row">
+                  <td>{{ entry.occurredUtc | kcTimestamp: language() }}</td>
+                  <td>{{ entry.connectionName }}</td>
+                  <td><code>{{ entry.toolName ?? emptyValue }}</code></td>
+                  <td>
+                    {{ kindKey(entry) | translate }}
+                    @if (policyKey(entry); as policy) {
+                      <span class="chip">{{ policy | translate }}</span>
+                    }
+                  </td>
+                  <td>
+                    @if (outcomeKey(entry); as outcome) {
+                      {{ outcome | translate }}
+                    } @else {
+                      {{ entry.outcome ?? emptyValue }}
+                    }
+                  </td>
+                  <td class="number">{{ 'mcp-client.audit.duration' | translate: { ms: entry.durationMs } }}</td>
+                  <td class="number">{{ entry.requestBytes ?? emptyValue }} / {{ entry.responseBytes ?? emptyValue }}</td>
+                  <td>
+                    <code>{{ shortHmac(entry.argumentsHmac) }}</code> /
+                    <code>{{ shortHmac(entry.resultHmac) }}</code>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (current.total > 0 || page() > 1) {
+        <div class="paging">
+          <button type="button" class="btn btn-secondary" id="kc-mcp-client-audit-newer" [disabled]="page() === 1 || loading()" (click)="go(-1)">
+            {{ 'mcp-client.audit.newer' | translate }}
+          </button>
+          <span class="meta" id="kc-mcp-client-audit-page">{{ 'mcp-client.audit.page' | translate: { page: page(), pages: pages() } }}</span>
+          <button type="button" class="btn btn-secondary" id="kc-mcp-client-audit-older" [disabled]="!hasNext() || loading()" (click)="go(1)">
+            {{ 'mcp-client.audit.older' | translate }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</section>

@@ -34,6 +34,10 @@ import mcpFr from '../mcp/i18n/fr.json';
 import llmIt from '../llm/i18n/it.json';
 import devicesIt from '../devices/i18n/it.json';
 import mcpIt from '../mcp/i18n/it.json';
+import mcpClientDe from '../mcp-client/i18n/de.json';
+import mcpClientEn from '../mcp-client/i18n/en.json';
+import mcpClientFr from '../mcp-client/i18n/fr.json';
+import mcpClientIt from '../mcp-client/i18n/it.json';
 import speechDe from '../speech/i18n/de.json';
 import speechEn from '../speech/i18n/en.json';
 import speechFr from '../speech/i18n/fr.json';
@@ -63,6 +67,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "devices.app.client-name": "TestClient",
     "devices.app.scope-explanation": "Ein verbundener TestClient liest deine Daten, soweit sein Zugriff reicht.",
     "mcp-settings.intro": "TestApp lässt ein externes KI-Werkzeug mit deinen Daten arbeiten, soweit dein Zugriff reicht.",
+    "mcp-client.app.data-flow": "Die Ergebnisse der verbundenen Werkzeuge gehen über deinen KI-Anbieter, wie alles, was der Assistent von TestApp liest.",
+    "mcp-client.app.intro": "TestApp lässt seinen Assistenten die Werkzeuge anderer Apps nutzen, die du hier verbindest.",
     "mcp-settings.privacy": "Das Werkzeug und sein Anbieter erhalten die Daten, die es abruft. Du entscheidest, welches Werkzeug du verbindest.",
     "profile.settings.language-hint": "Hinweis der App zur Sprache.",
     "settings.speech.cleanup.not-configured": "Kein lokaler Glätt-Dienst eingerichtet. Die Adresse wird in der Server-Konfiguration hinterlegt (TestApp:Speech:CleanupUrl).",
@@ -93,6 +99,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "devices.app.client-name": "TestClient",
     "devices.app.scope-explanation": "A paired TestClient reads your data as far as its access reaches.",
     "mcp-settings.intro": "TestApp lets an external AI tool work with your data as far as your access reaches.",
+    "mcp-client.app.data-flow": "The results of the connected tools go through your AI provider, like everything the TestApp assistant reads.",
+    "mcp-client.app.intro": "TestApp lets its assistant use the tools of other apps that you connect here.",
     "mcp-settings.privacy": "The tool and its provider receive the data it fetches. You decide which tool you connect.",
     "mcp-settings.scope-name.read": "Read only",
     "profile.settings.language-hint": "The app hint about the language.",
@@ -124,6 +132,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "devices.app.client-name": "TestClient",
     "devices.app.scope-explanation": "Un TestClient associé lit vos données dans la limite de son accès.",
     "mcp-settings.intro": "TestApp laisse un outil d’IA externe travailler avec vos données dans la limite de votre accès.",
+    "mcp-client.app.data-flow": "Les résultats des outils connectés passent par votre fournisseur d’IA, comme tout ce que lit l’assistant de TestApp.",
+    "mcp-client.app.intro": "TestApp permet à son assistant d’utiliser les outils d’autres apps que vous connectez ici.",
     "mcp-settings.privacy": "L’outil et son fournisseur reçoivent les données qu’il récupère. Vous décidez quel outil vous connectez.",
     "profile.settings.language-hint": "L'indication de l'app sur la langue.",
     "settings.speech.cleanup.not-configured": "Aucun service de lissage local n'est configuré. Son adresse se règle dans la configuration du serveur (TestApp:Speech:CleanupUrl).",
@@ -154,6 +164,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "devices.app.client-name": "TestClient",
     "devices.app.scope-explanation": "Un TestClient collegato legge i tuoi dati nei limiti del suo accesso.",
     "mcp-settings.intro": "TestApp lascia che uno strumento di IA esterno lavori con i tuoi dati nei limiti del tuo accesso.",
+    "mcp-client.app.data-flow": "I risultati degli strumenti collegati passano dal tuo fornitore di IA, come tutto ciò che legge l’assistente di TestApp.",
+    "mcp-client.app.intro": "TestApp permette al suo assistente di usare gli strumenti di altre app che colleghi qui.",
     "mcp-settings.privacy": "Lo strumento e il suo fornitore ricevono i dati che richiama. Decidi tu quale strumento collegare.",
     "profile.settings.language-hint": "L'indicazione dell'app sulla lingua.",
     "settings.speech.cleanup.not-configured": "Nessun servizio di levigatura locale configurato. Il suo indirizzo si imposta nella configurazione del server (TestApp:Speech:CleanupUrl).",
@@ -170,10 +182,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe],
-  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn],
-  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr],
-  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt],
+  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe, mcpClientDe],
+  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn, mcpClientEn],
+  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr, mcpClientFr],
+  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt, mcpClientIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {

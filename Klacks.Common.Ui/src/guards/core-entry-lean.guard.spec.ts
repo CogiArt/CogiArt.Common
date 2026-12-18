@@ -14,6 +14,7 @@ const SECONDARY_ENTRIES = [
   join(SOURCE_ROOT, 'core', 'icons'),
   join(SOURCE_ROOT, 'appearance', 'card'),
   join(SOURCE_ROOT, 'auth'),
+  join(SOURCE_ROOT, 'mcp-client'),
 ];
 const FORBIDDEN_PACKAGES = ['@angular/forms', '@ng-bootstrap/ng-bootstrap', 'uqr'];
 const IMPORT_PATTERN = /(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
@@ -21,7 +22,7 @@ const RULE =
   'Every app imports @klacks/common/core and @klacks/common/appearance into its first bundle, so nothing reachable from core/index.ts ' +
   'or appearance/index.ts may import @angular/forms or ng-bootstrap or uqr, or a file of the secondary entries ' +
   '@klacks/common/core/forms, @klacks/common/core/dialog, @klacks/common/core/explanation, @klacks/common/core/icons, ' +
-  '@klacks/common/appearance/card and @klacks/common/auth.';
+  '@klacks/common/appearance/card, @klacks/common/auth and @klacks/common/mcp-client.';
 
 function resolveRelative(fromFile: string, specifier: string): string | null {
   const base = resolve(dirname(fromFile), specifier);

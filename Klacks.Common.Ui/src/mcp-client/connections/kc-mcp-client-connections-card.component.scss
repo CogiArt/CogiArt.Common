@@ -1,0 +1,125 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.data-flow {
+  margin-bottom: var(--spaceLg);
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}
+
+.limits {
+  @include page.settings-card-note;
+}
+
+.limits-line {
+  margin: 0;
+}
+
+.add-btn {
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.list-title {
+  margin: var(--spaceLg) 0 var(--spaceSm);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.connection-list {
+  @include page.settings-list;
+}
+
+.connection-row {
+  padding: var(--spaceSm) 0;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.connection-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+}
+
+.connection-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.rename-input {
+  max-width: 100%;
+}
+
+.connection-meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+}
+
+.connection-server-changed {
+  margin: var(--spaceSm) 0 0;
+}
+
+.connection-status[data-status="Ok"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.connection-status[data-status="NeverChecked"],
+.connection-off {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}
+
+.connection-status:not([data-status="Ok"], [data-status="NeverChecked"]),
+.connection-review {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}

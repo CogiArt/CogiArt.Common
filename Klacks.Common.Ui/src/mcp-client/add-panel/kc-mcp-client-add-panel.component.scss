@@ -1,0 +1,41 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceLg);
+  padding: var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.panel-note {
+  @include page.settings-card-note;
+}
+
+.key-input {
+  font-family: var(--fontFamilyMono);
+}
+
+.btn {
+  align-self: flex-start;
+}

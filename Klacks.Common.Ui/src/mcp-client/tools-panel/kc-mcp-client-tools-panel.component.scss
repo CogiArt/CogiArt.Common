@@ -1,0 +1,123 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.tools {
+  margin-top: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+}
+
+.tools-title {
+  margin: 0 0 var(--spaceXs);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.tools-note {
+  @include page.settings-card-note;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.tool-list {
+  @include page.settings-list;
+}
+
+.tool-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding: var(--spaceSm) 0;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+  overflow-wrap: anywhere;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.tool-meta {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.diff-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.tool-diff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--spaceMd);
+}
+
+.schema-code {
+  margin: 0;
+  padding: var(--spaceSm);
+  overflow-x: auto;
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--standartTextBackgroundReadOnly);
+  color: var(--standartTextColor);
+  font-family: var(--fontFamilyMono);
+  font-size: var(--fontSizeLabel);
+  white-space: pre-wrap;
+}
+
+.tool-policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.policy-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceMd);
+}
+
+.policy-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.tool-state[data-state="Accepted"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.tool-state[data-state="New"],
+.tool-state[data-state="Changed"] {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}
+
+.tool-state[data-state="Gone"],
+.tool-state[data-state="Unusable"] {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}

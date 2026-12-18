@@ -1,0 +1,116 @@
+<div class="tools" id="kc-mcp-client-tools" role="group" aria-labelledby="kc-mcp-client-tools-title">
+  <h5 class="tools-title" id="kc-mcp-client-tools-title">{{ 'mcp-client.tools.title' | translate: { name: connection().name } }}</h5>
+  <p class="tools-note">{{ 'mcp-client.tools.intro' | translate }}</p>
+
+  <div class="load-state" role="status" aria-live="polite">
+    @if (page.toolsLoading() && !page.toolsAnswered()) {
+      {{ 'common.loading' | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="kc-mcp-client-tools-error" role="alert" aria-live="assertive">
+    @if (errorKey() ?? page.toolsErrorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+
+  @if (page.toolsAnswered()) {
+    @if (page.tools().length === 0) {
+      <p class="empty">{{ 'mcp-client.tools.empty' | translate }}</p>
+    } @else {
+      <ul class="tool-list" aria-labelledby="kc-mcp-client-tools-title">
+        @for (tool of page.tools(); track tool.id) {
+          <li class="tool-row" [attr.data-tool]="tool.id">
+            <div class="tool-head">
+              <code class="tool-name">{{ tool.name }}</code>
+              @if (tool.title) {
+                <span class="tool-title">{{ tool.title }}</span>
+              }
+              <span class="chip tool-state" [attr.data-state]="tool.state">{{ stateKey(tool) | translate }}</span>
+              @for (hint of hintKeys(tool); track hint) {
+                <span class="chip tool-hint">{{ hint | translate }}</span>
+              }
+            </div>
+
+            @if (tool.state === 'Changed' && tool.accepted; as accepted) {
+              <div class="tool-diff" role="group" [attr.aria-label]="'mcp-client.tools.diff' | translate">
+                <div class="tool-diff-accepted">
+                  <span class="tool-meta">{{ 'mcp-client.tools.accepted-version' | translate }}</span>
+                  @if (accepted.title) {
+                    <strong class="diff-title">{{ accepted.title }}</strong>
+                  }
+                  <p class="diff-text">{{ accepted.description }}</p>
+                  <details class="diff-schema">
+                    <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
+                    <pre class="schema-code"><code>{{ schemaText(accepted.inputSchema) }}</code></pre>
+                  </details>
+                </div>
+                <div class="tool-diff-seen">
+                  <span class="tool-meta">{{ 'mcp-client.tools.seen-version' | translate }}</span>
+                  @if (tool.title) {
+                    <strong class="diff-title">{{ tool.title }}</strong>
+                  }
+                  <p class="diff-text">{{ tool.description }}</p>
+                  <details class="diff-schema">
+                    <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
+                    <pre class="schema-code"><code>{{ schemaText(tool.inputSchema) }}</code></pre>
+                  </details>
+                </div>
+              </div>
+            } @else {
+              <details class="tool-description">
+                <summary>{{ 'mcp-client.tools.description' | translate }}</summary>
+                <p class="diff-text">{{ tool.description }}</p>
+              </details>
+              <details class="tool-schema">
+                <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
+                <pre class="schema-code"><code>{{ schemaText(tool.inputSchema) }}</code></pre>
+              </details>
+            }
+
+            @if (unusableKey(tool); as reason) {
+              <p class="tool-meta tool-unusable">{{ reason | translate }}</p>
+            }
+            @if (notInEffect(tool)) {
+              <p class="tool-meta tool-not-in-effect">{{ 'mcp-client.tools.not-in-effect' | translate }}</p>
+            }
+            @if (tool.state === 'Gone') {
+              <p class="tool-meta tool-gone">
+                {{ 'mcp-client.tools.gone' | translate }}
+                @if (tool.goneUtc) {
+                  ({{ tool.goneUtc | kcTimestamp: language() }})
+                }
+              </p>
+            }
+
+            <fieldset class="tool-policy" [disabled]="savingId() !== null || page.restricted()">
+              <legend class="tool-meta">{{ 'mcp-client.tools.policy' | translate }}</legend>
+              <div class="policy-options">
+                @for (policy of policies; track policy) {
+                  <label class="form-check-label policy-option">
+                    <input
+                      class="form-check-input"
+                      type="radio"
+                      [name]="'kc-mcp-client-policy-' + tool.id"
+                      [value]="policy"
+                      [checked]="choice(tool) === policy"
+                      [disabled]="disabled(tool, policy)"
+                      (change)="choose(tool, policy)"
+                    />
+                    {{ policyKeys[policy] | translate }}
+                  </label>
+                }
+              </div>
+              @if (!tool.mayBeAllowed && acceptable(tool)) {
+                <p class="tool-meta tool-allowed-reason">{{ 'mcp-client.tools.allowed-reason' | translate }}</p>
+              }
+              <button type="button" class="btn btn-secondary tool-save" [disabled]="!canSave(tool)" (click)="save(tool)">
+                {{ saveKey(tool) | translate }}
+              </button>
+            </fieldset>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>

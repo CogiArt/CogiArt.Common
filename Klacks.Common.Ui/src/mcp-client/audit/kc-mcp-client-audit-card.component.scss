@@ -1,0 +1,59 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.note {
+  @include page.settings-card-note;
+}
+
+.filter {
+  margin-bottom: var(--spaceMd);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.table-wrap {
+  @include page.table-wrap;
+}
+
+.audit-table {
+  @include page.data-table;
+  @include page.data-table-stacked-on-phone;
+}
+
+.number {
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.paging {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceMd);
+}

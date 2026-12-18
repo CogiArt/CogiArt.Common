@@ -1,0 +1,27 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export type McpClientCallOutcome =
+  | 'Ok'
+  | 'ToolError'
+  | 'RequiresConfirmation'
+  | 'ToolUnknown'
+  | 'ToolOff'
+  | 'ToolChanged'
+  | 'ConnectionDisabled'
+  | 'CallBudgetExceeded'
+  | 'Busy'
+  | 'RepeatedWriteRefused'
+  | 'ArgumentsTooLarge'
+  | 'ArgumentsInvalid'
+  | 'SecretInArguments'
+  | 'PendingNotFound'
+  | 'Unauthorized'
+  | 'Unreachable'
+  | 'AddressRefused'
+  | 'Redirected'
+  | 'Timeout'
+  | 'ResponseTooLarge'
+  | 'ProtocolError'
+  | 'ServerError'
+  | 'Declined'
+  | 'TokenUnreadable';

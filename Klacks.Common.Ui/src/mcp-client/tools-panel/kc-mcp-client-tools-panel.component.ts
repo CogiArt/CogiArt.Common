@@ -1,0 +1,145 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Tools panel of one connection: every tool the other app lists, with its name, title, the server's hints as badges, its state, the
+ * description and input schema (collapsed; for a changed tool the accepted and the seen version side by side) and a three-way choice
+ * Off / Confirm / Allowed. A new or changed tool starts at the suggested policy; Allowed is disabled for a tool that may write (with the
+ * reason), a gone or unusable tool can only be Off (with the reason). An accepted tool whose policy is not in effect says so; after the
+ * server changed it can be accepted again at its policy. Saving sends the fingerprint of what the owner looked at; when the
+ * tool changed meanwhile the list is read again and the owner is asked to look again. Everything the other app sent is shown as plain
+ * text. Uses the page service of the card.
+ * @param connection - The connection whose tools are shown
+ * @param choices - The owner's unsaved choice per tool id
+ * @param savingId - The tool whose policy is being saved; null when none
+ * @param errorKey - i18n key of the last refusal; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import { KC_NOTIFIER, KcTimestampPipe, COMMON_SAVED_KEY } from '../../core';
+import { LanguageService } from '../../language';
+import { McpClientPageService } from '../connections/mcp-client-page.service';
+import { McpClientConnection } from '../shared/mcp-client-connection.interface';
+import {
+  MCP_CLIENT_HINT_KEYS,
+  MCP_CLIENT_OTHER_UNUSABLE_KEY,
+  MCP_CLIENT_POLICY_KEYS,
+  MCP_CLIENT_TOOL_STATE_KEYS,
+  MCP_CLIENT_UNUSABLE_KEYS,
+} from '../shared/mcp-client-text-keys.constants';
+import { McpClientToolHints } from '../shared/mcp-client-tool-hints.interface';
+import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
+import { McpClientTool } from '../shared/mcp-client-tool.interface';
+
+const POLICIES: readonly McpClientToolPolicy[] = ['Off', 'Confirm', 'Allowed'];
+const OFF: McpClientToolPolicy = 'Off';
+const ALLOWED: McpClientToolPolicy = 'Allowed';
+const ACCEPT_KEY = 'mcp-client.tools.accept';
+const SAVE_KEY = 'common.save';
+const JSON_INDENT = 2;
+
+@Component({
+  selector: 'kc-mcp-client-tools-panel',
+  imports: [TranslateModule, KcTimestampPipe],
+  templateUrl: './kc-mcp-client-tools-panel.component.html',
+  styleUrl: './kc-mcp-client-tools-panel.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcMcpClientToolsPanelComponent {
+  readonly connection = input.required<McpClientConnection>();
+
+  protected readonly page = inject(McpClientPageService);
+  protected readonly language = inject(LanguageService).language;
+  protected readonly policies = POLICIES;
+  protected readonly policyKeys = MCP_CLIENT_POLICY_KEYS;
+  private readonly notifier = inject(KC_NOTIFIER);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly choices = signal<ReadonlyMap<string, McpClientToolPolicy>>(new Map());
+  protected readonly savingId = signal<string | null>(null);
+  protected readonly errorKey = signal<string | null>(null);
+
+  protected stateKey(tool: McpClientTool): string {
+    return MCP_CLIENT_TOOL_STATE_KEYS[tool.state] ?? tool.state;
+  }
+
+  protected hintKeys(tool: McpClientTool): string[] {
+    return (Object.keys(MCP_CLIENT_HINT_KEYS) as (keyof McpClientToolHints)[])
+      .filter((hint) => tool.hints[hint] === true)
+      .map((hint) => MCP_CLIENT_HINT_KEYS[hint]);
+  }
+
+  protected unusableKey(tool: McpClientTool): string | null {
+    if (tool.state !== 'Unusable') return null;
+    return tool.unusableReason === null ? MCP_CLIENT_OTHER_UNUSABLE_KEY : (MCP_CLIENT_UNUSABLE_KEYS[tool.unusableReason] ?? MCP_CLIENT_OTHER_UNUSABLE_KEY);
+  }
+
+  protected schemaText(schema: unknown): string {
+    return JSON.stringify(schema, null, JSON_INDENT) ?? '';
+  }
+
+  protected acceptable(tool: McpClientTool): boolean {
+    return tool.state !== 'Gone' && tool.state !== 'Unusable';
+  }
+
+  protected pending(tool: McpClientTool): boolean {
+    return tool.state === 'New' || tool.state === 'Changed' || (tool.state === 'Accepted' && this.connection().serverChanged);
+  }
+
+  protected notInEffect(tool: McpClientTool): boolean {
+    return tool.state === 'Accepted' && tool.effectivePolicy !== tool.policy;
+  }
+
+  protected choice(tool: McpClientTool): McpClientToolPolicy {
+    const chosen = this.choices().get(tool.id);
+    if (chosen !== undefined) return chosen;
+    if (!this.acceptable(tool)) return OFF;
+    return tool.state === 'New' || tool.state === 'Changed' ? tool.suggestedPolicy : tool.policy;
+  }
+
+  protected disabled(tool: McpClientTool, policy: McpClientToolPolicy): boolean {
+    if (policy === OFF) return false;
+    return !this.acceptable(tool) || (policy === ALLOWED && !tool.mayBeAllowed);
+  }
+
+  protected choose(tool: McpClientTool, policy: McpClientToolPolicy): void {
+    this.choices.update((current) => new Map(current).set(tool.id, policy));
+  }
+
+  protected canSave(tool: McpClientTool): boolean {
+    const choice = this.choice(tool);
+    return choice !== tool.policy || (this.pending(tool) && choice !== OFF);
+  }
+
+  protected saveKey(tool: McpClientTool): string {
+    return this.pending(tool) && this.choice(tool) !== OFF ? ACCEPT_KEY : SAVE_KEY;
+  }
+
+  protected save(tool: McpClientTool): void {
+    if (this.savingId() !== null) return;
+    this.savingId.set(tool.id);
+    this.errorKey.set(null);
+    this.page
+      .setPolicy(tool, this.choice(tool))
+      .pipe(
+        finalize(() => this.savingId.set(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.sessionEnded || result.handledByApp === true) return;
+        const key = result.errorKey ?? result.fieldErrorKeys.Policy ?? null;
+        this.errorKey.set(key);
+        if (key === null || result.toolChanged) this.forget(tool);
+        if (key === null) this.notifier.success?.(COMMON_SAVED_KEY);
+      });
+  }
+
+  private forget(tool: McpClientTool): void {
+    this.choices.update((current) => {
+      const next = new Map(current);
+      next.delete(tool.id);
+      return next;
+    });
+  }
+}

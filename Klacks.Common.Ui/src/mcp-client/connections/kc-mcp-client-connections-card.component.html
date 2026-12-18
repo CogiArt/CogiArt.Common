@@ -1,0 +1,259 @@
+<section class="card" aria-labelledby="kc-mcp-client-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-mcp-client-title">{{ 'mcp-client.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <kc-explanation
+      explanationId="kc-mcp-client-intro"
+      [explainTopic]="'mcp-client'"
+      [title]="'mcp-client.intro-title' | translate"
+      [text]="'mcp-client.app.intro' | translate"
+    />
+
+    <p class="alert data-flow" id="kc-mcp-client-data-flow" role="note">{{ 'mcp-client.app.data-flow' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-mcp-client-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-mcp-client-reload" [label]="'mcp-client.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as settings) {
+      <div class="limits" id="kc-mcp-client-settings">
+        <p class="limits-line">
+          @if (settings.allowedHttpsHosts.length > 0) {
+            {{ 'mcp-client.settings.hosts' | translate: { hosts: hosts(settings.allowedHttpsHosts) } }}
+          } @else {
+            {{ 'mcp-client.settings.no-hosts' | translate }}
+          }
+        </p>
+        <p class="limits-line">
+          {{
+            'mcp-client.settings.limits'
+              | translate: { seconds: settings.callDeadlineSeconds, calls: settings.maxToolCallsPerRun, max: settings.maxConnections }
+          }}
+        </p>
+      </div>
+      @if (adding()) {
+        <kc-mcp-client-add-panel (added)="onAdded()" (closed)="adding.set(false)" />
+      } @else {
+        <button
+          type="button"
+          class="btn btn-primary add-btn"
+          id="kc-mcp-client-add"
+          [disabled]="busy() || page.restricted()"
+          (click)="openAdd()"
+        >
+          <fa-icon [icon]="icons.add" aria-hidden="true" />
+          {{ 'mcp-client.add.open' | translate }}
+        </button>
+      }
+    }
+
+    <div class="field-error" id="kc-mcp-client-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate: { max: nameMaxLength } }}</p>
+      }
+    </div>
+
+    @if (page.connectionsAnswered()) {
+      <h4 class="list-title" id="kc-mcp-client-list-title">{{ 'mcp-client.list-title' | translate }}</h4>
+      @if (page.connections().length === 0) {
+        <p class="empty" id="kc-mcp-client-empty">{{ 'mcp-client.empty' | translate }}</p>
+      } @else {
+        <ul class="connection-list" id="kc-mcp-client-list" aria-labelledby="kc-mcp-client-list-title">
+          @for (connection of page.connections(); track connection.id) {
+            @let seen = server(connection.serverName, connection.serverVersion);
+            @let accepted = server(connection.acceptedServerName, connection.acceptedServerVersion);
+            <li class="connection-row" [attr.data-connection]="connection.id">
+              <div class="connection-main">
+                <div class="connection-text">
+                  <span class="connection-head">
+                    @if (editingId() === connection.id) {
+                      <input
+                        #renameInput
+                        class="form-control rename-input"
+                        type="text"
+                        autocomplete="off"
+                        [maxLength]="nameMaxLength"
+                        [value]="editName()"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'mcp-client.rename-field' | translate"
+                        (input)="editName.set(renameInput.value)"
+                        (keydown.enter)="saveRename(connection)"
+                        (keydown.escape)="cancelRename()"
+                      />
+                    } @else {
+                      <strong class="connection-name">{{ connection.name }}</strong>
+                    }
+                    <span class="chip connection-status" [attr.data-status]="connection.lastStatus">{{ statusKey(connection.lastStatus) | translate }}</span>
+                    @if (!connection.enabled) {
+                      <span class="chip connection-off">{{ 'mcp-client.off' | translate }}</span>
+                    }
+                    @if (needsReview(connection)) {
+                      <span class="chip connection-review">{{ 'mcp-client.review' | translate }}</span>
+                    }
+                  </span>
+                  <span class="connection-meta connection-key">{{ 'mcp-client.column.key' | translate }}: <code>{{ connection.key }}</code></span>
+                  <span class="connection-meta connection-address">{{ 'mcp-client.column.address' | translate }}: {{ connection.baseUrl }}</span>
+                  <span class="connection-meta">
+                    {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
+                  </span>
+                  <span class="connection-meta connection-checked">
+                    {{ 'mcp-client.column.checked' | translate }}:
+                    @if (connection.lastCheckedUtc) {
+                      {{ connection.lastCheckedUtc | kcTimestamp: language() }}
+                    } @else {
+                      {{ 'mcp-client.never-checked' | translate }}
+                    }
+                  </span>
+                  @if (seen) {
+                    <span class="connection-meta connection-server">{{ 'mcp-client.column.server' | translate }}: {{ seen }}</span>
+                  }
+                  @if (accepted) {
+                    <span class="connection-meta connection-accepted-server">{{ 'mcp-client.column.accepted-server' | translate }}: {{ accepted }}</span>
+                  }
+                  <span class="connection-meta connection-counts">
+                    {{
+                      'mcp-client.counts'
+                        | translate
+                          : {
+                              accepted: connection.toolCounts.accepted,
+                              newTools: connection.toolCounts.new,
+                              changed: connection.toolCounts.changed,
+                              gone: connection.toolCounts.gone,
+                              unusable: connection.toolCounts.unusable,
+                            }
+                    }}
+                  </span>
+                  @if (lastCheck(); as last) {
+                    @if (last.connectionId === connection.id) {
+                      <span class="connection-meta connection-check-result" role="status">
+                        {{ 'mcp-client.check-result' | translate: { status: (statusKey(last.check.status) | translate), ms: last.check.durationMs } }}
+                      </span>
+                    }
+                  }
+                </div>
+                <div class="connection-actions">
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-test"
+                    [label]="'mcp-client.test-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="test(connection)"
+                  >
+                    <fa-icon [icon]="icons.test" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-refresh"
+                    [label]="'mcp-client.refresh-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="refresh(connection)"
+                  >
+                    <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-tools"
+                    [label]="'mcp-client.tools-label' | translate: { name: connection.name }"
+                    [tone]="page.toolsFor() === connection.id ? 'active' : 'default'"
+                    (click)="toggleTools(connection)"
+                  >
+                    <fa-icon [icon]="icons.tools" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-toggle"
+                    [label]="(connection.enabled ? 'mcp-client.switch-off' : 'mcp-client.switch-on') | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="toggleEnabled(connection)"
+                  >
+                    <fa-icon [icon]="icons.toggle" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-rename"
+                    [label]="'mcp-client.rename-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="editingId() === connection.id ? saveRename(connection) : startRename(connection)"
+                  >
+                    <fa-icon [icon]="icons.rename" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-replace-secret"
+                    [label]="'mcp-client.replace-secret-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="openCredentials(connection, 'secret')"
+                  >
+                    <fa-icon [icon]="icons.secret" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-change-address"
+                    [label]="'mcp-client.change-address-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="openCredentials(connection, 'address')"
+                  >
+                    <fa-icon [icon]="icons.address" aria-hidden="true" />
+                  </button>
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="connection-delete"
+                    tone="danger"
+                    [label]="'mcp-client.delete-label' | translate: { name: connection.name }"
+                    [disabled]="busy() || page.restricted()"
+                    (click)="remove(connection)"
+                  >
+                    <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              @if (connection.serverChanged) {
+                <p class="alert alert-warning connection-server-changed" role="alert">
+                  {{ 'mcp-client.server-changed' | translate: { seen: seen ?? '–', accepted: accepted ?? '–' } }}
+                </p>
+              }
+
+              @if (credentials(); as edit) {
+                @if (edit.connectionId === connection.id) {
+                  <kc-mcp-client-credentials-form
+                    [connection]="connection"
+                    [mode]="edit.mode"
+                    (done)="onCredentialsSaved()"
+                    (closed)="credentials.set(null)"
+                  />
+                }
+              }
+
+              @if (page.toolsFor() === connection.id) {
+                <kc-mcp-client-tools-panel [connection]="connection" />
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</section>

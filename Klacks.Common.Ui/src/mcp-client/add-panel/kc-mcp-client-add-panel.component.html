@@ -1,0 +1,121 @@
+<div class="panel" id="kc-mcp-client-add-panel" role="group" aria-labelledby="kc-mcp-client-add-title">
+  <div class="panel-head">
+    <h4 class="panel-title" id="kc-mcp-client-add-title">{{ 'mcp-client.add.title' | translate }}</h4>
+    <button kcIconCommand type="button" id="kc-mcp-client-add-close" [label]="'common.close' | translate" (click)="close()">
+      <fa-icon [icon]="icons.close" aria-hidden="true" />
+    </button>
+  </div>
+
+  @if (connectionHint(); as hint) {
+    <p class="panel-note" id="kc-mcp-client-connection-hint">{{ hint }}</p>
+  }
+
+  <div class="field">
+    <label class="form-label" for="kc-mcp-client-add-name">{{ 'mcp-client.add.name' | translate }}</label>
+    <input
+      #nameInput
+      class="form-control"
+      type="text"
+      id="kc-mcp-client-add-name"
+      name="mcp-client-name"
+      autocomplete="off"
+      required
+      [maxLength]="nameMaxLength"
+      [value]="name()"
+      [disabled]="busy()"
+      [attr.aria-invalid]="result()?.fieldErrorKeys?.Name !== undefined"
+      aria-describedby="kc-mcp-client-add-name-error"
+      (input)="onName(nameInput.value)"
+    />
+    <div class="field-error" id="kc-mcp-client-add-name-error" role="alert" aria-live="assertive">
+      @if (result()?.fieldErrorKeys?.Name; as key) {
+        <p class="error-text">{{ key | translate: { max: nameMaxLength } }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="form-label" for="kc-mcp-client-add-key">{{ 'mcp-client.add.key' | translate }}</label>
+    <input
+      #keyInput
+      class="form-control key-input"
+      type="text"
+      id="kc-mcp-client-add-key"
+      name="mcp-client-key"
+      autocomplete="off"
+      spellcheck="false"
+      required
+      [maxLength]="keyMaxLength"
+      [value]="key()"
+      [disabled]="busy()"
+      [attr.aria-invalid]="result()?.fieldErrorKeys?.Key !== undefined"
+      aria-describedby="kc-mcp-client-add-key-hint kc-mcp-client-add-key-error"
+      (input)="onKey(keyInput.value)"
+    />
+    <div class="form-text" id="kc-mcp-client-add-key-hint">{{ 'mcp-client.add.key-hint' | translate: { max: keyMaxLength } }}</div>
+    <div class="field-error" id="kc-mcp-client-add-key-error" role="alert" aria-live="assertive">
+      @if (result()?.fieldErrorKeys?.Key; as key) {
+        <p class="error-text">{{ key | translate: { max: keyMaxLength } }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="form-label" for="kc-mcp-client-add-address">{{ 'mcp-client.add.address' | translate }}</label>
+    <input
+      #addressInput
+      class="form-control"
+      type="url"
+      id="kc-mcp-client-add-address"
+      name="mcp-client-address"
+      autocomplete="off"
+      spellcheck="false"
+      required
+      [value]="address()"
+      [disabled]="busy()"
+      [attr.aria-invalid]="result()?.fieldErrorKeys?.BaseUrl !== undefined"
+      aria-describedby="kc-mcp-client-add-address-hint kc-mcp-client-add-address-error"
+      (input)="address.set(addressInput.value)"
+    />
+    <div class="form-text" id="kc-mcp-client-add-address-hint">{{ 'mcp-client.add.address-hint' | translate }}</div>
+    <div class="field-error" id="kc-mcp-client-add-address-error" role="alert" aria-live="assertive">
+      @if (result()?.fieldErrorKeys?.BaseUrl; as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="form-label" for="kc-mcp-client-add-token">{{ 'mcp-client.add.secret' | translate }}</label>
+    <input
+      #secretInput
+      class="form-control"
+      type="password"
+      id="kc-mcp-client-add-token"
+      name="mcp-client-secret"
+      autocomplete="off"
+      spellcheck="false"
+      required
+      [disabled]="busy()"
+      [attr.aria-invalid]="result()?.fieldErrorKeys?.Token !== undefined"
+      aria-describedby="kc-mcp-client-add-token-hint kc-mcp-client-add-token-error"
+      (keydown.enter)="submit()"
+    />
+    <div class="form-text" id="kc-mcp-client-add-token-hint">{{ 'mcp-client.add.secret-hint' | translate }}</div>
+    <div class="field-error" id="kc-mcp-client-add-token-error" role="alert" aria-live="assertive">
+      @if (result()?.fieldErrorKeys?.Token; as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="field-error" id="kc-mcp-client-add-error" role="alert" aria-live="assertive">
+    @if (result()?.errorKey; as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+
+  <button type="button" class="btn btn-primary" id="kc-mcp-client-add-submit" [disabled]="busy() || page.restricted()" (click)="submit()">
+    {{ 'mcp-client.add.submit' | translate }}
+  </button>
+</div>
