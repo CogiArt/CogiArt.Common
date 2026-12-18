@@ -89,7 +89,7 @@
   "mcp-client.error.key": "Das Kürzel wird nicht angenommen. Verwende 1 bis {{max}} Kleinbuchstaben oder Ziffern, beginnend mit einem Buchstaben, die keine andere Verbindung nutzt.",
   "mcp-client.error.name": "Der Name wird nicht angenommen. Verwende höchstens {{max}} Zeichen, ohne unsichtbare Steuerzeichen.",
   "mcp-client.error.policy": "Diese Einstellung ist für dieses Werkzeug nicht möglich: Erlaubt nur für ein Werkzeug, das nach eigener Angabe nur liest und nichts zerstört, und ein verschwundenes oder unbrauchbares Werkzeug kann nur aus sein.",
-  "mcp-client.error.token": "Das Token wird nicht angenommen. Es muss 8 bis 4096 sichtbare Zeichen haben.",
+  "mcp-client.error.token": "Das Token wird nicht angenommen. Es muss 16 bis 4096 sichtbare Zeichen haben.",
   "mcp-client.error.too-many": "Du hast die Höchstzahl an Verbindungen erreicht. Lösche zuerst eine.",
   "mcp-client.error.tool-changed": "Das Werkzeug hat sich geändert, während du es angesehen hast. Die Liste wurde neu geladen: Sieh es dir nochmals an, bevor du entscheidest.",
   "mcp-client.intro-title": "Was verbundene Apps hier können",

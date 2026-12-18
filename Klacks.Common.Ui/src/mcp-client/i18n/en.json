@@ -89,7 +89,7 @@
   "mcp-client.error.key": "The key is not accepted. Use 1 to {{max}} lowercase letters or digits, starting with a letter, that no other connection uses.",
   "mcp-client.error.name": "The name is not accepted. Use at most {{max}} characters, without invisible control characters.",
   "mcp-client.error.policy": "This setting is not possible for this tool: Allowed only for a tool that says it only reads and destroys nothing, and a tool that is gone or unusable can only be off.",
-  "mcp-client.error.token": "The token is not accepted. It must have 8 to 4096 visible characters.",
+  "mcp-client.error.token": "The token is not accepted. It must have 16 to 4096 visible characters.",
   "mcp-client.error.too-many": "You have reached the most connections. Delete one first.",
   "mcp-client.error.tool-changed": "The tool changed while you were looking at it. The list has been reloaded: look again before you decide.",
   "mcp-client.intro-title": "What connected apps can do here",

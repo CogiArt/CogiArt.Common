@@ -89,7 +89,7 @@
   "mcp-client.error.key": "La chiave non viene accettata. Usa da 1 a {{max}} lettere minuscole o cifre, iniziando con una lettera, che nessun altro collegamento usa.",
   "mcp-client.error.name": "Il nome non viene accettato. Usa al massimo {{max}} caratteri, senza caratteri di controllo invisibili.",
   "mcp-client.error.policy": "Questa impostazione non è possibile per questo strumento: Consentito solo per uno strumento che dichiara di leggere soltanto e di non distruggere nulla, e uno strumento scomparso o inutilizzabile può essere solo disattivato.",
-  "mcp-client.error.token": "Il token non viene accettato. Deve avere da 8 a 4096 caratteri visibili.",
+  "mcp-client.error.token": "Il token non viene accettato. Deve avere da 16 a 4096 caratteri visibili.",
   "mcp-client.error.too-many": "Hai raggiunto il numero massimo di collegamenti. Eliminane prima uno.",
   "mcp-client.error.tool-changed": "Lo strumento è cambiato mentre lo guardavi. L’elenco è stato ricaricato: guardalo di nuovo prima di decidere.",
   "mcp-client.intro-title": "Cosa possono fare qui le app collegate",

@@ -89,7 +89,7 @@
   "mcp-client.error.key": "La clé n’est pas acceptée. Utilisez 1 à {{max}} lettres minuscules ou chiffres, en commençant par une lettre, qu’aucune autre connexion n’utilise.",
   "mcp-client.error.name": "Le nom n’est pas accepté. Utilisez au maximum {{max}} caractères, sans caractères de contrôle invisibles.",
   "mcp-client.error.policy": "Ce réglage n’est pas possible pour cet outil : Autorisé uniquement pour un outil qui déclare seulement lire et ne rien détruire, et un outil disparu ou inutilisable ne peut être que désactivé.",
-  "mcp-client.error.token": "Le jeton n’est pas accepté. Il doit compter de 8 à 4096 caractères visibles.",
+  "mcp-client.error.token": "Le jeton n’est pas accepté. Il doit compter de 16 à 4096 caractères visibles.",
   "mcp-client.error.too-many": "Vous avez atteint le nombre maximal de connexions. Supprimez-en d’abord une.",
   "mcp-client.error.tool-changed": "L’outil a changé pendant que vous le regardiez. La liste a été rechargée : regardez-le à nouveau avant de décider.",
   "mcp-client.intro-title": "Ce que les apps connectées peuvent faire ici",
