@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Auth\ReferenceAppFixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Klacks.Common.Api\Klacks.Common.Api.csproj" />
   </ItemGroup>
 
