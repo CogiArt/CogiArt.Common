@@ -306,6 +306,20 @@ public class McpEndpointsTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
 
+    [Test]
+    public async Task Every_authorize_entry_of_the_area_names_its_scheme()
+    {
+        await StartAsync();
+
+        var endpoints = _app!.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints;
+        var entries = endpoints.SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .Select(data => (Name: endpoint.DisplayName, data.AuthenticationSchemes))).ToList();
+
+        entries.ShouldNotBeEmpty();
+        entries.Where(entry => string.IsNullOrWhiteSpace(entry.AuthenticationSchemes)).Select(entry => entry.Name).ShouldBeEmpty();
+        McpGuardsOf(TestOwnerAuthenticationHandler.SchemeName).ShouldBeEmpty();
+    }
+
     [TestCase("GET")]
     [TestCase("DELETE")]
     public async Task With_an_app_fallback_policy_other_methods_are_still_405(string method)
@@ -421,6 +435,9 @@ public class McpEndpointsTests
         batch.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         single.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    private IReadOnlyList<string> McpGuardsOf(string ownerScheme) =>
+        Klacks.Common.Api.Mcp.Guards.McpGuards.EndpointViolations(_app!.Services, ownerScheme);
 
     private async Task StartAsync(Action<KcMcpOptions>? configure = null, Action<IServiceCollection>? services = null)
     {

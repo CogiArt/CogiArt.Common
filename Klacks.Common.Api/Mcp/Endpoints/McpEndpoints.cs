@@ -5,6 +5,7 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
 using Klacks.Common.Api.Mcp.Auth;
 using Klacks.Common.Api.Mcp.Tokens;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -65,7 +66,7 @@ public static class McpEndpoints
 
         endpoints.MapMcp(mcp.Route)
             .WithMetadata(new McpEndpointMetadata())
-            .RequireAuthorization(KcMcpAuthentication.PolicyName)
+            .WithMetadata(new AuthorizeAttribute(KcMcpAuthentication.PolicyName) { AuthenticationSchemes = KcMcpAuthentication.SchemeName })
             .Add(builder =>
             {
                 var inner = builder.RequestDelegate ?? throw new InvalidOperationException(KcMcpOptions.AreaNotEnabledMessage);

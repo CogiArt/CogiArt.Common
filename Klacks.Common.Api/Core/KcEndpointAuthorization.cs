@@ -8,7 +8,8 @@ namespace Klacks.Common.Api.Core;
 /// <summary>
 /// Pins an endpoint to one authentication scheme: the policy names only that scheme and requires an authenticated principal, so the
 /// endpoint signs in by that scheme alone, whatever the app's default scheme is (an app that adds a second scheme, for example the MCP
-/// token scheme, cannot open its owner endpoints with it by accident). Needs the app's <c>AddAuthorization</c>.
+/// token scheme, cannot open its owner endpoints with it by accident). The endpoint's authorize entry names the scheme too (without it the
+/// framework adds a bare <c>[Authorize]</c>, which an app's scheme-pin guard rejects). Needs the app's <c>AddAuthorization</c>.
 /// </summary>
 public static class KcEndpointAuthorization
 {
@@ -24,6 +25,8 @@ public static class KcEndpointAuthorization
             throw new ArgumentException(MissingSchemeMessage, nameof(scheme));
         }
 
-        return builder.RequireAuthorization(new AuthorizationPolicyBuilder(scheme).RequireAuthenticatedUser().Build());
+        return builder
+            .WithMetadata(new AuthorizeAttribute { AuthenticationSchemes = scheme })
+            .RequireAuthorization(new AuthorizationPolicyBuilder(scheme).RequireAuthenticatedUser().Build());
     }
 }

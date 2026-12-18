@@ -884,7 +884,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   answer is unreadable to it, but the token counts against the limit) or revoke tokens. `KcHostingCookies` (section 10) sets
   `Strict`; an app with its own cookie keeps `Lax` at least and adds its CSRF filter on `SecretWrite`/`Destructive`.
 - **Pinning a scheme on the app's own endpoints:** `endpoint.RequireScheme(scheme)` (`KcEndpointAuthorization`) builds a policy with
-  exactly that scheme plus an authenticated user. Owner endpoints use the app's cookie/session scheme, never the MCP scheme.
+  exactly that scheme plus an authenticated user. Since 2026-12-18 (P5) its authorize entry (`IAuthorizeData`) names that scheme too, and the MCP route's
+  entry is `[Authorize(Policy = KcMcpAuthentication.PolicyName, AuthenticationSchemes = KcMcpAuthentication.SchemeName)]`; before,
+  the framework added a bare `[Authorize]` next to the policy, which an app's scheme-pin guard rejected. The effective rule is
+  unchanged (the policy object still decides; the app's default policy is not mixed in). Owner endpoints use the app's cookie/session scheme, never the MCP scheme.
 - **Answers:** no token / unknown / expired / revoked: 401 + `WWW-Authenticate: Bearer`, the same answer for all; an `Origin` header
   (default `OriginMode = RefuseAny`, or not on `AllowedOrigins`): 403, decided in the token handler **before** the brake counts or
   looks up anything (a cross-site page cannot spend its visitor's failure window with no-cors POSTs), with or without a token; body over `MaxRequestBodyBytes` (64 KB): 413; rate limits:
