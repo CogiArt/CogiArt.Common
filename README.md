@@ -1202,6 +1202,13 @@ start). A failed check stops the host with one message that lists every problem 
   `https://name` Origin is not the "own origin" (scheme and port differ). Either switch both steps off (`LocalHostFilteringEnabled` and
   `LocalOriginRuleEnabled` = false, the app's own rules stay in charge), or set `AllowLanAccess = true`, `LanHosts = ["name"]` and
   `AllowedCookieOrigins = ["https://name"]` (the page there signs in by cookie). Better: the server mode.
+- **only the listed origins are own** (`Hosting:ExplicitOwnOriginsOnly = true`, default off, G1 2026-12-18): behind a TLS proxy the
+  library sees plain http, so with `LanHosts = ["name"]` it would also take `http://name` and `http://localhost` (port 80, the
+  `Host` the proxy sends) as the API's own origin. With the switch the Origin rule takes no same-port origin under a local host name
+  as own any more (loopback and LAN names alike); a cookie-signed write passes only from `AllowedCookieOrigins` (or Tauri with
+  `AllowTauriOrigins`), `AllowedOrigins` as always only without the app's cookies. The start refuses the switch without one such
+  origin (`ExplicitOwnOriginsProblem`). The server mode ignores it (its own origin is `PublicOrigin` anyway). Pinned by
+  `HostingGapsTests` (`G1_*`).
 
 **The local-mode defaults fit exactly one setup: a single PC on loopback.** The host filter (loopback names only), the Origin rule
 (same-port loopback origin or a listed extra origin) and the loopback-only binding together refuse every other setup, with 400 (host),

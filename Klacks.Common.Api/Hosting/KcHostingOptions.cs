@@ -91,6 +91,16 @@ public sealed class KcHostingOptions
     /// <summary>Local mode with <see cref="AllowLanAccess"/>: the host names and addresses LAN clients use to reach the API (no scheme, no port).</summary>
     public IReadOnlyList<string> LanHosts { get; set; } = [];
 
+    /// <summary>
+    /// Local mode: only the listed origins count as the app's own (<see cref="AllowedCookieOrigins"/>, Tauri with
+    /// <see cref="AllowTauriOrigins"/>; <see cref="AllowedOrigins"/> as always without the app's cookies). The Origin rule then no longer
+    /// takes a same-port origin under a local host name (loopback or LAN) as the API's own. Default off (unchanged). For an API behind a
+    /// TLS proxy in the local mode (a company server): the library sees plain http there, so <c>http://&lt;public name&gt;</c> and
+    /// <c>http://localhost</c> would otherwise count as own. The start refuses it without an origin that may write with the app's cookies.
+    /// The server mode ignores it (its own origin is <see cref="PublicOrigin"/>).
+    /// </summary>
+    public bool ExplicitOwnOriginsOnly { get; set; }
+
     /// <summary>Local mode: the Origin rule for writes (default on; opt out only when the app has its own rule).</summary>
     public bool LocalOriginRuleEnabled { get; set; } = true;
 

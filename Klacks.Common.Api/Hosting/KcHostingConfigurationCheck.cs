@@ -64,6 +64,8 @@ public static class KcHostingConfigurationCheck
         "Hosting.AllowedCookieOrigins must hold exact origins (scheme://host[:port], e.g. http://localhost:4300 or https://notes.example.org); the extension wildcards chrome-extension://* and moz-extension://*, '*', 'null', paths and other wildcards are refused there.";
     public const string LanHostsProblem =
         "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
+    public const string ExplicitOwnOriginsProblem =
+        "Hosting.ExplicitOwnOriginsOnly needs at least one origin that may write with the app's cookies (Hosting.AllowedCookieOrigins, or Hosting.AllowTauriOrigins); otherwise every cookie-signed write is refused.";
     public const string DevelopmentProblem =
         "The server mode does not start in the Development environment (it shows detailed error pages).";
 
@@ -211,6 +213,11 @@ public static class KcHostingConfigurationCheck
         if ((options.LanHosts ?? []).Any(host => !KcAllowedOrigins.IsValidHost(host)))
         {
             yield return LanHostsProblem;
+        }
+
+        if (!options.IsServer && options.ExplicitOwnOriginsOnly && (options.AllowedCookieOrigins ?? []).Count == 0 && !options.AllowTauriOrigins)
+        {
+            yield return ExplicitOwnOriginsProblem;
         }
     }
 

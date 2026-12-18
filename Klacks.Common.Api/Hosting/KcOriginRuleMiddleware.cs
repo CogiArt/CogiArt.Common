@@ -11,8 +11,8 @@ namespace Klacks.Common.Api.Hosting;
 /// The Origin rule (both modes; the local mode can opt out with <see cref="KcHostingOptions.LocalOriginRuleEnabled"/>) for every state-changing request (any method but GET, HEAD, OPTIONS and TRACE) and every WebSocket
 /// upgrade (<c>Upgrade: websocket</c>, any method: a socket stays open for writes and the browser sends no preflight), answered 403 with an
 /// empty body. An <c>Origin</c> that is exactly one value and one of the app's extra origins (<see cref="KcAllowedOrigins"/>: e.g. a
-/// browser extension, Tauri when opted in) or, in the local mode, the API's own origin under a local host name (same scheme and port)
-/// passes; an extra origin of <see cref="KcHostingOptions.AllowedOrigins"/> only while the request carries none of the app's cookies
+/// browser extension, Tauri when opted in) or, in the local mode, the API's own origin under a local host name (same scheme and port;
+/// not with <see cref="KcHostingOptions.ExplicitOwnOriginsOnly"/>) passes; an extra origin of <see cref="KcHostingOptions.AllowedOrigins"/> only while the request carries none of the app's cookies
 /// (see below), unless it is also listed in <see cref="KcHostingOptions.AllowedCookieOrigins"/> or is a Tauri origin, so an installed
 /// extension can never make a write signed by the app's cookies. Otherwise refused: a <c>Sec-Fetch-Site</c> of <c>cross-site</c> or <c>same-site</c> (a sibling host under the same domain is
 /// another app); an <c>Origin</c> header that is not exactly one value equal to the public origin of the server mode (case ignored;
@@ -98,7 +98,7 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
             var origin = origins[0];
             if ((KcAllowedOrigins.IsAllowed(origin, hosting)
                     && (KcAllowedOrigins.IsCookieAllowed(origin, hosting) || !CarriesAppCookie(request, hosting.OriginRuleCookieNames)))
-                || (!hosting.IsServer && IsLocalOwnOrigin(origin, request, hosting)))
+                || (!hosting.IsServer && !hosting.ExplicitOwnOriginsOnly && IsLocalOwnOrigin(origin, request, hosting)))
             {
                 return false;
             }

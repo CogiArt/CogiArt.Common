@@ -657,3 +657,13 @@ adds `KcFreshSignInMetadata`; MCP brake log template (task 1).
 **Not verified:** a real client (Tauri shell, extension) and its deep link; the pair route in the server mode behind a real proxy;
 several API instances (code store and brake are per process). Known edge: a code made by the session that then changes the password
 still pairs, since that session stays active.
+
+### 8.17 Hosting gaps G1–G3 (2026-12-18)
+
+Backlog item (g) (`docs/backlog-pc1-2026-12-18.md`), reported by Distill `d452864f` (`docs/klacks-divergences.md`, "Library gaps").
+README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs`.
+
+- **G1 `ExplicitOwnOriginsOnly`** (local mode, default off = unchanged): the Origin rule no longer takes a same-port origin under a
+  local host name as the API's own; only `AllowedCookieOrigins` and Tauri (when opted in) write with the app's cookies. For a company
+  server behind a TLS proxy, where the library sees `http://<public name>` and `http://localhost` on port 80. Start refused without a
+  cookie-allowed origin (`ExplicitOwnOriginsProblem`). The server mode ignores it.
