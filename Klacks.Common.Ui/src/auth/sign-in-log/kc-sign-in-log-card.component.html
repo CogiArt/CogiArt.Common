@@ -1,0 +1,57 @@
+<section class="card" aria-labelledby="kc-sign-in-log-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-sign-in-log-title">{{ 'auth.log.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <div class="card-body">
+    <p class="note" id="kc-sign-in-log-intro">{{ 'auth.log.intro' | translate }}</p>
+    <div class="load-state" role="status" aria-live="polite">
+      @if (loading() && events() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+    @if (errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-sign-in-log-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-sign-in-log-reload" [label]="'auth.reload' | translate" (click)="reload()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+    @if (events(); as current) {
+      @if (current.items.length === 0) {
+        <p class="empty" id="kc-sign-in-log-empty">{{ 'auth.log.empty' | translate }}</p>
+      } @else {
+        <ul class="event-list" id="kc-sign-in-log-list" aria-labelledby="kc-sign-in-log-title">
+          @for (event of current.items; track $index) {
+            <li class="event-row" [attr.data-outcome]="event.outcome">
+              <div class="event-text">
+                <span class="event-head">
+                  <strong>{{ kindKey(event) | translate }}</strong>
+                  <span class="chip event-outcome" [attr.data-outcome]="event.outcome">{{ outcomeKey(event) | translate }}</span>
+                  @if (event.currentSession) {
+                    <span class="chip event-current">{{ 'auth.log.current' | translate }}</span>
+                  }
+                </span>
+                <span class="event-meta">{{ event.occurredUtc | kcTimestamp: language() }}</span>
+                @if (methodKey(event); as method) {
+                  <span class="event-meta">{{ method | translate }}</span>
+                }
+                <span class="event-meta">{{ device(event) ?? (unknownDeviceKey | translate) }}@if (event.ip) { · {{ event.ip }}}</span>
+              </div>
+            </li>
+          }
+        </ul>
+        <div class="paging">
+          <button type="button" class="btn btn-secondary" id="kc-sign-in-log-newer" [disabled]="page() === 1 || loading()" (click)="go(-1)">
+            {{ 'auth.log.newer' | translate }}
+          </button>
+          <span class="event-meta">{{ 'auth.log.page' | translate: { page: current.page } }}</span>
+          <button type="button" class="btn btn-secondary" id="kc-sign-in-log-older" [disabled]="!hasNext() || loading()" (click)="go(1)">
+            {{ 'auth.log.older' | translate }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</section>

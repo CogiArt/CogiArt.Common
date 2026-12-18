@@ -58,5 +58,15 @@
     </div>
   </section>
 
-  <div class="bottom-border-space"></div>
-</main>
+  <section aria-labelledby="demo-settings-security-heading">
+    <h2 id="demo-settings-security-heading" class="demo-settings-section-heading">
+      {{ 'demo.settings.section.security' | translate }}
+    </h2>
+
+    <div id="demo-settings-security-row" class="container-profilline demo-settings-row">
+      <kc-totp-card id="demo-totp-card" class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card" />
+      <kc-sign-in-log-card id="demo-sign-in-log-card" class="container-profile-small border-right-card border-bottom-card" />
+    </div>
+  </section>
+
+  <div class="bottom-border-space"></div></main>

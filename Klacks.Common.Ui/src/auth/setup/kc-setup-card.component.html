@@ -1,0 +1,96 @@
+<section class="card" aria-labelledby="kc-setup-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-setup-title">{{ 'auth.setup.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <div class="card-body">
+    @if (recoveryCodes(); as codes) {
+      <kc-recovery-codes [codes]="codes" (dismissed)="finish()" />
+    } @else {
+      <p class="intro" id="kc-setup-intro">{{ 'auth.setup.intro' | translate }}</p>
+      <form id="kc-setup" (submit)="$event.preventDefault(); submit()">
+        @if (needsSetupCode()) {
+          <div class="field">
+            <label class="form-label" for="kc-setup-code">{{ 'auth.setup.setup-code' | translate }}</label>
+            <input
+              class="form-control"
+              type="text"
+              id="kc-setup-code"
+              name="setup-code"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="kc-setup-code-hint"
+              [value]="setupCode()"
+              [disabled]="busy() || enrolment() !== null"
+              (input)="setupCode.set(inputValue($event))"
+            />
+            <div class="form-text" id="kc-setup-code-hint">{{ 'auth.setup.setup-code-hint' | translate }}</div>
+          </div>
+        }
+        <div class="field">
+          <label class="form-label" for="kc-setup-password">{{ 'auth.setup.password' | translate }}</label>
+          <input
+            class="form-control"
+            type="password"
+            id="kc-setup-password"
+            name="new-password"
+            autocomplete="new-password"
+            aria-describedby="kc-setup-password-hint"
+            [value]="password()"
+            [disabled]="busy()"
+            (input)="password.set(inputValue($event))"
+          />
+          <div class="form-text" id="kc-setup-password-hint">
+            {{ 'auth.setup.password-hint' | translate: { min: state()?.passwordMinLength ?? 0, max: state()?.passwordMaxLength ?? 0 } }}
+          </div>
+        </div>
+        <div class="field">
+          <label class="form-label" for="kc-setup-repeat">{{ 'auth.setup.repeat' | translate }}</label>
+          <input
+            class="form-control"
+            type="password"
+            id="kc-setup-repeat"
+            name="repeat-password"
+            autocomplete="new-password"
+            [value]="repeat()"
+            [disabled]="busy()"
+            (input)="repeat.set(inputValue($event))"
+          />
+        </div>
+        @if (needsAuthenticator()) {
+          <h4 class="step-title" id="kc-setup-authenticator-title">{{ 'auth.setup.authenticator-title' | translate }}</h4>
+          <p class="note" id="kc-setup-authenticator-hint">{{ 'auth.setup.authenticator-hint' | translate }}</p>
+          @if (enrolment(); as started) {
+            <kc-qr-code class="qr" [data]="started.otpAuthUri" />
+            <p class="note">{{ 'auth.totp.secret-hint' | translate }}</p>
+            <code class="secret" id="kc-setup-secret">{{ started.secret }}</code>
+            <div class="field">
+              <label class="form-label" for="kc-setup-totp">{{ 'auth.code' | translate }}</label>
+              <input
+                class="form-control"
+                type="text"
+                id="kc-setup-totp"
+                name="one-time-code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                [value]="code()"
+                [disabled]="busy()"
+                (input)="code.set(inputValue($event))"
+              />
+            </div>
+          } @else {
+            <button type="button" class="btn btn-secondary start-btn" id="kc-setup-start-authenticator" [disabled]="busy()" (click)="startAuthenticator()">
+              {{ 'auth.setup.start-authenticator' | translate }}
+            </button>
+          }
+        }
+        <div class="field-error" id="kc-setup-error" role="alert" aria-live="assertive">
+          @if (error(); as text) {
+            <p class="error-text">{{ text.key | translate: text.params }}</p>
+          }
+        </div>
+        <button type="submit" class="btn btn-primary" id="kc-setup-submit" [disabled]="busy()">{{ 'auth.setup.submit' | translate }}</button>
+      </form>
+    }
+  </div>
+</section>

@@ -1,0 +1,83 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.note {
+  @include page.settings-card-note;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.event-list {
+  @include page.settings-list;
+}
+
+.event-row {
+  @include page.settings-list-row;
+}
+
+.event-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.event-meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.event-outcome[data-outcome="0"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.event-outcome[data-outcome="1"] {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}
+
+.event-current {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}
+
+.paging {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceMd);
+}

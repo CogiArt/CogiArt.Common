@@ -36,7 +36,8 @@
       "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
       "@angular/forms": ["./node_modules/@angular/forms/types/forms"],
       "@ng-bootstrap/ng-bootstrap": ["./node_modules/@ng-bootstrap/ng-bootstrap/types/ng-bootstrap"],
-      "rxjs": ["./node_modules/rxjs/dist/types/index"]
+      "rxjs": ["./node_modules/rxjs/dist/types/index"],
+      "uqr": ["./node_modules/uqr/dist/index"]
     }
   },
   "angularCompilerOptions": {

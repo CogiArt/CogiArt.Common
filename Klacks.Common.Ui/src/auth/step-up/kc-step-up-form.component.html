@@ -1,0 +1,38 @@
+<form class="step-up" id="kc-step-up" (submit)="$event.preventDefault(); submit()">
+  <p class="step-up-hint" id="kc-step-up-hint">{{ 'auth.step-up.hint' | translate }}</p>
+  <div class="field">
+    <label class="form-label" for="kc-step-up-password">{{ 'auth.password' | translate }}</label>
+    <input
+      class="form-control"
+      type="password"
+      id="kc-step-up-password"
+      name="current-password"
+      autocomplete="current-password"
+      [value]="password()"
+      [disabled]="busy()"
+      (input)="password.set(inputValue($event))"
+    />
+  </div>
+  @if (needsCode()) {
+    <div class="field">
+      <label class="form-label" for="kc-step-up-code">{{ 'auth.code' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="kc-step-up-code"
+        name="one-time-code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        [value]="code()"
+        [disabled]="busy()"
+        (input)="code.set(inputValue($event))"
+      />
+    </div>
+  }
+  <div class="field-error" id="kc-step-up-error" role="alert" aria-live="assertive">
+    @if (error(); as text) {
+      <p class="error-text">{{ text.key | translate: text.params }}</p>
+    }
+  </div>
+  <button type="submit" class="btn btn-primary" id="kc-step-up-submit" [disabled]="busy()">{{ 'auth.step-up.confirm' | translate }}</button>
+</form>

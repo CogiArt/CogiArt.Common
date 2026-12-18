@@ -6,12 +6,12 @@ import { fileURLToPath } from 'url';
 
 const SOURCE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CORE_ENTRY = join(SOURCE_ROOT, 'core', 'index.ts');
-const SECONDARY_ENTRIES = [join(SOURCE_ROOT, 'core', 'forms'), join(SOURCE_ROOT, 'core', 'dialog')];
-const FORBIDDEN_PACKAGES = ['@angular/forms', '@ng-bootstrap/ng-bootstrap'];
+const SECONDARY_ENTRIES = [join(SOURCE_ROOT, 'core', 'forms'), join(SOURCE_ROOT, 'core', 'dialog'), join(SOURCE_ROOT, 'auth')];
+const FORBIDDEN_PACKAGES = ['@angular/forms', '@ng-bootstrap/ng-bootstrap', 'uqr'];
 const IMPORT_PATTERN = /(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const RULE =
   'Every app imports @klacks/common/core into its first bundle, so nothing reachable from core/index.ts may import @angular/forms ' +
-  'or ng-bootstrap, or a file of the secondary entries @klacks/common/core/forms and @klacks/common/core/dialog.';
+  'or ng-bootstrap or uqr, or a file of the secondary entries @klacks/common/core/forms, @klacks/common/core/dialog and @klacks/common/auth.';
 
 function resolveRelative(fromFile: string, specifier: string): string | null {
   const base = resolve(dirname(fromFile), specifier);

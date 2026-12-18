@@ -1,0 +1,17 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The i18n keys of the refusals the Auth cards show.
+ */
+export const AuthErrorKeys = {
+  WRONG: 'auth.error.wrong',
+  CODE_REQUIRED: 'auth.error.code-required',
+  CODE_WRONG: 'auth.error.code-wrong',
+  TOO_MANY: 'auth.error.too-many',
+  PASSWORD_RULES: 'auth.error.password-rules',
+  PASSWORD_MISMATCH: 'auth.error.password-mismatch',
+  SETUP_CODE: 'auth.error.setup-code',
+  NO_ENROLMENT: 'auth.error.no-enrolment',
+  NOT_POSSIBLE: 'auth.error.not-possible',
+  FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
+} as const;

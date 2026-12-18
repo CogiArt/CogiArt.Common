@@ -1,0 +1,50 @@
+<section class="card" aria-labelledby="kc-sign-in-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-sign-in-title">{{ 'auth.sign-in.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <form class="card-body" id="kc-sign-in" (submit)="$event.preventDefault(); submit()">
+    <div class="field">
+      <label class="form-label" for="kc-sign-in-password">{{ 'auth.password' | translate }}</label>
+      <input
+        class="form-control"
+        type="password"
+        id="kc-sign-in-password"
+        name="current-password"
+        autocomplete="current-password"
+        required
+        [value]="password()"
+        [disabled]="busy()"
+        (input)="password.set(inputValue($event))"
+      />
+    </div>
+    @if (needsCode()) {
+      <div class="field">
+        <label class="form-label" for="kc-sign-in-code">
+          {{ (useRecoveryCode() ? 'auth.recovery-code' : 'auth.code') | translate }}
+        </label>
+        <input
+          class="form-control"
+          type="text"
+          id="kc-sign-in-code"
+          name="one-time-code"
+          spellcheck="false"
+          [attr.inputmode]="useRecoveryCode() ? 'text' : 'numeric'"
+          [attr.autocomplete]="useRecoveryCode() ? 'off' : 'one-time-code'"
+          [value]="code()"
+          [disabled]="busy()"
+          (input)="code.set(inputValue($event))"
+        />
+        <button type="button" class="btn btn-link switch-btn" id="kc-sign-in-switch" (click)="toggleRecoveryCode()">
+          {{ (useRecoveryCode() ? 'auth.sign-in.use-code' : 'auth.sign-in.use-recovery-code') | translate }}
+        </button>
+      </div>
+    }
+    <div class="field-error" id="kc-sign-in-error" role="alert" aria-live="assertive">
+      @if (error(); as text) {
+        <p class="error-text">{{ text.key | translate: text.params }}</p>
+      }
+    </div>
+    <button type="submit" class="btn btn-primary" id="kc-sign-in-submit" [disabled]="busy()">{{ 'auth.sign-in.submit' | translate }}</button>
+  </form>
+</section>

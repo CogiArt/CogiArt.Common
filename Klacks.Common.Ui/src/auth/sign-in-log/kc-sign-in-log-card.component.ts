@@ -1,0 +1,84 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Card "Sign-ins": the sign-in log of the owner, newest first, one page at a time (20 rows, back and forward): when, what happened, the
+ * outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current session is marked.
+ * The API keeps the log for a limited time and never answers session ids.
+ * @param page - The page shown, counted from 1
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TranslateModule } from '@ngx-translate/core';
+import { KcIconCommandDirective, KcTimestampPipe, LoadedResource } from '../../core';
+import { LanguageService } from '../../language';
+import { AUTH_ICONS } from '../shared/auth-icons.constants';
+import { DataAuthService } from '../shared/data-auth.service';
+import { SignInEventPage } from '../shared/sign-in-event-page.interface';
+import { SignInEvent } from '../shared/sign-in-event.interface';
+import {
+  SIGN_IN_EVENT_BROWSERS,
+  SIGN_IN_EVENT_KIND_KEYS,
+  SIGN_IN_EVENT_METHOD_KEYS,
+  SIGN_IN_EVENT_OTHER_KIND_KEY,
+  SIGN_IN_EVENT_OUTCOME_KEYS,
+  SIGN_IN_EVENT_PLATFORMS,
+  SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY,
+} from '../shared/sign-in-event-keys.constants';
+
+const PAGE_SIZE = 20;
+const DEVICE_SEPARATOR = ' · ';
+
+@Component({
+  selector: 'kc-sign-in-log-card',
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe],
+  templateUrl: './kc-sign-in-log-card.component.html',
+  styleUrl: './kc-sign-in-log-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcSignInLogCardComponent implements OnInit {
+  private readonly api = inject(DataAuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly page = signal(1);
+  private readonly resource = new LoadedResource<SignInEventPage | null>(() => this.api.events(this.page(), PAGE_SIZE), null, this.destroyRef);
+  protected readonly events = this.resource.value;
+  protected readonly loading = this.resource.loading;
+  protected readonly errorKey = this.resource.errorKey;
+  protected readonly language = inject(LanguageService).language;
+  protected readonly icons = AUTH_ICONS;
+  protected readonly hasNext = computed(() => {
+    const current = this.events();
+    return current !== null && current.page * current.pageSize < current.totalCount;
+  });
+
+  ngOnInit(): void {
+    this.resource.load();
+  }
+
+  protected reload(): void {
+    this.resource.load();
+  }
+
+  protected go(step: number): void {
+    this.page.update((value) => Math.max(1, value + step));
+    this.resource.load();
+  }
+
+  protected kindKey(event: SignInEvent): string {
+    return SIGN_IN_EVENT_KIND_KEYS[event.kind] ?? SIGN_IN_EVENT_OTHER_KIND_KEY;
+  }
+
+  protected outcomeKey(event: SignInEvent): string {
+    return SIGN_IN_EVENT_OUTCOME_KEYS[event.outcome] ?? SIGN_IN_EVENT_OUTCOME_KEYS[1];
+  }
+
+  protected methodKey(event: SignInEvent): string | null {
+    return event.method === null ? null : (SIGN_IN_EVENT_METHOD_KEYS[event.method] ?? null);
+  }
+
+  protected device(event: SignInEvent): string | null {
+    const parts = [SIGN_IN_EVENT_PLATFORMS[event.devicePlatform], SIGN_IN_EVENT_BROWSERS[event.deviceBrowser]].filter((part) => !!part);
+    return parts.length === 0 ? null : parts.join(DEVICE_SEPARATOR);
+  }
+
+  protected readonly unknownDeviceKey = SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY;
+}

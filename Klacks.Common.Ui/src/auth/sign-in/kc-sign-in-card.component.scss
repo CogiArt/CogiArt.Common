@@ -1,0 +1,25 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.field {
+  margin-bottom: var(--spaceMd);
+}
+
+.switch-btn {
+  padding: 0;
+}

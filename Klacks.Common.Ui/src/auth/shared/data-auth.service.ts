@@ -1,0 +1,84 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * HTTP client of the session routes below the app's API base (KC_API_BASE), through the app's HttpClient (the session cookie goes
+ * along by itself; headers the app needs come from its interceptors). Every write is sent once, with no retry. Passwords, codes,
+ * secrets and recovery codes pass through and are never kept or logged here.
+ * @param page - The page of the sign-in log, counted from 1
+ * @param pageSize - Rows per page
+ */
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { KC_API_BASE } from '../../core';
+import { AuthRoutes } from './auth-routes.constants';
+import { RecoveryCodes } from './recovery-codes.interface';
+import { SecondFactorStatus } from './second-factor-status.interface';
+import { SessionState } from './session-state.interface';
+import { SetupRequest } from './setup-request.interface';
+import { SignInEventPage } from './sign-in-event-page.interface';
+import { SignInRequest } from './sign-in-request.interface';
+import { TotpEnrolment } from './totp-enrolment.interface';
+
+@Injectable({ providedIn: 'root' })
+export class DataAuthService {
+  private readonly http = inject(HttpClient);
+  private readonly apiBase = inject(KC_API_BASE);
+
+  state(): Observable<SessionState> {
+    return this.http.get<SessionState>(this.url(AuthRoutes.STATE));
+  }
+
+  checkSetupCode(setupCode: string): Observable<void> {
+    return this.http.post<void>(this.url(AuthRoutes.SETUP_CODE), { setupCode });
+  }
+
+  startSetupAuthenticator(setupCode: string | undefined): Observable<TotpEnrolment> {
+    return this.http.post<TotpEnrolment>(this.url(AuthRoutes.SETUP_AUTHENTICATOR), { setupCode });
+  }
+
+  setUp(body: SetupRequest): Observable<RecoveryCodes | null> {
+    return this.http.post<RecoveryCodes | null>(this.url(AuthRoutes.SETUP), body);
+  }
+
+  signIn(body: SignInRequest): Observable<void> {
+    return this.http.post<void>(this.url(AuthRoutes.LOGIN), body);
+  }
+
+  signOut(): Observable<void> {
+    return this.http.post<void>(this.url(AuthRoutes.LOGOUT), {});
+  }
+
+  stepUp(password: string, code: string | undefined): Observable<void> {
+    return this.http.post<void>(this.url(AuthRoutes.STEP_UP), { password, code });
+  }
+
+  secondFactor(): Observable<SecondFactorStatus> {
+    return this.http.get<SecondFactorStatus>(this.url(AuthRoutes.SECOND_FACTOR));
+  }
+
+  startTotp(currentCode: string | undefined): Observable<TotpEnrolment> {
+    return this.http.post<TotpEnrolment>(this.url(AuthRoutes.TOTP_ENROLMENT), { currentCode });
+  }
+
+  confirmTotp(code: string): Observable<RecoveryCodes> {
+    return this.http.post<RecoveryCodes>(this.url(AuthRoutes.TOTP), { code });
+  }
+
+  disableTotp(code: string): Observable<void> {
+    return this.http.post<void>(this.url(AuthRoutes.TOTP_DISABLE), { code });
+  }
+
+  renewRecoveryCodes(currentCode: string | undefined): Observable<RecoveryCodes> {
+    return this.http.post<RecoveryCodes>(this.url(AuthRoutes.RECOVERY_CODES), { currentCode });
+  }
+
+  events(page: number, pageSize: number): Observable<SignInEventPage> {
+    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
+    return this.http.get<SignInEventPage>(this.url(AuthRoutes.EVENTS), { params });
+  }
+
+  private url(route: string): string {
+    return `${this.apiBase}${route}`;
+  }
+}

@@ -1,0 +1,24 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The session routes of the Auth area below the app's API base (KC_API_BASE).
+ */
+export const AuthRoutes = {
+  STATE: '/session',
+  SETUP_CODE: '/session/setup/code',
+  SETUP_AUTHENTICATOR: '/session/setup/authenticator',
+  SETUP: '/session/setup',
+  LOGIN: '/session/login',
+  LOGOUT: '/session/logout',
+  EVENTS: '/session/events',
+  STEP_UP: '/session/step-up',
+  SECOND_FACTOR: '/session/second-factor',
+  TOTP_ENROLMENT: '/session/totp/enrolment',
+  TOTP: '/session/totp',
+  TOTP_DISABLE: '/session/totp/disable',
+  RECOVERY_CODES: '/session/recovery-codes',
+} as const;
+
+export const FRESH_SIGN_IN_HEADER = 'X-Kc-Fresh-Sign-In';
+export const FRESH_SIGN_IN_REQUIRED = 'required';
+export const RETRY_AFTER_HEADER = 'Retry-After';

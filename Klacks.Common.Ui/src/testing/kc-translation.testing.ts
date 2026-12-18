@@ -19,6 +19,10 @@ import coreEn from '../core/i18n/en.json';
 import coreFr from '../core/i18n/fr.json';
 import coreIt from '../core/i18n/it.json';
 import llmDe from '../llm/i18n/de.json';
+import authDe from '../auth/i18n/de.json';
+import authEn from '../auth/i18n/en.json';
+import authFr from '../auth/i18n/fr.json';
+import authIt from '../auth/i18n/it.json';
 import mcpDe from '../mcp/i18n/de.json';
 import llmEn from '../llm/i18n/en.json';
 import mcpEn from '../mcp/i18n/en.json';
@@ -153,10 +157,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe],
-  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn],
-  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr],
-  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt],
+  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe],
+  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn],
+  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr],
+  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {

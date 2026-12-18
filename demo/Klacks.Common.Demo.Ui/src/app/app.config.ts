@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Composition root of the demo: HTTP client with the demo request header, translations (library texts merged with the demo's
+ * Composition root of the demo: HTTP client with the demo request header and the session interceptor (a 401 loads the session state again), translations (library texts merged with the demo's
  * own), the library configuration with all four languages, the public address of the API for the MCP connection examples, the demo notifier (passed as a class; the library
  * wires its failures to it), the demo's microphone permission reset and its speech settings opener (scrolls to the card), and the start of theme, language and the server
  * preferences. The first page waits until the language file is loaded.
@@ -20,11 +20,12 @@ import { demoMicPermissionReset } from './demo-mic-permission-reset';
 import { demoOpenSpeechSettings } from './demo-open-speech-settings';
 import { DemoNotifier } from './demo-notifier';
 import { demoRequestInterceptor } from './demo-request.interceptor';
+import { demoSessionInterceptor } from './demo-session.interceptor';
 import { DemoTranslateLoader } from './demo-translate-loader';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideHttpClient(withInterceptors([demoRequestInterceptor])),
+    provideHttpClient(withInterceptors([demoRequestInterceptor, demoSessionInterceptor])),
     provideKlacksCommon({
       storagePrefix: DEMO_STORAGE_PREFIX,
       appName: DEMO_APP_NAME,

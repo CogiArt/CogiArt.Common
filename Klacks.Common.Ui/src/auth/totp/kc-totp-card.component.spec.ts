@@ -1,0 +1,93 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpTestingController } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { AuthTestContext, configureAuthTest, SESSION_URL, SIGNED_OUT } from '../shared/auth-test-setup.testing';
+import { SecondFactorStatus } from '../shared/second-factor-status.interface';
+import { KcTotpCardComponent } from './kc-totp-card.component';
+
+const STATUS_URL = '/api/session/second-factor';
+const OFF: SecondFactorStatus = { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false };
+const ON: SecondFactorStatus = { totpEnabled: true, totpEnrolledUtc: '2026-12-18T09:00:00Z', recoveryCodesLeft: 10, canDisable: true, replaceNeedsCurrentCode: true };
+const ENROLMENT = { secret: 'JBSWY3DPEHPK3PXP', otpAuthUri: 'otpauth://totp/Test:owner?secret=JBSWY3DPEHPK3PXP', expiresUtc: 'x', enrolmentId: null };
+
+describe('KcTotpCardComponent', () => {
+  let fixture: ComponentFixture<KcTotpCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let context: AuthTestContext;
+
+  const create = async (status: SecondFactorStatus): Promise<void> => {
+    context = configureAuthTest(KcTotpCardComponent);
+    http = context.http;
+    fixture = TestBed.createComponent(KcTotpCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne(STATUS_URL).flush(status);
+    await settle(fixture);
+  };
+  const click = async (id: string): Promise<void> => {
+    (host.querySelector(`#${id}`) as HTMLButtonElement).click();
+    await settle(fixture);
+  };
+  const type = async (id: string, value: string): Promise<void> => {
+    typeInto(host.querySelector(`#${id}`) as HTMLInputElement, value);
+    await settle(fixture);
+  };
+
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('sets up the authenticator: QR code and secret, confirm with the code, recovery codes once, then the new state', async () => {
+    await create(OFF);
+    expect(textOf(host.querySelector('#kc-totp-state'))).toContain('Off');
+
+    await click('kc-totp-start');
+    const start = http.expectOne('/api/session/totp/enrolment');
+    expect(start.request.body).toEqual({ currentCode: undefined });
+    start.flush(ENROLMENT);
+    await settle(fixture);
+    expect(textOf(host.querySelector('#kc-totp-secret'))).toBe(ENROLMENT.secret);
+
+    await type('kc-totp-confirm-code', '123456');
+    await click('kc-totp-confirm');
+    const confirm = http.expectOne('/api/session/totp');
+    expect(confirm.request.body).toEqual({ code: '123456' });
+    confirm.flush({ recoveryCodes: ['AAAAA-BBBBB'] });
+    http.expectOne(STATUS_URL).flush(ON);
+    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn', secondFactorRequired: true });
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#kc-recovery-list'))).toBe('AAAAA-BBBBB');
+    expect(host.querySelector('#kc-totp-secret')).toBeNull();
+    expect(context.notifier.success).toHaveBeenCalledWith('auth.totp.enabled-done');
+    await click('kc-recovery-dismiss');
+    expect(textOf(host.querySelector('#kc-totp-left'))).toContain('10');
+  });
+
+  it('shows the step-up form when the API asks for a fresh sign-in, and the hint to repeat after it', async () => {
+    await create(ON);
+    await type('kc-totp-code', '111111');
+    await click('kc-totp-renew');
+    const renew = http.expectOne('/api/session/recovery-codes');
+    expect(renew.request.body).toEqual({ currentCode: '111111' });
+    renew.flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    expect(host.querySelector('#kc-step-up')).not.toBeNull();
+    expect(host.querySelector('#kc-step-up-code')).not.toBeNull();
+
+    await type('kc-step-up-password', 'correct horse battery');
+    await type('kc-step-up-code', '222222');
+    await click('kc-step-up-submit');
+    const stepUp = http.expectOne('/api/session/step-up');
+    expect(stepUp.request.body).toEqual({ password: 'correct horse battery', code: '222222' });
+    stepUp.flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+
+    expect(host.querySelector('#kc-step-up')).toBeNull();
+    expect(textOf(host.querySelector('#kc-totp-error'))).toBe('Confirmed. Now run the action once more.');
+  });
+});

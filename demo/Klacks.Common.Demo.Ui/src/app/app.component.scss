@@ -1,0 +1,23 @@
+.demo-session-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--spaceMd) var(--spaceXl) 0;
+}
+
+.demo-auth-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spaceMd);
+  padding: var(--space4xl) var(--spaceXl);
+}
+
+.demo-auth-card {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.demo-session-error {
+  margin: 0;
+  color: var(--colorInvalid);
+}

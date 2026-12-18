@@ -1,0 +1,47 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.intro,
+.note {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: var(--spaceMd);
+}
+
+.step-title {
+  margin: var(--spaceLg) 0 var(--spaceSm);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.qr {
+  margin-bottom: var(--spaceMd);
+}
+
+.secret {
+  display: block;
+  margin-bottom: var(--spaceMd);
+  font-family: var(--fontFamilyMono);
+  overflow-wrap: anywhere;
+}
+
+.start-btn {
+  margin-bottom: var(--spaceMd);
+}

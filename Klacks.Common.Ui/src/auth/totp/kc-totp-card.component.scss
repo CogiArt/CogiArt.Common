@@ -1,0 +1,48 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.note,
+.state {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: var(--spaceMd);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceMd);
+  margin-bottom: var(--spaceMd);
+}
+
+.qr {
+  margin-bottom: var(--spaceMd);
+}
+
+.secret {
+  display: block;
+  margin-bottom: var(--spaceMd);
+  font-family: var(--fontFamilyMono);
+  overflow-wrap: anywhere;
+}

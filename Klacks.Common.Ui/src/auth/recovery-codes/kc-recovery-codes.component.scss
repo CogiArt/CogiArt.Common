@@ -1,0 +1,36 @@
+:host {
+  display: block;
+}
+
+.recovery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.recovery-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.recovery-warning {
+  margin: 0;
+  font-weight: 600;
+}
+
+.recovery-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spaceXs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--fontFamilyMono);
+}
+
+.recovery-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+}

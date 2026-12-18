@@ -1,0 +1,24 @@
+<div class="alert alert-warning recovery" role="group" aria-labelledby="kc-recovery-title">
+  <h4 class="recovery-title" id="kc-recovery-title">{{ 'auth.recovery.title' | translate }}</h4>
+  <p class="recovery-warning" id="kc-recovery-warning">{{ 'auth.recovery.warning' | translate }}</p>
+  <ul class="recovery-list" id="kc-recovery-list" aria-describedby="kc-recovery-warning">
+    @for (code of codes(); track code) {
+      <li class="recovery-code"><code>{{ code }}</code></li>
+    }
+  </ul>
+  <div class="recovery-actions">
+    <button
+      kcIconCommand
+      type="button"
+      id="kc-recovery-copy"
+      [label]="(copied() ? 'auth.copied' : 'auth.copy') | translate"
+      [tone]="copied() ? 'active' : 'default'"
+      (click)="copy()"
+    >
+      <fa-icon [icon]="copied() ? icons.copied : icons.copy" aria-hidden="true" />
+    </button>
+    <button type="button" class="btn btn-secondary" id="kc-recovery-dismiss" (click)="dismissed.emit()">
+      {{ 'auth.recovery.dismiss' | translate }}
+    </button>
+  </div>
+</div>

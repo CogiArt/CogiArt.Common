@@ -99,6 +99,8 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
       },
     ],
   ],
+  ['/api/session/second-factor', { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false }],
+  ['/api/session/events?page=1&pageSize=20', { items: [], totalCount: 0, page: 1, pageSize: 20 }],
 ];
 
 describe('SettingsPageComponent', () => {
@@ -186,6 +188,14 @@ describe('SettingsPageComponent', () => {
     expect(taskCard?.textContent).toContain('Ohne Modell keine Korrektur');
   });
 
+  it('shows the section "Security" with the authenticator card and the sign-in log', async () => {
+    await render('en');
+
+    expect(text('#demo-settings-security-heading')).toBe('Security');
+    expect(text('#kc-totp-title')).toBe('Authenticator app');
+    expect(text('#kc-sign-in-log-empty')).toBe('No sign-ins yet.');
+  });
+
   it('shows the section "AI tools" with the token card, its tokens and the connection example of the demo API', async () => {
     await render('de');
 
@@ -208,7 +218,7 @@ describe('SettingsPageComponent', () => {
   it.each(UI_LANGUAGES.map((language) => [language]))('shows no raw key in %s', async (language) => {
     await render(language);
 
-    expect(element().textContent).not.toMatch(/\b(?:demo|profile|theme|settings|speech|common|assistant)\.[a-z-]+\.[a-z-]+/);
+    expect(element().textContent).not.toMatch(/\b(?:demo|profile|theme|settings|speech|common|assistant|auth)\.[a-z-]+\.[a-z-]+/);
   });
 
   it('shows the error text the library reports and none before', async () => {

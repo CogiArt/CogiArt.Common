@@ -1,0 +1,39 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The i18n keys of the values of a sign-in log row, by the numbers of the API's lists (kind, outcome, method, platform, browser). A
+ * number the library does not know (an app's own kind from 20 on) shows the "other" text.
+ */
+export const SIGN_IN_EVENT_KIND_KEYS: readonly string[] = [
+  'auth.log.kind.sign-in',
+  'auth.log.kind.setup',
+  'auth.log.kind.password-change',
+  'auth.log.kind.sign-out',
+  'auth.log.kind.device-sign-out',
+  'auth.log.kind.sign-out-everywhere',
+  'auth.log.kind.address-locked',
+  'auth.log.kind.password-path-locked',
+  'auth.log.kind.recovery-path-locked',
+  'auth.log.kind.password-change-locked',
+  'auth.log.kind.sign-in-reset',
+  'auth.log.kind.totp-enabled',
+  'auth.log.kind.totp-disabled',
+  'auth.log.kind.recovery-codes-renewed',
+  'auth.log.kind.step-up',
+  'auth.log.kind.step-up-locked',
+  'auth.log.kind.second-factor-refused',
+  'auth.log.kind.passkey-added',
+  'auth.log.kind.passkey-removed',
+  'auth.log.kind.locks-lifted',
+];
+export const SIGN_IN_EVENT_OTHER_KIND_KEY = 'auth.log.kind.other';
+export const SIGN_IN_EVENT_OUTCOME_KEYS: readonly string[] = ['auth.log.outcome.succeeded', 'auth.log.outcome.failed'];
+export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [
+  'auth.log.method.password',
+  'auth.log.method.password-totp',
+  'auth.log.method.password-recovery-code',
+  'auth.log.method.passkey',
+];
+export const SIGN_IN_EVENT_PLATFORMS: readonly string[] = ['', 'iPhone', 'iPad', 'Android', 'Windows', 'macOS', 'Linux'];
+export const SIGN_IN_EVENT_BROWSERS: readonly string[] = ['', 'Safari', 'Chrome', 'Edge', 'Firefox'];
+export const SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY = 'auth.log.device-unknown';
