@@ -19,7 +19,8 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in. Every failure
 /// (no or two headers, wrong shape, unknown, revoked or expired token) counts for the brake and gets the same answer: 401 with
 /// <c>WWW-Authenticate: Bearer</c> and an empty body. The last use is written at most once per interval. Neither header nor token nor
-/// hash is logged. Off the route the challenge is a plain 401 and nothing is counted. A blocked client's 429 carries no challenge; the library lowers this handler's log category to Warning so the framework's per-request lines stay out.
+/// hash is logged. Every failure is counted before any wait the client could cancel (the lookup itself ignores the client's abort), so
+/// aborting a request never saves a guess. Off the route the challenge is a plain 401 and nothing is counted. A blocked client's 429 carries no challenge; the library lowers this handler's log category to Warning so the framework's per-request lines stay out.
 /// </summary>
 public sealed class McpTokenAuthenticationHandler(
     IOptionsMonitor<McpTokenSchemeOptions> schemeOptions,
@@ -60,17 +61,18 @@ public sealed class McpTokenAuthenticationHandler(
 
         var now = time.GetUtcNow().UtcDateTime;
         var token = wellFormed
-            ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, Context.RequestAborted)
+            ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, CancellationToken.None)
             : null;
         if (token is null)
         {
-            if (wellFormed && brake.LookupCeilingReached())
+            var overCeiling = wellFormed && brake.LookupCeilingReached();
+            brake.RegisterFailure(clientKey, wellFormed);
+            if (overCeiling)
             {
                 Context.Items[BrakedKey] = true;
                 await DelayAsync(mcp.Limits.FailedLookupDelayMilliseconds);
             }
 
-            brake.RegisterFailure(clientKey, wellFormed);
             return AuthenticateResult.Fail(FailureMessage);
         }
 

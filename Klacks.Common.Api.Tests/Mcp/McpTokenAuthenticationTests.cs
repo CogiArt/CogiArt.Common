@@ -269,6 +269,25 @@ public class McpTokenAuthenticationTests
     }
 
     [Test]
+    public async Task A_request_aborted_during_the_delay_is_still_counted()
+    {
+        await StartAsync(limits =>
+        {
+            limits.FailedLookupsGlobal = 1;
+            limits.FailedSignInsPerAddress = 2;
+            limits.FailedLookupDelayMilliseconds = 60_000;
+        });
+        using var first = await SendAsync(Probe, $"Bearer {WellFormedWrong}");
+        first.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        using var abort = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Should.ThrowAsync<OperationCanceledException>(() => SendAsync(Probe, $"Bearer {WellFormedWrong}", null, abort.Token));
+        using var next = await SendAsync(Probe, null);
+
+        next.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
     public async Task A_full_tracker_evicts_the_oldest_below_limit_client_instead_of_refusing_new_ones()
     {
         await StartAsync(limits =>
@@ -375,7 +394,8 @@ public class McpTokenAuthenticationTests
 
     private static McpTokenRepository<McpTestDbContext> Repository() => new(TestDatabase.CreateMcpContext());
 
-    private async Task<HttpResponseMessage> SendAsync(string path, string? authorization, string? address = null)
+    private async Task<HttpResponseMessage> SendAsync(
+        string path, string? authorization, string? address = null, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         if (authorization is not null)
@@ -388,7 +408,7 @@ public class McpTokenAuthenticationTests
             request.Headers.TryAddWithoutValidation(McpTestHost.AddressHeader, address);
         }
 
-        return await _client.SendAsync(request);
+        return await _client.SendAsync(request, cancellationToken);
     }
 
     private static async Task ShouldBeTheChallengeAsync(HttpResponseMessage response)

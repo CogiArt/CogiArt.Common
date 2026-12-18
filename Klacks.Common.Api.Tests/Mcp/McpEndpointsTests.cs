@@ -1,0 +1,450 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Mcp;
+using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Mcp.Tokens;
+using Klacks.Common.Api.Tests.Integration;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Mcp;
+
+/// <summary>
+/// <c>MapKlacksCommonMcp</c>: refused with the area off and for the MCP scheme as owner scheme; the owner's token routes accept only the
+/// owner's scheme (never an MCP token), create a token once with no-store, list without secrets, revoke idempotently and only visible
+/// tokens, and hand each route to the app's callback with its kind; the MCP route answers only POST with a token, refuses an origin, a
+/// large body, a revoked token and calls over the per-token and the global limit, and marks every answer no-store.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class McpEndpointsTests
+{
+    private const string Owner = "7";
+    private const string OtherOwner = "8";
+    private const string ListTools = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+
+    private WebApplication? _app;
+    private HttpClient _client = null!;
+    private readonly List<(string Pattern, string Method, KcEndpointKind Kind)> _configured = [];
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _configured.Clear();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _client?.Dispose();
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+    }
+
+    [Test]
+    public async Task Mapping_with_the_area_off_is_refused()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(options =>
+            options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
+        builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(options => options.Speech.Enabled = false);
+        await using var app = builder.Build();
+
+        Should.Throw<InvalidOperationException>(() => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName))
+            .Message.ShouldBe(KcMcpOptions.AreaNotEnabledMessage);
+    }
+
+    [TestCase(Klacks.Common.Api.Mcp.Auth.KcMcpAuthentication.SchemeName)]
+    [TestCase("")]
+    [TestCase("  ")]
+    public async Task The_mcp_scheme_or_no_scheme_as_owner_scheme_is_refused(string scheme)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => McpTestHost.StartAsync(app => app.MapKlacksCommonMcp(scheme)));
+
+        failure.Message.ShouldBe(McpEndpoints.OwnerSchemeIsMcpSchemeMessage);
+    }
+
+    [Test]
+    public void Pinning_to_no_scheme_is_refused() =>
+        Should.Throw<ArgumentException>(() => new RouteHandlerBuilderStub().RequireScheme(" "))
+            .Message.ShouldStartWith(KcEndpointAuthorization.MissingSchemeMessage);
+
+    [Test]
+    public async Task Every_owner_route_is_handed_to_the_callback_with_its_kind()
+    {
+        await StartAsync();
+
+        _configured.Select(entry => (entry.Pattern, entry.Method, entry.Kind)).ShouldBe(
+            [
+                (McpRoutes.Settings, "GET", KcEndpointKind.Read),
+                (McpRoutes.Tokens, "GET", KcEndpointKind.Read),
+                (McpRoutes.Tokens, "POST", KcEndpointKind.SecretWrite),
+                (McpRoutes.Token, "DELETE", KcEndpointKind.Destructive),
+            ],
+            ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task A_created_token_is_answered_once_with_no_store_and_listed_without_secrets()
+    {
+        await StartAsync();
+
+        using var created = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "Laptop", scope = "all" });
+
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        created.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var token = (await created.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+        token.Token.ShouldStartWith(KcMcpOptionsTests.ValidPrefix);
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        var listText = await list.Content.ReadAsStringAsync();
+        listText.ShouldContain(token.Id.ToString());
+        listText.ShouldNotContain(token.Token);
+        listText.ShouldNotContain(McpTokenGenerator.Hash(token.Token));
+        list.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_settings_name_route_server_prefix_and_scopes()
+    {
+        await StartAsync();
+
+        using var response = await OwnerAsync(HttpMethod.Get, McpRoutes.Settings, Owner);
+
+        var settings = (await response.Content.ReadFromJsonAsync<McpSettingsSummary>()).ShouldNotBeNull();
+        settings.Route.ShouldBe("/mcp");
+        settings.ServerName.ShouldBe(KcMcpOptionsTests.ValidServerName);
+        settings.TokenPrefix.ShouldBe(KcMcpOptionsTests.ValidPrefix);
+        settings.Scopes.ShouldBe(["work", "all"]);
+        settings.DefaultScope.ShouldBe("work");
+        settings.TokenLifetimeDays.ShouldBe(90);
+    }
+
+    [Test]
+    public async Task An_mcp_token_opens_no_owner_route()
+    {
+        await StartAsync();
+        var token = await CreateAsync(Owner);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, McpRoutes.Tokens);
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token.Token}");
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task Without_the_owner_sign_in_the_token_routes_are_401()
+    {
+        await StartAsync();
+
+        using var response = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [TestCase("", "Label")]
+    [TestCase("ok", "Scope")]
+    public async Task A_refused_input_names_its_field(string label, string field)
+    {
+        await StartAsync();
+
+        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label, scope = field == "Scope" ? "private" : null });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).ShouldContain($"\"{field}\"");
+    }
+
+    [Test]
+    public async Task Over_the_active_limit_is_409()
+    {
+        await StartAsync(options => options.MaxActiveTokensPerOwner = 1);
+        await CreateAsync(Owner);
+
+        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "second" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task A_body_that_is_not_json_is_415()
+    {
+        await StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, McpRoutes.Tokens) { Content = new StringContent("label=x", Encoding.UTF8, "text/plain") };
+        request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, Owner);
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+    }
+
+    [Test]
+    public async Task Revoking_is_idempotent_unknown_and_foreign_tokens_are_404_and_stay_active()
+    {
+        await StartAsync();
+        var mine = await CreateAsync(Owner);
+        var theirs = await CreateAsync(OtherOwner);
+
+        using var first = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{mine.Id}", Owner);
+        using var second = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{mine.Id}", Owner);
+        using var unknown = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{Guid.NewGuid()}", Owner);
+        using var foreign = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{theirs.Id}", Owner);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        second.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        foreign.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var stillWorks = await McpAsync(ListTools, theirs.Token);
+        stillWorks.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task The_mcp_route_answers_a_valid_token_with_no_store()
+    {
+        await StartAsync();
+        var token = await CreateAsync(Owner);
+
+        using var response = await McpAsync(ListTools, token.Token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync()).ShouldContain("\"tools\"");
+    }
+
+    [Test]
+    public async Task The_mcp_route_without_a_token_is_401()
+    {
+        await StartAsync();
+
+        using var response = await McpAsync(ListTools, null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().ShouldBe("Bearer");
+    }
+
+    [Test]
+    public async Task An_owner_sign_in_does_not_open_the_mcp_route()
+    {
+        await StartAsync();
+        using var request = McpRequest(ListTools, null);
+        request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, Owner);
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_revoked_token_is_401_on_the_next_call()
+    {
+        await StartAsync();
+        var token = await CreateAsync(Owner);
+        using var before = await McpAsync(ListTools, token.Token);
+        using var revoke = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{token.Id}", Owner);
+
+        using var after = await McpAsync(ListTools, token.Token);
+
+        before.StatusCode.ShouldBe(HttpStatusCode.OK);
+        after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_request_with_an_origin_is_403_even_with_a_valid_token()
+    {
+        await StartAsync();
+        var token = await CreateAsync(Owner);
+        using var request = McpRequest(ListTools, token.Token);
+        request.Headers.TryAddWithoutValidation("Origin", "https://tool.example");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_allowed_origin_passes()
+    {
+        await StartAsync(options =>
+        {
+            options.OriginMode = McpOriginMode.AllowList;
+            options.AllowedOrigins = ["https://tool.example"];
+        });
+        var token = await CreateAsync(Owner);
+        using var request = McpRequest(ListTools, token.Token);
+        request.Headers.TryAddWithoutValidation("Origin", "https://tool.example");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase("GET")]
+    [TestCase("DELETE")]
+    [TestCase("PUT")]
+    public async Task Other_methods_are_405_with_allow_post(string method)
+    {
+        await StartAsync();
+
+        using var response = await _client.SendAsync(new HttpRequestMessage(new HttpMethod(method), "/mcp"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
+        response.Content.Headers.Allow.ShouldBe(["POST"]);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_body_over_the_limit_is_413()
+    {
+        await StartAsync(options => options.MaxRequestBodyBytes = 200);
+        var token = await CreateAsync(Owner);
+        var large = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"x\":\"" + new string('a', 300) + "\"}}";
+
+        using var withLength = await McpAsync(large, token.Token);
+        using var chunked = await _client.SendAsync(McpRequest(large, token.Token, chunked: true));
+
+        withLength.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        chunked.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Test]
+    public async Task A_small_chunked_body_passes()
+    {
+        await StartAsync();
+        var token = await CreateAsync(Owner);
+
+        using var response = await _client.SendAsync(McpRequest(ListTools, token.Token, chunked: true));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Calls_over_the_per_token_limit_are_429_and_another_token_still_works()
+    {
+        await StartAsync(options => options.Limits.CallsPerToken = 2);
+        var token = await CreateAsync(Owner);
+        var other = await CreateAsync(OtherOwner);
+
+        using var first = await McpAsync(ListTools, token.Token);
+        using var second = await McpAsync(ListTools, token.Token);
+        using var third = await McpAsync(ListTools, token.Token);
+        using var otherToken = await McpAsync(ListTools, other.Token);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        third.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        otherToken.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Calls_over_the_global_limit_are_429_for_every_token()
+    {
+        await StartAsync(options => options.Limits.CallsGlobal = 2);
+        var token = await CreateAsync(Owner);
+        var other = await CreateAsync(OtherOwner);
+
+        using var first = await McpAsync(ListTools, token.Token);
+        using var second = await McpAsync(ListTools, other.Token);
+        using var third = await McpAsync(ListTools, other.Token);
+
+        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task A_batch_is_refused_and_counts_as_one_call()
+    {
+        await StartAsync(options => options.Limits.CallsPerToken = 2);
+        var token = await CreateAsync(Owner);
+
+        using var batch = await McpAsync("[" + ListTools + "," + ListTools + "," + ListTools + "]", token.Token);
+        using var single = await McpAsync(ListTools, token.Token);
+
+        batch.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        single.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private async Task StartAsync(Action<KcMcpOptions>? configure = null)
+    {
+        _app = await McpTestHost.StartAsync(
+            app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName, (builder, kind) =>
+                builder.Add(endpoint =>
+                {
+                    var route = (Microsoft.AspNetCore.Routing.RouteEndpointBuilder)endpoint;
+                    var method = endpoint.Metadata.OfType<Microsoft.AspNetCore.Routing.HttpMethodMetadata>().Single().HttpMethods.Single();
+                    _configured.Add((route.RoutePattern.RawText!, method, kind));
+                })),
+            options =>
+            {
+                options.Scopes = ["work", "all"];
+                options.DefaultScope = "work";
+                configure?.Invoke(options);
+            });
+        _client = _app.GetTestClient();
+    }
+
+    private async Task<McpTokenCreated> CreateAsync(string owner)
+    {
+        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, owner, new { label = "probe" });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+    }
+
+    private async Task<HttpResponseMessage> OwnerAsync(HttpMethod method, string path, string? owner, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (owner is not null)
+        {
+            request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, owner);
+        }
+
+        return await _client.SendAsync(request);
+    }
+
+    private Task<HttpResponseMessage> McpAsync(string body, string? token) => _client.SendAsync(McpRequest(body, token));
+
+    private static HttpRequestMessage McpRequest(string body, string? token, bool chunked = false)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = chunked
+                ? new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes(body)))
+                : new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        if (chunked)
+        {
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+
+        request.Headers.TryAddWithoutValidation("Accept", McpSdkFactsTests.BothAcceptTypes);
+        if (token is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        }
+
+        return request;
+    }
+
+    private sealed class RouteHandlerBuilderStub : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder
+    {
+        public void Add(Action<EndpointBuilder> convention)
+        {
+        }
+    }
+}

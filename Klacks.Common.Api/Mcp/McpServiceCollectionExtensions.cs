@@ -1,12 +1,19 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Reflection;
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp.Auth;
+using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Mcp.Tools;
 using Klacks.Common.Api.Mcp.Tokens;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.Protocol;
 
 namespace Klacks.Common.Api.Mcp;
 
@@ -22,6 +29,11 @@ namespace Klacks.Common.Api.Mcp;
 internal static class McpServiceCollectionExtensions
 {
     internal const string SdkLogCategory = "ModelContextProtocol";
+    internal const string NoRequestServicesMessage = "The MCP request has no service scope.";
+
+    private static readonly string LibraryVersion =
+        typeof(McpServiceCollectionExtensions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? string.Empty;
 
     internal static IServiceCollection AddKlacksCommonMcp<TContext>(this IServiceCollection services)
         where TContext : DbContext
@@ -30,6 +42,17 @@ internal static class McpServiceCollectionExtensions
         services.AddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
         services.AddScoped<McpTokenService>();
         services.AddSingleton<McpFailureBrake>();
+        services.AddSingleton<McpCallLimiter>();
+        services.AddScoped<McpToolDispatcher>();
+        services.AddMcpServer()
+            .WithHttpTransport(transport => transport.SessionMode = HttpServerSessionMode.Stateless)
+            .WithListToolsHandler((request, cancellationToken) => Dispatcher(request.Services).ListToolsAsync(request, cancellationToken))
+            .WithCallToolHandler((request, cancellationToken) => Dispatcher(request.Services).CallToolAsync(request, cancellationToken));
+        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<IOptions<KlacksCommonOptions>>((server, common) =>
+        {
+            server.ServerInfo = new Implementation { Name = common.Value.Mcp.ServerName, Version = LibraryVersion };
+            server.ServerInstructions = common.Value.Mcp.ServerInstructions;
+        });
         services.AddLogging(logging => logging
             .AddFilter(SdkLogCategory, LogLevel.None)
             .AddFilter(typeof(McpTokenAuthenticationHandler).FullName, LogLevel.Warning));
@@ -40,4 +63,7 @@ internal static class McpServiceCollectionExtensions
             new AuthorizationPolicyBuilder(KcMcpAuthentication.SchemeName).RequireAuthenticatedUser().Build()));
         return services;
     }
+
+    private static McpToolDispatcher Dispatcher(IServiceProvider? services) =>
+        (services ?? throw new InvalidOperationException(NoRequestServicesMessage)).GetRequiredService<McpToolDispatcher>();
 }
