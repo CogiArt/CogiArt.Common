@@ -655,8 +655,8 @@ flow, Q2-Q10 as recommended, additions A1-A3); README section 12. Commits `bf3a9
 adds `KcFreshSignInMetadata`; MCP brake log template (task 1).
 
 **Not verified:** a real client (Tauri shell, extension) and its deep link; the pair route in the server mode behind a real proxy;
-several API instances (code store and brake are per process). Known edge: a code made by the session that then changes the password
-still pairs, since that session stays active.
+several API instances (code store and brake are per process). The known edge "a code made by the session that then changes the
+password still pairs" is closed by the review fix D1 below.
 
 ### 8.17 Hosting gaps G1–G3 (2026-12-18)
 
@@ -686,3 +686,28 @@ README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs
 
 **Not verified:** a real TLS proxy (Caddy/nginx) and a real LAN device in front of G1–G3 (TestServer only); Distill not built against
 these commits.
+
+**Review fixes (2026-12-18, security review of the device pairing, no critical/high; decisions by PC 1):**
+
+- **M1 pairing DoS:** the code budget is now 50 wrong tries (`MaxPairingFailures`, 1-100; was 5, which let five tries burn every
+  waiting code), and after a wrong try every try from any address is refused for `GlobalPairingFailureIntervalMilliseconds` (1000)
+  before any code counts (429 + `Retry-After`); the address brake `pair:ip:` stays. Guess chance per code about 50 / 2^40. A pair
+  request without a client address is refused (400 `AddressUnknown`) instead of filling one shared bucket; the server mode needs the
+  proxy's forwarded client address (README 12, no start check: the library cannot see what the proxy sends). Commit `dd06fde`.
+- **M2:** one try/finally from the reservation to the end: released unless completed or discarded, completed only after the device row
+  is committed, never released after the commit; burnt-code audit and brake clearing are best effort (logged). Commit `9029331`.
+- **D1:** password change, authenticator set-up/confirm/removal and the owner reset end every open pairing code at the same moment as
+  the devices (`IPairingCodeRevoker`, an optional constructor parameter of the Auth repositories, registered only with Devices on; one
+  `CodeBurnt` row per ended code). A pairing whose code is ended while its device row is written hands out no token and revokes that
+  device. Commit `2f39efa`.
+- **D2:** leaving the settings page with a waiting code cancels it (best effort, no message). Commit `f8a333f`.
+- **L1:** the audit address is an HMAC-SHA256 under a random key in the new table `device_audit_key`, protected by the app's Data
+  Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`); an unreadable key is replaced. The last address stays in clear on
+  `paired_device` for the owner's card. **Audit gap:** `CodeCreated` and `CodeCancelled` rows (never the code). Commit `802845e`.
+- **L2:** `MaxLifetimeDays` defaults to 365 (BREAKING); "sign out all other sessions" does not revoke devices (tested, documented).
+  Commit `5c03d71`.
+- **Docs only:** L3 custom-scheme squatting and the code on a shared machine's command line (recommend typing the code), L4 address
+  brake behind NAT (accepted like MCP), D3 several instances need sticky routing, D4 CSRF/Origin on the owner routes is the app's duty
+  via the configure callback.
+- **Still open:** a sustained flood blocks pairing while it lasts and burns a waiting code after about 50 s (accepted trade-off of the
+  decided numbers); no real client and no server mode behind a real proxy run.

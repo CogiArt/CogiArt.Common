@@ -2,7 +2,7 @@
 #
 # Checks the Devices area of the running demo API end to end: signs the demo owner in (Auth area, see kc-auth-helpers.ps1), shows a
 # pairing code on the owner route, proves that a wrong code is refused, pairs a device with the right code as a client without cookie,
-# calls GET api/demo/device/ping with the device token, proves that a used code does not pair twice, that the list holds no secret and
+# (after the one-second global pause that follows a wrong try) calls GET api/demo/device/ping with the device token, proves that a used code does not pair twice, that the list holds no secret and
 # shows the last use, and that a revoked device is refused at once. Token and code are never printed. Usage:
 # pwsh scripts/demo-devices-check.ps1 [-BaseUrl http://127.0.0.1:5180]
 param(
@@ -51,6 +51,7 @@ Test-Step 'wrong code is refused (403)' ($wrong.StatusCode -eq 403) "status $($w
 $status = Invoke-WebRequest "$BaseUrl/api/devices/pairing-code" -Headers $demoHeader -SkipHttpErrorCheck -UseBasicParsing
 Test-Step 'code still waits after one wrong try' ($status.StatusCode -eq 200 -and ($status.Content | ConvertFrom-Json).state -eq 'Waiting') "status $($status.StatusCode)"
 
+Start-Sleep -Milliseconds 1100
 $paired = Invoke-Pair $code
 $pairedInfo = $paired.Content | ConvertFrom-Json
 Test-Step 'pair with the right code (201, scope demo)' ($paired.StatusCode -eq 201 -and $pairedInfo.scope -eq 'demo' -and "$($pairedInfo.token)".StartsWith('demo_dev_')) "status $($paired.StatusCode)"
@@ -79,7 +80,7 @@ $after = Invoke-Ping $token
 Test-Step 'revoked device is 401' ($after.StatusCode -eq 401) "status $($after.StatusCode)"
 
 $events = Invoke-WebRequest "$BaseUrl/api/devices/events" -Headers $demoHeader -UseBasicParsing
-Test-Step 'audit holds the pairing and the revocation, no secret' ($events.Content -match 'Paired' -and $events.Content -match 'Revoked' -and -not $events.Content.Contains($token))
+Test-Step 'audit holds the code, the pairing and the revocation, no secret' ($events.Content -match 'CodeCreated' -and $events.Content -match 'Paired' -and $events.Content -match 'Revoked' -and -not $events.Content.Contains($token))
 
 if ($failures -gt 0) { Write-Host "$failures step(s) failed"; exit 1 }
 Write-Host 'all steps passed'

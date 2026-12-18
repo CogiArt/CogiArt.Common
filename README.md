@@ -28,7 +28,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys not built (next) |
-| Devices: device pairing with a one-time code (in-memory HMAC, burnt after 5 wrong tries, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event`, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel | `Devices` | `devices` | done, demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
+| Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -1721,10 +1721,10 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     // o.Devices.OriginMode = DeviceOriginMode.AllowList; o.Devices.AllowedOrigins = ["chrome-extension://*"]; // default RefuseAny
 });
 
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.Devices); // tables paired_device, device_event
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.Devices); // paired_device, device_event, device_audit_key
 
 app.MapKlacksCommonAuth(...);
-app.MapKlacksCommonDevices((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite/AnonymousWrite (the pair route) */ });
+app.MapKlacksCommonDevices((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite/AnonymousWrite (the pair route); your CSRF filter */ });
 app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.User)) // KcDeviceCaller(DeviceId, OwnerId, Scope)
    .RequireDevice("fetch");
 ```
@@ -1732,10 +1732,11 @@ app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.
 | Option | Default | Range |
 | --- | --- | --- |
 | `PairingCodeLifetimeMinutes` | 10 | 1–30 |
-| `MaxPairingFailures` (wrong tries before a code is burnt) | 5 | 1–10 |
+| `MaxPairingFailures` (wrong tries before a code is burnt; every wrong try counts on every waiting code) | 50 | 1–100 |
+| `GlobalPairingFailureIntervalMilliseconds` (after a wrong try, every pair try from any address is refused that long, 429) | 1000 | 1–60000 |
 | `MaxActiveDevices` | 10 | > 0 |
 | `IdleExpiryDays` (a device not used that long stops working) | 90 | 1–365 |
-| `MaxLifetimeDays` | none | > 0 |
+| `MaxLifetimeDays` (a device ends that long after pairing, however often used; null = no limit) | 365 | > 0 or null |
 | `LastUsedWriteIntervalSeconds` (last use written at most that often per device) | 300 | > 0 |
 | `RetentionDays` (ended devices kept for the list) / `EventRetentionDays` (audit) | 30 / 180 | > 0 |
 | `Brake` (wrong device tokens per address and in all, per 60 s) | 20 / 200 | > 0 |
@@ -1747,37 +1748,57 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
 | --- | --- | --- |
 | `GET api/devices/settings` | OwnerRead | `{ serverOrigin, linkScheme, scopes, defaultScope, pairingCodeLifetimeMinutes, maxActiveDevices, idleExpiryDays }` |
 | `GET api/devices` | OwnerRead | at most 200; `{ id, name, label, os, arch, scope, displaySuffix, state, createdUtc, lastUsedUtc, revokedUtc, lastSeenIp, origin }`, never the token |
-| `GET api/devices/events?page=&pageSize=` | OwnerRead | audit `{ id, occurredUtc, kind, deviceId, deviceName, ipHash }`; kinds `Paired`, `Renamed`, `Revoked`, `SelfRevoked`, `RevokedWithSessions`, `CodeBurnt` |
+| `GET api/devices/events?page=&pageSize=` | OwnerRead | audit `{ id, occurredUtc, kind, deviceId, deviceName, ipHash }`; kinds `Paired`, `Renamed`, `Revoked`, `SelfRevoked`, `RevokedWithSessions`, `CodeBurnt`, `CodeCreated`, `CodeCancelled`; never a code or token |
 | `POST api/devices/pairing-code` | OwnerWrite | `{ label?, scope? }`; needs a **fresh sign-in**; 201 `{ code, expiresUtc, link }`; 400 keys `Label`/`Scope`, 409 too many active devices; a new code replaces the owner's waiting one |
 | `GET api/devices/pairing-code` | OwnerRead | `{ state, expiresUtc, deviceId }`, state `None`/`Waiting`/`Paired`/`Burnt`/`Expired`/`Reserved` |
-| `DELETE api/devices/pairing-code` | OwnerWrite | 204, drops a waiting code |
+| `DELETE api/devices/pairing-code` | OwnerWrite | 204, drops a waiting code (audit `CodeCancelled`) |
 | `PUT api/devices/{id}` | OwnerWrite | `{ label }` (≤ 40); 204; 400 key `Label`, 404 unknown or revoked |
 | `DELETE api/devices/{id}` | OwnerWrite | 204 (also when already revoked), 404 |
-| `POST api/devices/pair` | AnonymousWrite | `{ code, name, os?, arch? }`; 201 `{ deviceId, token, scope, serverOrigin }` (the token once); 403 code invalid or origin refused, 409 too many devices, 429 + `Retry-After`; brake `pair:ip:` 5 per 15 min per address |
+| `POST api/devices/pair` | AnonymousWrite | `{ code, name, os?, arch? }`; 201 `{ deviceId, token, scope, serverOrigin }` (the token once); 400 `AddressUnknown` when the client address cannot be determined, 403 code invalid or origin refused, 409 too many devices, 429 + `Retry-After` (address brake `pair:ip:` 5 per 15 min, or the global failure interval) |
 | `GET api/devices/self` / `DELETE api/devices/self` | device token | the calling device; the client ends itself |
 
 - **Code:** 8 characters Crockford Base32, only its HMAC kept in memory (a restart ends every code), one per owner, bound to the
-  session that made it (a signed-out or reset session cannot complete it). Every wrong try counts on every waiting code; the 5th burns
-  it (audit `CodeBurnt`). A right try reserves the code until the device row is written; a failure releases it.
+  session that made it (a signed-out or reset session cannot complete it). Every wrong try counts on every waiting code; the 50th
+  burns it (audit `CodeBurnt`). After a wrong try every try from any address is refused for one second before any code counts, so a
+  flood from many addresses cannot burn codes faster than one wrong try per second (a code then lasts about 50 s of flood), and the
+  chance to guess one code stays about 50 / 2^40. A right try reserves the code until the device row is committed; one try/finally releases it on any failure before that,
+  never after. The audit of a burnt code and clearing the brake are best effort (logged, a pairing never turns into a 500 because of them).
+- **Client address:** the pair route refuses a request whose address is unknown (400 `AddressUnknown`) instead of counting it in one
+  shared bucket that would lock every client out. **Server mode:** the proxy must send the client address (`X-Forwarded-For`, applied by
+  the hosting area's forwarded-headers handling, section 10); behind a proxy that does not, every pairing is refused. There is no start
+  check for this: the library cannot see what the proxy sends.
 - **Token:** prefix + 43 Base64url characters, only its SHA-256 stored, scheme `KlacksCommonDevice`, which answers nothing on routes
   without `RequireDevice`. The origin rule: `RefuseAny` refuses every browser `Origin` on the pair and device routes; `AllowList` lets the
   listed origins pair and binds the device to the origin it paired from.
 - **Recovery restriction:** reads are allowed to a session opened with a recovery code; creating or cancelling a code, renaming and
   revoking are refused (403 + `X-Kc-Restricted: recovery`, UI text `errors.recovery-restricted`).
-- **Lifecycle:** a password change and setting up or removing the authenticator revoke every device (audit `RevokedWithSessions`);
-  the owner reset deletes the devices (the audit stays). The sweeper deletes ended devices after `RetentionDays` and audit rows after
-  `EventRetentionDays`.
+- **Lifecycle:** a password change and setting up or removing the authenticator revoke every device (audit `RevokedWithSessions`) and
+  end every open pairing code at the same moment (audit `CodeBurnt`), also one made by the session that changes the password; a code
+  ended while its device is being written hands out no token and that device is revoked. The owner reset deletes the devices (the audit
+  stays) and ends every code. **Only** these steps, an explicit revoke and the expiry end a device: "sign out all other sessions" does
+  not. The sweeper deletes ended devices after `RetentionDays` and audit rows after `EventRetentionDays`.
+- **Audit addresses:** `ip_hash` is an HMAC-SHA256 of the address key (IPv4, IPv6 /64) under a random key stored in `device_audit_key`,
+  protected by the app's Data Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
+  never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open is replaced (older
+  values then no longer compare). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
+  owner can spot a stranger on the card.
+- **CSRF / Origin on the owner routes is the app's duty**, exactly as for the Auth routes: pass your CSRF filter (e.g. a required header)
+  in the `MapKlacksCommonDevices` callback for `OwnerWrite`; the anonymous pair route is meant for non-browser clients and keeps its
+  Origin rule.
 - **Guard for apps:** `DevicesGuards.EndpointViolations(services, ownerScheme)` lists device routes that also take the owner scheme and
   owner routes that take a device token.
 - **BREAKING (2026-12-18):** `IOwnerSessionRepository.IsActiveAsync` (apps with their own implementation add it); password change and
-  authenticator set-up/removal now revoke devices; `RequireFreshOwnerSignIn` adds endpoint metadata. Apps that switch the area on add a
-  migration for `paired_device` and `device_event`.
+  authenticator set-up/removal now revoke devices and end pairing codes; `RequireFreshOwnerSignIn` adds endpoint metadata. Review round:
+  `MaxLifetimeDays` defaults to 365 (was none), `MaxPairingFailures` defaults to 50 (was 5), `DeviceService.CreateCodeAsync` takes the
+  owner's address and `CancelCode` became `CancelCodeAsync`, `DeviceAudit.HashOf` is gone (`DeviceAddressPseudonym`), the Devices area
+  needs the app's `IDataProtectionProvider`. Apps that switch the area on add a migration for `paired_device`, `device_event` and
+  `device_audit_key`.
 
 #### UI (`@klacks/common/devices`, separate entry)
 
 `<kc-device-card />` on the settings page: intro, limits, "Connect …", the pairing panel (name, scope when there is more than one,
 the code large with countdown, copy and "Open …" when the app has a link scheme, polling every 2 s until paired, burnt or expired;
-closing cancels the code) and the list (label or the client's name, system, access, paired, last used or "never used", last address,
+closing the panel or leaving the page cancels the code, quietly) and the list (label or the client's name, system, access, paired, last used or "never used", last address,
 bound origin, state; rename inline, revoke after a question). The fresh sign-in the code route asks for is the app's step-up
 (`KC_ERROR_HANDLED_BY_APP`). The app brings `DEVICES_REQUIRED_APP_KEYS`: `devices.app.client-name` (the client's name, used as a bare
 name in every language, e.g. "DemoClient", not "the demo client") and `devices.app.scope-explanation`; an optional
@@ -1791,9 +1812,17 @@ The demo turns the area on (prefix `demo_dev_`, scope `demo`, link scheme `kc-de
 
 - No real client yet (Tauri shell, extension): the deep link `kc-demo://` / `<app>://pair` and a client storing the token are not run.
 - The pair route through a real reverse proxy in the server mode is not run (the demo check ran local on Windows).
-- A code made by the session that then changes the password still pairs: the code lives in memory and that session stays active.
-- `ip_hash` is a pseudonym, not an anonymisation (an IPv4 address can be found by trying all of them).
-- The code store and the token brake are per process: several API instances would each count on their own.
+- **Several API instances (D3):** codes, the global failure interval and the token brake live in memory per process. Behind a load
+  balancer without sticky sessions a pairing fails at random (the code was made on another instance); run one instance or pin the owner
+  and the pair route to one.
+- **Custom scheme and command line (L3):** any program can register the same link scheme (`myapp://`) and receive the code from
+  "Open …"; on a computer shared by several users the code may also show up in the process list when the shell passes it on the command
+  line. Recommend typing the code into the client on such machines; the code is short-lived and single-use either way.
+- **Shared address behind NAT (L4):** the address brake counts per address; five wrong tries from one office network lock a valid client
+  there out for the brake's window, and the token brake for 60 s. Accepted, like the MCP area.
+- **Flood (accepted rest of M1):** a sustained flood of wrong tries from many addresses still blocks pairing while it lasts (a right try
+  is refused like any other within the second after a wrong one; refused tries learn nothing) and burns a waiting code after about 50
+  seconds (one counted wrong try per second, budget 50). Before the review fix, five tries burnt every code at once.
 
 ## Development
 
