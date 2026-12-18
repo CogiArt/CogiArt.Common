@@ -1,0 +1,115 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Encodings.Web;
+using Klacks.Common.Api.Mcp.Tokens;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Mcp.Auth;
+
+/// <summary>
+/// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
+/// nothing. On the route, first the failure brake: a blocked client is refused with 429 before its header is read, hashed or looked up.
+/// Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
+/// SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in. Every failure
+/// (no or two headers, wrong shape, unknown, revoked or expired token) counts for the brake and gets the same answer: 401 with
+/// <c>WWW-Authenticate: Bearer</c> and an empty body. The last use is written at most once per interval. Neither header nor token nor
+/// hash is logged. Off the route the challenge is a plain 401 and nothing is counted. A blocked client's 429 carries no challenge; the library lowers this handler's log category to Warning so the framework's per-request lines stay out.
+/// </summary>
+public sealed class McpTokenAuthenticationHandler(
+    IOptionsMonitor<McpTokenSchemeOptions> schemeOptions,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    IMcpTokenRepository tokens,
+    McpFailureBrake brake,
+    IOptions<Core.KlacksCommonOptions> options,
+    TimeProvider time)
+    : AuthenticationHandler<McpTokenSchemeOptions>(schemeOptions, logger, encoder)
+{
+    public const string FailureMessage = "The MCP token is missing or not valid.";
+
+    private const char Space = ' ';
+    private static readonly object BrakedKey = new();
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!IsMcpRoute())
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var clientKey = McpClientAddress.KeyOf(Context);
+        if (brake.IsBlocked(clientKey))
+        {
+            Context.Items[BrakedKey] = true;
+            return AuthenticateResult.Fail(FailureMessage);
+        }
+
+        var mcp = options.Value.Mcp;
+        var now = time.GetUtcNow().UtcDateTime;
+        var token = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey)
+            ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, Context.RequestAborted)
+            : null;
+        if (token is null)
+        {
+            brake.RegisterFailure(clientKey);
+            return AuthenticateResult.Fail(FailureMessage);
+        }
+
+        await tokens.TouchLastUsedAsync(
+            token.Id, now, now.AddSeconds(-mcp.LastUsedWriteIntervalSeconds), Context.RequestAborted);
+        return AuthenticateResult.Success(new AuthenticationTicket(McpCallerReader.Create(token), KcMcpAuthentication.SchemeName));
+    }
+
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.Headers.CacheControl = KcMcpAuthentication.NoStore;
+        if (Context.Items.ContainsKey(BrakedKey))
+        {
+            Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return Task.CompletedTask;
+        }
+
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        Response.Headers.WWWAuthenticate = KcMcpAuthentication.BearerScheme;
+        return Task.CompletedTask;
+    }
+
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.Headers.CacheControl = KcMcpAuthentication.NoStore;
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    }
+
+    private bool IsMcpRoute() => Context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMetadata>() is not null;
+
+    private static bool TryReadToken(StringValues headers, string prefix, out string plainKey)
+    {
+        plainKey = string.Empty;
+        if (headers.Count != 1)
+        {
+            return false;
+        }
+
+        var trimmed = headers[0]?.Trim();
+        var gap = trimmed?.IndexOf(Space) ?? -1;
+        if (trimmed is null || gap <= 0
+            || !string.Equals(trimmed[..gap], KcMcpAuthentication.BearerScheme, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var candidate = trimmed[gap..].Trim();
+        if (!McpTokenGenerator.IsWellFormed(candidate, prefix))
+        {
+            return false;
+        }
+
+        plainKey = candidate;
+        return true;
+    }
+}

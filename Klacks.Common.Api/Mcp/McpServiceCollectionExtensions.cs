@@ -1,24 +1,43 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Mcp.Auth;
 using Klacks.Common.Api.Mcp.Tokens;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.Mcp;
 
 /// <summary>
 /// Registers the MCP area when the app switched it on. The visibility hook gets the default (own tokens) only when the app registered
-/// none.
+/// none. The token scheme <see cref="KcMcpAuthentication.SchemeName"/> is added without touching the app's default scheme, with the
+/// policy <see cref="KcMcpAuthentication.PolicyName"/> that accepts only it. Two log filters: the SDK's category
+/// <see cref="SdkLogCategory"/> is switched off (it would log the method and tool names a caller sent) and the token handler's category
+/// is lowered to Warning (the framework logs every challenge and failed sign-in at Information, a probing client would fill the log).
+/// An app that sets these categories itself in its logging configuration overrides them. Only the authorization core is registered (a
+/// headless host starts without routing); a web app calls <c>AddAuthorization</c> itself, as for any authorized route.
 /// </summary>
 internal static class McpServiceCollectionExtensions
 {
+    internal const string SdkLogCategory = "ModelContextProtocol";
+
     internal static IServiceCollection AddKlacksCommonMcp<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
         services.TryAddScoped<IMcpTokenVisibility, OwnMcpTokenVisibility>();
         services.AddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
         services.AddScoped<McpTokenService>();
+        services.AddSingleton<McpFailureBrake>();
+        services.AddLogging(logging => logging
+            .AddFilter(SdkLogCategory, LogLevel.None)
+            .AddFilter(typeof(McpTokenAuthenticationHandler).FullName, LogLevel.Warning));
+        services.AddAuthentication()
+            .AddScheme<McpTokenSchemeOptions, McpTokenAuthenticationHandler>(KcMcpAuthentication.SchemeName, configureOptions: null);
+        services.AddAuthorizationCore(authorization => authorization.AddPolicy(
+            KcMcpAuthentication.PolicyName,
+            new AuthorizationPolicyBuilder(KcMcpAuthentication.SchemeName).RequireAuthenticatedUser().Build()));
         return services;
     }
 }

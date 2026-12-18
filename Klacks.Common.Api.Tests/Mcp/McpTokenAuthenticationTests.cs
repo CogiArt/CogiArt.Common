@@ -1,0 +1,339 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Mcp;
+using Klacks.Common.Api.Mcp.Auth;
+using Klacks.Common.Api.Mcp.Tokens;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Mcp;
+
+/// <summary>
+/// The token sign-in on a route marked as the MCP route: a valid token signs in (the endpoint sees token, owner and scope), every kind of
+/// failure gets the same 401 with the bearer challenge and no-store; the brake refuses a client whose failure window is full with 429
+/// without a token lookup (also a valid token), counts IPv4-mapped addresses as IPv4 and an IPv6 /64 as one client, has a global window
+/// and opens again after the window; the handler does nothing on other routes, even as the only (default) scheme; failures leave no
+/// line of the handler in the log and never the token.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class McpTokenAuthenticationTests
+{
+    private const string Probe = "/probe";
+    private const string Other = "/other";
+    private const int Owner = 7;
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+    private WebApplication? _app;
+    private HttpClient _client = null!;
+    private ManualTimeProvider _time = null!;
+    private LogCapture _logs = null!;
+    private CountingTokenRepository.Counter _lookups = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _time = new ManualTimeProvider(Start);
+        _logs = new LogCapture();
+        _lookups = new CountingTokenRepository.Counter();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _client?.Dispose();
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+    }
+
+    [Test]
+    public async Task A_valid_token_signs_in_and_the_endpoint_reads_the_caller()
+    {
+        await StartAsync();
+        var token = await CreateTokenAsync("all");
+
+        using var response = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var caller = (await response.Content.ReadFromJsonAsync<McpCaller>()).ShouldNotBeNull();
+        caller.ShouldBe(new McpCaller(token.Id, Owner, "all"));
+    }
+
+    [Test]
+    public async Task The_scheme_word_is_case_insensitive()
+    {
+        await StartAsync();
+        var token = await CreateTokenAsync(null);
+
+        using var response = await SendAsync(Probe, $"bEARER {token.Token}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_successful_sign_in_writes_the_last_use()
+    {
+        await StartAsync();
+        var token = await CreateTokenAsync(null);
+
+        using var response = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        (await Repository().IsActiveAsync(token.Id, Start.UtcDateTime, CancellationToken.None)).ShouldBeTrue();
+        await using var context = TestDatabase.CreateMcpContext();
+        context.Set<McpAccessToken>().Single().LastUsedUtc.ShouldBe(Start.UtcDateTime);
+    }
+
+    [TestCase(null)]
+    [TestCase("Basic abc")]
+    [TestCase("Bearer")]
+    [TestCase("Bearer test_mcp_short")]
+    [TestCase("Bearer test_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [TestCase("Bearer other_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    public async Task Every_failure_gets_the_same_401(string? authorization)
+    {
+        await StartAsync();
+
+        using var response = await SendAsync(Probe, authorization);
+
+        await ShouldBeTheChallengeAsync(response);
+    }
+
+    [Test]
+    public async Task Two_authorization_headers_are_refused()
+    {
+        await StartAsync();
+        var token = await CreateTokenAsync(null);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Probe);
+        request.Headers.TryAddWithoutValidation("Authorization", [$"Bearer {token.Token}", $"Bearer {token.Token}"]);
+
+        using var response = await _client.SendAsync(request);
+
+        await ShouldBeTheChallengeAsync(response);
+    }
+
+    [Test]
+    public async Task A_revoked_or_expired_token_gets_the_same_401()
+    {
+        await StartAsync();
+        var revoked = await CreateTokenAsync(null);
+        var expiring = await CreateTokenAsync(null);
+        (await Service().RevokeAsync(revoked.Id, CancellationToken.None)).ShouldBeTrue();
+
+        using var afterRevoke = await SendAsync(Probe, $"Bearer {revoked.Token}");
+        await ShouldBeTheChallengeAsync(afterRevoke);
+
+        _time.Advance(TimeSpan.FromDays(90));
+        using var afterExpiry = await SendAsync(Probe, $"Bearer {expiring.Token}");
+        await ShouldBeTheChallengeAsync(afterExpiry);
+    }
+
+    [Test]
+    public async Task A_full_window_refuses_with_429_before_the_lookup_even_a_valid_token()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 3);
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            using var failed = await SendAsync(Probe, "Bearer test_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var lookupsBefore = _lookups.Value;
+        using var braked = await SendAsync(Probe, "Bearer test_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        using var brakedValid = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        brakedValid.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        braked.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        _lookups.Value.ShouldBe(lookupsBefore);
+        using var otherClient = await SendAsync(Probe, $"Bearer {token.Token}", "198.51.100.7");
+        otherClient.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task The_window_opens_again_after_its_time()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
+        var token = await CreateTokenAsync(null);
+        using var failed = await SendAsync(Probe, null);
+        using var braked = await SendAsync(Probe, $"Bearer {token.Token}");
+        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+
+        _time.Advance(TimeSpan.FromSeconds(60));
+
+        using var again = await SendAsync(Probe, $"Bearer {token.Token}");
+        again.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task An_ipv4_mapped_address_counts_as_the_ipv4_address()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
+        using var failed = await SendAsync(Probe, null, "192.0.2.5");
+
+        using var mapped = await SendAsync(Probe, null, "::ffff:192.0.2.5");
+
+        mapped.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task Addresses_of_one_ipv6_network_count_as_one_client()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
+        using var failed = await SendAsync(Probe, null, "2001:db8:1:2::1");
+
+        using var sameNetwork = await SendAsync(Probe, null, "2001:db8:1:2:ffff::9");
+        using var otherNetwork = await SendAsync(Probe, null, "2001:db8:1:3::1");
+
+        sameNetwork.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        otherNetwork.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task The_global_window_refuses_every_client_once_full()
+    {
+        await StartAsync(limits => limits.FailedSignInsGlobal = 3);
+        for (var client = 1; client <= 3; client++)
+        {
+            using var failed = await SendAsync(Probe, null, $"192.0.2.{client}");
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var braked = await SendAsync(Probe, null, "192.0.2.99");
+
+        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task A_new_client_while_the_counter_is_full_is_refused()
+    {
+        await StartAsync(limits => limits.MaxTrackedAddresses = 2);
+        using var first = await SendAsync(Probe, null, "192.0.2.1");
+        using var second = await SendAsync(Probe, null, "192.0.2.2");
+
+        using var third = await SendAsync(Probe, null, "192.0.2.3");
+
+        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task Off_the_mcp_route_a_token_signs_in_nothing_and_counts_nothing_even_as_the_only_scheme()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
+        var token = await CreateTokenAsync(null);
+
+        using var withToken = await SendAsync(Other, $"Bearer {token.Token}");
+        using var withoutToken = await SendAsync(Other, null);
+        using var probe = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        withToken.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        withoutToken.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        probe.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _lookups.Value.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Failures_leave_no_line_of_the_handler_and_never_the_token()
+    {
+        await StartAsync();
+        var token = await CreateTokenAsync(null);
+        (await Service().RevokeAsync(token.Id, CancellationToken.None)).ShouldBeTrue();
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var failed = await SendAsync(Probe, $"Bearer {token.Token}");
+        }
+
+        _logs.Entries.ShouldNotContain(entry => entry.Category == typeof(McpTokenAuthenticationHandler).FullName);
+        _logs.AllText.ShouldNotContain(text => text.Contains(token.Token, StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains(McpTokenGenerator.Hash(token.Token), StringComparison.Ordinal));
+    }
+
+    [Test]
+    public void The_reader_refuses_a_principal_of_another_scheme()
+    {
+        var foreign = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim(McpClaimTypes.TokenId, Guid.NewGuid().ToString()), new System.Security.Claims.Claim(McpClaimTypes.OwnerId, "1")],
+            "Cookies"));
+
+        McpCallerReader.Read(foreign).ShouldBeNull();
+        McpCallerReader.Read(null).ShouldBeNull();
+    }
+
+    private async Task StartAsync(Action<KcMcpLimits>? limits = null)
+    {
+        _app = await McpTestHost.StartAsync(
+            app =>
+            {
+                app.MapPost(Probe, (HttpContext context) => Results.Ok(McpCallerReader.Read(context.User)))
+                    .WithMetadata(new McpEndpointMetadata())
+                    .RequireAuthorization(KcMcpAuthentication.PolicyName);
+                app.MapPost(Other, () => Results.Ok()).RequireAuthorization();
+            },
+            options =>
+            {
+                options.Scopes = ["work", "all"];
+                limits?.Invoke(options.Limits);
+            },
+            null,
+            _logs,
+            _time,
+            services => services.AddScoped<IMcpTokenRepository>(provider =>
+                new CountingTokenRepository(new McpTokenRepository<McpOnlyTestDbContext>(provider.GetRequiredService<McpOnlyTestDbContext>()), _lookups)));
+        _client = _app.GetTestClient();
+    }
+
+    private async Task<McpTokenCreated> CreateTokenAsync(string? scope) =>
+        (await Service().CreateAsync("probe", scope, CancellationToken.None)).Token.ShouldNotBeNull();
+
+    private McpTokenService Service()
+    {
+        var scope = _app!.Services.CreateScope();
+        return new McpTokenService(
+            Repository(), new OwnMcpTokenVisibility(new FixedOwner(Owner)), new FixedOwner(Owner),
+            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<KlacksCommonOptions>>(), _time);
+    }
+
+    private static McpTokenRepository<McpTestDbContext> Repository() => new(TestDatabase.CreateMcpContext());
+
+    private async Task<HttpResponseMessage> SendAsync(string path, string? authorization, string? address = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (authorization is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        }
+
+        if (address is not null)
+        {
+            request.Headers.TryAddWithoutValidation(McpTestHost.AddressHeader, address);
+        }
+
+        return await _client.SendAsync(request);
+    }
+
+    private static async Task ShouldBeTheChallengeAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().ShouldBe("Bearer");
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+    }
+
+    private sealed class FixedOwner(int value) : ICurrentOwnerId
+    {
+        public int Value => value;
+    }
+}
