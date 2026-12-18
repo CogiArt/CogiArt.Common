@@ -511,7 +511,9 @@ model) runs as long as it keeps sending, with no total cap beyond the caller's t
 by `SpeechBodyDeadlineTests`). **BREAKING:** a stream that sends nothing for the idle limit (5 minutes on `llm`) now ends as a provider
 error (not as a cancel); before, it hung without end.
 
-For an app's own outbound-HTTP guard: see section 7, "Outbound HTTP: exact files".
+For an app's own outbound-HTTP guard: see section 7, "Outbound HTTP: exact files". The library's opt-in outbound address guard
+(section 7, "Outbound address guard") covers `cloud-stt` but never `local-stt` and `local-cleanup` (their addresses come only from the
+app's configuration).
 
 **App with a single model setting (provider, base URL, key):** `CloudSpeechProviderHosts.ProviderIdFor(baseUrl)` maps the exact host
 to the provider id (`api.openai.com` → `openai`, `api.mistral.ai` → `mistral`, `api.groq.com` → `groq`; any other host → null). The
@@ -810,6 +812,8 @@ Speech/Synthesis/LocalTtsClient.cs
 
 # only name HTTP types (no request is built or sent)
 Core/Http/CappedContentReader.cs
+Core/Outbound/KcOutboundAddressGuard.cs          # puts the guard's connect step on a primary handler (opt-in, see below)
+Core/Outbound/KcOutboundAddressGuardOptions.cs   # its texts name SocketsHttpHandler
 Llm/Clients/ILlmHttpClientCustomizer.cs
 Llm/Clients/LlmHttpClientLimits.cs
 Llm/Clients/LlmHttpClientNames.cs
@@ -833,6 +837,52 @@ Speech/Stt/SpeechAnswerReader.cs
 
 The second block comes from the looser pattern
 `HttpClient|IHttpClientFactory|HttpMessageHandler|DelegatingHandler|HttpRequestMessage|HttpResponseMessage|SendAsync\(|AddHttpClient|SocketsHttpHandler|HttpContent`.
+
+**Outbound address guard (opt-in, A11, 2026-12-18).** SSRF protection for addresses the owner enters at runtime (a provider's
+endpoint, a cloud speech address): with it on, a model endpoint can no longer point at cloud metadata (`169.254.169.254`), the
+database or Docker internals. **Off by default in both hosting modes**: local AI and local networks are essential, so the library
+never blocks private addresses on its own (owner rule). Switch it on in the `AddKlacksCommon` callback or any later `Configure`:
+
+```csharp
+o.OutboundAddressGuard.Enabled = true;                       // null (default) = off; false = off, confirmed
+o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.20:11434", "10.0.5.0/24"];
+```
+
+- **Clients:** `llm`, `llm-sync`, `llm-discovery`, `cloud-stt` (the owner enters their addresses). **Not** `local-stt` and
+  `local-cleanup`: their addresses are `LocalSttUrl`/`CleanupUrl` from the app's configuration, never from the owner or the database
+  (`LocalSpeechTarget`); guarding them would only force every app to allow-list its own sidecar. Not the McpClient area either: it
+  keeps its own, stricter rule (`McpClientConnectRule`, unchanged; section 13).
+- **Refused** (each resolved address, IPv4-mapped `::ffff:a.b.c.d` and NAT64 `64:ff9b::/96` checked as the IPv4 address they carry):
+  loopback (127/8, `::1`), link-local (169.254/16 with the cloud metadata address, fe80::/10), private (10/8, 172.16/12, 192.168/16,
+  100.64/10 CGNAT, fc00::/7, fec0::/10), unspecified (0/8, `::`), multicast (224/4, ff00::/8) and reserved (240/4, broadcast).
+  Public addresses pass. A name with one refused address among public ones is refused (every address must pass).
+- **Allow-list** `AllowedPrivateEndpoints` (`KcAllowedEndpoint`, checked at the start, a malformed entry stops it with
+  `KcOutboundAddressGuardOptions.InvalidEndpointMessage`): a host name (`ollama.lan`, `localhost:11434`) matches the request's host
+  (case ignored) and then trusts every address it resolves to; an address (`192.168.1.20:11434`, `fd00::5`, `[fd00::5]:11434`) or a
+  CIDR network without a port (`10.0.5.0/24`, `fd00::/8`) matches each resolved address, also behind a name that is not listed. A
+  port, when given, must match: allowing the Ollama port does not open the database on the same box. A host-name entry does not cover
+  a literal address of the same machine (`localhost:11434` does not allow `http://127.0.0.1:11434`; list both if both are used).
+- **DNS rebinding:** the check runs in the primary handler's `ConnectCallback` (`KcOutboundAddressRule`): the host is resolved once
+  per new connection, every address is checked and only checked addresses are dialled (`KcCheckedConnector`, shared with the
+  McpClient area). A name that answered an allowed address first and a metadata address later is refused on the next connection.
+- **Redirects:** every primary handler of these clients follows none (`AllowAutoRedirect = false`), so no redirect can lead past the
+  check; a redirect target would be checked by the same connect step anyway.
+- **Refusal:** `KcOutboundAddressRefusedException` (no `IOException`, so nothing retries it), wrapped by the handler in an
+  `HttpRequestException`, with the fixed text `KcOutboundAddressRefusedException.RefusedMessage` ("Address not allowed: private
+  network; add it to the allowed local endpoints."). The model test and the chat error show it (`LlmProviderErrorTexts.ForException`);
+  the model update reports `DestinationNotApproved` for the list and the test (the existing UI texts "address not approved"); the
+  discovery probe reports `Unreachable`; cloud speech fails as `CloudFailed`. The log line names the client and the category
+  (`KcOutboundAddressCategory`), never the address, the host, the URL or a key.
+- **App primary handler:** with the guard on, a primary handler from `ILlmHttpClientCustomizer.CreatePrimaryHandler` must be a
+  `SocketsHttpHandler` without a `ConnectCallback` (the guard adds its own); any other handler fails closed when the client is built
+  (`KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage`), so the guard is never silently skipped. With the guard off the app's
+  handler is used unchanged.
+- **Hosting modes:** the guard works the same in both modes. The local mode with the default is exactly as before (no connect step,
+  `ConnectCallback` null, a local Ollama on `127.0.0.1` or `192.168.x` is reached). The server mode does **not** switch it on by
+  itself; while the LLM area is on and `Enabled` is unset it writes the start warning
+  `KcOutboundAddressGuardOptions.ServerModeUndecidedWarning` (set `true`, or `false` to confirm). Recommended for a server: `true`
+  with the allow-list of its local AI.
+- Pinned by `KcOutboundAddressGuardTests` and `KcAllowedEndpointTests`.
 
 #### UI (`@klacks/common/llm`)
 
@@ -1371,6 +1421,11 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
   Read them with `o.Hosting.DataPath(name)`.
+
+**Outbound address guard (server mode, recommended).** The server mode does not switch the SSRF guard of the model and cloud speech
+clients on by itself (owner rule: the library never blocks private addresses on its own), but with the LLM area on and
+`o.OutboundAddressGuard.Enabled` unset it logs a start warning. On a server set it to `true`, with `AllowedPrivateEndpoints` for the
+server's own local AI (e.g. `localhost:11434`), or to `false` to confirm the decision; details in section 7.
 
 **What the server mode adds to every request** (an `IStartupFilter`, so it runs before the app's own middlewares, in this order):
 
