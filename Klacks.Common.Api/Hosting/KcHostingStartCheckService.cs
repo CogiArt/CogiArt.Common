@@ -55,8 +55,11 @@ public sealed class KcHostingStartCheckService(
 
         if (hosting.IsServer)
         {
-            problems.AddRange(KcKeyRingCheck.FindProblems(
-                hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows()));
+            var keyRingProblems = KcKeyRingCheck.FindProblems(
+                hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows());
+            problems.AddRange(keyRingProblems.Count > 0
+                ? keyRingProblems
+                : KcKeyRingCheck.RoundTripProblems(services, services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow));
             problems.AddRange(KcDataPathCheck.FindProblems(hosting, [environment.ContentRootPath, AppContext.BaseDirectory]));
             if (HasWebServer())
             {

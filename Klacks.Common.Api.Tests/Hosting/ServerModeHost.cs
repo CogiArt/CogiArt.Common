@@ -52,11 +52,12 @@ internal sealed class ServerModeHost : IAsyncDisposable
         Action<IServiceCollection>? services = null,
         Action<IWebHostBuilder>? webHost = null,
         Action<WebApplication>? beforeStart = null,
-        bool mcp = false)
+        bool mcp = false,
+        bool keyRingWithoutPrivateKey = false)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
         var ring = Path.Combine(folder, "keyring");
-        var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(folder, "cert")));
+        var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(folder, "cert"), withPrivateKey: !keyRingWithoutPrivateKey));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         if (!kestrel)
         {
