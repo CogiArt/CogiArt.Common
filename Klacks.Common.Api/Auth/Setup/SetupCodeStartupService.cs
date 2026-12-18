@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Core;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -9,36 +11,47 @@ namespace Klacks.Common.Api.Auth.Setup;
 
 /// <summary>
 /// At host start, when a setup code is required: issues (or keeps) the code while no owner exists, otherwise deletes a leftover code
-/// file. A database that cannot be read is logged by its exception type and never stops the start (the setup routes then refuse).
+/// file. A database that cannot be read is logged by its exception type and never stops the start (the setup routes then refuse). In the
+/// server mode (unless <c>Auth.AllowPasswordOnlyInServerMode</c>) an owner without an authenticator stops the start with
+/// <see cref="KcAuthOptions.ServerOwnerWithoutAuthenticatorMessage"/>: the server mode never signs in on the password alone.
 /// </summary>
 /// <param name="scopes">Opens a scope for the owner lookup</param>
 /// <param name="gate">The setup code gate</param>
+/// <param name="options">The hosting mode and the Auth options</param>
 /// <param name="logger">Receives a failed lookup</param>
-public sealed class SetupCodeStartupService(IServiceScopeFactory scopes, ISetupCodeGate gate, ILogger<SetupCodeStartupService> logger) : IHostedService
+public sealed class SetupCodeStartupService(
+    IServiceScopeFactory scopes, ISetupCodeGate gate, IOptions<KlacksCommonOptions> options, ILogger<SetupCodeStartupService> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        var common = options.Value;
         if (!gate.IsRequired)
         {
             return;
         }
 
+        OwnerAccount? owner;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var owner = await scope.ServiceProvider.GetRequiredService<IOwnerAccountRepository>().FindAsync(cancellationToken);
-            if (owner is null)
-            {
-                gate.Issue();
-            }
-            else
-            {
-                gate.Retire();
-            }
+            owner = await scope.ServiceProvider.GetRequiredService<IOwnerAccountRepository>().FindAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogWarning("The owner setup state could not be read at start ({ExceptionType}); no setup code was issued", exception.GetType().Name);
+            return;
+        }
+
+        if (owner is null)
+        {
+            gate.Issue();
+            return;
+        }
+
+        gate.Retire();
+        if (common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) && !owner.HasTotp)
+        {
+            throw new InvalidOperationException(KcAuthOptions.ServerOwnerWithoutAuthenticatorMessage);
         }
     }
 

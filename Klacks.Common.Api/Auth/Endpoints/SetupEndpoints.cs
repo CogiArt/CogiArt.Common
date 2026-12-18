@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
+using System.Text;
 using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.SecondFactor;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.Setup;
 using Klacks.Common.Api.Auth.SignInLog;
@@ -16,7 +19,9 @@ namespace Klacks.Common.Api.Auth.Endpoints;
 /// <summary>
 /// The first setup: <c>POST api/session/setup/code</c> checks the one-time setup code alone (204, 403 wrong, 429 blocked, 404 when no
 /// code is needed or the owner exists), <c>POST api/session/setup</c> creates the owner (password length first, then the setup code),
-/// retires the code and signs the owner in (204). A second setup is 409 (404 in the server mode, which names nothing).
+/// retires the code and signs the owner in (204). In the server mode (unless <c>Auth.AllowPasswordOnlyInServerMode</c>) the setup also
+/// names the authenticator set-up started with <c>api/session/setup/authenticator</c> and its first code; it answers 200 with the
+/// recovery codes, the only time they are shown. A second setup is 409 (404 in the server mode, which names nothing).
 /// </summary>
 public static class SetupEndpoints
 {
@@ -41,7 +46,8 @@ public static class SetupEndpoints
 
     public static async Task<IResult> SetUpAsync(
         HttpRequest request, IOwnerAccountRepository owners, ISetupCodeGate gate, IOwnerPasswordHasher hasher, OwnerSessionIssuer issuer,
-        SignInEventRecorder recorder, TimeProvider time, IOptions<KlacksCommonOptions> options, IOptions<JsonOptions> json,
+        SignInEventRecorder recorder, IPendingTotpEnrolmentStore pending, OwnerSecondFactor secondFactor, TimeProvider time,
+        IOptions<KlacksCommonOptions> options, IOptions<JsonOptions> json,
         CancellationToken cancellationToken)
     {
         var (input, refusal) = await JsonRequestBody.ReadAsync<SetupInput>(
@@ -68,26 +74,70 @@ public static class SetupEndpoints
             return codeRefusal;
         }
 
-        if (common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
-        {
-            return JsonRequestBody.Refused(AuthEndpointTexts.SecondFactorKey, AuthEndpointTexts.SecondFactorRequired);
-        }
-
         var now = time.GetUtcNow().UtcDateTime;
         var hash = hasher.Hash(input.Password);
         var owner = new OwnerAccount { Id = SingleOwnerId.OwnerId, PasswordHash = hash, CreatedUtc = now, PasswordChangedUtc = now };
-        if (!await owners.TryAddAsync(owner, []))
+        NewRecoveryCodes? codes = null;
+        if (common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
+        {
+            if (string.IsNullOrEmpty(input.EnrolmentId) || string.IsNullOrEmpty(input.Code))
+            {
+                return JsonRequestBody.Refused(AuthEndpointTexts.SecondFactorKey, AuthEndpointTexts.SecondFactorRequired);
+            }
+
+            if (ConfirmSetupAuthenticator(input, owner, pending, secondFactor, now) is { } authenticatorRefusal)
+            {
+                return authenticatorRefusal;
+            }
+
+            codes = secondFactor.NewRecoveryCodes(now);
+        }
+
+        if (!await owners.TryAddAsync(owner, codes?.Rows ?? []))
         {
             return common.Hosting.IsServer ? Results.NotFound() : Results.Conflict();
         }
 
         gate.Retire();
-        return await SignInEndpoints.OpenSessionAsync(
-            request.HttpContext, issuer, recorder, hash, SignInEventKind.Setup, SignInDeviceReader.Read(request.HttpContext), null)
-            ?? Results.NoContent();
+        var method = owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
+        if (await SignInEndpoints.OpenSessionAsync(
+                request.HttpContext, issuer, recorder, hash, SignInEventKind.Setup, method, SignInDeviceReader.Read(request.HttpContext), null)
+            is { } failed)
+        {
+            return failed;
+        }
+
+        return codes is null ? Results.NoContent() : Results.Json(new RecoveryCodesResponse(codes.Plain), json.Value.SerializerOptions);
     }
 
-    private static IResult? CodeRefusal(HttpContext context, SetupCodeVerdict verdict) => verdict.Result switch
+    private static IResult? ConfirmSetupAuthenticator(
+        SetupInput input, OwnerAccount owner, IPendingTotpEnrolmentStore pending, OwnerSecondFactor secondFactor, DateTime now)
+    {
+        var enrolment = pending.ReserveAttempt(InMemoryPendingTotpEnrolmentStore.SetupKey, now);
+        if (enrolment?.EnrolmentId is null
+            || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(enrolment.EnrolmentId), Encoding.ASCII.GetBytes(input.EnrolmentId!)))
+        {
+            return Results.NotFound();
+        }
+
+        var step = OwnerSecondFactor.MatchPending(enrolment.Base32Secret, input.Code, now);
+        if (step is null)
+        {
+            return Results.UnprocessableEntity();
+        }
+
+        if (!pending.TryRemove(InMemoryPendingTotpEnrolmentStore.SetupKey, enrolment))
+        {
+            return Results.NotFound();
+        }
+
+        owner.ProtectedTotpSecret = secondFactor.Protect(enrolment.Base32Secret);
+        owner.TotpLastStep = step;
+        owner.TotpEnrolledUtc = now;
+        return null;
+    }
+
+    internal static IResult? CodeRefusal(HttpContext context, SetupCodeVerdict verdict) => verdict.Result switch
     {
         SetupCodeCheck.Accepted => null,
         SetupCodeCheck.Blocked => AuthResults.TooManyAttempts(context, verdict.RetryAfter ?? TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes)),

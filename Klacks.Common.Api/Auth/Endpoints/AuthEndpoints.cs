@@ -38,9 +38,15 @@ public static class AuthEndpoints
         Anonymous(endpoints.MapPost(AuthRoutes.Setup, SetupEndpoints.SetUpAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync), KcAuthEndpointKind.AnonymousWrite, configure);
-        Owner(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)
-            .RequireFreshOwnerSignIn();
+        Fresh(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, configure, flood);
         Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync), auth.SchemeName, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync), auth.SchemeName, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.TotpDisable, SecondFactorEndpoints.DisableAsync), auth.SchemeName, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.RecoveryCodes, SecondFactorEndpoints.RenewRecoveryCodesAsync), auth.SchemeName, configure, flood);
         return endpoints;
     }
 
@@ -58,6 +64,10 @@ public static class AuthEndpoints
         builder.RequireScheme(scheme);
         return Common(builder, kind, configure, flood);
     }
+
+    private static RouteHandlerBuilder Fresh(
+        RouteHandlerBuilder builder, string scheme, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate flood) =>
+        Owner(builder, scheme, KcAuthEndpointKind.OwnerWrite, configure, flood).RequireFreshOwnerSignIn();
 
     private static RouteHandlerBuilder Common(
         RouteHandlerBuilder builder, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate? flood)

@@ -15,7 +15,7 @@ namespace Klacks.Common.Api.Auth.Endpoints;
 public sealed record SetupInput(
     [property: Required, MaxLength(OwnerPasswordRules.MaxLength)] string? Password,
     [property: MaxLength(SetupCodeRules.MaxInputLength)] string? SetupCode = null,
-    Guid? EnrolmentId = null,
+    [property: MaxLength(AuthFieldLimits.SecondFactorInputLength)] string? EnrolmentId = null,
     [property: MaxLength(AuthFieldLimits.SecondFactorInputLength)] string? Code = null)
 {
     private bool PrintMembers(StringBuilder builder) => false;

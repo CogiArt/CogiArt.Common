@@ -6,6 +6,8 @@ using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.Endpoints;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
@@ -22,7 +24,8 @@ namespace Klacks.Common.Api.Tests.Auth;
 /// <summary>
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
 /// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/>. Requests go
-/// through <see cref="SendAsync"/>, which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
+/// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
+/// rules of the server mode run on the test server), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
 /// </summary>
 internal sealed class AuthTestHost : IAsyncDisposable
 {
@@ -49,7 +52,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
 
     internal static async Task<AuthTestHost> StartAsync<TContext>(
         Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null, Action<KlacksCommonOptions>? common = null,
-        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false)
         where TContext : DbContext
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -79,6 +82,12 @@ internal sealed class AuthTestHost : IAsyncDisposable
             configure?.Invoke(options.Auth);
             common?.Invoke(options);
         });
+        if (serverMode)
+        {
+            builder.Services.RemoveAll<Microsoft.AspNetCore.Hosting.IStartupFilter>();
+            var check = builder.Services.Single(descriptor => descriptor.ImplementationType == typeof(KcHostingStartCheckService));
+            builder.Services.Remove(check);
+        }
         var app = builder.Build();
         app.Use((context, next) =>
         {

@@ -43,6 +43,8 @@ public sealed class KcAuthOptions
 
     public const string InvalidNumberMessage = "Auth StrikeBudgetPerLock and KnownAddressDays must be greater than zero.";
 
+    public const string ServerOwnerWithoutAuthenticatorMessage =
+        "The server mode needs an authenticator for the existing owner, and none is set up. Set it up in the local mode first, or reset the owner and set up again with the setup link.";
     public const string InvalidSetupPagePathMessage = "Auth SetupPagePath must be an absolute path like /setup.";
 
     public const string SetupCodeFileMessage =

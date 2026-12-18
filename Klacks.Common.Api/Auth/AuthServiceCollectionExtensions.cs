@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.Maintenance;
+using Klacks.Common.Api.Auth.SecondFactor;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.Setup;
 using Klacks.Common.Api.Auth.SignInLog;
@@ -51,6 +52,11 @@ internal static class AuthServiceCollectionExtensions
         services.AddScoped<OwnerSessionValidator>();
         services.AddScoped<SignInEventRecorder>();
         services.AddScoped<OwnerCookieEvents>();
+        services.AddSingleton<IPendingTotpEnrolmentStore, InMemoryPendingTotpEnrolmentStore>();
+        services.AddSingleton<IOwnerTotpSecretProtector, DataProtectionOwnerTotpSecretProtector>();
+        services.AddScoped<IOwnerSecondFactorRepository, OwnerSecondFactorRepository<TContext>>();
+        services.AddScoped<OwnerSecondFactor>();
+        services.AddScoped<StepUpCodeCheck>();
         services.AddAuthentication().AddCookie(schemeName);
         services.AddOptions<CookieAuthenticationOptions>(schemeName).Configure<IOptions<KlacksCommonOptions>>(ConfigureCookie);
         ReplaceDefaultMcpOwnerGate<TContext>(services);
