@@ -3,7 +3,23 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** plan only, for PC 1's review (backlog item (c), "item 7"). Nothing here is built or run.
+**Status:** approved by PC 1 on 2026-12-18 with Q1 (no TV-style device-code flow; a Z16 fallback becomes its own slice if the owner
+insists) and Q2-Q10 as recommended, plus three additions (section "PC 1 additions" below). Being built in this order.
+
+## PC 1 additions (2026-12-18, decided)
+
+- **A1 Audit rows** for pairing, rename, revoke (owner, self, all) and a burnt code, in their own table `device_event` (`id`,
+  `occurred_utc`, `kind` smallint, `device_id` uuid null, `device_name` varchar(60) null, `ip_hash` character(64) null), never a code
+  or token value. `ip_hash` is the lower-hex SHA-256 of the client's address key (IPv4, IPv6 by /64): a pseudonym that lets the owner
+  see "same network or not", **not** an anonymisation (an IPv4 can be found by trying all 2^32). Own table instead of `sign_in_event`
+  because that table has neither device id nor name and its kind numbers are full (this settles Q5: no new sign-in kinds). Kept 180
+  days, swept with the devices. Owner route `GET api/devices/events?page=&pageSize=` (restricted allowed).
+- **A2 Last use** written at most once per `LastUsedWriteIntervalSeconds` (default **300**) per device (conditional update), so a
+  polling client does not write on every call.
+- **A3 Card shows last use and origin:** the device row keeps `last_seen_ip` (varchar(45), the address of the pairing and then of the
+  last written use, plain like the Auth sign-in log's address, owner-only) and the bound `origin` (when the Origin mode binds one); the
+  card shows "last used <time> from <address>" and the origin, so the owner can spot a stranger.
+
 
 **Goal:** An opt-in area **Devices**: the owner, signed in with a fresh and unrestricted session, creates a one-time pairing code (shown
 in the settings and, when the app names a link scheme, handed to its client through `<scheme>://pair?server=…&code=…`); the client
@@ -91,14 +107,14 @@ backlog `docs/backlog-pc1-2026-12-18.md` (c), README sections 8, 10, 11.
 | D6 | Token lifetime | **Idle expiry** `IdleExpiryDays` (90) counted from `last_used_utc` (else `created_utc`); no absolute lifetime by default (`MaxLifetimeDays` null), **no rotation**, no renewal call: an expired device pairs again | A background client must not break every 90 days; rotation needs an atomic swap in the client's store and a grace window (two valid tokens), cost without a threat it removes that revoke and idle expiry do not |
 | D7 | Scope | **One scope per device** (column `scope`), chosen at code creation (default `DefaultScope`); a device route names the scopes it accepts (`RequireDevice("fetch")`); unknown or undeclared scope = no route | MCP parity (single `scope`); Z16 "the token can only these routes" |
 | D8 | What a device token never does | Nothing of the library: no Auth, MCP, Devices-owner, Preferences, Speech or LLM route; never becomes a cookie or session; cannot create codes, list or revoke devices (only itself, `DELETE api/devices/self`) | Structural (Review Focus 1), not by convention |
-| D9 | Lifecycle | Revoke (owner) and self-revoke (device) write `revoked_utc`; **owner reset deletes every device row in its transaction** (as MCP tokens); **whatever ends every other owner session also revokes every device** (password change, TOTP confirm); sweeper deletes revoked/expired rows after `RetentionDays` (30), at start and every 6 h; `last_used_utc` written at most every 60 s | One rule the owner can predict; after a stolen password the owner's password change also cuts a device the thief paired. **Deviates from Distill**: on `origin/main` `46ed2599` only the vault handlers use `IVaultDeviceRepository` and nothing outside the vault names `vault_device`, so its password change (and, by the same absence, its owner reset) keeps vault devices [code, by absence] |
+| D9 | Lifecycle | Revoke (owner) and self-revoke (device) write `revoked_utc`; **owner reset deletes every device row in its transaction** (as MCP tokens); **whatever ends every other owner session also revokes every device** (password change, TOTP confirm); sweeper deletes revoked/expired rows after `RetentionDays` (30), at start and every 6 h; `last_used_utc` written at most every 300 s (A2) | One rule the owner can predict; after a stolen password the owner's password change also cuts a device the thief paired. **Deviates from Distill**: on `origin/main` `46ed2599` only the vault handlers use `IVaultDeviceRepository` and nothing outside the vault names `vault_device`, so its password change (and, by the same absence, its owner reset) keeps vault devices [code, by absence] |
 | D10 | Limits | `MaxActiveDevices` (10) per owner, counted and inserted under a table lock; at the limit the pair answer is `409 TooManyDevices` and the code stays usable | Distill `AddWithinLimitAsync` and its test `…still_works_after_a_revocation` |
 | D11 | Origin | Pair route and device routes: `OriginMode = RefuseAny` (default, 403 before anything is counted) or `AllowList` (`AllowedOrigins`, for an extension). With `AllowList` the device is **bound to the origin seen at pairing** (column `origin`); a later request with an Origin must match it, one without passes (Distill handler) | A desktop client's native HTTP stack sends no Origin; MCP's option shape; Distill's extension binding |
 | D12 | Hosting Origin rule | No exempt path needed: a write with no app cookie and no Origin passes the rule (README 10 item 6); an extension origin is listed in `Hosting.AllowedOrigins` as today (README 10, case (d)) | Already built |
 | D13 | Modes | **Both modes.** The link's `server` is `Hosting.PublicOrigin` in the server mode and the request's own origin (after the local host filter) in the local mode | The reference pairs its extension in the local mode; the second consumer pairs only in the server mode (its local shell uses loopback and needs no token) |
 | D14 | Bearer brake | The MCP pre-auth brake, extracted and instantiated with its own windows: per client address 20 failures / 60 s, global 200 malformed / 2000 lookups, 1 s delay per failed lookup counted before the wait, loopback keyed per token (P2) | Same threat as MCP, proven code |
 | D15 | Pair-route brake | **Per-address brake in `auth_throttle`** (key `pair:ip:<address>`, IPv6 /64, the Auth address rule: 5 code failures / 15 min → 15 min lock, `Retry-After`), checked **before** the code counter, so a locked address can no longer burn a code; then the code burn (5); plus the Auth flood limiter (30 / 60 s per address) and a 16 KB body limit. A failure is counted only for a code failure, with `CancellationToken.None` | The burn bounds guessing to 5 tries per code (5 / 2^40). Without the address brake one address burns every new code within seconds and blocks pairing for good (sustained denial); with it, one address burns at most one code per 15 min. Reuses the Auth brake as the brief asks; no new table |
-| D16 | Sign-in log | New library kinds, numbers per open question Q5: code created, paired, wrong code while a code waits (bounded: at most 5 per code), code burnt, device revoked, devices revoked (count) | The owner must see a foreign pairing and attempts; wrong codes with none waiting are internet noise and are not logged |
+| D16 | Sign-in log | **Superseded by A1** (own `device_event` table). Old text: new library kinds, numbers per open question Q5: code created, paired, wrong code while a code waits (bounded: at most 5 per code), code burnt, device revoked, devices revoked (count) | The owner must see a foreign pairing and attempts; wrong codes with none waiting are internet noise and are not logged |
 | D17 | Fallback without the link | **The same code typed** into the client with the server address (Distill's extension flow). **No TV-style device-code flow** | See Q1: the device-code flow is the known phishing pattern |
 
 ## Deviations from the reference app (decided here)
@@ -181,7 +197,7 @@ app.MapGet("api/files/pending", Handler).RequireDevice("fetch");   // KcDeviceCa
 ## Options (`o.Devices`, `KcDevicesOptions`)
 
 `Enabled`, `TokenPrefix`, `Scopes`, `DefaultScope`, `LinkScheme`, `PairingCodeLifetimeMinutes` (10, 2–30), `MaxPairingFailures` (5,
-1–10), `MaxActiveDevices` (10), `IdleExpiryDays` (90, 1–365), `MaxLifetimeDays` (null), `LastUsedWriteIntervalSeconds` (60),
+1–10), `MaxActiveDevices` (10), `IdleExpiryDays` (90, 1–365), `MaxLifetimeDays` (null), `LastUsedWriteIntervalSeconds` (300, A2),
 `RetentionDays` (30), `OriginMode` (`RefuseAny`) + `AllowedOrigins` (exact or `scheme://*` for extension schemes only, as Hosting),
 `Brake` (D14 windows). Validation messages per rule; nesting checks as MCP.
 
@@ -328,7 +344,7 @@ app.MapGet("api/files/pending", Handler).RequireDevice("fetch");   // KcDeviceCa
 | Q2 | Should password change and TOTP confirm revoke every device (D9)? | **Yes.** One predictable rule; a thief who paired with a stolen password is cut by the owner's password change. Cost: re-pairing after a rare event |
 | Q3 | Token lifetime | Idle 90 days, no absolute lifetime, no rotation (D6). An app may set `MaxLifetimeDays` |
 | Q4 | Local mode | Allowed (D13), because the reference pairs its extension locally; the second consumer simply does not use it there |
-| Q5 | Sign-in log numbers for the new kinds (0–19 taken, apps from 20, Distill uses 20–25) | Reserve **1000–1019** for library device kinds; apps keep 20–999 (and above 1019). Alternative: a separate small `device_event` table (more code) |
+| Q5 | **Settled by A1** (own table, no new kinds). Sign-in log numbers for the new kinds (0–19 taken, apps from 20, Distill uses 20–25) | Reserve **1000–1019** for library device kinds; apps keep 20–999 (and above 1019). Alternative: a separate small `device_event` table (more code) |
 | Q6 | May a recovery-restricted session revoke a device? | **No** (Distill owner decision 2026-12-06: "ending a linked device" is restricted); the owner revokes after re-enrolling. Revisit if the owner wants "cut a stolen PC" on the recovery way |
 | Q7 | One scope per device or a set | One (MCP parity); a route may accept several scopes |
 | Q8 | Pending codes in memory (one instance only) | Yes, like the TOTP enrolment; scale-out documented as unsupported for pairing |
