@@ -667,3 +667,8 @@ README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs
   local host name as the API's own; only `AllowedCookieOrigins` and Tauri (when opted in) write with the app's cookies. For a company
   server behind a TLS proxy, where the library sees `http://<public name>` and `http://localhost` on port 80. Start refused without a
   cookie-allowed origin (`ExplicitOwnOriginsProblem`). The server mode ignores it.
+- **G2 `OmitLoopbackHosts`** (local mode with `AllowLanAccess`, default off = unchanged): the local hosts are `LanHosts` alone, so the
+  host filter refuses `localhost`/`127.0.0.1`/`[::1]` (400) and their origins are not own any more. Start refused without LAN access
+  or a valid LAN host (`OmitLoopbackHostsProblem`; an empty list would be refilled by the framework from `AllowedHosts`). The resolved
+  check refuses a list widened again (loopback name, `*`, another host) or emptied, and accepts one narrowed to the public host. README
+  setup row (f) = G1 + G2, pinned by `LocalModeTests.Setup_f_*`.

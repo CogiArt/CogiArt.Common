@@ -99,12 +99,20 @@ public static class KcAllowedOrigins
     public static bool IsValidHost(string? host) =>
         !string.IsNullOrWhiteSpace(host) && Uri.CheckHostName(Unbracket(host)) != UriHostNameType.Unknown;
 
-    /// <summary>The host names the local mode accepts: this computer's names and, with LAN access, the LAN hosts (IPv6 in brackets).</summary>
+    /// <summary>
+    /// The host names the local mode accepts: this computer's names (not with <see cref="KcHostingOptions.OmitLoopbackHosts"/>) and, with
+    /// LAN access, the LAN hosts (IPv6 in brackets).
+    /// </summary>
     /// <param name="hosting">The hosting options</param>
     public static IReadOnlyList<string> LocalHosts(KcHostingOptions hosting) =>
-        KcHostingDefaults.LoopbackHostNames
-            .Concat(hosting.AllowLanAccess ? (hosting.LanHosts ?? []).Where(IsValidHost).Select(Bracketed) : [])
+        (hosting.OmitLoopbackHosts ? [] : KcHostingDefaults.LoopbackHostNames)
+            .Concat(LanHostEntries(hosting))
             .ToList();
+
+    /// <summary>The valid LAN hosts that count (only with LAN access), IPv6 in brackets.</summary>
+    /// <param name="hosting">The hosting options</param>
+    public static IReadOnlyList<string> LanHostEntries(KcHostingOptions hosting) =>
+        hosting.AllowLanAccess ? (hosting.LanHosts ?? []).Where(IsValidHost).Select(Bracketed).ToList() : [];
 
     /// <summary>True when the host (as a browser writes it in an origin or <c>Host</c>, IPv6 in brackets) is one of the local hosts.</summary>
     /// <param name="host">The host part</param>

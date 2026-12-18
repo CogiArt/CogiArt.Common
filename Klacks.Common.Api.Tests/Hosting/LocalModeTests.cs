@@ -21,8 +21,8 @@ namespace Klacks.Common.Api.Tests.Hosting;
 /// rule for writes with same-port loopback origins as the app's own (any of the three names), explicit extra origins (browser
 /// extensions, also as a per-browser wildcard), Tauri origins only when opted in, both opt-outs, and the start refused for a binding beyond
 /// this computer unless AllowLanAccess (configuration and a listener added in code). The browser-extension pattern (anonymous pairing,
-/// bearer writes on parametrised routes, Origin of the extension) is proven in both modes. The tests Setup_a to Setup_e pin the option
-/// set README section 10 gives per setup: a typical request passes, a foreign origin and a foreign host are refused.
+/// bearer writes on parametrised routes, Origin of the extension) is proven in both modes. The tests Setup_a to Setup_f pin the option
+/// set README section 10 gives per setup (Setup_f: G1 and G2 together): a typical request passes, a foreign origin and a foreign host are refused.
 /// </summary>
 [TestFixture]
 public class LocalModeTests
@@ -442,6 +442,23 @@ public class LocalModeTests
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [Test]
+    public async Task Setup_f_a_company_server_behind_a_tls_proxy_counts_only_the_public_origin_and_host()
+    {
+        await using var app = await StartAsync(SetupF);
+
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "https://notes.example.org", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "http://notes.example.org", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "http://localhost", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "https://evil.example", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Get, "localhost:5180", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await SendAsync(app, HttpMethod.Get, "other.example.org", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     private static void SetupA(KcHostingOptions hosting)
     {
     }
@@ -469,6 +486,15 @@ public class LocalModeTests
     }
 
     private static void SetupE(KcHostingOptions hosting) => hosting.AllowTauriOrigins = true;
+
+    private static void SetupF(KcHostingOptions hosting)
+    {
+        hosting.AllowLanAccess = true;
+        hosting.LanHosts = ["notes.example.org"];
+        hosting.AllowedCookieOrigins = ["https://notes.example.org"];
+        hosting.ExplicitOwnOriginsOnly = true;
+        hosting.OmitLoopbackHosts = true;
+    }
 
     private static async Task<HttpStatusCode> ExtensionWriteAsync(
         bool server, bool allowed, string method, string path, string origin, string? fetchSite)

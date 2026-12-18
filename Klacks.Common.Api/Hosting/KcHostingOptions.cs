@@ -101,6 +101,14 @@ public sealed class KcHostingOptions
     /// </summary>
     public bool ExplicitOwnOriginsOnly { get; set; }
 
+    /// <summary>
+    /// Local mode with <see cref="AllowLanAccess"/>: the local hosts are <see cref="LanHosts"/> alone, without this computer's names
+    /// (<c>localhost</c>, <c>127.0.0.1</c>, <c>[::1]</c>). The host filter then refuses them (400) and the Origin rule no longer takes
+    /// their origins as the API's own. Default off (unchanged). For a company server reached only by its public name. The start refuses it
+    /// without LAN access or without a valid LAN host (the host list would be empty).
+    /// </summary>
+    public bool OmitLoopbackHosts { get; set; }
+
     /// <summary>Local mode: the Origin rule for writes (default on; opt out only when the app has its own rule).</summary>
     public bool LocalOriginRuleEnabled { get; set; } = true;
 

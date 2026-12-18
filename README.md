@@ -1187,7 +1187,12 @@ start). A failed check stops the host with one message that lists every problem 
 
 - the **host filter** accepts only `localhost`, `127.0.0.1` and `[::1]` (any port), no empty host (`Hosting:LocalHostFilteringEnabled = false`
   switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about, once per start; an app that writes
-  that warning itself sets `WarnOnWildcardAllowedHosts = false` (default `true`) so it appears once, from the app);
+  that warning itself sets `WarnOnWildcardAllowedHosts = false` (default `true`) so it appears once, from the app).
+  `Hosting:OmitLoopbackHosts = true` (default off, G2 2026-12-18) drops the three loopback names for a server reached only by its
+  public name: the host list is then `LanHosts` alone (400 for `localhost`), and their origins are no longer the API's own either. It
+  needs `AllowLanAccess` and at least one valid `LanHosts` entry, else the start stops (`OmitLoopbackHostsProblem`: the list would be
+  empty and the framework would refill it from `AllowedHosts`, e.g. `*`). The resolved check below still refuses a list the app widens
+  again (a loopback name, `*`, another host) or empties; narrowing it to the public host is accepted;
 - the **Origin rule** (item 6 below, `Hosting:LocalOriginRuleEnabled = false` switches it off): a write passes when its `Origin` is the
   API's own under any of the three loopback names (same scheme, same port as the `Host` header: a page on `http://localhost:5180` may write
   to `http://127.0.0.1:5180`, which the browser labels cross-site), or one of the extra origins below. A dev server on another port that
@@ -1223,6 +1228,7 @@ start). A failed check stops the host with one message that lists every problem 
 | (c) LAN access (other devices reach the API directly) | `AllowLanAccess = true`, `LanHosts = ["pc.lan", "192.168.1.20"]` (the names and addresses the devices type). A web UI served by the API itself needs nothing more (same-port LAN origin = own origin); a web UI on another origin (e.g. `http://pc.lan:4300`) also `AllowedCookieOrigins = ["http://pc.lan:4300"]` |
 | (d) browser extension with its own bearer token | `AllowedOrigins = ["chrome-extension://*", "moz-extension://*"]` (or exact ids), and `OriginRuleCookieNames` naming the app's cookies. Bearer only: a request from such an origin that carries an app cookie is refused; never put an extension origin into `AllowedCookieOrigins` |
 | (e) Tauri shell | `AllowTauriOrigins = true` (`tauri://localhost`, `http(s)://tauri.localhost`, cookie-allowed) |
+| (f) company server behind a TLS proxy in the local mode, reached only by its public name | (b1) plus `ExplicitOwnOriginsOnly = true` (G1: `http://notes.example.org` and `http://localhost` are no longer own) and `OmitLoopbackHosts = true` (G2: `localhost`, `127.0.0.1`, `[::1]` get 400). Health checks of the proxy must then use the public name. Better still: the server mode |
 
 Sets combine (e.g. (c) plus (d)). Switching the guards off entirely (`LocalHostFilteringEnabled = false`, `LocalOriginRuleEnabled = false`)
 is not a shortcut: without the host filter any host name is answered, so a page on a name rebound to 127.0.0.1 (DNS rebinding) can

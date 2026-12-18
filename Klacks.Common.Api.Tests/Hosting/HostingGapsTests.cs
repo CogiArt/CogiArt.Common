@@ -3,13 +3,17 @@
 using System.Net;
 using Klacks.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Hosting;
 
 /// <summary>
-/// The hosting gaps G1-G3 of the local mode: only the listed origins count as own (G1, <see cref="KcHostingOptions.ExplicitOwnOriginsOnly"/>).
+/// The hosting gaps G1-G3 of the local mode: only the listed origins count as own (G1, <see cref="KcHostingOptions.ExplicitOwnOriginsOnly"/>),
+/// a host list without this computer's names (G2, <see cref="KcHostingOptions.OmitLoopbackHosts"/>; the start still refuses a list that
+/// is empty, holds a wildcard or gets a loopback name back).
 /// </summary>
 [TestFixture]
 public class HostingGapsTests
@@ -92,6 +96,102 @@ public class HostingGapsTests
         (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [TestCase(PublicName, false, HttpStatusCode.OK)]
+    [TestCase("localhost:5180", false, HttpStatusCode.OK)]
+    [TestCase("127.0.0.1", false, HttpStatusCode.OK)]
+    [TestCase(PublicName, true, HttpStatusCode.OK)]
+    [TestCase("localhost:5180", true, HttpStatusCode.BadRequest)]
+    [TestCase("127.0.0.1", true, HttpStatusCode.BadRequest)]
+    [TestCase("[::1]:5180", true, HttpStatusCode.BadRequest)]
+    [TestCase("other.example.org", true, HttpStatusCode.BadRequest)]
+    public async Task G2_without_the_loopback_names_the_host_filter_accepts_only_the_lan_hosts(string host, bool omit, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            CompanyServerBehindProxy(hosting);
+            hosting.OmitLoopbackHosts = omit;
+        });
+
+        (await SendAsync(app, host, PublicHttpsOrigin, SessionCookie)).StatusCode.ShouldBe(expected);
+    }
+
+    [TestCase(false, HttpStatusCode.OK)]
+    [TestCase(true, HttpStatusCode.Forbidden)]
+    public async Task G2_without_the_loopback_names_a_loopback_origin_is_not_own(bool omit, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            CompanyServerBehindProxy(hosting);
+            hosting.OmitLoopbackHosts = omit;
+        });
+
+        (await SendAsync(app, PublicName, "http://localhost", SessionCookie)).StatusCode.ShouldBe(expected);
+        (await SendAsync(app, PublicName, "http://notes.example.org", SessionCookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase(false, PublicName)]
+    [TestCase(true, null)]
+    [TestCase(true, " ")]
+    public async Task G2_without_lan_access_or_a_lan_host_the_switch_stops_the_start(bool lanAccess, string? lanHost)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(
+            hosting =>
+            {
+                hosting.OmitLoopbackHosts = true;
+                hosting.AllowLanAccess = lanAccess;
+                hosting.LanHosts = lanHost is null ? [] : [lanHost];
+            },
+            new() { ["AllowedHosts"] = "*" }));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.OmitLoopbackHostsProblem);
+    }
+
+    [TestCase("localhost")]
+    [TestCase("127.0.0.1")]
+    [TestCase("*")]
+    [TestCase("*.example.org")]
+    [TestCase("other.example.org")]
+    public async Task G2_a_host_filter_the_app_widens_again_stops_the_start(string extra)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(
+            OmittingCompanyServer,
+            services: services => services.PostConfigure<HostFilteringOptions>(options => options.AllowedHosts = [.. options.AllowedHosts, extra])));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.LocalResolvedAllowedHostsProblem);
+    }
+
+    [Test]
+    public async Task G2_a_host_filter_the_app_empties_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(
+            OmittingCompanyServer,
+            services: services => services.PostConfigure<HostFilteringOptions>(options => options.AllowedHosts = [])));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.LocalResolvedAllowedHostsProblem);
+    }
+
+    [Test]
+    public async Task G2_a_host_filter_the_app_narrows_to_the_public_host_starts()
+    {
+        await using var app = await StartAsync(
+            hosting =>
+            {
+                CompanyServerBehindProxy(hosting);
+                hosting.LanHosts = [PublicName, "192.168.1.20"];
+                hosting.OmitLoopbackHosts = true;
+            },
+            services: services => services.PostConfigure<HostFilteringOptions>(options => options.AllowedHosts = [PublicName]));
+
+        (await SendAsync(app, PublicName, PublicHttpsOrigin, SessionCookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, "192.168.1.20", PublicHttpsOrigin, SessionCookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private static void OmittingCompanyServer(KcHostingOptions hosting)
+    {
+        CompanyServerBehindProxy(hosting);
+        hosting.OmitLoopbackHosts = true;
+    }
+
     private static void CompanyServerBehindProxy(KcHostingOptions hosting)
     {
         hosting.AllowLanAccess = true;
@@ -100,8 +200,15 @@ public class HostingGapsTests
         hosting.OriginRuleCookieNames = ["session"];
     }
 
-    private static Task<WebApplication> StartAsync(Action<KcHostingOptions> hosting) =>
-        HostingStartCheckTests.StartWebAsync(hosting, pipeline: app => app.MapMethods(WritePath, ["GET", "POST"], () => "ok"));
+    private static Task<WebApplication> StartAsync(
+        Action<KcHostingOptions> hosting,
+        Dictionary<string, string?>? configuration = null,
+        Action<IServiceCollection>? services = null) =>
+        HostingStartCheckTests.StartWebAsync(
+            hosting,
+            configuration,
+            services: services,
+            pipeline: app => app.MapMethods(WritePath, ["GET", "POST"], () => "ok"));
 
     private static Task<HttpResponseMessage> SendAsync(WebApplication app, string host, string? origin, string? cookie = null)
     {

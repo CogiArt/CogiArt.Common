@@ -55,7 +55,7 @@ public static class KcHostingConfigurationCheck
     public const string ResolvedAllowedHostsProblem =
         "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow exactly the host of Hosting.PublicOrigin in the server mode; '*', another host or an empty list (every request fails) is refused.";
     public const string LocalResolvedAllowedHostsProblem =
-        "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow only this computer's names (localhost, 127.0.0.1, [::1]) in the local mode, with Hosting:AllowLanAccess also Hosting:LanHosts; '*', another host or an empty list (every request fails) is refused. An app with its own host filter switches the library's off (Hosting:LocalHostFilteringEnabled = false).";
+        "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow only the local hosts in the local mode: this computer's names (localhost, 127.0.0.1, [::1]; not with Hosting:OmitLoopbackHosts) and, with Hosting:AllowLanAccess, Hosting:LanHosts; '*', another host or an empty list (every request fails) is refused. An app with its own host filter switches the library's off (Hosting:LocalHostFilteringEnabled = false).";
     public const string AppForwardedHeadersTrustAllProblem =
         "The app's own ForwardedHeadersOptions apply forwarded headers with KnownProxies and KnownIPNetworks both empty, which trusts every caller; in the server mode the library applies forwarded headers from the trusted proxy itself: remove the app's ForwardedHeadersOptions and UseForwardedHeaders.";
     public const string AllowedOriginsProblem =
@@ -64,6 +64,8 @@ public static class KcHostingConfigurationCheck
         "Hosting.AllowedCookieOrigins must hold exact origins (scheme://host[:port], e.g. http://localhost:4300 or https://notes.example.org); the extension wildcards chrome-extension://* and moz-extension://*, '*', 'null', paths and other wildcards are refused there.";
     public const string LanHostsProblem =
         "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
+    public const string OmitLoopbackHostsProblem =
+        "Hosting.OmitLoopbackHosts needs Hosting.AllowLanAccess = true and at least one valid entry in Hosting.LanHosts; otherwise the host filter would allow no host at all.";
     public const string ExplicitOwnOriginsProblem =
         "Hosting.ExplicitOwnOriginsOnly needs at least one origin that may write with the app's cookies (Hosting.AllowedCookieOrigins, or Hosting.AllowTauriOrigins); otherwise every cookie-signed write is refused.";
     public const string DevelopmentProblem =
@@ -213,6 +215,11 @@ public static class KcHostingConfigurationCheck
         if ((options.LanHosts ?? []).Any(host => !KcAllowedOrigins.IsValidHost(host)))
         {
             yield return LanHostsProblem;
+        }
+
+        if (!options.IsServer && options.OmitLoopbackHosts && KcAllowedOrigins.LanHostEntries(options).Count == 0)
+        {
+            yield return OmitLoopbackHostsProblem;
         }
 
         if (!options.IsServer && options.ExplicitOwnOriginsOnly && (options.AllowedCookieOrigins ?? []).Count == 0 && !options.AllowTauriOrigins)
