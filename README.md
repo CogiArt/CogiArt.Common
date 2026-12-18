@@ -1015,7 +1015,7 @@ start). A failed check stops the host with one message that lists every problem 
   API's own under any of the three loopback names (same scheme, same port as the `Host` header: a page on `http://localhost:5180` may write
   to `http://127.0.0.1:5180`, which the browser labels cross-site), or one of the extra origins below. A dev server on another port that
   proxies `/api` must keep the `Host` header (Angular `proxy.conf.json`: `"changeOrigin": false`, as the demo does) or list its origin in
-  `AllowedOrigins`;
+  `AllowedCookieOrigins` (its page signs in by cookie);
 - **binding:** a listener beyond this computer (a non-loopback URL or Kestrel endpoint, `http://*:…`, `0.0.0.0`, the port settings
   `http_ports`/`https_ports` and so `ASPNETCORE_HTTP_PORTS`, or after the start a listener added in code) stops the start unless
   `Hosting:AllowLanAccess = true` (`options.Hosting.AllowLanAccess`, default off). With it, the host filter also accepts
@@ -1024,13 +1024,20 @@ start). A failed check stops the host with one message that lists every problem 
   app's `UseForwardedHeaders`, so they see the proxy's `Host` and plain http. A public name then gets 400 from the host filter, and an
   `https://name` Origin is not the "own origin" (scheme and port differ). Either switch both steps off (`LocalHostFilteringEnabled` and
   `LocalOriginRuleEnabled` = false, the app's own rules stay in charge), or set `AllowLanAccess = true`, `LanHosts = ["name"]` and
-  `AllowedOrigins = ["https://name"]`. Better: the server mode.
+  `AllowedCookieOrigins = ["https://name"]` (the page there signs in by cookie). Better: the server mode.
 
-**Extra origins (both modes):** `Hosting:AllowedOrigins` lists origins that are not the app's page but may write, e.g. a browser
-extension (`chrome-extension://<id>`) or a dev server (`http://localhost:4300`); exact, case ignored, and they pass even when the fetch
-is labelled cross-site. `chrome-extension://*` and `moz-extension://*` accept every extension of that browser (Firefox gives each
-installation its own id, so an exact Firefox entry is not possible). `Hosting:AllowTauriOrigins = true` adds `tauri://localhost`,
-`http://tauri.localhost` and `https://tauri.localhost` (default off). `*`, `null`, paths and other wildcards stop the start.
+**Extra origins (both modes):** `Hosting:AllowedOrigins` lists origins that are not the app's page but may write **without the app's
+cookies**, e.g. a browser extension with its own bearer token (`chrome-extension://<id>`); exact, case ignored, and they pass even when
+the fetch is labelled cross-site. `chrome-extension://*` and `moz-extension://*` accept every extension of that browser (Firefox gives
+each installation its own id, so an exact Firefox entry is not possible). A request from such an origin that carries one of the app's
+cookies (`OriginRuleCookieNames`; none declared: any cookie) is refused, writes and WebSocket upgrades alike, so no installed extension
+can make a write signed by the owner's session. `Hosting:AllowedCookieOrigins` lists the origins that may also write **with** the
+app's cookies: a page of the app on another origin, e.g. a dev server (`http://localhost:4300`) or the public name behind a TLS proxy in
+the local mode; exact origins only (the two extension wildcards and every other wildcard stop the start there), and they need no entry
+in `AllowedOrigins`. `Hosting:AllowTauriOrigins = true` adds `tauri://localhost`, `http://tauri.localhost` and `https://tauri.localhost`
+(default off); they count as cookie-allowed, being the app's own window behind an explicit switch. `*`, `null`, paths and other
+wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie-signed page (dev server, public name behind a proxy) in
+`AllowedOrigins` moves it to `AllowedCookieOrigins`.
 
 **Server mode** is for an API on a server behind a reverse proxy (TLS ends at the proxy) and starts **only** when every check below passes.
 
@@ -1115,7 +1122,8 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
    `PermissionsPolicyWithMicrophone` (`microphone=(self), …`). `Cache-Control` for the app's API stays the app's.
 6. Origin rule (also in the local mode, see above) for writes (every method but GET, HEAD, OPTIONS, TRACE) and for every WebSocket
    upgrade (`Upgrade: websocket`, any method), 403 with an empty body. An `Origin` that is exactly one value and one of the extra
-   origins (`AllowedOrigins`, Tauri) passes whatever `Sec-Fetch-Site` says. Otherwise refused: `Sec-Fetch-Site` `cross-site` or
+   origins passes whatever `Sec-Fetch-Site` says (`AllowedOrigins` only without an app cookie; `AllowedCookieOrigins` and Tauri also
+   with one). Otherwise refused: `Sec-Fetch-Site` `cross-site` or
    `same-site`; an `Origin` that is not exactly one value equal to `PublicOrigin` (case ignored; `null` refused); without `Origin`, one
    of the app's own cookies unless `Sec-Fetch-Site: same-origin`. The app's cookies are `OriginRuleCookieNames` (base names as given
    to `KcHostingCookies`, matched with and without `__Host-`, or fixed full names such as `__Host-app_webauthn`); any other cookie (a
@@ -1133,7 +1141,10 @@ the same base names in `OriginRuleCookieNames`.
 `credentials: 'omit'`, `Authorization: Bearer …`) still sends its `Origin` (`chrome-extension://…`, `moz-extension://…`) on writes, and
 its routes are usually parametrised (`…/entries/{id}`), so `OriginRuleExemptPaths` (exact) cannot cover them. List the extension origins
 in `AllowedOrigins` (`chrome-extension://*`, `moz-extension://*` when the ids are not known in advance); the device route then keeps
-working in both modes. The app's own checks (device token, origin bound at pairing, request header) stay in the app.
+working in both modes. That bearer-only allowance is enough: the extension sends no cookie (`credentials: 'omit'`), and since
+2026-12-18 an extension origin that does carry one of the app's cookies is refused (only `AllowedCookieOrigins`, which takes no
+wildcard, lets an origin write with them). Distill's extension therefore needs nothing more. The app's own checks (device token,
+origin bound at pairing, request header) stay in the app.
 
 **Switching an existing app to `Mode = Server`.** Set the mode and the settings above, then remove what the library now does, or the
 app runs two diverging copies of it:

@@ -3,8 +3,9 @@
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// The extra origins the Origin rule accepts in both modes (<see cref="KcHostingOptions.AllowedOrigins"/>, the Tauri origins with
-/// <see cref="KcHostingOptions.AllowTauriOrigins"/>) and the host names of the local mode (this computer's names, with
+/// The extra origins the Origin rule accepts in both modes (<see cref="KcHostingOptions.AllowedOrigins"/> only without the app's
+/// cookies, <see cref="KcHostingOptions.AllowedCookieOrigins"/> and the Tauri origins with <see cref="KcHostingOptions.AllowTauriOrigins"/>
+/// also with them) and the host names of the local mode (this computer's names, with
 /// <see cref="KcHostingOptions.AllowLanAccess"/> also <see cref="KcHostingOptions.LanHosts"/>). An origin is compared in its normal form:
 /// scheme, host and a port other than the scheme's default, in lower case. Only <c>chrome-extension://*</c> and <c>moz-extension://*</c>
 /// are wildcards: they accept every extension of that browser.
@@ -45,7 +46,15 @@ public static class KcAllowedOrigins
     /// <param name="entry">A configured entry of <see cref="KcHostingOptions.AllowedOrigins"/></param>
     public static bool IsValidEntry(string? entry) => IsExtensionWildcard(entry) || Normalize(entry) is not null;
 
-    /// <summary>True when the origin is one of the app's extra origins (exact, a matching extension wildcard, or Tauri when opted in).</summary>
+    /// <summary>True for an exact origin (no wildcard), the only kind <see cref="KcHostingOptions.AllowedCookieOrigins"/> accepts.</summary>
+    /// <param name="entry">A configured entry of <see cref="KcHostingOptions.AllowedCookieOrigins"/></param>
+    public static bool IsValidCookieEntry(string? entry) => Normalize(entry) is not null;
+
+    /// <summary>
+    /// True when the origin is one of the app's extra origins (exact or a matching extension wildcard of
+    /// <see cref="KcHostingOptions.AllowedOrigins"/>, an entry of <see cref="KcHostingOptions.AllowedCookieOrigins"/>, or Tauri when
+    /// opted in). Whether it may also write with the app's cookies says <see cref="IsCookieAllowed"/>.
+    /// </summary>
     /// <param name="origin">The value of the <c>Origin</c> header</param>
     /// <param name="hosting">The hosting options</param>
     public static bool IsAllowed(string? origin, KcHostingOptions hosting)
@@ -56,10 +65,24 @@ public static class KcAllowedOrigins
             return false;
         }
 
-        var entries = (hosting.AllowedOrigins ?? []).Concat(hosting.AllowTauriOrigins ? TauriOrigins : []);
-        return entries.Any(entry => IsExtensionWildcard(entry)
+        return IsCookieAllowed(origin, hosting) || (hosting.AllowedOrigins ?? []).Any(entry => IsExtensionWildcard(entry)
             ? normalized.StartsWith(entry.Trim()[..^WildcardHost.Length], StringComparison.OrdinalIgnoreCase)
             : string.Equals(Normalize(entry), normalized, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// True when the origin may write with the app's own cookies: an exact entry of <see cref="KcHostingOptions.AllowedCookieOrigins"/>
+    /// or, when opted in, a Tauri origin (the app's own window). An entry of <see cref="KcHostingOptions.AllowedOrigins"/> alone never
+    /// is: such an origin (e.g. any browser extension) writes only without the app's cookies, with its own bearer token.
+    /// </summary>
+    /// <param name="origin">The value of the <c>Origin</c> header</param>
+    /// <param name="hosting">The hosting options</param>
+    public static bool IsCookieAllowed(string? origin, KcHostingOptions hosting)
+    {
+        var normalized = Normalize(origin);
+        return normalized is not null
+            && (hosting.AllowedCookieOrigins ?? []).Concat(hosting.AllowTauriOrigins ? TauriOrigins : [])
+                .Any(entry => string.Equals(Normalize(entry), normalized, StringComparison.Ordinal));
     }
 
     /// <summary>True for a host name or IP address without scheme, port, path or wildcard (an IPv6 address with or without brackets).</summary>

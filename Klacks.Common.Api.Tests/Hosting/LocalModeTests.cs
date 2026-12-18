@@ -101,15 +101,18 @@ public class LocalModeTests
         (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://pc.lan:4300")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
-    [TestCase(false, HttpStatusCode.Forbidden)]
-    [TestCase(true, HttpStatusCode.OK)]
-    public async Task Behind_a_tls_proxy_the_public_name_needs_lan_hosts_and_an_allowed_origin(bool allowed, HttpStatusCode expected)
+    [TestCase(false, false, HttpStatusCode.Forbidden)]
+    [TestCase(true, false, HttpStatusCode.Forbidden)]
+    [TestCase(true, true, HttpStatusCode.OK)]
+    public async Task Behind_a_tls_proxy_the_cookie_signed_page_needs_lan_hosts_and_a_cookie_allowed_origin(
+        bool allowed, bool cookieAllowed, HttpStatusCode expected)
     {
         await using var app = await StartAsync(hosting =>
         {
             hosting.AllowLanAccess = true;
             hosting.LanHosts = ["notes.example.org"];
-            hosting.AllowedOrigins = allowed ? ["https://notes.example.org"] : [];
+            hosting.AllowedOrigins = allowed && !cookieAllowed ? ["https://notes.example.org"] : [];
+            hosting.AllowedCookieOrigins = cookieAllowed ? ["https://notes.example.org"] : [];
         });
         var client = app.GetTestClient();
         client.BaseAddress = new Uri("http://notes.example.org/");
@@ -117,6 +120,7 @@ public class LocalModeTests
         request.Headers.TryAddWithoutValidation("Origin", "https://notes.example.org");
         request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-origin");
         request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+        request.Headers.TryAddWithoutValidation("Cookie", "session=1");
 
         (await client.SendAsync(request)).StatusCode.ShouldBe(expected);
     }

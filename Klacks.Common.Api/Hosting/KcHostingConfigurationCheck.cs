@@ -18,7 +18,7 @@ namespace Klacks.Common.Api.Hosting;
 /// set the client address the brakes count. A named pipe is refused (its connections have no address either, so they would pass as the
 /// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
 /// origin and host rules do not apply. The local mode is refused only for a listener beyond this computer without
-/// <c>AllowLanAccess</c>; both modes refuse a malformed <c>AllowedOrigins</c> or <c>LanHosts</c> entry.
+/// <c>AllowLanAccess</c>; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
 /// </summary>
 public static class KcHostingConfigurationCheck
 {
@@ -60,6 +60,8 @@ public static class KcHostingConfigurationCheck
         "The app's own ForwardedHeadersOptions apply forwarded headers with KnownProxies and KnownIPNetworks both empty, which trusts every caller; in the server mode the library applies forwarded headers from the trusted proxy itself: remove the app's ForwardedHeadersOptions and UseForwardedHeaders.";
     public const string AllowedOriginsProblem =
         "Hosting.AllowedOrigins must hold origins (scheme://host[:port], e.g. chrome-extension://<id> or http://localhost:4300) or chrome-extension://* / moz-extension://*; '*', 'null', paths and other wildcards are refused.";
+    public const string AllowedCookieOriginsProblem =
+        "Hosting.AllowedCookieOrigins must hold exact origins (scheme://host[:port], e.g. http://localhost:4300 or https://notes.example.org); the extension wildcards chrome-extension://* and moz-extension://*, '*', 'null', paths and other wildcards are refused there.";
     public const string LanHostsProblem =
         "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
     public const string DevelopmentProblem =
@@ -199,6 +201,11 @@ public static class KcHostingConfigurationCheck
         if ((options.AllowedOrigins ?? []).Any(entry => !KcAllowedOrigins.IsValidEntry(entry)))
         {
             yield return AllowedOriginsProblem;
+        }
+
+        if ((options.AllowedCookieOrigins ?? []).Any(entry => !KcAllowedOrigins.IsValidCookieEntry(entry)))
+        {
+            yield return AllowedCookieOriginsProblem;
         }
 
         if ((options.LanHosts ?? []).Any(host => !KcAllowedOrigins.IsValidHost(host)))

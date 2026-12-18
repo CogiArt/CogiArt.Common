@@ -460,12 +460,13 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Security review follow-up (2026-12-18, H1-H11):**
   - Origin rule: only the app's own cookies (`OriginRuleCookieNames`; none declared: any cookie, fail closed) make a write without
     Origin cookie-signed; WebSocket upgrades are checked whatever the method; extra origins (`AllowedOrigins`, incl.
-    `chrome-extension://*` / `moz-extension://*`; `AllowTauriOrigins`) pass in both modes whatever `Sec-Fetch-Site` says.
+    `chrome-extension://*` / `moz-extension://*`; `AllowTauriOrigins`) pass in both modes whatever `Sec-Fetch-Site` says
+    (`AllowedOrigins` only without an app cookie since O1 below).
   - Local mode no longer only warns: host filter (localhost, 127.0.0.1, [::1]) and Origin rule by default (opt-outs
     `LocalHostFilteringEnabled`, `LocalOriginRuleEnabled`; same-port loopback aliases are the app's own origin), and a binding beyond
     this computer (also `ASPNETCORE_HTTP_PORTS`, also a listener added in code) stops the start unless `AllowLanAccess` (then
     `LanHosts` are accepted). **Breaking for apps**, most of all for an app in the local mode behind its own reverse proxy (public
-    name 400, https Origin 403 until it opts out or sets `AllowLanAccess` + `LanHosts` + `AllowedOrigins`).
+    name 400, https Origin 403 until it opts out or sets `AllowLanAccess` + `LanHosts` + `AllowedCookieOrigins`, see O1 below).
   - Start checks added: resolved `HostFilteringOptions` (both modes), app `ForwardedHeadersOptions` that trust every caller (server),
     socket folder writable by its group, key ring read-back (round trip plus a fresh decryption of every unexpired stored key; the round
     trip alone missed a certificate without private key), data paths and key ring after link resolution and in both directions.
@@ -478,3 +479,11 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
     mode, with Distill's file/line references (not built against Distill).
   - Still not verified: Linux (real socket, folder modes, link resolution with symlinks), a real reverse proxy, certificate expiry,
     the Sec-Fetch-Site value browsers send on extension fetches (covered by the allow-list either way).
+- **Hardening after the review of that round (2026-12-18, O1):** an `AllowedOrigins` entry let its origin pass on every route, also
+  on writes signed by the app's cookies, so with `chrome-extension://*` any installed extension could have written with the owner's
+  session. Now an `AllowedOrigins` entry applies only to requests that carry none of the app's cookies (`OriginRuleCookieNames`; none
+  declared: any cookie), writes and WebSocket upgrades alike. The new option `AllowedCookieOrigins` (exact origins; the extension
+  wildcards and every other wildcard stop the start, `AllowedCookieOriginsProblem`) lists the origins that may also write with the
+  app's cookies (a dev server, the public name behind a TLS proxy in the local mode); Tauri origins stay cookie-allowed (the app's own
+  window behind `AllowTauriOrigins`). **Breaking:** an app that listed a cookie-signed page in `AllowedOrigins` moves it to
+  `AllowedCookieOrigins`. Distill's extension (device bearer token, `credentials: 'omit'`) needs nothing more.

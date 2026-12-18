@@ -63,12 +63,21 @@ public sealed class KcHostingOptions
     public IReadOnlyList<string> OriginRuleCookieNames { get; set; } = [];
 
     /// <summary>
-    /// Origins that are not the app's own page but may write in both modes (exact, case ignored), e.g. a browser extension
-    /// (<c>chrome-extension://&lt;id&gt;</c>, <c>moz-extension://&lt;uuid&gt;</c>) or a local dev server; they pass the Origin rule also when
-    /// the fetch is labelled cross-site. <c>chrome-extension://*</c> and <c>moz-extension://*</c> accept every extension of that browser
-    /// (Firefox gives each installation its own id); no other wildcard is accepted.
+    /// Origins that are not the app's own page but may write in both modes (exact, case ignored) <b>without the app's cookies</b>, e.g. a
+    /// browser extension with its own bearer token (<c>chrome-extension://&lt;id&gt;</c>, <c>moz-extension://&lt;uuid&gt;</c>); they pass the
+    /// Origin rule also when the fetch is labelled cross-site, but a request from them that carries one of the app's cookies
+    /// (<see cref="OriginRuleCookieNames"/>; none declared: any cookie) is refused unless the origin is in <see cref="AllowedCookieOrigins"/>.
+    /// <c>chrome-extension://*</c> and <c>moz-extension://*</c> accept every extension of that browser (Firefox gives each installation its
+    /// own id); no other wildcard is accepted.
     /// </summary>
     public IReadOnlyList<string> AllowedOrigins { get; set; } = [];
+
+    /// <summary>
+    /// Origins that may write in both modes also <b>with the app's cookies</b> (exact, case ignored; no wildcard, the start refuses one):
+    /// a page of the app on another origin that signs in by cookie, e.g. a dev server (<c>http://localhost:4300</c>) or the public name
+    /// behind a TLS proxy in the local mode (<c>https://notes.example.org</c>). They need no entry in <see cref="AllowedOrigins"/>.
+    /// </summary>
+    public IReadOnlyList<string> AllowedCookieOrigins { get; set; } = [];
 
     /// <summary>Accepts the origins of a Tauri shell (<c>tauri://localhost</c>, <c>http(s)://tauri.localhost</c>) in both modes; off by default.</summary>
     public bool AllowTauriOrigins { get; set; }
