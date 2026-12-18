@@ -30,7 +30,8 @@ namespace Klacks.Common.Api.Tests.Devices;
 /// (one audit row each, no address) and end every waiting pairing code at the same moment, even one made by the changing session (one
 /// burnt row each); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
 /// pairs. Signing out the other sessions keeps the devices; a device ends a year after pairing by default. Without the Devices tables the same Auth steps work unchanged. The real container
-/// start of the Devices area warns once when the app's key ring is not persisted (audit addresses would not compare after a restart).
+/// hands the one code store to the three Auth repositories when Devices are on, and builds them without it when Devices are off; its
+/// start warns once when the app's key ring is not persisted (audit addresses would not compare after a restart).
 /// </summary>
 [TestFixture]
 public class DevicesLifecycleTests
@@ -119,6 +120,42 @@ public class DevicesLifecycleTests
         (await pairing.PairAsync(new DevicePairRequest(second, "Laptop", null, null), new DeviceClient("203.0.113.8", null, Server)))
             .Outcome.ShouldNotBe(DevicePairOutcome.Paired);
         (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.CodeBurnt)).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task With_devices_on_the_container_hands_the_one_code_store_to_the_auth_repositories()
+    {
+        await using var provider = Container(devices: true);
+        var store = provider.GetRequiredService<PendingPairingCodeStore>();
+        provider.GetRequiredService<IPairingCodeRevoker>().ShouldBeSameAs(store);
+        var now = Start.UtcDateTime;
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+
+        store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
+        (await services.GetRequiredService<IOwnerAccountRepository>().SavePasswordAsync("new hash", now, SessionId)).ShouldBeTrue();
+        store.Status(1, now).State.ShouldBe(PairingCodeState.None);
+
+        store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
+        (await services.GetRequiredService<IOwnerSecondFactorRepository>().EnableTotpAsync("protected", 1, now.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        store.Status(1, now).State.ShouldBe(PairingCodeState.None);
+
+        store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
+        (await services.GetRequiredService<IOwnerReset>().ResetAsync(now.AddMinutes(2))).ShouldBeTrue();
+        store.Status(1, now).State.ShouldBe(PairingCodeState.None);
+    }
+
+    [Test]
+    public async Task With_devices_off_the_container_builds_the_auth_repositories_without_a_code_store()
+    {
+        await using var provider = Container(devices: false);
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+
+        provider.GetService<IPairingCodeRevoker>().ShouldBeNull();
+        services.GetRequiredService<IOwnerAccountRepository>().ShouldNotBeNull();
+        services.GetRequiredService<IOwnerSecondFactorRepository>().ShouldNotBeNull();
+        (await services.GetRequiredService<IOwnerReset>().ResetAsync(Start.UtcDateTime)).ShouldBeTrue();
     }
 
     [TestCase(false)]

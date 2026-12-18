@@ -1797,7 +1797,9 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   end every open pairing code at the same moment (audit `CodeBurnt`), also one made by the session that changes the password; a code
   ended while its device is being written hands out no token and that device is revoked. The owner reset deletes the devices (the audit
   stays) and ends every code. **Only** these steps, an explicit revoke and the expiry end a device: "sign out all other sessions" does
-  not. The sweeper deletes ended devices after `RetentionDays` and audit rows after `EventRetentionDays`.
+  not. The Auth repositories end the codes through `IPairingCodeRevoker`, which the container passes to `OwnerAccountRepository`,
+  `OwnerSecondFactorRepository` and `OwnerReset` when Devices are on (tested over the real container); **an app that builds these
+  repositories itself must pass the revoker**, otherwise a password change leaves open codes alive. The sweeper deletes ended devices after `RetentionDays` and audit rows after `EventRetentionDays`.
 - **Audit addresses:** `ip_hash` is an HMAC-SHA256 of the address key (IPv4, IPv6 /64) under a random key stored in `device_audit_key`,
   protected by the app's Data Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
   never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open, or a stored value
