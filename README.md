@@ -27,6 +27,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
+| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run); passkeys not built (next) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -213,8 +214,9 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 
 app.MapKlacksCommonPreferences((endpoint, kind) =>
 {
-    // map KcEndpointKind (Read | Write | SecretWrite | Destructive) to the app's policies and filters
-    if (kind != KcEndpointKind.Read) endpoint.RequireAuthorization("AppOwnerSession");
+    // map KcEndpointKind (Read | Write | SecretWrite | Destructive) to the app's policies and filters; pin EVERY kind to the owner
+    // session (reads too), e.g. with the Auth area: endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName) (section 11)
+    endpoint.RequireScheme("AppOwnerSession");
 });
 ```
 
@@ -239,8 +241,9 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   change for Distill, because table, column, index and constraint names are Distill's. New apps get the tables with their first
   migration.
 - Requirements: Npgsql with snake_case naming (EFCore.NamingConventions), `JsonStringEnumConverter` for enums as strings.
-- The library contains no policy names, no CSRF assumption and no anonymous endpoint. Every endpoint carries a `KcEndpointKind`,
-  and the app decides what each kind requires.
+- The library contains no policy names and no CSRF assumption; apart from the session routes of the Auth area (setup, sign-in) it has no
+  anonymous endpoint. Every endpoint carries a `KcEndpointKind`, and the app decides what each kind requires; with the Auth area on, an
+  unprotected owner endpoint stops the server mode (section 11).
 - Routes and JSON are identical to Distill: `GET api/preferences`, `PUT api/preferences/theme`, `PUT api/preferences/language`.
   The API refuses a language the app does not support with 400 and never stores it; the UI falls back to a supported language.
 - Refused values: `PUT api/preferences/theme` and `PUT api/preferences/language` answer an unknown theme, an unknown language or a
@@ -1215,11 +1218,138 @@ with `changeOrigin: false`, so its writes carry the API's own origin. `ASPNETCOR
 (TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`, public origin `https://demo.klacks-common.example.org`, key ring under
 `C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI, microphone allowed; off Windows set `Demo:KeyRingCertificate`).
 `pwsh scripts/demo-server-check.ps1` builds it into `artifacts/demo-server`, starts it, checks the host filter, the headers, the Origin
-rule, the leftover warning and that a public origin outside `example.org`/`example.com` is refused, and stops it. In that profile the
+rule, the leftover warning, the owner setup with setup code and authenticator (Auth area, own database `klacks_common_demo_server`,
+`--reset-owner` first), that anonymous reads and writes on preferences and LLM are 401, and that a public origin outside
+`example.org`/`example.com` is refused, and stops it. In that profile the
 demo UI (Origin `http://localhost:4300`) is refused by design, and the demo's fake speech services in the same host answer 400 to the
-library's own calls to `127.0.0.1` (host filter); a real speech service runs elsewhere. The demo's `DemoOwner` scheme signs in every
-request in that profile too: the demo therefore refuses the server mode unless the public origin lies below `example.org` or
-`example.com` (`DemoOwnerGuard`). Never expose it.
+library's own calls to `127.0.0.1` (host filter); a real speech service runs elsewhere. The demo's fake speech, cleanup and LLM
+services answer without a sign-in: the demo therefore refuses the server mode unless the public origin lies below `example.org` or
+`example.com` (`DemoServerGuard`). Never expose it.
+
+### 11. Auth (owner sign-in kit, opt-in)
+
+One owner per installation signs in with a password, optionally (local mode) or necessarily (server mode) with an authenticator
+app (TOTP, RFC 6238) and single-use recovery codes. Ported from Distill `3e584f76` (login, setup code, sessions, brake, sign-in log,
+TOTP, step-up, owner reset) without app names. Passkeys are **not** part of this round (next step).
+
+#### API
+
+```csharp
+builder.Services.AddDataProtection().SetApplicationName("MyApp");   // the app's own key ring; the library never calls AddDataProtection
+builder.Services.AddAuthorization();
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Auth.Enabled = true;                         // default off
+    o.Auth.SecretPurpose = "MyApp.Auth.v1";        // Data Protection purpose of the stored TOTP secret (required)
+    o.Auth.TotpIssuer = "MyApp";                   // name in the authenticator app (required)
+    // o.Auth.RequireSetupCode = true; o.Auth.SetupCodeFile = "/var/lib/myapp/setup-code.txt"; // always on in the server mode
+});
+
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm | KlacksCommonAreas.Auth); // tables owner_account, owner_session,
+                                                                                             // owner_recovery_code, sign_in_event, auth_throttle
+
+var app = builder.Build();
+if (KcOwnerCommandLine.IsRequested(args)) return await KcOwnerCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);
+// migrate BEFORE Run(): the setup code step at start reads the owner row
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapKlacksCommonAuth((endpoint, kind) => { /* KcAuthEndpointKind: AnonymousRead/AnonymousWrite/OwnerRead/OwnerWrite */ });
+app.MapKlacksCommonPreferences((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapKlacksCommonSpeech((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapKlacksCommonLlm((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName);             // token routes need a fresh sign-in (FreshSignInForMcpTokens)
+```
+
+- **Owner routes must be pinned.** With Auth on, every endpoint of preferences, speech and LLM carries `KcOwnerEndpointMetadata`; a
+  start check (after the endpoints exist) **stops the server mode** and logs a warning in the local mode when one of them has no
+  authorization requirement (`KcAuthOptions.UnprotectedOwnerEndpointsMessage` + the routes). An app's own CSRF header stays an extra
+  (the demo keeps `X-Kc-Demo-Request` on writes).
+- **Cookie scheme** `KlacksCommonOwner` (`SchemeName`), cookie `owner_session` (`CookieName`; `__Host-owner_session` in the server mode
+  through `KcHostingCookies`; Secure always in the server mode, as the request locally; HttpOnly, SameSite Strict), lifetime 7 days, not sliding; the cookie only carries a random
+  token, the row `owner_session` holds its hash (idle 48 h, absolute 7 days, at most 10 active, fresh for 15 min). The cookie name joins
+  `Hosting.OriginRuleCookieNames` by itself when the app declared that list (an empty list already counts every cookie).
+- **Owner id:** a single row `owner_account.id = 1` (`ICurrentOwnerId` default); with the MCP area on, `IMcpOwnerGate` is replaced by
+  `AuthMcpOwnerGate` (active only while the owner row exists).
+- **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
+  (an app may register its own before `AddKlacksCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
+  (as in Distill). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
+- **Brake (persistent, `auth_throttle`):** per client address (IPv6 by /64) 5 failures / 15 min → 15 min lock; the password path as a
+  whole 10 / 24 h → growing lock (15 min up to 24 h), with a strike budget per lock (`StrikeBudgetPerLock`) and known-good addresses
+  (keyed hash, `KnownAddressDays`) so a spray from many addresses cannot lock the owner out; the recovery-code way 10 / 24 h → 1 h;
+  step-up and password change 5 / 15 min. Locks are checked **before** the password is hashed; a request inside a lock gets 429 with
+  `Retry-After` and costs no hash. A flood limiter (30 requests / 60 s per address) guards the anonymous write routes.
+- **Sign-in (`POST api/session/login`):** one request with `password` and, when the owner has an authenticator (or the server mode needs
+  one), `code` or `recoveryCode`; a missing code is 400 before anything is counted. Both factors are **always** checked (a wrong password
+  still runs the code or recovery-code check, a right one too), so a wrong and a right password do the same work; a session opens only
+  when both pass. TOTP codes are single-use within their window (the last accepted step is stored); recovery codes are single-use.
+  Under the owner row lock a password-only session is refused once an authenticator exists (race with its set-up).
+- **Server mode needs an authenticator** (unless `AllowPasswordOnlyInServerMode`): the first setup needs the setup code **and** a
+  confirmed authenticator (`POST api/session/setup/authenticator`, then `POST api/session/setup` with `enrolmentId` + `code`); the start
+  stops when the owner exists without one or the owner state cannot be read; the sign-in and the session check refuse such an owner.
+- **Step-up:** `POST api/session/step-up` (password + code) renews the sign-in time of the session; routes marked "fresh" answer 403 with
+  `X-Kc-Fresh-Sign-In: required` when it is older than 15 minutes (`RequireFreshOwnerSignIn()` for an app's own routes).
+- **Sign-in log** `sign_in_event` (kept 180 days), never with passwords, codes, secrets or session ids; GET answers 20 rows per page.
+- **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.
+- **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
+  codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
+  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`). Both run instead of
+  the host and never print a password.
+
+| Route | Kind | Notes |
+| --- | --- | --- |
+| `GET api/session` | AnonymousRead | `{ state: SetupRequired/SignedOut/SignedIn, passwordMinLength, passwordMaxLength, setupCodeRequired, secondFactorRequired, passkeysEnabled, serverMode }` |
+| `POST api/session/setup/code` | AnonymousWrite | checks a setup code (204 / 403 / 429) |
+| `POST api/session/setup/authenticator` | AnonymousWrite | server-mode setup: `{ secret, otpAuthUri, expiresUtc, enrolmentId }` |
+| `POST api/session/setup` | AnonymousWrite | 204 (local) or 200 `{ recoveryCodes }` (server); 409/404 when an owner exists |
+| `POST api/session/login` | AnonymousWrite | 204 + cookie; 400 code missing, 401 refused, 429 |
+| `POST api/session/logout` | AnonymousWrite | 204, ends the session row |
+| `POST api/session/password` | OwnerWrite, fresh | ends every other session |
+| `GET api/session/events?page=&pageSize=` | OwnerRead | the sign-in log |
+| `POST api/session/step-up` | OwnerWrite | renews the sign-in time |
+| `GET api/session/second-factor` | OwnerRead | `{ totpEnabled, totpEnrolledUtc, recoveryCodesLeft, canDisable, replaceNeedsCurrentCode }` |
+| `POST api/session/totp/enrolment` | OwnerWrite, fresh | starts a set-up (pending in memory, 10 min, 5 tries) |
+| `POST api/session/totp` | OwnerWrite, fresh | confirms; 200 `{ recoveryCodes }` once; ends every other session |
+| `POST api/session/totp/disable` | OwnerWrite, fresh | local mode only, with a code |
+| `POST api/session/recovery-codes` | OwnerWrite, fresh | new codes once (current code unless the session signed in with a recovery code) |
+
+#### UI (`@klacks/common/auth`, separate entry)
+
+`KcSignInCardComponent`, `KcSetupCardComponent` (takes `#code=` from the address and removes it at once; server-mode authenticator
+step), `KcTotpCardComponent` (QR code + secret once, recovery codes once, renew, remove, step-up form when the API asks),
+`KcStepUpFormComponent`, `KcRecoveryCodesComponent`, `KcSignInLogCardComponent`, `KcQrCodeComponent`, `SessionStateService` (state
+signal; the app shows setup / sign-in / its pages by it and calls `load()` after a 401), `DataAuthService`. Texts de/en/fr/it, styles
+from tokens only (`--qrCodeLight`/`--qrCodeDark` added). The QR package `uqr` (0.1.3, exact) is imported only here: the app adds it to
+its `package.json` and both tsconfig path lists; the core-entry-lean guard forbids it (and the auth folder) behind `@klacks/common/core`.
+A guard keeps storage and console out of the entry.
+
+#### Switching Distill to this area
+
+- Tables, columns and routes keep Distill's names (`owner_account`, `owner_session`, `owner_recovery_code`, `sign_in_event`,
+  `auth_throttle`; `api/session/...`), so `dotnet ef migrations add` must show no change; compare once before the switch.
+- Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
+  kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
+- Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
+  `SchemeName`), set `SecretPurpose` to Distill's existing TOTP purpose so stored secrets still open, and `CookieName` to its cookie.
+- Pennino's server mode (plan section 11 item 2, O3/A12): `RequireSetupCode` + `SetupCodeFile`, authenticator at setup, `--setup-link`
+  for the first owner, `--reset-owner --confirm` as the recovery path.
+
+#### Deviations from Distill
+
+- Recovery codes and TOTP are checked in the same single sign-in request as in Distill (no separate "second factor pending" ticket);
+  the equal-work rule (both checks always run) and the brake replace the ticket's purpose. Recovery codes stay PBKDF2-hashed as in
+  Distill (a review asked for HMAC; not done, see the report of 2026-12-18).
+- Spray defence for the password path (strike budget per lock, known-good addresses), owner row lock against a password-only session
+  racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Distill.
+- The pending TOTP set-up lives in memory (one instance); Distill does the same.
+
+#### Not verified / residual risks
+
+- Passkeys (6c) not built. A real reverse proxy and Linux not run with Auth.
+- The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
+- Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
+- Clients behind one unknown address share its bucket; with a full database leak the known-good keys can be tested offline.
+- `AddAuthentication` registers framework Data Protection defaults if the app did not set up its own key ring (the server-mode start
+  check requires a persisted, protected one).
 
 ## Development
 

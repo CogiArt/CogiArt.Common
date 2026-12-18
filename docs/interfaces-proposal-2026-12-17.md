@@ -475,7 +475,7 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   - Leftover forwarded headers degrade the health check for 15 minutes after the last one (was: until restart).
   - Default `Permissions-Policy` denies the microphone (`PermissionsPolicyWithMicrophone` to opt in; **breaking** for apps with speech
     in the server mode); `HstsIncludeSubDomains` stays on, apex-origin risk documented.
-  - Demo refuses the server mode outside example.org/example.com (`DemoOwnerGuard`); its dev proxy keeps the Host header.
+  - Demo refuses the server mode outside example.org/example.com (then `DemoOwnerGuard`, since 8.12 `DemoServerGuard`); its dev proxy keeps the Host header.
   - Distill's browser extension signs in with a device bearer token (`credentials: 'omit'`), not a cookie; it keeps working in both
     modes with the extension wildcards in `AllowedOrigins`. README section 10 lists what an app removes when it switches to the server
     mode, with Distill's file/line references (not built against Distill).
@@ -489,3 +489,26 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   app's cookies (a dev server, the public name behind a TLS proxy in the local mode); Tauri origins stay cookie-allowed (the app's own
   window behind `AllowTauriOrigins`). **Breaking:** an app that listed a cookie-signed page in `AllowedOrigins` moves it to
   `AllowedCookieOrigins`. Distill's extension (device bearer token, `credentials: 'omit'`) needs nothing more.
+
+### 8.12 Auth (owner sign-in kit) as built (2026-12-18)
+
+- **Area `Auth`, opt-in** (`o.Auth.Enabled`, default off; `KlacksCommonAreas.Auth`): ported from Distill `3e584f76` and Pennino's
+  server-mode plan (section 11 item 2, O3/A12). Plan: `docs/superpowers/plans/2026-12-18-auth-area.md`; README section 11.
+- **6a:** setup code (file, link `#code=`, 6 tries then 15 min block, 7 days), password (ASP.NET Core `PasswordHasher` V3,
+  12–128), cookie scheme via `KcHostingCookies` (`__Host-` in the server mode) with server-side session rows, persistent brake per
+  address (IPv6 /64) and for the password path (strike budget per lock, known-good addresses) checked before hashing, flood limiter,
+  sign-in log, sweeper, owner reset and setup link on the command line.
+- **6b:** TOTP (RFC 6238, SHA-1, 6 digits, 30 s, ±1 step, single use per step), secret encrypted with the app's Data Protection
+  (`SecretPurpose`; the library never calls `AddDataProtection`), 10 recovery codes (PBKDF2, single use), step-up (`RequireFreshOwnerSignIn`,
+  15 min), server mode needs an authenticator at setup and at every sign-in (start, sign-in, session check and the owner row lock refuse
+  otherwise; `AllowPasswordOnlyInServerMode` opts out).
+- **Integration:** `IMcpOwnerGate` from the owner row; MCP token creation needs a fresh sign-in; the session cookie joins
+  `OriginRuleCookieNames`; owner endpoints of preferences/speech/LLM are marked and must require authorization (server mode stops,
+  local mode warns).
+- **Review follow-ups (2026-12-18):** a TOTP owner never gets a session from the password alone (also under the row lock); a wrong and a
+  right password do the same checks (timing); the server mode stops when the owner state cannot be read; unprotected owner routes are a
+  start error. Kept from Distill against the review: one sign-in request (no pending ticket) and PBKDF2 for recovery codes (instead of
+  HMAC with an app key).
+- **UI:** separate entry `@klacks/common/auth` (sign-in, setup, TOTP card with QR via `uqr`, recovery codes once, step-up, sign-in log),
+  de/en/fr/it; core stays free of it (guard).
+- **6c passkeys:** not built; next.
