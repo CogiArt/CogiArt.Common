@@ -1,36 +1,28 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
-using System.Buffers.Text;
-using System.Security.Cryptography;
-using System.Text;
+using Klacks.Common.Api.Core.Tokens;
 
 namespace Klacks.Common.Api.Mcp.Tokens;
 
 /// <summary>
-/// Generates, hashes and shape-checks MCP tokens: the app's prefix and 32 random bytes in Base64url without padding (43 characters).
+/// Generates, hashes and shape-checks MCP tokens: the app's prefix and 32 random bytes in Base64url without padding (43 characters);
+/// the shared <see cref="KcTokenGenerator"/> under the MCP names.
 /// </summary>
 public static class McpTokenGenerator
 {
-    public const int RandomBytes = 32;
-    private const string Base64UrlCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    private static readonly SearchValues<char> Base64UrlAlphabet = SearchValues.Create(Base64UrlCharacters);
-    private static readonly int RandomPartLength = Base64Url.GetEncodedLength(RandomBytes);
+    public const int RandomBytes = KcTokenGenerator.RandomBytes;
 
     /// <param name="prefix">The app's token prefix</param>
     public static McpGeneratedToken Generate(string prefix)
     {
-        var plainKey = prefix + Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(RandomBytes));
-        return new McpGeneratedToken(plainKey, Hash(plainKey), plainKey[^McpFieldLimits.DisplaySuffixLength..]);
+        var generated = KcTokenGenerator.Generate(prefix);
+        return new McpGeneratedToken(generated.PlainKey, generated.Hash, generated.DisplaySuffix);
     }
 
     /// <param name="plainKey">A token string</param>
-    public static string Hash(string plainKey) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(plainKey)));
+    public static string Hash(string plainKey) => KcTokenGenerator.Hash(plainKey);
 
     /// <param name="candidate">A string that claims to be a token</param>
     /// <param name="prefix">The app's token prefix</param>
-    public static bool IsWellFormed(string candidate, string prefix) =>
-        candidate.Length == prefix.Length + RandomPartLength
-        && candidate.StartsWith(prefix, StringComparison.Ordinal)
-        && !candidate.AsSpan(prefix.Length).ContainsAnyExcept(Base64UrlAlphabet);
+    public static bool IsWellFormed(string candidate, string prefix) => KcTokenGenerator.IsWellFormed(candidate, prefix);
 }
