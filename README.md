@@ -1991,7 +1991,7 @@ loopback port (`Demo:McpClient:PeerUrl`, default `http://127.0.0.1:5182/mcp`; to
 app's chat route. `pwsh scripts/demo-mcp-client-check.ps1 [-BaseUrl …] [-PeerUrl …]` runs the round: the demo's own address refused,
 add (tools New and Off, token only as last four), Allowed refused for the writing tool, accept, catalogue, read call framed as
 untrusted, write call waiting, confirmed once, second confirmation not found, repeated write, secret scan, unknown tool, audit without
-secrets, delete (all 18 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
+secrets, delete (all 19 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
 
 **Overlapping changes.** `mcp_client_connection.endpoint_version` counts address and token changes and is a concurrency token: a test,
 refresh or acceptance that began before such a change stores nothing of the old server (the connection is reloaded as stored; an
@@ -2014,8 +2014,16 @@ still ends in a 500 (owner retries).
   app's prompt must state the frame (S2).
 - **A server that lies `readOnlyHint: true`** on a writing tool gets `Allowed` if the owner accepts it; the other app's token scope is
   the real limit.
-- No real other app (Distill, Pennino) connected yet; not run against a stateful MCP server (session id); one API instance only
-  (runs in memory).
+- Run against real other apps on 2026-12-18 (demo on its own port and database, throwaway app databases): Pennino `92d975e`
+  (library pin `aadfbb4`; server `klacks-pennino`, version = the library's `1.0.0+aadfbb4`, not Pennino's) and Distill `29f480b2`
+  (pin `2384c72`, its own MCP code; server `klacks-distill` `0.0.0-dev` in a local build). Both: add, test, refresh (Pennino 5
+  tools, Distill 11; none unusable, every tool sends `readOnlyHint`, longest description 1051 characters), protocol `2026-07-28`
+  negotiated, a read tool Allowed and called (framed; both apps frame their own data inside the frame), a tool on Confirm waiting,
+  confirmed once (Pennino `create_draft` verbatim Markdown: exactly one order in Pennino, marked `viaTool`; Distill has only reading
+  tools, so `get_pipeline_status` was put on Confirm), audit rows without secrets. Revoked token: `Unauthorized`; app stopped:
+  `Unreachable` (about 2 s); Distill's MCP switch off (404): `ProtocolError`. Neither app reports a token scope (`scopesSeen:
+  null`; both pins predate the capability). Both servers are stateless (no `Mcp-Session-Id`), so the client is still not run
+  against a stateful MCP server (session id, the ending DELETE); one API instance only (runs in memory).
 
 ## Development
 
