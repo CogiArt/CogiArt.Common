@@ -99,6 +99,13 @@ public class KcMcpOptionsTests
         StartFails(options => options.TokenLifetimeDays = 0).ShouldContain(KcMcpOptions.InvalidNumberMessage);
 
     [Test]
+    public void The_job_wait_defaults_to_25_seconds_in_milliseconds() => new KcMcpLimits().JobWaitMilliseconds.ShouldBe(25_000);
+
+    [Test]
+    public void A_zero_job_wait_stops_the_start() =>
+        StartFails(options => options.Limits.JobWaitMilliseconds = 0).ShouldContain(KcMcpOptions.InvalidNumberMessage);
+
+    [Test]
     public void A_zero_limit_stops_the_start() =>
         StartFails(options => options.Limits.FailedSignInsPerAddress = 0).ShouldContain(KcMcpOptions.InvalidNumberMessage);
 

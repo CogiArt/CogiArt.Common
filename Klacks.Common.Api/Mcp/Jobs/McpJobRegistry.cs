@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Common.Api.Mcp.Jobs;
 
 /// <summary>
-/// Runs the longer work of MCP tools as jobs, so a tool call can answer within its wait (<see cref="KcMcpLimits.JobWaitSeconds"/>) and
+/// Runs the longer work of MCP tools as jobs, so a tool call can answer within its wait (<see cref="KcMcpLimits.JobWaitMilliseconds"/>) and
 /// the caller asks again later. Each job runs in its own service scope with its own cancellation source, linked to the app's stopping
 /// token; <see cref="CancelFor"/> cancels every running job of a token, and the token service calls it right after it wrote a revocation
 /// (so a job that reacts to the cancellation already reads the token as revoked). Before the work starts the job reads its token (and
@@ -105,7 +105,7 @@ public sealed class McpJobRegistry(
         }
     }
 
-    /// <summary>Waits until the job ended, at most <see cref="KcMcpLimits.JobWaitSeconds"/>, and returns its status then.</summary>
+    /// <summary>Waits until the job ended, at most <see cref="KcMcpLimits.JobWaitMilliseconds"/>, and returns its status then.</summary>
     /// <param name="jobId">The job</param>
     /// <param name="tokenId">The asking token</param>
     /// <param name="cancellationToken">Ends the wait early</param>
@@ -122,7 +122,7 @@ public sealed class McpJobRegistry(
             return null;
         }
 
-        var wait = TimeSpan.FromSeconds(options.Value.Mcp.Limits.JobWaitSeconds);
+        var wait = TimeSpan.FromMilliseconds(options.Value.Mcp.Limits.JobWaitMilliseconds);
         await Task.WhenAny(run, Task.Delay(wait, cancellationToken)).ConfigureAwait(false);
         return Find(jobId, tokenId);
     }

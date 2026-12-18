@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Mcp;
 /// tokens per window of <see cref="CallWindowSeconds"/> seconds; one POST carries one JSON-RPC message (the SDK refuses batches), so
 /// this counts messages. Jobs: <see cref="JobsPerToken"/> running per token, <see cref="JobsPerOwner"/> per owner,
 /// <see cref="JobsPerProcess"/> in the process, <see cref="JobStartsPerTokenPerHour"/> starts per token and hour, a
-/// tool call waits at most <see cref="JobWaitSeconds"/> seconds for its job, a finished job is kept <see cref="JobRetentionMinutes"/>
+/// tool call waits at most <see cref="JobWaitMilliseconds"/> milliseconds for its job, a finished job is kept <see cref="JobRetentionMinutes"/>
 /// minutes, at most <see cref="MaxRetainedJobs"/> jobs are kept. The call and job limits must nest (<see cref="AreConsistent"/>), so one
 /// owner, whatever number of tokens it holds, can never fill the global call window or every job slot (defaults: 60 per token, 120 per
 /// owner, 1200 global, above 10 tokens x 60; jobs 1 per token, 1 per owner, 4 per process). In an installation with one owner the
@@ -36,7 +36,7 @@ public sealed class KcMcpLimits
     public const int DefaultJobsPerOwner = 1;
     public const int DefaultJobsPerProcess = 4;
     public const int DefaultJobStartsPerTokenPerHour = 20;
-    public const int DefaultJobWaitSeconds = 25;
+    public const int DefaultJobWaitMilliseconds = 25_000;
     public const int DefaultJobRetentionMinutes = 30;
     public const int DefaultMaxRetainedJobs = 256;
     public const int DefaultJobStopWaitSeconds = 10;
@@ -69,7 +69,8 @@ public sealed class KcMcpLimits
 
     public int JobStartsPerTokenPerHour { get; set; } = DefaultJobStartsPerTokenPerHour;
 
-    public int JobWaitSeconds { get; set; } = DefaultJobWaitSeconds;
+    /// <summary>How long <c>McpJobRegistry.WaitAsync</c> waits for a job, in milliseconds (default 25 000; was <c>JobWaitSeconds</c>).</summary>
+    public int JobWaitMilliseconds { get; set; } = DefaultJobWaitMilliseconds;
 
     public int JobRetentionMinutes { get; set; } = DefaultJobRetentionMinutes;
 
@@ -83,7 +84,7 @@ public sealed class KcMcpLimits
         new[]
         {
             FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken,
-            CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitSeconds, JobRetentionMinutes, MaxRetainedJobs,
+            CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitMilliseconds, JobRetentionMinutes, MaxRetainedJobs,
         }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0;
 
     /// <summary>True when the call and job limits nest: per token &lt;= per owner &lt; global (calls) and per process (jobs).</summary>

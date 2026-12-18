@@ -287,6 +287,23 @@ public class McpJobRegistryTests
     }
 
     [Test]
+    public async Task The_wait_for_a_job_is_set_in_milliseconds()
+    {
+        await StartAsync(limits => limits.JobWaitMilliseconds = 300);
+        var caller = await CallerAsync();
+        var hold = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = Registry.TryStart(caller, (_, _) => hold.Task);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+
+        clock.Stop();
+        status.State.ShouldBe(McpJobState.Running);
+        clock.ElapsedMilliseconds.ShouldBeInRange(250, 900);
+        hold.SetResult(null);
+    }
+
+    [Test]
     public async Task One_job_per_token_and_owner_two_per_process_and_a_start_limit_per_hour()
     {
         await StartAsync(limits =>
