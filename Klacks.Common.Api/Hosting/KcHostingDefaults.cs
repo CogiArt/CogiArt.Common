@@ -33,6 +33,8 @@ public static class KcHostingDefaults
     public const string LoopbackProxyNetworkIPv4 = "127.0.0.1/32";
     public const string LoopbackProxyNetworkIPv6 = "::1/128";
     public const string LogCategory = "Klacks.Common.Api.Hosting";
+    public const int ForwardedHeadersLeftoverQuietMinutes = 15;
+    public static readonly TimeSpan ForwardedHeadersLeftoverQuietPeriod = TimeSpan.FromMinutes(ForwardedHeadersLeftoverQuietMinutes);
     public const UnixFileMode UnixSocketFileMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite;
 

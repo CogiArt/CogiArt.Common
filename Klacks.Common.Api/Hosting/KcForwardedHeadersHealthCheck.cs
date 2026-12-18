@@ -5,7 +5,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// Health check for an app that uses the server mode: degraded once a request still carried forwarded headers after the library's
+/// Health check for an app that uses the server mode: degraded while a request recently (within the quiet period) still carried forwarded headers after the library's
 /// forwarded-headers step (<see cref="KcForwardedHeadersState"/>), healthy otherwise. The app adds it itself
 /// (<c>AddHealthChecks().AddCheck&lt;KcForwardedHeadersHealthCheck&gt;(name)</c>); the library maps no route.
 /// </summary>
