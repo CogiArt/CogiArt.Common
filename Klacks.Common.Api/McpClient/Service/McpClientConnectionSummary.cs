@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using Klacks.Common.Api.McpClient.Store;
 
 namespace Klacks.Common.Api.McpClient.Service;
@@ -12,4 +13,4 @@ namespace Klacks.Common.Api.McpClient.Service;
 public sealed record McpClientConnectionSummary(
     Guid Id, string Key, string Name, string BaseUrl, string DisplaySuffix, DateTime TokenSetUtc, bool Enabled, string? ServerName,
     string? ServerVersion, string? AcceptedServerName, string? AcceptedServerVersion, bool ServerChanged, string? ProtocolVersion,
-    string? ScopesSeen, DateTime? LastCheckedUtc, McpClientConnectionStatus LastStatus, McpClientToolCounts ToolCounts);
+    string? ScopesSeen, DateTime? LastCheckedUtc, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientConnectionStatus>))] McpClientConnectionStatus LastStatus, McpClientToolCounts ToolCounts);

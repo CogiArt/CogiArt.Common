@@ -1,0 +1,190 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth;
+using Klacks.Common.Api.Auth.Endpoints;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Core.Http;
+using Klacks.Common.Api.McpClient.Service;
+using Klacks.Common.Api.McpClient.Store;
+using Klacks.Common.Api.McpClient.Tools;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace Klacks.Common.Api.McpClient.Endpoints;
+
+/// <summary>
+/// Maps the owner's routes of the McpClient area (<see cref="McpClientRoutes"/>), pinned to the Auth area's cookie scheme with the
+/// recovery gate first: a session opened with a recovery code may read the settings, connections, tools and audit but change nothing;
+/// adding a connection, changing its address and replacing its token also need a fresh sign-in. Bodies are at most
+/// <see cref="McpClientFieldLimits.MaxBodyBytes"/>; every answer carries <c>Cache-Control: no-store</c>; the app's callback gets each
+/// route with its <see cref="KcAuthEndpointKind"/> (its CSRF filter goes there). Adding a connection lists its tools at once (they
+/// arrive New and Off); the connection is saved also when that check fails, its status says why. Mapping needs the area switched on,
+/// else it stops with <see cref="KcMcpClientOptions.AreaNotEnabledMessage"/>.
+/// </summary>
+public static class McpClientEndpoints
+{
+    internal const int MaxAuditPageSize = 100;
+
+    /// <param name="endpoints">The app's route builder</param>
+    /// <param name="configure">Attaches the app's own conventions by <see cref="KcAuthEndpointKind"/></param>
+    public static IEndpointRouteBuilder MapKlacksCommonMcpClient(
+        this IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure = null)
+    {
+        var common = endpoints.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value;
+        if (!common.McpClient.Enabled)
+        {
+            throw new InvalidOperationException(KcMcpClientOptions.AreaNotEnabledMessage);
+        }
+
+        var scheme = common.Auth.SchemeName;
+        Read(endpoints.MapGet(McpClientRoutes.Settings, Settings), scheme, configure);
+        Read(endpoints.MapGet(McpClientRoutes.Connections, (McpClientConnectionService service, CancellationToken cancellationToken) =>
+            service.ListAsync(cancellationToken)), scheme, configure);
+        Read(endpoints.MapGet(McpClientRoutes.Tools, ToolsAsync), scheme, configure);
+        Read(endpoints.MapGet(McpClientRoutes.Audit, AuditAsync), scheme, configure);
+        Write(endpoints.MapPost(McpClientRoutes.Connections, AddAsync), scheme, configure).RequireFreshOwnerSignIn();
+        Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync), scheme, configure);
+        Write(endpoints.MapPut(McpClientRoutes.Endpoint, ChangeEndpointAsync), scheme, configure).RequireFreshOwnerSignIn();
+        Write(endpoints.MapPut(McpClientRoutes.Token, ReplaceTokenAsync), scheme, configure).RequireFreshOwnerSignIn();
+        Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync), scheme, configure);
+        Write(endpoints.MapPost(McpClientRoutes.Test, TestAsync), scheme, configure);
+        Write(endpoints.MapPost(McpClientRoutes.Refresh, RefreshAsync), scheme, configure);
+        Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync), scheme, configure);
+        return endpoints;
+    }
+
+    private static RouteHandlerBuilder Read(
+        RouteHandlerBuilder builder, string scheme, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure) =>
+        AuthEndpoints.Owner(builder, scheme, KcAuthEndpointKind.OwnerRead, configure).AllowRecoveryRestrictedSession();
+
+    private static RouteHandlerBuilder Write(
+        RouteHandlerBuilder builder, string scheme, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure) =>
+        AuthEndpoints.Owner(builder, scheme, KcAuthEndpointKind.OwnerWrite, configure);
+
+    private static McpClientSettingsSummary Settings(IOptions<KlacksCommonOptions> options)
+    {
+        var settings = options.Value.McpClient;
+        return new McpClientSettingsSummary(
+            settings.AllowedHttpsHosts, settings.CallDeadlineSeconds, settings.MaxResponseBytes, settings.MaxToolCallsPerRun,
+            settings.MaxConcurrentCalls, settings.MaxConnections);
+    }
+
+    private static async Task<IResult> ToolsAsync(Guid connectionId, McpClientToolService tools, CancellationToken cancellationToken) =>
+        await tools.ToolsAsync(connectionId, cancellationToken) is { } list ? Results.Ok(list) : Results.NotFound();
+
+    private static async Task<IResult> AuditAsync(
+        int? page, int? pageSize, Guid? connectionId, IMcpClientRepository repository, ICurrentOwnerId owner, CancellationToken cancellationToken)
+    {
+        var number = page ?? 1;
+        var size = pageSize ?? MaxAuditPageSize;
+        if (number < 1 || size < 1 || size > MaxAuditPageSize)
+        {
+            return JsonRequestBody.Refused(McpClientEndpointTexts.PageKey, McpClientEndpointTexts.PageNotValid);
+        }
+
+        var rows = await repository.AuditAsync(owner.Value, connectionId, number, size, cancellationToken);
+        var total = await repository.CountAuditAsync(owner.Value, connectionId, cancellationToken);
+        return Results.Ok(new McpClientAuditPage(rows.Select(McpClientAuditEntry.Of).ToList(), total));
+    }
+
+    private static async Task<IResult> AddAsync(
+        HttpContext http, McpClientConnectionService connections, McpClientToolService tools, IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<McpClientConnectionInput>(http.Request, json, cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var result = await connections.AddAsync(input!.Key, input.Name, input.BaseUrl, input.Token);
+        if (result.Outcome != McpClientConnectionOutcome.Saved)
+        {
+            return Refusal(result.Outcome);
+        }
+
+        await tools.RefreshAsync(result.Connection!.Id, cancellationToken);
+        var saved = (await connections.ListAsync(cancellationToken)).Single(connection => connection.Id == result.Connection.Id);
+        return Results.Json(saved, json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created);
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<McpClientConnectionUpdateInput>(http.Request, json, cancellationToken);
+        return refusal ?? Answer((await connections.UpdateAsync(connectionId, input!.Name, input.Enabled)).Outcome);
+    }
+
+    private static async Task<IResult> ChangeEndpointAsync(
+        Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<McpClientEndpointInput>(http.Request, json, cancellationToken);
+        return refusal ?? Answer((await connections.ChangeEndpointAsync(connectionId, input!.BaseUrl, input.Token)).Outcome);
+    }
+
+    private static async Task<IResult> ReplaceTokenAsync(
+        Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<McpClientTokenInput>(http.Request, json, cancellationToken);
+        return refusal ?? Answer((await connections.ReplaceTokenAsync(connectionId, input!.Token)).Outcome);
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid connectionId, McpClientConnectionService connections) =>
+        await connections.DeleteAsync(connectionId) ? Results.NoContent() : Results.NotFound();
+
+    private static async Task<IResult> TestAsync(Guid connectionId, McpClientToolService tools, CancellationToken cancellationToken) =>
+        await tools.TestAsync(connectionId, cancellationToken) is { } result ? Results.Ok(result) : Results.NotFound();
+
+    private static async Task<IResult> RefreshAsync(Guid connectionId, McpClientToolService tools, CancellationToken cancellationToken) =>
+        await tools.RefreshAsync(connectionId, cancellationToken) is { } result ? Results.Ok(result) : Results.NotFound();
+
+    private static async Task<IResult> SetPolicyAsync(
+        Guid toolId, HttpContext http, McpClientToolService tools, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<McpClientPolicyInput>(http.Request, json, cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        return await tools.SetPolicyAsync(toolId, input!.Policy, input.Fingerprint) switch
+        {
+            McpClientPolicyOutcome.Saved => Results.NoContent(),
+            McpClientPolicyOutcome.ToolChangedMeanwhile =>
+                Results.Problem(statusCode: StatusCodes.Status409Conflict, title: McpClientEndpointTexts.ToolChangedMeanwhile),
+            McpClientPolicyOutcome.PolicyNotAllowed => JsonRequestBody.Refused(McpClientEndpointTexts.PolicyKey, McpClientEndpointTexts.PolicyNotAllowed),
+            McpClientPolicyOutcome.ToolNotAcceptable => JsonRequestBody.Refused(McpClientEndpointTexts.PolicyKey, McpClientEndpointTexts.ToolNotAcceptable),
+            _ => Results.NotFound(),
+        };
+    }
+
+    private static IResult Answer(McpClientConnectionOutcome outcome) =>
+        outcome == McpClientConnectionOutcome.Saved ? Results.NoContent() : Refusal(outcome);
+
+    private static IResult Refusal(McpClientConnectionOutcome outcome) => outcome switch
+    {
+        McpClientConnectionOutcome.NotFound => Results.NotFound(),
+        McpClientConnectionOutcome.TooManyConnections =>
+            Results.Problem(statusCode: StatusCodes.Status409Conflict, title: McpClientEndpointTexts.TooManyConnections),
+        McpClientConnectionOutcome.InvalidKey => JsonRequestBody.Refused(McpClientEndpointTexts.KeyKey, McpClientEndpointTexts.KeyNotValid),
+        McpClientConnectionOutcome.KeyTaken => JsonRequestBody.Refused(McpClientEndpointTexts.KeyKey, McpClientEndpointTexts.KeyTaken),
+        McpClientConnectionOutcome.InvalidName => JsonRequestBody.Refused(McpClientEndpointTexts.NameKey, McpClientEndpointTexts.NameNotValid),
+        McpClientConnectionOutcome.InvalidBaseUrl => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlNotValid),
+        McpClientConnectionOutcome.BaseUrlNotLoopback =>
+            JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlNotLoopback),
+        McpClientConnectionOutcome.HostNotAllowed => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.HostNotAllowed),
+        McpClientConnectionOutcome.BaseUrlIsSelf => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlIsSelf),
+        _ => JsonRequestBody.Refused(McpClientEndpointTexts.TokenKey, McpClientEndpointTexts.TokenNotValid),
+    };
+
+    private static Task<(TInput? Input, IResult? Refusal)> ReadAsync<TInput>(
+        HttpRequest request, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        where TInput : class =>
+        JsonRequestBody.ReadAsync<TInput>(
+            request, McpClientFieldLimits.MaxBodyBytes, json.Value.SerializerOptions, McpClientEndpointTexts.BodyKey,
+            McpClientEndpointTexts.BodyNotValid, cancellationToken);
+}

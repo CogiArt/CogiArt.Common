@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using System.Text.Json;
 using Klacks.Common.Api.McpClient.Store;
 
@@ -11,7 +12,8 @@ namespace Klacks.Common.Api.McpClient.Tools;
 /// destroys nothing), the accepted snapshot (null before the first acceptance) and the times.
 /// </summary>
 public sealed record McpClientToolSummary(
-    Guid Id, string Name, string? Title, string Description, JsonElement InputSchema, McpClientToolHints Hints, McpClientToolState State,
-    McpClientToolPolicy Policy, McpClientToolPolicy EffectivePolicy, McpClientToolPolicy SuggestedPolicy, bool MayBeAllowed,
-    string SeenFingerprint, McpClientAcceptedTool? Accepted, McpClientToolUnusableReason? UnusableReason, DateTime FirstSeenUtc,
+    Guid Id, string Name, string? Title, string Description, JsonElement InputSchema, McpClientToolHints Hints, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolState>))] McpClientToolState State,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolPolicy>))] McpClientToolPolicy Policy, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolPolicy>))] McpClientToolPolicy EffectivePolicy,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolPolicy>))] McpClientToolPolicy SuggestedPolicy, bool MayBeAllowed,
+    string SeenFingerprint, McpClientAcceptedTool? Accepted, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolUnusableReason>))] McpClientToolUnusableReason? UnusableReason, DateTime FirstSeenUtc,
     DateTime LastSeenUtc, DateTime? AcceptedUtc, DateTime? GoneUtc);

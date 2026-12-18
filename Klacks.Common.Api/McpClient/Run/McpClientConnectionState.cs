@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using Klacks.Common.Api.McpClient.Store;
 
 namespace Klacks.Common.Api.McpClient.Run;
@@ -9,5 +10,5 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// run and the tools that wait for the owner's review (new, changed, or all of them after the server name changed).
 /// </summary>
 public sealed record McpClientConnectionState(
-    Guid ConnectionId, string Key, string Name, bool Enabled, McpClientConnectionStatus Status, bool ServerChanged, int AcceptedTools,
+    Guid ConnectionId, string Key, string Name, bool Enabled, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientConnectionStatus>))] McpClientConnectionStatus Status, bool ServerChanged, int AcceptedTools,
     int PendingReviewTools);

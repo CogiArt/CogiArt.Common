@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using System.Text.Json;
 using Klacks.Common.Api.McpClient.Store;
 
@@ -14,4 +15,4 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// <param name="ReadOnlyHint">True when the accepted tool says it only reads and destroys nothing</param>
 public sealed record McpClientToolDescriptor(
     string ToolKey, Guid ConnectionId, string ConnectionName, string ToolName, string? Title, string Description, JsonElement InputSchema,
-    McpClientToolPolicy Policy, bool ReadOnlyHint);
+    [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolPolicy>))] McpClientToolPolicy Policy, bool ReadOnlyHint);
