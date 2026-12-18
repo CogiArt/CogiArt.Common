@@ -36,6 +36,27 @@ public class UnixSocketModeTests
     }
 
     [Test]
+    public async Task A_socket_folder_the_group_may_write_stops_the_start()
+    {
+        var files = new FakeUnixFileSystem();
+        files.Modes[Folder] = Folder0750 | UnixFileMode.GroupWrite;
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(files));
+
+        failure.Message.ShouldContain(string.Format(KcUnixSocketCheck.SocketFolderGroupWritableProblemFormat, Socket));
+        files.SetCalls.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_setgid_socket_folder_starts()
+    {
+        var files = new FakeUnixFileSystem();
+        files.Modes[Folder] = Folder0750 | UnixFileMode.SetGroup;
+
+        await using var host = await StartAsync(files);
+    }
+
+    [Test]
     public async Task A_missing_socket_folder_stops_the_start()
     {
         var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(new FakeUnixFileSystem()));
