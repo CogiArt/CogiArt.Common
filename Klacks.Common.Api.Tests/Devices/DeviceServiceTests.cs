@@ -199,7 +199,24 @@ public class DeviceServiceTests
     {
         var code = await CodeAsync();
 
-        var result = await Pairing(repository: new EndingRepository(Repository(), _codes)).PairAsync(
+        var result = await Pairing(repository: new ActingRepository(Repository(), () => ((IPairingCodeRevoker)_codes).EndAll())).PairAsync(
+            new DevicePairRequest(code, "Laptop", null, null), Client(Ip));
+
+        result.Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        result.Paired.ShouldBeNull();
+        (await _context.Set<PairedDevice>().AsNoTracking().SingleAsync()).RevokedUtc.ShouldNotBeNull();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_code_cancelled_or_replaced_while_its_device_is_written_hands_out_no_token(bool replaced)
+    {
+        var code = await CodeAsync();
+        Action during = replaced
+            ? () => _codes.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, Start.UtcDateTime, TimeSpan.FromMinutes(10))
+            : () => _codes.Cancel(1);
+
+        var result = await Pairing(repository: new ActingRepository(Repository(), during)).PairAsync(
             new DevicePairRequest(code, "Laptop", null, null), Client(Ip));
 
         result.Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
@@ -509,11 +526,11 @@ public class DeviceServiceTests
         public Task<int> DeleteEventsBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) => inner.DeleteEventsBeforeAsync(cutoffUtc, cancellationToken);
     }
 
-    private sealed class EndingRepository(IPairedDeviceRepository inner, IPairingCodeRevoker codes) : IPairedDeviceRepository
+    private sealed class ActingRepository(IPairedDeviceRepository inner, Action during) : IPairedDeviceRepository
     {
         public Task<DeviceAddOutcome> AddAsync(PairedDevice device, Guid sessionId, int maxActive, DeviceExpiry expiry, DeviceEvent paired)
         {
-            codes.EndAll();
+            during();
             return inner.AddAsync(device, sessionId, maxActive, expiry, paired);
         }
 

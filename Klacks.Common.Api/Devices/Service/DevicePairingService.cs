@@ -22,7 +22,7 @@ namespace Klacks.Common.Api.Devices.Service;
 /// to waiting (device limit, or any failure before the store answered) unless it was completed or discarded; once the store reports the
 /// device row committed it is never released again. The audit of a burnt code and clearing the brake are best effort (logged, never
 /// turning a try or a pairing into an error). A code whose session ended is dropped; a code ended while its device was written (password
-/// or authenticator change, owner reset) hands out no token and its device is revoked. Only the token's hash is stored; the token is returned once.
+/// or authenticator change, owner reset, or the owner cancelled or replaced the code) hands out no token and its device is revoked. Only the token's hash is stored; the token is returned once.
 /// </summary>
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>

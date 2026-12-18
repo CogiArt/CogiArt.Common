@@ -9,7 +9,7 @@ namespace Klacks.Common.Api.Devices.Pairing;
 
 /// <summary>
 /// The waiting pairing codes, in memory (a singleton; one instance only, a restart ends every code): one per owner, a new one replaces
-/// the waiting one. Only the code's HMAC is kept (<see cref="PairingCodeGenerator.Hash"/>). Every try counts one failure on every waiting
+/// the waiting one (a reserved one is then ended: its pairing hands out no token, as after <see cref="Cancel"/>). Only the code's HMAC is kept (<see cref="PairingCodeGenerator.Hash"/>). Every try counts one failure on every waiting
 /// code before the comparison (a try could have hit any of them), so a client cannot escape the count; the try that reaches
 /// <see cref="KcDevicesOptions.MaxPairingFailures"/> burns a code, which then stays visible as burnt until it would have expired. After
 /// a wrong try, every try (from any address, right or wrong) is refused for <see cref="KcDevicesOptions.GlobalPairingFailureIntervalMilliseconds"/>
@@ -40,6 +40,7 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
             PairingCodeGenerator.Hash(code), new PendingPairingCode(ownerId, sessionId, label, scope, nowUtc + lifetime));
         lock (_gate)
         {
+            EndReserved(ownerId);
             _codes[ownerId] = entry;
         }
 
@@ -174,15 +175,17 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
         }
     }
 
-    /// <summary>Ends the owner's code, whatever its state.</summary>
-    /// <returns>True when a code was still waiting</returns>
+    /// <summary>Ends the owner's code, whatever its state; a reserved one is remembered as ended, so its pairing hands out no token.</summary>
+    /// <returns>True when a code was still waiting or reserved</returns>
     public bool Cancel(int ownerId)
     {
         lock (_gate)
         {
-            var waiting = _codes.TryGetValue(ownerId, out var entry) && entry.State == PairingCodeState.Waiting;
+            var open = _codes.TryGetValue(ownerId, out var entry)
+                && entry.State is PairingCodeState.Waiting or PairingCodeState.Reserved;
+            EndReserved(ownerId);
             _codes.Remove(ownerId);
-            return waiting;
+            return open;
         }
     }
 
@@ -209,6 +212,14 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
     }
 
     public override string ToString() => nameof(PendingPairingCodeStore);
+
+    private void EndReserved(int ownerId)
+    {
+        if (_codes.TryGetValue(ownerId, out var entry) && entry.State == PairingCodeState.Reserved)
+        {
+            _ended.Add(entry.Code);
+        }
+    }
 
     private void Update(PendingPairingCode code, Action<Entry> change)
     {

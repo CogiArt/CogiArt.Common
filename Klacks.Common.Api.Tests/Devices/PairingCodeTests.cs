@@ -179,14 +179,29 @@ public class PairingCodeTests
     }
 
     [Test]
-    public void A_completion_after_the_owner_asked_for_a_new_code_still_counts()
+    public void A_code_replaced_while_reserved_is_never_completed_and_the_new_one_waits()
     {
         var store = Store();
         var first = store.Create(1, Session, null, "fetch", Now, Lifetime);
         var reserved = store.Reserve(HashOf(first), Now).Code.ShouldNotBeNull();
-        store.Create(1, Session, null, "fetch", Now, Lifetime);
+        var second = store.Create(1, Session, null, "fetch", Now, Lifetime);
 
-        store.Complete(reserved, Guid.NewGuid()).ShouldBeTrue();
+        store.Complete(reserved, Guid.NewGuid()).ShouldBeFalse();
+        store.Status(1, Now).State.ShouldBe(PairingCodeState.Waiting);
+        store.Reserve(HashOf(second), Now).Code.ShouldNotBeNull();
+    }
+
+    [Test]
+    public void A_code_cancelled_while_reserved_is_never_completed()
+    {
+        var store = Store();
+        var code = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        var reserved = store.Reserve(HashOf(code), Now).Code.ShouldNotBeNull();
+
+        store.Cancel(1).ShouldBeTrue();
+
+        store.Complete(reserved, Guid.NewGuid()).ShouldBeFalse();
+        store.Status(1, Now).State.ShouldBe(PairingCodeState.None);
     }
 
     [Test]
