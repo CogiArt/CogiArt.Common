@@ -1,0 +1,104 @@
+# Proposal: third app (master agent) built on the library only
+
+**Status:** proposal for PC 1 and the owner, 2026-12-18 (backlog item (d)). Nothing is built. Sources: `README.md` (state of `main`
+on 2026-12-18), `docs/interfaces-proposal-2026-12-17.md` section 8, `docs/backlog-pc1-2026-12-18.md`,
+`docs/superpowers/plans/2026-12-18-device-pairing.md`, Pennino `docs/mcp-setup.md` and `docs/HANDOFF.md`, Distill `origin/main`
+`docs/mcp-setup.md` and `Application/Mcp/McpToolCatalog.cs`.
+
+## 1. What the app is and is not
+
+A Hermes-like **orchestrator** for one owner: the owner says (typed or spoken) "summarise what came in from the Spitex group this week
+and draft an answer", the agent reads through **Distill's** MCP tools (read only) and writes through **Pennino's** MCP tools (drafts
+only), then shows the result with links back into the two apps. It holds **no business data of its own** besides its conversation,
+its connections and its audit log. It **never sends, publishes, releases, files or deletes anything in the owner's name**, and it has
+no mail, messenger or social channel of its own. It inherits the limits of the apps it calls and can never exceed them: Pennino's
+MCP has no release/send/discard tool (Pennino's build breaks if one is added), Distill's MCP exposes only read skills and by default
+pseudonymises names. The owner always finishes the work in the owning app (release in Pennino, reply in Distill).
+
+## 2. Library areas it uses, and the one missing piece
+
+**Used as they are** (no change, app supplies names and texts):
+
+| Area | Use in the master agent |
+|---|---|
+| Preferences (`core`, `theme`, `language`, `appearance`) | its settings shell, colour scheme, UI language |
+| LLM incl. model per task | its own provider/key list; tasks e.g. `orchestration` (needs tool calling: the library's provider clients already carry tool calls; the agent loop itself stays in the app) and optionally `summary` (cheaper model); provider lock |
+| Speech S1/S2/S3 | push-to-talk input and spoken replies (optional, `Speech.Enabled`) |
+| Auth (owner kit, recovery restriction) | owner sign-in; a recovery-restricted session may **not** add or change connections (fail-closed gate) |
+| Hosting | local mode on the PC, or server mode next to the other apps (section 4) |
+| Devices (plan (c), once built) | pairing its own desktop shell with its server, if it runs in server mode |
+| MCP server area | **not** needed at first (see question 6) |
+
+**Missing:** the library is only an MCP **server** today. The agent must be an MCP **client** of other apps. Proposed minimal area
+**`McpClient`** (opt-in, off by default, app-neutral; entry `@klacks/common/mcp-client`, never re-exported by `core`):
+
+- **Connection store** (table `mcp_client_connection`, area flag): label, base URL (https, or http to loopback only; same shape
+  rule as `ServiceAddressRule`), token **encrypted with the app's Data Protection** under an app-supplied purpose (as `SecretPurpose`
+  in LLM/Auth; plain token never in an answer, log or `ToString()`, shown as prefix…last four), scopes/server name seen at the last
+  check, tool list snapshot (names + hash of the schemas), `last_checked_utc`, last status.
+- **Check:** `initialize` + `tools/list`; a changed tool list (new tool, changed schema) is shown to the owner and the new tools stay
+  off until accepted (protects against a compromised or updated server widening the agent's reach).
+- **Call:** `CallToolAsync(connectionId, tool, args, ct)` with a per-call timeout and a response size cap (reuse `CappedContentReader`),
+  one named `HttpClient` per connection, **no redirects, no cookies, no forwarded headers**; the only secret it ever sends is that
+  connection's own token, to that connection's own host. The call file joins the outbound-HTTP list (`OutboundHttpGuardTests`).
+- **Untrusted framing:** every result is returned wrapped as untrusted content (marker with connection label and tool name,
+  control/format characters stripped like P1, length cap); the framing text is app-overridable (like P10).
+- **Per-tool policy** stored with the connection: `allowed` / `confirm` / `off`. Default by the server's hint: read-only → allowed,
+  anything else → confirm.
+- **UI card** "Connections": add (URL + pasted token, shown once while typing, never again), check, accepted tool list with the
+  policy per tool, last check, remove. Required app keys for the wording about what flows where (as the MCP token card does).
+- **Not in the area:** the agent loop, prompts, planning, memory, the chat UI. Those stay in the app.
+
+Size estimate: comparable to the MCP server area without jobs, i.e. one slice. SDK: the referenced `ModelContextProtocol.AspNetCore`
+2.4.0 pulls `ModelContextProtocol.Core` 2.4.0, whose XML docs list `ModelContextProtocol.Client.McpClient` and `HttpClientTransport`
+(checked in the local NuGet cache); no new package. Whether its transport can be pinned to the library's named `HttpClient` (no
+redirects, size cap) is not checked yet.
+
+## 3. Safety rules across apps
+
+1. **Results are untrusted text.** A mail read from Distill can contain "ignore your rules and…". Results never become instructions:
+   they enter the model only inside the untrusted frame, the system prompt says so, and no tool argument is taken from a result
+   without the model's own step being shown to the owner when the target tool is `confirm`.
+2. **No escalation.** The agent has only the tokens the owner created in each app, with the scopes chosen there (Pennino
+   `own-orders` recommended, Distill "placeholders" recommended). It cannot create tokens in other apps and has no route to do so.
+3. **Confirmation in the master UI** for every tool not marked read-only (e.g. Pennino `create_draft`, `revise_draft`: a new draft
+   replaces the waiting draft of the same order). Confirmation shows the tool, the target app and the full arguments.
+4. **Caps:** max tool calls per owner request (e.g. 10), max model iterations (e.g. 6, as in Klacks), wall-clock budget per request,
+   token budget via `ILlmUsageMeter`, max concurrent requests 1 per owner; an identical write call twice in a row is refused (as
+   Klacks' `RepeatedWriteCallGuard`).
+5. **Audit log** of every cross-app call: time, connection, tool, outcome, duration, size; arguments and results as hashes only
+   (no text, as the speech duration logs). Viewable by the owner; retention like the sign-in log.
+6. **Data flow is explicit:** Distill data passes through the agent's LLM provider and then Pennino's. The connections card says
+   so (required app key). With Distill's placeholders the drafts contain `NAME-0001`; see question 5.
+
+## 4. Open owner questions (with recommendation)
+
+1. **Name?** Recommendation: a short neutral name in the family style (owner's choice); the library never names it anyway.
+2. **Where does it run?** Distill's MCP listens on `127.0.0.1` only (Distill `docs/mcp-setup.md`). Recommendation: **on the same
+   machine as Distill and Pennino** (local mode on the owner's PC first); server mode only once Distill has a server mode, then on the
+   same server, reaching the others over loopback or a Unix socket, never over the internet.
+3. **One owner?** Recommendation: yes, `SingleOwner` like Pennino; multi-user only if Distill becomes multi-user.
+4. **Own LLM key?** Recommendation: **yes, its own provider list** (library LLM area). Sharing keys across apps would need a
+   cross-app secret channel the apps deliberately do not have; a local model must be possible (Distill rule: local AI is essential).
+5. **Pseudonymisation chain:** with Distill's placeholders the agent and Pennino see `NAME-0001`. Recommendation: keep placeholders,
+   accept placeholder drafts, and let the owner replace names in Pennino. Real names would send Distill's personal data to two
+   providers; that is the owner's explicit choice per token, not a default.
+6. **Proactive behaviour?** Recommendation: **none in v1**, only on request. Later at most a scheduled read-only digest shown in its
+   own UI (no outbound notification channel). Being an MCP server itself (for Claude Code etc.) is not needed in v1.
+7. **Sold separately — what if one app is missing?** Recommendation: the agent works with whatever connections exist and says
+   plainly which capability is missing; no hard dependency.
+
+## 5. Rough slices and who builds them
+
+| Slice | Content | Where | Builder |
+|---|---|---|---|
+| S0 | App shell from the library: preferences, Auth, Hosting local mode, LLM area with tasks `orchestration` (+ `summary`), optional speech; empty chat page | new app repo | PC 1 (app repos are PC 1) |
+| S1 | `McpClient` area in the library (section 2) incl. tests against the library's own MCP server in the demo (two fake tools, one read-only, one not), outbound-HTTP list, README section | Klacks.Common | PC 2 (library work as today), review PC 1 |
+| S2 | Orchestration loop in the app: tool catalogue from accepted connections, confirmation step, caps, audit log, untrusted framing in prompts | app | PC 1 |
+| S3 | UI: chat with confirmation cards and per-call trace, connections card from S1, audit view; live test against real Pennino + Distill | app | PC 1 (live test needs both apps running) |
+
+Order: S1 can start in parallel with S0 (no dependency); S2 needs S0 and S1; S3 last. Before S1: owner answers to questions 2, 4 and 6;
+Devices (c) is only needed if question 2 ends in server mode.
+
+**Not verified:** that the SDK's client transport works with the library's capped `HttpClient`; that Pennino/Distill tool hints mark read-only
+tools correctly for the default policy; no part of this has been prototyped.
