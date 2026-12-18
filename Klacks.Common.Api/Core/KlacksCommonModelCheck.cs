@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Auth.Accounts;
-using Klacks.Common.Api.Auth.Log;
+using Klacks.Common.Api.Auth.SignInLog;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Llm.Settings;
