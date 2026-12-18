@@ -6,6 +6,7 @@ using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.LlmSpeech;
 using Klacks.Common.Api.Mcp;
+using Klacks.Common.Api.McpClient;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
@@ -39,7 +40,8 @@ namespace Klacks.Common.Api.Core;
 /// the library's default <see cref="ICurrentOwnerId"/> the start fails unless the app confirms one owner (<see cref="KcMcpOptions.SingleOwner"/>; the Auth area, which has exactly one owner, confirms it). The hosting mode
 /// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>. So does the
 /// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on), and the Devices area (<see cref="KcDevicesOptions.Enabled"/>,
-/// only together with Auth, its tables exactly when on).
+/// only together with Auth, its tables exactly when on), and the McpClient area (<see cref="KcMcpClientOptions.Enabled"/>, only together
+/// with Auth, its tables exactly when on).
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -53,6 +55,7 @@ public static class KlacksCommonServiceCollectionExtensions
         var mcpEnabled = probe.Mcp.Enabled;
         var authEnabled = probe.Auth.Enabled;
         var devicesEnabled = probe.Devices.Enabled;
+        var mcpClientEnabled = probe.McpClient.Enabled;
         var hostingMode = probe.Hosting.Mode;
 
         var options = services.AddOptions<KlacksCommonOptions>();
@@ -109,6 +112,15 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Devices.Enabled || value.Devices.IsLinkSchemeValid(), KcDevicesOptions.InvalidLinkSchemeMessage)
             .Validate(value => !value.Devices.Enabled || value.Devices.AreOriginsValid(), KcDevicesOptions.InvalidOriginMessage)
             .Validate(value => !value.Devices.Enabled || value.Devices.AreNumbersValid(), KcDevicesOptions.InvalidNumberMessage)
+            .Validate(value => value.McpClient.Enabled == mcpClientEnabled, KcMcpClientOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.McpClient.Enabled || value.Auth.Enabled, KcMcpClientOptions.WithoutAuthMessage)
+            .Validate(value => !value.McpClient.Enabled || !string.IsNullOrWhiteSpace(value.McpClient.SecretPurpose), KcMcpClientOptions.MissingSecretPurposeMessage)
+            .Validate(
+                value => !value.McpClient.Enabled || value.McpClient.IsPurposeDistinct(value.Llm.SecretPurpose, value.Auth.SecretPurpose),
+                KcMcpClientOptions.SamePurposeMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreHostsValid(), KcMcpClientOptions.InvalidHostMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreNumbersValid(), KcMcpClientOptions.InvalidNumberMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);

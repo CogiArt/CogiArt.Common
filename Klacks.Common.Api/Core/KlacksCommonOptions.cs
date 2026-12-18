@@ -7,6 +7,7 @@ using Klacks.Common.Api.Mcp;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Devices;
+using Klacks.Common.Api.McpClient;
 
 namespace Klacks.Common.Api.Core;
 
@@ -19,6 +20,7 @@ namespace Klacks.Common.Api.Core;
 /// <param name="Hosting">How the app is reached: the local mode (default, unchanged) or the server mode behind a reverse proxy</param>
 /// <param name="Auth">The owner sign-in kit (setup, sign-in, brake, log, authenticator, step-up); off by default</param>
 /// <param name="Devices">Device pairing (a client pairs once with a one-time code and then uses a device token); off by default, needs Auth</param>
+/// <param name="McpClient">The MCP client of other apps' MCP servers (connections, tool acceptance, calls, audit); off by default, needs Auth</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class KlacksCommonOptions
 {
@@ -35,4 +37,6 @@ public sealed class KlacksCommonOptions
     public KcAuthOptions Auth { get; set; } = new();
 
     public KcDevicesOptions Devices { get; set; } = new();
+
+    public KcMcpClientOptions McpClient { get; set; } = new();
 }

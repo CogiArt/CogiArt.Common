@@ -6,7 +6,8 @@ namespace Klacks.Common.Api.Core;
 /// The areas that change which tables <see cref="KlacksCommonModelBuilderExtensions.ApplyKlacksCommonConfigurations"/> adds to the
 /// app's model. The preference tables are always added; the speech tables unless the app passes <see cref="WithoutSpeech"/> (the
 /// speech area is on by default, so leaving it out is an opt-out); the LLM tables only with <see cref="Llm"/>; the MCP token table only with <see cref="Mcp"/>;
-/// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>.
+/// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>; the Devices tables only with
+/// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>.
 /// </summary>
 [Flags]
 public enum KlacksCommonAreas
@@ -17,4 +18,5 @@ public enum KlacksCommonAreas
     Mcp = 4,
     Auth = 8,
     Devices = 16,
+    McpClient = 32,
 }
