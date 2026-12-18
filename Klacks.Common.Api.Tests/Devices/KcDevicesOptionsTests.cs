@@ -99,6 +99,27 @@ public class KcDevicesOptionsTests
         StartFails(options => options.Brake.FailedSignInsPerAddress = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
     }
 
+    [Test]
+    public void Switching_the_area_on_outside_the_callback_stops_the_start()
+    {
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddKlacksCommon<TestDbContext>(options =>
+            {
+                options.Auth.Enabled = true;
+                KcAuthOptionsTests.Valid(options.Auth);
+            })
+            .Configure<KlacksCommonOptions>(options =>
+            {
+                options.Devices.Enabled = true;
+                Valid(options.Devices);
+            })
+            .BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value)
+            .Message.ShouldContain(KcDevicesOptions.EnabledOutsideCallbackMessage);
+    }
+
     internal static void Valid(KcDevicesOptions options)
     {
         options.TokenPrefix = ValidPrefix;
