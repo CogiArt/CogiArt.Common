@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net;
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -116,7 +117,9 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
     /// <summary>
     /// Local mode: the origin is the API's own under any of the local host names (127.0.0.1, localhost and [::1] are one computer; with LAN
     /// access also the LAN hosts): same scheme as the request and same port as its <c>Host</c>. A browser labels localhost against
-    /// 127.0.0.1 cross-site, so this check comes before the fetch-site one.
+    /// 127.0.0.1 cross-site, so this check comes before the fetch-site one. With LAN access a loopback name counts only when the
+    /// connection itself is loopback: for another device <c>localhost</c> is that device, not the API (no client address, e.g. a Unix
+    /// socket, does not count as loopback).
     /// </summary>
     private static bool IsLocalOwnOrigin(string? origin, HttpRequest request, KcHostingOptions hosting)
     {
@@ -128,8 +131,15 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
         var requestPort = request.Host.Port ?? (request.IsHttps ? HttpsDefaultPort : HttpDefaultPort);
         return string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
             && uri.Port == requestPort
-            && KcAllowedOrigins.IsLocalHost(uri.Host, hosting);
+            && KcAllowedOrigins.IsLocalHost(uri.Host, hosting)
+            && (!hosting.AllowLanAccess || !IsLoopbackName(uri.Host) || IsLoopbackConnection(request.HttpContext.Connection.RemoteIpAddress));
     }
+
+    private static bool IsLoopbackName(string host) =>
+        KcHostingDefaults.LoopbackHostNames.Contains(host, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsLoopbackConnection(IPAddress? address) =>
+        address is not null && IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 
     private static bool IsWebSocketUpgrade(HttpContext context) =>
         context.WebSockets.IsWebSocketRequest

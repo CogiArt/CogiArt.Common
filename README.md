@@ -1202,6 +1202,18 @@ start). A failed check stops the host with one message that lists every problem 
   `http_ports`/`https_ports` and so `ASPNETCORE_HTTP_PORTS`, or after the start a listener added in code) stops the start unless
   `Hosting:AllowLanAccess = true` (`options.Hosting.AllowLanAccess`, default off). With it, the host filter also accepts
   `Hosting:LanHosts` (host names or addresses, no port) and the Origin rule their same-port origins. Unix sockets and named pipes are local.
+  **With `AllowLanAccess` a loopback origin (`http://localhost:<port>`, `127.0.0.1`, `[::1]`) is the API's own only when the
+  connection itself is loopback** (G3, 2026-12-18; IPv4-mapped `::ffff:127.0.0.1` counts, a connection without a client address such
+  as a Unix socket does not): for another device `localhost` is that device, so its page must not count as the API's. The owner at
+  the LAN-mode PC keeps writing from `http://localhost:<port>`. Removing the loopback origins in the LAN mode altogether was the
+  alternative; it was not chosen because it would refuse that owner, and listing `http://localhost:<port>` in `AllowedCookieOrigins`
+  to reopen it would open it for every LAN client again. Without LAN access nothing changes (the start already refuses every listener
+  beyond this computer). Limits: behind a proxy on the same machine every client arrives over loopback, so that setup needs
+  `ExplicitOwnOriginsOnly` (G1); and the host switch `ForwardedHeaders_Enabled`, which the local mode does not refuse, trusts
+  `X-Forwarded-For` from any caller, so a LAN client can claim `127.0.0.1` (pinned by
+  `G3_limit_the_host_switch_for_forwarded_headers_lets_any_caller_claim_loopback`). **BREAKING (G3):** old: in the local mode with
+  `AllowLanAccess`, a same-port loopback origin passed whatever the connection → new: 403 unless the connection is loopback (also 403
+  over a Unix socket or named pipe; such a setup lists its page origin in `AllowedCookieOrigins`).
 - **behind a reverse proxy in the local mode** (an app that keeps its own server hardening for now): the library's steps run before the
   app's `UseForwardedHeaders`, so they see the proxy's `Host` and plain http. A public name then gets 400 from the host filter, and an
   `https://name` Origin is not the "own origin" (scheme and port differ). Either switch both steps off (`LocalHostFilteringEnabled` and

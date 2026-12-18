@@ -672,3 +672,13 @@ README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs
   or a valid LAN host (`OmitLoopbackHostsProblem`; an empty list would be refilled by the framework from `AllowedHosts`). The resolved
   check refuses a list widened again (loopback name, `*`, another host) or emptied, and accepts one narrowed to the public host. README
   setup row (f) = G1 + G2, pinned by `LocalModeTests.Setup_f_*`.
+- **G3 loopback origins only from loopback** (local mode with `AllowLanAccess`): a same-port origin under `localhost`, `127.0.0.1` or
+  `[::1]` is own only when `Connection.RemoteIpAddress` is loopback (IPv4-mapped counts; no address, e.g. a Unix socket, does not).
+  Chosen over "drop the loopback origins in the LAN mode", which would refuse the owner at the LAN-mode PC and could only be reopened
+  for every LAN client. Without LAN access unchanged. Limits: a proxy on the same machine makes every client loopback (use G1); the
+  host switch `ForwardedHeaders_Enabled` (not refused in the local mode) lets any caller claim loopback (pinned by a test).
+  **BREAKING:** old: with `AllowLanAccess` a same-port loopback origin passed from any connection → new: 403 unless the connection is
+  loopback.
+
+**Not verified:** a real TLS proxy (Caddy/nginx) and a real LAN device in front of G1–G3 (TestServer only); Distill not built against
+these commits.
