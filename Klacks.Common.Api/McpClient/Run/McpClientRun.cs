@@ -1,0 +1,359 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.McpClient.Remote;
+using Klacks.Common.Api.McpClient.Service;
+using Klacks.Common.Api.McpClient.Store;
+using Klacks.Common.Api.McpClient.Tools;
+using ModelContextProtocol.Protocol;
+
+namespace Klacks.Common.Api.McpClient.Run;
+
+/// <summary>
+/// One owner request of the app (a "run"): its call budget, the memory of its last write and its calls waiting for the owner. The state
+/// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
+/// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner,
+/// budget, repeated write, Confirm stores a waiting call without any network, otherwise a slot, the remote call under its deadline, the
+/// untrusted frame. Every end writes one audit row with HMACs of arguments and result and no text.
+/// </summary>
+public sealed class McpClientRun
+{
+    private readonly McpClientRunState _state;
+    private readonly McpClientRunContext _services;
+
+    internal McpClientRun(McpClientRunState state, McpClientRunContext services)
+    {
+        _state = state;
+        _services = services;
+    }
+
+    public Guid Id => _state.Id;
+
+    public int CallsLeft
+    {
+        get
+        {
+            lock (_state.Gate)
+            {
+                return Math.Max(0, Settings.MaxToolCallsPerRun - _state.CallsUsed);
+            }
+        }
+    }
+
+    /// <param name="toolKey">"&lt;connection key&gt;__&lt;tool name&gt;" from the catalogue</param>
+    /// <param name="arguments">The model's arguments: one JSON object, or null for none</param>
+    /// <param name="cancellationToken">Ends the call early</param>
+    public async Task<McpClientCallResult> CallToolAsync(string toolKey, JsonNode? arguments, CancellationToken cancellationToken)
+    {
+        var (connection, tool) = await ResolveAsync(toolKey, cancellationToken);
+        if (connection is null || tool is null)
+        {
+            return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.Call, connection, tool?.Name ?? Clip(toolKey));
+        }
+
+        if (Refusal(connection, tool) is { } refused)
+        {
+            return await RefuseAsync(refused, McpClientAuditKind.Call, connection, tool.Name);
+        }
+
+        if (arguments is not null and not JsonObject)
+        {
+            return await RefuseAsync(McpClientCallOutcome.ArgumentsInvalid, McpClientAuditKind.Call, connection, tool.Name);
+        }
+
+        var values = (JsonObject?)arguments?.DeepClone() ?? [];
+        var canonical = McpClientCanonicalJson.Text(values);
+        var requestBytes = Encoding.UTF8.GetByteCount(canonical);
+        if (requestBytes > Settings.MaxArgumentBytes)
+        {
+            return await RefuseAsync(McpClientCallOutcome.ArgumentsTooLarge, McpClientAuditKind.Call, connection, tool.Name, requestBytes);
+        }
+
+        if (await CarriesSecretAsync(values, cancellationToken))
+        {
+            return await RefuseAsync(McpClientCallOutcome.SecretInArguments, McpClientAuditKind.Call, connection, tool.Name, requestBytes);
+        }
+
+        var argumentsHmac = await _services.Hmac.OfAsync(canonical);
+        var writes = tool.AcceptedReadOnlyHint != true;
+        McpClientPendingState? pending = null;
+        McpClientCallOutcome? refusal = null;
+        lock (_state.Gate)
+        {
+            if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+            {
+                refusal = McpClientCallOutcome.CallBudgetExceeded;
+            }
+            else if (writes && _state.LastWrite is { } last && last.ToolId == tool.Id && last.ArgumentsHmac == argumentsHmac)
+            {
+                refusal = McpClientCallOutcome.RepeatedWriteRefused;
+            }
+            else if (tool.Policy == McpClientToolPolicy.Confirm)
+            {
+                pending = Pending(connection, tool, values, argumentsHmac, requestBytes);
+                _state.Pending[pending.Id] = pending;
+            }
+            else
+            {
+                _state.CallsUsed++;
+                if (writes)
+                {
+                    _state.LastWrite = (tool.Id, argumentsHmac);
+                }
+            }
+        }
+
+        if (refusal is { } refusedInRun)
+        {
+            return await RefuseAsync(refusedInRun, McpClientAuditKind.Call, connection, tool.Name, requestBytes, argumentsHmac);
+        }
+
+        if (pending is not null)
+        {
+            await AuditAsync(McpClientAuditKind.Call, connection, tool.Name, McpClientCallOutcome.RequiresConfirmation, tool.Policy, 0, requestBytes, 0, argumentsHmac, null);
+            return new McpClientCallResult(McpClientCallOutcome.RequiresConfirmation, null, pending.Call, McpClientCallTexts.RequiresConfirmation);
+        }
+
+        return await ExecuteAsync(McpClientAuditKind.Call, connection, tool, values, argumentsHmac, requestBytes, cancellationToken);
+    }
+
+    /// <summary>Runs exactly the stored call of a RequiresConfirmation result, once.</summary>
+    /// <param name="pendingCallId">The waiting call's id</param>
+    /// <param name="cancellationToken">Ends the call early</param>
+    public async Task<McpClientCallResult> ConfirmAsync(Guid pendingCallId, CancellationToken cancellationToken)
+    {
+        var pending = Take(pendingCallId);
+        if (pending is null)
+        {
+            return await RefuseAsync(McpClientCallOutcome.PendingNotFound, McpClientAuditKind.ConfirmationGiven, null, null);
+        }
+
+        var (connection, tool) = await _services.Repository.ResolveAsync(_state.OwnerId, pending.ToolId, cancellationToken);
+        if (tool is null || connection is null)
+        {
+            return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.ConfirmationGiven, connection, pending.Call.ToolName);
+        }
+
+        if (Refusal(connection, tool) is not null || !string.Equals(tool.AcceptedFingerprint, pending.Fingerprint, StringComparison.Ordinal))
+        {
+            return await RefuseAsync(
+                McpClientCallOutcome.ToolChanged, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes, pending.ArgumentsHmac);
+        }
+
+        var overBudget = false;
+        lock (_state.Gate)
+        {
+            if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+            {
+                overBudget = true;
+            }
+            else
+            {
+                _state.CallsUsed++;
+                if (tool.AcceptedReadOnlyHint != true)
+                {
+                    _state.LastWrite = (tool.Id, pending.ArgumentsHmac);
+                }
+            }
+        }
+
+        if (overBudget)
+        {
+            return await RefuseAsync(
+                McpClientCallOutcome.CallBudgetExceeded, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes,
+                pending.ArgumentsHmac);
+        }
+
+        return await ExecuteAsync(
+            McpClientAuditKind.ConfirmationGiven, connection, tool, pending.Arguments, pending.ArgumentsHmac, pending.RequestBytes, cancellationToken);
+    }
+
+    /// <summary>The owner declined: the waiting call is dropped and audited.</summary>
+    /// <param name="pendingCallId">The waiting call's id</param>
+    /// <param name="cancellationToken">Not used beyond the audit</param>
+    public async Task DeclineAsync(Guid pendingCallId, CancellationToken cancellationToken)
+    {
+        var pending = Take(pendingCallId);
+        var connection = pending is null ? null : await ConnectionOfToolAsync(pending.ToolId, cancellationToken);
+        await AuditAsync(
+            McpClientAuditKind.ConfirmationDeclined, connection, pending?.Call.ToolName,
+            pending is null ? McpClientCallOutcome.PendingNotFound : McpClientCallOutcome.Declined, null, 0, pending?.RequestBytes ?? 0, 0,
+            pending?.ArgumentsHmac, null);
+    }
+
+    public override string ToString() => nameof(McpClientRun);
+
+    internal static McpClientCallOutcome OutcomeOf(McpClientRemoteFailure failure) => failure switch
+    {
+        McpClientRemoteFailure.Unauthorized => McpClientCallOutcome.Unauthorized,
+        McpClientRemoteFailure.AddressRefused => McpClientCallOutcome.AddressRefused,
+        McpClientRemoteFailure.Redirected => McpClientCallOutcome.Redirected,
+        McpClientRemoteFailure.Timeout => McpClientCallOutcome.Timeout,
+        McpClientRemoteFailure.TooLarge => McpClientCallOutcome.ResponseTooLarge,
+        McpClientRemoteFailure.ProtocolError => McpClientCallOutcome.ProtocolError,
+        McpClientRemoteFailure.ServerError => McpClientCallOutcome.ServerError,
+        McpClientRemoteFailure.Busy => McpClientCallOutcome.Busy,
+        _ => McpClientCallOutcome.Unreachable,
+    };
+
+    private KcMcpClientOptions Settings => _services.Options.Value.McpClient;
+
+    private static McpClientCallOutcome? Refusal(McpClientConnection connection, McpClientTool tool)
+    {
+        if (!connection.Enabled)
+        {
+            return McpClientCallOutcome.ConnectionDisabled;
+        }
+
+        if (McpClientToolStates.Effective(tool, connection) != McpClientToolPolicy.Off)
+        {
+            return null;
+        }
+
+        return McpClientToolStates.ServerChanged(connection) || McpClientToolStates.Of(tool) is McpClientToolState.Changed or McpClientToolState.Gone
+            ? McpClientCallOutcome.ToolChanged
+            : McpClientCallOutcome.ToolOff;
+    }
+
+    private static string Clip(string text) => text.Length > McpClientFieldLimits.ToolNameLength ? text[..McpClientFieldLimits.ToolNameLength] : text;
+
+    private async Task<(McpClientConnection? Connection, McpClientTool? Tool)> ResolveAsync(string toolKey, CancellationToken cancellationToken)
+    {
+        var separator = toolKey.IndexOf(McpClientToolService.KeySeparator, StringComparison.Ordinal);
+        if (separator <= 0)
+        {
+            return (null, null);
+        }
+
+        var resolved = await _services.Repository.ResolveAsync(
+            _state.OwnerId, toolKey[..separator], toolKey[(separator + McpClientToolService.KeySeparator.Length)..], cancellationToken);
+        return (resolved.Connection, resolved.Tool);
+    }
+
+    private async Task<McpClientConnection?> ConnectionOfToolAsync(Guid toolId, CancellationToken cancellationToken) =>
+        (await _services.Repository.ResolveAsync(_state.OwnerId, toolId, cancellationToken)).Connection;
+
+    private async Task<bool> CarriesSecretAsync(JsonObject values, CancellationToken cancellationToken)
+    {
+        var strings = new List<string>();
+        Collect(values, strings);
+        if (strings.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var stored in await _services.Repository.ProtectedTokensAsync(_state.OwnerId, cancellationToken))
+        {
+            var token = _services.Protector.Unprotect(stored);
+            if (strings.Any(text => text.Contains(token, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Collect(JsonNode? node, List<string> strings)
+    {
+        switch (node)
+        {
+            case JsonObject value:
+                foreach (var pair in value)
+                {
+                    strings.Add(pair.Key);
+                    Collect(pair.Value, strings);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    Collect(item, strings);
+                }
+
+                break;
+            case JsonValue leaf when leaf.GetValueKind() == JsonValueKind.String:
+                strings.Add(leaf.GetValue<string>());
+                break;
+        }
+    }
+
+    private McpClientPendingState Pending(McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes)
+    {
+        var expires = Now().AddMinutes(Settings.PendingConfirmationMinutes);
+        var id = Guid.NewGuid();
+        var call = new McpClientPendingCall(id, connection.Name, tool.Name, tool.AcceptedTitle, (JsonObject)values.DeepClone(), expires);
+        return new McpClientPendingState(id, tool.Id, tool.AcceptedFingerprint!, values, argumentsHmac, requestBytes, expires, call);
+    }
+
+    private McpClientPendingState? Take(Guid pendingCallId)
+    {
+        lock (_state.Gate)
+        {
+            if (!_state.Pending.Remove(pendingCallId, out var pending))
+            {
+                return null;
+            }
+
+            return pending.ExpiresUtc > Now() ? pending : null;
+        }
+    }
+
+    private async Task<McpClientCallResult> ExecuteAsync(
+        McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes,
+        CancellationToken cancellationToken)
+    {
+        var result = await _services.Remote.CallAsync(
+            connection.BaseUrl, _services.Protector.Unprotect(connection.TokenProtected), tool.Name, values, Settings.CallDeadlineSeconds,
+            cancellationToken);
+        if (result.Value is not { } value)
+        {
+            var failed = OutcomeOf(result.Failure!.Value);
+            await AuditAsync(kind, connection, tool.Name, failed, tool.Policy, result.DurationMs, requestBytes, 0, argumentsHmac, null);
+            return new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
+        }
+
+        return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs);
+    }
+
+    private async Task<McpClientCallResult> FramedAsync(
+        McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, CallToolResult value, string argumentsHmac, int requestBytes,
+        int durationMs)
+    {
+        var frame = McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars);
+        var text = frame.ToJsonString();
+        var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
+        await AuditAsync(
+            kind, connection, tool.Name, outcome, tool.Policy, durationMs, requestBytes, Encoding.UTF8.GetByteCount(text), argumentsHmac,
+            await _services.Hmac.OfAsync(text));
+        return new McpClientCallResult(outcome, frame, null, McpClientCallTexts.Of(outcome));
+    }
+
+    private async Task<McpClientCallResult> RefuseAsync(
+        McpClientCallOutcome outcome, McpClientAuditKind kind, McpClientConnection? connection, string? toolName, int requestBytes = 0,
+        string? argumentsHmac = null)
+    {
+        await AuditAsync(kind, connection, toolName, outcome, null, 0, requestBytes, 0, argumentsHmac, null);
+        return new McpClientCallResult(outcome, null, null, McpClientCallTexts.Of(outcome));
+    }
+
+    private async Task AuditAsync(
+        McpClientAuditKind kind, McpClientConnection? connection, string? toolName, McpClientCallOutcome outcome, McpClientToolPolicy? policy,
+        int durationMs, int requestBytes, int responseBytes, string? argumentsHmac, string? resultHmac)
+    {
+        _services.Repository.AddAudit(new McpClientCall
+        {
+            OccurredUtc = Now(), Kind = kind, ConnectionId = connection?.Id, ConnectionName = connection?.Name ?? string.Empty,
+            ToolName = toolName is null ? null : Clip(toolName), RunId = _state.Id, Outcome = (short)outcome, Policy = policy,
+            DurationMs = durationMs, RequestBytes = requestBytes, ResponseBytes = responseBytes, ArgumentsHmac = argumentsHmac,
+            ResultHmac = resultHmac,
+        });
+        await _services.Repository.SaveAsync();
+    }
+
+    private DateTime Now() => _services.Time.GetUtcNow().UtcDateTime;
+}

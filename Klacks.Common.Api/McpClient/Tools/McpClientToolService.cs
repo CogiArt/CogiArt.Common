@@ -63,16 +63,24 @@ public sealed partial class McpClientToolService(
             tools.Select(tool => Summary(tool, connection)).ToList());
     }
 
-    /// <summary>Refreshes one connection's tools (also used by the catalogue) and writes its audit row.</summary>
-    public async Task<(McpClientConnectionStatus Status, int DurationMs)> RefreshAsync(McpClientConnection connection, CancellationToken cancellationToken)
+    /// <summary>Refreshes one connection's tools and writes its audit row.</summary>
+    public async Task<(McpClientConnectionStatus Status, int DurationMs)> RefreshAsync(McpClientConnection connection, CancellationToken cancellationToken) =>
+        await ApplyAsync(connection, await FetchAsync(connection, cancellationToken), cancellationToken);
+
+    /// <summary>Lists one connection's tools without touching the store (safe to run for several connections at once).</summary>
+    public Task<McpClientRemoteResult<McpClientListing>> FetchAsync(McpClientConnection connection, CancellationToken cancellationToken) =>
+        remote.ListAsync(
+            connection.BaseUrl, protector.Unprotect(connection.TokenProtected), Settings.MaxToolsPerConnection, Settings.CheckDeadlineSeconds,
+            cancellationToken);
+
+    /// <summary>Stores a listing fetched by <see cref="FetchAsync"/> and writes the refresh's audit row.</summary>
+    public async Task<(McpClientConnectionStatus Status, int DurationMs)> ApplyAsync(
+        McpClientConnection connection, McpClientRemoteResult<McpClientListing> result, CancellationToken cancellationToken)
     {
-        var settings = Settings;
-        var result = await remote.ListAsync(
-            connection.BaseUrl, protector.Unprotect(connection.TokenProtected), settings.MaxToolsPerConnection, settings.CheckDeadlineSeconds, cancellationToken);
         var status = Store(connection, result.Value?.Server, result.Failure);
         if (result.Value is { } listing && status == McpClientConnectionStatus.Ok)
         {
-            if (listing.Tools.Count > settings.MaxToolsPerConnection)
+            if (listing.Tools.Count > Settings.MaxToolsPerConnection)
             {
                 status = McpClientConnectionStatus.TooManyTools;
                 connection.LastStatus = status;

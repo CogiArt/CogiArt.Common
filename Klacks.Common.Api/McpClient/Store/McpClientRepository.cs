@@ -67,6 +67,31 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
             .Where(tool => context.Set<McpClientConnection>().Any(connection => connection.Id == tool.ConnectionId && connection.OwnerId == ownerId))
             .FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<McpClientResolvedTool> ResolveAsync(int ownerId, string key, string toolName, CancellationToken cancellationToken)
+    {
+        var connection = await context.Set<McpClientConnection>().AsNoTracking()
+            .FirstOrDefaultAsync(row => row.OwnerId == ownerId && row.Key == key, cancellationToken);
+        var tool = connection is null
+            ? null
+            : await context.Set<McpClientTool>().AsNoTracking()
+                .FirstOrDefaultAsync(row => row.ConnectionId == connection.Id && row.Name == toolName, cancellationToken);
+        return new McpClientResolvedTool(connection, tool);
+    }
+
+    public async Task<McpClientResolvedTool> ResolveAsync(int ownerId, Guid toolId, CancellationToken cancellationToken)
+    {
+        var tool = await context.Set<McpClientTool>().AsNoTracking().FirstOrDefaultAsync(row => row.Id == toolId, cancellationToken);
+        var connection = tool is null
+            ? null
+            : await context.Set<McpClientConnection>().AsNoTracking()
+                .FirstOrDefaultAsync(row => row.Id == tool.ConnectionId && row.OwnerId == ownerId, cancellationToken);
+        return connection is null ? new McpClientResolvedTool(null, null) : new McpClientResolvedTool(connection, tool);
+    }
+
+    public async Task<IReadOnlyList<string>> ProtectedTokensAsync(int ownerId, CancellationToken cancellationToken) =>
+        await context.Set<McpClientConnection>().AsNoTracking().Where(row => row.OwnerId == ownerId)
+            .Select(row => row.TokenProtected).ToListAsync(cancellationToken);
+
     public void AddTool(McpClientTool tool) => context.Set<McpClientTool>().Add(tool);
 
     public void AddAudit(McpClientCall audit) => context.Set<McpClientCall>().Add(audit);
