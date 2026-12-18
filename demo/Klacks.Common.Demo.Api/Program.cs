@@ -5,13 +5,17 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Settings;
+using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Mcp.Tools;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Demo.Api;
+using Klacks.Common.Demo.Api.DemoMcp;
 using Klacks.Common.Demo.Api.FakeLlm;
 using Klacks.Common.Demo.Api.FakeStt;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +29,10 @@ using Microsoft.EntityFrameworkCore;
 // protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings). The LLM area is switched on
 // with the tasks writing and speech-correction; Demo:Llm is bound into its options (e.g. ProviderSettingsLocked,
 // AllowKeyOverPlainHttp), a fake OpenAI-compatible provider answers below /fake-llm/v1/, and every LLM client may only call this
-// machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction.
+// machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
+// area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
+// demo_delete_note (destructive); its owner routes are pinned to the scheme DemoOwner, which signs in EVERY request (demo only, never
+// in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -45,6 +52,12 @@ builder.Services.AddSingleton<ILlmHttpClientCustomizer, DemoLlmHttpClientCustomi
 builder.Services.AddSingleton<FakeSttModels>();
 builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName);
 builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
+builder.Services.AddSingleton<DemoNotes>();
+builder.Services.AddKlacksCommonMcpTool<DemoListNotesTool>();
+builder.Services.AddKlacksCommonMcpTool<DemoDeleteNoteTool>();
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, DemoOwnerAuthenticationHandler>(DemoOwnerAuthenticationHandler.SchemeName, configureOptions: null);
+builder.Services.AddAuthorization();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
 {
     if (supportedLanguages.Length > 0)
@@ -58,6 +71,10 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Llm.Tasks = DemoLlmTasks.All;
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
+    builder.Configuration.GetSection(DemoSettings.McpSectionKey).Bind(options.Mcp);
+    options.Mcp.Enabled = true;
+    options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;
+    options.Mcp.ServerName = DemoSettings.McpServerName;
 });
 builder.Services.AddProblemDetails();
 
@@ -68,6 +85,9 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<DemoDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKind kind)
 {
@@ -80,6 +100,7 @@ void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKi
 app.MapKlacksCommonPreferences(RequireDemoHeaderOnWrites);
 app.MapKlacksCommonSpeech(RequireDemoHeaderOnWrites);
 app.MapKlacksCommonLlm(RequireDemoHeaderOnWrites);
+app.MapKlacksCommonMcp(DemoOwnerAuthenticationHandler.SchemeName, RequireDemoHeaderOnWrites);
 app.MapFakeLlm();
 app.MapFakeStt();
 app.MapFakeCleanup();

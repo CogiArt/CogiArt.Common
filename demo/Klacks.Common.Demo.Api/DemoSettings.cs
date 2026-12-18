@@ -20,6 +20,9 @@ public static class DemoSettings
     public const string FakeCloudProviderKey = "Demo:Speech:FakeCloudProvider";
     public const string FakeCloudUrlKey = "Demo:Speech:FakeCloudUrl";
     public const string LlmSectionKey = "Demo:Llm";
+    public const string McpSectionKey = "Demo:Mcp";
+    public const string McpTokenPrefix = "demo_mcp_";
+    public const string McpServerName = "klacks-common-demo";
     public const string FakeSttAdminKey = "demo-fake-stt-admin-key";
     public const char LanguageSeparator = ',';
     public const string RequestHeader = "X-Kc-Demo-Request";
