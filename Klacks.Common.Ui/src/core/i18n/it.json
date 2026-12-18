@@ -10,5 +10,6 @@
   "common.saved": "Salvato.",
   "common.yes": "Sì",
   "errors.generic": "Non ha funzionato. Riprova.",
+  "errors.recovery-restricted": "Questa sessione è limitata perché hai effettuato l'accesso con un codice di recupero. Accedi invece con la password e un codice della tua app di autenticazione. Se hai perso l'app, chiedi a chi gestisce il server di reimpostare l'accesso; poi lo configuri di nuovo.",
   "errors.unreachable": "{{appName}} non risponde. Il programma è ancora in funzione?"
 }

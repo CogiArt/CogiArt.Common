@@ -1,6 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+/**
+ * The HTTP status codes the library reads. RECOVERY_RESTRICTED is no HTTP status: statusOf gives it for a 403 with the restricted mark
+ * (a session opened with a recovery code), so every caller's mapping shows the restricted text.
+ */
 export const HttpStatus = {
+  RECOVERY_RESTRICTED: -1,
   UNREACHABLE: 0,
   OK: 200,
   CREATED: 201,

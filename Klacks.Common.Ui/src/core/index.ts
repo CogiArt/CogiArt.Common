@@ -29,6 +29,7 @@ export * from './missing-required-app-keys.helper';
 export * from './preference-storage.service';
 export * from './problem-details-key.helper';
 export * from './provide-klacks-common';
+export * from './recovery-restriction.constants';
 export * from './translations/kc-translate-loader';
 export * from './translations/merge-catalogues.helper';
 export * from './translations/translation-catalogue.type';

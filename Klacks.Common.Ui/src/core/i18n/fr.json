@@ -10,5 +10,6 @@
   "common.saved": "Enregistré.",
   "common.yes": "Oui",
   "errors.generic": "Cela n'a pas fonctionné. Veuillez réessayer.",
+  "errors.recovery-restricted": "Cette session est restreinte, car vous vous êtes connecté avec un code de récupération. Connectez-vous plutôt avec votre mot de passe et un code de votre application d'authentification. Si l'application est perdue, demandez à la personne qui gère le serveur de réinitialiser la connexion ; vous la configurerez ensuite à nouveau.",
   "errors.unreachable": "{{appName}} ne répond pas. Le programme tourne-t-il encore ?"
 }

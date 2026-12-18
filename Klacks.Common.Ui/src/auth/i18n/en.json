@@ -9,7 +9,6 @@
   "auth.error.not-possible": "That is not possible right now. Reload the page.",
   "auth.error.password-mismatch": "The two passwords do not match.",
   "auth.error.password-rules": "The password needs {{min}} to {{max}} characters.",
-  "auth.error.recovery-restricted": "This session is restricted because you signed in with a recovery code. Set up a new authenticator app, sign out and sign in again with your password and a code from the app; then it works.",
   "auth.error.setup-code": "The setup code is not right or has expired.",
   "auth.error.too-many": "Too many attempts. Wait {{seconds}} seconds, then try again.",
   "auth.error.wrong": "The sign-in did not work. Check the password and the code.",

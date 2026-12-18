@@ -2,7 +2,8 @@
 
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { AuthErrorKeys } from './auth-error-keys.constants';
-import { authFailure, isRecoveryRestricted } from './auth-failure.helper';
+import { isRecoveryRestricted } from '../../core';
+import { authFailure } from './auth-failure.helper';
 
 const refused = (status: number, headers: Record<string, string> = {}, error: unknown = null): HttpErrorResponse =>
   new HttpErrorResponse({ status, headers: new HttpHeaders(headers), error });

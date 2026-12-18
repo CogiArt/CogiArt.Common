@@ -10,5 +10,6 @@
   "common.saved": "Saved.",
   "common.yes": "Yes",
   "errors.generic": "That did not work. Please try again.",
+  "errors.recovery-restricted": "This session is restricted because you signed in with a recovery code. Sign in with your password and a code from your authenticator app instead. If the app is lost, ask the person who runs the server to reset the sign-in; you then set it up again.",
   "errors.unreachable": "{{appName}} does not answer. Is the program still running?"
 }

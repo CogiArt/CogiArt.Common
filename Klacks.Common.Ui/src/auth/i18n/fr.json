@@ -9,7 +9,6 @@
   "auth.error.not-possible": "Ce n'est pas possible pour le moment. Rechargez la page.",
   "auth.error.password-mismatch": "Les deux mots de passe ne correspondent pas.",
   "auth.error.password-rules": "Le mot de passe doit compter de {{min}} à {{max}} caractères.",
-  "auth.error.recovery-restricted": "Cette session est restreinte, car vous vous êtes connecté avec un code de récupération. Configurez une nouvelle application d'authentification, déconnectez-vous et reconnectez-vous avec votre mot de passe et un code de l'application ; cela fonctionnera alors.",
   "auth.error.setup-code": "Le code de configuration n'est pas correct ou a expiré.",
   "auth.error.too-many": "Trop de tentatives. Attendez {{seconds}} secondes, puis réessayez.",
   "auth.error.wrong": "La connexion n'a pas abouti. Vérifiez le mot de passe et le code.",

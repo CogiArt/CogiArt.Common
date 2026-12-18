@@ -102,7 +102,7 @@ describe('KcTotpCardComponent', () => {
 
     expect(host.querySelector('#kc-step-up')).toBeNull();
     expect(textOf(host.querySelector('#kc-totp-error'))).toBe(
-      'This session is restricted because you signed in with a recovery code. Set up a new authenticator app, sign out and sign in again with your password and a code from the app; then it works.',
+      'This session is restricted because you signed in with a recovery code. Sign in with your password and a code from your authenticator app instead. If the app is lost, ask the person who runs the server to reset the sign-in; you then set it up again.',
     );
   });
 });

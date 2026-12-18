@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import type { Mock } from 'vitest';
+import { isRecoveryRestricted } from '../../core';
 import { KcConfirmDialogComponent } from '../../core/dialog';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
@@ -56,6 +57,7 @@ describe('KcMcpTokenCardComponent', () => {
     tokens: readonly McpToken[] = [ACTIVE, REVOKED],
     baseUrl: string = BASE_URL,
     showSnippets?: boolean,
+    errorHandledByApp?: (error: unknown) => boolean,
   ): Promise<void> => {
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
@@ -65,7 +67,7 @@ describe('KcMcpTokenCardComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        kcTestConfig({ notifier }),
+        kcTestConfig(errorHandledByApp ? { notifier, errorHandledByApp } : { notifier }),
         kcTestTranslation(),
         { provide: KC_MCP_PUBLIC_BASE_URL, useValue: baseUrl },
       ],
@@ -194,6 +196,34 @@ describe('KcMcpTokenCardComponent', () => {
 
       expect(textOf(field('kc-mcp-error'))).toBe('You have reached the maximum number of active tokens. Revoke one first.');
       expect(field('kc-mcp-created')).toBeNull();
+    });
+
+    it('explains the recovery restriction instead of the generic text', async () => {
+      await create();
+      await typeLabel('Phone');
+
+      await click(field('kc-mcp-create-button'));
+      http
+        .expectOne((request) => request.method === 'POST')
+        .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Restricted': 'recovery' } });
+      await settle(fixture);
+
+      expect(textOf(field('kc-mcp-error'))).toBe(
+        'This session is restricted because you signed in with a recovery code. Sign in with your password and a code from your authenticator app instead. If the app is lost, ask the person who runs the server to reset the sign-in; you then set it up again.',
+      );
+    });
+
+    it('leaves the recovery restriction to the app when it handles it itself', async () => {
+      await create(SETTINGS, [ACTIVE, REVOKED], BASE_URL, undefined, (error) => isRecoveryRestricted(error));
+      await typeLabel('Phone');
+
+      await click(field('kc-mcp-create-button'));
+      http
+        .expectOne((request) => request.method === 'POST')
+        .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Restricted': 'recovery' } });
+      await settle(fixture);
+
+      expect(textOf(field('kc-mcp-error'))).toBe('');
     });
 
     it('shows the label text for a 400 that names Label', async () => {

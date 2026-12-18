@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { RECOVERY_RESTRICTED_ERROR_KEY } from '../../core';
+
 /**
- * The i18n keys of the refusals the Auth cards show.
+ * The i18n keys of the refusals the Auth cards show (the recovery restriction uses the core text).
  */
 export const AuthErrorKeys = {
   WRONG: 'auth.error.wrong',
@@ -14,5 +16,5 @@ export const AuthErrorKeys = {
   NO_ENROLMENT: 'auth.error.no-enrolment',
   NOT_POSSIBLE: 'auth.error.not-possible',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
-  RECOVERY_RESTRICTED: 'auth.error.recovery-restricted',
+  RECOVERY_RESTRICTED: RECOVERY_RESTRICTED_ERROR_KEY,
 } as const;
