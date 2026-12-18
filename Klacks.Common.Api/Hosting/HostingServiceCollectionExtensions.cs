@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,8 @@ namespace Klacks.Common.Api.Hosting;
 /// Registers the hosting area. Every mode gets the start check (<see cref="KcHostingStartCheckService"/>, a lifecycle service, so a
 /// headless host is checked as well); the local mode adds nothing else. The server mode adds the Unix socket listener
 /// (<see cref="KcUnixSocketKestrelSetup"/>), the allowed host (<see cref="KcHostFilteringSetup"/>), the leftover flag of the forwarded headers
-/// (<see cref="KcForwardedHeadersState"/>) and the steps in front of the app's pipeline (<see cref="KcHostingStartupFilter"/>).
+/// (<see cref="KcForwardedHeadersState"/>), the socket gate and file-system port (<see cref="KcUnixSocketGate"/>, <see cref="IKcUnixFileSystem"/>,
+/// the app's registration before <c>AddKlacksCommon</c> wins) and the steps in front of the app's pipeline (<see cref="KcHostingStartupFilter"/>).
 /// </summary>
 public static class HostingServiceCollectionExtensions
 {
@@ -32,6 +34,8 @@ public static class HostingServiceCollectionExtensions
         services.AddSingleton<IConfigureOptions<KestrelServerOptions>, KcUnixSocketKestrelSetup>();
         services.AddSingleton<IConfigureOptions<HostFilteringOptions>, KcHostFilteringSetup>();
         services.AddSingleton<KcForwardedHeadersState>();
+        services.AddSingleton<KcUnixSocketGate>();
+        services.TryAddSingleton<IKcUnixFileSystem, KcUnixFileSystem>();
         services.AddSingleton(provider => KcListeners.From(
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Hosting.UnixSocketPath));

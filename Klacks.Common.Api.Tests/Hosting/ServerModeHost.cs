@@ -46,7 +46,8 @@ internal sealed class ServerModeHost : IAsyncDisposable
         bool kestrel = false,
         LogCapture? logs = null,
         Action<IServiceCollection>? services = null,
-        Action<IWebHostBuilder>? webHost = null)
+        Action<IWebHostBuilder>? webHost = null,
+        Action<WebApplication>? beforeStart = null)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
         var ring = Path.Combine(folder, "keyring");
@@ -84,6 +85,7 @@ internal sealed class ServerModeHost : IAsyncDisposable
         });
         var app = builder.Build();
         map?.Invoke(app);
+        beforeStart?.Invoke(app);
         try
         {
             await app.StartAsync();

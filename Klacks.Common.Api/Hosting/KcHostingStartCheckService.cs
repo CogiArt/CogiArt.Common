@@ -19,8 +19,9 @@ namespace Klacks.Common.Api.Hosting;
 /// <see cref="KcDataPathCheck"/>; the app's folders are its content root and the folder of its binaries); the local mode
 /// only logs the warnings of <see cref="KcHostingWarnings"/>. After the start (<see cref="StartedAsync"/>) the server mode compares the
 /// bound addresses with the trust: while the socket is the trusted proxy, any other bound address (a listener added in code, invisible to
-/// the configuration) stops the host; and every socket file gets the mode 0660 (not on Windows; a failure is logged, the socket then stays
-/// closed to the proxy).
+/// the configuration) stops the host; every socket file gets the mode 0660 and is read back, and a failure stops the host
+/// (<see cref="KcUnixSocketCheck"/>, not on Windows; the socket folders are checked before the start); only then the
+/// <see cref="KcUnixSocketGate"/> opens and requests are served.
 /// </summary>
 /// <param name="services">Tells whether a web server is registered</param>
 /// <param name="configuration">The host configuration (listeners, allowed hosts)</param>
@@ -46,6 +47,10 @@ public sealed class KcHostingStartCheckService(
             problems.AddRange(KcKeyRingCheck.FindProblems(
                 hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows()));
             problems.AddRange(KcDataPathCheck.FindProblems(hosting, [environment.ContentRootPath, AppContext.BaseDirectory]));
+            if (HasWebServer())
+            {
+                problems.AddRange(KcUnixSocketCheck.FolderProblems(listeners.UnixSocketPaths, services.GetRequiredService<IKcUnixFileSystem>()));
+            }
         }
 
         if (problems.Count > 0)
@@ -81,7 +86,14 @@ public sealed class KcHostingStartCheckService(
             throw new InvalidOperationException(KcHostingConfigurationCheck.StartRefusedPrefix + KcHostingConfigurationCheck.CodeListenerProblem);
         }
 
-        SetSocketFileMode(listeners.UnixSocketPaths);
+        var socketProblems = KcUnixSocketCheck.SetModeProblems(listeners.UnixSocketPaths, services.GetRequiredService<IKcUnixFileSystem>());
+        if (socketProblems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                KcHostingConfigurationCheck.StartRefusedPrefix + string.Join(KcHostingConfigurationCheck.ProblemSeparator, socketProblems));
+        }
+
+        services.GetRequiredService<KcUnixSocketGate>().Open();
         return Task.CompletedTask;
     }
 
@@ -90,27 +102,6 @@ public sealed class KcHostingStartCheckService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    private void SetSocketFileMode(IReadOnlyList<string> paths)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var logger = loggers.CreateLogger(KcHostingDefaults.LogCategory);
-        foreach (var path in paths)
-        {
-            try
-            {
-                File.SetUnixFileMode(path, KcHostingDefaults.UnixSocketFileMode);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning("The Unix socket {SocketPath} keeps its mode; the proxy may not reach it ({ErrorKind}).", path, exception.GetType().Name);
-            }
-        }
-    }
 
     private bool HasWebServer() => services.GetService<IServiceProviderIsService>()?.IsService(typeof(IServer)) == true;
 }

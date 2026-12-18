@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.HttpsPolicy;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +13,7 @@ namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
 /// Puts the server-mode steps in front of the app's own pipeline (registered only in the server mode), so the app's order can neither
-/// skip nor invert them: forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>, one hop) from the trusted proxy only (behind
+/// skip nor invert them: 503 until the start check has verified the sockets (<see cref="KcUnixSocketGate"/>), forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>, one hop) from the trusted proxy only (behind
 /// the Unix socket only for a connection without an IP address, which is the socket; otherwise only from <c>TrustedProxyNetwork</c>;
 /// loopback never), the leftover check (<see cref="KcForwardedHeadersState"/>), HSTS on https answers, the security headers
 /// (<see cref="KcSecurityHeadersMiddleware"/>) and the Origin rule (<see cref="KcOriginRuleMiddleware"/>). The library uses its own
@@ -30,6 +31,17 @@ public sealed class KcHostingStartupFilter(IOptions<KlacksCommonOptions> options
         var hosting = options.Value.Hosting;
         if (hosting.IsServer)
         {
+            var gate = app.ApplicationServices.GetRequiredService<KcUnixSocketGate>();
+            app.Use((context, following) =>
+            {
+                if (gate.IsOpen)
+                {
+                    return following(context);
+                }
+
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Task.CompletedTask;
+            });
             UseForwardedHeaders(app, hosting);
             app.Use((context, following) =>
             {
