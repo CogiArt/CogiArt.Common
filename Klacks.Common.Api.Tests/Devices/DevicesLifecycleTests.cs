@@ -174,7 +174,8 @@ public class DevicesLifecycleTests
             new ServiceCollection()
                 .AddKlacksCommon<DevicesTestDbContext>(options =>
                 {
-                    options.Auth.Enabled = true;
+                    options.Speech.Enabled = false;
+                options.Auth.Enabled = true;
                     KcAuthOptionsTests.Valid(options.Auth);
                     options.Devices.Enabled = true;
                     KcDevicesOptionsTests.Valid(options.Devices);
@@ -285,6 +286,7 @@ public class DevicesLifecycleTests
         return services
             .AddKlacksCommon<DevicesTestDbContext>(options =>
             {
+                options.Speech.Enabled = false;
                 options.Auth.Enabled = true;
                 KcAuthOptionsTests.Valid(options.Auth);
                 options.Devices.Enabled = devices;
