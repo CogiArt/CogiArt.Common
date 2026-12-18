@@ -33,7 +33,7 @@ using Microsoft.EntityFrameworkCore;
 // AllowKeyOverPlainHttp), a fake OpenAI-compatible provider answers below /fake-llm/v1/, and every LLM client may only call this
 // machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
-// demo_delete_note (destructive); its owner routes are pinned to the scheme DemoOwner, which signs in EVERY request (demo only, never
+// demo_delete_note (destructive), confirmed as an installation with one owner (Mcp.SingleOwner, the default ICurrentOwnerId); its owner routes are pinned to the scheme DemoOwner, which signs in EVERY request (demo only, never
 // in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders. Demo:Hosting is bound into the hosting
 // options; the server profile (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json) switches the server mode on, persists the key
 // ring to Hosting.KeyRingPath and protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a
@@ -98,6 +98,7 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Mcp.Enabled = true;
     options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;
     options.Mcp.ServerName = DemoSettings.McpServerName;
+    options.Mcp.SingleOwner = true;
 });
 builder.Services.AddProblemDetails();
 

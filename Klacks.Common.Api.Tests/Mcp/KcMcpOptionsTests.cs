@@ -134,6 +134,30 @@ public class KcMcpOptionsTests
         }).Mcp.DefaultScope.ShouldBe("work");
 
     [Test]
+    public void The_default_owner_id_without_a_single_owner_confirmation_stops_the_start() =>
+        StartFails(options => options.SingleOwner = false).ShouldContain(KcMcpOptions.SingleOwnerNotConfirmedMessage);
+
+    [Test]
+    public void The_default_owner_id_with_the_single_owner_confirmation_starts() =>
+        Value(options => options.SingleOwner = true).Mcp.SingleOwner.ShouldBeTrue();
+
+    [Test]
+    public void An_app_owner_id_starts_without_the_single_owner_confirmation()
+    {
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddScoped<ICurrentOwnerId, AppOwnerId>()
+            .AddKlacksCommon<TestDbContext>(options =>
+            {
+                options.Mcp.Enabled = true;
+                Valid(options.Mcp);
+            })
+            .BuildServiceProvider();
+
+        services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Mcp.SingleOwner.ShouldBeFalse();
+    }
+
+    [Test]
     public void Switching_the_mcp_area_on_outside_the_AddKlacksCommon_callback_stops_the_start()
     {
         using var services = new ServiceCollection()
@@ -159,6 +183,11 @@ public class KcMcpOptionsTests
         options.ServerName = ValidServerName;
     }
 
+    private sealed class AppOwnerId : ICurrentOwnerId
+    {
+        public int Value => 3;
+    }
+
     private static string StartFails(Action<KcMcpOptions> configure) =>
         Should.Throw<OptionsValidationException>(() => Value(configure)).Message;
 
@@ -172,6 +201,7 @@ public class KcMcpOptionsTests
                 if (enabled)
                 {
                     Valid(options.Mcp);
+                    options.Mcp.SingleOwner = true;
                 }
 
                 configure(options.Mcp);

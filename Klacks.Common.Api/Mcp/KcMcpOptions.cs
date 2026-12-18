@@ -49,9 +49,20 @@ public sealed partial class KcMcpOptions
         "MCP limits must nest: CallsPerToken <= CallsPerOwner < CallsGlobal and JobsPerToken <= JobsPerOwner < JobsPerProcess, so one " +
         "owner can never fill the global call window or every job slot.";
 
+    public const string SingleOwnerNotConfirmedMessage =
+        "The MCP area is on with the library's default ICurrentOwnerId (every caller is owner 1): register the app's own ICurrentOwnerId " +
+        "before AddKlacksCommon, or confirm an installation with one owner with options.Mcp.SingleOwner = true.";
+
     public const string DefaultRoute = "/mcp";
 
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Confirms an installation with exactly one owner: only then does the MCP area start with the library's default
+    /// <c>ICurrentOwnerId</c> (<c>SingleOwnerId</c>, every caller is owner 1). An app with several users registers its own
+    /// <c>ICurrentOwnerId</c> before <c>AddKlacksCommon</c> instead; without either the start fails.
+    /// </summary>
+    public bool SingleOwner { get; set; }
 
     public string TokenPrefix { get; set; } = string.Empty;
 

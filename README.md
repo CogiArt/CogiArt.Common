@@ -780,6 +780,7 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     o.Mcp.Enabled = true;                       // only inside the callback; set outside, the start fails
     o.Mcp.TokenPrefix = "myapp_mcp_";           // ^[a-z][a-z0-9_]{1,30}_$, shown in front of every token
     o.Mcp.ServerName = "myapp";                 // the MCP server name the clients see
+    o.Mcp.SingleOwner = true;                   // only with the default ICurrentOwnerId (one owner); several users: own ICurrentOwnerId
     o.Mcp.ServerInstructions = "...";           // optional
     // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
     // o.Mcp.OriginMode = McpOriginMode.AllowList; o.Mcp.AllowedOrigins = ["https://..."];
@@ -794,6 +795,10 @@ app.UseAuthorization();
 app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
 ```
 
+- **Owner id (fail closed):** with the area on and the library's default `ICurrentOwnerId` (`SingleOwnerId`, every caller is owner
+  1) the start fails unless the app sets `o.Mcp.SingleOwner = true`. An app with several users registers its own `ICurrentOwnerId`
+  before `AddKlacksCommon` (then `SingleOwner` is not needed). **Migration:** an existing single-owner app that switched MCP on
+  must add `o.Mcp.SingleOwner = true`, else it no longer starts.
 - **Tables:** `modelBuilder.ApplyKlacksCommonConfigurations(... | KlacksCommonAreas.Mcp)` adds `mcp_access_token` (the start check
   refuses Mcp on without the table and the table without Mcp on). The app adds its migration.
 - **`MapKlacksCommonMcp(ownerScheme, configure?)`** throws when the area is off, and when `ownerScheme` is blank or the MCP scheme

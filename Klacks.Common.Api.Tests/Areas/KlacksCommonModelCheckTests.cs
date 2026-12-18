@@ -133,6 +133,7 @@ public class KlacksCommonModelCheckTests
             options.Mcp.Enabled = mcp;
             options.Mcp.TokenPrefix = "test_mcp_";
             options.Mcp.ServerName = "test-server";
+            options.Mcp.SingleOwner = true;
         });
         var host = builder.Build();
         try

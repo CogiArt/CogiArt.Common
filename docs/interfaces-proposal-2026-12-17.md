@@ -385,7 +385,7 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 ### 8.10 MCP as built (2026-12-18)
 
 - **Area `Mcp`, off by default** (`o.Mcp.Enabled`, only inside the `AddKlacksCommon` callback; `TokenPrefix` and `ServerName` are
-  required when on). Table `mcp_access_token` only via `KlacksCommonAreas.Mcp`, with the start check both ways. SDK
+  required when on; since the security review 2026-12-18 also either the app's own `ICurrentOwnerId` or `o.Mcp.SingleOwner = true`). Table `mcp_access_token` only via `KlacksCommonAreas.Mcp`, with the start check both ways. SDK
   `ModelContextProtocol.AspNetCore` 2.4.0 in `Klacks.Common.Api`, stateless HTTP transport; every including app compiles it.
 - **Pinned SDK facts (tests `McpSdkFactsTests`):** POST only (GET/DELETE 405), `Accept` must name JSON and SSE (406), answers are one
   SSE `event: message`, `tools/list` works without `initialize`, a notification answers 202, **a JSON-RPC batch is refused with 400

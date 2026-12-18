@@ -33,7 +33,8 @@ namespace Klacks.Common.Api.Core;
 /// port is the library's own default; a factory registration counts as the app's. At host start
 /// <see cref="KlacksCommonModelCheckService{TContext}"/> compares the app's EF model with the two switches (speech tables exactly when
 /// speech is on, LLM tables exactly when the LLM area is on, the MCP token table exactly when <see cref="KcMcpOptions.Enabled"/> is
-/// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. The hosting mode
+/// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. With the MCP area on and
+/// the library's default <see cref="ICurrentOwnerId"/> the start fails unless the app confirms one owner (<see cref="KcMcpOptions.SingleOwner"/>). The hosting mode
 /// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
@@ -75,6 +76,9 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsRouteValid(value.Mcp.Route), KcMcpOptions.InvalidRouteMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreNumbersValid(), KcMcpOptions.InvalidNumberMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreLimitsConsistent(), KcMcpOptions.InconsistentLimitsMessage)
+            .Validate(
+                value => !value.Mcp.Enabled || value.Mcp.SingleOwner || IsAppRegistration<ICurrentOwnerId>(services),
+                KcMcpOptions.SingleOwnerNotConfirmedMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
