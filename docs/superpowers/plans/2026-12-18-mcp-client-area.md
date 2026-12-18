@@ -92,6 +92,7 @@ to `Core/Http` there (recommended, Q12), the McpClient area uses the moved names
 | One named `HttpClient` per connection | **One** named client `KcMcpClientHttpClientNames.Remote`, one **transport per call** with that connection's endpoint and token | Connections are DB rows, named clients are fixed at start; `ownsHttpClient: false` (spike) makes sharing safe |
 | Base URL "https, or http to loopback" | **http only to loopback; https only to hosts the app lists in `AllowedHttpsHosts`, and only to private/loopback addresses** (no public address in v1, no option for it) | Owner decision 4a.2 "never over the internet" |
 | Tool list snapshot as names + schema hash on the connection | Own table `mcp_client_tool` with the accepted text and schema per tool | The owner must see what is accepted; drift is per tool |
+| (not in the proposal) | **The app's own address is refused** as a base URL (`BaseUrlIsSelf`) | Confused deputy: the agent's loop calling its own owner API; Q14 |
 | Caps "per owner request" in the app | Call count per run, concurrency, repeated-write refusal in the library (`McpClientRun`); wall-clock and token budget stay in the app | They guard the cross-app call itself and need the outcome codes |
 
 ---
@@ -129,8 +130,12 @@ A wrong option stops the start (`KcMcpClientOptions.*Message`).
   the MCP URL itself, e.g. `http://127.0.0.1:5080/mcp`); ≤ 400 chars; explicit or default port.
 - `http`: host must be `localhost`, an IPv4 literal in `127.0.0.0/8` or `[::1]`. Anything else 400 `BaseUrlNotLoopback`.
 - `https`: host must be in `AllowedHttpsHosts`, else 400 `HostNotAllowed`.
-- Not the app itself: the URL's origin must not be one of the app's own listening addresses (`IServerAddressesFeature`) or own origins
-  (`KcAllowedOrigins`), 400 `BaseUrlIsSelf` (confused deputy: the agent's token calling its own API).
+- Not the app itself (Q14): when the host is loopback, the port must not be one of the app's own listening ports
+  (`IServerAddressesFeature`, compared by port because `localhost`, `127.0.0.1` and wildcard binds differ as strings); an https host
+  must not be one of the app's own origins (`KcAllowedOrigins`); 400 `BaseUrlIsSelf` (confused deputy: the agent calling its own API).
+  Consequence: test and demo peers are **separate hosts** on their own loopback port, never an endpoint of the app under test.
+- https: certificate validation is never relaxed (no callback, system trust store); this is what keeps an allow-listed name from being
+  served by another machine.
 - **Connect time** (`ConnectCallback` of the area's primary handler): resolve the host, refuse the connection (`McpClientCallOutcome.
   AddressRefused`) if **any** resolved address is outside the rule: for `http` every address must be loopback; for `https` every address
   must be loopback, RFC 1918, `100.64.0.0/10`, `fc00::/7` or `fe80::/10`. Connect to the checked address only (no second resolution).
@@ -261,6 +266,11 @@ public sealed record McpClientPendingCall(Guid Id, string ConnectionName, string
     JsonObject Arguments, DateTime ExpiresUtc);   // what the app's confirmation card shows in full
 ```
 
+**Run lifetime:** `BeginRun`/`FindRun` return a per-request facade; the run state (budget, last write HMAC, pending calls) lives in the
+singleton `McpClientRunRegistry` and holds no scoped service; the facade uses the scoped repositories of the request that called it. Runs
+and pending confirmations are **in memory**: a restart or a second API instance loses them (pending → `PendingNotFound`), as the
+Devices pairing codes (one instance, documented).
+
 `McpClientCallOutcome` (closed): `Ok`, `ToolError` (server's `isError: true`, content still framed), `RequiresConfirmation`,
 `ToolUnknown`, `ToolOff`, `ToolChanged`, `ConnectionDisabled`, `CallBudgetExceeded`, `Busy` (no concurrency slot within the deadline),
 `RepeatedWriteRefused` (same non-read-only tool with the same arguments HMAC as the previous call of the run), `ArgumentsTooLarge`,
@@ -307,6 +317,21 @@ There is **no** library route for running or confirming a tool: that is the app'
 from an owner request (Q9). The app's CSRF filter goes into the `configure` callback for `OwnerWrite`, as for Auth/Devices.
 
 ### DI and lifecycle
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Auth.Enabled = true;                          // required
+    o.McpClient.Enabled = true;                     // default off
+    o.McpClient.SecretPurpose = "MyApp.McpClient.Tokens.v1";
+    // o.McpClient.AllowedHttpsHosts = ["apps.lan"]; // default: https refused
+});
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.McpClient);
+// mcp_client_connection, mcp_client_tool, mcp_client_call, mcp_client_audit_key
+app.MapKlacksCommonAuth(...);
+app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite; your CSRF filter */ });
+// in the app's chat loop: var run = service.BeginRun(); var catalog = await service.GetCatalogAsync(McpClientCatalogMode.Refresh, ct);
+```
 
 - `AddKlacksCommon` with `o.McpClient.Enabled`: options validation and start checks, `IKcMcpClientService` (scoped),
   `IMcpClientConnectionRepository` / `IMcpClientToolRepository` / `IMcpClientAuditRepository` (scoped, `TryAdd` so an app may replace
@@ -365,7 +390,7 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 
 ### Task 2: SDK client facts (pinned, no area code yet)
 
-- `McpClient/SdkFacts` tests on a raw Kestrel fake server on loopback and on the test host's own MCP server: redirect 302/307 → target
+- `McpClient/SdkFacts` tests on a raw Kestrel fake server on loopback and on a separate host running the library's MCP server area: redirect 302/307 → target
   gets 0 requests; `Set-Cookie` not sent back; over-cap body (length, chunked, SSE, SSE after priming) → cap exception unchanged within
   1 s; stalled body after headers ends only by the linked token; `ownsHttpClient: false` keeps the client; `server/discover` fallback;
   `Mcp-Param-*` header copying for `x-mcp-header`; a server's sampling/elicitation/roots request is refused with no handler; no request
@@ -415,7 +440,7 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 ### Task 9: service API (catalogue, run, call, confirmation, frame, audit)
 
 - `IKcMcpClientService`, `McpClientRun`, `McpClientRunRegistry`, frame, secret scan, repeated-write check, audit writer with HMAC, sweeper.
-- Tests (red first) against the test host's own MCP server with two fake tools (read-only, write): read-only `Allowed` runs; write
+- Tests (red first) against a **separate** test host (own loopback port) running the library's MCP server area with two fake tools (read-only, write): read-only `Allowed` runs; write
   answers `RequiresConfirmation` without a network call; `ConfirmAsync` runs the stored arguments once (second time `PendingNotFound`);
   expired pending; tool changed between pending and confirm → `ToolChanged`; budget; repeated write; secret scan with another
   connection's token; injection text in a result stays inside `data`; control characters stripped; non-text blocks omitted; one audit
@@ -436,7 +461,8 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 
 ### Task 12: demo
 
-- Demo turns the area on and runs a **peer** inside the demo process on a second loopback port (minimal SDK `MapMcp`, stateless, fixed
+- Demo turns the area on and starts a **peer** as a separate `WebApplication` (own host, own loopback port, not a second endpoint of the
+  demo app) from the demo process (minimal SDK `MapMcp`, stateless, fixed
   demo token from `appsettings.json`, tools `peer_list_items` read-only and `peer_create_item` write), so the own-address rule is not
   bent. Migration `McpClient`; cards on the demo page; `scripts/demo-mcp-client-check.ps1` (add, test, refresh, accept, call read-only,
   call write → confirmation → confirm, change the peer's tool → `Changed`/`Off`, audit).
@@ -455,7 +481,7 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | Library MCP server area adds `_meta["klacks-common/token-scope"]` to its `initialize` result (small, separate commit in Task 9); Distill copies it later; `scopes_seen` stays null for servers that do not send it |
+| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | The library MCP **server** area adds `_meta["klacks-common/token-scope"]` to its `initialize` result (a wire change of that area, so not part of this plan's tasks; its own small slice after PC 1 agrees); Distill copies it later; `scopes_seen` stays null until then |
 | Q2 | One `McpClient` per operation or a cached session per connection | **Per operation** in v1 (both targets are stateless; a token change applies at once; no session state to leak); cache later if loopback round trips matter |
 | Q3 | May the owner set a not-read-only tool to `Allowed` | **No** (safety rule 3); the library refuses it, not only the UI |
 | Q4 | Keep `AllowedHttpsHosts` at all, given "same PC, never over the internet" | **Keep, empty by default, private addresses only**; costs one list and is the path for "same server, other container" (proposal 4.2); drop if PC 1 prefers loopback-only |
@@ -468,6 +494,7 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 | Q11 | Owner reset and password change | **Reset deletes connections** (a person who resets may not be the owner who pasted the tokens); password/authenticator change keeps them |
 | Q12 | Move the cap trio and its exception from `Llm.Clients` to `Core/Http` | **Yes, if `-b` does not already**: a neutral `KcResponseTooLargeException` with `LlmResponseTooLargeException` deriving from it (no break for apps that catch the Llm one) |
 | Q13 | Pseudonymisation chain (option C) | Nothing in the library: placeholders are plain text in arguments and results |
+| Q14 | Refuse the app's own address as a base URL (not in the brief) | **Yes**: no legitimate use, closes the self-call deputy path; costs separate test/demo peer hosts |
 
 **Not verified:** the `-b` hardening (not on `main` at writing); the SDK against a stateful server (session id, DELETE on dispose);
 `x-mcp-header` behaviour beyond the spike's observation; Distill's and Pennino's real tool hints for the suggested policy; the
