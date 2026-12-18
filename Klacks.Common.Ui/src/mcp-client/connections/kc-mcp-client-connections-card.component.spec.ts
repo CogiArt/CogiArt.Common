@@ -393,13 +393,14 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(trigger().getAttribute('aria-expanded')).toBe('true');
       expect(trigger().getAttribute('aria-controls')).toBe(list.id);
       const items = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(list.getAttribute('aria-label')).toBe('More actions for "Mail reader"');
       expect(items.map((item) => textOf(item))).toEqual([
-        'Read the tools of "Mail reader" again',
-        'Switch "Mail reader" off',
-        'Rename "Mail reader"',
-        'Replace the token of "Mail reader"',
-        'Change the address of "Mail reader"',
-        'Delete "Mail reader"',
+        'Read tools again',
+        'Switch off',
+        'Rename',
+        'Replace token',
+        'Change address',
+        'Delete',
       ]);
       expect(document.activeElement).toBe(items[0]);
     });

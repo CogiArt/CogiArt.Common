@@ -125,7 +125,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected menuItems(connection: McpClientConnection): readonly McpClientMenuItem[] {
     const disabled = this.busy() || this.page.restricted();
-    const labelParams = { name: connection.name };
+    const labelParams = {};
     const item = (action: string, labelKey: string, icon: McpClientMenuItem['icon'], className: string, danger = false): McpClientMenuItem => ({
       action,
       labelKey,
