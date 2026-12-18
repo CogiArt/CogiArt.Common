@@ -1,3 +1,3 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export type McpClientUnusableReason = 'NameNotUsable' | 'DescriptionTooLong' | 'SchemaTooLarge' | 'ServerUnnamed';
+export type McpClientUnusableReason = 'NameNotUsable' | 'DescriptionTooLong' | 'SchemaTooLarge' | 'ServerUnnamed' | 'SchemaInvalid';

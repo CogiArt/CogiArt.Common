@@ -19,7 +19,8 @@ namespace Klacks.Common.Api.McpClient.Tools;
 /// also stores the listed tools: a new name is a new tool (state New, policy Off), a known tool keeps its acceptance only while its
 /// fingerprint is unchanged (otherwise it is Changed and runs no more), a tool the server no longer lists is Gone; more tools than
 /// <c>McpClient.MaxToolsPerConnection</c> store nothing (TooManyTools). A tool whose key would not be a usable tool name, whose description
-/// or schema is too long, or whose server sent no name (nothing to bind an acceptance to), is Unusable. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
+/// or schema is too long, whose server sent no name (nothing to bind an acceptance to), or whose description cannot be read (a schema
+/// with a duplicate key, for one: <c>JsonObject</c> refuses those) is Unusable; the other tools of the listing are stored as usual. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
 /// meanwhile), Allowed only for a tool whose hints say it only reads and destroys nothing; accepting under a new server name first
 /// forgets every other acceptance of the connection. Every step writes an audit row without any secret. When the connection's address or
 /// token changed while a test, refresh or acceptance ran (its <c>EndpointVersion</c> moved), nothing of it is stored and the connection
@@ -37,6 +38,7 @@ public sealed partial class McpClientToolService(
 {
     public const string KeySeparator = "__";
     private const int MaxToolKeyLength = 64;
+    private const string EmptySchema = "{}";
 
     public async Task<McpClientCheckResult?> TestAsync(Guid connectionId, CancellationToken cancellationToken)
     {
@@ -260,7 +262,14 @@ public sealed partial class McpClientToolService(
                 repository.AddTool(row);
             }
 
-            Seen(row, tool, connection, now);
+            try
+            {
+                Seen(row, tool, connection, now);
+            }
+            catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException or FormatException)
+            {
+                Invalid(row, tool.Name, now);
+            }
         }
 
         foreach (var gone in known.Values.Where(tool => !seen.Contains(tool.Name) && tool.GoneUtc is null))
@@ -272,11 +281,11 @@ public sealed partial class McpClientToolService(
     private void Seen(McpClientTool row, Tool tool, McpClientConnection connection, DateTime now)
     {
         var connectionKey = connection.Key;
-        var schema = tool.InputSchema.ValueKind == JsonValueKind.Undefined ? "{}" : tool.InputSchema.GetRawText();
+        var schema = tool.InputSchema.ValueKind == JsonValueKind.Undefined ? EmptySchema : tool.InputSchema.GetRawText();
         var description = tool.Description ?? string.Empty;
         row.Title = Clean(tool.Title, McpClientFieldLimits.ToolTitleLength, allowLineBreaks: false);
         row.Description = Clean(description, Settings.MaxToolDescriptionChars, allowLineBreaks: true) ?? string.Empty;
-        row.InputSchema = Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? "{}" : schema;
+        row.InputSchema = Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? EmptySchema : schema;
         row.ReadOnlyHint = tool.Annotations?.ReadOnlyHint;
         row.DestructiveHint = tool.Annotations?.DestructiveHint;
         row.IdempotentHint = tool.Annotations?.IdempotentHint;
@@ -291,6 +300,21 @@ public sealed partial class McpClientToolService(
             : description.Length > Settings.MaxToolDescriptionChars
                 ? McpClientToolUnusableReason.DescriptionTooLong
                 : Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? McpClientToolUnusableReason.SchemaTooLarge : null;
+    }
+
+    private static void Invalid(McpClientTool row, string name, DateTime now)
+    {
+        row.Title = null;
+        row.Description = string.Empty;
+        row.InputSchema = EmptySchema;
+        row.ReadOnlyHint = null;
+        row.DestructiveHint = null;
+        row.IdempotentHint = null;
+        row.OpenWorldHint = null;
+        row.SeenFingerprint = McpClientToolFingerprint.Of(new Tool { Name = name });
+        row.LastSeenUtc = now;
+        row.GoneUtc = null;
+        row.UnusableReason = McpClientToolUnusableReason.SchemaInvalid;
     }
 
     private static string? Clean(string? text, int maxLength, bool allowLineBreaks) =>

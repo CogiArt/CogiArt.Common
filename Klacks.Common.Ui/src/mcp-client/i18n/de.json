@@ -154,5 +154,6 @@
   "mcp-client.tools.unusable.name": "Sein Name ist kein gültiger Werkzeugname, darum kann es dem Assistenten nie angeboten werden.",
   "mcp-client.tools.unusable.other": "Es kann dem Assistenten nie angeboten werden.",
   "mcp-client.tools.unusable.schema": "Sein Eingabeschema ist zu gross, darum kann es dem Assistenten nie angeboten werden.",
+  "mcp-client.tools.unusable.schema-invalid": "Seine Beschreibung lässt sich nicht lesen (zum Beispiel ein Schlüssel doppelt im Eingabeschema), darum kann es dem Assistenten nie angeboten werden.",
   "mcp-client.tools.unusable.server-unnamed": "Der Server nennt keinen Namen. Ohne Namen lässt sich keine Freigabe an ihn binden, darum kannst du keines seiner Werkzeuge annehmen."
 }

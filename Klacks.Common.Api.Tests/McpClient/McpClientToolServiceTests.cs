@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Klacks.Common.Api.McpClient.Service;
 using Klacks.Common.Api.McpClient.Store;
 using Klacks.Common.Api.McpClient.Tools;
@@ -166,6 +167,23 @@ public class McpClientToolServiceTests
         var after = (await Tools.ToolsAsync(_connectionId, CancellationToken.None))!;
         after.Single(tool => tool.Name == McpPeerHost.WriteToolName).State.ShouldBe(McpClientToolState.New);
         after.Single(tool => tool.Name == McpPeerHost.ReadToolName).EffectivePolicy.ShouldBe(McpClientToolPolicy.Allowed);
+    }
+
+    [Test]
+    public async Task A_schema_with_a_duplicate_key_makes_that_tool_unusable_and_keeps_the_others()
+    {
+        var odd = McpPeerHost.WriteTool();
+        odd.Name = "odd_tool";
+        odd.InputSchema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"a\":{\"type\":\"number\"}}}").RootElement;
+        _peer.Tools = [McpPeerHost.ReadTool(), odd];
+
+        var result = await Tools.RefreshAsync(_connectionId, CancellationToken.None);
+
+        result!.Status.ShouldBe(McpClientConnectionStatus.Ok);
+        var unusable = result.Tools!.Single(tool => tool.Name == "odd_tool");
+        unusable.State.ShouldBe(McpClientToolState.Unusable);
+        unusable.UnusableReason.ShouldBe(McpClientToolUnusableReason.SchemaInvalid);
+        result.Tools!.Single(tool => tool.Name == McpPeerHost.ReadToolName).State.ShouldBe(McpClientToolState.New);
     }
 
     [Test]

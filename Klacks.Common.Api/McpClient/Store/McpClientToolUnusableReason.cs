@@ -12,4 +12,5 @@ public enum McpClientToolUnusableReason : short
     DescriptionTooLong = 1,
     SchemaTooLarge = 2,
     ServerUnnamed = 3,
+    SchemaInvalid = 4,
 }

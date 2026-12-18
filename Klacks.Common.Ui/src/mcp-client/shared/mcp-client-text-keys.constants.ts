@@ -55,6 +55,7 @@ export const MCP_CLIENT_UNUSABLE_KEYS: Readonly<Record<McpClientUnusableReason, 
   DescriptionTooLong: 'mcp-client.tools.unusable.description',
   SchemaTooLarge: 'mcp-client.tools.unusable.schema',
   ServerUnnamed: 'mcp-client.tools.unusable.server-unnamed',
+  SchemaInvalid: 'mcp-client.tools.unusable.schema-invalid',
 };
 export const MCP_CLIENT_OTHER_UNUSABLE_KEY = 'mcp-client.tools.unusable.other';
 

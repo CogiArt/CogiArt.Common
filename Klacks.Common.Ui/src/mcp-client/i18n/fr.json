@@ -154,5 +154,6 @@
   "mcp-client.tools.unusable.name": "Son nom n’est pas un nom d’outil valide : il ne peut jamais être proposé à l’assistant.",
   "mcp-client.tools.unusable.other": "Il ne peut jamais être proposé à l’assistant.",
   "mcp-client.tools.unusable.schema": "Son schéma d’entrée est trop volumineux : il ne peut jamais être proposé à l’assistant.",
+  "mcp-client.tools.unusable.schema-invalid": "Sa description ne peut pas être lue (par exemple une clé en double dans son schéma d’entrée) : il ne peut jamais être proposé à l’assistant.",
   "mcp-client.tools.unusable.server-unnamed": "Le serveur n’indique aucun nom. Sans nom, aucune acceptation ne peut lui être liée : aucun de ses outils ne peut être accepté."
 }

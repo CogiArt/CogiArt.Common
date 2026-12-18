@@ -154,5 +154,6 @@
   "mcp-client.tools.unusable.name": "Its name is not a valid tool name, so it can never be offered to the assistant.",
   "mcp-client.tools.unusable.other": "It can never be offered to the assistant.",
   "mcp-client.tools.unusable.schema": "Its input schema is too large, so it can never be offered to the assistant.",
+  "mcp-client.tools.unusable.schema-invalid": "Its description cannot be read (for example a key twice in its input schema), so it can never be offered to the assistant.",
   "mcp-client.tools.unusable.server-unnamed": "The server gives no name. Without a name no acceptance can be bound to it, so none of its tools can be accepted."
 }
