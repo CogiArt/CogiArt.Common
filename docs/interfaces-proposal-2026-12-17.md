@@ -609,6 +609,7 @@ Backlog `docs/backlog-pc1-2026-12-18.md` section (a2), rules from Distill `46ed2
   before the freshness check. `RecoveryRestrictionRouteGuardTests` holds the exact allow-list; `KcRecoveryRestriction.Ungated` serves app
   guard tests.
 - **Not ported:** Distill's 48-hour announce gate (`pending_security_change`, cancel, reminders, alerts). Hence password change, removing
-  the authenticator and new recovery codes are refused, and the re-enrolment is done at once (residual risk in README 11, owner decision open).
+  the authenticator and new recovery codes are refused, and the re-enrolment is done at once; after it a sign-in with password and the new
+  code is unrestricted, so the restriction holds only until then (residual risk in README 11, owner decision open).
 - **UI:** `authFailure` → `auth.error.recovery-restricted` (de/en/fr/it), never the step-up; `isRecoveryRestricted` for app cards.
 - **BREAKING:** `ValidatedOwnerSession` gets `RecoveryRestricted`; apps add a migration for the column.

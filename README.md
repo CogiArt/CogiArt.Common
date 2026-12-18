@@ -27,7 +27,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
-| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run); passkeys not built (next) |
+| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys not built (next) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -1553,10 +1553,15 @@ stay Distill's own.
 the Auth model gets the column (apps need the migration above); a recovery-code session is refused the routes listed above.
 `OwnerSessionIssuer.OpenAsync` and `OwnerSessionRepository.AddAsync` are additive (optional `recoveryRestricted`, restricted eviction rule).
 
-**Residual risk (open for the owner):** without Distill's 48-hour announce gate, a stranger with the password and one recovery code can
-set up a new authenticator at once; its confirmation ends every other session, the owner's included (unchanged library behaviour). The
-library has no alert and no cancel. Options: refuse the re-enrolment too (an owner with a lost phone then needs `--reset-owner`), keep the
-owner's sessions on a restricted confirmation, or port the announce gate.
+**Residual risk (open for the owner):** without Distill's 48-hour announce gate the restriction lasts only until the re-enrolment: a
+restricted session sets up a new authenticator at once, the confirmation answers ten new recovery codes and ends every other session (the
+owner's included, unchanged library behaviour), and a sign-out and sign-in with password and the new code opens an **unrestricted** session.
+So a stranger with the password and one recovery code reaches full access within minutes (exactly the path the UI text names for the
+owner); the refusals hold only until then. The library has no alert and no cancel. The re-enrolment stays open because the a2 decision asks
+for it. Options: refuse the re-enrolment too (an owner with a lost phone then needs `--reset-owner`), keep the owner's sessions on a
+restricted confirmation, or port the announce gate.
+A restricted sign-in refused for lack of a place answers 401 without a failed `SignIn` row in the log, after its recovery code was used
+(Distill logs it as a failed `SignIn`).
 
 #### UI (`@klacks/common/auth`, separate entry)
 
