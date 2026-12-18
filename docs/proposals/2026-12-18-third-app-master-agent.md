@@ -80,9 +80,22 @@ redirects, size cap) is not checked yet.
 3. **One owner?** Recommendation: yes, `SingleOwner` like Pennino; multi-user only if Distill becomes multi-user.
 4. **Own LLM key?** Recommendation: **yes, its own provider list** (library LLM area). Sharing keys across apps would need a
    cross-app secret channel the apps deliberately do not have; a local model must be possible (Distill rule: local AI is essential).
-5. **Pseudonymisation chain:** with Distill's placeholders the agent and Pennino see `NAME-0001`. Recommendation: keep placeholders,
-   accept placeholder drafts, and let the owner replace names in Pennino. Real names would send Distill's personal data to two
-   providers; that is the owner's explicit choice per token, not a default.
+5. **Pseudonymisation chain:** with Distill's placeholders the agent and Pennino see `NAME-0001`; a draft with placeholders is not
+   usable as a letter (objection PC 1, 2026-12-18). Three options for the owner to compare:
+   - **A. Real names per token:** the owner gives the agent's Distill token the real-name scope. Simple, no new code; cost: Distill's
+     personal data reaches the agent's LLM provider and Pennino's (two providers, unless a local model is used).
+   - **B. Local resolution at the end in Pennino:** the LLMs only ever see placeholders; Distill hands the mapping
+     (`NAME-0001` → real name) only to Pennino, over loopback, through a new narrow Distill route with its own token; Pennino replaces
+     the placeholders locally in the final draft step (template rendering, no LLM). Cost: a new cross-app channel (Distill route +
+     Pennino client + token), mapping lifetime and deletion rules, both apps on the same machine (loopback only; Pennino on a server
+     cannot use it). Risks: the mapping is the most sensitive data of the chain and now lives in a second app; a stale or reused
+     placeholder puts a wrong name into a letter (needs a per-draft mapping snapshot and a check that every placeholder resolved);
+     grammar around a placeholder (case, gender) may not fit the real name; the owner must still read the draft before release.
+   - **C. Owner fills names in Pennino:** Pennino lists the unresolved placeholders of a draft and the owner types the names before
+     release. No new channel; cost: manual work per draft.
+   Recommendation: **C for v1** (no new data channel, safe by default); **B** only if the owner uses the chain often enough that the
+   manual step hurts, and only while Pennino and Distill run on the same machine; **A** only as an explicit owner choice per token.
+   The owner decides.
 6. **Proactive behaviour?** Recommendation: **none in v1**, only on request. Later at most a scheduled read-only digest shown in its
    own UI (no outbound notification channel). Being an MCP server itself (for Claude Code etc.) is not needed in v1.
 7. **Sold separately — what if one app is missing?** Recommendation: the agent works with whatever connections exist and says
