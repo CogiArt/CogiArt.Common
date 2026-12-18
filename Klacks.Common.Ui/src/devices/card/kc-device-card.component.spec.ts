@@ -193,6 +193,28 @@ describe('KcDeviceCardComponent', () => {
       expect(notifier.success).toHaveBeenCalledWith('devices.paired-done');
     });
 
+    it('keeps polling while a right try is being written and closes once it is paired', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: null });
+      await settle(fixture);
+
+      vi.advanceTimersByTime(2000);
+      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Reserved', expiresUtc: null, deviceId: null });
+      await settle(fixture);
+      expect(field('kc-pairing-ended')).toBeNull();
+
+      vi.advanceTimersByTime(2000);
+      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
+      await settle(fixture);
+      http.expectOne(DEVICES_URL).flush([ACTIVE]);
+      await settle(fixture);
+
+      expect(field('kc-pairing')).toBeNull();
+      expect(notifier.success).toHaveBeenCalledWith('devices.paired-done');
+    });
+
     it('says why a burnt code ended and offers a new one', async () => {
       await create();
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
