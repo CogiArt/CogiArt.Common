@@ -559,3 +559,33 @@ README section 8 (and 10 for P3) updated in the same commit.
   fails when the lock statement is replaced by `SELECT 1` (checked 2026-12-18) and passes with it, so it proves the guard. Where exactly
   Pennino saw its gap was not checked (Pennino's code not read here); the library has none of the two named. Not tested: a creation racing `RevokeAllForOwnerAsync` (expected, not verified: the revoke's
   UPDATE waits for the table lock and its execution snapshot then sees the new row; `IMcpOwnerGate` covers it at sign-in anyway).
+
+### 8.14 Owner decisions O1–O4 (2026-12-18)
+
+Backlog `docs/backlog-pc1-2026-12-18.md` section (o). Commits: O3 `12a5077`, O1 `5969f6e` (API) + `748ed59` (UI, demo), O2 `d20b46d`,
+O4 `fdae088`.
+
+- **O1 merged post-processing.** New option `o.Speech.PostProcessing` (`SpeechPostProcessingMode.Separate` default | `Merged`). Separate is
+  the old path unchanged (local cleanup, then the app's `ISpeechCorrectionModelResolver`; Distill). Merged runs one call that smooths and
+  corrects with the model of the new port `ISpeechPostProcessModelResolver`; with the LLM area the bridge
+  `LlmTaskSpeechPostProcessModelResolver` resolves only the model chosen for the new task `speech-postprocess` (never the default model,
+  like `speech-correction`). The owner's AI-correction switch starts it; the cleanup switch has no effect in merged mode (hidden in the
+  UI). Without a model: no call, `skipped`, the text of the name list, and both the speech card and the task card say so in de/en/fr/it.
+  Same 3 s budget, outcomes, `correction` field and duration line (`cleanup 0 ms`, merged time and model as the correction's);
+  `beforeCleanup` is the name-list text when the call changed it. `SpeechPostProcessGuard`: correction guard, or correction guard
+  after removing filler words (`SpeechFillerWords` per language), or for German the cleanup guard; numbers and negations never change.
+  Correction and merged call share `SpeechModelStep` (internal). `GET api/speech/settings` adds `postProcessMerged`.
+  **Carry-over:** `LlmTaskModelCarryOver.SpeechCorrectionToPostProcessSql`, run once by the app in its own migration, renames the
+  `speech-correction` row to `speech-postprocess` unless one exists (no choice lost, never overwrites, a later "none" stays).
+  **BREAKING:** `SpeechTranscriptRefiner(...)` takes an `ISpeechPostProcessor` after the corrector (only for apps that construct it
+  themselves; DI apps are unaffected). `SpeechSettingsSummary` gets an optional last parameter (additive). Log templates of the
+  correction read "A {Step} ended: …" (rendered text unchanged).
+- **O2.** The star stays; the models card says that the default model applies only to tasks without their own model and lists the
+  declared falling-back tasks without a usable own model (from `GET api/llm/tasks`).
+- **O3.** Groq (`groq`, `https://api.groq.com/openai/v1/`, disabled, no key) is the eighth preset and uses the catalogue's endpoint
+  constant. Only new installations get the row (the seeder runs only on an empty provider table); existing ones add it from the
+  catalogue. The Qwen Token Plan URL stays as PC 1 set it.
+- **O4.** Providers and models cards: `kc-list-search` in the header (placeholder "Name eingeben" / "Enter name" / "Entrer le nom" /
+  "Inserisci nome", magnifier button), filters the rows by name in the browser, beside the commands (discover = Klacks' "refresh").
+  The discover command already uses the magnifier icon, so two magnifiers stand side by side on the providers card; the icon of the
+  discover command was left as it is (not decided by O4).
