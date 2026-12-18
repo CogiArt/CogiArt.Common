@@ -50,7 +50,7 @@
   "devices.app.client-name": "DemoClient",
   "devices.app.scope-explanation": "Ein verbundener Demo-Client darf nur den Demo-Ping aufrufen. Er sieht keine Einstellungen und keine Schlüssel.",
   "mcp-client.app.connection-hint": "Den Zugriffstoken erstellst du in der anderen App unter Einstellungen, KI-Werkzeuge. Für den Demo-Partner steht er in appsettings.json (Demo:McpClient:PeerToken).",
-  "mcp-client.app.data-flow": "Was ein Werkzeug einer anderen App zurückgibt, geht in der Demo nur an das Test-Sprachmodell der Demo. In einer echten App ginge es an deinen KI-Anbieter.",
+  "mcp-client.app.data-flow": "Was ein Werkzeug einer anderen App zurückgibt, zeigt die Demo nur dir an. Eine echte App gibt es an ihr Sprachmodell weiter, also an deinen KI-Anbieter.",
   "mcp-client.app.intro": "Hier verbindest du die Demo mit anderen Apps auf diesem Computer, die einen MCP-Server haben. Der Assistent der Demo darf danach die Werkzeuge nutzen, die du freigibst.",
   "mcp-settings.intro": "Ein externes KI-Werkzeug kann sich mit einem Token deiner Demo verbinden und die Demo-Einstellungen nutzen, soweit dein Zugriff reicht. Die Demo selbst schickt dabei nichts an einen Anbieter.",
   "mcp-settings.privacy": "Das Werkzeug, das du verbindest, und sein Anbieter erhalten alles, was das Werkzeug aus der Demo abruft. Du entscheidest, welches Werkzeug du verbindest, und trägst dafür die Verantwortung. Widerrufe ein Token, sobald du es nicht mehr brauchst.",

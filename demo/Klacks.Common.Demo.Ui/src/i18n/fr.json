@@ -50,7 +50,7 @@
   "devices.app.client-name": "DemoClient",
   "devices.app.scope-explanation": "Un client de démo associé ne peut appeler que le ping de démo. Il ne voit ni réglages ni clés.",
   "mcp-client.app.connection-hint": "Vous créez le jeton d’accès dans l’autre application sous Paramètres, Outils d’IA. Pour le partenaire de la démo, il se trouve dans appsettings.json (Demo:McpClient:PeerToken).",
-  "mcp-client.app.data-flow": "Ce qu’un outil d’une autre application renvoie ne va, dans la démo, qu’au modèle de langue de test de la démo. Dans une vraie application, cela irait à votre fournisseur d’IA.",
+  "mcp-client.app.data-flow": "La démo ne vous montre qu’à vous ce que renvoie un outil d’une autre application. Une vraie application le transmet à son modèle de langue, donc à votre fournisseur d’IA.",
   "mcp-client.app.intro": "Ici, vous connectez la démo à d’autres applications de cet ordinateur qui ont un serveur MCP. L’assistant de la démo peut ensuite utiliser les outils que vous autorisez.",
   "mcp-settings.intro": "Un outil d’IA externe peut se connecter à la démo avec un jeton et utiliser les réglages de la démo dans la limite de votre accès. La démo elle-même n’envoie rien à un fournisseur.",
   "mcp-settings.privacy": "L’outil que vous connectez et son fournisseur reçoivent tout ce que l’outil récupère dans la démo. Vous décidez quel outil connecter et vous en êtes responsable. Révoquez un jeton dès que vous n’en avez plus besoin.",

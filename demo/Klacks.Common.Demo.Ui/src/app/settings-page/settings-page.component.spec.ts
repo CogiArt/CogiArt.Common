@@ -310,7 +310,7 @@ describe('SettingsPageComponent', () => {
     expect(text('h2#demo-settings-mcp-client-heading')).toBe('Other apps');
     const card = element().querySelector('#demo-settings-mcp-client-row kc-mcp-client-connections-card#demo-mcp-client-connections-card');
     expect(card?.textContent).toContain("The demo's assistant may then use the tools you allow.");
-    expect(card?.textContent).toContain("only to the demo's test language model");
+    expect(card?.textContent).toContain('A real app passes it on to its language model');
     expect(card?.textContent).toContain('Demo peer');
     expect(card?.textContent).toContain('1234');
     const audit = element().querySelector('#demo-settings-mcp-client-row kc-mcp-client-audit-card#demo-mcp-client-audit-card');
