@@ -1958,7 +1958,7 @@ loopback port (`Demo:McpClient:PeerUrl`, default `http://127.0.0.1:5182/mcp`; to
 app's chat route. `pwsh scripts/demo-mcp-client-check.ps1 [-BaseUrl …] [-PeerUrl …]` runs the round: the demo's own address refused,
 add (tools New and Off, token only as last four), Allowed refused for the writing tool, accept, catalogue, read call framed as
 untrusted, write call waiting, confirmed once, second confirmation not found, repeated write, secret scan, unknown tool, audit without
-secrets, delete (all 19 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
+secrets, delete (all 18 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
 
 #### Not verified / residual risks
 
