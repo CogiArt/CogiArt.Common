@@ -20,7 +20,8 @@ namespace Klacks.Common.Api.Hosting;
 /// Linux the folder alone would be the protection), and no key file already in the folder may lack that encryption (a key written
 /// before, in the clear, would stay readable from a copy of the folder). When all of that holds, the start protects and unprotects a probe
 /// (<see cref="RoundTripProblems"/>), so a certificate without its private key or a key the app cannot decrypt stops the start instead of
-/// every later read. No text names a path's content or a password.
+/// every later read. No text names a path's content or a password. Outside the server mode, <see cref="StateOf(IServiceProvider)"/>
+/// reports the real state including the framework's fallback, for start warnings.
 /// </summary>
 public static class KcKeyRingCheck
 {
