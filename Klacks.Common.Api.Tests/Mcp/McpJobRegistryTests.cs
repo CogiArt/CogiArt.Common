@@ -1,0 +1,253 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Mcp;
+using Klacks.Common.Api.Mcp.Auth;
+using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Mcp.Jobs;
+using Klacks.Common.Api.Mcp.Tokens;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Mcp;
+
+/// <summary>
+/// The job registry: a job runs in its own scope and its result is kept for its token only; revoking the token (through the token
+/// service, the owner route or a headless caller) writes the revocation first and then cancels the token's running jobs, so a job that
+/// checks its token right before persisting sees it revoked; stopping the app cancels every job; the limits per token, per process and
+/// per hour hold; finished jobs are dropped after their retention and beyond the maximum; a failing job logs its exception type only.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class McpJobRegistryTests
+{
+    private const int Owner = 7;
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+    private WebApplication? _app;
+    private HttpClient _client = null!;
+    private ManualTimeProvider _time = null!;
+    private LogCapture _logs = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _time = new ManualTimeProvider(Start);
+        _logs = new LogCapture();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _client?.Dispose();
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+    }
+
+    [Test]
+    public async Task A_job_runs_in_its_own_scope_and_only_its_token_sees_the_result()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var other = await CallerAsync();
+
+        var start = Registry.TryStart(caller, (context, _) =>
+            Task.FromResult<JsonNode?>(new JsonObject { ["owner"] = context.Caller.OwnerId, ["scoped"] = context.Services.GetService<McpTokenService>() is not null }));
+
+        start.Outcome.ShouldBe(McpJobStartOutcome.Started);
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+        status.State.ShouldBe(McpJobState.Succeeded);
+        status.Result!["owner"]!.GetValue<int>().ShouldBe(Owner);
+        status.Result!["scoped"]!.GetValue<bool>().ShouldBeTrue();
+        Registry.Find(start.JobId.Value, other.TokenId).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Revoking_through_the_owner_route_cancels_the_running_job_after_the_revocation_is_written()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var activeWhenCancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = Registry.TryStart(caller, async (context, cancellationToken) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                activeWhenCancelled.SetResult(await context.IsTokenActiveAsync(CancellationToken.None));
+                throw;
+            }
+
+            return null;
+        });
+
+        using var revoke = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{caller.TokenId}");
+
+        (await activeWhenCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeFalse();
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+        status.State.ShouldBe(McpJobState.Cancelled);
+    }
+
+    [Test]
+    public async Task A_job_that_checks_its_token_before_persisting_sees_a_revocation_that_came_meanwhile()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var persisted = false;
+        var start = Registry.TryStart(caller, async (context, _) =>
+        {
+            await gate.Task;
+            if (await context.IsTokenActiveAsync(CancellationToken.None))
+            {
+                persisted = true;
+            }
+
+            return null;
+        });
+
+        await using (var scope = _app!.Services.CreateAsyncScope())
+        {
+            await new McpTokenRepository<McpOnlyTestDbContext>(scope.ServiceProvider.GetRequiredService<McpOnlyTestDbContext>())
+                .RevokeAsync(caller.TokenId, _ => true, Start.UtcDateTime, CancellationToken.None);
+        }
+
+        gate.SetResult();
+        await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None);
+        persisted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_job_that_finished_before_the_revocation_keeps_its_result()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var start = Registry.TryStart(caller, (_, _) => Task.FromResult<JsonNode?>(JsonValue.Create("done")));
+        await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None);
+
+        using var revoke = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{caller.TokenId}");
+
+        Registry.Find(start.JobId.Value, caller.TokenId)!.State.ShouldBe(McpJobState.Succeeded);
+    }
+
+    [Test]
+    public async Task Stopping_the_app_cancels_every_job()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var start = Registry.TryStart(caller, async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return null;
+        });
+
+        _app!.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+
+        var status = await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None);
+        status!.State.ShouldBe(McpJobState.Cancelled);
+    }
+
+    [Test]
+    public async Task One_job_per_token_two_per_process_and_a_start_limit_per_hour()
+    {
+        await StartAsync(limits => limits.JobStartsPerTokenPerHour = 2);
+        var first = await CallerAsync();
+        var second = await CallerAsync();
+        var third = await CallerAsync();
+        var hold = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var running = Registry.TryStart(first, (_, _) => hold.Task);
+        Registry.TryStart(first, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.TokenBusy);
+        Registry.TryStart(second, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.Started);
+        Registry.TryStart(third, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.ProcessBusy);
+        hold.SetResult(null);
+        await Registry.WaitAsync(running.JobId!.Value, first.TokenId, CancellationToken.None);
+
+        var again = Registry.TryStart(first, (_, _) => Task.FromResult<JsonNode?>(null));
+        await Registry.WaitAsync(again.JobId!.Value, first.TokenId, CancellationToken.None);
+        Registry.TryStart(first, (_, _) => Task.FromResult<JsonNode?>(null)).Outcome.ShouldBe(McpJobStartOutcome.StartLimitReached);
+
+        _time.Advance(TimeSpan.FromHours(1));
+        Registry.TryStart(first, (_, _) => Task.FromResult<JsonNode?>(null)).Outcome.ShouldBe(McpJobStartOutcome.Started);
+    }
+
+    [Test]
+    public async Task Finished_jobs_are_dropped_after_their_retention_and_beyond_the_maximum()
+    {
+        await StartAsync(limits =>
+        {
+            limits.MaxRetainedJobs = 2;
+            limits.JobStartsPerTokenPerHour = 10;
+        });
+        var caller = await CallerAsync();
+        var ids = new List<Guid>();
+        for (var job = 0; job < 3; job++)
+        {
+            var start = Registry.TryStart(caller, (_, _) => Task.FromResult<JsonNode?>(null));
+            await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None);
+            ids.Add(start.JobId.Value);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Registry.Find(ids[0], caller.TokenId).ShouldBeNull();
+        Registry.Find(ids[2], caller.TokenId).ShouldNotBeNull();
+        _time.Advance(TimeSpan.FromMinutes(30));
+        Registry.Find(ids[2], caller.TokenId).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_failing_job_is_failed_and_the_log_names_only_the_exception_type()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+
+        var start = Registry.TryStart(caller, (_, _) => throw new InvalidOperationException(ProbeTools.SecretExceptionText));
+
+        (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None))!.State.ShouldBe(McpJobState.Failed);
+        _logs.AllText.ShouldNotContain(text => text.Contains(ProbeTools.SecretExceptionText, StringComparison.Ordinal));
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+    }
+
+    private McpJobRegistry Registry => _app!.Services.GetRequiredService<McpJobRegistry>();
+
+    private async Task StartAsync(Action<KcMcpLimits>? limits = null)
+    {
+        _app = await McpTestHost.StartAsync(
+            app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName),
+            options => limits?.Invoke(options.Limits),
+            null,
+            _logs,
+            _time);
+        _client = _app.GetTestClient();
+    }
+
+    private async Task<McpCaller> CallerAsync()
+    {
+        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, new { label = "jobs" });
+        var created = (await response.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+        return new McpCaller(created.Id, Owner, created.Scope);
+    }
+
+    private async Task<HttpResponseMessage> OwnerAsync(HttpMethod method, string path, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, Owner.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return await _client.SendAsync(request);
+    }
+}

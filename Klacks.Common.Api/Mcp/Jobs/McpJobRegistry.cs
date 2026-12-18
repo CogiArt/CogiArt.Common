@@ -1,0 +1,215 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Mcp.Auth;
+using Klacks.Common.Api.Mcp.Tokens;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Mcp.Jobs;
+
+/// <summary>
+/// Runs the longer work of MCP tools as jobs, so a tool call can answer within its wait (<see cref="KcMcpLimits.JobWaitSeconds"/>) and
+/// the caller asks again later. Each job runs in its own service scope with its own cancellation source, linked to the app's stopping
+/// token; <see cref="CancelFor"/> cancels every running job of a token, and the token service calls it right after it wrote a revocation
+/// (so a job that reacts to the cancellation already reads the token as revoked). A job must call
+/// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
+/// running per token, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
+/// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
+/// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
+/// singleton; a restart drops every job.
+/// </summary>
+/// <param name="scopes">Creates each job's scope</param>
+/// <param name="options">The limits</param>
+/// <param name="time">The clock</param>
+/// <param name="logger">Receives the type of a job's exception</param>
+/// <param name="lifetime">Its stopping token cancels every job; absent only in a container without a host</param>
+public sealed class McpJobRegistry(
+    IServiceScopeFactory scopes,
+    IOptions<KlacksCommonOptions> options,
+    TimeProvider time,
+    ILogger<McpJobRegistry> logger,
+    IHostApplicationLifetime? lifetime = null)
+{
+    private const string JobFailedMessage = "An MCP job failed ({ExceptionType})";
+    private static readonly TimeSpan StartWindow = TimeSpan.FromHours(1);
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<Guid, Job> _jobs = [];
+    private readonly Dictionary<Guid, Queue<DateTimeOffset>> _starts = [];
+
+    /// <param name="caller">The signed-in token the job belongs to</param>
+    /// <param name="work">The work; it gets the job context and the job's cancellation token</param>
+    public McpJobStart TryStart(McpCaller caller, Func<McpJobContext, CancellationToken, Task<JsonNode?>> work)
+    {
+        var limits = options.Value.Mcp.Limits;
+        Job job;
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            Drop(now, limits);
+            var running = _jobs.Values.Where(candidate => candidate.State == McpJobState.Running).ToList();
+            if (running.Count(candidate => candidate.Caller.TokenId == caller.TokenId) >= limits.JobsPerToken)
+            {
+                return new McpJobStart(McpJobStartOutcome.TokenBusy, null);
+            }
+
+            if (running.Count >= limits.JobsPerProcess)
+            {
+                return new McpJobStart(McpJobStartOutcome.ProcessBusy, null);
+            }
+
+            var starts = _starts.TryGetValue(caller.TokenId, out var known) ? known : _starts[caller.TokenId] = new Queue<DateTimeOffset>();
+            while (starts.TryPeek(out var oldest) && now - oldest >= StartWindow)
+            {
+                starts.Dequeue();
+            }
+
+            if (starts.Count >= limits.JobStartsPerTokenPerHour)
+            {
+                return new McpJobStart(McpJobStartOutcome.StartLimitReached, null);
+            }
+
+            starts.Enqueue(now);
+            job = new Job(Guid.NewGuid(), caller, now.UtcDateTime, CancellationTokenSource.CreateLinkedTokenSource(lifetime?.ApplicationStopping ?? CancellationToken.None));
+            _jobs[job.Id] = job;
+            job.Run = Task.Run(() => RunAsync(job, work));
+        }
+
+        return new McpJobStart(McpJobStartOutcome.Started, job.Id);
+    }
+
+    /// <param name="jobId">The job</param>
+    /// <param name="tokenId">The asking token; another token's job is not found</param>
+    public McpJobStatus? Find(Guid jobId, Guid tokenId)
+    {
+        lock (_gate)
+        {
+            Drop(time.GetUtcNow(), options.Value.Mcp.Limits);
+            return _jobs.TryGetValue(jobId, out var job) && job.Caller.TokenId == tokenId ? job.Status() : null;
+        }
+    }
+
+    /// <summary>Waits until the job ended, at most <see cref="KcMcpLimits.JobWaitSeconds"/>, and returns its status then.</summary>
+    /// <param name="jobId">The job</param>
+    /// <param name="tokenId">The asking token</param>
+    /// <param name="cancellationToken">Ends the wait early</param>
+    public async Task<McpJobStatus?> WaitAsync(Guid jobId, Guid tokenId, CancellationToken cancellationToken)
+    {
+        Task? run;
+        lock (_gate)
+        {
+            run = _jobs.TryGetValue(jobId, out var job) && job.Caller.TokenId == tokenId ? job.Run : null;
+        }
+
+        if (run is null)
+        {
+            return null;
+        }
+
+        var wait = TimeSpan.FromSeconds(options.Value.Mcp.Limits.JobWaitSeconds);
+        await Task.WhenAny(run, Task.Delay(wait, cancellationToken)).ConfigureAwait(false);
+        return Find(jobId, tokenId);
+    }
+
+    /// <summary>Cancels every running job of the token (called after its revocation is written).</summary>
+    /// <param name="tokenId">The revoked token</param>
+    public void CancelFor(Guid tokenId)
+    {
+        List<Job> running;
+        lock (_gate)
+        {
+            running = _jobs.Values.Where(job => job.Caller.TokenId == tokenId && job.State == McpJobState.Running).ToList();
+        }
+
+        foreach (var job in running)
+        {
+            job.Cancellation.Cancel();
+        }
+    }
+
+    private async Task RunAsync(Job job, Func<McpJobContext, CancellationToken, Task<JsonNode?>> work)
+    {
+        var state = McpJobState.Failed;
+        JsonNode? result = null;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller.TokenId, cancellationToken));
+            result = await work(context, job.Cancellation.Token);
+            state = McpJobState.Succeeded;
+        }
+        catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
+        {
+            state = McpJobState.Cancelled;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(JobFailedMessage, exception.GetType().Name);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                job.Finish(state, state == McpJobState.Succeeded ? result : null, time.GetUtcNow().UtcDateTime);
+            }
+
+            job.Cancellation.Dispose();
+        }
+    }
+
+    private async Task<bool> IsActiveAsync(Guid tokenId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IMcpTokenRepository>()
+            .IsActiveAsync(tokenId, time.GetUtcNow().UtcDateTime, cancellationToken);
+    }
+
+    private void Drop(DateTimeOffset now, KcMcpLimits limits)
+    {
+        var retention = TimeSpan.FromMinutes(limits.JobRetentionMinutes);
+        var finished = _jobs.Values.Where(job => job.FinishedUtc is not null).OrderBy(job => job.FinishedUtc).ToList();
+        var surplus = finished.Count - limits.MaxRetainedJobs;
+        foreach (var job in finished)
+        {
+            if (surplus-- > 0 || now.UtcDateTime - job.FinishedUtc!.Value >= retention)
+            {
+                _jobs.Remove(job.Id);
+            }
+        }
+
+        foreach (var token in _starts.Where(entry => entry.Value.All(start => now - start >= StartWindow)).Select(entry => entry.Key).ToList())
+        {
+            _starts.Remove(token);
+        }
+    }
+
+    private sealed class Job(Guid id, McpCaller caller, DateTime startedUtc, CancellationTokenSource cancellation)
+    {
+        public Guid Id { get; } = id;
+
+        public McpCaller Caller { get; } = caller;
+
+        public CancellationTokenSource Cancellation { get; } = cancellation;
+
+        public Task Run { get; set; } = Task.CompletedTask;
+
+        public McpJobState State { get; private set; } = McpJobState.Running;
+
+        public DateTime? FinishedUtc { get; private set; }
+
+        private JsonNode? Result { get; set; }
+
+        public void Finish(McpJobState state, JsonNode? result, DateTime finishedUtc)
+        {
+            State = state;
+            Result = result;
+            FinishedUtc = finishedUtc;
+        }
+
+        public McpJobStatus Status() => new(Id, State, Result?.DeepClone(), startedUtc, FinishedUtc);
+    }
+}

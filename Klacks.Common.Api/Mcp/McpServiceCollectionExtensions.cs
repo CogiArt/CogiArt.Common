@@ -4,6 +4,7 @@ using System.Reflection;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp.Auth;
 using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Mcp.Jobs;
 using Klacks.Common.Api.Mcp.Tools;
 using Klacks.Common.Api.Mcp.Tokens;
 using Microsoft.AspNetCore.Authorization;
@@ -43,6 +44,7 @@ internal static class McpServiceCollectionExtensions
         services.AddScoped<McpTokenService>();
         services.AddSingleton<McpFailureBrake>();
         services.AddSingleton<McpCallLimiter>();
+        services.AddSingleton<McpJobRegistry>();
         services.AddScoped<McpToolDispatcher>();
         services.AddHostedService<McpToolCheckService>();
         services.AddMcpServer()
