@@ -42,7 +42,10 @@ public sealed partial class McpClientToolService(
             return null;
         }
 
-        var result = await remote.TestAsync(connection.BaseUrl, protector.Unprotect(connection.TokenProtected), Settings.CheckDeadlineSeconds, cancellationToken);
+        var token = protector.TryUnprotect(connection.TokenProtected);
+        var result = token is null
+            ? Unreadable<McpClientServerInfo>()
+            : await remote.TestAsync(connection.BaseUrl, token, Settings.CheckDeadlineSeconds, cancellationToken);
         var status = Store(connection, result.Value, result.Failure);
         repository.AddAudit(Audit(McpClientAuditKind.Test, connection, status, result.DurationMs));
         await repository.SaveAsync();
@@ -69,9 +72,9 @@ public sealed partial class McpClientToolService(
 
     /// <summary>Lists one connection's tools without touching the store (safe to run for several connections at once).</summary>
     public Task<McpClientRemoteResult<McpClientListing>> FetchAsync(McpClientConnection connection, CancellationToken cancellationToken) =>
-        remote.ListAsync(
-            connection.BaseUrl, protector.Unprotect(connection.TokenProtected), Settings.MaxToolsPerConnection, Settings.CheckDeadlineSeconds,
-            cancellationToken);
+        protector.TryUnprotect(connection.TokenProtected) is { } token
+            ? remote.ListAsync(connection.BaseUrl, token, Settings.MaxToolsPerConnection, Settings.CheckDeadlineSeconds, cancellationToken)
+            : Task.FromResult(Unreadable<McpClientListing>());
 
     /// <summary>Stores a listing fetched by <see cref="FetchAsync"/> and writes the refresh's audit row.</summary>
     public async Task<(McpClientConnectionStatus Status, int DurationMs)> ApplyAsync(
@@ -138,7 +141,7 @@ public sealed partial class McpClientToolService(
         tool.Policy = policy;
         repository.AddAudit(new McpClientCall
         {
-            OccurredUtc = Now(), Kind = McpClientAuditKind.PolicyChanged, ConnectionId = connection.Id, ConnectionName = connection.Name,
+            OwnerId = connection.OwnerId, OccurredUtc = Now(), Kind = McpClientAuditKind.PolicyChanged, ConnectionId = connection.Id, ConnectionName = connection.Name,
             ToolName = tool.Name, Policy = policy,
         });
         await repository.SaveAsync();
@@ -173,10 +176,14 @@ public sealed partial class McpClientToolService(
         McpClientRemoteFailure.TooLarge => McpClientConnectionStatus.TooLarge,
         McpClientRemoteFailure.ServerError => McpClientConnectionStatus.ServerError,
         McpClientRemoteFailure.ProtocolError => McpClientConnectionStatus.ProtocolError,
+        McpClientRemoteFailure.TokenUnreadable => McpClientConnectionStatus.TokenUnreadable,
         _ => McpClientConnectionStatus.Unreachable,
     };
 
     private KcMcpClientOptions Settings => options.Value.McpClient;
+
+    private static McpClientRemoteResult<T> Unreadable<T>()
+        where T : class => new(null, McpClientRemoteFailure.TokenUnreadable, 0);
 
     private async Task AcceptAsync(McpClientTool tool, McpClientConnection connection)
     {
@@ -270,7 +277,7 @@ public sealed partial class McpClientToolService(
     private static string? Clip(string? text, int maxLength) => text is null ? null : TextSanitizer.CleanName(text, maxLength);
 
     private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection, McpClientConnectionStatus status, int durationMs) =>
-        new() { OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name, Outcome = (short)status, DurationMs = durationMs };
+        new() { OwnerId = connection.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name, Outcome = (short)status, DurationMs = durationMs };
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 

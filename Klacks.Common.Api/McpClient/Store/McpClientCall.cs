@@ -5,7 +5,8 @@ using System.ComponentModel.DataAnnotations;
 namespace Klacks.Common.Api.McpClient.Store;
 
 /// <summary>
-/// One row of the McpClient audit, in <c>mcp_client_call</c>: when, what (<see cref="Kind"/>), which connection (id, and its name at that
+/// One row of the McpClient audit, in <c>mcp_client_call</c>: whose (the owner, so a row outlives its connection without becoming
+/// visible to another owner), when, what (<see cref="Kind"/>), which connection (id, and its name at that
 /// moment so the row outlives the connection), which tool and run, the outcome as its number, the policy in effect, how long it took,
 /// how many bytes went out and came back, and keyed HMACs of the arguments and of the result. It never holds a token, an argument or a
 /// result text.
@@ -13,6 +14,8 @@ namespace Klacks.Common.Api.McpClient.Store;
 public class McpClientCall
 {
     public long Id { get; set; }
+
+    public int OwnerId { get; set; }
 
     public DateTime OccurredUtc { get; set; }
 

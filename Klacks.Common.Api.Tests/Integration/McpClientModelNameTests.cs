@@ -68,6 +68,8 @@ public class McpClientModelNameTests
         var table = StoreObjectIdentifier.Table("mcp_client_call");
 
         Column(entity, nameof(McpClientCall.Id), table).ShouldBe(("id", "bigint", false));
+        Column(entity, nameof(McpClientCall.OwnerId), table).ShouldBe(("owner_id", "integer", false));
+        entity.GetIndexes().Single(index => index.GetDatabaseName() == "ix_mcp_client_call_owner_id_occurred_utc").ShouldNotBeNull();
         Column(entity, nameof(McpClientCall.Kind), table).ShouldBe(("kind", "smallint", false));
         Column(entity, nameof(McpClientCall.ConnectionName), table).ShouldBe(("connection_name", "character varying(60)", false));
         Column(entity, nameof(McpClientCall.Outcome), table).ShouldBe(("outcome", "smallint", false));
@@ -95,7 +97,7 @@ public class McpClientModelNameTests
             Id = Guid.NewGuid(), ConnectionId = connection.Id, Name = "t", InputSchema = "{}", SeenFingerprint = new string('a', 64),
             FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow,
         });
-        context.Add(new McpClientCall { OccurredUtc = DateTime.UtcNow, ConnectionId = connection.Id, ConnectionName = "Peer" });
+        context.Add(new McpClientCall { OwnerId = 1, OccurredUtc = DateTime.UtcNow, ConnectionId = connection.Id, ConnectionName = "Peer" });
         await context.SaveChangesAsync();
 
         await context.Set<McpClientConnection>().Where(row => row.Id == connection.Id).ExecuteDeleteAsync();

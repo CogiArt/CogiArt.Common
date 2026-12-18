@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
@@ -19,6 +20,19 @@ public sealed class McpClientTokenProtector(IDataProtectionProvider provider, IO
     public string Protect(string token) => _protector.Protect(token);
 
     public string Unprotect(string protectedToken) => _protector.Unprotect(protectedToken);
+
+    /// <returns>The token, or null when the key ring can no longer open it</returns>
+    public string? TryUnprotect(string protectedToken)
+    {
+        try
+        {
+            return _protector.Unprotect(protectedToken);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
 
     public override string ToString() => nameof(McpClientTokenProtector);
 }

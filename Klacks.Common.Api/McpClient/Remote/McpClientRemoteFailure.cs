@@ -5,7 +5,8 @@ namespace Klacks.Common.Api.McpClient.Remote;
 /// <summary>
 /// Why a remote operation failed, derived from status codes and exception types only (never from a server's text): refused token
 /// (401/403), no connection, an address outside the rule, a redirect, the deadline, an answer over the cap, an answer that is no MCP,
-/// a server error (5xx), or no free slot within the deadline.
+/// a server error (5xx), no free slot within the deadline, or a stored token that could not be opened
+/// (nothing was sent).
 /// </summary>
 public enum McpClientRemoteFailure
 {
@@ -18,4 +19,5 @@ public enum McpClientRemoteFailure
     ProtocolError = 6,
     ServerError = 7,
     Busy = 8,
+    TokenUnreadable = 9,
 }

@@ -39,9 +39,9 @@ public static class McpClientResultFrame
         {
             if (block is TextContentBlock text)
             {
-                var clean = Clean(text.Text);
-                truncated |= clean.Length > left;
-                clean = clean.Length > left ? clean[..left] : clean;
+                var full = Clean(text.Text);
+                var clean = TextSanitizer.Clean(full, left, allowLineBreaks: true);
+                truncated |= clean.Length < full.Length;
                 left -= clean.Length;
                 if (clean.Length > 0)
                 {

@@ -113,7 +113,6 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
 
     private IQueryable<McpClientCall> Owned(int ownerId, Guid? connectionId) =>
         context.Set<McpClientCall>().AsNoTracking()
-            .Where(row => connectionId == null || row.ConnectionId == connectionId)
-            .Where(row => row.ConnectionId == null
-                || context.Set<McpClientConnection>().Any(connection => connection.Id == row.ConnectionId && connection.OwnerId == ownerId));
+            .Where(row => row.OwnerId == ownerId)
+            .Where(row => connectionId == null || row.ConnectionId == connectionId);
 }

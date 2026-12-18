@@ -30,6 +30,7 @@ public static class McpClientCallTexts
     public const string ProtocolError = "The other app did not answer as an MCP server.";
     public const string ServerError = "The other app had an internal error.";
     public const string Declined = "The owner declined the call.";
+    public const string TokenUnreadable = "The stored access token can no longer be read; the owner must enter it again.";
 
     /// <param name="outcome">An outcome</param>
     public static string Of(McpClientCallOutcome outcome) => outcome switch
@@ -56,6 +57,7 @@ public static class McpClientCallTexts
         McpClientCallOutcome.ResponseTooLarge => ResponseTooLarge,
         McpClientCallOutcome.ProtocolError => ProtocolError,
         McpClientCallOutcome.ServerError => ServerError,
+        McpClientCallOutcome.TokenUnreadable => TokenUnreadable,
         _ => Declined,
     };
 }

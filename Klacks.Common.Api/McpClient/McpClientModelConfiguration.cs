@@ -39,6 +39,7 @@ internal static class McpClientModelConfiguration
             entity.Property(call => call.ArgumentsHmac).HasColumnType(FixedHashType);
             entity.Property(call => call.ResultHmac).HasColumnType(FixedHashType);
             entity.HasIndex(call => call.OccurredUtc).HasDatabaseName(McpClientTables.CallTimeIndex);
+            entity.HasIndex(call => new { call.OwnerId, call.OccurredUtc }).HasDatabaseName(McpClientTables.CallOwnerTimeIndex);
             entity.HasOne<McpClientConnection>().WithMany().HasForeignKey(call => call.ConnectionId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<McpClientAuditKey>(entity =>

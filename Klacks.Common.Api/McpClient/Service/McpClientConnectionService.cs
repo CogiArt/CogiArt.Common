@@ -211,7 +211,7 @@ public sealed class McpClientConnectionService(
     }
 
     private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection) =>
-        new() { OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name };
+        new() { OwnerId = connection.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name };
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 }

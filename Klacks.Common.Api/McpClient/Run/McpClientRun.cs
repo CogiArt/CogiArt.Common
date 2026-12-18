@@ -17,7 +17,8 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
 /// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner,
 /// budget, repeated write, Confirm stores a waiting call without any network, otherwise a slot, the remote call under its deadline, the
-/// untrusted frame. Every end writes one audit row with HMACs of arguments and result and no text.
+/// untrusted frame. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
+/// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
 {
@@ -196,6 +197,7 @@ public sealed class McpClientRun
         McpClientRemoteFailure.ProtocolError => McpClientCallOutcome.ProtocolError,
         McpClientRemoteFailure.ServerError => McpClientCallOutcome.ServerError,
         McpClientRemoteFailure.Busy => McpClientCallOutcome.Busy,
+        McpClientRemoteFailure.TokenUnreadable => McpClientCallOutcome.TokenUnreadable,
         _ => McpClientCallOutcome.Unreachable,
     };
 
@@ -247,8 +249,8 @@ public sealed class McpClientRun
 
         foreach (var stored in await _services.Repository.ProtectedTokensAsync(_state.OwnerId, cancellationToken))
         {
-            var token = _services.Protector.Unprotect(stored);
-            if (strings.Any(text => text.Contains(token, StringComparison.Ordinal)))
+            var token = _services.Protector.TryUnprotect(stored);
+            if (token is not null && strings.Any(text => text.Contains(token, StringComparison.Ordinal)))
             {
                 return true;
             }
@@ -307,9 +309,10 @@ public sealed class McpClientRun
         McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes,
         CancellationToken cancellationToken)
     {
-        var result = await _services.Remote.CallAsync(
-            connection.BaseUrl, _services.Protector.Unprotect(connection.TokenProtected), tool.Name, values, Settings.CallDeadlineSeconds,
-            cancellationToken);
+        var token = _services.Protector.TryUnprotect(connection.TokenProtected);
+        var result = token is null
+            ? new McpClientRemoteResult<CallToolResult>(null, McpClientRemoteFailure.TokenUnreadable, 0)
+            : await _services.Remote.CallAsync(connection.BaseUrl, token, tool.Name, values, Settings.CallDeadlineSeconds, cancellationToken);
         if (result.Value is not { } value)
         {
             var failed = OutcomeOf(result.Failure!.Value);
@@ -347,7 +350,7 @@ public sealed class McpClientRun
     {
         _services.Repository.AddAudit(new McpClientCall
         {
-            OccurredUtc = Now(), Kind = kind, ConnectionId = connection?.Id, ConnectionName = connection?.Name ?? string.Empty,
+            OwnerId = _state.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = connection?.Id, ConnectionName = connection?.Name ?? string.Empty,
             ToolName = toolName is null ? null : Clip(toolName), RunId = _state.Id, Outcome = (short)outcome, Policy = policy,
             DurationMs = durationMs, RequestBytes = requestBytes, ResponseBytes = responseBytes, ArgumentsHmac = argumentsHmac,
             ResultHmac = resultHmac,

@@ -29,6 +29,8 @@ internal sealed class McpPeerHost : IAsyncDisposable
     internal const string WriteToolName = "peer_create_item";
     internal const string ServerName = "peer-server";
     internal const string ServerVersion = "1.0.0";
+    private const string ToolsCallMethod = "tools/call";
+    private const string EventStreamType = "text/event-stream";
     private const string BearerPrefix = "Bearer ";
     private const string ParamHeaderPrefix = "Mcp-Param-";
 
@@ -51,6 +53,9 @@ internal sealed class McpPeerHost : IAsyncDisposable
     internal Func<CallToolRequestParams, CallToolResult> OnCall { get; set; } = request => Text("ok:" + request.Name);
 
     internal string? SetCookie { get; set; }
+
+    /// <summary>When set, a tools/call request gets 200 with an event-stream header, then nothing more until the client gives up.</summary>
+    internal bool StallCalls { get; set; }
 
     internal ConcurrentQueue<string> Methods { get; } = new();
 
@@ -137,6 +142,15 @@ internal sealed class McpPeerHost : IAsyncDisposable
         if (authorization != BearerPrefix + Token)
         {
             context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            return;
+        }
+
+        if (StallCalls && method == ToolsCallMethod)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.OK;
+            context.Response.ContentType = EventStreamType;
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
             return;
         }
 
