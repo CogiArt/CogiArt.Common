@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
 using Klacks.Common.Api.Mcp.Auth;
@@ -21,7 +22,8 @@ namespace Klacks.Common.Api.Mcp.Endpoints;
 /// time it leaves the server), 400 with the key <c>Label</c> or <c>Scope</c>, 409 over the active limit; revoke answers 204 (also again)
 /// or 404 for an unknown or invisible token. The MCP route (<see cref="KcMcpOptions.Route"/>) is the SDK's endpoint with
 /// <see cref="McpEndpointMetadata"/>, the policy <see cref="KcMcpAuthentication.PolicyName"/> and the gate <see cref="McpRouteGate"/>;
-/// every other method there is 405. The app needs <c>UseAuthentication</c> and <c>UseAuthorization</c> (and, behind a proxy,
+/// every other method there is 405. With the Auth area on and the owner scheme being its cookie scheme, creating a token needs a fresh
+/// sign-in (<see cref="KcFreshSignIn"/>, unless <see cref="KcAuthOptions.FreshSignInForMcpTokens"/> is off). The app needs <c>UseAuthentication</c> and <c>UseAuthorization</c> (and, behind a proxy,
 /// <c>UseForwardedHeaders</c> before them). Mapping needs the area switched on, else it stops with
 /// <see cref="KcMcpOptions.AreaNotEnabledMessage"/>.
 /// </summary>
@@ -52,7 +54,13 @@ public static class McpEndpoints
         Owner(endpoints.MapGet(McpRoutes.Settings, Settings), ownerScheme, KcEndpointKind.Read, configure);
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
             service.ListAsync(cancellationToken)), ownerScheme, KcEndpointKind.Read, configure);
-        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync), ownerScheme, KcEndpointKind.SecretWrite, configure);
+        var create = endpoints.MapPost(McpRoutes.Tokens, CreateAsync);
+        if (NeedsFreshSignIn(endpoints, ownerScheme))
+        {
+            create.RequireFreshOwnerSignIn();
+        }
+
+        Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
@@ -65,6 +73,12 @@ public static class McpEndpoints
             });
         endpoints.Map(mcp.Route, McpRouteGate.RefuseOtherMethods).WithOrder(OtherMethodsOrder);
         return endpoints;
+    }
+
+    private static bool NeedsFreshSignIn(IEndpointRouteBuilder endpoints, string ownerScheme)
+    {
+        var auth = endpoints.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Auth;
+        return auth.Enabled && auth.FreshSignInForMcpTokens && string.Equals(ownerScheme, auth.SchemeName, StringComparison.Ordinal);
     }
 
     private static void Owner(

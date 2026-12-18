@@ -44,7 +44,13 @@ internal sealed class AuthTestHost : IAsyncDisposable
 
     internal HttpClient Client { get; }
 
-    internal static async Task<AuthTestHost> StartAsync(Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null)
+    internal static Task<AuthTestHost> StartAsync(Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null) =>
+        StartAsync<AuthOnlyTestDbContext>(configure, time, logs);
+
+    internal static async Task<AuthTestHost> StartAsync<TContext>(
+        Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null, Action<KlacksCommonOptions>? common = null,
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
+        where TContext : DbContext
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -54,7 +60,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
             builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
         }
 
-        builder.Services.AddDbContext<AuthOnlyTestDbContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
+        builder.Services.AddDbContext<TContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         if (time is not null)
         {
             builder.Services.AddSingleton(time);
@@ -64,12 +70,14 @@ internal sealed class AuthTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IOwnerPasswordHasher>(hasher);
         builder.Services.AddAuthorization();
         builder.Services.AddDataProtection();
-        builder.Services.AddKlacksCommon<AuthOnlyTestDbContext>(options =>
+        services?.Invoke(builder.Services);
+        builder.Services.AddKlacksCommon<TContext>(options =>
         {
             options.Speech.Enabled = false;
             options.Auth.Enabled = true;
             KcAuthOptionsTests.Valid(options.Auth);
             configure?.Invoke(options.Auth);
+            common?.Invoke(options);
         });
         var app = builder.Build();
         app.Use((context, next) =>
@@ -81,6 +89,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapKlacksCommonAuth();
+        map?.Invoke(app);
         await app.StartAsync();
         return new AuthTestHost(app, hasher);
     }

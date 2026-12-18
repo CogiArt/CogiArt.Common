@@ -9,6 +9,8 @@ using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Auth.Web;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Auth.Mcp;
+using Klacks.Common.Api.Mcp.Tokens;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +24,8 @@ namespace Klacks.Common.Api.Auth;
 /// scheme <see cref="KcAuthOptions.SchemeName"/> (the cookie named and flagged by <see cref="KcHostingCookies"/> for the hosting mode, a
 /// persistent cookie for the absolute session time, status codes instead of redirects, every request checked against the session rows),
 /// the repositories over the app's context, the hasher (the app may register its own <see cref="IOwnerPasswordHasher"/> first), the setup
-/// code gate with its start step, the sweep, the owner reset and the flood limit. The library sets no default scheme, no fallback policy and no rate limiter of the
+/// code gate with its start step, the sweep, the owner reset and the flood limit. With the MCP area on, the library's always-active MCP owner
+/// gate is replaced by <see cref="AuthMcpOwnerGate{TContext}"/> (a gate the app registered stays). The library sets no default scheme, no fallback policy and no rate limiter of the
 /// app. The session cookie joins <see cref="KcHostingOptions.OriginRuleCookieNames"/> when the app declared that list; an empty list stays
 /// empty, so every cookie keeps counting (fail closed).
 /// </summary>
@@ -50,7 +53,19 @@ internal static class AuthServiceCollectionExtensions
         services.AddScoped<OwnerCookieEvents>();
         services.AddAuthentication().AddCookie(schemeName);
         services.AddOptions<CookieAuthenticationOptions>(schemeName).Configure<IOptions<KlacksCommonOptions>>(ConfigureCookie);
+        ReplaceDefaultMcpOwnerGate<TContext>(services);
         return services;
+    }
+
+    private static void ReplaceDefaultMcpOwnerGate<TContext>(IServiceCollection services)
+        where TContext : DbContext
+    {
+        var active = services.LastOrDefault(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IMcpOwnerGate));
+        if (active?.ImplementationType == typeof(AlwaysActiveMcpOwnerGate))
+        {
+            services.Remove(active);
+            services.AddScoped<IMcpOwnerGate, AuthMcpOwnerGate<TContext>>();
+        }
     }
 
     private static void ConfigureCookie(CookieAuthenticationOptions cookie, IOptions<KlacksCommonOptions> options)
