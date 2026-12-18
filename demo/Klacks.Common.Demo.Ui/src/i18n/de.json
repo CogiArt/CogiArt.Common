@@ -2,7 +2,7 @@
   "ai-settings.intro": "Die Demo zeigt die KI-Einstellungen mit einem Ersatz-Anbieter auf diesem Computer; sie schickt keinen Text an einen echten Anbieter.",
   "ai-settings.intro-details": "Die Demo ruft nur ihren eigenen Ersatz-Anbieter unter /fake-llm/v1/ auf diesem Computer auf. Er antwortet mit festen Texten und speichert nichts. Jede andere Adresse lehnt die Demo ab, auch bei der Anbietersuche.",
   "ai-settings.intro-details-title": "Was an den KI-Anbieter geht",
-  "ai-settings.model.empty": "Noch kein Modell eingetragen. Füge eines hinzu oder lass die Demo die Anbieter nach ihren Modellen fragen (Aktualisieren-Symbol), und wähle eines als Standard.",
+  "ai-settings.model.empty": "Noch kein Modell eingetragen. Füge eines hinzu oder lass die Demo die Anbieter nach ihren Modellen fragen (Wolken-Symbol „Modelle aktualisieren“), und wähle eines als Standard.",
   "ai-settings.model.no-default": "Kein Modell ist als Standard gewählt. Solange das so ist, antwortet in der Demo kein Modell.",
   "ai-settings.model.sync-hint": "Der Abgleich fragt bei jedem eingeschalteten Anbieter nach seinen Modellen. Neue Modelle bekommen einen kleinen Testaufruf; besteht er, schaltet die Demo das Modell ein. Er schaltet nur Modelle aus, die er selbst angelegt hat und die der Anbieter nicht mehr nennt; nie das Standardmodell.",
   "ai-settings.provider.discover-search-skipped-budget": "Keine Websuche: Das Budget des Tages ist erreicht.",

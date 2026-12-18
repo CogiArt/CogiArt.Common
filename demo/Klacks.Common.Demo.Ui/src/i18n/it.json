@@ -2,7 +2,7 @@
   "ai-settings.intro": "La demo mostra le impostazioni IA con un fornitore sostitutivo su questo computer; non invia alcun testo a un fornitore reale.",
   "ai-settings.intro-details": "La demo chiama solo il proprio fornitore sostitutivo in /fake-llm/v1/ su questo computer. Risponde con testi fissi e non salva nulla. La demo rifiuta ogni altro indirizzo, anche nella ricerca dei fornitori.",
   "ai-settings.intro-details-title": "Cosa va al fornitore IA",
-  "ai-settings.model.empty": "Ancora nessun modello. Aggiungine uno o lascia che la demo chieda ai fornitori i loro modelli (icona di aggiornamento), e scegline uno come predefinito.",
+  "ai-settings.model.empty": "Ancora nessun modello. Aggiungine uno o lascia che la demo chieda ai fornitori i loro modelli (icona a nuvola «Aggiorna i modelli»), e scegline uno come predefinito.",
   "ai-settings.model.no-default": "Nessun modello è scelto come predefinito. Finché è così, nella demo non risponde alcun modello.",
   "ai-settings.model.sync-hint": "L'aggiornamento chiede a ogni fornitore attivo i suoi modelli. I nuovi modelli ricevono una piccola chiamata di prova; se riesce, la demo attiva il modello. Disattiva solo i modelli che ha aggiunto da sé e che il fornitore non nomina più; mai il modello predefinito.",
   "ai-settings.provider.discover-search-skipped-budget": "Nessuna ricerca web: il budget del giorno è raggiunto.",

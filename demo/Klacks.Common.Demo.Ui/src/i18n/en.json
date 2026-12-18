@@ -2,7 +2,7 @@
   "ai-settings.intro": "The demo shows the AI settings with a stand-in provider on this computer; it sends no text to a real provider.",
   "ai-settings.intro-details": "The demo only calls its own stand-in provider at /fake-llm/v1/ on this computer. It answers with fixed texts and stores nothing. The demo refuses every other address, also when it looks for providers.",
   "ai-settings.intro-details-title": "What goes to the AI provider",
-  "ai-settings.model.empty": "No model yet. Add one or let the demo ask the providers for their models (refresh icon), and choose one as the default.",
+  "ai-settings.model.empty": "No model yet. Add one or let the demo ask the providers for their models (cloud icon “Update models”), and choose one as the default.",
   "ai-settings.model.no-default": "No model is chosen as the default. As long as that is so, no model answers in the demo.",
   "ai-settings.model.sync-hint": "The update asks every provider that is switched on for its models. New models get a small test call; if it passes, the demo switches the model on. It only switches off models it added itself and the provider no longer names; never the default model.",
   "ai-settings.provider.discover-search-skipped-budget": "No web search: the budget of the day is reached.",
