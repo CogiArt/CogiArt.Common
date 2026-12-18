@@ -8,16 +8,17 @@ namespace Klacks.Common.Api.Hosting;
 /// The data-path part of the server-mode start check (fail closed): every name in <see cref="KcHostingOptions.RequiredDataPaths"/> must
 /// be set in <see cref="KcHostingOptions.DataPaths"/>, and every set data path and the key ring folder must be absolute (a relative path
 /// would land in the working directory) and lie outside the app's own folders (its content root and the folder of its binaries), which an
-/// update replaces.
+/// update replaces, and must not contain them (an update or a clean-up of the data would hit the app). Links are resolved in every
+/// component of both sides (<see cref="KcPathComparison.Resolve"/>).
 /// </summary>
 public static class KcDataPathCheck
 {
     public const string MissingDataPathProblemFormat = "Hosting.DataPaths:{0} must be set in the server mode.";
     public const string RelativeDataPathProblemFormat = "Hosting.DataPaths:{0} must be an absolute path in the server mode.";
     public const string DataPathInsideAppProblemFormat =
-        "Hosting.DataPaths:{0} must lie outside the app's folders (content root and binaries) in the server mode.";
+        "Hosting.DataPaths:{0} must lie outside the app's folders (content root and binaries), also through a link, and must not contain them in the server mode.";
     public const string KeyRingInsideAppProblem =
-        "Hosting.KeyRingPath must lie outside the app's folders (content root and binaries) in the server mode.";
+        "Hosting.KeyRingPath must lie outside the app's folders (content root and binaries), also through a link, and must not contain them in the server mode.";
 
     /// <param name="hosting">The hosting options</param>
     /// <param name="appFolders">The app's own folders: content root and the folder of its binaries</param>
@@ -50,7 +51,8 @@ public static class KcDataPathCheck
     }
 
     private static bool IsInside(string path, IReadOnlyList<string> appFolders) =>
-        appFolders.Where(folder => !string.IsNullOrWhiteSpace(folder)).Any(folder => KcPathComparison.IsSameOrBelow(path, folder));
+        appFolders.Where(folder => !string.IsNullOrWhiteSpace(folder))
+            .Any(folder => KcPathComparison.IsSameOrBelow(path, folder) || KcPathComparison.IsSameOrBelow(folder, path));
 
     internal static string Problem(string format, string name) => string.Format(CultureInfo.InvariantCulture, format, name);
 }
