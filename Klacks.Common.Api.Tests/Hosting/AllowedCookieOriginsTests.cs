@@ -67,6 +67,21 @@ public class AllowedCookieOriginsTests
         (await WriteAsync(server, CookieAllowed, ChromeExtension, AppCookie)).ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task An_extension_explicitly_cookie_allowed_writes_with_the_app_cookie_and_no_other_extension_does(bool server)
+    {
+        void CookieAllowed(KcHostingOptions hosting)
+        {
+            ExtensionsAllowed(hosting);
+            hosting.AllowedCookieOrigins = [ChromeExtension];
+        }
+
+        (await WriteAsync(server, CookieAllowed, ChromeExtension, AppCookie)).ShouldBe(HttpStatusCode.OK);
+        (await WriteAsync(server, CookieAllowed, "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba", AppCookie))
+            .ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     [Test]
     public async Task An_origin_only_in_allowed_origins_may_not_write_with_the_app_cookie()
     {
