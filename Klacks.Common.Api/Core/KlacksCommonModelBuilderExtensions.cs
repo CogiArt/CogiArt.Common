@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Mcp;
 using Klacks.Common.Api.Preferences;
@@ -14,7 +15,8 @@ namespace Klacks.Common.Api.Core;
 /// The preference tables are always added; the speech tables unless the app passes <see cref="KlacksCommonAreas.WithoutSpeech"/>, which
 /// it does exactly when it switches the speech area off (<c>KlacksCommonOptions.Speech.Enabled = false</c>); the LLM tables only with
 /// <see cref="KlacksCommonAreas.Llm"/>, which an app passes exactly when it switches the LLM area on (<c>KlacksCommonOptions.Llm.Enabled</c>).
-/// The MCP token table only with <see cref="KlacksCommonAreas.Mcp"/>, passed exactly when <c>KlacksCommonOptions.Mcp.Enabled</c> is on.
+/// The MCP token table only with <see cref="KlacksCommonAreas.Mcp"/>, passed exactly when <c>KlacksCommonOptions.Mcp.Enabled</c> is on;
+/// the Auth tables only with <see cref="KlacksCommonAreas.Auth"/>, passed exactly when <c>KlacksCommonOptions.Auth.Enabled</c> is on.
 /// Flags and switches must agree, because the services of an area query its tables and an app without the area needs none of them.
 /// </summary>
 /// <param name="modelBuilder">The app's model builder</param>
@@ -37,6 +39,11 @@ public static class KlacksCommonModelBuilderExtensions
         if (areas.HasFlag(KlacksCommonAreas.Mcp))
         {
             McpModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(KlacksCommonAreas.Auth))
+        {
+            AuthModelConfiguration.Apply(modelBuilder);
         }
 
         return modelBuilder;

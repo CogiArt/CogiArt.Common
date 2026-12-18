@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.Log;
+using Klacks.Common.Api.Auth.Sessions;
+using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Llm.Sync;
 using Klacks.Common.Api.Llm.Tasks;
@@ -12,7 +16,7 @@ namespace Klacks.Common.Api.Core;
 
 /// <summary>
 /// Compares the app's EF model with the area switches: with speech on the model must hold all speech tables, with speech off none of
-/// them; the same for the LLM and the MCP area. Only the model is read, never the database. Each mismatch gives a message that names the switch
+/// them; the same for the LLM, the MCP and the Auth area. Only the model is read, never the database. Each mismatch gives a message that names the switch
 /// and the fix (<see cref="KlacksCommonModelBuilderExtensions.ApplyKlacksCommonConfigurations"/> with the matching
 /// <see cref="KlacksCommonAreas"/>, or the switch in the <c>AddKlacksCommon</c> callback).
 /// </summary>
@@ -45,7 +49,19 @@ public static class KlacksCommonModelCheck
         "ApplyKlacksCommonConfigurations without KlacksCommonAreas.Mcp, or switch the MCP area on with options.Mcp.Enabled = true " +
         "in the AddKlacksCommon callback.";
 
+    public const string AuthWithoutTablesMessage =
+        "The Auth area is on (KlacksCommonOptions.Auth.Enabled = true) but the app's model has no Auth tables: pass " +
+        "KlacksCommonAreas.Auth to ApplyKlacksCommonConfigurations, or leave the Auth area off.";
+
+    public const string AuthTablesWithoutAreaMessage =
+        "The Auth area is off (KlacksCommonOptions.Auth.Enabled = false) but the app's model has the Auth tables: call " +
+        "ApplyKlacksCommonConfigurations without KlacksCommonAreas.Auth, or switch the Auth area on with options.Auth.Enabled = true " +
+        "in the AddKlacksCommon callback.";
+
     private static readonly Type[] McpEntities = [typeof(McpAccessToken)];
+
+    private static readonly Type[] AuthEntities =
+        [typeof(OwnerAccount), typeof(OwnerSession), typeof(OwnerRecoveryCode), typeof(AuthThrottleEntry), typeof(SignInEvent)];
 
     private static readonly Type[] SpeechEntities = [typeof(SpeechSetting), typeof(SpeechGlossaryEntry)];
 
@@ -56,13 +72,15 @@ public static class KlacksCommonModelCheck
     /// <param name="speechEnabled">The speech switch</param>
     /// <param name="llmEnabled">The LLM switch</param>
     /// <param name="mcpEnabled">The MCP switch</param>
+    /// <param name="authEnabled">The Auth switch</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
-    public static IReadOnlyList<string> Mismatches(IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false)
+    public static IReadOnlyList<string> Mismatches(IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, LlmEntities, llmEnabled, LlmWithoutTablesMessage, LlmTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, McpEntities, mcpEnabled, McpWithoutTablesMessage, McpTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, AuthEntities, authEnabled, AuthWithoutTablesMessage, AuthTablesWithoutAreaMessage);
         return mismatches;
     }
 

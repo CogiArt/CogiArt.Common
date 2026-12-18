@@ -13,7 +13,7 @@ namespace Klacks.Common.Api.Tests.Areas;
 
 /// <summary>
 /// At host start the library compares the app's EF model with the area switches: speech on needs the speech tables, speech off must
-/// not have them, and the same for the LLM and the MCP area. A mismatch stops the start with a message that names the switch and the fix. Only the
+/// not have them, and the same for the LLM, the MCP and the Auth area. A mismatch stops the start with a message that names the switch and the fix. Only the
 /// model is read: the connection string points to a closed port, so any database call would fail the consistent cases.
 /// </summary>
 [TestFixture]
@@ -117,7 +117,33 @@ public class KlacksCommonModelCheckTests
         using var host = await StartAsync<McpTestDbContext>(speech: true, llm: true, mcp: true);
     }
 
-    private static async Task<IHost> StartAsync<TContext>(bool speech, bool llm, bool mcp = false)
+    [Test]
+    public async Task Auth_on_without_the_auth_tables_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync<McpTestDbContext>(speech: true, llm: true, mcp: true, auth: true));
+
+        failure.Message.ShouldBe(KlacksCommonModelCheck.AuthWithoutTablesMessage);
+        failure.Message.ShouldContain("Auth.Enabled");
+        failure.Message.ShouldContain("KlacksCommonAreas.Auth");
+    }
+
+    [Test]
+    public async Task Auth_off_with_the_auth_tables_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync<AuthTestDbContext>(speech: true, llm: true, mcp: true));
+
+        failure.Message.ShouldBe(KlacksCommonModelCheck.AuthTablesWithoutAreaMessage);
+        failure.Message.ShouldContain("Auth.Enabled");
+        failure.Message.ShouldContain("KlacksCommonAreas.Auth");
+    }
+
+    [Test]
+    public async Task Auth_on_with_the_auth_tables_starts()
+    {
+        using var host = await StartAsync<AuthTestDbContext>(speech: true, llm: true, mcp: true, auth: true);
+    }
+
+    private static async Task<IHost> StartAsync<TContext>(bool speech, bool llm, bool mcp = false, bool auth = false)
         where TContext : DbContext
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
@@ -134,6 +160,9 @@ public class KlacksCommonModelCheckTests
             options.Mcp.TokenPrefix = "test_mcp_";
             options.Mcp.ServerName = "test-server";
             options.Mcp.SingleOwner = true;
+            options.Auth.Enabled = auth;
+            options.Auth.SecretPurpose = TestSecretPurpose;
+            options.Auth.TotpIssuer = "Test App";
         });
         var host = builder.Build();
         try

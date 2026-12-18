@@ -21,7 +21,7 @@ public sealed class KlacksCommonModelCheckService<TContext>(IServiceScopeFactory
     {
         using var scope = scopes.CreateScope();
         var model = scope.ServiceProvider.GetRequiredService<TContext>().Model;
-        var mismatches = KlacksCommonModelCheck.Mismatches(model, options.Value.Speech.Enabled, options.Value.Llm.Enabled, options.Value.Mcp.Enabled);
+        var mismatches = KlacksCommonModelCheck.Mismatches(model, options.Value.Speech.Enabled, options.Value.Llm.Enabled, options.Value.Mcp.Enabled, options.Value.Auth.Enabled);
         if (mismatches.Count > 0)
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, mismatches));

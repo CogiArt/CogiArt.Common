@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Secrets;
@@ -35,7 +36,8 @@ namespace Klacks.Common.Api.Core;
 /// speech is on, LLM tables exactly when the LLM area is on, the MCP token table exactly when <see cref="KcMcpOptions.Enabled"/> is
 /// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. With the MCP area on and
 /// the library's default <see cref="ICurrentOwnerId"/> the start fails unless the app confirms one owner (<see cref="KcMcpOptions.SingleOwner"/>). The hosting mode
-/// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>.
+/// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>. So does the
+/// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on).
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -47,6 +49,7 @@ public static class KlacksCommonServiceCollectionExtensions
         var llmEnabled = probe.Llm.Enabled;
         var speechEnabled = probe.Speech.Enabled;
         var mcpEnabled = probe.Mcp.Enabled;
+        var authEnabled = probe.Auth.Enabled;
         var hostingMode = probe.Hosting.Mode;
 
         var options = services.AddOptions<KlacksCommonOptions>();
@@ -83,6 +86,12 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
+            .Validate(value => value.Auth.Enabled == authEnabled, KcAuthOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Auth.Enabled || !string.IsNullOrWhiteSpace(value.Auth.SecretPurpose), KcAuthOptions.MissingSecretPurposeMessage)
+            .Validate(value => !value.Auth.Enabled || KcAuthOptions.IsIssuerValid(value.Auth.TotpIssuer), KcAuthOptions.InvalidIssuerMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.AreNamesValid(), KcAuthOptions.InvalidNameMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupPagePathValid(), KcAuthOptions.InvalidSetupPagePathMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupCodeFileValid(value.Hosting), KcAuthOptions.SetupCodeFileMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -110,6 +119,11 @@ public static class KlacksCommonServiceCollectionExtensions
         if (mcpEnabled)
         {
             services.AddKlacksCommonMcp<TContext>();
+        }
+
+        if (authEnabled)
+        {
+            services.AddKlacksCommonAuth<TContext>();
         }
 
         return services;

@@ -6,7 +6,7 @@ namespace Klacks.Common.Api.Tests.Integration;
 
 /// <summary>
 /// The database of the integration tests: <c>klacks_common_test</c> only (any other name is refused, so a test never empties a real
-/// database). It is created from the full library model (<see cref="McpTestDbContext"/>) once per run and emptied before each test.
+/// database). It is created from the full library model (<see cref="AuthTestDbContext"/>) once per run and emptied before each test.
 /// </summary>
 internal static class TestDatabase
 {
@@ -39,9 +39,14 @@ internal static class TestDatabase
 
     internal static McpTestDbContext CreateMcpContext() => new(McpOptions());
 
+    internal static DbContextOptions<AuthTestDbContext> AuthOptions() =>
+        new DbContextOptionsBuilder<AuthTestDbContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options;
+
+    internal static AuthTestDbContext CreateAuthContext() => new(AuthOptions());
+
     internal static async Task ResetAsync()
     {
-        await using var context = CreateMcpContext();
+        await using var context = CreateAuthContext();
         await CreateLock.WaitAsync();
         try
         {
@@ -57,6 +62,6 @@ internal static class TestDatabase
             CreateLock.Release();
         }
 
-        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token");
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token, owner_account, owner_session, owner_recovery_code, auth_throttle, sign_in_event");
     }
 }

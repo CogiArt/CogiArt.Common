@@ -1,0 +1,104 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Hosting;
+
+namespace Klacks.Common.Api.Auth;
+
+/// <summary>
+/// The Auth area: the owner sign-in kit (first setup, password sign-in into a server-side session, persistent brake, flood limit, sign-in
+/// log, authenticator with recovery codes, step-up). Off by default; switched on with <see cref="Enabled"/> inside the
+/// <c>AddKlacksCommon</c> callback. The app names the Data Protection purpose of the stored authenticator secret
+/// (<see cref="SecretPurpose"/>) and the issuer the authenticator app shows (<see cref="TotpIssuer"/>). The cookie scheme
+/// (<see cref="SchemeName"/>), the cookie base name (<see cref="CookieName"/>, <c>__Host-</c> in the server mode) and the claim that
+/// carries the session id (<see cref="SessionClaimType"/>) have neutral defaults; an app that switches from its own kit keeps its names
+/// so signed-in browsers stay signed in. The setup code (one-time, from a file the operator reads) is always required in the server
+/// mode and in the local mode with <see cref="RequireSetupCode"/>; it then needs <see cref="SetupCodeFile"/>.
+/// </summary>
+public sealed class KcAuthOptions
+{
+    public const string DefaultSchemeName = "KlacksCommonOwner";
+    public const string DefaultCookieName = "owner_session";
+    public const string DefaultSessionClaimType = "kc:sid";
+    public const string DefaultSetupPagePath = "/setup";
+    public const int MaxIssuerLength = 60;
+    private const char IssuerSeparator = ':';
+    private const char PathRoot = '/';
+
+    public const string AreaNotEnabledMessage =
+        "The Auth area is not enabled: set options.Auth.Enabled = true in the AddKlacksCommon callback before mapping it.";
+
+    public const string EnabledOutsideCallbackMessage =
+        "options.Auth.Enabled must be set inside the AddKlacksCommon callback; a later Configure cannot switch the Auth area.";
+
+    public const string MissingSecretPurposeMessage =
+        "The Auth area needs options.Auth.SecretPurpose: the Data Protection purpose the authenticator secret is stored under.";
+
+    public const string InvalidIssuerMessage =
+        "Auth TotpIssuer must be 1 to 60 characters without ':' (the name the authenticator app shows).";
+
+    public const string InvalidNameMessage =
+        "Auth SchemeName and SessionClaimType must not be blank, and CookieName must be letters, digits, '-', '_' or '.' without a __Host- or __Secure- prefix.";
+
+    public const string InvalidSetupPagePathMessage = "Auth SetupPagePath must be an absolute path like /setup.";
+
+    public const string SetupCodeFileMessage =
+        "A setup code (server mode, or options.Auth.RequireSetupCode) needs options.Auth.SetupCodeFile: an absolute file path outside the app folder.";
+
+    public bool Enabled { get; set; }
+
+    public string SchemeName { get; set; } = DefaultSchemeName;
+
+    public string CookieName { get; set; } = DefaultCookieName;
+
+    public string SessionClaimType { get; set; } = DefaultSessionClaimType;
+
+    public string SecretPurpose { get; set; } = string.Empty;
+
+    public string TotpIssuer { get; set; } = string.Empty;
+
+    /// <summary>Local mode: requires the setup code for the first setup too (on whenever other people can reach the app).</summary>
+    public bool RequireSetupCode { get; set; }
+
+    /// <summary>The absolute file the setup code is written to (0600 on Unix); kept across restarts until the setup or 7 days.</summary>
+    public string? SetupCodeFile { get; set; }
+
+    /// <summary>The page of the app's UI the setup link points to (<c>&lt;public origin&gt;&lt;path&gt;#code=…</c>).</summary>
+    public string SetupPagePath { get; set; } = DefaultSetupPagePath;
+
+    /// <summary>
+    /// Server mode: lets an owner without an authenticator sign in with the password alone (a warning at every start). Off by default: then
+    /// the server mode requires the authenticator at setup and at every sign-in.
+    /// </summary>
+    public bool AllowPasswordOnlyInServerMode { get; set; }
+
+    /// <summary>With the MCP area on, creating an access token needs a fresh sign-in or step-up (default on).</summary>
+    public bool FreshSignInForMcpTokens { get; set; } = true;
+
+    internal static bool IsIssuerValid(string? issuer) =>
+        !string.IsNullOrWhiteSpace(issuer) && issuer.Length <= MaxIssuerLength && !issuer.Contains(IssuerSeparator);
+
+    internal bool AreNamesValid() =>
+        !string.IsNullOrWhiteSpace(SchemeName) && !string.IsNullOrWhiteSpace(SessionClaimType) && IsCookieNameValid(CookieName);
+
+    internal bool IsSetupPagePathValid() => SetupPagePath is { Length: > 0 } path && path[0] == PathRoot;
+
+    /// <param name="hosting">The hosting options: the server mode always requires the setup code</param>
+    internal bool NeedsSetupCode(KcHostingOptions hosting) => hosting.IsServer || RequireSetupCode;
+
+    /// <param name="hosting">The hosting options</param>
+    internal bool IsSetupCodeFileValid(KcHostingOptions hosting) =>
+        !NeedsSetupCode(hosting) || (SetupCodeFile is { } file && Path.IsPathFullyQualified(file));
+
+    private static bool IsCookieNameValid(string? name)
+    {
+        try
+        {
+            KcHostingCookies.Name(name ?? string.Empty, KcHostingMode.Local);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+}
