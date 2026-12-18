@@ -22,6 +22,8 @@ namespace Klacks.Common.Api.Mcp;
 /// </summary>
 public sealed class KcMcpLimits
 {
+    private int? _removedJobWaitSeconds;
+
     public const int DefaultFailedSignInsPerAddress = 20;
     public const int DefaultFailedSignInsGlobal = 200;
     public const int DefaultFailureWindowSeconds = 60;
@@ -40,6 +42,9 @@ public sealed class KcMcpLimits
     public const int DefaultJobRetentionMinutes = 30;
     public const int DefaultMaxRetainedJobs = 256;
     public const int DefaultJobStopWaitSeconds = 10;
+
+    public const string JobWaitSecondsRemovedMessage =
+        "MCP Limits.JobWaitSeconds was removed: set Limits.JobWaitMilliseconds (configuration key Mcp:Limits:JobWaitMilliseconds; 25 s = 25000) instead.";
 
     public int FailedSignInsPerAddress { get; set; } = DefaultFailedSignInsPerAddress;
 
@@ -72,6 +77,19 @@ public sealed class KcMcpLimits
     /// <summary>How long <c>McpJobRegistry.WaitAsync</c> waits for a job, in milliseconds (default 25 000; was <c>JobWaitSeconds</c>).</summary>
     public int JobWaitMilliseconds { get; set; } = DefaultJobWaitMilliseconds;
 
+    /// <summary>
+    /// Removed (2026-12-18): use <see cref="JobWaitMilliseconds"/>. Kept only so that an app which binds an old configuration
+    /// (<c>Mcp:Limits:JobWaitSeconds</c>) into the options fails at the start instead of silently getting the default; code that sets it
+    /// does not compile.
+    /// </summary>
+    [Obsolete(JobWaitSecondsRemovedMessage, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public int? JobWaitSeconds
+    {
+        get => _removedJobWaitSeconds;
+        set => _removedJobWaitSeconds = value;
+    }
+
     public int JobRetentionMinutes { get; set; } = DefaultJobRetentionMinutes;
 
     public int MaxRetainedJobs { get; set; } = DefaultMaxRetainedJobs;
@@ -86,6 +104,8 @@ public sealed class KcMcpLimits
             FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken,
             CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitMilliseconds, JobRetentionMinutes, MaxRetainedJobs,
         }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0;
+
+    internal bool UsesRemovedJobWaitSeconds() => _removedJobWaitSeconds is not null;
 
     /// <summary>True when the call and job limits nest: per token &lt;= per owner &lt; global (calls) and per process (jobs).</summary>
     public bool AreConsistent() =>

@@ -555,8 +555,10 @@ README section 8 (and 10 for P3) updated in the same commit.
   new key `mcp-settings.clipboard-history` (de/en/fr/it) under the shown token: a copied token may stay in the clipboard history.
 - **P10 untrusted-content notice:** `o.Mcp.UntrustedContentNotice` (default the former constant; not blank, at most 1000
   characters, checked at start) is the frame's `notice`; key order of the frame unchanged.
-- **P11 job wait in ms:** **BREAKING:** old `Limits.JobWaitSeconds` (25) → new `Limits.JobWaitMilliseconds` (25 000); the old
-  configuration key is no longer read.
+- **P11 job wait in ms:** **BREAKING:** old `Limits.JobWaitSeconds` (25) → new `Limits.JobWaitMilliseconds` (25 000). Follow-up
+  (PC 1): the old setting is never silently ignored. The library binds no configuration; an app that binds a section into `o.Mcp`
+  with `JobWaitSeconds` gets a start error naming `Mcp:Limits:JobWaitMilliseconds` (hidden `[Obsolete(error: true)]` property kept
+  only for that detection; setting it in code does not compile).
 - **P12 creation window: not changed.** The library has no label-uniqueness ("name") check, so there is no name-check-vs-insert
   gap; count of active tokens and insert run in one transaction under `LOCK TABLE … SHARE ROW EXCLUSIVE` (self-conflicting, so
   creations of one table serialise). The existing test `Parallel_creations_never_pass_the_limit` (8 parallel creations, limit 3)

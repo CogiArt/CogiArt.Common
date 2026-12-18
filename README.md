@@ -1041,8 +1041,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   violations.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitMilliseconds` (25 000; **BREAKING** since 2026-12-18, P11:
-  old `Limits.JobWaitSeconds` (whole seconds) → new `Limits.JobWaitMilliseconds`; a configuration key `Mcp:Limits:JobWaitSeconds` is no
-  longer read and falls back to the default), `Find` gives
+  old `Limits.JobWaitSeconds` (whole seconds) → new `Limits.JobWaitMilliseconds`. The library binds no configuration itself; the old
+  value can only arrive through the app, in code (then it does not compile: the old property is `[Obsolete(error: true)]`) or by the
+  app binding a configuration section such as `Mcp:Limits:JobWaitSeconds` into `o.Mcp`; that **stops the start** with
+  `KcMcpLimits.JobWaitSecondsRemovedMessage`, which names `Mcp:Limits:JobWaitMilliseconds`), `Find` gives
   the status; both only to the same token. `TryStart` answers `TokenBusy` with the id of the token's running job in `JobId` (the one started
   last when `JobsPerToken` > 1; since 2026-12-18, P7), so a tool can tell the caller which job to wait for instead of tracking it
   itself; `OwnerBusy`, `ProcessBusy` and `StartLimitReached` carry no id (another token's job stays invisible). An app that read `JobId != null`

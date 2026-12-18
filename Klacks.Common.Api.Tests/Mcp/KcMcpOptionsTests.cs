@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp;
 using Klacks.Common.Api.Tests.Integration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Shouldly;
@@ -100,6 +101,20 @@ public class KcMcpOptionsTests
 
     [Test]
     public void The_job_wait_defaults_to_25_seconds_in_milliseconds() => new KcMcpLimits().JobWaitMilliseconds.ShouldBe(25_000);
+
+    [Test]
+    public void The_removed_job_wait_seconds_from_a_bound_configuration_stops_the_start_naming_the_new_key() =>
+        StartFails(options => Section("JobWaitSeconds", "25").Bind(options)).ShouldContain(KcMcpLimits.JobWaitSecondsRemovedMessage);
+
+    [Test]
+    public void The_job_wait_in_milliseconds_binds_from_a_configuration() =>
+        Value(options => Section("JobWaitMilliseconds", "1500").Bind(options)).Mcp.Limits.JobWaitMilliseconds.ShouldBe(1500);
+
+    private static IConfigurationSection Section(string limit, string value) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [$"Mcp:Limits:{limit}"] = value })
+            .Build()
+            .GetSection("Mcp");
 
     [Test]
     public void A_zero_job_wait_stops_the_start() =>
