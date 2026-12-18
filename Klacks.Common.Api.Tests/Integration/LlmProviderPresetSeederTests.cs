@@ -31,7 +31,7 @@ public class LlmProviderPresetSeederTests
         providers.Single(provider => provider.ProviderId == LlmProviderIds.Anthropic).ApiVersion.ShouldBe("2023-06-01");
         var qwen = providers.Single(provider => provider.ProviderId == LlmProviderIds.Qwen);
         qwen.ProviderName.ShouldBe("Qwen Cloud");
-        qwen.BaseUrl.ShouldBe("https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/");
+        qwen.BaseUrl.ShouldBe("https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/");
         qwen.RequiresApiKey.ShouldBeTrue();
         providers.ShouldAllBe(provider => provider.Priority == LlmProviderRules.DefaultPriority);
         (await check.Set<LlmModelSetting>().CountAsync()).ShouldBe(0);

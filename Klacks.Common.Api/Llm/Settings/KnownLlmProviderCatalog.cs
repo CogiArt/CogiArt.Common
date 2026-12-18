@@ -9,18 +9,17 @@ namespace Klacks.Common.Api.Llm.Settings;
 /// its version header. Every other id is called through the OpenAI-compatible client. The Chinese providers are listed with their
 /// international endpoint only; their keys are bound to the region where they were created. These four were added on 2026-12-05
 /// from the providers' official docs (not from the reference implementation); each answered 401 to a keyless models request. Qwen
-/// keys are issued by Qwen Cloud since 2026-12-09: its entry is the pay-as-you-go endpoint in Singapore (also 401 without a key). The
-/// Token Plan endpoint is never listed: Qwen Cloud allows Token Plan keys only in interactive coding and agent tools, not in an app
-/// backend. Qwen Cloud is also a preset since 2026-12-10, with the same pay-as-you-go endpoint. A stored provider keeps its own stored
-/// address.
+/// keys are issued by Qwen Cloud since 2026-12-09. Since 2026-12-18 its entry is the Token Plan address; a pay-as-you-go key needs the
+/// pay-as-you-go address, which the user enters. Qwen Cloud is also a preset since 2026-12-10, with the same address. A stored provider
+/// keeps its own stored address.
 /// </summary>
 public static class KnownLlmProviderCatalog
 {
     private const string PresetApiVersion = "v1";
     private const string AnthropicApiVersion = "2023-06-01";
 
-    /// <summary>The pay-as-you-go endpoint of Qwen Cloud (Singapore), shared with the preset of the same id.</summary>
-    public const string QwenCloudEndpoint = "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/";
+    /// <summary>The Token Plan endpoint of Qwen Cloud, shared with the preset of the same id.</summary>
+    public const string QwenCloudEndpoint = "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/";
 
     public static IReadOnlyList<KnownLlmProviderEntry> Entries { get; } =
     [

@@ -3,9 +3,8 @@
 namespace Klacks.Common.Api.Llm.Settings;
 
 /// <summary>
-/// The seven providers the first start stores. Qwen Cloud is seeded with its pay-as-you-go endpoint, never the Token Plan endpoint:
-/// Qwen Cloud allows Token Plan keys only in interactive coding and agent tools, not in an app backend. Ollama runs on this machine
-/// and needs no key.
+/// The seven providers the first start stores. Qwen Cloud is preset with its Token Plan address; a pay-as-you-go key needs the
+/// pay-as-you-go address, entered by the user. Ollama runs on this machine and needs no key.
 /// </summary>
 public static class LlmProviderPresets
 {
