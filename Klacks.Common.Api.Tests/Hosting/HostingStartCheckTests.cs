@@ -19,7 +19,7 @@ namespace Klacks.Common.Api.Tests.Hosting;
 
 /// <summary>
 /// The start check on real hosts: a web host and a headless host refuse the server mode with the problem text before anything starts,
-/// the local mode starts as before and only logs its warnings (read from the host configuration: urls and Kestrel endpoints), and a mode
+/// the local mode with LAN access and its host filter off starts and logs its wildcard warning, and a mode
 /// set outside the <c>AddKlacksCommon</c> callback stops the start. Only the EF model is read; the database port is closed.
 /// </summary>
 [TestFixture]
@@ -56,16 +56,19 @@ public class HostingStartCheckTests
     }
 
     [Test]
-    public async Task The_local_mode_starts_and_warns_about_a_listener_beyond_this_computer()
+    public async Task The_local_mode_with_lan_access_and_its_host_filter_off_starts_and_warns_about_a_wildcard_host()
     {
         var logs = new LogCapture();
 
         await using var app = await StartWebAsync(
-            _ => { },
+            hosting =>
+            {
+                hosting.AllowLanAccess = true;
+                hosting.LocalHostFilteringEnabled = false;
+            },
             new() { ["Kestrel:Endpoints:Lan:Url"] = "http://0.0.0.0:5180", ["AllowedHosts"] = "*" },
             logs);
 
-        logs.Messages.ShouldContain(KcHostingWarnings.NonLoopbackBindingWarning);
         logs.Messages.ShouldContain(KcHostingWarnings.AllowedHostsWildcardWarning);
     }
 

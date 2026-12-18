@@ -7,7 +7,9 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// Allows exactly the host of the public origin in the server mode (registered only there) and refuses a request without a host. It runs
+/// Allows exactly the host of the public origin in the server mode, and in the local mode (unless
+/// <see cref="KcHostingOptions.LocalHostFilteringEnabled"/> is off) this computer's names (localhost, 127.0.0.1, [::1]) and, with
+/// <see cref="KcHostingOptions.AllowLanAccess"/>, the LAN hosts; both refuse a request without a host. It runs
 /// before the host's own <c>AllowedHosts</c> post-configuration, which fills the list only when it is empty.
 /// </summary>
 /// <param name="options">The hosting options</param>
@@ -15,8 +17,20 @@ public sealed class KcHostFilteringSetup(IOptions<KlacksCommonOptions> options) 
 {
     public void Configure(HostFilteringOptions filtering)
     {
-        var host = KcPublicOriginRule.HostOf(options.Value.Hosting.PublicOrigin);
-        if (!options.Value.Hosting.IsServer || host is null)
+        var hosting = options.Value.Hosting;
+        if (!hosting.IsServer)
+        {
+            if (hosting.LocalHostFilteringEnabled)
+            {
+                filtering.AllowedHosts = KcAllowedOrigins.LocalHosts(hosting).ToList();
+                filtering.AllowEmptyHosts = false;
+            }
+
+            return;
+        }
+
+        var host = KcPublicOriginRule.HostOf(hosting.PublicOrigin);
+        if (host is null)
         {
             return;
         }

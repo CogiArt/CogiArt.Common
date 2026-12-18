@@ -138,7 +138,7 @@ public class SpeechTranscribeEndpointTests
         await ConfigureAsync();
         var wav = TestWav.Pcm16Mono(marker: AudioMarker);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{TranscribePath}?language={language}") { Content = WavContent(wav) };
-        request.Headers.Add("Origin", "http://127.0.0.1:5080");
+        request.Headers.Add("Origin", "http://localhost");
         request.Headers.Add("Referer", "http://127.0.0.1:5080/notes");
 
         var response = await _client.SendAsync(request);

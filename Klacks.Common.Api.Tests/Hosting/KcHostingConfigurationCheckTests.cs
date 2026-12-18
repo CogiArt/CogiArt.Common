@@ -31,12 +31,18 @@ public class KcHostingConfigurationCheckTests
     }
 
     [Test]
-    public void The_local_mode_is_never_refused()
+    public void The_local_mode_ignores_the_server_settings_and_refuses_only_a_binding_beyond_this_computer()
     {
         var local = new KcHostingOptions { PublicOrigin = "http://anything", TrustedProxyNetwork = "x", UnixSocketPath = "relative" };
+        var loopback = new KcListeners("http://127.0.0.1:5180;http://[::1]:5181", null, null, ["http://localhost:5182", SocketUrl]);
 
-        KcHostingConfigurationCheck.FindProblems(local, Tcp, "*", isDevelopment: true, hasWebServer: true).ShouldBeEmpty();
+        KcHostingConfigurationCheck.FindProblems(local, loopback, "*", isDevelopment: true, hasWebServer: true).ShouldBeEmpty();
         KcHostingConfigurationCheck.FindProblems(new KcHostingOptions(), KcListeners.Unknown, null, false, true).ShouldBeEmpty();
+        KcHostingConfigurationCheck.FindProblems(local, Tcp, null, false, hasWebServer: true)
+            .ShouldBe([KcHostingConfigurationCheck.LanAccessRequiredProblem]);
+        KcHostingConfigurationCheck.FindProblems(local, Tcp, null, false, hasWebServer: false).ShouldBeEmpty();
+        local.AllowLanAccess = true;
+        KcHostingConfigurationCheck.FindProblems(local, Tcp, null, false, hasWebServer: true).ShouldBeEmpty();
     }
 
     [Test]
@@ -290,21 +296,15 @@ public class KcHostingConfigurationCheckTests
     }
 
     [Test]
-    public void The_local_mode_warns_about_a_wildcard_host_and_a_listener_beyond_this_computer()
+    public void The_local_mode_warns_about_a_wildcard_host_only_with_its_own_host_filter_off()
     {
         var local = new KcHostingOptions();
 
-        KcHostingWarnings.Find(local, new KcListeners("http://127.0.0.1:5180", null, null, ["http://localhost:5181"]), "localhost")
-            .ShouldBeEmpty();
-        KcHostingWarnings.Find(local, new KcListeners(SocketUrl, null, null, []), null).ShouldBeEmpty();
-        KcHostingWarnings.Find(local, KcListeners.Unknown, "localhost;*")
-            .ShouldBe([KcHostingWarnings.AllowedHostsWildcardWarning]);
-        KcHostingWarnings.Find(local, new KcListeners("http://0.0.0.0:5180", null, null, []), null)
-            .ShouldBe([KcHostingWarnings.NonLoopbackBindingWarning]);
-        KcHostingWarnings.Find(local, new KcListeners(null, "8080", null, []), null).ShouldBe([KcHostingWarnings.NonLoopbackBindingWarning]);
-        KcHostingWarnings.Find(local, new KcListeners(null, null, null, ["http://192.168.1.5:5180"]), null)
-            .ShouldBe([KcHostingWarnings.NonLoopbackBindingWarning]);
-        KcHostingWarnings.Find(Server(), Tcp, "*").ShouldBeEmpty();
+        KcHostingWarnings.Find(local, "localhost;*").ShouldBeEmpty();
+        local.LocalHostFilteringEnabled = false;
+        KcHostingWarnings.Find(local, "localhost").ShouldBeEmpty();
+        KcHostingWarnings.Find(local, "localhost;*").ShouldBe([KcHostingWarnings.AllowedHostsWildcardWarning]);
+        KcHostingWarnings.Find(Server(), "*").ShouldBeEmpty();
     }
 
     private static IReadOnlyList<string> Problems(KcHostingOptions options, string? allowedHosts, KcListeners? listeners = null) =>

@@ -1,0 +1,294 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Hosting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Hosting;
+
+/// <summary>
+/// The local mode: a host filter for this computer's names (127.0.0.1, localhost, [::1]; LAN names only with AllowLanAccess), the Origin
+/// rule for writes with same-port loopback origins as the app's own (any of the three names), explicit extra origins (browser
+/// extensions, also as a per-browser wildcard), Tauri origins only when opted in, both opt-outs, and the start refused for a binding beyond
+/// this computer unless AllowLanAccess (configuration and a listener added in code). The browser-extension pattern (anonymous pairing,
+/// bearer writes on parametrised routes, Origin of the extension) is proven in both modes.
+/// </summary>
+[TestFixture]
+public class LocalModeTests
+{
+    private const string WritePath = "/write";
+    private const string ApiBase = "http://127.0.0.1:5180/";
+    private const string ChromeExtension = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    private const string FirefoxExtension = "moz-extension://0f8e8a2c-5b1d-4e3a-9c1f-2a7b6d4e8f10";
+
+    [TestCase("127.0.0.1:5180", HttpStatusCode.OK)]
+    [TestCase("localhost:5180", HttpStatusCode.OK)]
+    [TestCase("[::1]:5180", HttpStatusCode.OK)]
+    [TestCase("LOCALHOST:5180", HttpStatusCode.OK)]
+    [TestCase("evil.example:5180", HttpStatusCode.BadRequest)]
+    [TestCase("192.168.1.20:5180", HttpStatusCode.BadRequest)]
+    [TestCase("pc.lan:5180", HttpStatusCode.BadRequest)]
+    public async Task The_host_filter_accepts_this_computers_names_only(string host, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting => hosting.LanHosts = ["pc.lan"]);
+
+        (await SendAsync(app, HttpMethod.Get, host, origin: null)).StatusCode.ShouldBe(expected);
+    }
+
+    [TestCase("pc.lan:5180", HttpStatusCode.OK)]
+    [TestCase("192.168.1.20:5180", HttpStatusCode.OK)]
+    [TestCase("other.lan:5180", HttpStatusCode.BadRequest)]
+    public async Task With_lan_access_the_host_filter_accepts_the_lan_hosts(string host, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            hosting.AllowLanAccess = true;
+            hosting.LanHosts = ["pc.lan", "192.168.1.20"];
+        });
+
+        (await SendAsync(app, HttpMethod.Get, host, origin: null)).StatusCode.ShouldBe(expected);
+    }
+
+    [TestCase("127.0.0.1:5180", "http://127.0.0.1:5180", "same-origin", HttpStatusCode.OK)]
+    [TestCase("127.0.0.1:5180", "http://localhost:5180", "cross-site", HttpStatusCode.OK)]
+    [TestCase("127.0.0.1:5180", "http://[::1]:5180", "cross-site", HttpStatusCode.OK)]
+    [TestCase("localhost:5180", "http://127.0.0.1:5180", null, HttpStatusCode.OK)]
+    [TestCase("[::1]:5180", "http://LOCALHOST:5180", null, HttpStatusCode.OK)]
+    [TestCase("127.0.0.1:5180", "http://localhost:4300", "same-site", HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "https://127.0.0.1:5180", null, HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "https://evil.example", "cross-site", HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "null", null, HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "http://pc.lan:5180", null, HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "tauri://localhost", null, HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", "http://tauri.localhost", null, HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", ChromeExtension, "none", HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", null, "cross-site", HttpStatusCode.Forbidden)]
+    [TestCase("127.0.0.1:5180", null, null, HttpStatusCode.OK)]
+    public async Task Writes_need_a_same_port_loopback_origin(string host, string? origin, string? fetchSite, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting => hosting.LanHosts = ["pc.lan"]);
+
+        (await SendAsync(app, HttpMethod.Post, host, origin, fetchSite)).StatusCode.ShouldBe(expected);
+    }
+
+    [TestCase(null, HttpStatusCode.Forbidden)]
+    [TestCase("same-origin", HttpStatusCode.OK)]
+    public async Task A_cookie_write_without_origin_needs_a_same_origin_fetch(string? fetchSite, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", origin: null, fetchSite, cookie: "session=1")).StatusCode.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task With_lan_access_a_same_port_lan_origin_passes()
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            hosting.AllowLanAccess = true;
+            hosting.LanHosts = ["pc.lan"];
+        });
+
+        (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://pc.lan:5180")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://pc.lan:4300")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [TestCase("tauri://localhost")]
+    [TestCase("http://tauri.localhost")]
+    [TestCase("https://tauri.localhost")]
+    public async Task Tauri_origins_pass_only_when_opted_in(string origin)
+    {
+        await using var app = await StartAsync(hosting => hosting.AllowTauriOrigins = true);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", origin, "cross-site")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase(null)]
+    [TestCase("none")]
+    [TestCase("cross-site")]
+    public async Task An_allowed_extension_origin_passes_whatever_the_fetch_site(string? fetchSite)
+    {
+        await using var app = await StartAsync(hosting => hosting.AllowedOrigins = [ChromeExtension.ToUpperInvariant()]);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", ChromeExtension, fetchSite)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba", fetchSite))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task The_opt_outs_switch_off_the_origin_rule_and_the_host_filter()
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            hosting.LocalOriginRuleEnabled = false;
+            hosting.LocalHostFilteringEnabled = false;
+        });
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://evil.example", "cross-site")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Get, "evil.example:5180", origin: null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase("Kestrel:Endpoints:Lan:Url", "http://0.0.0.0:5180")]
+    [TestCase("Kestrel:Endpoints:Lan:Url", "http://192.168.1.20:5180")]
+    [TestCase("urls", "http://*:5180")]
+    [TestCase("http_ports", "8080")]
+    [TestCase("https_ports", "8443")]
+    public async Task A_binding_beyond_this_computer_stops_the_start_unless_lan_access_is_allowed(string key, string value)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() =>
+            HostingStartCheckTests.StartWebAsync(_ => { }, configuration: new() { [key] = value }));
+
+        failure.Message.ShouldStartWith(KcHostingConfigurationCheck.LocalStartRefusedPrefix);
+        failure.Message.ShouldContain("Hosting:AllowLanAccess");
+        failure.Message.ShouldContain("options.Hosting.AllowLanAccess");
+        await using var allowed = await HostingStartCheckTests.StartWebAsync(
+            hosting => hosting.AllowLanAccess = true, configuration: new() { [key] = value });
+    }
+
+    [Test]
+    public async Task A_loopback_binding_starts()
+    {
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            _ => { },
+            configuration: new() { ["Kestrel:Endpoints:A:Url"] = "http://127.0.0.1:5180", ["urls"] = "http://localhost:5181;http://[::1]:5182" });
+    }
+
+    [Test]
+    public async Task A_listener_added_in_code_beyond_this_computer_stops_the_host()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenAnyIP(0));
+        builder.Services.AddDbContext<Integration.PreferencesOnlyTestDbContext>(
+            options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
+        builder.Services.AddKlacksCommon<Integration.PreferencesOnlyTestDbContext>(options => options.Speech.Enabled = false);
+        await using var app = builder.Build();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => app.StartAsync());
+
+        failure.Message.ShouldStartWith(KcHostingConfigurationCheck.LocalStartRefusedPrefix);
+        failure.Message.ShouldContain("options.Hosting.AllowLanAccess");
+    }
+
+    [TestCase("*")]
+    [TestCase("null")]
+    [TestCase("https://*.example.org")]
+    [TestCase("http://localhost:4300/app")]
+    [TestCase("localhost:4300")]
+    public async Task A_wrong_allowed_origin_stops_the_start(string origin)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() =>
+            HostingStartCheckTests.StartWebAsync(hosting => hosting.AllowedOrigins = [origin]));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.AllowedOriginsProblem);
+    }
+
+    [TestCase("http://pc.lan")]
+    [TestCase("pc.lan:5180")]
+    [TestCase("*.lan")]
+    public async Task A_wrong_lan_host_stops_the_start(string lanHost)
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() =>
+            HostingStartCheckTests.StartWebAsync(hosting => hosting.LanHosts = [lanHost]));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.LanHostsProblem);
+    }
+
+    [TestCase(false, "POST", "/api/device/pair")]
+    [TestCase(false, "PUT", "/api/device/entries/7")]
+    [TestCase(false, "DELETE", "/api/device/entries/7")]
+    [TestCase(true, "POST", "/api/device/pair")]
+    [TestCase(true, "PUT", "/api/device/entries/7")]
+    [TestCase(true, "DELETE", "/api/device/entries/7")]
+    public async Task A_browser_extension_with_a_device_token_works_in_both_modes_only_when_allowed(bool server, string method, string path)
+    {
+        foreach (var (origin, fetchSite) in new[] { (ChromeExtension, "none"), (FirefoxExtension, "cross-site"), (ChromeExtension, (string?)null) })
+        {
+            (await ExtensionWriteAsync(server, allowed: false, method, path, origin, fetchSite)).ShouldBe(HttpStatusCode.Forbidden);
+            (await ExtensionWriteAsync(server, allowed: true, method, path, origin, fetchSite)).ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    private static async Task<HttpStatusCode> ExtensionWriteAsync(
+        bool server, bool allowed, string method, string path, string origin, string? fetchSite)
+    {
+        void Configure(KcHostingOptions hosting)
+        {
+            hosting.OriginRuleCookieNames = ["session"];
+            if (allowed)
+            {
+                hosting.AllowedOrigins = ["chrome-extension://*", "moz-extension://*"];
+            }
+        }
+
+        var request = new HttpRequestMessage(new HttpMethod(method), path);
+        request.Headers.TryAddWithoutValidation("Origin", origin);
+        if (fetchSite is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", fetchSite);
+        }
+
+        if (!path.EndsWith("/pair", StringComparison.Ordinal))
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer device-token");
+        }
+
+        if (server)
+        {
+            await using var host = await ServerModeHost.StartAsync(map: MapDevice, hosting: Configure);
+            return (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode;
+        }
+
+        await using var app = await StartAsync(Configure);
+        var client = app.GetTestClient();
+        client.BaseAddress = new Uri(ApiBase);
+        return (await client.SendAsync(request)).StatusCode;
+    }
+
+    private static void MapDevice(WebApplication app)
+    {
+        app.MapPost("/api/device/pair", () => "paired");
+        app.MapMethods("/api/device/entries/{id}", ["PUT", "DELETE"], (string id) => id);
+    }
+
+    private static Task<WebApplication> StartAsync(Action<KcHostingOptions>? hosting = null) =>
+        HostingStartCheckTests.StartWebAsync(
+            options => hosting?.Invoke(options),
+            pipeline: app =>
+            {
+                app.MapMethods(WritePath, ["GET", "POST"], () => "ok");
+                MapDevice(app);
+            });
+
+    private static Task<HttpResponseMessage> SendAsync(
+        WebApplication app, HttpMethod method, string host, string? origin, string? fetchSite = null, string? cookie = null)
+    {
+        var client = app.GetTestClient();
+        client.BaseAddress = new Uri($"http://{host}/");
+        var request = new HttpRequestMessage(method, WritePath);
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+        }
+
+        if (fetchSite is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", fetchSite);
+        }
+
+        if (cookie is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Cookie", cookie);
+        }
+
+        return client.SendAsync(request);
+    }
+}

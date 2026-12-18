@@ -14,10 +14,11 @@ namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
 /// Registers the hosting area. Every mode gets the start check (<see cref="KcHostingStartCheckService"/>, a lifecycle service, so a
-/// headless host is checked as well); the local mode adds nothing else. The server mode adds the Unix socket listener
-/// (<see cref="KcUnixSocketKestrelSetup"/>), the allowed host (<see cref="KcHostFilteringSetup"/>), the leftover flag of the forwarded headers
+/// headless host is checked as well), the allowed hosts (<see cref="KcHostFilteringSetup"/>), the listeners and the steps in front of the
+/// app's pipeline (<see cref="KcHostingStartupFilter"/>: in the local mode the host filter and the Origin rule). The server mode adds the
+/// Unix socket listener (<see cref="KcUnixSocketKestrelSetup"/>), the leftover flag of the forwarded headers
 /// (<see cref="KcForwardedHeadersState"/>), the socket gate and file-system port (<see cref="KcUnixSocketGate"/>, <see cref="IKcUnixFileSystem"/>,
-/// the app's registration before <c>AddKlacksCommon</c> wins) and the steps in front of the app's pipeline (<see cref="KcHostingStartupFilter"/>).
+/// the app's registration before <c>AddKlacksCommon</c> wins).
 /// </summary>
 public static class HostingServiceCollectionExtensions
 {
@@ -26,20 +27,20 @@ public static class HostingServiceCollectionExtensions
     internal static IServiceCollection AddKlacksCommonHosting(this IServiceCollection services, KcHostingMode mode)
     {
         services.AddSingleton<IHostedService, KcHostingStartCheckService>();
+        services.AddSingleton<IConfigureOptions<HostFilteringOptions>, KcHostFilteringSetup>();
+        services.AddSingleton(provider => KcListeners.From(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Hosting is { IsServer: true } hosting ? hosting.UnixSocketPath : null));
+        services.AddTransient<IStartupFilter, KcHostingStartupFilter>();
         if (mode != KcHostingMode.Server)
         {
             return services;
         }
 
         services.AddSingleton<IConfigureOptions<KestrelServerOptions>, KcUnixSocketKestrelSetup>();
-        services.AddSingleton<IConfigureOptions<HostFilteringOptions>, KcHostFilteringSetup>();
         services.AddSingleton<KcForwardedHeadersState>();
         services.AddSingleton<KcUnixSocketGate>();
         services.TryAddSingleton<IKcUnixFileSystem, KcUnixFileSystem>();
-        services.AddSingleton(provider => KcListeners.From(
-            provider.GetRequiredService<IConfiguration>(),
-            provider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Hosting.UnixSocketPath));
-        services.AddTransient<IStartupFilter, KcHostingStartupFilter>();
         return services;
     }
 }

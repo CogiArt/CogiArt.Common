@@ -7,18 +7,20 @@ namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
 /// The configuration part of the start check of the server mode (fail closed): it names every setting that is missing or wrong, and the
-/// start stops when it names one. The local mode is never refused. The reverse proxy is trusted in exactly one of two ways. A proxy on
+/// start stops when it names one. The reverse proxy is trusted in exactly one of two ways. A proxy on
 /// the same server reaches the API over a Unix domain socket: every listener is such a socket and <c>TrustedProxyNetwork</c> is empty;
 /// only a process that may open the socket file (the proxy) can send forwarded headers. A proxy elsewhere (a Docker network) connects
 /// over TCP from a private network of its own (RFC 1918 or IPv6 unique local, not wider than a /16 or a /64), and no listener is a
 /// socket. Loopback (<c>127.0.0.1/32</c>, <c>::1/128</c>) is never trusted: every process of the server can open a loopback port and would
 /// set the client address the brakes count. A named pipe is refused (its connections have no address either, so they would pass as the
 /// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
-/// origin and host rules do not apply.
+/// origin and host rules do not apply. The local mode is refused only for a listener beyond this computer without
+/// <c>AllowLanAccess</c>; both modes refuse a malformed <c>AllowedOrigins</c> or <c>LanHosts</c> entry.
 /// </summary>
 public static class KcHostingConfigurationCheck
 {
     public const string StartRefusedPrefix = "The app does not start in the server mode: ";
+    public const string LocalStartRefusedPrefix = "The app does not start in the local mode: ";
     public const string ProblemSeparator = " ";
 
     public const string UnknownModeProblem = "Hosting.Mode must be Local or Server.";
@@ -45,6 +47,12 @@ public static class KcHostingConfigurationCheck
         "A listener added in code does not fit the proxy trust: next to a trusted Unix socket only Unix sockets, next to Hosting.TrustedProxyNetwork no Unix socket or named pipe (such a connection has no client address); remove it.";
     public const string ForwardedHeadersEnabledProblem =
         "ForwardedHeaders_Enabled (ASPNETCORE_FORWARDEDHEADERS_ENABLED) must be off in the server mode: it trusts forwarded headers from every caller; the library applies them from the trusted proxy only.";
+    public const string LanAccessRequiredProblem =
+        "The API listens on an address other than this computer (urls, ASPNETCORE_URLS, Kestrel:Endpoints, a listener added in code, or the port settings http_ports/https_ports, e.g. ASPNETCORE_HTTP_PORTS, which listen on every interface). The local mode serves this computer only; to serve the local network set Hosting:AllowLanAccess = true (options.Hosting.AllowLanAccess) and name the LAN host names in Hosting:LanHosts, or use the server mode behind a reverse proxy.";
+    public const string AllowedOriginsProblem =
+        "Hosting.AllowedOrigins must hold origins (scheme://host[:port], e.g. chrome-extension://<id> or http://localhost:4300) or chrome-extension://* / moz-extension://*; '*', 'null', paths and other wildcards are refused.";
+    public const string LanHostsProblem =
+        "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
     public const string DevelopmentProblem =
         "The server mode does not start in the Development environment (it shows detailed error pages).";
 
@@ -68,12 +76,17 @@ public static class KcHostingConfigurationCheck
             return [UnknownModeProblem];
         }
 
+        var problems = new List<string>(FindOriginListProblems(options));
         if (!options.IsServer)
         {
-            return [];
+            if (hasWebServer && !options.AllowLanAccess && ListensBeyondThisComputer(listeners))
+            {
+                problems.Add(LanAccessRequiredProblem);
+            }
+
+            return problems;
         }
 
-        var problems = new List<string>();
         if (isDevelopment)
         {
             problems.Add(DevelopmentProblem);
@@ -112,6 +125,34 @@ public static class KcHostingConfigurationCheck
         }
 
         return problems;
+    }
+
+    /// <summary>
+    /// True when a configured listener is not only this computer: a port setting (every interface) or a URL whose host is not loopback
+    /// (a Unix domain socket and a named pipe are local).
+    /// </summary>
+    /// <param name="listeners">Where the API listens</param>
+    public static bool ListensBeyondThisComputer(KcListeners listeners) =>
+        !string.IsNullOrWhiteSpace(listeners.HttpPorts)
+        || !string.IsNullOrWhiteSpace(listeners.HttpsPorts)
+        || listeners.ConfiguredUrls().Any(IsBeyondThisComputer);
+
+    /// <summary>True when a binding URL or bound address is neither loopback nor a Unix domain socket nor a named pipe.</summary>
+    /// <param name="url">A binding URL or a bound address</param>
+    public static bool IsBeyondThisComputer(string url) =>
+        !KcListeners.IsLoopbackUrl(url) && !KcListeners.IsUnixSocketUrl(url) && !KcListeners.IsUnixSocketAddress(url) && !KcListeners.IsNamedPipeUrl(url);
+
+    private static IEnumerable<string> FindOriginListProblems(KcHostingOptions options)
+    {
+        if ((options.AllowedOrigins ?? []).Any(entry => !KcAllowedOrigins.IsValidEntry(entry)))
+        {
+            yield return AllowedOriginsProblem;
+        }
+
+        if ((options.LanHosts ?? []).Any(host => !KcAllowedOrigins.IsValidHost(host)))
+        {
+            yield return LanHostsProblem;
+        }
     }
 
     /// <summary>True when the proxy is trusted by its Unix domain socket: every listener is a socket and no proxy network is set.</summary>

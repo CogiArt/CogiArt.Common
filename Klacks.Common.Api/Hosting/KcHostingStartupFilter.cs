@@ -12,8 +12,8 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// Puts the server-mode steps in front of the app's own pipeline (registered only in the server mode), so the app's order can neither
-/// skip nor invert them: the host filter (also for hosts built without the default one), 503 until the start check has verified the sockets (<see cref="KcUnixSocketGate"/>), forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>, one hop) from the trusted proxy only (behind
+/// Puts the hosting steps in front of the app's own pipeline, so the app's order can neither skip nor invert them. Local mode: the host
+/// filter (this computer's names) and the Origin rule, each unless opted out. Server mode: the host filter (also for hosts built without the default one), 503 until the start check has verified the sockets (<see cref="KcUnixSocketGate"/>), forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>, one hop) from the trusted proxy only (behind
 /// the Unix socket only for a connection without an IP address, which is the socket; otherwise only from an address in
 /// <c>TrustedProxyNetwork</c>, never from a connection without one;
 /// loopback never), the leftover check (<see cref="KcForwardedHeadersState"/>), HSTS on https answers, the security headers
@@ -63,6 +63,18 @@ public sealed class KcHostingStartupFilter(IOptions<KlacksCommonOptions> options
             }));
             app.UseMiddleware<KcSecurityHeadersMiddleware>();
             app.UseMiddleware<KcOriginRuleMiddleware>();
+        }
+        else
+        {
+            if (hosting.LocalHostFilteringEnabled)
+            {
+                app.UseHostFiltering();
+            }
+
+            if (hosting.LocalOriginRuleEnabled)
+            {
+                app.UseMiddleware<KcOriginRuleMiddleware>();
+            }
         }
 
         next(app);

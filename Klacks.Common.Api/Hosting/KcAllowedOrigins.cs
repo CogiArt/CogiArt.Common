@@ -1,0 +1,93 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Hosting;
+
+/// <summary>
+/// The extra origins the Origin rule accepts in both modes (<see cref="KcHostingOptions.AllowedOrigins"/>, the Tauri origins with
+/// <see cref="KcHostingOptions.AllowTauriOrigins"/>) and the host names of the local mode (this computer's names, with
+/// <see cref="KcHostingOptions.AllowLanAccess"/> also <see cref="KcHostingOptions.LanHosts"/>). An origin is compared in its normal form:
+/// scheme, host and a port other than the scheme's default, in lower case. Only <c>chrome-extension://*</c> and <c>moz-extension://*</c>
+/// are wildcards: they accept every extension of that browser.
+/// </summary>
+public static class KcAllowedOrigins
+{
+    public const string WildcardHost = "*";
+    public const string ChromeExtensionWildcard = "chrome-extension://*";
+    public const string FirefoxExtensionWildcard = "moz-extension://*";
+
+    public static readonly string[] TauriOrigins = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+
+    private static readonly string[] ExtensionWildcards = [ChromeExtensionWildcard, FirefoxExtensionWildcard];
+    private const string RootPath = "/";
+    private const char OpenBracket = '[';
+    private const char CloseBracket = ']';
+
+    /// <summary>The origin in its normal form; null when the value is not an origin (no host, a path, a query, user info or a wildcard).</summary>
+    /// <param name="origin">An origin as configured or as sent in the <c>Origin</c> header</param>
+    public static string? Normalize(string? origin)
+    {
+        if (string.IsNullOrWhiteSpace(origin)
+            || origin.Contains(WildcardHost, StringComparison.Ordinal)
+            || !Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var uri)
+            || uri.Host.Length == 0
+            || uri.UserInfo.Length != 0
+            || (uri.AbsolutePath.Length != 0 && uri.AbsolutePath != RootPath)
+            || uri.Query.Length != 0
+            || uri.Fragment.Length != 0)
+        {
+            return null;
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
+    }
+
+    /// <summary>True for an origin or one of the two extension wildcards.</summary>
+    /// <param name="entry">A configured entry of <see cref="KcHostingOptions.AllowedOrigins"/></param>
+    public static bool IsValidEntry(string? entry) => IsExtensionWildcard(entry) || Normalize(entry) is not null;
+
+    /// <summary>True when the origin is one of the app's extra origins (exact, a matching extension wildcard, or Tauri when opted in).</summary>
+    /// <param name="origin">The value of the <c>Origin</c> header</param>
+    /// <param name="hosting">The hosting options</param>
+    public static bool IsAllowed(string? origin, KcHostingOptions hosting)
+    {
+        var normalized = Normalize(origin);
+        if (normalized is null)
+        {
+            return false;
+        }
+
+        var entries = (hosting.AllowedOrigins ?? []).Concat(hosting.AllowTauriOrigins ? TauriOrigins : []);
+        return entries.Any(entry => IsExtensionWildcard(entry)
+            ? normalized.StartsWith(entry.Trim()[..^WildcardHost.Length], StringComparison.OrdinalIgnoreCase)
+            : string.Equals(Normalize(entry), normalized, StringComparison.Ordinal));
+    }
+
+    /// <summary>True for a host name or IP address without scheme, port, path or wildcard (an IPv6 address with or without brackets).</summary>
+    /// <param name="host">A configured entry of <see cref="KcHostingOptions.LanHosts"/></param>
+    public static bool IsValidHost(string? host) =>
+        !string.IsNullOrWhiteSpace(host) && Uri.CheckHostName(Unbracket(host)) != UriHostNameType.Unknown;
+
+    /// <summary>The host names the local mode accepts: this computer's names and, with LAN access, the LAN hosts (IPv6 in brackets).</summary>
+    /// <param name="hosting">The hosting options</param>
+    public static IReadOnlyList<string> LocalHosts(KcHostingOptions hosting) =>
+        KcHostingDefaults.LoopbackHostNames
+            .Concat(hosting.AllowLanAccess ? (hosting.LanHosts ?? []).Where(IsValidHost).Select(Bracketed) : [])
+            .ToList();
+
+    /// <summary>True when the host (as a browser writes it in an origin or <c>Host</c>, IPv6 in brackets) is one of the local hosts.</summary>
+    /// <param name="host">The host part</param>
+    /// <param name="hosting">The hosting options</param>
+    public static bool IsLocalHost(string host, KcHostingOptions hosting) =>
+        LocalHosts(hosting).Any(candidate => string.Equals(Unbracket(candidate), Unbracket(host), StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsExtensionWildcard(string? entry) =>
+        entry is not null && ExtensionWildcards.Contains(entry.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    private static string Unbracket(string host) => host.Trim().TrimStart(OpenBracket).TrimEnd(CloseBracket);
+
+    private static string Bracketed(string host)
+    {
+        var bare = Unbracket(host);
+        return Uri.CheckHostName(bare) == UriHostNameType.IPv6 ? $"{OpenBracket}{bare}{CloseBracket}" : bare;
+    }
+}

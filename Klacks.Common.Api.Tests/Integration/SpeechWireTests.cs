@@ -110,7 +110,7 @@ public class SpeechWireTests
     public async Task No_origin_cookie_or_guard_header_is_forwarded()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{TranscribePath}?language=de") { Content = Wav(TestWav.Pcm16Mono()) };
-        request.Headers.Add("Origin", "http://127.0.0.1:5080");
+        request.Headers.Add("Origin", "http://localhost");
         request.Headers.Add("Referer", "http://127.0.0.1:5080/notes");
         request.Headers.Add("Cookie", "session=browser-cookie-marker");
         request.Headers.Add("X-Requested-With", "fetch");
@@ -172,7 +172,7 @@ public class SpeechWireTests
         {
             Content = new StringContent("{\"text\":\"Hallo Welt.\",\"language\":\"de\"}", Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("Origin", "http://127.0.0.1:5080");
+        request.Headers.Add("Origin", "http://localhost");
         request.Headers.Add("Referer", "http://127.0.0.1:5080/notes");
         request.Headers.Add("Cookie", "session=browser-cookie-marker");
         request.Headers.Add("X-Requested-With", "fetch");

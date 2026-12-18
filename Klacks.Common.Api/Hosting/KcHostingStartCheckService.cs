@@ -16,8 +16,10 @@ namespace Klacks.Common.Api.Hosting;
 /// The start check of the hosting area. It runs in <see cref="StartingAsync"/>, before any hosted service starts and so before Kestrel
 /// binds a port, and also on a headless host without a request pipeline. The server mode stops the start with an
 /// <see cref="InvalidOperationException"/> that names every problem (<see cref="KcHostingConfigurationCheck"/>, <see cref="KcKeyRingCheck"/>,
-/// <see cref="KcDataPathCheck"/>; the app's folders are its content root and the folder of its binaries); the local mode
-/// only logs the warnings of <see cref="KcHostingWarnings"/>. After the start (<see cref="StartedAsync"/>) the server mode compares the
+/// <see cref="KcDataPathCheck"/>; the app's folders are its content root and the folder of its binaries); the local mode stops it
+/// only for a listener beyond this computer without <c>AllowLanAccess</c> or a malformed origin or LAN host entry, and logs the warnings of
+/// <see cref="KcHostingWarnings"/>. After the start the local mode compares the bound addresses with this computer (a listener added in
+/// code; <see cref="StartedAsync"/>) and the server mode compares the
 /// bound addresses with the trust: while the socket is the trusted proxy, any other bound address (a listener added in code, invisible to
 /// the configuration) stops the host; every socket file gets the mode 0660 and is read back, and a failure stops the host
 /// (<see cref="KcUnixSocketCheck"/>, not on Windows; the socket folders are checked before the start); only then the
@@ -57,11 +59,11 @@ public sealed class KcHostingStartCheckService(
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(
-                KcHostingConfigurationCheck.StartRefusedPrefix + string.Join(KcHostingConfigurationCheck.ProblemSeparator, problems));
+                RefusedPrefix(hosting) + string.Join(KcHostingConfigurationCheck.ProblemSeparator, problems));
         }
 
         var logger = loggers.CreateLogger(KcHostingDefaults.LogCategory);
-        foreach (var warning in KcHostingWarnings.Find(hosting, listeners, allowedHosts))
+        foreach (var warning in KcHostingWarnings.Find(hosting, allowedHosts))
         {
             logger.LogWarning("{HostingWarning}", warning);
         }
@@ -74,17 +76,27 @@ public sealed class KcHostingStartCheckService(
     public Task StartedAsync(CancellationToken cancellationToken)
     {
         var hosting = options.Value.Hosting;
-        if (!hosting.IsServer || !HasWebServer())
+        if (!HasWebServer())
         {
+            return Task.CompletedTask;
+        }
+
+        if (!hosting.IsServer)
+        {
+            if (!hosting.AllowLanAccess && BoundAddresses().Any(KcHostingConfigurationCheck.IsBeyondThisComputer))
+            {
+                throw new InvalidOperationException(
+                    KcHostingConfigurationCheck.LocalStartRefusedPrefix + KcHostingConfigurationCheck.LanAccessRequiredProblem);
+            }
+
             return Task.CompletedTask;
         }
 
         var listeners = KcListeners.From(configuration, hosting.UnixSocketPath);
         var socketTrusted = KcHostingConfigurationCheck.TrustsUnixSocketProxy(hosting.TrustedProxyNetwork, listeners);
-        if (services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses
-                .Any(address => socketTrusted
-                    ? !KcListeners.IsUnixSocketAddress(address)
-                    : KcListeners.IsUnixSocketAddress(address) || KcListeners.IsNamedPipeUrl(address)) == true)
+        if (BoundAddresses().Any(address => socketTrusted
+                ? !KcListeners.IsUnixSocketAddress(address)
+                : KcListeners.IsUnixSocketAddress(address) || KcListeners.IsNamedPipeUrl(address)))
         {
             throw new InvalidOperationException(KcHostingConfigurationCheck.StartRefusedPrefix + KcHostingConfigurationCheck.CodeListenerProblem);
         }
@@ -105,6 +117,12 @@ public sealed class KcHostingStartCheckService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private static string RefusedPrefix(KcHostingOptions hosting) =>
+        hosting.IsServer ? KcHostingConfigurationCheck.StartRefusedPrefix : KcHostingConfigurationCheck.LocalStartRefusedPrefix;
+
+    private IEnumerable<string> BoundAddresses() =>
+        services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
 
     private bool HasWebServer() => services.GetService<IServiceProviderIsService>()?.IsService(typeof(IServer)) == true;
 }

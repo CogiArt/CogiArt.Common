@@ -8,10 +8,13 @@ using Microsoft.Net.Http.Headers;
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// The Origin rule of the server mode for every state-changing request (any method but GET, HEAD, OPTIONS and TRACE) and every WebSocket
+/// The Origin rule (both modes; the local mode can opt out with <see cref="KcHostingOptions.LocalOriginRuleEnabled"/>) for every state-changing request (any method but GET, HEAD, OPTIONS and TRACE) and every WebSocket
 /// upgrade (<c>Upgrade: websocket</c>, any method: a socket stays open for writes and the browser sends no preflight), answered 403 with an
-/// empty body: a <c>Sec-Fetch-Site</c> of <c>cross-site</c> or <c>same-site</c> (a sibling host under the same domain is another app); an
-/// <c>Origin</c> header that is not exactly one value equal to the public origin (case ignored; <c>null</c> too); and, without
+/// empty body. An <c>Origin</c> that is exactly one value and one of the app's extra origins (<see cref="KcAllowedOrigins"/>: e.g. a
+/// browser extension, Tauri when opted in) or, in the local mode, the API's own origin under a local host name (same scheme and port)
+/// passes. Otherwise refused: a <c>Sec-Fetch-Site</c> of <c>cross-site</c> or <c>same-site</c> (a sibling host under the same domain is
+/// another app); an <c>Origin</c> header that is not exactly one value equal to the public origin of the server mode (case ignored;
+/// <c>null</c> too); and, without
 /// <c>Origin</c>, a request that carries one of the app's own cookies (<see cref="KcHostingOptions.OriginRuleCookieNames"/>; none
 /// declared: any cookie) unless <c>Sec-Fetch-Site</c> is <c>same-origin</c> (the rule runs before authentication, so "carries an app
 /// cookie" stands for "may be signed in by a cookie"). A write without an app cookie and without <c>Origin</c> (a script or tool with a
@@ -28,6 +31,8 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
     public const string CrossSiteValue = "cross-site";
     public const string SameSiteValue = "same-site";
     public const string WebSocketUpgradeValue = "websocket";
+    private const int HttpDefaultPort = 80;
+    private const int HttpsDefaultPort = 443;
 
     public Task InvokeAsync(HttpContext context)
     {
@@ -79,20 +84,47 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
 
     private static bool IsRefused(HttpRequest request, KcHostingOptions hosting)
     {
-        var publicOrigin = hosting.NormalizedPublicOrigin;
         var fetchSite = request.Headers[FetchSiteHeaderName];
-        if (fetchSite.Any(value => IsOneOf(value, CrossSiteValue, SameSiteValue)))
-        {
-            return true;
-        }
-
+        var crossFetch = fetchSite.Any(value => IsOneOf(value, CrossSiteValue, SameSiteValue));
         if (request.Headers.TryGetValue(HeaderNames.Origin, out var origins) && origins.Count > 0)
         {
-            return origins.Count != 1 || publicOrigin is null || !string.Equals(origins[0], publicOrigin, StringComparison.OrdinalIgnoreCase);
+            if (origins.Count != 1)
+            {
+                return true;
+            }
+
+            var origin = origins[0];
+            if (KcAllowedOrigins.IsAllowed(origin, hosting) || (!hosting.IsServer && IsLocalOwnOrigin(origin, request, hosting)))
+            {
+                return false;
+            }
+
+            return crossFetch
+                || hosting.NormalizedPublicOrigin is not { } publicOrigin
+                || !hosting.IsServer
+                || !string.Equals(origin, publicOrigin, StringComparison.OrdinalIgnoreCase);
         }
 
-        return CarriesAppCookie(request, hosting.OriginRuleCookieNames)
-            && !(fetchSite.Count == 1 && IsOneOf(fetchSite[0], SameOriginValue));
+        return crossFetch
+            || (CarriesAppCookie(request, hosting.OriginRuleCookieNames) && !(fetchSite.Count == 1 && IsOneOf(fetchSite[0], SameOriginValue)));
+    }
+
+    /// <summary>
+    /// Local mode: the origin is the API's own under any of the local host names (127.0.0.1, localhost and [::1] are one computer; with LAN
+    /// access also the LAN hosts): same scheme as the request and same port as its <c>Host</c>. A browser labels localhost against
+    /// 127.0.0.1 cross-site, so this check comes before the fetch-site one.
+    /// </summary>
+    private static bool IsLocalOwnOrigin(string? origin, HttpRequest request, KcHostingOptions hosting)
+    {
+        if (KcAllowedOrigins.Normalize(origin) is null || !Uri.TryCreate(origin!.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var requestPort = request.Host.Port ?? (request.IsHttps ? HttpsDefaultPort : HttpDefaultPort);
+        return string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
+            && uri.Port == requestPort
+            && KcAllowedOrigins.IsLocalHost(uri.Host, hosting);
     }
 
     private static bool IsWebSocketUpgrade(HttpContext context) =>

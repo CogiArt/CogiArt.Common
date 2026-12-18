@@ -461,6 +461,7 @@ public class McpTokenAuthenticationTests
             options =>
             {
                 options.Scopes = ["work", "all"];
+                options.Route = Probe;
                 limits?.Invoke(options.Limits);
             },
             services,

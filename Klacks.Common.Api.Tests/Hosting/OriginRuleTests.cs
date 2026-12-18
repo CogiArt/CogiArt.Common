@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Tests.Hosting;
 /// The Origin rule of the server mode: writes with a foreign, repeated or <c>null</c> Origin, a cross-site or same-site fetch, or a cookie
 /// without Origin and without <c>Sec-Fetch-Site: same-origin</c> are 403; the public origin (any case), a same-origin fetch with a cookie
 /// and a write with neither cookie nor Origin pass; reads are never checked; exempt paths match exactly; the MCP route is exempt only
-/// with the MCP area on; the local mode checks nothing.
+/// with the MCP area on; the local mode checks nothing only when its rule is switched off (its rule: <see cref="LocalModeTests"/>).
 /// </summary>
 [TestFixture]
 public class OriginRuleTests
@@ -136,9 +136,10 @@ public class OriginRuleTests
     }
 
     [Test]
-    public async Task The_local_mode_checks_no_origin()
+    public async Task The_local_mode_checks_no_origin_when_its_rule_is_switched_off()
     {
-        await using var app = await HostingStartCheckTests.StartWebAsync(_ => { }, pipeline: web => web.MapPost(WritePath, () => "ok"));
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            hosting => hosting.LocalOriginRuleEnabled = false, pipeline: web => web.MapPost(WritePath, () => "ok"));
         var request = new HttpRequestMessage(HttpMethod.Post, WritePath);
         request.Headers.TryAddWithoutValidation(Origin, "https://evil.example");
         request.Headers.TryAddWithoutValidation(FetchSite, "cross-site");
