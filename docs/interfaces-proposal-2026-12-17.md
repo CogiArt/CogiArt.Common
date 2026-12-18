@@ -555,5 +555,5 @@ README section 8 (and 10 for P3) updated in the same commit.
   gap; count of active tokens and insert run in one transaction under `LOCK TABLE … SHARE ROW EXCLUSIVE` (self-conflicting, so
   creations of one table serialise). The existing test `Parallel_creations_never_pass_the_limit` (8 parallel creations, limit 3)
   fails when the lock statement is replaced by `SELECT 1` (checked 2026-12-18) and passes with it, so it proves the guard. The gap
-  Pennino saw belongs to its own former code. Not tested: a creation racing `RevokeAllForOwnerAsync` (by PostgreSQL's read-committed
-  rules the revoke's UPDATE waits for the lock and then sees the new row; `IMcpOwnerGate` covers it at sign-in anyway).
+  Pennino saw belongs to its own former code. Not tested: a creation racing `RevokeAllForOwnerAsync` (expected, not verified: the revoke's
+  UPDATE waits for the table lock and its execution snapshot then sees the new row; `IMcpOwnerGate` covers it at sign-in anyway).
