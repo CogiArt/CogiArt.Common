@@ -460,7 +460,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   - Local mode no longer only warns: host filter (localhost, 127.0.0.1, [::1]) and Origin rule by default (opt-outs
     `LocalHostFilteringEnabled`, `LocalOriginRuleEnabled`; same-port loopback aliases are the app's own origin), and a binding beyond
     this computer (also `ASPNETCORE_HTTP_PORTS`, also a listener added in code) stops the start unless `AllowLanAccess` (then
-    `LanHosts` are accepted). **Breaking for apps.**
+    `LanHosts` are accepted). **Breaking for apps**, most of all for an app in the local mode behind its own reverse proxy (public
+    name 400, https Origin 403 until it opts out or sets `AllowLanAccess` + `LanHosts` + `AllowedOrigins`).
   - Start checks added: resolved `HostFilteringOptions` (both modes), app `ForwardedHeadersOptions` that trust every caller (server),
     socket folder writable by its group, key ring read-back (round trip plus a fresh decryption of every unexpired stored key; the round
     trip alone missed a certificate without private key), data paths and key ring after link resolution and in both directions.

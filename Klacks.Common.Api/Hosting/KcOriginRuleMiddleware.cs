@@ -66,20 +66,20 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
 
     /// <summary>
     /// True when the request may be signed in by one of the app's own cookies (<see cref="KcHostingOptions.OriginRuleCookieNames"/>, the
-    /// base name with and without the <c>__Host-</c> prefix); without declared names any cookie counts (fail closed).
+    /// base name with and without the <c>__Host-</c> prefix); without declared names (blank entries do not count) any cookie counts (fail
+    /// closed).
     /// </summary>
     /// <param name="request">The request</param>
     /// <param name="cookieNames">The app's declared cookie names</param>
     public static bool CarriesAppCookie(HttpRequest request, IReadOnlyList<string>? cookieNames)
     {
-        if (cookieNames is null || cookieNames.Count == 0)
+        var names = (cookieNames ?? []).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).ToList();
+        if (names.Count == 0)
         {
             return request.Headers.ContainsKey(HeaderNames.Cookie);
         }
 
-        return cookieNames
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Any(name => request.Cookies.ContainsKey(name) || request.Cookies.ContainsKey(KcHostingCookies.HostPrefix + name));
+        return names.Any(name => request.Cookies.ContainsKey(name) || request.Cookies.ContainsKey(KcHostingCookies.HostPrefix + name));
     }
 
     private static bool IsRefused(HttpRequest request, KcHostingOptions hosting)

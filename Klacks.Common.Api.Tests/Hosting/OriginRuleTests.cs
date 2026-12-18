@@ -95,10 +95,11 @@ public class OriginRuleTests
         (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
     }
 
-    [Test]
-    public async Task Without_declared_cookie_names_every_cookie_counts()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Without_declared_cookie_names_every_cookie_counts(bool blankEntry)
     {
-        await using var host = await StartAsync();
+        await using var host = await StartAsync(blankEntry ? [" ", ""] : null);
 
         (await SendAsync(host, "POST", WritePath, null, null, "__cf_bm=abc")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

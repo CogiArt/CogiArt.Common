@@ -795,7 +795,7 @@ builder.Services.AddKlacksCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
 builder.Services.AddAuthorization();                       // REQUIRED: the library only adds AddAuthorizationCore + its policy
 
-app.UseForwardedHeaders();                                  // local mode behind a proxy (with AllowLanAccess), BEFORE authentication; server mode: never (section 10)
+app.UseForwardedHeaders();                                  // local mode behind a proxy (see section 10 for the host filter and Origin rule), BEFORE authentication; server mode: never
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
@@ -859,7 +859,8 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `JobsPerToken <= JobsPerOwner < JobsPerProcess`). In an installation with one owner the per-owner limits are the installation's.
 - **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
   the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
-  otherwise every client shares the proxy's address and one guesser locks everybody out.
+  otherwise every client shares the proxy's address and one guesser locks everybody out. In the local mode the library's host filter
+  and Origin rule run before that call and must be configured for the proxy too (section 10, "behind a reverse proxy in the local mode").
   In the server mode (section 10) the library applies the forwarded headers itself, only from the trusted proxy, and warns
   when a request still carries them afterwards (once per episode; the health check stays degraded 15 minutes after the last one); the app then must **not** call `UseForwardedHeaders()` itself. **Treat that
   warning (and `KcForwardedHeadersHealthCheck` reporting *Degraded*) as an MCP incident:** it means clients share the proxy's
@@ -1016,6 +1017,11 @@ start). A failed check stops the host with one message that lists every problem 
   `http_ports`/`https_ports` and so `ASPNETCORE_HTTP_PORTS`, or after the start a listener added in code) stops the start unless
   `Hosting:AllowLanAccess = true` (`options.Hosting.AllowLanAccess`, default off). With it, the host filter also accepts
   `Hosting:LanHosts` (host names or addresses, no port) and the Origin rule their same-port origins. Unix sockets and named pipes are local.
+- **behind a reverse proxy in the local mode** (an app that keeps its own server hardening for now): the library's steps run before the
+  app's `UseForwardedHeaders`, so they see the proxy's `Host` and plain http. A public name then gets 400 from the host filter, and an
+  `https://name` Origin is not the "own origin" (scheme and port differ). Either switch both steps off (`LocalHostFilteringEnabled` and
+  `LocalOriginRuleEnabled` = false, the app's own rules stay in charge), or set `AllowLanAccess = true`, `LanHosts = ["name"]` and
+  `AllowedOrigins = ["https://name"]`. Better: the server mode.
 
 **Extra origins (both modes):** `Hosting:AllowedOrigins` lists origins that are not the app's page but may write, e.g. a browser
 extension (`chrome-extension://<id>`) or a dev server (`http://localhost:4300`); exact, case ignored, and they pass even when the fetch

@@ -101,6 +101,34 @@ public class LocalModeTests
         (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://pc.lan:4300")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [TestCase(false, HttpStatusCode.Forbidden)]
+    [TestCase(true, HttpStatusCode.OK)]
+    public async Task Behind_a_tls_proxy_the_public_name_needs_lan_hosts_and_an_allowed_origin(bool allowed, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(hosting =>
+        {
+            hosting.AllowLanAccess = true;
+            hosting.LanHosts = ["notes.example.org"];
+            hosting.AllowedOrigins = allowed ? ["https://notes.example.org"] : [];
+        });
+        var client = app.GetTestClient();
+        client.BaseAddress = new Uri("http://notes.example.org/");
+        var request = new HttpRequestMessage(HttpMethod.Post, WritePath);
+        request.Headers.TryAddWithoutValidation("Origin", "https://notes.example.org");
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-origin");
+        request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+
+        (await client.SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task Behind_a_proxy_a_public_name_without_lan_access_is_refused_by_the_host_filter()
+    {
+        await using var app = await StartAsync(hosting => hosting.LanHosts = ["notes.example.org"]);
+
+        (await SendAsync(app, HttpMethod.Get, "notes.example.org", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [TestCase("tauri://localhost")]
     [TestCase("http://tauri.localhost")]
     [TestCase("https://tauri.localhost")]
