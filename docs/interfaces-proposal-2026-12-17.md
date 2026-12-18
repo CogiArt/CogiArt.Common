@@ -425,6 +425,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   lookup (the reference looked up and only turned 401 into 429) and has global windows; origin allow-list mode added; no middleware
   the app must place; jobs generic with per-job cancellation and the write budget as a per-token start limit; tool hints explicit
   (the reference hard-coded `DestructiveHint = false`).
+- **App duties made explicit (2026-12-18):** tool arguments are not validated against `InputSchema` (the tool checks them); the
+  owner's sign-in cookie stays `SameSite=Lax`/`Strict`.
 - **Not verified:** a real MCP client (Claude Code/Desktop) against the demo; behaviour behind a real reverse proxy.
 - **Found by the same review outside MCP (2026-12-18):** speech refuses to start when `ApiKey`/`InstallKey` would go over plain http
   to another machine, except to the declared `InternalServiceHost` with an `ApiKey` (Distill's rule); `Speech.AllowKeyOverPlainHttp`

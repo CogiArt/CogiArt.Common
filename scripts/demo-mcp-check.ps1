@@ -1,7 +1,7 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Checks the MCP area of the running demo API end to end: creates a token on the owner route, lists and calls the demo tools on the
-# MCP route, proves the refusals (browser origin 403, no token 401, other method 405) and that a revoked token is refused at once.
+# MCP route, proves the refusals (browser origin 403 with and without a token, no token 401, other method 405) and that a revoked token is refused at once.
 # The token is never printed (only prefix and last four characters). Usage: pwsh scripts/demo-mcp-check.ps1 [-BaseUrl http://127.0.0.1:5180]
 param([string]$BaseUrl = 'http://127.0.0.1:5180')
 
@@ -54,6 +54,9 @@ Test-Step 'demo_delete_note of an unknown note is refused' ($refusedResult.isErr
 
 $origin = Invoke-Mcp '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' $token @{ 'Origin' = 'https://evil.example' }
 Test-Step 'browser origin is 403' ($origin.StatusCode -eq 403) "status $($origin.StatusCode)"
+
+$originNoToken = Invoke-Mcp '{"jsonrpc":"2.0","id":7,"method":"tools/list"}' $null @{ 'Origin' = 'https://evil.example' }
+Test-Step 'browser origin without a token is 403 (refused before the brake counts)' ($originNoToken.StatusCode -eq 403 -and -not "$($originNoToken.Headers['WWW-Authenticate'])") "status $($originNoToken.StatusCode)"
 
 $noToken = Invoke-Mcp '{"jsonrpc":"2.0","id":5,"method":"tools/list"}' $null
 Test-Step 'no token is 401 with the bearer challenge' ($noToken.StatusCode -eq 401 -and "$($noToken.Headers['WWW-Authenticate'])" -eq 'Bearer') "status $($noToken.StatusCode)"

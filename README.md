@@ -827,6 +827,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **Sign-in only on the MCP route:** the scheme `KcMcpAuthentication.SchemeName` (`KlacksCommonMcpToken`) answers only on endpoints
   with `McpEndpointMetadata`; it is **never** the default scheme, and the MCP route accepts nothing else (policy
   `KcMcpAuthentication.PolicyName`). The caller is in the tool call as `McpCaller(TokenId, OwnerId, Scope)`.
+- **Owner sign-in cookie must stay `SameSite=Lax` or `Strict`:** the owner routes (create, list, revoke) rely on the app's own
+  scheme and CSRF convention (`configure`). With `SameSite=None` a cross-site page could create a token in the owner's name (the
+  answer is unreadable to it, but the token counts against the limit) or revoke tokens. `KcHostingCookies` (section 10) sets
+  `Strict`; an app with its own cookie keeps `Lax` at least and adds its CSRF filter on `SecretWrite`/`Destructive`.
 - **Pinning a scheme on the app's own endpoints:** `endpoint.RequireScheme(scheme)` (`KcEndpointAuthorization`) builds a policy with
   exactly that scheme plus an authenticated user. Owner endpoints use the app's cookie/session scheme, never the MCP scheme.
 - **Answers:** no token / unknown / expired / revoked: 401 + `WWW-Authenticate: Bearer`, the same answer for all; an `Origin` header
@@ -868,7 +872,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `^[a-z][a-z0-9_]{0,63}$`, distinct, a description, an object schema, not read-only and destructive at once; a tool registered with
   the SDK directly must state its read-only and destructive hints. The dispatcher answers an unknown tool with InvalidParams, wraps
   every result in an "untrusted external content" frame, caps it at 60 000 characters and logs only the exception type of a failing
-  tool. `McpToolResult.Refused(code)` is an error answer without frame.
+  tool. `McpToolResult.Refused(code)` is an error answer without frame. **The library does not validate the arguments against the
+  tool's `InputSchema`** (the schema is only shown to the client): every argument in `McpToolCall.Arguments` is untrusted input of
+  the caller, and the tool checks type, range, length and ownership itself before it uses it.
 - **Scopes are enforced (fail closed):** `McpToolDescriptor(..., AllowedScopes: ["write"])` names the token scopes that may see and
   call a tool (null = every token). At start: with `o.Mcp.Scopes` declared, a tool that is **not read-only must name
   `AllowedScopes`**; every named scope must be declared; an empty list, or `AllowedScopes` without declared scopes, stops the start.
