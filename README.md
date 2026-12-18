@@ -1148,7 +1148,15 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 
 #### Not verified / residual risks
 
-- Not run against a real MCP client (Claude Code, Claude Desktop); the demo check script uses raw HTTP. French and Italian card texts
+- Run against Claude Code 2.1.352 as the MCP client on 2026-12-18 (demo on its own port and database, `--mcp-config` with a bearer
+  header, `--strict-mcp-config`, only `demo_list_notes` pre-approved, traffic recorded by a logging proxy): Claude Code opens with
+  `server/discover` (protocol `2026-07-28`, headers `Mcp-Method`/`Mcp-Name`), no `initialize`, no GET; the answer carries
+  `klacks-common/token-scope` (`{"scopes":[]}` for a token without scope) and `serverInfo` in `_meta`. It listed both tools, called
+  `demo_list_notes` and got the untrusted frame verbatim; `demo_delete_note` was refused by Claude Code's permission check and never
+  reached the server. When `server/discover` fails (a first run behind a proxy that dropped the `Mcp-Method` header got 400
+  `-32020 Missing required Mcp-Method header`), Claude Code falls back to `initialize` with `2025-11-25` (capability also there) and
+  tries a GET (405, tolerated); everything else worked the same. **A reverse proxy in front of the MCP route must pass the `Mcp-*`
+  request headers**, otherwise every client on 2026-07-28 takes the fallback. Not run: Claude Desktop. French and Italian card texts
   are not reviewed by a native speaker.
 - A job that ignores its cancellation keeps one of the `JobsPerProcess` slots until it ends; at shutdown the host waits for
   cancelled jobs at most `JobStopWaitSeconds` (10; 0 = no wait, keep it below the host's `ShutdownTimeout`), then stops without them
