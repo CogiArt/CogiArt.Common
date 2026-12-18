@@ -14,7 +14,8 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { KcExplanationComponent, KcTimestampPipe } from '../../../core';
+import { KcTimestampPipe } from '../../../core';
+import { KcExplanationComponent } from '../../../core/explanation';
 import { LanguageService } from '../../../language';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmLimits } from '../../shared/llm-limits.constants';

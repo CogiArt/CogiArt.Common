@@ -9,7 +9,7 @@
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { AppearanceCardComponent } from '@klacks/common/appearance';
+import { AppearanceCardComponent } from '@klacks/common/appearance/card';
 import { KcSignInLogCardComponent, KcTotpCardComponent } from '@klacks/common/auth';
 import { KcLlmSettingsSectionComponent } from '@klacks/common/llm';
 import { KcMcpTokenCardComponent } from '@klacks/common/mcp';

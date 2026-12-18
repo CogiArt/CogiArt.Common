@@ -8,13 +8,16 @@ UI (`Klacks.Common.Ui`, path mapping `@klacks/common/<entry>`), dependency direc
 
 | Entry | Content | Depends on |
 |---|---|---|
-| `core` | style tokens + global partials (`standard-styles/*`, `color-themes.scss`), `_page.scss` mixins, settings shell (`kc-settings-page`, `kc-settings-section-header`), preference storage, ports (tokens below), shared helpers (`LoadedResource`, `WriteResult`, `statusOf`, error-key helpers), `kc-explanation`; no `@angular/forms`, no ng-bootstrap (since 2026-12-18) | – |
+| `core` | style tokens + global partials (`standard-styles/*`, `color-themes.scss`), `_page.scss` mixins, settings shell (`kc-settings-page`, `kc-settings-section-header`), preference storage, ports (tokens below), shared helpers (`LoadedResource`, `WriteResult`, `statusOf`, error-key helpers), `ExplanationStateService`; no `@angular/forms`, no ng-bootstrap, no explanation or icon component (since 2026-12-18) | – |
+| `core/explanation` (secondary, 2026-12-18) | `kc-explanation` (FontAwesome) | core |
+| `core/icons` (secondary, 2026-12-18) | `kc-icon-star` | – |
 | `core/forms` (secondary, 2026-12-18) | `kc-password-input`, `kc-username-hint` (the only `@angular/forms` importer) | core |
 | `core/dialog` (secondary, 2026-12-18) | `KC_DIALOG_OPENER`, `openKcDialog`, dialog options/sizes, `kc-confirm-dialog` (ng-bootstrap) | core |
 | `theme` | `ThemeService`, theme options, theme select | core |
 | `language` | `LanguageService`, language select, translate loader merge helper | core |
-| `appearance` | `kc-appearance-card` (theme + language, the Distill profile card); the app places it (Distill: profile page) | theme, language |
-| `llm` | providers card + dialogs, models card + dialogs, sync-log card, page service, data service | core, core/forms, core/dialog, language |
+| `appearance` | preference services and helpers (`PreferenceSyncService`, `DataPreferencesService`) | core, theme, language |
+| `appearance/card` (secondary, 2026-12-18) | `kc-appearance-card` (theme + language, the Distill profile card); the app places it (Distill: profile page) | appearance, theme, language |
+| `llm` | providers card + dialogs, models card + dialogs, sync-log card, page service, data service | core, core/forms, core/dialog, core/explanation, core/icons, language |
 | `speech` | speech settings card, glossary card, microphone test card, page services, media services | core, language, llm (cloud models need provider keys) |
 
 API (`Klacks.Common.Api`, one folder per area, same split; `Speech` references `Llm`, never the reverse).

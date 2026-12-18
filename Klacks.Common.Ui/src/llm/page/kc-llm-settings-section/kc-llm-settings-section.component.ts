@@ -9,7 +9,7 @@
  */
 import { ChangeDetectionStrategy, Component, effect, inject, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { KcExplanationComponent } from '../../../core';
+import { KcExplanationComponent } from '../../../core/explanation';
 import { KcLlmModelsCardComponent } from '../../models/kc-llm-models-card/kc-llm-models-card.component';
 import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-card/kc-llm-providers-card.component';
 import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';

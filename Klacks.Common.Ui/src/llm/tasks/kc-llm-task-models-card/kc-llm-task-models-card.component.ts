@@ -21,7 +21,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
-import { KcExplanationComponent } from '../../../core';
+import { KcExplanationComponent } from '../../../core/explanation';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { providerCanAnswer } from '../../shared/default-model-readiness.helper';
 import { isSlowModel } from '../../shared/is-slow-model.helper';

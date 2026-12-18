@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import * as explanation from './explanation';
+import * as icons from './icons';
 import * as core from './index';
 
 const MOVED_TO_SECONDARY_ENTRIES = [
@@ -10,6 +12,8 @@ const MOVED_TO_SECONDARY_ENTRIES = [
   'KC_DIALOG_OPENER',
   'KC_LARGE_DIALOG',
   'openKcDialog',
+  'KcExplanationComponent',
+  'KcIconStarComponent',
 ];
 
 describe('public API of @klacks/common/core', () => {
@@ -19,7 +23,12 @@ describe('public API of @klacks/common/core', () => {
     expect(exported['ExplanationStateService']).toBeDefined();
   });
 
-  it('re-exports nothing of @klacks/common/core/forms and @klacks/common/core/dialog (tree-shaking of the first bundle)', () => {
+  it('re-exports nothing of its secondary entries forms, dialog, explanation and icons (tree-shaking of the first bundle)', () => {
     expect(MOVED_TO_SECONDARY_ENTRIES.filter((name) => name in exported)).toEqual([]);
+  });
+
+  it('offers the explanation and the star icon through @klacks/common/core/explanation and @klacks/common/core/icons', () => {
+    expect(explanation.KcExplanationComponent).toBeDefined();
+    expect(icons.KcIconStarComponent).toBeDefined();
   });
 });

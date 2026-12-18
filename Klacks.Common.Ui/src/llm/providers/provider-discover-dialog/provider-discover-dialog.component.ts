@@ -68,7 +68,8 @@ import {
   WEB_SEARCH_TEXT_KEYS,
   WEB_SOURCE,
 } from './provider-discover.constants';
-import { COMMON_SAVED_KEY, KC_LLM_WEB_SEARCH, KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective } from '../../../core';
+import { COMMON_SAVED_KEY, KC_LLM_WEB_SEARCH, KC_NOTIFIER, KcIconCommandDirective } from '../../../core';
+import { KcExplanationComponent } from '../../../core/explanation';
 
 const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 

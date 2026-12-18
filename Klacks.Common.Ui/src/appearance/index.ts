@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export * from './appearance-card.component';
 export * from './data-preferences.service';
 export * from './missing-app-keys.helper';
 export * from './owner-preferences.interface';

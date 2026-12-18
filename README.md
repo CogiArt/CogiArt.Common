@@ -103,6 +103,24 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
   an app that provides its own `KC_DIALOG_OPENER` or uses the confirm dialog or password field imports them from the new entries.
   Measured with a probe app that imports only `provideKlacksCommon` (production build): initial `main` 366.59 kB → 270.11 kB raw
   (94.73 → 71.71 kB transfer).
+- **Lazily loaded components have their own entries too (2026-12-18):** `@klacks/common/core/explanation` (`KcExplanationComponent`),
+  `@klacks/common/core/icons` (`KcIconStarComponent`) and `@klacks/common/appearance/card` (`AppearanceCardComponent`). `core` keeps
+  `ExplanationStateService`, `KcExplanationExtrasInputs` and `KC_EXPLANATION_EXTRAS`; `appearance` keeps its services
+  (`PreferenceSyncService`, `DataPreferencesService`), helpers and constants. Neither entry re-exports the components (same guard,
+  which also walks `appearance/index.ts`). `KcIconCommandDirective`, `KcTimestampPipe` and `COMMAND_ICONS` stay in `core` (the
+  `auth` entry imports them from there). **BREAKING (2026-12-18), new import paths:**
+
+  | Name | Before | Now |
+  | --- | --- | --- |
+  | `KcExplanationComponent` | `@klacks/common/core` | `@klacks/common/core/explanation` |
+  | `KcIconStarComponent` | `@klacks/common/core` | `@klacks/common/core/icons` |
+  | `AppearanceCardComponent` | `@klacks/common/appearance` | `@klacks/common/appearance/card` |
+
+  Measured with a probe app (production build, `provideKlacksCommon` + `ThemeService` + `LanguageService` started in an app
+  initializer, recreated for this measurement, not D1's probe): initial `main` 281.68 kB → 146.77 kB raw; with
+  `PreferenceSyncService` from `@klacks/common/appearance` as well 299.58 kB → 150.16 kB raw (79.17 → 43.04 kB estimated transfer).
+  Most of the drop is `@fortawesome/angular-fontawesome` and the icon definitions, which only `KcExplanationComponent` pulled into
+  the first bundle.
 
 Limits: every new package the library imports needs a line in both tsconfig files, and the JS paths follow the package layout of
 Angular 22 and rxjs 7. An npm `file:` dependency with `preserveSymlinks` might be less fragile but has **not** been tried.
@@ -155,7 +173,7 @@ importProvidersFrom(TranslateModule.forRoot({
   and `missingRequiredAppKeys(appTranslations, SPEECH_REQUIRED_APP_KEYS)` (core) return the keys an app file lacks. Use them in an
   app spec, for every language the app ships (the demo's `src/i18n/demo-translations.spec.ts` does).
 - All library HTTP calls go through the app's `HttpClient`, so the app's interceptors (CSRF header, cookies) apply.
-- Place `<kc-appearance-card>` where the app wants it (Distill: profile page). `ThemeService.start()` and
+- Place `<kc-appearance-card>` (`AppearanceCardComponent` from `@klacks/common/appearance/card`) where the app wants it (Distill: profile page). `ThemeService.start()` and
   `LanguageService.start()` run at app start, and `PreferenceSyncService.load()` runs after sign-in.
 - `KcNotifier` has `error(textKey)` and an optional `success?(textKey)`; the speech cards confirm a save with `common.saved` only
   when the app offers `success`.

@@ -11,10 +11,10 @@
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { KC_LANGUAGE_HOOKS, KC_SUPPORTED_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../core';
-import { LanguageService } from '../language';
-import { THEME_OPTIONS, ThemeService } from '../theme';
-import { PreferenceSyncService } from './preference-sync.service';
+import { KC_LANGUAGE_HOOKS, KC_SUPPORTED_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../core';
+import { LanguageService } from '../../language';
+import { THEME_OPTIONS, ThemeService } from '../../theme';
+import { PreferenceSyncService } from '../preference-sync.service';
 
 @Component({
   selector: 'kc-appearance-card',

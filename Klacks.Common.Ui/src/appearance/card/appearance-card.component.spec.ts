@@ -3,12 +3,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { KcLanguageHooks, PreferenceStorageService, UiLanguage } from '../core';
-import { LanguageService } from '../language';
-import { textOf } from '../testing/dom.testing';
-import { kcTestConfig } from '../testing/kc-test-config.testing';
-import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
-import { ThemeService } from '../theme';
+import { KcLanguageHooks, PreferenceStorageService, UiLanguage } from '../../core';
+import { LanguageService } from '../../language';
+import { textOf } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { ThemeService } from '../../theme';
 import { AppearanceCardComponent } from './appearance-card.component';
 
 const THEME_SELECT = 'kc-appearance-theme-select';

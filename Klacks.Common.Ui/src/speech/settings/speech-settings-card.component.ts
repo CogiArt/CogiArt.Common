@@ -29,7 +29,8 @@ import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-re
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 import { SpeechPause } from '../shared/speech-input.constants';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective } from '../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective } from '../../core';
+import { KcExplanationComponent } from '../../core/explanation';
 import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine } from '../shared/speech.constants';
 import { recognitionModelHintKey } from '../shared/recognition-model-hint.helper';
 import { clampPauseMs } from '../shared/speech-input-preferences.helper';

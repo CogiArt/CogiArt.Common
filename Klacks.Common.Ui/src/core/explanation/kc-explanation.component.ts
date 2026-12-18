@@ -17,8 +17,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { KC_EXPLANATION_EXTRAS } from '../kc-tokens';
 import { EXPLANATION_ICONS } from './explanation-icons.constants';
-import { ExplanationStateService } from './explanation-state.service';
-import { KcExplanationExtrasInputs } from './kc-explanation-extras-inputs.interface';
+import { ExplanationStateService } from '../explanation-state/explanation-state.service';
+import { KcExplanationExtrasInputs } from '../explanation-state/kc-explanation-extras-inputs.interface';
 
 @Component({
   selector: 'kc-explanation',
