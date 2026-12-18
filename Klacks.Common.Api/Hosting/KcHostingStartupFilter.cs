@@ -1,0 +1,78 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.HttpsPolicy;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Hosting;
+
+/// <summary>
+/// Puts the server-mode steps in front of the app's own pipeline (registered only in the server mode), so the app's order can neither
+/// skip nor invert them: forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>, one hop) from the trusted proxy only (behind
+/// the Unix socket only for a connection without an IP address, which is the socket; otherwise only from <c>TrustedProxyNetwork</c>;
+/// loopback never), the leftover check (<see cref="KcForwardedHeadersState"/>), HSTS on https answers, the security headers
+/// (<see cref="KcSecurityHeadersMiddleware"/>) and the Origin rule (<see cref="KcOriginRuleMiddleware"/>). The library uses its own
+/// forwarded-headers options and leaves the app's <c>ForwardedHeadersOptions</c> alone; the app must not call <c>UseForwardedHeaders</c>
+/// itself in the server mode. <b>Assumption</b> of the socket trust: a connection without <c>RemoteIpAddress</c> is the proxy's socket;
+/// it holds because the start check allows no other listener next to the sockets (named pipes refused, bound addresses compared after the
+/// start) and Kestrel gives every TCP connection an address.
+/// </summary>
+/// <param name="options">The hosting options</param>
+/// <param name="listeners">Where the API listens, read once at the start</param>
+public sealed class KcHostingStartupFilter(IOptions<KlacksCommonOptions> options, KcListeners listeners) : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        var hosting = options.Value.Hosting;
+        if (hosting.IsServer)
+        {
+            UseForwardedHeaders(app, hosting);
+            app.Use((context, following) =>
+            {
+                if (context.Request.Headers.ContainsKey(ForwardedHeadersDefaults.XForwardedForHeaderName)
+                    || context.Request.Headers.ContainsKey(ForwardedHeadersDefaults.XForwardedProtoHeaderName))
+                {
+                    context.RequestServices.GetRequiredService<KcForwardedHeadersState>().Report();
+                }
+
+                return following(context);
+            });
+            app.UseMiddleware<HstsMiddleware>(Options.Create(new HstsOptions
+            {
+                MaxAge = TimeSpan.FromDays(hosting.HstsMaxAgeDays),
+                IncludeSubDomains = hosting.HstsIncludeSubDomains,
+                Preload = hosting.HstsPreload,
+            }));
+            app.UseMiddleware<KcSecurityHeadersMiddleware>();
+            app.UseMiddleware<KcOriginRuleMiddleware>();
+        }
+
+        next(app);
+    };
+
+    private void UseForwardedHeaders(IApplicationBuilder app, KcHostingOptions hosting)
+    {
+        var forwarded = new ForwardedHeadersOptions
+        {
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+            ForwardLimit = KcHostingDefaults.ForwardLimit,
+        };
+        forwarded.KnownProxies.Clear();
+        forwarded.KnownIPNetworks.Clear();
+        if (KcHostingConfigurationCheck.TrustsUnixSocketProxy(hosting.TrustedProxyNetwork, listeners))
+        {
+            app.UseWhen(context => context.Connection.RemoteIpAddress is null, socket => socket.UseForwardedHeaders(forwarded));
+            return;
+        }
+
+        if (KcHostingConfigurationCheck.TryParseNetwork(hosting.TrustedProxyNetwork, out var network))
+        {
+            forwarded.KnownIPNetworks.Add(network);
+            app.UseForwardedHeaders(forwarded);
+        }
+    }
+}
