@@ -1,0 +1,81 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Mcp.Tools;
+
+namespace Klacks.Common.Api.Tests.Mcp;
+
+/// <summary>
+/// The tools of the MCP tool tests: a read-only one that answers with the caller and an argument, a destructive one that refuses, one
+/// that throws, one with a huge answer, and broken ones for the start check.
+/// </summary>
+internal static class ProbeTools
+{
+    internal static readonly JsonElement ObjectSchema = JsonDocument.Parse("{\"type\":\"object\"}").RootElement;
+    internal const string SecretExceptionText = "secret-detail-4711";
+
+    internal sealed class Echo : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_echo", "Echoes the caller.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
+            Task.FromResult(McpToolResult.Ok(new JsonObject
+            {
+                ["owner"] = call.Caller.OwnerId,
+                ["scope"] = call.Caller.Scope,
+                ["text"] = call.Arguments.TryGetValue("text", out var text) ? text.GetString() : null,
+            }));
+    }
+
+    internal sealed class Delete : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_delete", "Deletes nothing.", ObjectSchema, new McpToolHints(ReadOnly: false, Destructive: true, Idempotent: false, OpenWorld: true));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
+            Task.FromResult(McpToolResult.Refused("not_found"));
+    }
+
+    internal sealed class Throwing : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_throw", "Throws.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(SecretExceptionText);
+    }
+
+    internal sealed class Huge : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_huge", "Answers a lot.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
+            Task.FromResult(McpToolResult.Ok(JsonValue.Create(new string('x', 70_000))));
+    }
+
+    internal sealed class ReadOnlyAndDestructive : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_both", "Both.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: true, Idempotent: false, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    internal sealed class WithoutHints : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } = new("probe_nohints", "No hints.", ObjectSchema, null!);
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    internal sealed class BadName : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("Probe-Bad", "Bad name.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

@@ -44,6 +44,7 @@ internal static class McpServiceCollectionExtensions
         services.AddSingleton<McpFailureBrake>();
         services.AddSingleton<McpCallLimiter>();
         services.AddScoped<McpToolDispatcher>();
+        services.AddHostedService<McpToolCheckService>();
         services.AddMcpServer()
             .WithHttpTransport(transport => transport.SessionMode = HttpServerSessionMode.Stateless)
             .WithListToolsHandler((request, cancellationToken) => Dispatcher(request.Services).ListToolsAsync(request, cancellationToken))
