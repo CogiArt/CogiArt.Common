@@ -52,7 +52,35 @@ pseudonymises names. The owner always finishes the work in the owning app (relea
 Size estimate: comparable to the MCP server area without jobs, i.e. one slice. SDK: the referenced `ModelContextProtocol.AspNetCore`
 2.4.0 pulls `ModelContextProtocol.Core` 2.4.0, whose XML docs list `ModelContextProtocol.Client.McpClient` and `HttpClientTransport`
 (checked in the local NuGet cache); no new package. Whether its transport can be pinned to the library's named `HttpClient` (no
-redirects, size cap) is not checked yet.
+redirects, size cap) is answered by the spike below.
+
+### Spike 2026-12-18: SDK client on the capped HttpClient
+
+**Verdict: works, with constraints.** Throwaway console app (outside the repo) on `ModelContextProtocol.Core` 2.4.0 against the
+demo API (own port and database, dropped afterwards) and a local fake server. API: `new HttpClientTransport(new
+HttpClientTransportOptions { Endpoint, TransportMode = HttpTransportMode.StreamableHttp, EnableStandaloneGetStream = false,
+AdditionalHeaders = { ["Authorization"] = "Bearer …" } }, httpClient, loggerFactory: null, ownsHttpClient: false)` +
+`McpClient.CreateAsync(transport, new McpClientOptions { InitializationTimeout }, null, ct)`, then `ListToolsAsync` / `CallToolAsync`.
+The `HttpClient`: `SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false }` under the library's
+`ResponseSizeCapHandler` / `SizeCappedContent` / `SizeCappedStream` (copied verbatim), cap 64 KB, `Timeout` 5 s.
+
+- **Demo:** `tools/list` (both tools, `readOnlyHint` read) and `demo_list_notes` (untrusted frame) work; negotiated `2026-07-28`, no
+  session id. With `ownsHttpClient: false` the client survives `McpClient` disposal and is reused. No token → `HttpRequestException` 401.
+- **Redirect:** 302 and 307 → `HttpRequestException` (status in the message); the redirect target got 0 requests.
+- **Cookies:** a `Set-Cookie` on `initialize` was not sent back with `UseCookies = false`; the control with `UseCookies = true` sent
+  `Cookie: trap=1` on every later request. **The library's own `DefaultPrimaryHandler` (LLM clients) does not set `UseCookies =
+  false`**, so the area needs its own primary handler (or that default gets fixed).
+- **Size cap:** over-cap `Content-Length`, chunked JSON, SSE and SSE after a priming event all end in `LlmResponseTooLargeException`
+  surfaced unchanged from `ListToolsAsync` within milliseconds (no retry, no "completed without a reply"). The SDK treats only
+  `IOException`/`HttpRequestException` while reading SSE as a network error (then resumes by GET), so the area's cap exception must
+  **never derive from those two**. The cap is per HTTP response, which fits because the standalone GET stream is off.
+- **Timeout:** the SDK always sends with `ResponseHeadersRead`, so `HttpClient.Timeout` covers only the wait for headers (no headers →
+  `TaskCanceledException` after 5 s). A body that stalls after the headers still hung after 40 s; only a per-call token
+  (`CancelAfter`) ended it (3 s). The area must pass a linked token with its own deadline to every `CreateAsync`/`CallToolAsync`.
+- **Other observations:** the client first tries `server/discover` and falls back to `initialize` when the server refuses it; it adds
+  `Mcp-Method`/`Mcp-Name` headers and, for tools whose schema carries `x-mcp-header`, copies argument values into `Mcp-Param-*`
+  headers (the server decides that). Not tested: `AutoDetect`/legacy SSE mode, the `OAuth` option (it makes its own requests), a
+  stateful server with session id (DELETE on dispose, `OwnsSession`).
 
 ## 3. Safety rules across apps
 
