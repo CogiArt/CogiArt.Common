@@ -24,6 +24,7 @@ internal static partial class McpClientSecretScan
     private const int Base64Group = 4;
     private const int Base64Bytes = 3;
     private const int PercentDecodeRounds = 2;
+    private const int HexDigitsPerByte = 2;
 
     /// <param name="values">The arguments</param>
     /// <param name="tokens">The owner's stored tokens in clear text</param>
@@ -200,7 +201,7 @@ internal static partial class McpClientSecretScan
 
     private static string DecodeHex(string run)
     {
-        var even = run[..(run.Length - run.Length % 2)];
+        var even = run[..(run.Length - run.Length % HexDigitsPerByte)];
         try
         {
             return Encoding.UTF8.GetString(Convert.FromHexString(even));
