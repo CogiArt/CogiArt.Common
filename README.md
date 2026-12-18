@@ -2039,8 +2039,19 @@ still ends in a 500 (owner retries).
   confirmed once (Pennino `create_draft` verbatim Markdown: exactly one order in Pennino, marked `viaTool`; Distill has only reading
   tools, so `get_pipeline_status` was put on Confirm), audit rows without secrets. Revoked token: `Unauthorized`; app stopped:
   `Unreachable` (about 2 s); Distill's MCP switch off (404): `ProtocolError`. Neither app reports a token scope (`scopesSeen:
-  null`; both pins predate the capability). Both servers are stateless (no `Mcp-Session-Id`), so the client is still not run
-  against a stateful MCP server (session id, the ending DELETE); one API instance only (runs in memory).
+  null`; both pins predate the capability). Both servers are stateless (no `Mcp-Session-Id`); one API instance only (runs in memory).
+- **Stateful servers** are proven only against an in-process SDK server (ModelContextProtocol.AspNetCore 2.4.0, `Stateless = false`,
+  tests `McpClientStatefulSessionTests` and `McpClientStatefulLogTests`, 2026-12-18), not against a real app: the SDK client first
+  sends `server/discover` (the stateful server answers 400), then `initialize`; the issued session id rides on every following request
+  of that operation and on no other operation (each operation opens its own session, so a session that ends between two operations
+  changes nothing); disposal sends one DELETE naming it, cut after 2 s when the server never answers (the call still succeeds and its
+  slot is free at once); a DELETE answered 404 or 500 does not turn a done call into a failure. A session the server no longer knows
+  within an operation (simulated by handing the server an id it never issued, which it answers 404 like after a restart or an
+  eviction) ends the operation with `ProtocolError` within milliseconds: the SDK does **not** re-initialize, the tool is not run, so no
+  call ever goes out under an unchecked identity (the operation simply fails; the next one starts a new session). The name and version
+  check still runs before tools/call; no standalone GET is opened (a control test shows the server would see one); with every app log
+  category captured from Debug, no line names the token or a session id. Not covered: a real server restart in mid-operation, and a
+  stateful server spread over several instances behind a load balancer.
 
 ## Development
 

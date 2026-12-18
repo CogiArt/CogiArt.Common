@@ -17,9 +17,9 @@ using ModelContextProtocol.Protocol;
 namespace Klacks.Common.Api.Tests.McpClient;
 
 /// <summary>
-/// A stand-alone MCP server for the McpClient tests, built from the SDK alone: Kestrel on a free loopback port, stateless Streamable
-/// HTTP at <see cref="Route"/>, a bearer token it expects (any other answers 401), a tool list and a call handler the test can change at
-/// any time, and a record of what reached it (methods, authorization values, cookies, <c>Mcp-Param-*</c> headers, every POST body).
+/// A stand-alone MCP server for the McpClient tests, built from the SDK alone: Kestrel on a free loopback port, Streamable HTTP
+/// (stateless by default, stateful on request) at <see cref="Route"/>, a bearer token it expects (any other answers 401), a tool list and a call handler the test can change at
+/// any time, and a record of what reached it (methods, authorization values, cookies, <c>Mcp-Param-*</c> headers, every POST body, the session id each request carried, every answer's status and issued session id).
 /// It is its own host on its own port, never an endpoint of the app under test (plan Q14).
 /// </summary>
 internal sealed class McpPeerHost : IAsyncDisposable
@@ -33,6 +33,7 @@ internal sealed class McpPeerHost : IAsyncDisposable
     private const string EventStreamType = "text/event-stream";
     private const string BearerPrefix = "Bearer ";
     private const string ParamHeaderPrefix = "Mcp-Param-";
+    private const string SessionHeader = "Mcp-Session-Id";
 
     private readonly WebApplication _app;
     private int _active;
@@ -62,6 +63,9 @@ internal sealed class McpPeerHost : IAsyncDisposable
     /// <summary>When set, a DELETE (the client ending its session) is held open without an answer.</summary>
     internal bool StallDeletes { get; set; }
 
+    /// <summary>When set, a DELETE (the client ending its session) is answered with this status and reaches no SDK server.</summary>
+    internal int? DeleteStatus { get; set; }
+
     /// <summary>The most requests that were in progress at the same time.</summary>
     internal int MaxActiveRequests => Volatile.Read(ref _maxActive);
 
@@ -76,6 +80,21 @@ internal sealed class McpPeerHost : IAsyncDisposable
     internal ConcurrentQueue<string> Bodies { get; } = new();
 
     internal ConcurrentQueue<JsonObject?> CallArguments { get; } = new();
+
+    /// <summary>Every request as "method" (JSON-RPC method or HTTP verb) with the <c>Mcp-Session-Id</c> it carried (null: none).</summary>
+    internal ConcurrentQueue<KeyValuePair<string, string?>> SessionRequests { get; } = new();
+
+    /// <summary>Every answer as "method" with its status code, in the order the answers started.</summary>
+    internal ConcurrentQueue<KeyValuePair<string, int>> Answers { get; } = new();
+
+    /// <summary>Every <c>Mcp-Session-Id</c> the server put on an answer.</summary>
+    internal ConcurrentQueue<string> IssuedSessions { get; } = new();
+
+    /// <summary>
+    /// When set, a request with this JSON-RPC method (or HTTP verb) that carries a session id reaches the SDK server with an id it never
+    /// issued, as after a restart or an evicted session: the SDK server answers it as an unknown session.
+    /// </summary>
+    internal string? ForgetSessionOn { get; set; }
 
     internal int Requests => Methods.Count;
 
@@ -182,9 +201,16 @@ internal sealed class McpPeerHost : IAsyncDisposable
     {
         var method = await MethodAsync(context.Request);
         Methods.Enqueue(method);
+        RecordSession(context, method);
         if (StallDeletes && HttpMethods.IsDelete(context.Request.Method))
         {
             await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+            return;
+        }
+
+        if (DeleteStatus is { } deleteStatus && HttpMethods.IsDelete(context.Request.Method))
+        {
+            context.Response.StatusCode = deleteStatus;
             return;
         }
 
@@ -209,6 +235,27 @@ internal sealed class McpPeerHost : IAsyncDisposable
         }
 
         await next();
+    }
+
+    private void RecordSession(HttpContext context, string method)
+    {
+        var carried = context.Request.Headers.TryGetValue(SessionHeader, out var session) ? session.ToString() : null;
+        SessionRequests.Enqueue(new(method, carried));
+        if (carried is not null && method == ForgetSessionOn)
+        {
+            context.Request.Headers[SessionHeader] = Guid.NewGuid().ToString("N");
+        }
+
+        context.Response.OnStarting(() =>
+        {
+            Answers.Enqueue(new(method, context.Response.StatusCode));
+            if (context.Response.Headers.TryGetValue(SessionHeader, out var issued))
+            {
+                IssuedSessions.Enqueue(issued.ToString());
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     private async Task<string> MethodAsync(HttpRequest request)
