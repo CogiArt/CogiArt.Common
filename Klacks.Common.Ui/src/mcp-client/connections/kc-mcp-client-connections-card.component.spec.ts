@@ -219,7 +219,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await create();
       const secretInput = await open();
       expect(secretInput.type).toBe('password');
-      expect(secretInput.getAttribute('autocomplete')).toBe('off');
+      expect(secretInput.getAttribute('autocomplete')).toBe('new-password');
       await fill(secretInput);
       expect(field<HTMLInputElement>('kc-mcp-client-add-key').value).toBe('mailreader2');
 

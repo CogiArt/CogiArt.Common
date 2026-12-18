@@ -19,7 +19,8 @@ namespace Klacks.Common.Api.McpClient.Endpoints;
 /// <summary>
 /// Maps the owner's routes of the McpClient area (<see cref="McpClientRoutes"/>), pinned to the Auth area's cookie scheme with the
 /// recovery gate first: a session opened with a recovery code may read the settings, connections, tools and audit but change nothing;
-/// adding a connection, changing its address and replacing its token also need a fresh sign-in. Bodies are at most
+/// adding a connection, changing its address, replacing its token and switching a tool on (Confirm or Allowed, not Off) also need a
+/// fresh sign-in. Bodies are at most
 /// <see cref="McpClientFieldLimits.MaxBodyBytes"/>; every answer carries <c>Cache-Control: no-store</c>; the app's callback gets each
 /// route with its <see cref="KcAuthEndpointKind"/> (its CSRF filter goes there). Adding a connection lists its tools at once (they
 /// arrive New and Off); the connection is saved also when that check fails, its status says why. Mapping needs the area switched on,
@@ -152,7 +153,12 @@ public static class McpClientEndpoints
             return refusal;
         }
 
-        return await tools.SetPolicyAsync(toolId, input!.Policy, input.Fingerprint) switch
+        if (input!.Policy != McpClientToolPolicy.Off && KcFreshSignIn.Refusal(http) is { } stale)
+        {
+            return stale;
+        }
+
+        return await tools.SetPolicyAsync(toolId, input.Policy, input.Fingerprint) switch
         {
             McpClientPolicyOutcome.Saved => Results.NoContent(),
             McpClientPolicyOutcome.ToolChangedMeanwhile =>

@@ -25,3 +25,6 @@ export const mcpClientTestRoute = (connectionId: string): string => `${mcpClient
 export const mcpClientToolsRoute = (connectionId: string): string => `${mcpClientConnectionRoute(connectionId)}/${TOOLS_SEGMENT}`;
 export const mcpClientRefreshRoute = (connectionId: string): string => `${mcpClientConnectionRoute(connectionId)}/${REFRESH_SEGMENT}`;
 export const mcpClientPolicyRoute = (toolId: string): string => `${McpClientRoutes.TOOLS}/${encodeURIComponent(toolId)}/${POLICY_SEGMENT}`;
+
+export const MCP_CLIENT_FRESH_SIGN_IN_HEADER = 'X-Kc-Fresh-Sign-In';
+export const MCP_CLIENT_FRESH_SIGN_IN_REQUIRED = 'required';

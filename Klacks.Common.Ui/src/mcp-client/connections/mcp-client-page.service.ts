@@ -23,6 +23,7 @@ import { catchError, map, Observable, of, tap } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
 import { DataMcpClientService } from '../shared/data-mcp-client.service';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
+import { MCP_CLIENT_FRESH_SIGN_IN_HEADER, MCP_CLIENT_FRESH_SIGN_IN_REQUIRED } from '../shared/mcp-client-routes.constants';
 import { McpClientSettings } from '../shared/mcp-client-settings.interface';
 import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
@@ -141,7 +142,11 @@ export class McpClientPageService {
   private failure(error: unknown): McpClientWriteResult {
     if (this.handledByApp(error)) return { ...MCP_CLIENT_WRITE_OK, handledByApp: true };
     const status = statusOf(error);
-    const result = mcpClientWriteFailure(status, error instanceof HttpErrorResponse ? error.error : null);
+    const result = mcpClientWriteFailure(
+      status,
+      error instanceof HttpErrorResponse ? error.error : null,
+      error instanceof HttpErrorResponse && error.headers.get(MCP_CLIENT_FRESH_SIGN_IN_HEADER) === MCP_CLIENT_FRESH_SIGN_IN_REQUIRED,
+    );
     if (status === HttpStatus.NOT_FOUND) {
       this.connectionResource.load();
       this.reloadTools();

@@ -1944,7 +1944,7 @@ database context: await them one at a time. Any exception of the SDK becomes a f
 DELETE that ends a session is bounded to 2 seconds, so a server that never answers it does not hold the call. `ConfirmAsync` belongs to the owner's own gesture in the app's UI (a click on the
 waiting call); never offer it to the model as a tool, or the confirmation would confirm nothing. The SDK's log category is off, the named client logs nothing.
 
-**Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token;
+**Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token, and for a policy that switches a tool on (Confirm or Allowed; Off never needs it);
 16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,
 `PUT connections/{id}/endpoint`, `PUT connections/{id}/token`, `POST connections/{id}/test`, `POST connections/{id}/tools/refresh`,
 `GET connections/{id}/tools`, `PUT tools/{toolId}/policy` (`{ policy, fingerprint }`), `GET audit?page=&pageSize=&connectionId=`

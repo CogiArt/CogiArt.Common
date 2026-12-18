@@ -24,20 +24,25 @@ public static class KcFreshSignIn
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcFreshSignInMetadata.Instance).AddEndpointFilter(async (context, next) =>
+            Refusal(context.HttpContext) ?? await next(context));
+
+    /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>
+    /// <param name="http">The request</param>
+    /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
+    internal static IResult? Refusal(HttpContext http)
+    {
+        if (OwnerSessionFeature.Of(http) is not { } session)
         {
-            var http = context.HttpContext;
-            if (OwnerSessionFeature.Of(http) is not { } session)
-            {
-                return Results.StatusCode(StatusCodes.Status401Unauthorized);
-            }
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
 
-            var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
-            if (!OwnerSessionDefaults.IsFresh(session.AuthenticatedUtc, now))
-            {
-                http.Response.Headers[HeaderName] = HeaderValue;
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
+        var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        if (!OwnerSessionDefaults.IsFresh(session.AuthenticatedUtc, now))
+        {
+            http.Response.Headers[HeaderName] = HeaderValue;
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
 
-            return await next(context);
-        });
+        return null;
+    }
 }

@@ -85,6 +85,7 @@
   "mcp-client.deleted": "Connection deleted.",
   "mcp-client.empty": "No app is connected yet.",
   "mcp-client.error.base-url": "The address is not accepted. Use http only for an address on the computer running {{appName}}, https only for a host {{appName}} allows, and not the address of {{appName}} itself.",
+  "mcp-client.error.fresh-sign-in": "First confirm once more that it is you (sign in again), then try again.",
   "mcp-client.error.gone": "This connection or tool no longer exists. The list has been reloaded.",
   "mcp-client.error.key": "The key is not accepted. Use 1 to {{max}} lowercase letters or digits, starting with a letter, that no other connection uses.",
   "mcp-client.error.name": "The name is not accepted. Use at most {{max}} characters, without invisible control characters.",

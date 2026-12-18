@@ -9,4 +9,5 @@ export const McpClientErrorKeys = {
   TOO_MANY: 'mcp-client.error.too-many',
   TOOL_CHANGED: 'mcp-client.error.tool-changed',
   GONE: 'mcp-client.error.gone',
+  FRESH_SIGN_IN: 'mcp-client.error.fresh-sign-in',
 } as const;

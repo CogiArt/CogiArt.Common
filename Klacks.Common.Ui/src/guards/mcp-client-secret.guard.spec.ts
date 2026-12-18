@@ -84,11 +84,11 @@ describe(RULE, () => {
     expect(offendingLines((line) => TOKEN_INTERPOLATION.test(line))).toEqual([]);
   });
 
-  it('never binds the value of a password field, so only the field holds the typed token', () => {
+  it('never binds the value of a password field, so only the field holds the typed token, and asks for a new secret (no autofill of a saved one)', () => {
     const offenders = entrySources().flatMap((path) =>
       [...readFileSync(path, 'utf8').matchAll(PASSWORD_INPUT)]
         .map((match) => match[0])
-        .filter((input) => BOUND_VALUE.test(input) || !input.includes('autocomplete="off"'))
+        .filter((input) => BOUND_VALUE.test(input) || !input.includes('autocomplete="new-password"'))
         .map((input) => `${toPosix(relative(UI_ROOT, path))}: ${input.replace(/\s+/g, ' ')}`),
     );
 

@@ -6,9 +6,10 @@
  * gets the generic text. A 409 is told apart by its problem title: TooManyConnections, or ToolChangedMeanwhile (the tool list must be
  * read again); another 409 gets the generic text. 404 means the connection or tool no longer exists, the recovery restriction its own
  * text (and marks the result restricted), status 0 that the app does not answer, any other status the generic text. A 401 gives no
- * text and marks the session as ended.
+ * text and marks the session as ended. A 403 asking for a fresh sign-in (the caller reads the header) gets its own text.
  * @param status - HTTP status as statusOf gives it
  * @param body - The error body the HttpClient gave, of unknown shape
+ * @param freshSignInRequired - True when the refusal carried the fresh-sign-in header
  */
 import { errorKeyFor, hasProblemDetailsKey, HttpStatus } from '../../core';
 import { McpClientErrorKeys } from './mcp-client-error-keys.constants';
@@ -42,7 +43,8 @@ export const MCP_CLIENT_WRITE_OK: McpClientWriteResult = {
   sessionEnded: false,
 };
 
-export function mcpClientWriteFailure(status: number, body: unknown): McpClientWriteResult {
+export function mcpClientWriteFailure(status: number, body: unknown, freshSignInRequired = false): McpClientWriteResult {
+  if (freshSignInRequired) return { ...MCP_CLIENT_WRITE_OK, errorKey: McpClientErrorKeys.FRESH_SIGN_IN };
   if (status === HttpStatus.UNAUTHORIZED) return { ...MCP_CLIENT_WRITE_OK, sessionEnded: true };
   if (status === HttpStatus.BAD_REQUEST) {
     const fields = (Object.keys(FIELD_KEYS) as McpClientField[]).filter((field) => hasProblemDetailsKey(body, field));

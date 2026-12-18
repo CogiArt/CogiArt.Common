@@ -48,6 +48,11 @@ describe('mcpClientWriteFailure', () => {
     });
   });
 
+  it('asks for a fresh sign-in when the API says so', () => {
+    expect(mcpClientWriteFailure(HttpStatus.FORBIDDEN, null, true).errorKey).toBe(McpClientErrorKeys.FRESH_SIGN_IN);
+    expect(mcpClientWriteFailure(HttpStatus.FORBIDDEN, null).errorKey).not.toBe(McpClientErrorKeys.FRESH_SIGN_IN);
+  });
+
   it('marks a 401 as an ended session without a text', () => {
     expect(mcpClientWriteFailure(HttpStatus.UNAUTHORIZED, null)).toEqual({ ...MCP_CLIENT_WRITE_OK, sessionEnded: true });
   });
