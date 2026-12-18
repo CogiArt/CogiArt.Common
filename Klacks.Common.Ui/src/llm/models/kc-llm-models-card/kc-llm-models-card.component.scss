@@ -31,7 +31,8 @@
   }
 }
 
-.hint {
+.hint,
+.default-scope {
   @include page.settings-card-note;
 }
 

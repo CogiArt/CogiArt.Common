@@ -61,6 +61,19 @@
       @if (!hasDefault()) {
         <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
       }
+      <p class="default-scope">
+        {{ 'ai-settings.model.default-scope' | translate }}
+        @if (defaultTasks().length > 0) {
+          @if (tasksWithoutOwnModel().length > 0) {
+            {{ 'ai-settings.model.default-scope-tasks' | translate }}
+            @for (task of tasksWithoutOwnModel(); track task.taskKey; let last = $last) {
+              {{ task.labelKey | translate }}@if (!last) {, }
+            }
+          } @else {
+            {{ 'ai-settings.model.default-scope-none' | translate }}
+          }
+        }
+      </p>
       <ul class="rows">
         @for (model of page.models(); track model.modelId) {
           <li class="row model-row">

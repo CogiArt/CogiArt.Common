@@ -12,6 +12,9 @@
  * above the list, in plain words, until the next action starts. When the card ends during the update, the request is dropped
  * and no dialog opens. Once a model became the default, and once the result dialog of an update closed (an update may make a model
  * the default), the card tells the app that the AI step may be done (KC_LLM_HOOKS.afterAiStep), e.g. so its next setup step can open.
+ * Above the list a note says that the default model (the star) applies only to tasks without a model of their own and names the
+ * declared tasks that fall back to it right now (no model chosen, or the chosen one cannot answer); a task that never falls back
+ * (the speech tasks) is never named.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
@@ -77,6 +80,10 @@ export class KcLlmModelsCardComponent {
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
+  protected readonly defaultTasks = computed(() => this.page.tasks().filter((task) => task.fallbackToDefault !== false));
+  protected readonly tasksWithoutOwnModel = computed(() =>
+    this.defaultTasks().filter((task) => task.modelId === null || task.modelId !== task.effectiveModelId),
+  );
   protected readonly addTone = computed<IconCommandTone>(() =>
     this.page.models().length === 0 && this.page.providers().length > 0 && !this.page.loading() && this.page.loadErrorKey() === null
       ? 'attention'

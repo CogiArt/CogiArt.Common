@@ -14,6 +14,7 @@ import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, pressEs
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmProvider } from '../../shared/llm-provider.interface';
+import { LlmTask } from '../../shared/llm-task.interface';
 import { KcLlmModelAddDialogComponent } from '../model-add-dialog/model-add-dialog.component';
 import { KcLlmModelSyncResultDialogComponent } from '../model-sync-result-dialog/model-sync-result-dialog.component';
 import { KcLlmModelsCardComponent } from './kc-llm-models-card.component';
@@ -38,7 +39,11 @@ describe('KcLlmModelsCardComponent', () => {
     notifier = { error: vi.fn(), success: vi.fn() };
   });
 
-  const open = async (models: readonly LlmModel[] = MODELS, providers: readonly LlmProvider[] = PROVIDERS): Promise<void> => {
+  const open = async (
+    models: readonly LlmModel[] = MODELS,
+    providers: readonly LlmProvider[] = PROVIDERS,
+    tasks: readonly LlmTask[] = [],
+  ): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcLlmModelsCardComponent],
       providers: [
@@ -55,7 +60,7 @@ describe('KcLlmModelsCardComponent', () => {
     TestBed.inject(LlmSettingsPageService).load();
     http.expectOne('/api/llm/providers').flush(providers);
     http.expectOne('/api/llm/models').flush(models);
-    http.expectOne(TASKS_URL).flush([]);
+    http.expectOne(TASKS_URL).flush(tasks);
     fixture = TestBed.createComponent(KcLlmModelsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
@@ -83,6 +88,53 @@ describe('KcLlmModelsCardComponent', () => {
   };
 
   afterEach(() => http.verify());
+
+  describe('the scope of the default model', () => {
+    const scope = (): string => textOf(host.querySelector('.default-scope'));
+    const WRITING = taskOf({ taskKey: 'writing', labelKey: 'app.task.writing' });
+    const SUMMARY = taskOf({ taskKey: 'summary', labelKey: 'app.task.summary' });
+    const SPEECH = taskOf({
+      taskKey: 'speech-postprocess',
+      labelKey: 'ai-settings.task.label.speech-postprocess',
+      fallbackToDefault: false,
+      effectiveModelId: null,
+      effectiveModelName: null,
+    });
+
+    it('says that the star applies only to tasks without their own model and lists them, never a task that does not fall back', async () => {
+      await open(MODELS, PROVIDERS, [WRITING, { ...SUMMARY, modelId: 'llama', effectiveModelId: 'llama' }, SPEECH]);
+
+      expect(scope()).toBe(
+        'The star marks the default model. It applies only to tasks without a model of their own. Without a model of their own right now: app.task.writing',
+      );
+    });
+
+    it('lists a task whose own model cannot answer, as it runs on the default model', async () => {
+      await open(MODELS, PROVIDERS, [WRITING, { ...SUMMARY, modelId: 'llama', effectiveModelId: 'chat' }]);
+
+      expect(scope()).toContain('Without a model of their own right now: app.task.writing, app.task.summary');
+    });
+
+    it('says that every task has its own model when none is left', async () => {
+      await open(MODELS, PROVIDERS, [{ ...WRITING, modelId: 'llama', effectiveModelId: 'llama' }, SPEECH]);
+
+      expect(scope()).toBe(
+        'The star marks the default model. It applies only to tasks without a model of their own. Every task has its own model right now.',
+      );
+    });
+
+    it('says only the first sentence when the app declares no task that could use it', async () => {
+      await open(MODELS, PROVIDERS, [SPEECH]);
+
+      expect(scope()).toBe('The star marks the default model. It applies only to tasks without a model of their own.');
+    });
+
+    it('is not shown while there is no model', async () => {
+      await open([], PROVIDERS, [WRITING]);
+
+      expect(host.querySelector('.default-scope')).toBeNull();
+    });
+  });
 
   describe('the list', () => {
     it('shows name, provider with the model at the provider, the default star and the enabled state', async () => {

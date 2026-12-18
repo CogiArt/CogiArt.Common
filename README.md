@@ -822,6 +822,11 @@ The second block comes from the looser pattern
   `ai-settings.model.sync-hint`, `ai-settings.sync-log.hint` (placeholders `{{shown}}`, `{{kept}}`),
   `ai-settings.sync.skipped.budget-exhausted`, `ai-settings.provider.discover-search-skipped-budget`. They name what the app sends
   where, so the library does not word them. The app also words the label key of each task it declares.
+- Models card (owner decision O2, 2026-12-18): the star stays the mark of the default model; a note above the list says that it applies
+  only to tasks without a model of their own and names, from `GET api/llm/tasks`, the declared tasks that fall back to it right now
+  (`fallbackToDefault` and no own model, or an own model that cannot answer). Tasks that never fall back (`speech-correction`,
+  `speech-postprocess`) are never named; with none left it says that every task has its own model, and an app that declares no
+  falling-back task gets only the first sentence. Texts `ai-settings.model.default-scope*`; the task labels are the app's label keys.
 - Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-postprocess` offers "Keine Nachbearbeitung" and,
   while it has no usable model, says "Ohne Modell bleibt der Text wie erkannt: keine Glättung, keine Korrektur" (same rule as below);
   `speech-correction` offers "Keine Korrektur" and, only while
