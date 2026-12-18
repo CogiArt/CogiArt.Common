@@ -3,21 +3,27 @@
 namespace Klacks.Common.Api.Mcp;
 
 /// <summary>
-/// The numbers of the MCP brakes. Failed sign-ins: at most <see cref="FailedSignInsPerAddress"/> per client address and
-/// <see cref="FailedSignInsGlobal"/> over all addresses per window of <see cref="FailureWindowSeconds"/> seconds; once a window is
-/// full every request of that address (or every request) is answered 429 before its token is read, hashed or looked up; at most
-/// <see cref="MaxTrackedAddresses"/> addresses are counted (a new address while full counts as full). Calls of signed-in tokens: at
-/// most <see cref="CallsPerToken"/> per token and <see cref="CallsGlobal"/> over all tokens per window of
-/// <see cref="CallWindowSeconds"/> seconds, counted per JSON-RPC message. Jobs: <see cref="JobsPerToken"/> running per token,
-/// <see cref="JobsPerProcess"/> in the process, <see cref="JobStartsPerTokenPerHour"/> starts per token and hour, a tool call waits
-/// at most <see cref="JobWaitSeconds"/> seconds for its job, a finished job is kept <see cref="JobRetentionMinutes"/> minutes, at
-/// most <see cref="MaxRetainedJobs"/> jobs are kept.
+/// The numbers of the MCP brakes, all windows fixed and opened by their first event. Failed sign-ins per client address: at most
+/// <see cref="FailedSignInsPerAddress"/> per window of <see cref="FailureWindowSeconds"/> seconds; a client whose window is full gets 429
+/// before its token is read, hashed or looked up. Malformed tokens over all clients: at most <see cref="FailedSignInsGlobal"/> per window;
+/// while full, malformed tokens are refused with 429 and well-formed ones still reach the lookup. Failed lookups of well-formed tokens over
+/// all clients: at most <see cref="FailedLookupsGlobal"/> per window (default ten times the malformed limit); above it a failing lookup
+/// is answered 429 after <see cref="FailedLookupDelayMilliseconds"/> (0 = no delay), a succeeding one is never refused. At most
+/// <see cref="MaxTrackedAddresses"/> addresses are counted (a full window is never evicted). Calls of signed-in tokens: at most
+/// <see cref="CallsPerToken"/> per token and <see cref="CallsGlobal"/> over all tokens per window of <see cref="CallWindowSeconds"/>
+/// seconds; one POST carries one JSON-RPC message (the SDK refuses batches), so this counts messages. Jobs: <see cref="JobsPerToken"/>
+/// running per token, <see cref="JobsPerProcess"/> in the process, <see cref="JobStartsPerTokenPerHour"/> starts per token and hour, a
+/// tool call waits at most <see cref="JobWaitSeconds"/> seconds for its job, a finished job is kept <see cref="JobRetentionMinutes"/>
+/// minutes, at most <see cref="MaxRetainedJobs"/> jobs are kept.
 /// </summary>
 public sealed class KcMcpLimits
 {
     public const int DefaultFailedSignInsPerAddress = 20;
     public const int DefaultFailedSignInsGlobal = 200;
     public const int DefaultFailureWindowSeconds = 60;
+    public const int LookupCeilingFactor = 10;
+    public const int DefaultFailedLookupsGlobal = DefaultFailedSignInsGlobal * LookupCeilingFactor;
+    public const int DefaultFailedLookupDelayMilliseconds = 1000;
     public const int DefaultMaxTrackedAddresses = 10_000;
     public const int DefaultCallsPerToken = 60;
     public const int DefaultCallsGlobal = 600;
@@ -33,6 +39,10 @@ public sealed class KcMcpLimits
     public int FailedSignInsGlobal { get; set; } = DefaultFailedSignInsGlobal;
 
     public int FailureWindowSeconds { get; set; } = DefaultFailureWindowSeconds;
+
+    public int FailedLookupsGlobal { get; set; } = DefaultFailedLookupsGlobal;
+
+    public int FailedLookupDelayMilliseconds { get; set; } = DefaultFailedLookupDelayMilliseconds;
 
     public int MaxTrackedAddresses { get; set; } = DefaultMaxTrackedAddresses;
 
@@ -58,7 +68,7 @@ public sealed class KcMcpLimits
     public bool AreValid() =>
         new[]
         {
-            FailedSignInsPerAddress, FailedSignInsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken, CallsGlobal,
+            FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken, CallsGlobal,
             CallWindowSeconds, JobsPerToken, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitSeconds, JobRetentionMinutes, MaxRetainedJobs,
-        }.All(value => value > 0);
+        }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0;
 }

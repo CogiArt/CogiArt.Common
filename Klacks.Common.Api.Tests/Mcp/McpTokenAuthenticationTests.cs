@@ -22,7 +22,8 @@ namespace Klacks.Common.Api.Tests.Mcp;
 /// failure gets the same 401 with the bearer challenge and no-store; the brake refuses a client whose failure window is full with 429
 /// without a token lookup (also a valid token), counts IPv4-mapped addresses as IPv4 and an IPv6 /64 as one client and opens again after
 /// the window; a full global window refuses only malformed tokens (a well-formed one still reaches the lookup, so a spray from many
-/// addresses locks nobody out) and a full address tracker evicts its oldest client; the handler does nothing on other routes, even as the only (default) scheme; failures leave no
+/// addresses locks nobody out), a failing lookup above the lookup ceiling is 429 while a valid token still signs in, and a full address
+/// tracker evicts its oldest below-limit client; the handler does nothing on other routes, even as the only (default) scheme; failures leave no
 /// line of the handler in the log and never the token.
 /// </summary>
 [TestFixture]
@@ -246,12 +247,34 @@ public class McpTokenAuthenticationTests
     }
 
     [Test]
-    public async Task A_full_tracker_evicts_the_oldest_client_instead_of_refusing_new_ones()
+    public async Task Above_the_failed_lookup_ceiling_a_failing_lookup_is_429_and_a_valid_token_still_signs_in()
+    {
+        await StartAsync(limits =>
+        {
+            limits.FailedLookupsGlobal = 2;
+            limits.FailedLookupDelayMilliseconds = 0;
+        });
+        var token = await CreateTokenAsync(null);
+        for (var client = 1; client <= 2; client++)
+        {
+            using var failed = await SendAsync(Probe, $"Bearer {WellFormedWrong}", $"192.0.2.{client}");
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var overCeiling = await SendAsync(Probe, $"Bearer {WellFormedWrong}", "192.0.2.50");
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "192.0.2.51");
+
+        overCeiling.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_full_tracker_evicts_the_oldest_below_limit_client_instead_of_refusing_new_ones()
     {
         await StartAsync(limits =>
         {
             limits.MaxTrackedAddresses = 2;
-            limits.FailedSignInsPerAddress = 1;
+            limits.FailedSignInsPerAddress = 2;
         });
         using var first = await SendAsync(Probe, null, "192.0.2.1");
         _time.Advance(TimeSpan.FromSeconds(1));
@@ -260,13 +283,15 @@ public class McpTokenAuthenticationTests
 
         using var third = await SendAsync(Probe, null, "192.0.2.3");
         using var thirdAgain = await SendAsync(Probe, null, "192.0.2.3");
+        using var thirdBlocked = await SendAsync(Probe, null, "192.0.2.3");
         using var secondAgain = await SendAsync(Probe, null, "192.0.2.2");
-        using var firstAgain = await SendAsync(Probe, null, "192.0.2.1");
+        using var secondBlocked = await SendAsync(Probe, null, "192.0.2.2");
 
         third.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        thirdAgain.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        secondAgain.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        firstAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        thirdAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        thirdBlocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        secondAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        secondBlocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Test]
@@ -332,7 +357,8 @@ public class McpTokenAuthenticationTests
             _logs,
             _time,
             services => services.AddScoped<IMcpTokenRepository>(provider =>
-                new CountingTokenRepository(new McpTokenRepository<McpOnlyTestDbContext>(provider.GetRequiredService<McpOnlyTestDbContext>()), _lookups)));
+                new CountingTokenRepository(new McpTokenRepository<McpOnlyTestDbContext>(provider.GetRequiredService<McpOnlyTestDbContext>()), _lookups)),
+            withOwnerScheme: false);
         _client = _app.GetTestClient();
     }
 

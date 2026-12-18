@@ -13,8 +13,9 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// <summary>
 /// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
 /// nothing. On the route, first the failure brake: a client whose own failure window is full is refused with 429 before its header is
-/// read, hashed or looked up. While the global failure window is full a malformed token is refused with 429 too, but a well-formed one
-/// still goes to the lookup (so a spray from many addresses cannot lock out legitimate clients). Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
+/// read, hashed or looked up. While the malformed window over all clients is full (or the client cannot be tracked) a malformed token is
+/// refused with 429 too, but a well-formed one still goes to the lookup, so a spray from many addresses cannot lock out legitimate
+/// clients; above the failed-lookup ceiling a failing lookup is answered 429 after the configured delay, a succeeding one passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
 /// SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in. Every failure
 /// (no or two headers, wrong shape, unknown, revoked or expired token) counts for the brake and gets the same answer: 401 with
 /// <c>WWW-Authenticate: Bearer</c> and an empty body. The last use is written at most once per interval. Neither header nor token nor
@@ -51,7 +52,7 @@ public sealed class McpTokenAuthenticationHandler(
 
         var mcp = options.Value.Mcp;
         var wellFormed = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey);
-        if (!wellFormed && brake.IsUnderAttack())
+        if (!wellFormed && brake.RefusesMalformed(clientKey))
         {
             Context.Items[BrakedKey] = true;
             return AuthenticateResult.Fail(FailureMessage);
@@ -63,7 +64,13 @@ public sealed class McpTokenAuthenticationHandler(
             : null;
         if (token is null)
         {
-            brake.RegisterFailure(clientKey);
+            if (wellFormed && brake.LookupCeilingReached())
+            {
+                Context.Items[BrakedKey] = true;
+                await DelayAsync(mcp.Limits.FailedLookupDelayMilliseconds);
+            }
+
+            brake.RegisterFailure(clientKey, wellFormed);
             return AuthenticateResult.Fail(FailureMessage);
         }
 
@@ -91,6 +98,14 @@ public sealed class McpTokenAuthenticationHandler(
         Response.Headers.CacheControl = KcMcpAuthentication.NoStore;
         Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
+    }
+
+    private async Task DelayAsync(int milliseconds)
+    {
+        if (milliseconds > 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(milliseconds), time, Context.RequestAborted);
+        }
     }
 
     private bool IsMcpRoute() => Context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMetadata>() is not null;

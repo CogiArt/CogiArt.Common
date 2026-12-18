@@ -17,7 +17,8 @@ namespace Klacks.Common.Api.Tests.Mcp;
 /// <summary>
 /// A web host with the MCP area on over the test database (<see cref="McpOnlyTestDbContext"/>), speech off. The test server has no client
 /// address, so a first middleware sets it from the test header <see cref="AddressHeader"/> (standing in for the app's
-/// <c>UseForwardedHeaders</c>); the host then runs authentication and authorization like an app. The test maps its own routes; services
+/// <c>UseForwardedHeaders</c>). The owner signs in by <see cref="TestOwnerAuthenticationHandler"/> (the app's cookie), the current
+/// owner is read from it (<see cref="ClaimOwnerId"/>); without <c>withOwnerScheme</c> the MCP scheme is the host's only scheme. The host then runs authentication and authorization like an app. The test maps its own routes; services
 /// it registers through <c>services</c> come before the library's (and win where the library only adds a default), those through
 /// <c>replace</c> after them (and win over the library's own).
 /// </summary>
@@ -32,7 +33,8 @@ internal static class McpTestHost
         Action<IServiceCollection>? services = null,
         LogCapture? logs = null,
         TimeProvider? time = null,
-        Action<IServiceCollection>? replace = null)
+        Action<IServiceCollection>? replace = null,
+        bool withOwnerScheme = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -51,6 +53,14 @@ internal static class McpTestHost
         }
 
         builder.Services.AddAuthorization();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICurrentOwnerId, ClaimOwnerId>();
+        if (withOwnerScheme)
+        {
+            builder.Services.AddAuthentication()
+                .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestOwnerAuthenticationHandler>(
+                    TestOwnerAuthenticationHandler.SchemeName, configureOptions: null);
+        }
         services?.Invoke(builder.Services);
         builder.Services.AddKlacksCommon<McpOnlyTestDbContext>(options =>
         {
