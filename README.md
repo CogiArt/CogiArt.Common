@@ -1036,7 +1036,8 @@ start). A failed check stops the host with one message that lists every problem 
 **Local mode (the owner's own computer).** The library puts two steps in front of the app's pipeline, each with an opt-out:
 
 - the **host filter** accepts only `localhost`, `127.0.0.1` and `[::1]` (any port), no empty host (`Hosting:LocalHostFilteringEnabled = false`
-  switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about);
+  switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about, once per start; an app that writes
+  that warning itself sets `WarnOnWildcardAllowedHosts = false` (default `true`) so it appears once, from the app);
 - the **Origin rule** (item 6 below, `Hosting:LocalOriginRuleEnabled = false` switches it off): a write passes when its `Origin` is the
   API's own under any of the three loopback names (same scheme, same port as the `Host` header: a page on `http://localhost:5180` may write
   to `http://127.0.0.1:5180`, which the browser labels cross-site), or one of the extra origins below. A dev server on another port that

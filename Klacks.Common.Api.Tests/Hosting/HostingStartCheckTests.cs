@@ -73,6 +73,24 @@ public class HostingStartCheckTests
     }
 
     [Test]
+    public async Task An_app_that_owns_the_wildcard_host_warning_starts_without_the_library_writing_it()
+    {
+        var logs = new LogCapture();
+
+        await using var app = await StartWebAsync(
+            hosting =>
+            {
+                hosting.AllowLanAccess = true;
+                hosting.LocalHostFilteringEnabled = false;
+                hosting.WarnOnWildcardAllowedHosts = false;
+            },
+            new() { ["Kestrel:Endpoints:Lan:Url"] = "http://0.0.0.0:5180", ["AllowedHosts"] = "*" },
+            logs);
+
+        logs.Messages.ShouldNotContain(KcHostingWarnings.AllowedHostsWildcardWarning);
+    }
+
+    [Test]
     public async Task A_mode_set_outside_the_callback_stops_the_start()
     {
         var failure = await Should.ThrowAsync<OptionsValidationException>(() => StartWebAsync(

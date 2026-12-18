@@ -307,6 +307,15 @@ public class KcHostingConfigurationCheckTests
         KcHostingWarnings.Find(Server(), "*").ShouldBeEmpty();
     }
 
+    [Test]
+    public void An_app_that_warns_about_the_wildcard_host_itself_switches_the_library_warning_off()
+    {
+        new KcHostingOptions().WarnOnWildcardAllowedHosts.ShouldBeTrue();
+        var local = new KcHostingOptions { LocalHostFilteringEnabled = false, WarnOnWildcardAllowedHosts = false };
+
+        KcHostingWarnings.Find(local, "localhost;*").ShouldBeEmpty();
+    }
+
     private static IReadOnlyList<string> Problems(KcHostingOptions options, string? allowedHosts, KcListeners? listeners = null) =>
         KcHostingConfigurationCheck.FindProblems(options, listeners ?? Tcp, allowedHosts, isDevelopment: false, hasWebServer: true);
 

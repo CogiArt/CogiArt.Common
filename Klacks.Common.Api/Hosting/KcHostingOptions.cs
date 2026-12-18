@@ -97,6 +97,13 @@ public sealed class KcHostingOptions
     /// <summary>Local mode: the host filter that accepts only this computer's names (default on; opt out only when the app has its own).</summary>
     public bool LocalHostFilteringEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Local mode with the library's host filter off: writes the start warning about <c>*</c> in <c>AllowedHosts</c>
+    /// (<see cref="KcHostingWarnings.AllowedHostsWildcardWarning"/>; default on). An app that logs the same warning itself sets false,
+    /// so the warning has one owner and appears once. It only silences the log line; nothing is allowed or refused differently.
+    /// </summary>
+    public bool WarnOnWildcardAllowedHosts { get; set; } = true;
+
     public int HstsMaxAgeDays { get; set; } = DefaultHstsMaxAgeDays;
 
     /// <summary>
