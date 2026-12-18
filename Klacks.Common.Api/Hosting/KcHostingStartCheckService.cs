@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -17,7 +18,7 @@ namespace Klacks.Common.Api.Hosting;
 /// The start check of the hosting area. It runs in <see cref="StartingAsync"/>, before any hosted service starts and so before Kestrel
 /// binds a port, and also on a headless host without a request pipeline. The server mode stops the start with an
 /// <see cref="InvalidOperationException"/> that names every problem (<see cref="KcHostingConfigurationCheck"/>, <see cref="KcKeyRingCheck"/>,
-/// <see cref="KcDataPathCheck"/>, the resolved host filter of both modes; the app's folders are its content root and the folder of its binaries); the local mode stops it
+/// <see cref="KcDataPathCheck"/>, the resolved host filter of both modes, the app's own forwarded-headers options in the server mode; the app's folders are its content root and the folder of its binaries); the local mode stops it
 /// only for a listener beyond this computer without <c>AllowLanAccess</c> or a malformed origin or LAN host entry, and logs the warnings of
 /// <see cref="KcHostingWarnings"/>. After the start the local mode compares the bound addresses with this computer (a listener added in
 /// code; <see cref="StartedAsync"/>) and the server mode compares the
@@ -59,6 +60,8 @@ public sealed class KcHostingStartCheckService(
             problems.AddRange(KcDataPathCheck.FindProblems(hosting, [environment.ContentRootPath, AppContext.BaseDirectory]));
             if (HasWebServer())
             {
+                problems.AddRange(KcHostingConfigurationCheck.FindAppForwardedHeadersProblems(
+                    services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value));
                 problems.AddRange(KcUnixSocketCheck.FolderProblems(listeners.UnixSocketPaths, services.GetRequiredService<IKcUnixFileSystem>()));
             }
         }

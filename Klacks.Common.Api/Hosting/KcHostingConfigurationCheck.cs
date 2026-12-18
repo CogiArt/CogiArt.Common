@@ -2,6 +2,9 @@
 
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
+using IPNetwork = System.Net.IPNetwork;
 
 namespace Klacks.Common.Api.Hosting;
 
@@ -53,6 +56,8 @@ public static class KcHostingConfigurationCheck
         "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow exactly the host of Hosting.PublicOrigin in the server mode; '*', another host or an empty list (every request fails) is refused.";
     public const string LocalResolvedAllowedHostsProblem =
         "The resolved host filter (HostFilteringOptions.AllowedHosts after every Configure and PostConfigure of the app) must allow only this computer's names (localhost, 127.0.0.1, [::1]) in the local mode, with Hosting:AllowLanAccess also Hosting:LanHosts; '*', another host or an empty list (every request fails) is refused. An app with its own host filter switches the library's off (Hosting:LocalHostFilteringEnabled = false).";
+    public const string AppForwardedHeadersTrustAllProblem =
+        "The app's own ForwardedHeadersOptions apply forwarded headers with KnownProxies and KnownIPNetworks both empty, which trusts every caller; in the server mode the library applies forwarded headers from the trusted proxy itself: remove the app's ForwardedHeadersOptions and UseForwardedHeaders.";
     public const string AllowedOriginsProblem =
         "Hosting.AllowedOrigins must hold origins (scheme://host[:port], e.g. chrome-extension://<id> or http://localhost:4300) or chrome-extension://* / moz-extension://*; '*', 'null', paths and other wildcards are refused.";
     public const string LanHostsProblem =
@@ -174,6 +179,20 @@ public static class KcHostingConfigurationCheck
             ? []
             : [LocalResolvedAllowedHostsProblem];
     }
+
+    /// <summary>The problems of the app's own resolved <c>ForwardedHeadersOptions</c> (server mode): trusting every caller is refused.</summary>
+    /// <param name="forwarded">The resolved options the app registered (or the framework defaults)</param>
+    public static IReadOnlyList<string> FindAppForwardedHeadersProblems(ForwardedHeadersOptions forwarded) =>
+        forwarded.ForwardedHeaders != ForwardedHeaders.None
+            && forwarded.KnownProxies.Count == 0
+            && forwarded.KnownIPNetworks.Count == 0
+            && LegacyKnownNetworkCount(forwarded) == 0
+                ? [AppForwardedHeadersTrustAllProblem]
+                : [];
+
+#pragma warning disable ASPDEPR005
+    private static int LegacyKnownNetworkCount(ForwardedHeadersOptions forwarded) => forwarded.KnownNetworks.Count;
+#pragma warning restore ASPDEPR005
 
     private static IEnumerable<string> FindOriginListProblems(KcHostingOptions options)
     {
