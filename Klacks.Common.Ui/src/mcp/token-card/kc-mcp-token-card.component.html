@@ -79,7 +79,8 @@
               (change)="scopeChoice.set(scopeSelect.value)"
             >
               @for (option of scopes(); track option) {
-                <option [value]="option" [selected]="option === scope()">{{ option }}</option>
+                @let optionName = scopeNameKey(option) | translate;
+                <option [value]="option" [selected]="option === scope()">{{ optionName === scopeNameKey(option) ? option : optionName }}</option>
               }
             </select>
             <div class="field-error" id="kc-mcp-scope-error" role="alert" aria-live="assertive">
@@ -106,6 +107,7 @@
       <div class="alert alert-warning created" id="kc-mcp-created" role="group" aria-labelledby="kc-mcp-created-title">
         <h4 class="created-title" id="kc-mcp-created-title">{{ 'mcp-settings.created-title' | translate: { label: created.label } }}</h4>
         <p class="created-warning" id="kc-mcp-created-warning">{{ 'mcp-settings.created-warning' | translate }}</p>
+        <p class="created-clipboard" id="kc-mcp-clipboard-warning">{{ 'mcp-settings.clipboard-history' | translate }}</p>
         <div class="created-row">
           <input
             class="form-control created-token"
@@ -151,7 +153,8 @@
                 </span>
                 <code class="token-key">{{ token.prefix }}…{{ token.displaySuffix }}</code>
                 @if (scopes().length > 0) {
-                  <span class="token-meta token-scope">{{ 'mcp-settings.column.scope' | translate }}: {{ token.scope ?? '–' }}</span>
+                  @let scopeName = scopeNameKey(token.scope ?? '') | translate;
+                  <span class="token-meta token-scope">{{ 'mcp-settings.column.scope' | translate }}: {{ token.scope === null ? '–' : scopeName === scopeNameKey(token.scope) ? token.scope : scopeName }}</span>
                 }
                 <span class="token-meta token-created">{{ 'mcp-settings.column.created' | translate }}: {{ token.createdUtc | kcTimestamp: language() }}</span>
                 <span class="token-meta token-expires">{{ 'mcp-settings.column.expires' | translate }}: {{ token.expiresUtc | kcTimestamp: language() }}</span>
@@ -183,13 +186,14 @@
       }
     }
 
-    @if (jsonSnippet(); as json) {
+    @if (insecureAddress && page.settings() !== null) {
+      <div class="alert alert-warning insecure-address" id="kc-mcp-insecure-address" role="alert">
+        {{ 'mcp-settings.insecure-address' | translate: { url: publicBaseUrl } }}
+      </div>
+    }
+
+    @if (showSnippets() ? jsonSnippet() : null; as json) {
       <h4 class="list-title" id="kc-mcp-snippets-title">{{ 'mcp-settings.snippets-title' | translate }}</h4>
-      @if (insecureAddress) {
-        <div class="alert alert-warning insecure-address" id="kc-mcp-insecure-address" role="alert">
-          {{ 'mcp-settings.insecure-address' | translate: { url: publicBaseUrl } }}
-        </div>
-      }
       <p class="snippets-hint" id="kc-mcp-snippets-hint">{{ 'mcp-settings.snippets-hint' | translate: { placeholder: tokenPlaceholder } }}</p>
 
       <div class="snippet" id="kc-mcp-snippet-json">

@@ -1,4 +1,5 @@
 {
+  "mcp-settings.clipboard-history": "Se copi il token, può restare nella cronologia degli appunti del sistema (su Windows: Win+V). Eliminalo da lì dopo averlo incollato.",
   "mcp-settings.column.created": "Creato",
   "mcp-settings.column.expires": "Scade",
   "mcp-settings.column.last-used": "Ultimo utilizzo",

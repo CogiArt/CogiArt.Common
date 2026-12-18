@@ -1,4 +1,5 @@
 {
+  "mcp-settings.clipboard-history": "Si vous copiez le jeton, il peut rester dans l’historique du presse-papiers de votre système (sous Windows : Win+V). Supprimez-le de là après l’avoir collé.",
   "mcp-settings.column.created": "Créé",
   "mcp-settings.column.expires": "Expire",
   "mcp-settings.column.last-used": "Dernière utilisation",

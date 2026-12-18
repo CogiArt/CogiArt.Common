@@ -1,4 +1,5 @@
 {
+  "mcp-settings.clipboard-history": "If you copy the token, it may stay in the clipboard history of your system (on Windows: Win+V). Delete it there after you have pasted it.",
   "mcp-settings.column.created": "Created",
   "mcp-settings.column.expires": "Expires",
   "mcp-settings.column.last-used": "Last used",

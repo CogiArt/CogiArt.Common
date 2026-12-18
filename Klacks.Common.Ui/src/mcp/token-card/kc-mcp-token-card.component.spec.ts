@@ -55,6 +55,7 @@ describe('KcMcpTokenCardComponent', () => {
     settings: McpSettings = SETTINGS,
     tokens: readonly McpToken[] = [ACTIVE, REVOKED],
     baseUrl: string = BASE_URL,
+    showSnippets?: boolean,
   ): Promise<void> => {
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
@@ -72,6 +73,7 @@ describe('KcMcpTokenCardComponent', () => {
     useEnglish();
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(KcMcpTokenCardComponent);
+    if (showSnippets !== undefined) fixture.componentRef.setInput('showSnippets', showSnippets);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
     http.expectOne(SETTINGS_URL).flush(settings);
@@ -120,6 +122,7 @@ describe('KcMcpTokenCardComponent', () => {
       expect(input.value).toBe(SECRET);
       expect(input.readOnly).toBe(true);
       expect(textOf(field('kc-mcp-created-warning'))).toContain('only once');
+      expect(textOf(field('kc-mcp-clipboard-warning'))).toContain('clipboard history');
       expect(field<HTMLInputElement>('kc-mcp-label').value).toBe('');
       expect(notifier.success).toHaveBeenCalledWith('mcp-settings.created-done');
     });
@@ -229,7 +232,7 @@ describe('KcMcpTokenCardComponent', () => {
       expect(textOf(rows()[0].querySelector('.token-label'))).toBe('Laptop');
       expect(textOf(rows()[0].querySelector('.token-key'))).toBe('kcm_ab…wxyz');
       expect(textOf(rows()[0].querySelector('.token-state'))).toBe('Active');
-      expect(textOf(rows()[0].querySelector('.token-scope'))).toBe('Scope: read');
+      expect(textOf(rows()[0].querySelector('.token-scope'))).toBe('Scope: Read only');
       expect(textOf(rows()[0].querySelector('.token-last-used'))).toContain('never used');
       expect(textOf(rows()[1].querySelector('.token-state'))).toBe('Revoked');
       expect(textOf(rows()[1].querySelector('.token-last-used'))).not.toContain('never used');
@@ -240,6 +243,18 @@ describe('KcMcpTokenCardComponent', () => {
 
       expect(rows()[0].querySelector('.token-revoke')).not.toBeNull();
       expect(rows()[1].querySelector('.token-revoke')).toBeNull();
+    });
+
+    it('shows the app word of a scope and the scope itself where the app has none', async () => {
+      await create(SETTINGS, [ACTIVE, { ...ACTIVE, id: 'w', scope: 'write' }]);
+
+      expect(textOf(rows()[0].querySelector('.token-scope'))).toBe('Scope: Read only');
+      expect(textOf(rows()[1].querySelector('.token-scope'))).toBe('Scope: write');
+      const options = Array.from(field<HTMLSelectElement>('kc-mcp-scope').options).map((option) => [option.value, textOf(option)]);
+      expect(options).toEqual([
+        ['read', 'Read only'],
+        ['write', 'write'],
+      ]);
     });
 
     it('shows no scope column without scopes', async () => {
@@ -347,6 +362,15 @@ describe('KcMcpTokenCardComponent', () => {
       expect(warning.getAttribute('role')).toBe('alert');
       expect(textOf(warning)).toContain('http://app.example.org');
       expect(textOf(warning)).toContain('https');
+    });
+
+    it('are left out when the app brings its own guide, the warning about plain http stays', async () => {
+      await create(SETTINGS, [ACTIVE], 'http://app.example.org', false);
+
+      expect(field('kc-mcp-snippets-title')).toBeNull();
+      expect(field('kc-mcp-snippet-json')).toBeNull();
+      expect(field('kc-mcp-snippet-cli')).toBeNull();
+      expect(field('kc-mcp-insecure-address')).not.toBeNull();
     });
 
     it.each([BASE_URL, 'http://localhost:4300', 'http://127.0.0.1:5180'])('do not warn for %s', async (baseUrl) => {

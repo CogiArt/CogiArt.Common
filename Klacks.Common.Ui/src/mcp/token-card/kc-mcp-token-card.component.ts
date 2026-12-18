@@ -12,7 +12,9 @@
  * the page), the route and the server name, with the placeholder in place of a token; when that address is plain http to another
  * machine a warning says that the token would travel unencrypted (insecureAddress). A refusal is shown at its field or above the
  * list; a success of a revoke goes to KC_NOTIFIER.success when the app offers one. There is no form: Enter in the label field creates.
- * The card provides the page service.
+ * The card provides the page service. A scope is shown by the app's word for it (key mcp-settings.scope-name.<scope>, optional; without it
+ * the scope itself). Under the shown token a hint says that a copied token may stay in the clipboard history of the system.
+ * @param showSnippets - False leaves out the library's connection examples (for an app with its own guide); the plain-http warning stays
  * @param label - The text of the field "Name"
  * @param scopeChoice - The scope the owner picked; null while the default is still in force
  * @param createdToken - The token just created, with its secret; null when none is shown
@@ -22,7 +24,7 @@
  * @param scopeErrorKey - i18n key of the refusal of the scope; null when there is none
  * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -53,6 +55,7 @@ const STATE_KEYS: Readonly<Record<McpTokenState, string>> = {
 };
 
 const COPIED_RESET_MS = 2000;
+const SCOPE_NAME_KEY_PREFIX = 'mcp-settings.scope-name.';
 const REVOKE_TITLE_KEY = 'mcp-settings.revoke-title';
 const REVOKE_MESSAGE_KEY = 'mcp-settings.revoke-message';
 const REVOKE_CONFIRM_KEY = 'mcp-settings.revoke';
@@ -79,6 +82,8 @@ export class KcMcpTokenCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly publicBaseUrl = inject(KC_MCP_PUBLIC_BASE_URL);
   protected readonly insecureAddress = isPlainHttpToAnotherMachine(this.publicBaseUrl);
+
+  readonly showSnippets = input(true);
 
   protected readonly label = signal('');
   protected readonly scopeChoice = signal<string | null>(null);
@@ -128,6 +133,10 @@ export class KcMcpTokenCardComponent implements OnInit {
       this.label.set('');
       this.notifier.success?.(CREATED_KEY);
     });
+  }
+
+  protected scopeNameKey(scope: string): string {
+    return SCOPE_NAME_KEY_PREFIX + scope;
   }
 
   protected stateKey(token: McpToken): string {

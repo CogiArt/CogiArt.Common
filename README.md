@@ -998,6 +998,12 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - The snippets are built by the library (they are protocol format, not wording): a JSON block and a command line from
   `KC_MCP_PUBLIC_BASE_URL` + the route and the server name of `GET api/mcp/settings`; `{{appName}}` appears in the revoke
   confirmation. (The plan had them as app keys with `{{appName}}`/`{{url}}`; changed because no app words a URL differently.)
+- **App words and options (since 2026-12-18, P9):** a scope is shown by the app's word for it, key `mcp-settings.scope-name.<scope>`
+  (optional; without the key the scope itself, as before), in the select and in the list. `<kc-mcp-token-card [showSnippets]="false" />`
+  leaves out the library's JSON and command-line examples for an app with its own connection guide (default `true`); the plain-http
+  warning stays either way (it now stands above the examples, not inside them). Under the shown token the card says that a copied token
+  may stay in the system's clipboard history (Windows: Win+V), key `mcp-settings.clipboard-history` (de/en/fr/it; an app overrides it,
+  like every library text, with the same key in its own catalogue).
 - Guard spec `mcp-token-secret.guard.spec.ts`: no storage, cookie or console use anywhere in the `mcp` entry.
 - `KC_MCP_PUBLIC_BASE_URL`: the public address the external tool reaches the app at (fallback `window.location.origin`). When it
   is plain `http://` to another machine (not `localhost`, `*.localhost`, `127.0.0.0/8` or `[::1]`) the card shows a warning above

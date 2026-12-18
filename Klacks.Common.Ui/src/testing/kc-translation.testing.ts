@@ -86,6 +86,7 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.sync.skipped.budget-exhausted": "Daily budget used up, not tested",
     "mcp-settings.intro": "TestApp lets an external AI tool work with your data as far as your access reaches.",
     "mcp-settings.privacy": "The tool and its provider receive the data it fetches. You decide which tool you connect.",
+    "mcp-settings.scope-name.read": "Read only",
     "profile.settings.language-hint": "The app hint about the language.",
     "settings.speech.cleanup.not-configured": "No local smoothing service is set up. Its address is entered in the server configuration (TestApp:Speech:CleanupUrl).",
     "settings.speech.glossary.intro": "TestApp writes names correctly after the speech recognition: what is listed here as a mishearing is replaced by the name, only as a whole word. The list stays on this server; only with the AI correction do the names of the list go to your default model together with the recognised text.",
