@@ -453,3 +453,23 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   Origin and same-site fetches.
 - **Not verified:** Linux (socket 0660, folder check against a real `RuntimeDirectory`, a stale socket file), a real reverse proxy
   (Caddy) in front, certificate usability of the key ring.
+- **Security review follow-up (2026-12-18, H1-H11):**
+  - Origin rule: only the app's own cookies (`OriginRuleCookieNames`; none declared: any cookie, fail closed) make a write without
+    Origin cookie-signed; WebSocket upgrades are checked whatever the method; extra origins (`AllowedOrigins`, incl.
+    `chrome-extension://*` / `moz-extension://*`; `AllowTauriOrigins`) pass in both modes whatever `Sec-Fetch-Site` says.
+  - Local mode no longer only warns: host filter (localhost, 127.0.0.1, [::1]) and Origin rule by default (opt-outs
+    `LocalHostFilteringEnabled`, `LocalOriginRuleEnabled`; same-port loopback aliases are the app's own origin), and a binding beyond
+    this computer (also `ASPNETCORE_HTTP_PORTS`, also a listener added in code) stops the start unless `AllowLanAccess` (then
+    `LanHosts` are accepted). **Breaking for apps.**
+  - Start checks added: resolved `HostFilteringOptions` (both modes), app `ForwardedHeadersOptions` that trust every caller (server),
+    socket folder writable by its group, key ring read-back (round trip plus a fresh decryption of every unexpired stored key; the round
+    trip alone missed a certificate without private key), data paths and key ring after link resolution and in both directions.
+  - Leftover forwarded headers degrade the health check for 15 minutes after the last one (was: until restart).
+  - Default `Permissions-Policy` denies the microphone (`PermissionsPolicyWithMicrophone` to opt in; **breaking** for apps with speech
+    in the server mode); `HstsIncludeSubDomains` stays on, apex-origin risk documented.
+  - Demo refuses the server mode outside example.org/example.com (`DemoOwnerGuard`); its dev proxy keeps the Host header.
+  - Distill's browser extension signs in with a device bearer token (`credentials: 'omit'`), not a cookie; it keeps working in both
+    modes with the extension wildcards in `AllowedOrigins`. README section 10 lists what an app removes when it switches to the server
+    mode, with Distill's file/line references (not built against Distill).
+  - Still not verified: Linux (real socket, folder modes, link resolution with symlinks), a real reverse proxy, certificate expiry,
+    the Sec-Fetch-Site value browsers send on extension fetches (covered by the allow-list either way).

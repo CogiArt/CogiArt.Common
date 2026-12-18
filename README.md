@@ -26,7 +26,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
-| Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (opt-in, default local, unchanged for existing apps); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
+| Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -239,6 +239,9 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
   (Checked against the demo API on 2026-12-17.)
 
 ### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output; S3: model installation)
+
+In the server mode (section 10) the default `Permissions-Policy` denies the microphone: an app that records speech in the browser sets
+`o.Hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone`, otherwise the recording and the microphone test fail.
 
 #### API
 
@@ -792,7 +795,7 @@ builder.Services.AddKlacksCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
 builder.Services.AddAuthorization();                       // REQUIRED: the library only adds AddAuthorizationCore + its policy
 
-app.UseForwardedHeaders();                                  // local mode behind a proxy, BEFORE authentication; server mode: never (section 10)
+app.UseForwardedHeaders();                                  // local mode behind a proxy (with AllowLanAccess), BEFORE authentication; server mode: never (section 10)
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
@@ -857,8 +860,8 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
   the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
   otherwise every client shares the proxy's address and one guesser locks everybody out.
-  In the server mode (section 10) the library applies the forwarded headers itself, only from the trusted proxy, and warns once
-  when a request still carries them afterwards; the app then must **not** call `UseForwardedHeaders()` itself. **Treat that
+  In the server mode (section 10) the library applies the forwarded headers itself, only from the trusted proxy, and warns
+  when a request still carries them afterwards (once per episode; the health check stays degraded 15 minutes after the last one); the app then must **not** call `UseForwardedHeaders()` itself. **Treat that
   warning (and `KcForwardedHeadersHealthCheck` reporting *Degraded*) as an MCP incident:** it means clients share the proxy's
   address, and 20 present-but-wrong `Authorization` headers per minute from anyone lock out every MCP client of the installation
   (header-less requests no longer count, see above, but a junk header still does).
@@ -996,11 +999,31 @@ contain that area's library tables, even while the app's own older tables still 
 
 ### 10. Hosting (local or server mode)
 
-Opt-in. `o.Hosting.Mode` is `Local` by default: nothing changes for an existing app, the library only logs warnings (wildcard
-`AllowedHosts`, a listener that is not loopback). `Server` is for an API on a server behind a reverse proxy (TLS ends at the proxy)
-and starts **only** when every check below passes; a failed check stops the host with one message
-(`The app does not start in the server mode: …`, every problem listed). Set the mode **inside** the `AddKlacksCommon` callback (a
-later `Configure` is refused at the start). A headless host (no web server) gets only the environment, key-ring and data-path checks.
+`o.Hosting.Mode` is `Local` by default. Set the mode **inside** the `AddKlacksCommon` callback (a later `Configure` is refused at the
+start). A failed check stops the host with one message that lists every problem (`The app does not start in the local mode: …` /
+`… in the server mode: …`). A headless host (no web server) gets only the environment, key-ring and data-path checks.
+
+**Local mode (the owner's own computer).** The library puts two steps in front of the app's pipeline, each with an opt-out:
+
+- the **host filter** accepts only `localhost`, `127.0.0.1` and `[::1]` (any port), no empty host (`Hosting:LocalHostFilteringEnabled = false`
+  switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about);
+- the **Origin rule** (item 6 below, `Hosting:LocalOriginRuleEnabled = false` switches it off): a write passes when its `Origin` is the
+  API's own under any of the three loopback names (same scheme, same port as the `Host` header: a page on `http://localhost:5180` may write
+  to `http://127.0.0.1:5180`, which the browser labels cross-site), or one of the extra origins below. A dev server on another port that
+  proxies `/api` must keep the `Host` header (Angular `proxy.conf.json`: `"changeOrigin": false`, as the demo does) or list its origin in
+  `AllowedOrigins`;
+- **binding:** a listener beyond this computer (a non-loopback URL or Kestrel endpoint, `http://*:…`, `0.0.0.0`, the port settings
+  `http_ports`/`https_ports` and so `ASPNETCORE_HTTP_PORTS`, or after the start a listener added in code) stops the start unless
+  `Hosting:AllowLanAccess = true` (`options.Hosting.AllowLanAccess`, default off). With it, the host filter also accepts
+  `Hosting:LanHosts` (host names or addresses, no port) and the Origin rule their same-port origins. Unix sockets and named pipes are local.
+
+**Extra origins (both modes):** `Hosting:AllowedOrigins` lists origins that are not the app's page but may write, e.g. a browser
+extension (`chrome-extension://<id>`) or a dev server (`http://localhost:4300`); exact, case ignored, and they pass even when the fetch
+is labelled cross-site. `chrome-extension://*` and `moz-extension://*` accept every extension of that browser (Firefox gives each
+installation its own id, so an exact Firefox entry is not possible). `Hosting:AllowTauriOrigins = true` adds `tauri://localhost`,
+`http://tauri.localhost` and `https://tauri.localhost` (default off). `*`, `null`, paths and other wildcards stop the start.
+
+**Server mode** is for an API on a server behind a reverse proxy (TLS ends at the proxy) and starts **only** when every check below passes.
 
 ```csharp
 builder.Services.AddDataProtection()                          // the app's own key ring; the library never calls AddDataProtection
@@ -1016,6 +1039,8 @@ builder.Services.AddKlacksCommon<MyDbContext>(o =>
     o.Hosting.DataPaths["helpers"] = "/var/lib/myapp/helpers";
     o.Hosting.RequiredDataPaths = ["helpers"];
     o.Hosting.OriginRuleExemptPaths = ["/api/tokens/exchange"]; // exact paths that take a bearer token only
+    o.Hosting.OriginRuleCookieNames = ["session"];            // the app's own sign-in cookies (base names), see item 6
+    o.Hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone;   // only if the app records speech
 });
 builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forwarded-headers");   // optional
 // in the server mode do NOT call app.UseForwardedHeaders() or app.UseHsts(): the library puts its steps in front of the pipeline
@@ -1025,27 +1050,35 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 
 - not in the `Development` environment (detailed error pages);
 - the host switch `ForwardedHeaders_Enabled` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`) is off: it adds the framework's own
-  forwarded-headers step in front of the library's and trusts every caller;
+  forwarded-headers step in front of the library's and trusts every caller; and the app's own `ForwardedHeadersOptions` must not apply
+  forwarded headers with both `KnownProxies` and `KnownIPNetworks` emptied (trust-all, the usual container recipe);
 - `PublicOrigin`: https with a DNS host of at least two labels and nothing else (no path, query, fragment, user info, IP address or
   localhost);
 - proxy trust, one of two: **every** listener is a Unix domain socket (`UnixSocketPath` and/or `urls=http://unix:/…`) and
   `TrustedProxyNetwork` is empty; or TCP listeners only and `TrustedProxyNetwork` is a private CIDR (RFC 1918 / ULA, at least /16 or
   /64), **never loopback** (every local process can open a loopback port). Sockets next to TCP, named pipes and (after the start) a
   listener added in code that does not fit (a TCP address next to the trusted socket, a socket or pipe next to the proxy network)
-  stop the host;
-- `AllowedHosts` unset, loopback names only, or exactly the public host (`*` is refused); the library sets it to the public host and
-  refuses requests without a host;
-- Unix socket (skipped on Windows): its folder must exist before the start (systemd `RuntimeDirectory`) and give other users no
-  access (0750 or stricter, group = the proxy's group). After binding the library sets the socket to **0660** and reads the mode back;
-  a failure or another mode stops the host. Until that check is done every request gets **503**. Kestrel creates the socket with the
-  process umask, so run the service with `UMask=0077` (the socket is 0600 until the library opens it to the group). The owner of the
-  socket is not compared (no portable API); the closed folder covers that;
+  stop the host. **Docker:** the .NET images set `ASPNETCORE_HTTP_PORTS=8080`, a TCP listener on every interface; next to a socket it is
+  refused (clear it: `ASPNETCORE_HTTP_PORTS=`), with a proxy network it is the TCP listener;
+- `AllowedHosts` (configuration) unset, loopback names only, or exactly the public host; the **resolved** `HostFilteringOptions` (after
+  every `Configure`/`PostConfigure` of the app) must allow exactly the public host (`*`, another host or an empty list, on which the
+  framework's filter fails every request, stop the start). The local mode checks the resolved options too: only its local hosts;
+- Unix socket (skipped on Windows): its folder must exist before the start (systemd `RuntimeDirectory`), give other users no access
+  and its group **no write** (0750 or 2750; a group member could otherwise replace the socket file). The group must be **dedicated to
+  the proxy user**; the socket gets that group only through setgid on the folder (2750) or `Group=` in the systemd unit (the service's
+  primary group). After binding the library sets the socket to **0660** and reads the mode back; a failure or another mode stops the
+  host. Until that check is done every request gets **503**. Kestrel creates the socket with the process umask, so run the service
+  with `UMask=0077` (the socket is 0600 until the library opens it to the group). The owner of the socket is not compared (no portable
+  API); the closed folder covers that;
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
-  folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). Whether the certificate
-  is usable (private key, expiry) is not checked;
-- `DataPaths`: each absolute and outside the content root and the app's binaries; names in `RequiredDataPaths` must be set. Read
-  them with `o.Hosting.DataPath(name)`.
+  folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
+  protects and unprotects a probe (purpose `Klacks.Common.Hosting.KeyRingCheck`) and decrypts every unexpired key of the folder afresh;
+  a certificate without its private key or a key the app cannot decrypt stops the start (the first start creates the first key there).
+  Certificate expiry is not checked;
+- `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
+  their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
+  Read them with `o.Hosting.DataPath(name)`.
 
 **What the server mode adds to every request** (an `IStartupFilter`, so it runs before the app's own middlewares, in this order):
 
@@ -1056,45 +1089,100 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
    address; loopback and everyone else never. The proxy must
    **overwrite** `X-Forwarded-For` with the real client (Caddy: `header_up X-Forwarded-For {remote_host}`), not append to it.
 3. Leftover check: when a request still carries `X-Forwarded-For` or `X-Forwarded-Proto` after step 2 (the step removes what it
-   applied), it did not come from the trusted proxy, or the proxy sent more than one hop. The library logs **one Warning per process**
-   (without the header value) and sets `KcForwardedHeadersState.UnprocessedForwardedHeadersSeen`; `KcForwardedHeadersHealthCheck`
-   then reports *Degraded* and stays so until the process restarts (a client can set it through a proxy that appends instead of
-   overwriting: that is the misconfiguration it reports). **Without working forwarded headers every client behind the proxy has the proxy's address and shares one
+   applied), it did not come from the trusted proxy, or the proxy sent more than one hop. The library logs a Warning (without the
+   header value) for the first leftover of each episode and sets `KcForwardedHeadersState.UnprocessedForwardedHeadersSeen`;
+   `KcForwardedHeadersHealthCheck` then reports *Degraded* while the last leftover is younger than **15 minutes**
+   (`KcHostingDefaults.ForwardedHeadersLeftoverQuietPeriod`): one stray request degrades it for that time, a lasting misconfiguration
+   keeps it degraded. **Without working forwarded headers every client behind the proxy has the proxy's address and shares one
    brake key** (the MCP sign-in brake, the app's own sign-in brakes): one guesser locks everybody out.
 4. HSTS on https answers (after step 2: forwarded https): `max-age` = `HstsMaxAgeDays` (365), `includeSubDomains`
-   (`HstsIncludeSubDomains`), `preload` only with `HstsPreload = true` (default off; preload is hard to undo).
+   (`HstsIncludeSubDomains`, default on: it covers the app's own sub-hosts and preload needs it; with a public origin on the **apex** of
+   a domain, `https://example.org`, it forces https on every host of that domain for a year, also on unrelated http-only hosts, so such
+   an installation switches it off), `preload` only with `HstsPreload = true` (default off; preload is hard to undo).
 5. Security headers on every answer, refusals included (a header the app already set on the answer wins): `X-Content-Type-Options:
    nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` = `ContentSecurityPolicy`,
-   `Permissions-Policy` = `PermissionsPolicy` (a blank option sends none). `Cache-Control` for the app's API stays the app's.
-6. Origin rule for writes (every method but GET, HEAD, OPTIONS, TRACE), 403 with an empty body: `Sec-Fetch-Site` `cross-site` or
-   `same-site`; an `Origin` that is not exactly one value equal to `PublicOrigin` (case ignored; `null` refused); a `Cookie` without
-   `Origin` unless `Sec-Fetch-Site: same-origin`. A write with neither cookie nor Origin (a script with a bearer token) passes.
-   Exempt: exact paths in `OriginRuleExemptPaths` and, with the MCP area on, `o.Mcp.Route` (it has its own Origin rule). The app's
-   own CSRF rule (e.g. a custom request header) stays.
+   `Permissions-Policy` = `PermissionsPolicy` (a blank option sends none). The default denies the **microphone** too
+   (`microphone=(), camera=(), geolocation=()`); an app that records speech in the browser (section 6) sets
+   `PermissionsPolicyWithMicrophone` (`microphone=(self), …`). `Cache-Control` for the app's API stays the app's.
+6. Origin rule (also in the local mode, see above) for writes (every method but GET, HEAD, OPTIONS, TRACE) and for every WebSocket
+   upgrade (`Upgrade: websocket`, any method), 403 with an empty body. An `Origin` that is exactly one value and one of the extra
+   origins (`AllowedOrigins`, Tauri) passes whatever `Sec-Fetch-Site` says. Otherwise refused: `Sec-Fetch-Site` `cross-site` or
+   `same-site`; an `Origin` that is not exactly one value equal to `PublicOrigin` (case ignored; `null` refused); without `Origin`, one
+   of the app's own cookies unless `Sec-Fetch-Site: same-origin`. The app's cookies are `OriginRuleCookieNames` (base names as given
+   to `KcHostingCookies`, matched with and without `__Host-`, or fixed full names such as `__Host-app_webauthn`); any other cookie (a
+   cookie jar, a CDN cookie like `__cf_bm`) is ignored. **Without declared names every cookie counts** (fail closed: a bearer client
+   with a stray cookie and no Origin is then refused). A write with no app cookie and no Origin (a script with a bearer token, e.g. an
+   MCP client) passes. Exempt: exact paths in `OriginRuleExemptPaths` and, with the MCP area on, `o.Mcp.Route` (it has its own Origin
+   rule). The app's own CSRF rule (e.g. a custom request header) stays.
 
 **Cookies:** `KcHostingCookies.Apply(cookieBuilder, "session", mode)` (authentication, session, antiforgery) or
 `Response.Cookies.Append(KcHostingCookies.Name("session", mode), value, KcHostingCookies.Options(mode))`. Server mode:
-`__Host-session`, Secure always, path `/`, no Domain; local: `session`, Secure on https only. Both HttpOnly, SameSite Strict.
+`__Host-session`, Secure always, path `/`, no Domain; local: `session`, Secure on https only. Both HttpOnly, SameSite Strict. Declare
+the same base names in `OriginRuleCookieNames`.
+
+**Browser extensions with a device token.** An extension that signs in with its own bearer token (fetch with
+`credentials: 'omit'`, `Authorization: Bearer …`) still sends its `Origin` (`chrome-extension://…`, `moz-extension://…`) on writes, and
+its routes are usually parametrised (`…/entries/{id}`), so `OriginRuleExemptPaths` (exact) cannot cover them. List the extension origins
+in `AllowedOrigins` (`chrome-extension://*`, `moz-extension://*` when the ids are not known in advance); the device route then keeps
+working in both modes. The app's own checks (device token, origin bound at pairing, request header) stay in the app.
+
+**Switching an existing app to `Mode = Server`.** Set the mode and the settings above, then remove what the library now does, or the
+app runs two diverging copies of it:
+
+- its own `UseForwardedHeaders()` and `ForwardedHeadersOptions` configuration (a trust-all configuration now stops the start);
+- `AddHsts`/`UseHsts`;
+- its own security-headers middleware (nosniff, X-Frame-Options, Referrer-Policy, CSP, Permissions-Policy); keep only what the
+  library leaves to the app (`Cache-Control` of its API) and move a different CSP into `ContentSecurityPolicy`;
+- its own host filtering: `HostFilteringOptions` configuration and `UseHostFiltering` (an `AllowedHosts` of loopback names or the
+  public host may stay; anything else stops the start);
+- its own Origin / `Sec-Fetch-Site` checks for writes (keep an app-specific request header);
+- its own Unix-socket file-mode step and its own server-mode start check (the library sets 0660 and checks folder, listeners, key ring
+  and data paths);
+- its own cookie names and `__Host-` switch: use `KcHostingCookies.Apply`/`Name` and declare the names in `OriginRuleCookieNames`.
+
+Against Distill `3e584f76` (read-only clone; Distill does not use the hosting area yet) that means: `Klacks.Distill.Api/Program.cs:471`
+`UseDistillForwardedHeaders` and `Presentation/Hosting/DeploymentSetup.cs:63-73` (behind the socket both lists stay cleared, which the new
+check refuses) and `:129-146`; `Program.cs:472` `UseDistillHsts` with `DeploymentSetup.cs:83-88` (`AddHsts`) and `:190` (`UseHsts`);
+`Program.cs:473` `SecurityHeadersMiddleware` with `Presentation/Constants/SecurityHeaderValues.cs:12-20` (keep the `/api`
+`Cache-Control: no-store` of line 21; its `microphone=(self)` becomes `PermissionsPolicyWithMicrophone`); `DeploymentSetup.cs:58-62`
+(`HostFilteringOptions` of the internet mode; `appsettings.json:9` `AllowedHosts` `localhost;127.0.0.1` may stay); the cross-site and
+foreign-Origin rules of `Presentation/Middleware/RequestGuardMiddleware.cs:46` and `:51` (lines 75-83) — the `X-Distill-Request`
+header rule (`:61`) and the device-route header rule (`:41-44`) stay, and its device-route exemption becomes
+`AllowedOrigins = ["chrome-extension://*", "moz-extension://*"]` (the extension sends a device bearer token with
+`credentials: 'omit'` from `Klacks.Distill.Extension/src/api/vault-api.ts:187-193`, no cookie; pairing accepts any well-formed
+extension origin, `Domain/Services/ExtensionOriginRule.cs:20`), needed in the local mode as well; `DeploymentSetup.cs:153-182`
+(`UseDistillUnixSocketFileMode`, `Program.cs:453`) and the listener/proxy parts of `InternetModeStartupCheck.cs`; the cookie switch
+`DeploymentSetup.cs:74-82` with `Presentation/Constants/SessionCookie.cs:13-14` becomes `KcHostingCookies.Apply(cookie, "distill_session", mode)`,
+and `OriginRuleCookieNames = ["distill_session", "__Host-distill_webauthn"]` (`PasskeyCookie.cs:12`). The key ring
+(`Infrastructure/Security/DataProtectionSetup.cs:55-56`) stays the app's but needs `ProtectKeysWithCertificate` on Linux and
+`Hosting.KeyRingPath` = its `Security:KeyRingPath`; the mode comes from `Distill:Deployment` (`Program.cs:71`) and must be mapped
+inside the `AddKlacksCommon` callback. Its `CanonicalLocalHostMiddleware` (localhost → 127.0.0.1 redirect) keeps working: the library's
+local host list contains both names. Not built or run against Distill.
 
 **Deliberate differences from the reference app (Klacks.Distill `3e584f76`):** loopback is never a trusted proxy; the key ring is
-checked by its protection (certificate, DPAPI on Windows), not by file permissions; the local mode only warns; Development, named
-pipes, `*` in `AllowedHosts`, `ForwardedHeaders_Enabled` and a listener added in code that does not fit the trust are refused; a socket folder open to others and a failed
-or wrong socket mode stop the host (the reference only logs a failed mode change); the Origin rule also refuses a cookie write
-without Origin and a same-site fetch; CSP and Permissions-Policy are options.
+checked by its protection (certificate, DPAPI on Windows) and a read-back, not by file permissions; the local mode filters hosts,
+checks origins and refuses a binding beyond this computer instead of only warning; Development, named pipes, `*` in `AllowedHosts`,
+`ForwardedHeaders_Enabled`, trust-all app forwarded-headers options and a listener added in code that does not fit the trust are
+refused; a socket folder open to others or writable by its group and a failed or wrong socket mode stop the host (the reference only
+logs a failed mode change); the Origin rule also refuses an app-cookie write without Origin, a same-site fetch and a foreign WebSocket
+upgrade; CSP and Permissions-Policy are options (microphone off by default).
 
 **Linux (reference deployment):** systemd unit with `User=myapp`, `Group=myapp-proxy` (shared only with the proxy user),
 `RuntimeDirectory=myapp`, `RuntimeDirectoryMode=0750`, `UMask=0077`, `Environment=ASPNETCORE_ENVIRONMENT=Production`; the proxy
 connects to `unix//run/myapp/api.sock` and sets `header_up X-Forwarded-For {remote_host}` and `header_up -Forwarded`. **Not run on
 Linux by this repository:** the tests run on Windows (socket rules with a fake file system; the real socket test uses Windows
-AF_UNIX, where file modes do not exist).
+AF_UNIX, where file modes do not exist; links are tested with junctions).
 
-**Demo:** `ASPNETCORE_ENVIRONMENT=Server` loads `appsettings.Server.json` (TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`,
-public origin `https://demo.klacks-common.example.org`, key ring under `C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI; off
-Windows set `Demo:KeyRingCertificate`). `pwsh scripts/demo-server-check.ps1` builds it into `artifacts/demo-server`, starts it, checks
-the host filter, the headers, the Origin rule and the leftover warning, and stops it. In that profile the demo UI (Origin
-`http://localhost:4300`) is refused by design, and the demo's fake speech services in the same host answer 400 to the library's own
-calls to `127.0.0.1` (host filter); a real speech service runs elsewhere. The demo's `DemoOwner` scheme signs in every request in
-that profile too: never expose it.
+**Demo:** the local demo (`http://127.0.0.1:5180`) runs in the local mode; the dev server on `http://localhost:4300` proxies `/api`
+with `changeOrigin: false`, so its writes carry the API's own origin. `ASPNETCORE_ENVIRONMENT=Server` loads `appsettings.Server.json`
+(TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`, public origin `https://demo.klacks-common.example.org`, key ring under
+`C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI, microphone allowed; off Windows set `Demo:KeyRingCertificate`).
+`pwsh scripts/demo-server-check.ps1` builds it into `artifacts/demo-server`, starts it, checks the host filter, the headers, the Origin
+rule, the leftover warning and that a public origin outside `example.org`/`example.com` is refused, and stops it. In that profile the
+demo UI (Origin `http://localhost:4300`) is refused by design, and the demo's fake speech services in the same host answer 400 to the
+library's own calls to `127.0.0.1` (host filter); a real speech service runs elsewhere. The demo's `DemoOwner` scheme signs in every
+request in that profile too: the demo therefore refuses the server mode unless the public origin lies below `example.org` or
+`example.com` (`DemoOwnerGuard`). Never expose it.
 
 ## Development
 
