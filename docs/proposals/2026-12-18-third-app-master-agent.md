@@ -1,6 +1,6 @@
 # Proposal: third app (master agent) built on the library only
 
-**Status:** proposal for PC 1 and the owner, 2026-12-18 (backlog item (d)). Nothing is built. Sources: `README.md` (state of `main`
+**Status:** DECIDED by the owner on 2026-12-18 (via PC 1); see section 4a. Nothing is built yet: PC 1 builds S0 (app shell) and the Pennino side of option C, PC 2 builds S1 (McpClient area) after PC 1 has reviewed its interfaces. Proposal of 2026-12-18 (backlog item (d)). Sources: `README.md` (state of `main`
 on 2026-12-18), `docs/interfaces-proposal-2026-12-17.md` section 8, `docs/backlog-pc1-2026-12-18.md`,
 `docs/superpowers/plans/2026-12-18-device-pairing.md`, Pennino `docs/mcp-setup.md` and `docs/HANDOFF.md`, Distill `origin/main`
 `docs/mcp-setup.md` and `Application/Mcp/McpToolCatalog.cs`.
@@ -71,7 +71,20 @@ redirects, size cap) is not checked yet.
 6. **Data flow is explicit:** Distill data passes through the agent's LLM provider and then Pennino's. The connections card says
    so (required app key). With Distill's placeholders the drafts contain `NAME-0001`; see question 5.
 
-## 4. Open owner questions (with recommendation)
+## 4a. Owner decisions (2026-12-18, via PC 1)
+
+1. **Name:** the third app is called **Regista**. The library code still never names it.
+2. **Where it runs:** on the same PC as Distill and Pennino, never over the internet (as recommended).
+3. **One owner:** yes (`SingleOwner`).
+4. **Own LLM key:** yes, its own provider list; a local model must be possible.
+5. **Names in letters:** **option C**: Pennino lists the open placeholders of a draft and the owner types the names before release. No mapping channel between Distill and Pennino (option B not built), no real-name default (option A not taken).
+6. **Proactive:** not in v1.
+7. **Sold separately:** works with whatever app is there and says plainly what is missing.
+8. **Device pairing:** no TV-style device-code fallback (decision Z16 revised); the pairing code is typed by hand when the link cannot be used.
+
+Section 4 below is kept as the proposal the decisions were taken on.
+
+## 4. Open owner questions (with recommendation) (as proposed; decided in 4a)
 
 1. **Name?** Recommendation: a short neutral name in the family style (owner's choice); the library never names it anyway.
 2. **Where does it run?** Distill's MCP listens on `127.0.0.1` only (Distill `docs/mcp-setup.md`). Recommendation: **on the same
