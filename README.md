@@ -893,7 +893,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `Accept: application/json, text/event-stream` (else 406); answers come as one SSE `event: message`.
 - **Brake against guessing (before hash and database):** failed sign-ins are counted per client address in a window
   (`FailedSignInsPerAddress` 20 per `FailureWindowSeconds` 60): a full window refuses that address with 429 before any hash or
-  lookup, also for a valid token, until the window ends. A malformed token is refused without lookup once the global window
+  lookup (the header is only parsed for its shape first, for the loopback rule below), also for a valid token, until the window ends. A malformed token is refused without lookup once the global window
   (`FailedSignInsGlobal` 200) is full; a well-formed one only once the higher lookup ceiling (`FailedLookupsGlobal`, 10x = 2000) is
   full. Each failed lookup waits `FailedLookupDelayMilliseconds` (1000); the failure is counted **before** that wait, so a client
   that hangs up does not escape it. At most `MaxTrackedAddresses` (10 000) addresses are tracked; when the tracker is full, an ended
@@ -916,6 +916,15 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   address, and 20 present-but-wrong `Authorization` headers per minute from anyone lock out every MCP client of the installation
   (header-less requests no longer count, see above, but a junk header still does).
   IPv6 addresses count per /64, IPv4-mapped ones as IPv4.
+- **Loopback clients count per token (since 2026-12-18, P2):** on a loopback address (127.0.0.0/8, `::1`, also IPv4-mapped) every
+  local tool shares the address, so one tool with a revoked or wrong token used to lock out the owner's other tools. There a
+  well-formed token is its own client: the brake key is the address plus an HMAC-SHA-256 of the token under a key drawn per process
+  (never the token, never its stored hash). Malformed tokens and header-less requests from loopback keep sharing the address's window,
+  and a full shared window does not block a well-formed token. Consequence: a guesser on this computer that sends ever new well-formed
+  tokens is never held by a per-client window, only by the global lookup ceiling (`FailedLookupsGlobal`) and the delay per failed
+  lookup; its entries take tracker room like other below-limit windows and can push those out, never a full one. The same holds for an
+  app in the local mode behind a proxy on the same computer **without** working forwarded headers: every remote client then arrives as
+  127.0.0.1, so set up `UseForwardedHeaders` (see above) or remote guessers get only the global ceiling too.
 - **Log filters:** the library sets the SDK's category `ModelContextProtocol` to `None` (it would log method names) and
   `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). The app's own logging configuration (appsettings
   `Logging:LogLevel`, `AddFilter`) can override both; check it with `McpGuards.LogFilterViolations`. The authorization middleware's

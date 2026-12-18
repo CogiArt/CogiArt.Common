@@ -380,6 +380,102 @@ public class McpTokenAuthenticationTests
         malformed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [TestCase("127.0.0.1")]
+    [TestCase("::1")]
+    [TestCase("::ffff:127.0.0.1")]
+    public async Task On_loopback_a_tool_with_a_wrong_token_locks_out_only_itself(string loopback)
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 2);
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var failed = await SendAsync(Probe, $"Bearer {WellFormedWrong}", loopback);
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var braked = await SendAsync(Probe, $"Bearer {WellFormedWrong}", loopback);
+        using var otherTool = await SendAsync(Probe, $"Bearer {token.Token}", loopback);
+
+        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        otherTool.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task On_loopback_malformed_tokens_share_one_window_that_does_not_block_well_formed_tokens()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 2);
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var failed = await SendAsync(Probe, Malformed, "127.0.0.1");
+        }
+
+        using var malformed = await SendAsync(Probe, "Bearer test_mcp_other", "127.0.0.1");
+        using var headerless = await SendAsync(Probe, null, "127.0.0.1");
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "127.0.0.1");
+
+        malformed.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        headerless.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_remote_address_keeps_one_window_for_all_its_tokens()
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 2);
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var failed = await SendAsync(Probe, $"Bearer {WellFormedWrong}", "192.0.2.60");
+        }
+
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "192.0.2.60");
+
+        valid.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task Guesses_from_loopback_with_ever_new_tokens_stay_under_the_global_lookup_ceiling()
+    {
+        await StartAsync(limits =>
+        {
+            limits.FailedLookupsGlobal = 3;
+            limits.FailedLookupDelayMilliseconds = 0;
+        });
+        var token = await CreateTokenAsync(null);
+        for (var guess = 0; guess < 3; guess++)
+        {
+            using var failed = await SendAsync(Probe, $"Bearer {Guess(guess)}", "127.0.0.1");
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var overCeiling = await SendAsync(Probe, $"Bearer {Guess(9)}", "127.0.0.1");
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "127.0.0.1");
+
+        overCeiling.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Guesses_from_loopback_with_ever_new_tokens_never_evict_a_full_window()
+    {
+        await StartAsync(limits =>
+        {
+            limits.MaxTrackedAddresses = 3;
+            limits.FailedSignInsPerAddress = 1;
+            limits.FailedLookupDelayMilliseconds = 0;
+        });
+        using var filled = await SendAsync(Probe, Malformed, "192.0.2.70");
+        for (var guess = 0; guess < 10; guess++)
+        {
+            using var sprayed = await SendAsync(Probe, $"Bearer {Guess(guess)}", "127.0.0.1");
+        }
+
+        using var stillBlocked = await SendAsync(Probe, Malformed, "192.0.2.70");
+
+        stillBlocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
     [Test]
     public async Task A_token_of_an_owner_the_app_disabled_signs_in_nothing()
     {
@@ -472,6 +568,8 @@ public class McpTokenAuthenticationTests
             withOwnerScheme: false);
         _client = _app.GetTestClient();
     }
+
+    private static string Guess(int number) => "test_mcp_" + number.ToString("D43", System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task<McpTokenCreated> CreateTokenAsync(string? scope) =>
         (await Service().CreateAsync("probe", scope, CancellationToken.None)).Token.ShouldNotBeNull();

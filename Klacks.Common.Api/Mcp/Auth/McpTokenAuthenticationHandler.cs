@@ -14,8 +14,9 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
 /// nothing. On the route, first the browser-origin rule (<see cref="McpOriginRule"/>): a request whose <c>Origin</c> the rule refuses
 /// is answered 403 without a challenge before anything is read, counted or looked up, so a cross-site page cannot spend the failure
-/// window of its visitor's address with no-cors POSTs. Then the failure brake: a client whose own failure window is full is refused with 429 before its header is
-/// read, hashed or looked up. A request without any <c>Authorization</c> header is no guess: it gets the 401 challenge and is never
+/// window of its visitor's address with no-cors POSTs. Then the failure brake: a client whose own failure window is full is refused with 429 before its token is
+/// hashed or looked up (the header is only parsed for its shape, because on loopback a well-formed token is its own client, see
+/// <see cref="McpClientAddress"/>). A request without any <c>Authorization</c> header is no guess: it gets the 401 challenge and is never
 /// counted (behind a proxy without working forwarded headers every client shares one address, and header-less requests, for example a
 /// browser's, must not lock it out). While the malformed window over all clients is full (or the client cannot be tracked) a malformed
 /// token is refused with 429 too, but a well-formed one still goes to the lookup, so a spray from many addresses cannot lock out
@@ -61,7 +62,8 @@ public sealed class McpTokenAuthenticationHandler(
             return AuthenticateResult.Fail(FailureMessage);
         }
 
-        var clientKey = McpClientAddress.KeyOf(Context);
+        var wellFormed = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey);
+        var clientKey = McpClientAddress.KeyOf(Context, wellFormed ? plainKey : null);
         if (brake.IsBlocked(clientKey))
         {
             Context.Items[BrakedKey] = true;
@@ -73,7 +75,6 @@ public sealed class McpTokenAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var wellFormed = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey);
         if (!wellFormed && brake.RefusesMalformed(clientKey))
         {
             Context.Items[BrakedKey] = true;
