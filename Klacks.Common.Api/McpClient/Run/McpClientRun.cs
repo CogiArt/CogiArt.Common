@@ -18,7 +18,9 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// (<see cref="McpClientSecretScan"/>),
 /// an identical waiting call is returned again, budget, repeated write, Confirm stores a waiting call without any network (it takes a slot of
 /// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
-/// untrusted frame with every stored token redacted. An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
+/// untrusted frame with every stored token redacted. At call time the server must still answer initialize with the accepted name
+/// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
+/// then calls, or answers ToolChanged. An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
 /// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
@@ -214,6 +216,7 @@ public sealed class McpClientRun
         McpClientRemoteFailure.ServerError => McpClientCallOutcome.ServerError,
         McpClientRemoteFailure.Busy => McpClientCallOutcome.Busy,
         McpClientRemoteFailure.TokenUnreadable => McpClientCallOutcome.TokenUnreadable,
+        McpClientRemoteFailure.ServerChanged or McpClientRemoteFailure.VersionChanged => McpClientCallOutcome.ServerChanged,
         _ => McpClientCallOutcome.Unreachable,
     };
 
@@ -302,17 +305,51 @@ public sealed class McpClientRun
         IReadOnlyList<string> tokens, CancellationToken cancellationToken)
     {
         var token = _services.Protector.TryUnprotect(connection.TokenProtected);
-        var result = token is null
-            ? new McpClientRemoteResult<CallToolResult>(null, McpClientRemoteFailure.TokenUnreadable, 0)
-            : await _services.Remote.CallAsync(connection.BaseUrl, token, tool.Name, values, Settings.CallDeadlineSeconds, cancellationToken);
+        if (token is null)
+        {
+            return await FailedAsync(kind, connection, tool, McpClientCallOutcome.TokenUnreadable, 0, argumentsHmac, requestBytes);
+        }
+
+        var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
+        if (result.Failure == McpClientRemoteFailure.VersionChanged)
+        {
+            await _services.Tools.RefreshAsync(connection.Id, cancellationToken);
+            var (fresh, freshTool) = await _services.Repository.ResolveAsync(_state.OwnerId, tool.Id, cancellationToken);
+            if (fresh is null || freshTool is null)
+            {
+                return await RefuseAsync(McpClientCallOutcome.ToolUnknown, kind, fresh, tool.Name, requestBytes, argumentsHmac);
+            }
+
+            var refusal = Refusal(fresh, freshTool)
+                ?? (string.Equals(freshTool.AcceptedFingerprint, tool.AcceptedFingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
+            if (refusal is { } refused)
+            {
+                return await RefuseAsync(refused, kind, fresh, tool.Name, requestBytes, argumentsHmac);
+            }
+
+            (connection, tool) = (fresh, freshTool);
+            result = await CallRemoteAsync(connection, tool, values, token, null, cancellationToken);
+        }
+
         if (result.Value is not { } value)
         {
-            var failed = OutcomeOf(result.Failure!.Value);
-            await AuditAsync(kind, connection, tool.Name, failed, tool.Policy, result.DurationMs, requestBytes, 0, argumentsHmac, null);
-            return new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
+            return await FailedAsync(kind, connection, tool, OutcomeOf(result.Failure!.Value), result.DurationMs, argumentsHmac, requestBytes);
         }
 
         return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
+    }
+
+    private Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
+        McpClientConnection connection, McpClientTool tool, JsonObject values, string token, string? expectedVersion, CancellationToken cancellationToken) =>
+        _services.Remote.CallAsync(
+            connection.BaseUrl, token, tool.Name, values, connection.AcceptedServerName, expectedVersion, Settings.CallDeadlineSeconds, cancellationToken);
+
+    private async Task<McpClientCallResult> FailedAsync(
+        McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, McpClientCallOutcome failed, int durationMs, string argumentsHmac,
+        int requestBytes)
+    {
+        await AuditAsync(kind, connection, tool.Name, failed, tool.Policy, durationMs, requestBytes, 0, argumentsHmac, null);
+        return new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
     }
 
     private async Task<McpClientCallResult> FramedAsync(

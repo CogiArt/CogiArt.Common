@@ -71,7 +71,7 @@ internal sealed class McpClientService(
     public override string ToString() => nameof(McpClientService);
 
     private McpClientRun Handle(McpClientRunState state) =>
-        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time));
+        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time, tools));
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 }

@@ -19,7 +19,7 @@ namespace Klacks.Common.Api.McpClient.Tools;
 /// also stores the listed tools: a new name is a new tool (state New, policy Off), a known tool keeps its acceptance only while its
 /// fingerprint is unchanged (otherwise it is Changed and runs no more), a tool the server no longer lists is Gone; more tools than
 /// <c>McpClient.MaxToolsPerConnection</c> store nothing (TooManyTools). A tool whose key would not be a usable tool name, whose description
-/// or schema is too long is Unusable. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
+/// or schema is too long, or whose server sent no name (nothing to bind an acceptance to), is Unusable. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
 /// meanwhile), Allowed only for a tool whose hints say it only reads and destroys nothing; accepting under a new server name first
 /// forgets every other acceptance of the connection. Every step writes an audit row without any secret. When the connection's address or
 /// token changed while a test, refresh or acceptance ran (its <c>EndpointVersion</c> moved), nothing of it is stored and the connection
@@ -234,8 +234,8 @@ public sealed partial class McpClientToolService(
         connection.LastCheckedUtc = Now();
         if (server is not null)
         {
-            connection.ServerName = Clip(server.Name, McpClientFieldLimits.ServerNameLength);
-            connection.ServerVersion = Clip(server.Version, McpClientFieldLimits.ServerVersionLength);
+            connection.ServerName = McpClientServerIdentity.Name(server.Name);
+            connection.ServerVersion = McpClientServerIdentity.Version(server.Version);
             connection.ProtocolVersion = Clip(server.ProtocolVersion, McpClientFieldLimits.ProtocolVersionLength);
         }
 
@@ -260,7 +260,7 @@ public sealed partial class McpClientToolService(
                 repository.AddTool(row);
             }
 
-            Seen(row, tool, connection.Key, now);
+            Seen(row, tool, connection, now);
         }
 
         foreach (var gone in known.Values.Where(tool => !seen.Contains(tool.Name) && tool.GoneUtc is null))
@@ -269,8 +269,9 @@ public sealed partial class McpClientToolService(
         }
     }
 
-    private void Seen(McpClientTool row, Tool tool, string connectionKey, DateTime now)
+    private void Seen(McpClientTool row, Tool tool, McpClientConnection connection, DateTime now)
     {
+        var connectionKey = connection.Key;
         var schema = tool.InputSchema.ValueKind == JsonValueKind.Undefined ? "{}" : tool.InputSchema.GetRawText();
         var description = tool.Description ?? string.Empty;
         row.Title = Clean(tool.Title, McpClientFieldLimits.ToolTitleLength, allowLineBreaks: false);
@@ -283,7 +284,9 @@ public sealed partial class McpClientToolService(
         row.SeenFingerprint = McpClientToolFingerprint.Of(tool);
         row.LastSeenUtc = now;
         row.GoneUtc = null;
-        row.UnusableReason = !ToolKeyPattern().IsMatch(connectionKey + KeySeparator + tool.Name) || connectionKey.Length + KeySeparator.Length + tool.Name.Length > MaxToolKeyLength
+        row.UnusableReason = connection.ServerName is null
+            ? McpClientToolUnusableReason.ServerUnnamed
+            : !ToolKeyPattern().IsMatch(connectionKey + KeySeparator + tool.Name) || connectionKey.Length + KeySeparator.Length + tool.Name.Length > MaxToolKeyLength
             ? McpClientToolUnusableReason.NameNotUsable
             : description.Length > Settings.MaxToolDescriptionChars
                 ? McpClientToolUnusableReason.DescriptionTooLong

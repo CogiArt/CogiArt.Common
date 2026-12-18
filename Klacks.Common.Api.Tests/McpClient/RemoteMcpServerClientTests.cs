@@ -53,7 +53,7 @@ public class RemoteMcpServerClientTests
         var listed = await Client.ListAsync(_peer.BaseUrl, Token, 64, 10, CancellationToken.None);
         listed.Value!.Tools.Select(tool => tool.Name).ShouldBe([McpPeerHost.ReadToolName, McpPeerHost.WriteToolName]);
 
-        var called = await Client.CallAsync(_peer.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { ["text"] = "hi" }, 10, CancellationToken.None);
+        var called = await Client.CallAsync(_peer.BaseUrl, Token, McpPeerHost.WriteToolName, new JsonObject { ["text"] = "hi" }, McpPeerHost.ServerName, null, 10, CancellationToken.None);
         called.Failure.ShouldBeNull();
         _peer.CallArguments.Single()!["text"]!.GetValue<string>().ShouldBe("hi");
     }

@@ -187,6 +187,21 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(inRow('.connection-review')).toBeNull();
   });
 
+  it('tells about a new version of the accepted server as information only', async () => {
+    await create([{ ...CONNECTION, serverVersion: '1.2.0', acceptedServerVersion: '1.1.0', serverChanged: false }]);
+
+    const updated = inRow('.connection-server-updated');
+    expect(textOf(updated)).toContain('1.1.0');
+    expect(textOf(updated)).toContain('1.2.0');
+    expect(updated.getAttribute('role')).toBeNull();
+    expect(inRow('.connection-server-changed')).toBeNull();
+  });
+
+  it('does not tell about a version when the server changed or the versions match', async () => {
+    await create([{ ...CONNECTION, serverName: 'squatter', serverVersion: '9.9', serverChanged: true }]);
+    expect(inRow('.connection-server-updated')).toBeNull();
+  });
+
   describe('add panel', () => {
     const open = async (): Promise<HTMLInputElement> => {
       await click(field('kc-mcp-client-add'));

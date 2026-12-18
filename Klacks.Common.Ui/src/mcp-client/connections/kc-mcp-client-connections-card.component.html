@@ -124,6 +124,11 @@
                   @if (accepted) {
                     <span class="connection-meta connection-accepted-server">{{ 'mcp-client.column.accepted-server' | translate }}: {{ accepted }}</span>
                   }
+                  @if (!connection.serverChanged && connection.acceptedServerVersion && connection.serverVersion && connection.acceptedServerVersion !== connection.serverVersion) {
+                    <span class="connection-meta connection-server-updated">
+                      {{ 'mcp-client.server-updated' | translate: { from: connection.acceptedServerVersion, to: connection.serverVersion } }}
+                    </span>
+                  }
                   <span class="connection-meta connection-counts">
                     {{
                       'mcp-client.counts'

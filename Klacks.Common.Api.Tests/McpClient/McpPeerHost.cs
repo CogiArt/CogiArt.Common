@@ -71,13 +71,13 @@ internal sealed class McpPeerHost : IAsyncDisposable
 
     internal int Requests => Methods.Count;
 
-    internal static async Task<McpPeerHost> StartAsync(string token, string serverName = ServerName)
+    internal static async Task<McpPeerHost> StartAsync(string token, string serverName = ServerName, string serverVersion = ServerVersion)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
         McpPeerHost? self = null;
-        builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation { Name = serverName, Version = ServerVersion })
+        builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation { Name = serverName, Version = serverVersion })
             .WithHttpTransport(transport => transport.Stateless = true)
             .WithListToolsHandler((_, _) => ValueTask.FromResult(new ListToolsResult { Tools = self!.Tools }))
             .WithCallToolHandler((request, _) =>

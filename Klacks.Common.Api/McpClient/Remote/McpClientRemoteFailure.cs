@@ -20,4 +20,6 @@ public enum McpClientRemoteFailure
     ServerError = 7,
     Busy = 8,
     TokenUnreadable = 9,
+    ServerChanged = 10,
+    VersionChanged = 11,
 }

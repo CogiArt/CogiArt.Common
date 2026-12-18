@@ -52,6 +52,7 @@
   "mcp-client.audit.outcome.requires-confirmation": "Attende la tua conferma",
   "mcp-client.audit.outcome.response-too-large": "Risposta troppo grande",
   "mcp-client.audit.outcome.secret-in-arguments": "Gli argomenti contenevano un token salvato",
+  "mcp-client.audit.outcome.server-changed": "Altro server, non inviato",
   "mcp-client.audit.outcome.server-error": "Errore del server",
   "mcp-client.audit.outcome.timeout": "Nessuna risposta in tempo",
   "mcp-client.audit.outcome.token-unreadable": "Token salvato illeggibile",
@@ -105,6 +106,7 @@
   "mcp-client.replace-secret-label": "Sostituisci il token di «{{name}}»",
   "mcp-client.review": "Strumenti da controllare",
   "mcp-client.server-changed": "A questo indirizzo risponde un altro programma: si presenta come {{seen}}, ma hai accettato gli strumenti da {{accepted}}. Tutti gli strumenti di questo collegamento restano disattivati finché non li accetti di nuovo. Se non te lo aspettavi, sostituisci il token.",
+  "mcp-client.server-updated": "Aggiornato dalla versione {{from}} alla {{to}}. Solo informazione: gli strumenti modificati richiedono la tua verifica.",
   "mcp-client.settings.hosts": "https è consentito per: {{hosts}}. http solo per indirizzi sul computer su cui gira {{appName}}.",
   "mcp-client.settings.limits": "Una chiamata riceve una risposta entro {{seconds}} secondi o viene interrotta. L’assistente fa al massimo {{calls}} chiamate per passaggio. Al massimo {{max}} collegamenti.",
   "mcp-client.settings.no-hosts": "Si possono collegare solo indirizzi http sul computer su cui gira {{appName}}; nessun host https è consentito.",
@@ -151,5 +153,6 @@
   "mcp-client.tools.unusable.description": "La sua descrizione è troppo lunga, quindi non può mai essere offerto all’assistente.",
   "mcp-client.tools.unusable.name": "Il suo nome non è un nome di strumento valido, quindi non può mai essere offerto all’assistente.",
   "mcp-client.tools.unusable.other": "Non può mai essere offerto all’assistente.",
-  "mcp-client.tools.unusable.schema": "Il suo schema di input è troppo grande, quindi non può mai essere offerto all’assistente."
+  "mcp-client.tools.unusable.schema": "Il suo schema di input è troppo grande, quindi non può mai essere offerto all’assistente.",
+  "mcp-client.tools.unusable.server-unnamed": "Il server non indica un nome. Senza nome non si può legare un’accettazione, quindi nessuno dei suoi strumenti può essere accettato."
 }

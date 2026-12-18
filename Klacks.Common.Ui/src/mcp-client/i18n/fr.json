@@ -52,6 +52,7 @@
   "mcp-client.audit.outcome.requires-confirmation": "Attend votre confirmation",
   "mcp-client.audit.outcome.response-too-large": "Réponse trop volumineuse",
   "mcp-client.audit.outcome.secret-in-arguments": "Les arguments contenaient un jeton enregistré",
+  "mcp-client.audit.outcome.server-changed": "Autre serveur, non envoyé",
   "mcp-client.audit.outcome.server-error": "Erreur du serveur",
   "mcp-client.audit.outcome.timeout": "Pas de réponse à temps",
   "mcp-client.audit.outcome.token-unreadable": "Jeton enregistré illisible",
@@ -105,6 +106,7 @@
   "mcp-client.replace-secret-label": "Remplacer le jeton de « {{name}} »",
   "mcp-client.review": "Outils à vérifier",
   "mcp-client.server-changed": "Un autre programme répond à cette adresse : il se présente comme {{seen}}, mais vous avez accepté les outils de {{accepted}}. Tous les outils de cette connexion sont désactivés jusqu’à ce que vous les acceptiez à nouveau. Si vous ne vous y attendiez pas, remplacez le jeton.",
+  "mcp-client.server-updated": "Mis à jour de la version {{from}} à {{to}}. Pour information : les outils modifiés demandent votre vérification.",
   "mcp-client.settings.hosts": "https est autorisé pour : {{hosts}}. http uniquement pour des adresses sur l’ordinateur où tourne {{appName}}.",
   "mcp-client.settings.limits": "Un appel reçoit une réponse en {{seconds}} secondes ou est interrompu. L’assistant fait au plus {{calls}} appels par passage. Au maximum {{max}} connexions.",
   "mcp-client.settings.no-hosts": "Seules des adresses http sur l’ordinateur où tourne {{appName}} peuvent être connectées ; aucun hôte https n’est autorisé.",
@@ -151,5 +153,6 @@
   "mcp-client.tools.unusable.description": "Sa description est trop longue : il ne peut jamais être proposé à l’assistant.",
   "mcp-client.tools.unusable.name": "Son nom n’est pas un nom d’outil valide : il ne peut jamais être proposé à l’assistant.",
   "mcp-client.tools.unusable.other": "Il ne peut jamais être proposé à l’assistant.",
-  "mcp-client.tools.unusable.schema": "Son schéma d’entrée est trop volumineux : il ne peut jamais être proposé à l’assistant."
+  "mcp-client.tools.unusable.schema": "Son schéma d’entrée est trop volumineux : il ne peut jamais être proposé à l’assistant.",
+  "mcp-client.tools.unusable.server-unnamed": "Le serveur n’indique aucun nom. Sans nom, aucune acceptation ne peut lui être liée : aucun de ses outils ne peut être accepté."
 }

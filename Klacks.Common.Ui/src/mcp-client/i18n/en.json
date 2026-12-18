@@ -52,6 +52,7 @@
   "mcp-client.audit.outcome.requires-confirmation": "Waits for your confirmation",
   "mcp-client.audit.outcome.response-too-large": "Answer too large",
   "mcp-client.audit.outcome.secret-in-arguments": "Arguments held a stored token",
+  "mcp-client.audit.outcome.server-changed": "Other server, not sent",
   "mcp-client.audit.outcome.server-error": "Server error",
   "mcp-client.audit.outcome.timeout": "No answer in time",
   "mcp-client.audit.outcome.token-unreadable": "Stored token unreadable",
@@ -105,6 +106,7 @@
   "mcp-client.replace-secret-label": "Replace the token of \"{{name}}\"",
   "mcp-client.review": "Tools to check",
   "mcp-client.server-changed": "Another program answers at this address: it reports itself as {{seen}}, but you accepted the tools from {{accepted}}. All tools of this connection are off until you accept them again. If you did not expect this, replace the token.",
+  "mcp-client.server-updated": "Updated from version {{from}} to {{to}}. Information only: changed tools ask for your review.",
   "mcp-client.settings.hosts": "https is allowed for: {{hosts}}. http only for addresses on the computer running {{appName}}.",
   "mcp-client.settings.limits": "A call gets an answer within {{seconds}} seconds or is stopped. The assistant makes at most {{calls}} calls per run. At most {{max}} connections.",
   "mcp-client.settings.no-hosts": "Only http addresses on the computer running {{appName}} can be connected; no https host is allowed.",
@@ -151,5 +153,6 @@
   "mcp-client.tools.unusable.description": "Its description is too long, so it can never be offered to the assistant.",
   "mcp-client.tools.unusable.name": "Its name is not a valid tool name, so it can never be offered to the assistant.",
   "mcp-client.tools.unusable.other": "It can never be offered to the assistant.",
-  "mcp-client.tools.unusable.schema": "Its input schema is too large, so it can never be offered to the assistant."
+  "mcp-client.tools.unusable.schema": "Its input schema is too large, so it can never be offered to the assistant.",
+  "mcp-client.tools.unusable.server-unnamed": "The server gives no name. Without a name no acceptance can be bound to it, so none of its tools can be accepted."
 }

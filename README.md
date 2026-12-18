@@ -1974,10 +1974,14 @@ still ends in a 500 (owner retries).
 #### Not verified / residual risks
 
 - **Loopback port squatting.** Over plain http on loopback, another local program that listens on the other app's port while that app
-  is down receives the token with the first request, before anything can be checked. What the library does: the server name seen at
-  every check is compared with the accepted one, so a squatter shows up on the card as "server changed" with its name next to the
-  accepted one, and every tool is off until the owner accepts again; the real app's later 401 shows too. Recommendation: let the other
-  apps bind a fixed port, and rotate the token after a suspicious status.
+  is down receives the token with the first request, before anything can be checked; that residual stays. What the library does: at
+  every check and at every call the server name from initialize is compared with the accepted one; at call time another or no name
+  ends the call with `ServerChanged` before tools/call, so the arguments never leave, and on the card the squatter shows as "server
+  changed" with every tool off until the owner accepts again. A server without a name offers no tool that can be accepted. A new
+  version of the accepted server is not refused: the call first refreshes that connection's tools (the fingerprints decide; changed
+  tools go off) and the card shows "updated x → y" as information. Honestly: the name binding stops only accidental or naive
+  squatters, because a squatter can send any name and version. The real protection is loopback plus a token of its own per app.
+  Recommendation: let the other apps bind a fixed port, and rotate the token after a suspicious status.
 - **Prompt injection.** The frame says the content is untrusted and writing tools always need the owner's click on the exact stored
   arguments, but the model may still be misled into proposing a harmful yet plausible call; the owner's reading is the last line. The
   app's prompt must state the frame (S2).

@@ -56,11 +56,36 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
             return new McpClientListing(Info(client), tools.Take(maxTools + 1).ToList());
         }, cancellationToken);
 
-    /// <summary>Calls one tool with the given arguments.</summary>
+    /// <summary>
+    /// Calls one tool with the given arguments, but only after initialize said the server is the accepted one: no or another name ends in
+    /// ServerChanged, another version than <paramref name="expectedVersion"/> (when given) in VersionChanged, both before tools/call.
+    /// </summary>
+    /// <param name="url">The connection's address</param>
+    /// <param name="token">The connection's token</param>
+    /// <param name="toolName">The tool</param>
+    /// <param name="arguments">The arguments, or null</param>
+    /// <param name="expectedName">The accepted server name (as stored)</param>
+    /// <param name="expectedVersion">The server version seen last (as stored), or null to accept any</param>
+    /// <param name="deadlineSeconds">The deadline of the whole call</param>
+    /// <param name="cancellationToken">Ends the call early</param>
     public Task<McpClientRemoteResult<CallToolResult>> CallAsync(
-        string url, string token, string toolName, JsonObject? arguments, int deadlineSeconds, CancellationToken cancellationToken) =>
-        RunAsync(url, token, deadlineSeconds, (client, token) => client.CallToolAsync(
-            new CallToolRequestParams { Name = toolName, Arguments = Arguments(arguments) }, token).AsTask(), cancellationToken);
+        string url, string token, string toolName, JsonObject? arguments, string? expectedName, string? expectedVersion, int deadlineSeconds,
+        CancellationToken cancellationToken) =>
+        RunAsync(url, token, deadlineSeconds, (client, token) =>
+        {
+            var name = McpClientServerIdentity.Name(client.ServerInfo?.Name);
+            if (name is null || !string.Equals(name, expectedName, StringComparison.Ordinal))
+            {
+                throw new McpClientServerIdentityException(McpClientRemoteFailure.ServerChanged);
+            }
+
+            if (expectedVersion is not null && !string.Equals(McpClientServerIdentity.Version(client.ServerInfo?.Version), expectedVersion, StringComparison.Ordinal))
+            {
+                throw new McpClientServerIdentityException(McpClientRemoteFailure.VersionChanged);
+            }
+
+            return client.CallToolAsync(new CallToolRequestParams { Name = toolName, Arguments = Arguments(arguments) }, token).AsTask();
+        }, cancellationToken);
 
     public override string ToString() => nameof(RemoteMcpServerClient);
 
@@ -126,6 +151,10 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
             await using var client = await SdkClient.CreateAsync(transport, options, null, deadline.Token);
             var value = await operation(client, deadline.Token);
             return new(value, null, Elapsed(started));
+        }
+        catch (McpClientServerIdentityException identity)
+        {
+            return new(null, identity.Failure, Elapsed(started));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

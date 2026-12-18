@@ -52,6 +52,7 @@
   "mcp-client.audit.outcome.requires-confirmation": "Wartet auf deine Bestätigung",
   "mcp-client.audit.outcome.response-too-large": "Antwort zu gross",
   "mcp-client.audit.outcome.secret-in-arguments": "Argumente enthielten ein gespeichertes Token",
+  "mcp-client.audit.outcome.server-changed": "Anderer Server, nicht gesendet",
   "mcp-client.audit.outcome.server-error": "Serverfehler",
   "mcp-client.audit.outcome.timeout": "Keine Antwort rechtzeitig",
   "mcp-client.audit.outcome.token-unreadable": "Gespeichertes Token unlesbar",
@@ -105,6 +106,7 @@
   "mcp-client.replace-secret-label": "Token von «{{name}}» ersetzen",
   "mcp-client.review": "Werkzeuge zu prüfen",
   "mcp-client.server-changed": "An dieser Adresse antwortet ein anderes Programm: Es meldet sich als {{seen}}, du hast die Werkzeuge aber von {{accepted}} freigegeben. Alle Werkzeuge dieser Verbindung sind aus, bis du sie wieder freigibst. Wenn du das nicht erwartet hast, ersetze das Token.",
+  "mcp-client.server-updated": "Aktualisiert von Version {{from}} auf {{to}}. Nur zur Info: geänderte Werkzeuge musst du neu prüfen.",
   "mcp-client.settings.hosts": "https ist erlaubt für: {{hosts}}. http nur für Adressen auf dem Computer, auf dem {{appName}} läuft.",
   "mcp-client.settings.limits": "Ein Aufruf bekommt innert {{seconds}} Sekunden eine Antwort oder wird abgebrochen. Der Assistent macht höchstens {{calls}} Aufrufe pro Durchgang. Höchstens {{max}} Verbindungen.",
   "mcp-client.settings.no-hosts": "Nur http-Adressen auf dem Computer, auf dem {{appName}} läuft, lassen sich verbinden; kein https-Host ist erlaubt.",
@@ -151,5 +153,6 @@
   "mcp-client.tools.unusable.description": "Seine Beschreibung ist zu lang, darum kann es dem Assistenten nie angeboten werden.",
   "mcp-client.tools.unusable.name": "Sein Name ist kein gültiger Werkzeugname, darum kann es dem Assistenten nie angeboten werden.",
   "mcp-client.tools.unusable.other": "Es kann dem Assistenten nie angeboten werden.",
-  "mcp-client.tools.unusable.schema": "Sein Eingabeschema ist zu gross, darum kann es dem Assistenten nie angeboten werden."
+  "mcp-client.tools.unusable.schema": "Sein Eingabeschema ist zu gross, darum kann es dem Assistenten nie angeboten werden.",
+  "mcp-client.tools.unusable.server-unnamed": "Der Server nennt keinen Namen. Ohne Namen lässt sich keine Freigabe an ihn binden, darum kannst du keines seiner Werkzeuge annehmen."
 }

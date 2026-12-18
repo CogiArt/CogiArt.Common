@@ -54,6 +54,7 @@ export const MCP_CLIENT_UNUSABLE_KEYS: Readonly<Record<McpClientUnusableReason, 
   NameNotUsable: 'mcp-client.tools.unusable.name',
   DescriptionTooLong: 'mcp-client.tools.unusable.description',
   SchemaTooLarge: 'mcp-client.tools.unusable.schema',
+  ServerUnnamed: 'mcp-client.tools.unusable.server-unnamed',
 };
 export const MCP_CLIENT_OTHER_UNUSABLE_KEY = 'mcp-client.tools.unusable.other';
 
@@ -97,5 +98,6 @@ export const MCP_CLIENT_CALL_OUTCOME_KEYS: Readonly<Record<McpClientCallOutcome,
   ServerError: 'mcp-client.audit.outcome.server-error',
   Declined: 'mcp-client.audit.outcome.declined',
   TokenUnreadable: 'mcp-client.audit.outcome.token-unreadable',
+  ServerChanged: 'mcp-client.audit.outcome.server-changed',
   TooManyPendingCalls: 'mcp-client.audit.outcome.too-many-pending-calls',
 };
