@@ -684,8 +684,8 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   task). Each check logs an error with the provider id and the exception type, never the key or its ciphertext.
 - **Tasks** (`KcLlmTask(Key, LabelKey, FallbackToDefault = true)`): kebab-case keys, at most `LlmTaskKeys.MaxKeyLength` characters,
   each once (start error otherwise). `ILlmProviderFactory.ResolveForTaskAsync(key)` returns the usable model chosen for the task;
-  without one, the default model when the task falls back (`FallbackToDefault`), else null. **`speech-correction` never falls back**,
-  whatever the app declares (owner decision 2026-12-17, see section 6). An undeclared key throws `ArgumentException`. A stored choice
+  without one, the default model when the task falls back (`FallbackToDefault`), else null. **`speech-correction` and
+  `speech-postprocess` never fall back**, whatever the app declares (owner decision 2026-12-17, see section 6). An undeclared key throws `ArgumentException`. A stored choice
   that stops being usable stays stored; a row of a key the app no longer declares is ignored and never deleted.
 - **Usable**: model on, provider on, base URL allowed by the endpoint rule, key present when the provider requires one
   (`LlmEndpointPolicy.IsUsable`). `LlmModelUsability.TryOpen` adds "the stored key still opens"; it decides the default and task
@@ -879,13 +879,16 @@ Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, ch
 1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1"`. The library protects with
    `IDataProtectionProvider.CreateProtector(SecretPurpose).Protect(string)` (one purpose, no sub-purpose, string form). The stored key
    opens without re-protecting **only if** Pennino protected it the same way, under the same app name and key ring (to be checked by
-   PC 1; otherwise `Unprotect` with Pennino's protector and `Protect` again once), tasks `writing` and `speech-correction`; `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
+   PC 1; otherwise `Unprotect` with Pennino's protector and `Protect` again once), tasks `writing` and `speech-postprocess`
+   (since O1, 2026-12-18, with `o.Speech.PostProcessing = SpeechPostProcessingMode.Merged`, see section 6); `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
 2. A Pennino migration adds the four `llm_` tables, then a data step (one time, in the same migration or at start after migrate):
    `LlmProviderPresetSeeder.SeedAsync`; one provider from the row (`deepseek`/`openai` → that preset id; `local`/`custom` → a new id,
    e.g. `local` or `custom`) with `base_url`, **`protected_api_key` copied as it is** (see 1), `requires_api_key` = key present,
    `is_enabled = true`; one `llm_model_setting` (`model_id` via `SyncedModelRules.NewModelId`, `api_model_id` = `model_name`,
    `is_enabled = true`, `is_default = true`, `added_by_sync = false`); one `llm_task_model` row `writing` → that model.
-   `speech-correction` stays unset, so **dictation is not AI-corrected until the owner picks a model for it** (owner decision).
+   `speech-postprocess` stays unset, so **dictation is neither smoothed nor AI-corrected until the owner picks a model for it** (owner
+   decision). If Pennino already stored a `speech-correction` row in `llm_task_model`, the same migration runs
+   `LlmTaskModelCarryOver.SpeechCorrectionToPostProcessSql` once.
 3. Drop `llm_setting` after a checked run.
 4. The `local` preset points at a LAN or loopback address: the library blocks no LAN address. A keyless local model works as is; a
    **keyed** gateway over plain http to another machine needs `AllowKeyOverPlainHttp = true`.
