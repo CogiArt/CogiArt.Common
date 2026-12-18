@@ -26,13 +26,26 @@ internal sealed class McpClientRunRegistry
             _runs.TryRemove(oldest.Id, out _);
         }
 
+        foreach (var run in _runs.Values)
+        {
+            run.DropExpiredPending(nowUtc);
+        }
+
         var state = new McpClientRunState(Guid.NewGuid(), ownerId, nowUtc + lifetime);
         _runs[state.Id] = state;
         return state;
     }
 
-    internal McpClientRunState? Find(int ownerId, Guid runId, DateTime nowUtc) =>
-        _runs.TryGetValue(runId, out var run) && run.OwnerId == ownerId && run.ExpiresUtc > nowUtc ? run : null;
+    internal McpClientRunState? Find(int ownerId, Guid runId, DateTime nowUtc)
+    {
+        if (!_runs.TryGetValue(runId, out var run) || run.OwnerId != ownerId || run.ExpiresUtc <= nowUtc)
+        {
+            return null;
+        }
+
+        run.DropExpiredPending(nowUtc);
+        return run;
+    }
 
     internal void Clear() => _runs.Clear();
 

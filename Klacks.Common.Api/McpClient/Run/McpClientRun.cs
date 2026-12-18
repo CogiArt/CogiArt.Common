@@ -16,12 +16,16 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// One owner request of the app (a "run"): its call budget, the memory of its last write and its calls waiting for the owner. The state
 /// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
 /// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner,
-/// budget, repeated write, Confirm stores a waiting call without any network, otherwise a slot, the remote call under its deadline, the
+/// an identical waiting call is returned again, budget, repeated write, Confirm stores a waiting call without any network (it takes a slot of
+/// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
 /// untrusted frame. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
 /// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
 {
+    /// <summary>The most calls one run keeps waiting for the owner at a time.</summary>
+    public const int MaxPendingPerRun = 5;
+
     private readonly McpClientRunState _state;
     private readonly McpClientRunContext _services;
 
@@ -81,10 +85,20 @@ public sealed class McpClientRun
         var argumentsHmac = await _services.Hmac.OfAsync(canonical);
         var writes = tool.AcceptedReadOnlyHint != true;
         McpClientPendingState? pending = null;
+        var waitingAlready = false;
         McpClientCallOutcome? refusal = null;
         lock (_state.Gate)
         {
-            if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+            var now = Now();
+            var same = tool.Policy == McpClientToolPolicy.Confirm
+                ? _state.Pending.Values.FirstOrDefault(waiting => waiting.ToolId == tool.Id && waiting.ArgumentsHmac == argumentsHmac && waiting.ExpiresUtc > now)
+                : null;
+            if (same is not null)
+            {
+                pending = same;
+                waitingAlready = true;
+            }
+            else if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
             {
                 refusal = McpClientCallOutcome.CallBudgetExceeded;
             }
@@ -92,15 +106,19 @@ public sealed class McpClientRun
             {
                 refusal = McpClientCallOutcome.RepeatedWriteRefused;
             }
-            else if (tool.Policy == McpClientToolPolicy.Confirm)
+            else if (tool.Policy == McpClientToolPolicy.Confirm && _state.Pending.Count >= MaxPendingPerRun)
             {
-                pending = Pending(connection, tool, values, argumentsHmac, requestBytes);
-                _state.Pending[pending.Id] = pending;
+                refusal = McpClientCallOutcome.TooManyPendingCalls;
             }
             else
             {
                 _state.CallsUsed++;
-                if (writes)
+                if (tool.Policy == McpClientToolPolicy.Confirm)
+                {
+                    pending = Pending(connection, tool, values, argumentsHmac, requestBytes);
+                    _state.Pending[pending.Id] = pending;
+                }
+                else if (writes)
                 {
                     _state.LastWrite = (tool.Id, argumentsHmac);
                 }
@@ -114,14 +132,18 @@ public sealed class McpClientRun
 
         if (pending is not null)
         {
-            await AuditAsync(McpClientAuditKind.Call, connection, tool.Name, McpClientCallOutcome.RequiresConfirmation, tool.Policy, 0, requestBytes, 0, argumentsHmac, null);
+            if (!waitingAlready)
+            {
+                await AuditAsync(McpClientAuditKind.Call, connection, tool.Name, McpClientCallOutcome.RequiresConfirmation, tool.Policy, 0, requestBytes, 0, argumentsHmac, null);
+            }
+
             return new McpClientCallResult(McpClientCallOutcome.RequiresConfirmation, null, pending.Call, McpClientCallTexts.RequiresConfirmation);
         }
 
         return await ExecuteAsync(McpClientAuditKind.Call, connection, tool, values, argumentsHmac, requestBytes, cancellationToken);
     }
 
-    /// <summary>Runs exactly the stored call of a RequiresConfirmation result, once.</summary>
+    /// <summary>Runs exactly the stored call of a RequiresConfirmation result, once; its slot of the call budget was taken when it was stored.</summary>
     /// <param name="pendingCallId">The waiting call's id</param>
     /// <param name="cancellationToken">Ends the call early</param>
     public async Task<McpClientCallResult> ConfirmAsync(Guid pendingCallId, CancellationToken cancellationToken)
@@ -145,28 +167,12 @@ public sealed class McpClientRun
             return await RefuseAsync(refused, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes, pending.ArgumentsHmac);
         }
 
-        var overBudget = false;
         lock (_state.Gate)
         {
-            if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+            if (tool.AcceptedReadOnlyHint != true)
             {
-                overBudget = true;
+                _state.LastWrite = (tool.Id, pending.ArgumentsHmac);
             }
-            else
-            {
-                _state.CallsUsed++;
-                if (tool.AcceptedReadOnlyHint != true)
-                {
-                    _state.LastWrite = (tool.Id, pending.ArgumentsHmac);
-                }
-            }
-        }
-
-        if (overBudget)
-        {
-            return await RefuseAsync(
-                McpClientCallOutcome.CallBudgetExceeded, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes,
-                pending.ArgumentsHmac);
         }
 
         return await ExecuteAsync(

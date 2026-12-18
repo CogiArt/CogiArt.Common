@@ -33,4 +33,5 @@ public enum McpClientCallOutcome : short
     ServerError = 21,
     Declined = 22,
     TokenUnreadable = 23,
+    TooManyPendingCalls = 24,
 }

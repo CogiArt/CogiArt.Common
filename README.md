@@ -1927,7 +1927,9 @@ live text. When the server name seen at a check differs from the one the tools w
 **Runs and calls.** `CallToolAsync`: resolve the key → effective policy (off, unknown, changed, disabled refuse) → arguments (one JSON
 object, size) → secret scan (any stored token of the owner inside an argument string refuses the call) → budget → the same writing
 call with the same arguments as the last write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
-any network → otherwise a slot, the call under its deadline, the frame. The frame:
+any network (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
+the waiting call already stored, without a second audit row; at most `McpClientRun.MaxPendingPerRun` = 5 wait at a time, more answer
+`TooManyPendingCalls`; expired ones are dropped when a run begins or is found) → otherwise a slot, the call under its deadline, the frame. The frame:
 `{"untrustedExternalContent": true, "notice", "source": {"connection", "tool"}, "isError", "truncated", "data": [...]}` with the text
 blocks (control and format characters removed), the cleaned structured content and `{"omitted": "<type>"}` for image, audio and
 resource blocks (never fetched), cut at `MaxResultChars` without splitting a character. Every end writes one audit row (owner, kind,

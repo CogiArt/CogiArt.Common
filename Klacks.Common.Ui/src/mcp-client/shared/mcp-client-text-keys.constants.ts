@@ -97,4 +97,5 @@ export const MCP_CLIENT_CALL_OUTCOME_KEYS: Readonly<Record<McpClientCallOutcome,
   ServerError: 'mcp-client.audit.outcome.server-error',
   Declined: 'mcp-client.audit.outcome.declined',
   TokenUnreadable: 'mcp-client.audit.outcome.token-unreadable',
+  TooManyPendingCalls: 'mcp-client.audit.outcome.too-many-pending-calls',
 };

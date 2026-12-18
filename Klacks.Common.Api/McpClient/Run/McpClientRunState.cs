@@ -22,5 +22,18 @@ internal sealed class McpClientRunState(Guid id, int ownerId, DateTime expiresUt
 
     public Dictionary<Guid, McpClientPendingState> Pending { get; } = [];
 
+    /// <summary>Drops the waiting calls whose time ran out.</summary>
+    /// <param name="nowUtc">The current time</param>
+    public void DropExpiredPending(DateTime nowUtc)
+    {
+        lock (Gate)
+        {
+            foreach (var expired in Pending.Values.Where(waiting => waiting.ExpiresUtc <= nowUtc).ToList())
+            {
+                Pending.Remove(expired.Id);
+            }
+        }
+    }
+
     public override string ToString() => nameof(McpClientRunState);
 }

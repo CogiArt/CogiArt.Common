@@ -55,6 +55,7 @@
   "mcp-client.audit.outcome.server-error": "Serverfehler",
   "mcp-client.audit.outcome.timeout": "Keine Antwort rechtzeitig",
   "mcp-client.audit.outcome.token-unreadable": "Gespeichertes Token unlesbar",
+  "mcp-client.audit.outcome.too-many-pending-calls": "Zu viele wartende Aufrufe",
   "mcp-client.audit.outcome.tool-changed": "Werkzeug seit der Freigabe geändert",
   "mcp-client.audit.outcome.tool-error": "Das Werkzeug meldete einen Fehler",
   "mcp-client.audit.outcome.tool-off": "Werkzeug ausgeschaltet",

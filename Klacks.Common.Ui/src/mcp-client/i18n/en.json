@@ -55,6 +55,7 @@
   "mcp-client.audit.outcome.server-error": "Server error",
   "mcp-client.audit.outcome.timeout": "No answer in time",
   "mcp-client.audit.outcome.token-unreadable": "Stored token unreadable",
+  "mcp-client.audit.outcome.too-many-pending-calls": "Too many waiting calls",
   "mcp-client.audit.outcome.tool-changed": "Tool changed since accepted",
   "mcp-client.audit.outcome.tool-error": "The tool reported an error",
   "mcp-client.audit.outcome.tool-off": "Tool switched off",

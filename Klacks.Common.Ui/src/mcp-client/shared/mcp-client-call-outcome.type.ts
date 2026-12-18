@@ -24,4 +24,5 @@ export type McpClientCallOutcome =
   | 'ProtocolError'
   | 'ServerError'
   | 'Declined'
-  | 'TokenUnreadable';
+  | 'TokenUnreadable'
+  | 'TooManyPendingCalls';

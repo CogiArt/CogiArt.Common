@@ -31,6 +31,7 @@ public static class McpClientCallTexts
     public const string ServerError = "The other app had an internal error.";
     public const string Declined = "The owner declined the call.";
     public const string TokenUnreadable = "The stored access token can no longer be read; the owner must enter it again.";
+    public const string TooManyPendingCalls = "Too many calls of this request wait for the owner; wait for the owner's answer first.";
 
     /// <param name="outcome">An outcome</param>
     public static string Of(McpClientCallOutcome outcome) => outcome switch
@@ -58,6 +59,7 @@ public static class McpClientCallTexts
         McpClientCallOutcome.ProtocolError => ProtocolError,
         McpClientCallOutcome.ServerError => ServerError,
         McpClientCallOutcome.TokenUnreadable => TokenUnreadable,
+        McpClientCallOutcome.TooManyPendingCalls => TooManyPendingCalls,
         _ => Declined,
     };
 }

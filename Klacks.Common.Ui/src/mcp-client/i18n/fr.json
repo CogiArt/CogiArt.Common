@@ -55,6 +55,7 @@
   "mcp-client.audit.outcome.server-error": "Erreur du serveur",
   "mcp-client.audit.outcome.timeout": "Pas de réponse à temps",
   "mcp-client.audit.outcome.token-unreadable": "Jeton enregistré illisible",
+  "mcp-client.audit.outcome.too-many-pending-calls": "Trop d’appels en attente",
   "mcp-client.audit.outcome.tool-changed": "Outil modifié depuis l’acceptation",
   "mcp-client.audit.outcome.tool-error": "L’outil a signalé une erreur",
   "mcp-client.audit.outcome.tool-off": "Outil désactivé",
