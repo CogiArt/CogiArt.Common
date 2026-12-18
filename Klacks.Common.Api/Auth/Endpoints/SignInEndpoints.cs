@@ -19,7 +19,8 @@ namespace Klacks.Common.Api.Auth.Endpoints;
 /// brake before the password hash is computed (429 with <c>Retry-After</c> when locked; the count is written before any cancellable
 /// step), checks the password (401, the same answer for every wrong secret), opens a new session (the session of the cookie it came with
 /// is revoked), clears its counters, remembers the address as known-good and sets the cookie. Every step after the count ignores the
-/// request's cancellation. The sign-out revokes the session of a valid cookie, deletes the cookie and is always 204.
+/// request's cancellation. An owner with an authenticator must send a code (400 without one, before anything is counted) and never gets a
+/// session from the password alone. The sign-out revokes the session of a valid cookie, deletes the cookie and is always 204.
 /// </summary>
 public static class SignInEndpoints
 {
@@ -44,6 +45,11 @@ public static class SignInEndpoints
             return Results.Conflict();
         }
 
+        if (owner.HasTotp && string.IsNullOrEmpty(input!.Code) && string.IsNullOrEmpty(input.RecoveryCode))
+        {
+            return JsonRequestBody.Refused(AuthEndpointTexts.SecondFactorKey, AuthEndpointTexts.SecondFactorRequired);
+        }
+
         var replaced = (await OwnerCookieSession.ReadAsync(context))?.Id;
         var device = SignInDeviceReader.Read(context);
         var counters = AuthThrottleCounters.ForPassword(device.Ip, common.Hosting.IsServer);
@@ -57,6 +63,12 @@ public static class SignInEndpoints
         if (check == OwnerPasswordCheck.Wrong)
         {
             await recorder.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.Password, device, null, reservation);
+            return Results.Unauthorized();
+        }
+
+        if (!SecondFactorPassed(owner))
+        {
+            await recorder.RecordFailureAsync(SignInEventKind.SecondFactorRefused, OwnerAuthMethod.Password, device, null, reservation);
             return Results.Unauthorized();
         }
 
@@ -95,6 +107,12 @@ public static class SignInEndpoints
         await context.SignOutAsync(options.Value.Auth.SchemeName);
         return Results.NoContent();
     }
+
+    /// <summary>
+    /// Fail closed: an owner with an authenticator never gets a session from the password alone. The second-factor check does not exist
+    /// yet, so every attempt of such an owner is refused like a wrong code.
+    /// </summary>
+    private static bool SecondFactorPassed(OwnerAccount owner) => !owner.HasTotp;
 
     /// <summary>Opens the session, sets the cookie and records the success.</summary>
     /// <returns>Null when the session was opened; 401 when the password changed meanwhile</returns>

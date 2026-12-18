@@ -147,6 +147,35 @@ public class AuthEndpointsTests
     }
 
     [Test]
+    public async Task An_owner_with_an_authenticator_never_gets_a_session_from_the_password_alone()
+    {
+        var host = await StartAsync();
+        await host.SetUpOwnerAsync();
+        await using (var context = TestDatabase.CreateAuthContext())
+        {
+            await context.Set<Klacks.Common.Api.Auth.Accounts.OwnerAccount>().ExecuteUpdateAsync(setters => setters
+                .SetProperty(owner => owner.ProtectedTotpSecret, "protected")
+                .SetProperty(owner => owner.TotpEnrolledUtc, DateTime.UtcNow));
+        }
+
+        var withoutCode = await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password });
+        var withCode = await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, code = "123456" });
+        var withRecovery = await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = "ABCDE-FGHJK" });
+
+        withoutCode.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        withCode.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        withRecovery.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        foreach (var response in new[] { withoutCode, withCode, withRecovery })
+        {
+            response.Headers.TryGetValues(HeaderNames.SetCookie, out var cookies);
+            (cookies ?? []).ShouldNotContain(value => value.StartsWith("owner_session=") && !value.StartsWith("owner_session=;"));
+        }
+
+        await using var after = TestDatabase.CreateAuthContext();
+        (await after.Set<Klacks.Common.Api.Auth.Sessions.OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(1);
+    }
+
+    [Test]
     public async Task A_bad_body_is_400_and_neither_counts_nor_hashes()
     {
         var host = await StartAsync();
