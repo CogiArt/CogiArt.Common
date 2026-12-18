@@ -4,6 +4,7 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Outbound;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -19,7 +20,8 @@ namespace Klacks.Common.Api.Llm.Clients;
 /// work). With the opt-in <see cref="KcOutboundAddressGuardOptions"/> (<c>OutboundAddressGuard.Enabled</c>) every one of the four
 /// clients gets the connect step of <see cref="KcOutboundAddressGuard"/>, which refuses private and internal addresses that are not on
 /// its allow-list; an app primary handler the guard cannot check then stops the start (<see cref="OutboundAddressGuardStartCheck"/>) and
-/// fails closed when a client is built. An app that keeps other rules (approvals, a proxy)
+/// fails closed when a client is built, and a primary handler the app swaps in by a later registration is refused when the client is
+/// built (<see cref="OutboundAddressGuardHandlerFilter"/>). An app that keeps other rules (approvals, a proxy)
 /// puts them into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
 /// update client also carries <see cref="ResponseObservingHandler"/>; the cloud speech client writes no log lines of its own.
 /// </summary>
@@ -28,8 +30,11 @@ public static class LlmHttpClientSetup
     public static IServiceCollection AddKlacksCommonLlmHttpClients(this IServiceCollection services)
     {
         services.TryAddSingleton<ILlmHttpClientCustomizer, NoLlmHttpClientCustomizer>();
+        services.TryAddSingleton(provider =>
+            provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.OutboundAddressGuard ?? new KcOutboundAddressGuardOptions());
         services.TryAddSingleton(provider => new KcOutboundAddressGuard(
-            provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.OutboundAddressGuard, provider.GetService<ILoggerFactory>()));
+            provider.GetRequiredService<KcOutboundAddressGuardOptions>(), provider.GetService<ILoggerFactory>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, OutboundAddressGuardHandlerFilter>());
         services.AddHostedService<OutboundAddressGuardStartCheck>();
 
         Customized(services.AddHttpClient(

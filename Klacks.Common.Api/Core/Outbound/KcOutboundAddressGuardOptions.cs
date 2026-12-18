@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using System.Net.Sockets;
+
 namespace Klacks.Common.Api.Core.Outbound;
 
 /// <summary>
@@ -14,7 +17,8 @@ namespace Klacks.Common.Api.Core.Outbound;
 /// <param name="Enabled">True switches the guard on, false keeps it off; null (default) is off too, and the server mode then writes a
 /// start warning that the app has not decided</param>
 /// <param name="AllowedPrivateEndpoints">Host names, addresses and CIDR networks the guard lets through, e.g. <c>localhost:11434</c>,
-/// <c>192.168.1.20:11434</c> or <c>10.0.5.0/24</c> (see <see cref="KcAllowedEndpoint"/>); checked at the start</param>
+/// <c>192.168.1.20:11434</c> or <c>10.0.5.0/24</c> (see <see cref="KcAllowedEndpoint"/>); checked at the start, where entries without
+/// a port and very broad networks give a warning (<see cref="FindWarnings"/>)</param>
 public sealed class KcOutboundAddressGuardOptions
 {
     public const string InvalidEndpointMessage =
@@ -26,6 +30,19 @@ public sealed class KcOutboundAddressGuardOptions
     public const string ServerModeUndecidedWarning =
         "The server mode runs without the outbound address guard: a model or speech address the owner enters may point at internal services (cloud metadata, the database). Set OutboundAddressGuard.Enabled to true (with AllowedPrivateEndpoints for local AI) or to false to confirm.";
 
+    public const string ReplacedPrimaryHandlerMessage =
+        "The outbound address guard is on, but the primary handler of a guarded client is not the guarded one (a later ConfigurePrimaryHttpMessageHandler or ConfigureHttpClientDefaults of the app replaced it). Remove that registration or give the app's own client another name.";
+
+    public const string EntryWithoutPortWarning =
+        "OutboundAddressGuard.AllowedPrivateEndpoints entry '{0}' has no port: it allows every port of that machine (its database, Docker API, admin pages). Add the port of the service.";
+
+    public const string BroadNetworkWarning =
+        "OutboundAddressGuard.AllowedPrivateEndpoints entry '{0}' is a very broad network: it allows a large part of the internal address space. Narrow it to the hosts of the local AI.";
+
+    public const int BroadV4MaxPrefix = 8;
+
+    public const int BroadV6MaxPrefix = 16;
+
     public bool? Enabled { get; set; }
 
     public IList<string> AllowedPrivateEndpoints { get; set; } = [];
@@ -34,6 +51,40 @@ public sealed class KcOutboundAddressGuardOptions
 
     /// <summary>True when every entry of <see cref="AllowedPrivateEndpoints"/> parses.</summary>
     public bool AreEndpointsValid() => (AllowedPrivateEndpoints ?? []).All(entry => KcAllowedEndpoint.TryParse(entry, out _));
+
+    /// <summary>
+    /// The start warnings about the allow-list, in entry order: a host name or address without a port (it allows every port of that
+    /// machine) and a very broad network (IPv4 /<see cref="BroadV4MaxPrefix"/> or wider, IPv6 /<see cref="BroadV6MaxPrefix"/> or wider).
+    /// They never stop the start.
+    /// </summary>
+    public IReadOnlyList<string> FindWarnings()
+    {
+        var warnings = new List<string>();
+        foreach (var entry in AllowedPrivateEndpoints ?? [])
+        {
+            if (!KcAllowedEndpoint.TryParse(entry, out var endpoint))
+            {
+                continue;
+            }
+
+            var text = entry.Trim();
+            if (endpoint!.IsNetwork)
+            {
+                var network = endpoint.Network!.Value;
+                var broadLimit = network.BaseAddress.AddressFamily == AddressFamily.InterNetwork ? BroadV4MaxPrefix : BroadV6MaxPrefix;
+                if (network.PrefixLength <= broadLimit)
+                {
+                    warnings.Add(string.Format(CultureInfo.InvariantCulture, BroadNetworkWarning, text));
+                }
+            }
+            else if (endpoint.Port is null)
+            {
+                warnings.Add(string.Format(CultureInfo.InvariantCulture, EntryWithoutPortWarning, text));
+            }
+        }
+
+        return warnings;
+    }
 
     /// <summary>The parsed entries; malformed ones (refused at the start) are left out.</summary>
     public IReadOnlyList<KcAllowedEndpoint> ParsedEndpoints() =>

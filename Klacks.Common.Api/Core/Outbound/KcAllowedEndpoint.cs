@@ -9,8 +9,9 @@ namespace Klacks.Common.Api.Core.Outbound;
 /// One entry of <see cref="KcOutboundAddressGuardOptions.AllowedPrivateEndpoints"/>: a host name (<c>ollama.lan</c>,
 /// <c>localhost:11434</c>), an address (<c>192.168.1.20:11434</c>, <c>fd00::5</c>, <c>[fd00::5]:11434</c>) or a network in CIDR form
 /// without a port (<c>192.168.1.0/24</c>, <c>fd00::/8</c>). A port, when given, must match the request's port, so allowing a model
-/// server's port does not open the database on the same machine. A host name matches the host of the request (case ignored) and then
-/// trusts every address it resolves to; an address or network matches each resolved address (an IPv4-mapped address as its IPv4 form),
+/// server's port does not open the database on the same machine; an entry without a port allows every port of that machine. A host
+/// name (stored in its ASCII form without a trailing dot, <see cref="KcHostNames"/>) matches the host of the request (case ignored)
+/// and then trusts that name's DNS for loopback and private addresses (never for link-local, unspecified, multicast or reserved ones); an address or network matches each resolved address (an IPv4-mapped address as its IPv4 form),
 /// also of a request to a name that is not listed.
 /// </summary>
 /// <param name="Host">The host name; null for an address or network</param>
@@ -62,19 +63,23 @@ public sealed record KcAllowedEndpoint(string? Host, IPNetwork? Network, int? Po
             return true;
         }
 
-        if (Uri.CheckHostName(host) != UriHostNameType.Dns)
+        var normalizedHost = KcHostNames.Normalize(host);
+        if (normalizedHost is null || Uri.CheckHostName(normalizedHost) != UriHostNameType.Dns)
         {
             return false;
         }
 
-        endpoint = new KcAllowedEndpoint(host, null, port);
+        endpoint = new KcAllowedEndpoint(normalizedHost, null, port);
         return true;
     }
 
-    /// <param name="host">The host of the request, without brackets</param>
+    /// <param name="host">The host of the request, normalised by <see cref="KcHostNames.Normalize"/></param>
     /// <param name="port">The port of the request</param>
     public bool MatchesHost(string host, int port) =>
         Host is not null && string.Equals(Host, host, StringComparison.OrdinalIgnoreCase) && PortMatches(port);
+
+    /// <summary>True for an entry that names a whole network (a prefix shorter than a single address).</summary>
+    public bool IsNetwork => Network is { } network && network.PrefixLength < network.BaseAddress.GetAddressBytes().Length * BitsPerByte;
 
     /// <param name="address">A resolved or literal address</param>
     /// <param name="port">The port of the request</param>

@@ -2,24 +2,30 @@
 
 using Klacks.Common.Api.Core.Outbound;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.Llm.Clients;
 
 /// <summary>
-/// Stops the start when the outbound address guard is on and the app's <see cref="ILlmHttpClientCustomizer"/> gives one of the four
-/// LLM-area clients a primary handler the guard cannot check (<see cref="KcOutboundAddressGuard.CanGuard"/>), so the misconfiguration
-/// shows at the start and not as a failure of the first model call. With the guard off it asks nothing. The handlers it asks for are
-/// disposed at once.
+/// The start check of the outbound address guard; with the guard off it does nothing. With it on it logs the allow-list warnings
+/// (<see cref="KcOutboundAddressGuardOptions.FindWarnings"/>) and stops the start when the app's <see cref="ILlmHttpClientCustomizer"/>
+/// gives one of the guarded clients a primary handler the guard cannot check (<see cref="KcOutboundAddressGuard.CanGuard"/>), so the
+/// misconfiguration shows at the start and not at the first model call. It asks the customizer for one throwaway handler per client
+/// and only reads it: it neither changes nor disposes it, because a customizer that breaks its contract and hands out one shared
+/// instance would otherwise lose it (an unused handler holds no connection).
 /// </summary>
 /// <param name="guard">The outbound address guard</param>
 /// <param name="customizer">The app's client rules</param>
 /// <param name="services">The app's service provider, passed to the customizer</param>
+/// <param name="options">The guard options (warnings)</param>
+/// <param name="loggers">Creates the logger of the warnings</param>
 public sealed class OutboundAddressGuardStartCheck(
-    KcOutboundAddressGuard guard, ILlmHttpClientCustomizer customizer, IServiceProvider services) : IHostedService
+    KcOutboundAddressGuard guard,
+    ILlmHttpClientCustomizer customizer,
+    IServiceProvider services,
+    KcOutboundAddressGuardOptions options,
+    ILoggerFactory loggers) : IHostedService
 {
-    private static readonly string[] GuardedNames =
-        [LlmHttpClientNames.Llm, LlmHttpClientNames.Sync, LlmHttpClientNames.Discovery, LlmHttpClientNames.CloudStt];
-
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (!guard.IsOn)
@@ -27,9 +33,15 @@ public sealed class OutboundAddressGuardStartCheck(
             return Task.CompletedTask;
         }
 
-        foreach (var name in GuardedNames)
+        var logger = loggers.CreateLogger(KcOutboundAddressGuard.LogCategory);
+        foreach (var warning in options.FindWarnings())
         {
-            using var handler = customizer.CreatePrimaryHandler(name, services);
+            logger.LogWarning("{OutboundGuardWarning}", warning);
+        }
+
+        foreach (var name in LlmHttpClientNames.Guarded)
+        {
+            var handler = customizer.CreatePrimaryHandler(name, services);
             if (handler is not null && !KcOutboundAddressGuard.CanGuard(handler))
             {
                 throw new InvalidOperationException(KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage);

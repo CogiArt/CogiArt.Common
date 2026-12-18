@@ -51,5 +51,10 @@ public sealed class KcOutboundAddressGuard(
     /// <returns>True for a <see cref="SocketsHttpHandler"/> without a connect step of its own and without a proxy</returns>
     public static bool CanGuard(HttpMessageHandler handler) => handler is SocketsHttpHandler { ConnectCallback: null, UseProxy: false };
 
+    /// <param name="handler">The primary handler a client was built with</param>
+    /// <returns>True when it carries the guard's own connect step and uses no proxy</returns>
+    public static bool IsGuarded(HttpMessageHandler? handler) =>
+        handler is SocketsHttpHandler { UseProxy: false, ConnectCallback.Target: KcOutboundAddressRule };
+
     public override string ToString() => nameof(KcOutboundAddressGuard);
 }

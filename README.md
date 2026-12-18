@@ -856,14 +856,26 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
   keeps its own, stricter rule (`McpClientConnectRule`, unchanged; section 13).
 - **Refused** (each resolved address, IPv4-mapped `::ffff:a.b.c.d` and NAT64 `64:ff9b::/96` checked as the IPv4 address they carry):
   loopback (127/8, `::1`), link-local (169.254/16 with the cloud metadata address, fe80::/10), private (10/8, 172.16/12, 192.168/16,
-  100.64/10 CGNAT, fc00::/7, fec0::/10), unspecified (0/8, `::`), multicast (224/4, ff00::/8) and reserved (240/4, broadcast).
-  Public addresses pass. A name with one refused address among public ones is refused (every address must pass).
+  100.64/10 CGNAT, fc00::/7, fec0::/10), unspecified (0/8, `::`), multicast (224/4, ff00::/8) and reserved: 240/4 with broadcast,
+  192.0.0.0/24, 192.88.99.0/24, 198.18.0.0/15, the Azure host address 168.63.129.16, and the IPv6 transition forms that can carry an
+  internal IPv4 address, refused as a whole (IPv4-compatible ::/96, SIIT ::ffff:0:0:0/96, local NAT64 64:ff9b:1::/48, Teredo
+  2001::/32, 6to4 2002::/16). Literal spellings (`http://127.1/`, `http://0x7f.1/`, `http://2130706433/`, `http://[::127.0.0.1]/`,
+  a scope id `fe80::1%25eth0`) are checked as the address they are, never resolved. Public addresses pass. A name with one refused
+  address among public ones is refused (every address must pass).
 - **Allow-list** `AllowedPrivateEndpoints` (`KcAllowedEndpoint`, checked at the start, a malformed entry stops it with
-  `KcOutboundAddressGuardOptions.InvalidEndpointMessage`): a host name (`ollama.lan`, `localhost:11434`) matches the request's host
-  (case ignored) and then trusts every address it resolves to; an address (`192.168.1.20:11434`, `fd00::5`, `[fd00::5]:11434`) or a
-  CIDR network without a port (`10.0.5.0/24`, `fd00::/8`) matches each resolved address, also behind a name that is not listed. A
-  port, when given, must match: allowing the Ollama port does not open the database on the same box. A host-name entry does not cover
-  a literal address of the same machine (`localhost:11434` does not allow `http://127.0.0.1:11434`; list both if both are used).
+  `KcOutboundAddressGuardOptions.InvalidEndpointMessage`):
+  - **Name entry = trust in that name's DNS.** A host name (`ollama.lan`, `localhost:11434`) matches the request's host (case
+    ignored, without a trailing dot, in its IDN/punycode form: `müller.lan` = `xn--mller-kva.lan`, `localhost.` = `localhost`) and
+    then trusts the **loopback and private** addresses that name resolves to. Link-local (cloud metadata), unspecified, multicast and
+    reserved addresses are never opened by a name entry; they open only through an explicit address or CIDR entry.
+  - An address (`192.168.1.20:11434`, `fd00::5`, `[fd00::5]:11434`) or a CIDR network without a port (`10.0.5.0/24`, `fd00::/8`)
+    matches each resolved address, also behind a name that is not listed.
+  - **Entry without port = every port of that machine** (its database, Docker API, admin pages). A port, when given, must match:
+    allowing the Ollama port does not open the database on the same box.
+  - Start **warnings** (never a stop): an entry without a port, and a very broad network (IPv4 /8 or wider, IPv6 /16 or wider, e.g.
+    `0.0.0.0/0`, `::/0`) (`KcOutboundAddressGuardOptions.FindWarnings`).
+  - A host-name entry does not cover a literal address of the same machine (`localhost:11434` does not allow
+    `http://127.0.0.1:11434`; list both if both are used).
 - **DNS rebinding:** the check runs in the primary handler's `ConnectCallback` (`KcOutboundAddressRule`): the host is resolved once
   per new connection, every address is checked and only checked addresses are dialled (`KcCheckedConnector`, shared with the
   McpClient area). A name that answered an allowed address first and a metadata address later is refused on the next connection.
@@ -881,14 +893,18 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
 - **App primary handler:** with the guard on, a primary handler from `ILlmHttpClientCustomizer.CreatePrimaryHandler` must be a
   `SocketsHttpHandler` with `UseProxy = false` (through a proxy the connect step would only see the proxy) and without a
   `ConnectCallback` (the guard adds its own). Any other handler stops the start (`OutboundAddressGuardStartCheck`) and fails closed
-  when a client is built (`KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage`), so the guard is never silently skipped. With
-  the guard off the app's handler is used unchanged.
+  when a client is built (`KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage`), so the guard is never silently skipped.
+  `CreatePrimaryHandler` must return a **new instance on every call** (the guard puts its connect step on it; the start check only
+  reads its throwaway instance and neither changes nor disposes it). A primary handler the app swaps in by a **later registration**
+  (`ConfigurePrimaryHttpMessageHandler` or `ConfigureHttpClientDefaults` on one of the four names) is refused when the client is
+  built (`OutboundAddressGuardHandlerFilter`, `KcOutboundAddressGuardOptions.ReplacedPrimaryHandlerMessage`). With the guard off the
+  app's handler is used unchanged.
 - **Hosting modes:** the guard works the same in both modes. The local mode with the default is exactly as before (no connect step,
   `ConnectCallback` null, a local Ollama on `127.0.0.1` or `192.168.x` is reached). The server mode does **not** switch it on by
   itself; while the LLM area is on and `Enabled` is unset it writes the start warning
   `KcOutboundAddressGuardOptions.ServerModeUndecidedWarning` (set `true`, or `false` to confirm). Recommended for a server: `true`
   with the allow-list of its local AI.
-- Pinned by `KcOutboundAddressGuardTests` and `KcAllowedEndpointTests`.
+- Pinned by `KcOutboundAddressGuardTests`, `KcOutboundAddressGuardHardeningTests` and `KcAllowedEndpointTests`.
 
 #### UI (`@klacks/common/llm`)
 

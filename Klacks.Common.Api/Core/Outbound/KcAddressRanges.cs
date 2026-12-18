@@ -39,6 +39,23 @@ public static class KcAddressRanges
 
     private static readonly byte[] Nat64Prefix = [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0];
 
+    private static readonly IPNetwork[] SpecialPurposeV4 =
+    [
+        IPNetwork.Parse("168.63.129.16/32"),
+        IPNetwork.Parse("192.0.0.0/24"),
+        IPNetwork.Parse("192.88.99.0/24"),
+        IPNetwork.Parse("198.18.0.0/15"),
+    ];
+
+    private static readonly IPNetwork[] TransitionV6 =
+    [
+        IPNetwork.Parse("::/96"),
+        IPNetwork.Parse("::ffff:0:0:0/96"),
+        IPNetwork.Parse("64:ff9b:1::/48"),
+        IPNetwork.Parse("2001::/32"),
+        IPNetwork.Parse("2002::/16"),
+    ];
+
     /// <param name="address">A resolved or literal address</param>
     /// <returns>The IPv4 address an IPv4-mapped or NAT64 address carries; otherwise the address itself</returns>
     public static IPAddress Normalize(IPAddress address)
@@ -76,7 +93,10 @@ public static class KcAddressRanges
     /// <summary>
     /// The category of an address the outbound address guard refuses unless it is allowed: loopback, link-local (169.254/16, fe80::/10,
     /// the cloud metadata address among them), private (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, the old site-local fec0::/10),
-    /// unspecified (0/8, <c>::</c>), multicast (224/4, ff00::/8) or reserved (240/4, broadcast included); null for a public address.
+    /// unspecified (0/8, <c>::</c>), multicast (224/4, ff00::/8) or reserved: 240/4 with the broadcast address, the special-purpose
+    /// IPv4 ranges 192.0.0.0/24, 192.88.99.0/24 (6to4 relay), 198.18.0.0/15 (benchmarking) and the Azure host address 168.63.129.16, and
+    /// the IPv6 transition forms that can carry an internal IPv4 address (IPv4-compatible ::/96, SIIT ::ffff:0:0:0/96, local NAT64
+    /// 64:ff9b:1::/48, Teredo 2001::/32, 6to4 2002::/16) refused as a whole instead of being unpacked; null for a public address.
     /// </summary>
     /// <param name="address">A resolved or literal address</param>
     public static KcOutboundAddressCategory? Restricted(IPAddress address)
@@ -96,7 +116,8 @@ public static class KcAddressRanges
                 LinkLocalV4First when bytes[1] == LinkLocalV4Second => KcOutboundAddressCategory.LinkLocal,
                 >= ReservedV4Low => KcOutboundAddressCategory.Reserved,
                 >= MulticastV4Low => KcOutboundAddressCategory.Multicast,
-                _ => IsPrivateV4(bytes) ? KcOutboundAddressCategory.Private : null,
+                _ when IsPrivateV4(bytes) => KcOutboundAddressCategory.Private,
+                _ => SpecialPurposeV4.Any(network => network.Contains(ip)) ? KcOutboundAddressCategory.Reserved : null,
             };
         }
 
@@ -115,7 +136,12 @@ public static class KcAddressRanges
             return KcOutboundAddressCategory.Multicast;
         }
 
-        return ip.IsIPv6SiteLocal || (bytes[0] & UniqueLocalMask) == UniqueLocalPrefix ? KcOutboundAddressCategory.Private : null;
+        if (ip.IsIPv6SiteLocal || (bytes[0] & UniqueLocalMask) == UniqueLocalPrefix)
+        {
+            return KcOutboundAddressCategory.Private;
+        }
+
+        return TransitionV6.Any(network => network.Contains(ip)) ? KcOutboundAddressCategory.Reserved : null;
     }
 
     private static bool IsPrivateV4(byte[] bytes) =>

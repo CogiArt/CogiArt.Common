@@ -12,7 +12,11 @@ namespace Klacks.Common.Api.Llm.Clients;
 /// </summary>
 public interface ILlmHttpClientCustomizer
 {
-    /// <summary>The primary handler of the named client, or null for the library's default (no redirect, no proxy).</summary>
+    /// <summary>
+    /// The primary handler of the named client, or null for the library's default (no redirect, no proxy). Return a NEW instance on
+    /// every call: the client factory disposes a handler when it rotates it, and with the outbound address guard on the library puts
+    /// its connect step on the returned handler (a shared instance would already carry it on the next call and fail closed).
+    /// </summary>
     /// <param name="clientName">One of <see cref="LlmHttpClientNames"/></param>
     /// <param name="services">The app's service provider</param>
     HttpMessageHandler? CreatePrimaryHandler(string clientName, IServiceProvider services);

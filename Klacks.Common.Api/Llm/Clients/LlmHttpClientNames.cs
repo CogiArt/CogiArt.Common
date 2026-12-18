@@ -11,4 +11,7 @@ public static class LlmHttpClientNames
     public const string Sync = "llm-sync";
     public const string Discovery = "llm-discovery";
     public const string CloudStt = "cloud-stt";
+
+    /// <summary>The clients whose addresses the owner enters, guarded when the outbound address guard is on.</summary>
+    public static IReadOnlyList<string> Guarded { get; } = [Llm, Sync, Discovery, CloudStt];
 }

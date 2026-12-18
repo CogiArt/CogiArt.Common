@@ -38,8 +38,14 @@ reference; this note records the decisions and what stays open for the owner.
    built. Off: unchanged.
 4. **Redirects.** Already off on every primary handler of these clients (`AllowAutoRedirect = false`, pinned by tests); the connect
    step would check a redirect target too.
-5. **Host-name entries trust their resolution.** An entry like `ollama.lan:11434` trusts every address that name resolves to (the
-   owner vouches for the name). An address or CIDR entry is checked per resolved address. Ports must match when given.
+5. **Host-name entries trust their name's DNS, but only for loopback and private addresses** (after the security review): an entry
+   like `ollama.lan:11434` never opens link-local (cloud metadata), unspecified, multicast or reserved addresses; those need an
+   explicit address or CIDR entry. Names are compared without a trailing dot and in IDN form. An address or CIDR entry is checked per
+   resolved address. Ports must match when given; entries without a port and very broad networks give a start warning.
+6. **Security review follow-up (2026-12-18):** a primary handler the app swaps in by a later registration is refused when the client
+   is built (`OutboundAddressGuardHandlerFilter`); IPv6 transition forms (::/96, SIIT, local NAT64, Teredo, 6to4) and 192.0.0.0/24,
+   192.88.99.0/24, 198.18.0.0/15, 168.63.129.16 are refused as reserved; the start check no longer disposes the customizer's handler,
+   and the customizer contract says "new instance per call". The default stays off in every mode.
 
 ## Open / not verified
 
