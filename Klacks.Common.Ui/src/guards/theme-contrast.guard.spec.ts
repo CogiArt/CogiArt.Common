@@ -15,6 +15,23 @@ const HIGH_CONTRAST_MINIMUM_RATIO = 4.5;
 const FOREGROUND = '--onAccent';
 const BACKGROUNDS: readonly string[] = ['--primaryActionColor', '--primaryActionHoverColor'];
 const MAX_REFERENCE_DEPTH = 10;
+const NON_TEXT_MINIMUM_RATIO = 3;
+const CONTROLS_FILE = join(STYLES, 'standard-controls.scss');
+const TOKENS_FILE = join(STYLES, 'standard-tokens.scss');
+const FIELD_BACKGROUND = '--standartTextBackground';
+const CARD_BACKGROUND = '--backgroundColorCard';
+const FIELD_BORDER = '--inputBorderColor';
+const SELECT_ARROW = '--controlArrowColor';
+const SELECT_ARROW_IMAGE = '--selectArrowImage';
+const NAMED_COLOURS: ReadonlyMap<string, string> = new Map([
+  ['white', '#ffffff'],
+  ['black', '#000000'],
+]);
+const FIELD_PAIRS: readonly (readonly [string, string])[] = [
+  [SELECT_ARROW, FIELD_BACKGROUND],
+  [FIELD_BORDER, FIELD_BACKGROUND],
+  [FIELD_BORDER, CARD_BACKGROUND],
+];
 
 type Declarations = ReadonlyMap<string, string>;
 
@@ -39,11 +56,13 @@ const resolveColour = (
   variables: ReadonlyMap<string, string>,
 ): string => {
   let value = theme.get(name) ?? root.get(name);
+  value = value === undefined ? value : (NAMED_COLOURS.get(value) ?? value);
   for (let depth = 0; value !== undefined && depth < MAX_REFERENCE_DEPTH; depth++) {
     const reference = /^var\((--[\w-]+)\)$/.exec(value);
     const interpolation = /^#\{colors\.\$([\w-]+)\}$/.exec(value);
     if (reference) {
       value = theme.get(reference[1]) ?? root.get(reference[1]);
+      value = value === undefined ? value : (NAMED_COLOURS.get(value) ?? value);
     } else if (interpolation) {
       value = variables.get(interpolation[1]);
     } else {
@@ -101,6 +120,45 @@ describe('contrast of the primary action colours in every theme', () => {
         .filter(({ ratio }) => ratio < minimum)
         .map(({ name, ratio }) => `${theme}: ${FOREGROUND} on ${name} is ${ratio.toFixed(2)}:1, needs ${minimum}:1`);
     });
+    expect(failures).toEqual([]);
+  });
+});
+
+describe('the form fields stay visible in every theme (WCAG 1.4.11, 3:1 for non-text parts)', () => {
+  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
+  const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
+  const controls = readFileSync(CONTROLS_FILE, 'utf8');
+  const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
+
+  it('draws the select arrow from the arrow colour token, not from a fixed image', () => {
+    expect(tokens.get(SELECT_ARROW_IMAGE) ?? '').toContain(`var(${SELECT_ARROW})`);
+    expect(tokens.get(SELECT_ARROW_IMAGE) ?? '').not.toMatch(/url\(|#[0-9a-f]{3,8}\b/i);
+    expect(controls).toMatch(new RegExp(`select\\.form-select\\s*\\{[^}]*--bs-form-select-bg-img:\\s*var\\(${SELECT_ARROW_IMAGE}\\)`));
+  });
+
+  it('gives text fields and selects the field border token', () => {
+    expect(controls).toMatch(
+      new RegExp(`select\\.form-select,\\s*input\\.form-select\\s*\\{[^}]*border-color:\\s*var\\(${FIELD_BORDER}\\)`),
+    );
+  });
+
+  it('keeps the select arrow and the field border at 3:1 against the field and the card', () => {
+    const failures = [...blocks].flatMap(([theme, declarations]) =>
+      FIELD_PAIRS.map(([foreground, background]) => ({
+        foreground,
+        background,
+        ratio: contrast(
+          resolveColour(foreground, declarations, root, variables),
+          resolveColour(background, declarations, root, variables),
+        ),
+      }))
+        .filter(({ ratio }) => ratio < NON_TEXT_MINIMUM_RATIO)
+        .map(
+          ({ foreground, background, ratio }) =>
+            `${theme}: ${foreground} on ${background} is ${ratio.toFixed(2)}:1, needs ${NON_TEXT_MINIMUM_RATIO}:1`,
+        ),
+    );
     expect(failures).toEqual([]);
   });
 });

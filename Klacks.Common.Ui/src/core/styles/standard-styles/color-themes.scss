@@ -31,7 +31,7 @@
   --gridBackgroundColorInfo: #fef5e7;
 
   --cardBorderColor: #cfd8dc;
-  --inputBorderColor: #ced4da;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #e5eaee;
   --backgroundColorHover: #fafafa;
 
@@ -151,6 +151,7 @@
   --toggleCheckedColor: #66bb6a;
   --bootstrapPrimaryColor: #0d6efd;
   --controlFocusBorderColor: #86b7fe;
+  --controlArrowColor: var(--standartTextColor);
   --controlFocusRingColor: rgba(13, 110, 253, 0.25);
   --highlightBadgeBackground: #{colors.$standartGreenColor};
   --highlightBadgeColor: #ffffff;
@@ -197,12 +198,12 @@ body {
   --gridBackgroundColorInfo: orange;
 
   --cardBorderColor: #566573;
-  --inputBorderColor: #495057;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #546e7a;
   --backgroundColorHover: #546e7a;
 
   --standartTextColor: white;
-  --standartTextBackground: #212121;
+  --standartTextBackground: #1c2833;
   --standartTextCaretColor: dimgray;
   --standartTextBackgroundReadOnly: dimgray;
 
@@ -476,7 +477,7 @@ body {
   --gridBackgroundColorInfo: #fefcbf;
 
   --cardBorderColor: #bee3f8;
-  --inputBorderColor: #a0c4e8;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #dce4ee;
   --backgroundColorHover: #f7fafc;
 
@@ -620,7 +621,7 @@ body {
   --gridBackgroundColorInfo: #fef5e7;
 
   --cardBorderColor: #ddd5c8;
-  --inputBorderColor: #d0c4b4;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #ebe5d9;
   --backgroundColorHover: #faf7f2;
 
@@ -764,7 +765,7 @@ body {
   --gridBackgroundColorInfo: #1a1200;
 
   --cardBorderColor: #222222;
-  --inputBorderColor: #333333;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #1a1a1a;
   --backgroundColorHover: #1a1a1a;
 
@@ -908,7 +909,7 @@ body {
   --gridBackgroundColorInfo: #4a3f2a;
 
   --cardBorderColor: #485460;
-  --inputBorderColor: #485460;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #3a4149;
   --backgroundColorHover: #3a4149;
 
@@ -1052,7 +1053,7 @@ body {
   --gridBackgroundColorInfo: #fdf0d2;
 
   --cardBorderColor: #cfd8dc;
-  --inputBorderColor: #ced4da;
+  --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #e1e9e8;
   --backgroundColorHover: #fafafa;
 

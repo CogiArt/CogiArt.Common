@@ -66,6 +66,7 @@ input.form-control,
 select.form-control,
 select.form-select,
 input.form-select {
+  border-color: var(--inputBorderColor);
   height: var(--controlHeight);
   min-height: var(--controlHeight);
   box-sizing: border-box;
@@ -74,6 +75,11 @@ input.form-select {
   line-height: 1.5;
   color: var(--standartTextColor);
   background-color: var(--standartTextBackground);
+}
+
+select.form-select {
+  --bs-form-select-bg-img: var(--selectArrowImage);
+  background-size: var(--selectArrowSize);
 }
 
 input.form-control:focus,

@@ -43,6 +43,9 @@
   --shadowFloating: 0 4px 12px rgb(0 0 0 / 15%);
   --shadowOverlay: 0 6px 16px rgb(0 0 0 / 40%);
   --shadowScrim: 0 0 0 9999px rgb(0 0 0 / 50%);
+
+  --selectArrowImage: conic-gradient(from -45deg at 50% 100%, var(--controlArrowColor) 90deg, transparent 0);
+  --selectArrowSize: 10px 5px;
 }
 
 /// On a phone the page edge and the card inset are narrower, so the content keeps the width (same breakpoint as the shell).
