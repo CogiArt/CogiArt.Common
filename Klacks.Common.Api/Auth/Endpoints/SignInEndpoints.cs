@@ -20,10 +20,11 @@ namespace Klacks.Common.Api.Auth.Endpoints;
 /// Sign-in and sign-out. The sign-in reads and checks the body first (400, never counted, never hashed; an owner with an authenticator
 /// must send its code or a recovery code, else 400), then counts the attempt on the brake of its way before the password hash is computed
 /// (429 with <c>Retry-After</c> when locked; the count is written before any cancellable step): the password way (password alone, or with
-/// the authenticator code) on <c>pw:global</c> and the address with the strike rule; the recovery-code way on <c>pw:global</c> and
-/// <c>rc:ip</c>, refused while <c>rc:global</c> is locked, then on <c>rc:global</c> behind a right password (<c>rc:shadow</c> behind a
-/// wrong one, so both do the same work). The password is checked first; only a right password lets the code be checked, so a wrong
-/// password never uses up a code. Every wrong secret answers 401 alike. A right code is stored as used atomically (a code or a recovery
+/// the authenticator code) on <c>pw:global</c> and the address with the strike rule; the recovery-code way first on <c>rc:ip</c> and
+/// then exactly like the password way (strike rule included, so a spray on it cannot lock the owner out sooner), then on
+/// <c>rc:global</c> behind a right password (<c>rc:shadow</c> behind a wrong one). The password and the second factor are both always
+/// checked, so a wrong and a right password do the same work; a code is used up only behind a right password. Every wrong secret answers
+/// 401 alike. A right code is stored as used atomically (a code or a recovery
 /// code works once). Then a new session opens (the session of the cookie the request came with is revoked), the counters of the way are
 /// cleared, the address is remembered as known-good and the cookie is set. An owner with an authenticator never gets a session from the
 /// password alone. The sign-out revokes the session of a valid cookie, deletes the cookie and is always 204.
@@ -63,16 +64,21 @@ public static class SignInEndpoints
         var replaced = (await OwnerCookieSession.ReadAsync(context))?.Id;
         var device = SignInDeviceReader.Read(context);
         var now = time.GetUtcNow().UtcDateTime;
-        IReadOnlyList<AuthThrottleCounter> counters = recoveryWay
-            ? [AuthThrottleCounters.ForRecoveryAddress(device.Ip), .. AuthThrottleCounters.ForPasswordPath(common.Hosting.IsServer)]
-            : AuthThrottleCounters.ForPassword(device.Ip, common.Hosting.IsServer);
-        var reservation = recoveryWay
-            ? await throttle.ReserveAsync(counters, [], now)
-            : await throttle.ReservePasswordAsync(counters, now, common.Auth.StrikeBudgetPerLock);
+        var counters = AuthThrottleCounters.ForPassword(device.Ip, common.Hosting.IsServer);
+        IReadOnlyList<AuthThrottleCounter> recoveryAddress = recoveryWay ? [AuthThrottleCounters.ForRecoveryAddress(device.Ip)] : [];
+        var addressReservation = await throttle.ReserveAsync(recoveryAddress, [], now);
+        if (addressReservation.RetryAfter is { } addressWait)
+        {
+            return AuthResults.TooManyAttempts(context, addressWait);
+        }
+
+        var reservation = await throttle.ReservePasswordAsync(counters, now, common.Auth.StrikeBudgetPerLock);
         if (reservation.RetryAfter is { } wait)
         {
             return AuthResults.TooManyAttempts(context, wait);
         }
+
+        reservation = reservation with { LockedScopes = [.. addressReservation.LockedScopes, .. reservation.LockedScopes] };
 
         var method = recoveryWay ? OwnerAuthMethod.PasswordRecoveryCode : needsCode ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
         var check = hasher.Verify(owner.PasswordHash, input!.Password!);
@@ -115,7 +121,7 @@ public static class SignInEndpoints
             return failed;
         }
 
-        await throttle.ClearAsync(recoveryWay ? [.. counters, AuthThrottleCounters.RecoveryPath, AuthThrottleCounters.RecoveryPathShadow] : counters);
+        await throttle.ClearAsync(recoveryWay ? [.. recoveryAddress, .. counters, AuthThrottleCounters.RecoveryPath, AuthThrottleCounters.RecoveryPathShadow] : counters);
         await throttle.RememberGoodAddressAsync(AuthThrottleCounters.AddressKey(device.Ip), now, TimeSpan.FromDays(common.Auth.KnownAddressDays));
         return Results.NoContent();
     }

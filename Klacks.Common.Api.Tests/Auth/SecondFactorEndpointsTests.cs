@@ -5,6 +5,7 @@ using System.Text.Json;
 using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.SecondFactor;
+using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Tests.Integration;
@@ -215,6 +216,26 @@ public class SecondFactorEndpointsTests
         (await Json(setup)).GetProperty("recoveryCodes").GetArrayLength().ShouldBe(10);
         AuthTestHost.SessionCookie(setup).ShouldStartWith("__Host-owner_session=");
         (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task A_spray_on_the_recovery_way_leaves_the_owner_a_strike_like_the_password_way()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        var (_, codes) = await EnrolAsync(host, cookie);
+
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
+        {
+            (await host.PostAsync(
+                "/api/session/login", new { password = "wrong password!", recoveryCode = "ZZZZZ-ZZZZZ" }, address: $"198.51.100.{attempt + 20}"))
+                .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await host.PostAsync("/api/session/login", new { password = "wrong password!", recoveryCode = "ZZZZZ-ZZZZZ" }, address: "198.51.100.20"))
+            .StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = codes[0] }, address: "192.0.2.77"))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Test]
