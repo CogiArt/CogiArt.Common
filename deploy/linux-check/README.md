@@ -1,7 +1,7 @@
 # Linux verification kit: server mode behind nginx
 
 Proves the library's **server mode** (README section 10) on Linux behind a real nginx with TLS, together with Auth (section 11),
-Devices (12), the MCP server (8) and McpClient (13), using the demo API. Docker Compose project `kc-linux-check`; nothing is published on
+Devices (12), the MCP server (8), McpClient (13) and the outbound address guard (section 7, switched on), using the demo API. Docker Compose project `kc-linux-check`; nothing is published on
 the host, nothing is stored outside this folder except the project's own named volumes, and every run ends with
 `docker compose -p kc-linux-check down -v --remove-orphans`.
 
@@ -32,6 +32,9 @@ deploy/linux-check/run.sh --keep-images   # same, but keeps the three built imag
 | `api` | `kc-linux-check/api`, built with `mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:75e4e163…dc2e`, runs on `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:48d99854…e8b4` | the demo API in the server mode, user 1654, listening **only** on `/run/kc/api.sock` (`Hosting.UnixSocketPath`); the demo's peer MCP server runs in the same process on `127.0.0.1:5182`, so only the API container itself reaches it |
 | `nginx` | `kc-linux-check/nginx`, built from `nginx:1.30.9-alpine3.24@sha256:83cc137b…bdce` (stable) plus group `kcsock` (gid 4242) | TLS on 443 for the public name, proxies to the socket (`nginx/kc-app.conf`, the same block as README section 10) |
 | `stall` | `kc-linux-check/tools` | accepts TCP connections and never answers (socat) |
+| `fakellm` | `kc-linux-check/tools` | network `backend`, alias `kc-fakellm`, port 8080: a tiny OpenAI-compatible model server (`probe/fakellm.sh` under socat: `GET /v1/models`, `POST /v1/chat/completions` → "ok"); the **one** allow-listed internal endpoint |
+| `internal-db` | `kc-linux-check/tools` | network `backend`, port 5432: a listener that must never see a connection (`probe/hit.sh` logs `kc-hit internal-db` per connection) |
+| `api-loopback` | `kc-linux-check/tools` | shares the API container's network namespace (`network_mode: service:api`) and listens on its `127.0.0.1:18080`, which nothing outside the API container could reach; must never see a connection |
 | `checker` | `kc-linux-check/tools` | runs `check.sh` as uid 1654, reaches nginx under the public name inside the network and trusts only the kit's CA |
 
 Networks `backend` (postgres, api) and `edge` (nginx, stall, checker) are both `internal: true`: no container reaches the outside
@@ -44,7 +47,9 @@ Configuration of the API (environment in `compose.yaml`, the kit's `appsettings.
 `ASPNETCORE_ENVIRONMENT=Production`, `ASPNETCORE_HTTP_PORTS=` (empty: the .NET image's 8080 would be a TCP listener),
 `Demo:Hosting:Mode=Server`, `PublicOrigin=https://demo.klacks-common.example.org`, `UnixSocketPath=/run/kc/api.sock`,
 `KeyRingPath=/var/lib/kc/keyring` (file repository, protected with `Demo:KeyRingCertificate`), `Demo:Auth:SetupCodeFile`, and the peer
-token. The entry point runs with `umask 0077` and removes a socket file left by the previous start.
+token. The outbound address guard is **on** (`Demo:OutboundAddressGuard:Enabled=true`, `AllowedPrivateEndpoints=["kc-fakellm:8080"]`,
+bound by the demo into `o.OutboundAddressGuard`), and `Demo:LlmLoopbackOnly=false` drops the demo's own loopback-only handler of the LLM
+clients, so the guard alone decides (both networks are internal: nothing can leave anyway). The entry point runs with `umask 0077` and removes a socket file left by the previous start.
 
 ## What each check proves
 
@@ -100,13 +105,38 @@ and thus the persisted key ring and the certificate; the McpClient connection te
 Data Protection: a lost key ring would give `TokenUnreadable`); the device and MCP tokens still work; the key files are byte-identical
 (no new key was needed). The API log shows two starts, the socket as the only listener.
 
+**Outbound address guard (phase 1, then `run.sh` before the restart).** The owner adds LLM providers through `POST api/llm/providers`
+(no key, plain http, as the AI settings would) and starts each one's model update (`POST api/llm/providers/{id}/models/sync`):
+- `http://169.254.169.254/` (cloud metadata), `http://postgres:5432/` (the compose name of the real database),
+  `http://internal-db:5432/` (a compose name with a counting listener behind it), `http://2130706433:18080/` (decimal 127.0.0.1) and
+  `http://[::127.0.0.1]:18080/` (IPv4-compatible IPv6) each end with `skipped: AddressNotAllowed` (the guard's own category, not the
+  app's `DestinationNotApproved`) in under 5 s. The fixed text ("Address not allowed: private network; …") is what a chat or
+  model-test error shows; the sync answer carries the category, which is what the kit asserts.
+- **No connection was made:** the API log has the guard's line (`Klacks.Common.Outbound`, "refused a connection of client llm-sync
+  (<category>)", never the address) for `LinkLocal`, `Private` (twice: postgres, internal-db), `Loopback` and `Reserved`; the
+  `internal-db` listener counts **0** connections, the listener on `127.0.0.1:18080` inside the API's own network namespace counts
+  **0** (the decimal form would land exactly there without the guard). Controls: `run.sh` then opens one connection to each listener
+  itself and both count exactly 1, so a 0 is not a dead listener.
+- **The allow-listed endpoint works:** `http://kc-fakellm:8080/v1/` lists its model and passes the test call (`skipped: null`, one
+  new model), and its listener counts at least one connection.
+- **The rest stays green with the guard on:** McpClient keeps its own rule (`McpClientConnectRule`, the guard does not cover it), so
+  the peer on `127.0.0.1:5182` needs no allow-list entry; the local speech clients are not guarded either.
+
 **Stalled upstream.** `GET /kc-check/stall` goes through exactly the proxy settings of `/mcp` (`nginx/kc-mcp-proxy.conf`: no
 buffering, `proxy_read_timeout 75s`) to an upstream that accepts and never answers; it must end with 504 after 60 to 110 seconds,
 not hang. That location exists only in the kit (`nginx/kc-check-only.conf`).
 
 ## Not proven here
 
-- Speech, LLM and the UI pages; the demo's fake speech services are not reachable in the server mode (README section 10, "Demo").
+- **169.254.169.254 has no counting listener.** It would need a Docker network `169.254.169.0/24`; Docker puts that network's gateway
+  on a bridge of the **host**, which adds a host route for 169.254.169.0/24 and would divert the runner's own traffic to its real
+  metadata service for the duration of the run. Not done. The proof for that address is the guard's `LinkLocal` log line and the
+  answer time; the real metadata service cannot be reached from the API container anyway, because both kit networks are `internal`
+  (no route out). For `[::127.0.0.1]` a listener is not possible without `NET_ADMIN` (the address would have to be added to an
+  interface); its proof is likewise the `Reserved` log line and the time.
+- Guard off (regression) and the cloud speech and discovery clients under the guard: covered by unit tests, not by the kit.
+
+- Speech, chat calls and the UI pages; the demo's fake speech services are not reachable in the server mode (README section 10, "Demo").
 - A real SSE stream with several events over time (the demo's tools answer at once); no-buffering is configured, not measured.
 - WebSockets (the demo has none); a TCP listener with `TrustedProxyNetwork` instead of the socket; systemd (`RuntimeDirectory`,
   `Group=`); certificate expiry and key rotation.

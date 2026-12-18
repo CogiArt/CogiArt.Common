@@ -11,6 +11,9 @@ namespace Klacks.Common.Demo.Api;
 /// <see cref="HostingSectionKey"/> is bound into the
 /// library's hosting options (the server profile, appsettings.Server.json); <see cref="KeyRingCertificateKey"/> and
 /// <see cref="KeyRingCertificatePasswordKey"/> name a PKCS#12 file that protects the server key ring (required off Windows).
+/// <see cref="OutboundAddressGuardSectionKey"/> is bound into the library's outbound address guard (off unless configured);
+/// <see cref="LlmLoopbackOnlyKey"/> = false drops the demo's own loopback-only rule of the LLM clients (default on), so a test setup
+/// such as deploy/linux-check can let the guard alone decide which internal address a provider may reach.
 /// </summary>
 public static class DemoSettings
 {
@@ -29,6 +32,8 @@ public static class DemoSettings
     public const string AuthSecretPurpose = "Klacks.Common.Demo.Auth.v1";
     public const string TotpIssuer = "Klacks Common Demo";
     public const string HostingSectionKey = "Demo:Hosting";
+    public const string OutboundAddressGuardSectionKey = "Demo:OutboundAddressGuard";
+    public const string LlmLoopbackOnlyKey = "Demo:LlmLoopbackOnly";
     public const string KeyRingCertificateKey = "Demo:KeyRingCertificate";
     public const string KeyRingCertificatePasswordKey = "Demo:KeyRingCertificatePassword";
     public const string McpTokenPrefix = "demo_mcp_";

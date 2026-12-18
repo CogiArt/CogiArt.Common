@@ -119,6 +119,38 @@ within 300 "${DC[@]}" exec -T checker bash /kit/check.sh phase1
 record $? "check.sh phase1"
 set -e
 
+hits() { timeout 30 "${DC[@]}" logs --no-color "$1" 2>/dev/null | grep -c "kc-hit $2"; }
+
+echo "== outbound address guard: log lines and listeners (before the restart: api-loopback shares the API's network namespace)"
+set +e
+api_log=$(timeout 60 "${DC[@]}" logs --no-color api 2>&1)
+for expected in "LinkLocal 1" "Private 2" "Loopback 1" "Reserved 1"; do
+    category=${expected% *}
+    minimum=${expected#* }
+    seen=$(grep -c "outbound address guard refused a connection of client llm-sync ($category)" <<<"$api_log")
+    [ "$seen" -ge "$minimum" ]
+    record $? "guard log line for $category (at least $minimum, seen $seen)"
+done
+seen=$(hits internal-db internal-db)
+[ "$seen" = 0 ]
+record $? "no connection reached the listener behind internal-db:5432 (seen $seen)"
+seen=$(hits api-loopback api-loopback)
+[ "$seen" = 0 ]
+record $? "no connection reached the listener on 127.0.0.1:18080 inside the API container (seen $seen)"
+seen=$(hits fakellm fakellm)
+[ "$seen" -ge 1 ]
+record $? "the allow-listed kc-fakellm:8080 was reached (seen $seen connection(s))"
+within 20 "${DC[@]}" exec -T fakellm bash -c 'exec 3<>/dev/tcp/internal-db/5432' >/dev/null 2>&1
+within 20 "${DC[@]}" exec -T api-loopback bash -c 'exec 3<>/dev/tcp/127.0.0.1/18080' >/dev/null 2>&1
+sleep 1
+seen=$(hits internal-db internal-db)
+[ "$seen" = 1 ]
+record $? "control: the internal-db listener counts a real connection (seen $seen)"
+seen=$(hits api-loopback api-loopback)
+[ "$seen" = 1 ]
+record $? "control: the API-loopback listener counts a real connection (seen $seen)"
+set -e
+
 echo "== restart the API container (key ring, sessions and tokens must survive)"
 step "API container restarted" 60 "${DC[@]}" restart api
 step "API reachable through nginx after the restart" 150 "${DC[@]}" exec -T checker bash /kit/check.sh wait

@@ -114,6 +114,7 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
     builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Bind(options.Hosting);
+    builder.Configuration.GetSection(DemoSettings.OutboundAddressGuardSectionKey).Bind(options.OutboundAddressGuard);
     builder.Configuration.GetSection(DemoSettings.McpSectionKey).Bind(options.Mcp);
     options.Mcp.Enabled = true;
     options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;

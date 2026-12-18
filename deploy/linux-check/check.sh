@@ -139,6 +139,38 @@ mcp_meta() { jq -nc --arg v "$MCP_NEW" '{"io.modelcontextprotocol/protocolVersio
 
 keyring_fingerprint() { (cd "$KEYRING_DIR" && sha256sum key-*.xml 2>/dev/null | sort); }
 
+# The outbound address guard (on in the kit, Demo:OutboundAddressGuard): the owner adds providers the way the AI settings do and starts
+# their model update. Internal targets end as AddressNotAllowed before any connection (run.sh then counts the listeners' hits and the
+# guard's log lines); the one allow-listed endpoint (kc-fakellm:8080) is reached and yields a model.
+add_and_sync() {
+    local id=$1 url=$2 started
+    owner_write POST /api/llm/providers "$(jq -nc --arg i "$id" --arg u "$url" '{providerId: $i, providerName: $i, requiresApiKey: false, baseUrl: $u, isEnabled: true, priority: 10}')"
+    ADD_STATUS=$STATUS
+    started=$(date +%s%N)
+    owner_write POST "/api/llm/providers/$id/models/sync" '{}'
+    SYNC_MS=$((($(date +%s%N) - started) / 1000000))
+    SKIPPED=$(jbody "[.providers[] | select(.providerId == \"$id\") | .skipped][0]")
+    NEW_MODELS=$(jbody "[.providers[] | select(.providerId == \"$id\") | .newModelsCount][0]")
+}
+
+guard_checks() {
+    local entry id url
+    for entry in \
+        "kc-metadata|http://169.254.169.254/|cloud metadata address" \
+        "kc-postgres|http://postgres:5432/|compose-internal name of the database" \
+        "kc-internal-db|http://internal-db:5432/|compose-internal name with a counting listener" \
+        "kc-loop-decimal|http://2130706433:18080/|decimal 127.0.0.1 (listener in the API container)" \
+        "kc-loop-v4compat|http://[::127.0.0.1]:18080/|IPv4-compatible IPv6 of 127.0.0.1"; do
+        IFS='|' read -r id url label <<<"$entry"
+        add_and_sync "$id" "$url"
+        check "guard: $label is refused before connecting (AddressNotAllowed in ${SYNC_MS} ms)" "add $ADD_STATUS, sync $STATUS, skipped $SKIPPED" \
+            [ "$ADD_STATUS" = 204 -a "$STATUS" = 200 -a "$SKIPPED" = AddressNotAllowed -a "$SYNC_MS" -lt "${KC_GUARD_MAX_MS:-5000}" ]
+    done
+    add_and_sync kc-fakellm http://kc-fakellm:8080/v1/
+    check "guard: the allow-listed internal endpoint kc-fakellm:8080 is reached (models listed and tested)" "add $ADD_STATUS, sync $STATUS, skipped $SKIPPED, new $NEW_MODELS" \
+        [ "$ADD_STATUS" = 204 -a "$STATUS" = 200 -a "$SKIPPED" = null -a "${NEW_MODELS:-0}" -ge 1 ]
+}
+
 phase_wait() {
     local deadline=$(($(date +%s) + ${KC_WAIT_SECONDS:-120}))
     while (($(date +%s) < deadline)); do
@@ -354,6 +386,8 @@ phase1() {
     owner_write POST /api/demo/mcp-client/confirm "$(jq -nc --arg r "$run_id" --arg p "$pending" '{runId: $r, pendingId: $p, confirm: true}')"
     check "the confirmed call runs once (Ok)" "$(jbody .result.outcome)" \
         eval '[ "$(jbody .result.outcome)" = Ok ] && has "$(jbody ".result.content.data[0]")" "from the linux check"'
+
+    guard_checks
 
     local keys
     keys=$(ls "$KEYRING_DIR"/key-*.xml 2>/dev/null | wc -l)

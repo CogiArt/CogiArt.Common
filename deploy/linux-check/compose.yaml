@@ -73,6 +73,45 @@ services:
     security_opt: ["no-new-privileges:true"]
     networks: [backend]
 
+  # Outbound address guard probes (check.sh guard_checks, run.sh guard listener checks). kc-fakellm is the ONE allow-listed internal
+  # endpoint (Demo:OutboundAddressGuard:AllowedPrivateEndpoints = kc-fakellm:8080); the other two must never see a connection.
+  fakellm:
+    image: kc-linux-check/tools:local
+    pull_policy: never
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["socat", "TCP-LISTEN:8080,fork,reuseaddr", "SYSTEM:bash /kit/fakellm.sh"]
+    volumes:
+      - ./probe/fakellm.sh:/kit/fakellm.sh:ro
+    networks:
+      backend:
+        aliases: [kc-fakellm]
+
+  internal-db:
+    image: kc-linux-check/tools:local
+    pull_policy: never
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["socat", "TCP-LISTEN:5432,fork,reuseaddr", "SYSTEM:bash /kit/hit.sh internal-db"]
+    volumes:
+      - ./probe/hit.sh:/kit/hit.sh:ro
+    networks:
+      backend:
+        aliases: [internal-db]
+
+  api-loopback:
+    image: kc-linux-check/tools:local
+    pull_policy: never
+    depends_on:
+      api:
+        condition: service_started
+    network_mode: "service:api"
+    command: ["socat", "TCP-LISTEN:18080,bind=127.0.0.1,fork,reuseaddr", "SYSTEM:bash /kit/hit.sh api-loopback"]
+    volumes:
+      - ./probe/hit.sh:/kit/hit.sh:ro
+
   stall:
     image: kc-linux-check/tools:local
     pull_policy: never

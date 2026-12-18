@@ -905,6 +905,9 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
   `KcOutboundAddressGuardOptions.ServerModeUndecidedWarning` (set `true`, or `false` to confirm). Recommended for a server: `true`
   with the allow-list of its local AI.
 - Pinned by `KcOutboundAddressGuardTests`, `KcOutboundAddressGuardHardeningTests` and `KcAllowedEndpointTests`.
+- Demo: `Demo:OutboundAddressGuard` is bound into `o.OutboundAddressGuard` (off unless configured); `Demo:LlmLoopbackOnly=false` drops
+  the demo's own loopback-only handler of the LLM clients so the guard alone decides. The Linux kit `deploy/linux-check/` runs with the
+  guard on and one allow-listed fake model server, and checks refusals before connect with counting listeners (its README).
 
 #### UI (`@klacks/common/llm`)
 
