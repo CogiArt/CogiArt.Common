@@ -164,6 +164,37 @@ public class McpClientRunTests
     }
 
     [Test]
+    public async Task A_waiting_call_does_not_run_against_a_new_address_even_when_its_tool_was_accepted_again()
+    {
+        var run = Service.BeginRun();
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
+        await using var moved = await McpPeerHost.StartAsync("moved_peer_token_A12");
+        (await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, moved.BaseUrl, "moved_peer_token_A12")).Outcome
+            .ShouldBe(McpClientConnectionOutcome.Saved);
+        var tools = Scoped<McpClientToolService>();
+        foreach (var tool in (await tools.RefreshAsync(_connectionId, CancellationToken.None))!.Tools!)
+        {
+            (await tools.SetPolicyAsync(tool.Id, tool.SuggestedPolicy, tool.SeenFingerprint)).ShouldBe(McpClientPolicyOutcome.Saved);
+        }
+
+        (await Service.FindRun(run.Id)!.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        moved.CallArguments.ShouldBeEmpty();
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_waiting_call_does_not_run_with_a_replaced_token()
+    {
+        var run = Service.BeginRun();
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        (await Scoped<McpClientConnectionService>().ReplaceTokenAsync(_connectionId, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+
+        (await Service.FindRun(run.Id)!.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task The_call_budget_holds()
     {
         var run = Service.BeginRun();

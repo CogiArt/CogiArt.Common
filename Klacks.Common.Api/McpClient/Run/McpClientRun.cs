@@ -143,7 +143,11 @@ public sealed class McpClientRun
         return await ExecuteAsync(McpClientAuditKind.Call, connection, tool, values, argumentsHmac, requestBytes, cancellationToken);
     }
 
-    /// <summary>Runs exactly the stored call of a RequiresConfirmation result, once; its slot of the call budget was taken when it was stored.</summary>
+    /// <summary>
+    /// Runs exactly the stored call of a RequiresConfirmation result, once; its slot of the call budget was taken when it was stored. The
+    /// call is bound to what the owner saw: the accepted tool, the address, the token and the accepted server name of that moment; when any
+    /// of them changed since, it answers ToolChanged.
+    /// </summary>
     /// <param name="pendingCallId">The waiting call's id</param>
     /// <param name="cancellationToken">Ends the call early</param>
     public async Task<McpClientCallResult> ConfirmAsync(Guid pendingCallId, CancellationToken cancellationToken)
@@ -160,8 +164,7 @@ public sealed class McpClientRun
             return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.ConfirmationGiven, connection, pending.Call.ToolName);
         }
 
-        var refusal = Refusal(connection, tool)
-            ?? (string.Equals(tool.AcceptedFingerprint, pending.Fingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
+        var refusal = Refusal(connection, tool) ?? (SameTarget(pending, connection, tool) ? null : McpClientCallOutcome.ToolChanged);
         if (refusal is { } refused)
         {
             return await RefuseAsync(refused, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes, pending.ArgumentsHmac);
@@ -226,6 +229,12 @@ public sealed class McpClientRun
             ? McpClientCallOutcome.ToolChanged
             : McpClientCallOutcome.ToolOff;
     }
+
+    private static bool SameTarget(McpClientPendingState pending, McpClientConnection connection, McpClientTool tool) =>
+        string.Equals(tool.AcceptedFingerprint, pending.Fingerprint, StringComparison.Ordinal)
+        && string.Equals(connection.BaseUrl, pending.BaseUrl, StringComparison.Ordinal)
+        && connection.TokenSetUtc == pending.TokenSetUtc
+        && string.Equals(connection.AcceptedServerName, pending.AcceptedServerName, StringComparison.Ordinal);
 
     private static string Clip(string text) => text.Length > McpClientFieldLimits.ToolNameLength ? text[..McpClientFieldLimits.ToolNameLength] : text;
 
@@ -296,7 +305,9 @@ public sealed class McpClientRun
         var expires = Now().AddMinutes(Settings.PendingConfirmationMinutes);
         var id = Guid.NewGuid();
         var call = new McpClientPendingCall(id, connection.Name, tool.Name, tool.AcceptedTitle, (JsonObject)values.DeepClone(), expires);
-        return new McpClientPendingState(id, tool.Id, tool.AcceptedFingerprint!, values, argumentsHmac, requestBytes, expires, call);
+        return new McpClientPendingState(
+            id, tool.Id, tool.AcceptedFingerprint!, values, argumentsHmac, requestBytes, expires, call, connection.BaseUrl, connection.TokenSetUtc,
+            connection.AcceptedServerName);
     }
 
     private McpClientPendingState? Take(Guid pendingCallId)
