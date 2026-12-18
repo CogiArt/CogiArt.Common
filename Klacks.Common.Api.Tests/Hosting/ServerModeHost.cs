@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Mcp.Endpoints;
+using Klacks.Common.Api.Tests.Api;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Mcp;
 using Klacks.Common.Api.Tests.Testing;
@@ -83,6 +84,7 @@ internal sealed class ServerModeHost : IAsyncDisposable
         void Configure(KlacksCommonOptions options)
         {
             options.Speech.Enabled = speech;
+            options.Speech.LocalSttUrl = TestHost.TestSpeechServiceUrl;
             options.Hosting.Mode = KcHostingMode.Server;
             options.Hosting.PublicOrigin = PublicOrigin;
             options.Hosting.KeyRingPath = ring;

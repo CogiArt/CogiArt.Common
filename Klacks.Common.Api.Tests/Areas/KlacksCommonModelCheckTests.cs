@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Tests.Api;
 using Klacks.Common.Api.Tests.Integration;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,6 @@ namespace Klacks.Common.Api.Tests.Areas;
 public class KlacksCommonModelCheckTests
 {
     private const string ClosedDatabase = "Host=127.0.0.1;Port=9;Database=none;Username=none;Password=none;Timeout=1";
-    private const string ClosedSpeechService = "http://127.0.0.1:9/";
     private const string TestSecretPurpose = "Klacks.Common.Tests.Secrets.v1";
 
     [Test]
@@ -153,7 +153,7 @@ public class KlacksCommonModelCheckTests
         builder.Services.AddKlacksCommon<TContext>(options =>
         {
             options.Speech.Enabled = speech;
-            options.Speech.LocalSttUrl = ClosedSpeechService;
+            options.Speech.LocalSttUrl = TestHost.TestSpeechServiceUrl;
             options.Llm.Enabled = llm;
             options.Llm.SecretPurpose = TestSecretPurpose;
             options.Mcp.Enabled = mcp;

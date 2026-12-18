@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Tests.Api;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
@@ -124,7 +125,11 @@ public class HostingStartCheckTests
         if (speech)
         {
             builder.Services.AddDbContext<SpeechOnlyTestDbContext>(options => options.UseNpgsql(ClosedDatabase).UseSnakeCaseNamingConvention());
-            builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(options => configure(options.Hosting));
+            builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(options =>
+            {
+                options.Speech.LocalSttUrl = TestHost.TestSpeechServiceUrl;
+                configure(options.Hosting);
+            });
         }
         else
         {
