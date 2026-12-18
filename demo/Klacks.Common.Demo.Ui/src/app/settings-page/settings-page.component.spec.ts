@@ -99,6 +99,38 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
       },
     ],
   ],
+  [
+    '/api/devices/settings',
+    {
+      serverOrigin: 'http://127.0.0.1:5180',
+      linkScheme: 'kc-demo',
+      scopes: ['demo'],
+      defaultScope: 'demo',
+      pairingCodeLifetimeMinutes: 10,
+      maxActiveDevices: 10,
+      idleExpiryDays: 90,
+    },
+  ],
+  [
+    '/api/devices',
+    [
+      {
+        id: '0d3f1c2b-8e1d-4a2c-955a-7e0b1f2e3d4c',
+        name: 'DEMO-PC',
+        label: 'Demo client',
+        os: 'win',
+        arch: 'x86-64',
+        scope: 'demo',
+        displaySuffix: 'wxyz',
+        state: 'Active',
+        createdUtc: '2026-12-01T10:00:00Z',
+        lastUsedUtc: null,
+        revokedUtc: null,
+        lastSeenIp: null,
+        origin: null,
+      },
+    ],
+  ],
   ['/api/session/second-factor', { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false }],
   ['/api/session/events?page=1&pageSize=20', { items: [], totalCount: 0, page: 1, pageSize: 20 }],
 ];
@@ -205,6 +237,16 @@ describe('SettingsPageComponent', () => {
     expect(card?.textContent).toContain('Laptop');
     expect(card?.textContent).toContain('kcm_ab…wxyz');
     expect(card?.querySelector('#kc-mcp-snippet-cli code')?.textContent).toContain('klacks-common-demo');
+  });
+
+  it('shows the section "Devices" with the device card and the paired demo client', async () => {
+    await render('en');
+
+    expect(text('h2#demo-settings-devices-heading')).toBe('Devices');
+    const card = element().querySelector('section[aria-labelledby="demo-settings-devices-heading"] kc-device-card#demo-device-card');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('Demo client');
+    expect(card?.textContent).toContain('Connect DemoClient');
   });
 
   it('offers all eight themes and the four languages of the demo', async () => {

@@ -33,6 +33,11 @@ public static class DemoSettings
     public const string KeyRingCertificatePasswordKey = "Demo:KeyRingCertificatePassword";
     public const string McpTokenPrefix = "demo_mcp_";
     public const string McpServerName = "klacks-common-demo";
+    public const string DevicesSectionKey = "Demo:Devices";
+    public const string DeviceTokenPrefix = "demo_dev_";
+    public const string DeviceScope = "demo";
+    public const string DeviceLinkScheme = "kc-demo";
+    public const string DevicePingRoute = "api/demo/device/ping";
     public const string FakeSttAdminKey = "demo-fake-stt-admin-key";
     public const char LanguageSeparator = ',';
     public const string RequestHeader = "X-Kc-Demo-Request";

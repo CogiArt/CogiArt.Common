@@ -6,6 +6,8 @@ using Klacks.Common.Api.Auth;
 using Klacks.Common.Api.Auth.Endpoints;
 using Klacks.Common.Api.Auth.Maintenance;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Auth;
+using Klacks.Common.Api.Devices.Endpoints;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Clients;
@@ -38,7 +40,8 @@ using Microsoft.EntityFrameworkCore;
 // Demo:Speech:PostProcessing=Merged the demo declares the task speech-postprocess in place of speech-correction and post-processes in
 // one merged call (the demo's smoothing model, or with CorrectionMode=llm the model chosen for that task). The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
-// demo_delete_note (destructive). The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
+// demo_delete_note (destructive). The Devices area is on (Demo:Devices is bound into its options; prefix demo_dev_, scope demo, link scheme
+// kc-demo): the owner pairs a client from the settings, and GET api/demo/device/ping answers the calling device. The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
 // library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
 // header stays an extra on writes), the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
 // migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
@@ -112,6 +115,12 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Auth.Enabled = true;
     options.Auth.SecretPurpose = DemoSettings.AuthSecretPurpose;
     options.Auth.TotpIssuer = DemoSettings.TotpIssuer;
+    builder.Configuration.GetSection(DemoSettings.DevicesSectionKey).Bind(options.Devices);
+    options.Devices.Enabled = true;
+    options.Devices.TokenPrefix = DemoSettings.DeviceTokenPrefix;
+    options.Devices.Scopes = [DemoSettings.DeviceScope];
+    options.Devices.DefaultScope = DemoSettings.DeviceScope;
+    options.Devices.LinkScheme = DemoSettings.DeviceLinkScheme;
 });
 builder.Services.AddProblemDetails();
 
@@ -155,6 +164,15 @@ app.MapKlacksCommonAuth((endpoint, kind) =>
     }
 });
 app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName, RequireDemoHeaderOnWrites);
+app.MapKlacksCommonDevices((endpoint, kind) =>
+{
+    if (kind == KcAuthEndpointKind.OwnerWrite)
+    {
+        endpoint.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
+    }
+});
+app.MapGet(DemoSettings.DevicePingRoute, (HttpContext http) => Results.Ok(KcDeviceCallerReader.Read(http.User)))
+    .RequireDevice(DemoSettings.DeviceScope);
 app.MapFakeLlm();
 app.MapFakeStt();
 app.MapFakeCleanup();
