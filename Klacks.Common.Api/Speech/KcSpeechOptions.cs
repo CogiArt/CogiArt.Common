@@ -3,6 +3,7 @@
 using System.Text.RegularExpressions;
 using Klacks.Common.Api.Core.Endpoints;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Settings;
 
 namespace Klacks.Common.Api.Speech;
@@ -101,6 +102,16 @@ public sealed partial class KcSpeechOptions
     /// <param name="ids">The ids to check</param>
     public static bool AreAdditionalModelIdsValid(IReadOnlyList<string>? ids) =>
         ids is not null && ids.All(id => id is not null && ModelIdPattern().IsMatch(id) && !SpeechModelIds.IsCloud(id));
+
+    /// <summary>
+    /// How a recognised text is post-processed after the name list. <see cref="SpeechPostProcessingMode.Separate"/> (the default, an app
+    /// that sets nothing keeps it): the local cleanup service, then the AI correction of <c>ISpeechCorrectionModelResolver</c>.
+    /// <see cref="SpeechPostProcessingMode.Merged"/>: one call of the model of <c>ISpeechPostProcessModelResolver</c> (with the LLM area:
+    /// the model chosen for the task <c>speech-postprocess</c>, never the default model) smooths and corrects together, started by the
+    /// owner's AI correction switch; the local cleanup and the correction model are not asked, and without a model the text stays as
+    /// recognised (name list applied).
+    /// </summary>
+    public SpeechPostProcessingMode PostProcessing { get; set; } = SpeechPostProcessingMode.Separate;
 
     /// <summary>The address of the local cleanup service; empty when there is none (the default).</summary>
     public string? CleanupUrl { get; set; }

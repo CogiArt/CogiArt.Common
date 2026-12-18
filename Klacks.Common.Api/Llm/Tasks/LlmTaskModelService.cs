@@ -8,7 +8,7 @@ namespace Klacks.Common.Api.Llm.Tasks;
 /// <summary>
 /// Lists the declared tasks with their stored and effective model, and stores the owner's choice for a task. A model can only be
 /// chosen while it is usable; a choice that later stops being usable stays stored and the default model answers instead, unless the
-/// task does not fall back (the speech correction): then no model answers.
+/// task does not fall back (the speech tasks): then no model answers.
 /// The effective model is decided by <see cref="LlmModelUsability"/>, the same rule the resolver applies (model and provider on, key
 /// present when required, endpoint allowed, stored key still opens), so the list shows the model that would answer. When a stored key
 /// that no longer opens is why the task does not run on its own or on the default model, the list names that provider
@@ -64,7 +64,7 @@ public sealed class LlmTaskModelService(
                 stored?.ModelId,
                 effective?.ModelId,
                 effective?.ModelName,
-                string.Equals(task.Key, LlmTaskKeys.SpeechCorrection, StringComparison.Ordinal),
+                LlmTaskKeys.IsSpeechTask(task.Key),
                 fallsBack,
                 keyUnreadableProviderId);
         }).ToList();

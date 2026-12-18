@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Transcription;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Testing;
@@ -332,6 +333,7 @@ public class SpeechTranscriptRefinerTests
             }),
             _cleaner,
             _corrector,
+            Substitute.For<ISpeechPostProcessor>(),
             NullLogger<SpeechTranscriptRefiner>.Instance,
             _time);
 }

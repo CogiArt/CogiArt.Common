@@ -7,6 +7,7 @@ using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Tests.Testing;
 using NSubstitute;
+using Klacks.Common.Api.Speech.PostProcess;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Speech;
@@ -30,6 +31,7 @@ public class SpeechSettingsServiceTests
     private SpeechCleanupSlownessTally _slowness = null!;
     private ICloudSpeechProviderSource _cloud = null!;
     private string? _cleanupUrl;
+    private SpeechPostProcessingMode _postProcessing;
     private string _address = TestSpeechTarget.LocalAddress;
     private SpeechModelInstallTrigger _trigger = null!;
 
@@ -41,6 +43,7 @@ public class SpeechSettingsServiceTests
         _slowness = new SpeechCleanupSlownessTally();
         _cloud = new FakeCloudSpeechProviderSource(CloudSpeechModels.GroqProviderId);
         _cleanupUrl = null;
+        _postProcessing = SpeechPostProcessingMode.Separate;
         _address = TestSpeechTarget.LocalAddress;
         _trigger = new SpeechModelInstallTrigger();
     }
@@ -295,11 +298,20 @@ public class SpeechSettingsServiceTests
         (await GetAsync()).CleanupOftenSlow.ShouldBeTrue();
     }
 
+    [TestCase(SpeechPostProcessingMode.Separate, false)]
+    [TestCase(SpeechPostProcessingMode.Merged, true)]
+    public async Task The_summary_says_whether_the_app_uses_the_merged_post_processing(SpeechPostProcessingMode mode, bool merged)
+    {
+        _postProcessing = mode;
+
+        (await GetAsync()).PostProcessMerged.ShouldBe(merged);
+    }
+
     private SpeechSettingsService Service() =>
         new(
             _repository,
             TestSpeechTarget.Create(_address),
-            TestSpeechTarget.Options(new KcSpeechOptions { CleanupUrl = _cleanupUrl }),
+            TestSpeechTarget.Options(new KcSpeechOptions { CleanupUrl = _cleanupUrl, PostProcessing = _postProcessing }),
             _cleanupClient,
             _slowness,
             new CloudSpeechProviders(_cloud),

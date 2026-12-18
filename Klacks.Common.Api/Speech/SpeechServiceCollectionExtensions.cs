@@ -6,6 +6,7 @@ using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Install;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -21,7 +22,7 @@ namespace Klacks.Common.Api.Speech;
 /// <summary>
 /// Registers the speech area over the app's database context; called by <c>AddKlacksCommon</c>. The port
 /// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the ports of the post-processing
-/// (<see cref="ISpeechCorrectionModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
+/// (<see cref="ISpeechCorrectionModelResolver"/> and <see cref="ISpeechPostProcessModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
 /// no budget) and of the voice (<see cref="ISpokenTextFilter"/>: no filter). The background installation of the speech models
 /// (<see cref="SpeechModelInstallService"/>) is a hosted service of the area, so it runs in every host that has the area.
 /// </summary>
@@ -32,11 +33,13 @@ internal static class SpeechServiceCollectionExtensions
     {
         services.TryAddScoped<ICloudSpeechProviderSource, NoCloudSpeechProviders>();
         services.TryAddScoped<ISpeechCorrectionModelResolver, NoSpeechCorrectionModel>();
+        services.TryAddScoped<ISpeechPostProcessModelResolver, NoSpeechPostProcessModel>();
         services.TryAddScoped<ISpeechGlossaryNameSource, NoSpeechGlossaryNames>();
         services.TryAddScoped<ILlmUsageMeter, UnlimitedLlmUsageMeter>();
         services.TryAddScoped<ISpokenTextFilter, NoSpokenTextFilter>();
         services.AddScoped<ISpeechCleaner, SpeechCleaner>();
         services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
+        services.AddScoped<ISpeechPostProcessor, SpeechPostProcessor>();
         services.AddSingleton<LocalSpeechTarget>();
         services.AddLocalSttHttpClient();
         services.AddLocalCleanupHttpClient();

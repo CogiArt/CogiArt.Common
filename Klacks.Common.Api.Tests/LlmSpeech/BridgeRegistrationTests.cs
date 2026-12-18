@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Klacks.Common.Api.LlmSpeech;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Tests.Api;
 using Klacks.Common.Api.Tests.Architecture;
 using Klacks.Common.Api.Tests.Testing;
@@ -28,6 +29,7 @@ public partial class BridgeRegistrationTests
         await using var scope = host.Services.CreateAsyncScope();
 
         scope.ServiceProvider.GetRequiredService<ISpeechCorrectionModelResolver>().ShouldBeOfType<LlmTaskSpeechCorrectionModelResolver>();
+        scope.ServiceProvider.GetRequiredService<ISpeechPostProcessModelResolver>().ShouldBeOfType<LlmTaskSpeechPostProcessModelResolver>();
         scope.ServiceProvider.GetRequiredService<ICloudSpeechProviderSource>().ShouldBeOfType<StoredKeyCloudSpeechProviderClient>();
     }
 

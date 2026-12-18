@@ -335,6 +335,7 @@ shows "Keine Korrektur" as the first choice of this task and the hint "Ohne Mode
 | `ILlmUsageMeter` (`MayCallAsync`, `RecordAsync`) for correction and cleanup | unlimited, records nothing | `llm_usage_day` + the daily budget of `distill_setting` (`AssistantUsageMeter`) |
 | `KcSpeechOptions.BuiltInGlossary` | empty | `SpeechGlossaryBuiltIns.All` |
 | `ISpokenTextFilter` (`Filter(text, language)`: the last word on what the voice may read; called twice by `SpokenTextPreparer`) | no filter | `SpokenTokenFilter` (pseudonym tokens become a withheld word of the language) |
+| `ISpeechPostProcessModelResolver` → `ISpeechCorrectionModel` (only with `o.Speech.PostProcessing = Merged`, see below) | none (with the LLM area: the bridge on task `speech-postprocess`) | not used (Distill stays `Separate`) |
 
 Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus `correction`):
 
@@ -367,6 +368,63 @@ Speech transcription: {TranscribeMs} ms, cleanup {CleanupMs} ms, correction {Cor
 
 `CorrectionModelId` is the model the correction asked, also when that model ignored its cancellation and was cut off at the shared
 deadline (`uncorrected-timeout`); `-` only when no model was asked (none chosen or resolved, or less than 500 ms left).
+
+#### Merged post-processing (`speech-postprocess`, owner decision O1 2026-12-18)
+
+An app chooses per installation how a recognised text is post-processed, with `o.Speech.PostProcessing`
+(`SpeechPostProcessingMode`):
+
+- `Separate` (**default**; an app that sets nothing is unchanged, Distill keeps it): local cleanup service, then the AI correction of
+  `ISpeechCorrectionModelResolver` (the app's own, e.g. Distill's pseudonymising one, or the bridge on task `speech-correction`).
+- `Merged` (Pennino): **one** call smooths (fillers, stutters, repeated words) and corrects (mishearings, names of the name list) with
+  the model of `ISpeechPostProcessModelResolver`. With the LLM area that is the bridge `LlmTaskSpeechPostProcessModelResolver`: only
+  the model the owner chose for the task `speech-postprocess` (`LlmTaskKeys.SpeechPostProcess`), **never the default model** (like
+  `speech-correction`; `LlmTaskRegistry` refuses the fallback for both, the task list marks both "fast model recommended"). The local
+  cleanup service and the correction resolver are **not** asked. Without the LLM area the default is `NoSpeechPostProcessModel`.
+
+Merged behaviour, decided from how `speech-correction` behaves unset:
+- the owner's **AI correction switch** (`aiCorrection`) starts the merged call; the cleanup switch has no effect (the speech card hides
+  it and renames the AI switch "Mit KI glätten und korrigieren nach der Aufnahme");
+- **no model chosen** (task not declared, no row, model off/deleted, provider off, key missing or unreadable): no call, `correction:
+  "skipped"`, the text is the recognition with the name list applied — no smoothing, no correction. The speech card says this
+  plainly in merged mode (`settings.speech.post-process.note`), and the task card says it while the task has no usable model
+  ("Keine Nachbearbeitung" / `ai-settings.task.no-postprocess-hint`);
+- one budget: the merged call gets the whole 3 s deadline; on timeout `uncorrected-timeout` and the text of the name list; a refused or
+  failed answer `uncorrected-error`; `corrected` when the model looked at the text;
+- `beforeCleanup` is the text of the name list when the merged call changed the text (so the input bar's "Original einsetzen" brings
+  the raw text back), otherwise absent;
+- the duration line is unchanged: `cleanup 0 ms`, the merged call's time in `correction … ms` and its model in `correction model`;
+- prompt: one fixed system text (smooth + correct, user message is data, keep language, meaning, negations, numbers, return only the
+  text, no reasoning), the same data block as the correction (language, terms, transcript), temperature 0, thinking off, no stream,
+  output cap `min(1024, ceil(chars / 3) × 2 + 32)`;
+- an answer is taken only when `SpeechPostProcessGuard` accepts it: the correction guard as is, or the correction guard after the
+  filler words of the language (`SpeechFillerWords`: German = the cleanup guard's list; en/fr/it small lists of pure sounds) were taken
+  out of both texts, or for German the cleanup guard (repetitions, self-corrections). Numbers and negations can never change. **Limit:**
+  a self-correction in en/fr/it ("at 15, no, at 30") is only taken while it stays within the correction guard's bounds.
+
+What an app sets for the merged path (Pennino):
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Speech.PostProcessing = SpeechPostProcessingMode.Merged;
+    o.Llm.Tasks = [new KcLlmTask("writing", "app.task.writing"),
+                   new KcLlmTask(LlmTaskKeys.SpeechPostProcess, "ai-settings.task.label.speech-postprocess")];  // in place of speech-correction
+});
+```
+
+**Carrying over an existing `speech-correction` choice** (decided: a one-time data migration the app runs; the library exposes the
+statement, never runs it). In the app's next EF migration:
+
+```csharp
+migrationBuilder.Sql(LlmTaskModelCarryOver.SpeechCorrectionToPostProcessSql);
+```
+
+It renames the `llm_task_model` row `speech-correction` → `speech-postprocess` only while no `speech-postprocess` row exists, so a
+choice already made there is never overwritten and nothing is lost; run again it changes nothing (the source row is gone), so a later
+"no model" of the owner stays. A resolve-time read was rejected (deleting the post-processing choice would silently re-inherit the
+correction model, and the task list would disagree with the resolver). An app that switches back to `Separate` picks the correction
+model again.
 
 Every synthesis writes one Information line as well (numbers and ids only; `Outcome` is `ok`, `nothing`, `too-long` or the failure kind):
 
@@ -764,7 +822,9 @@ The second block comes from the looser pattern
   `ai-settings.model.sync-hint`, `ai-settings.sync-log.hint` (placeholders `{{shown}}`, `{{kept}}`),
   `ai-settings.sync.skipped.budget-exhausted`, `ai-settings.provider.discover-search-skipped-budget`. They name what the app sends
   where, so the library does not word them. The app also words the label key of each task it declares.
-- Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-correction` offers "Keine Korrektur" and, only while
+- Task card: a falling-back task offers "Standardmodell (<name>)" first; `speech-postprocess` offers "Keine Nachbearbeitung" and,
+  while it has no usable model, says "Ohne Modell bleibt der Text wie erkannt: keine Glättung, keine Korrektur" (same rule as below);
+  `speech-correction` offers "Keine Korrektur" and, only while
   no usable model of its own answers (`effectiveModelId` null), says "Ohne Modell keine Korrektur" (another non-falling-back task:
   "Kein Modell", with its hint under the same rule). `speech-correction` also says "schnelles Modell empfohlen";
   models matching the slow pattern list (o-series, `*-reasoner`, `*thinking*`) are marked "langsam (Denkmodell)", a hint only. A

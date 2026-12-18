@@ -13,6 +13,7 @@ using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
 using Klacks.Common.Api.Speech.Transcription;
@@ -54,6 +55,8 @@ public class SpeechOnlyHostTests
 
         services.Single(descriptor => descriptor.ServiceType == typeof(ISpeechCorrectionModelResolver)).ImplementationType
             .ShouldBe(typeof(NoSpeechCorrectionModel));
+        services.Single(descriptor => descriptor.ServiceType == typeof(ISpeechPostProcessModelResolver)).ImplementationType
+            .ShouldBe(typeof(NoSpeechPostProcessModel));
         services.Single(descriptor => descriptor.ServiceType == typeof(ICloudSpeechProviderSource)).ImplementationType
             .ShouldBe(typeof(NoCloudSpeechProviders));
         services.ShouldNotContain(descriptor => descriptor.ServiceType == typeof(ISecretProtector));

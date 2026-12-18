@@ -6,6 +6,7 @@ using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Settings;
 using Klacks.Common.Api.Speech.Status;
 using Klacks.Common.Api.Speech.Stt;
@@ -386,7 +387,7 @@ public class SpeechTranscriptionServiceTests
         cleaner.CleanAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
         _refiner = new SpeechTranscriptRefiner(
             new FakeSpeechGlossaryRepository(), TestSpeechTarget.Options(new KcSpeechOptions()), cleaner, corrector,
-            NullLogger<SpeechTranscriptRefiner>.Instance, _time);
+            Substitute.For<ISpeechPostProcessor>(), NullLogger<SpeechTranscriptRefiner>.Instance, _time);
         _handler = Handler(new CloudSpeechProviders(new NoCloudSpeechProviders()));
 
         var call = _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);

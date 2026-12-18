@@ -4,6 +4,7 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.Glossary;
+using Klacks.Common.Api.Speech.PostProcess;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -21,12 +22,16 @@ namespace Klacks.Common.Api.Speech.Transcription;
 /// refiner stops waiting at the same limit, so a step that ignores its limit cannot pass the deadline; the corrector reports the model it
 /// asks before the call, so a correction cut off that way still names its model in <see cref="RefinedTranscript.CorrectionModelId"/>. Whatever fails, the text of the name list stays (the recognised text when the
 /// name list itself fails), and <see cref="RefinedTranscript.Correction"/> says what came of it (<see cref="SpeechCorrectionOutcomes"/>).
-/// Only the type of an exception is logged, never text.
+/// Only the type of an exception is logged, never text. With <see cref="SpeechPostProcessingMode.Merged"/>
+/// (<see cref="KcSpeechOptions.PostProcessing"/>) the cleanup and the correction are replaced by one merged step
+/// (<see cref="ISpeechPostProcessor"/>), started by the correction wish alone and given the whole deadline; a text it changed is the
+/// result with the text of the name list as the text before it, and its time and model are reported as those of the correction.
 /// </summary>
 /// <param name="glossary">Reads the owner's entries</param>
 /// <param name="options">Supplies the built-in rules of the name list</param>
 /// <param name="cleaner">Asks the local cleanup service</param>
 /// <param name="corrector">Asks the app's correction model</param>
+/// <param name="postProcessor">Asks the model of the merged post-processing</param>
 /// <param name="logger">Receives the type of an exception of a step, never text</param>
 /// <param name="time">Measures the steps and their shared budget</param>
 public sealed class SpeechTranscriptRefiner(
@@ -34,11 +39,13 @@ public sealed class SpeechTranscriptRefiner(
     IOptions<KlacksCommonOptions> options,
     ISpeechCleaner cleaner,
     ISpeechAiCorrector corrector,
+    ISpeechPostProcessor postProcessor,
     ILogger<SpeechTranscriptRefiner> logger,
     TimeProvider time) : ISpeechTranscriptRefiner
 {
     private const string StepCleanup = "cleanup";
     private const string StepCorrection = "AI correction";
+    private const string StepPostProcess = "post-processing";
 
     public async Task<RefinedTranscript> RefineAsync(string text, string language, bool correct, bool cleanup, CancellationToken cancellationToken)
     {
@@ -71,6 +78,13 @@ public sealed class SpeechTranscriptRefiner(
             .Concat(builtIn.Select(rule => rule.Term))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        if (options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged)
+        {
+            return correct
+                ? await PostProcessAsync(named, language, terms, cancellationToken)
+                : new RefinedTranscript(named, null, SpeechCorrectionOutcomes.Skipped);
+        }
+
         var started = time.GetTimestamp();
         var cleanupResult = SpeechStepResult.Skipped;
         var cleanupTime = TimeSpan.Zero;
@@ -114,6 +128,27 @@ public sealed class SpeechTranscriptRefiner(
         var corrected = correctionResult is { Outcome: SpeechStepOutcome.Changed, Text: { } fixedText } ? fixedText : named;
         return new RefinedTranscript(
             corrected, null, Outcome(cleanupResult, correctionResult), cleanupTime, correctionTime, correctionResult.ModelId ?? askedModelId);
+    }
+
+    private async Task<RefinedTranscript> PostProcessAsync(
+        string named, string language, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+    {
+        string? askedModelId = null;
+        var started = time.GetTimestamp();
+        var result = await RunAsync(
+            (limit, token) => postProcessor.PostProcessAsync(named, language, terms, limit, modelId => askedModelId = modelId, token),
+            SpeechPostProcessingLimits.Deadline,
+            StepPostProcess,
+            cancellationToken);
+        var elapsed = time.GetElapsedTime(started);
+        var changed = result is { Outcome: SpeechStepOutcome.Changed, Text: { } processed } ? processed : null;
+        return new RefinedTranscript(
+            changed ?? named,
+            changed is null || string.Equals(changed, named, StringComparison.Ordinal) ? null : named,
+            Outcome(SpeechStepResult.Skipped, result),
+            TimeSpan.Zero,
+            elapsed,
+            result.ModelId ?? askedModelId);
     }
 
     private static string Outcome(SpeechStepResult cleanup, SpeechStepResult correction)

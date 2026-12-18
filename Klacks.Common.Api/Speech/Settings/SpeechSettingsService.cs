@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Speech.Cleanup;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Install;
 using Microsoft.Extensions.Options;
@@ -54,7 +55,8 @@ public sealed class SpeechSettingsService(
             slowness.OftenSlow,
             recognitionModel,
             await cloudProviders.ListUsableAsync(cancellationToken),
-            target.LocalAvailable);
+            target.LocalAvailable,
+            options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
