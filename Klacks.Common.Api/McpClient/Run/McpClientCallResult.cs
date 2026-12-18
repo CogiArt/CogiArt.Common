@@ -11,6 +11,9 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// <param name="Outcome">What happened</param>
 /// <param name="Content">The untrusted frame around the server's content, only for Ok and ToolError</param>
 /// <param name="Pending">The waiting call, only for RequiresConfirmation</param>
-/// <param name="Text">The library's fixed English text of the outcome (never text of the server)</param>
+/// <param name="Text">The library's fixed English text of the outcome (never text of the server); for OutcomeUnknown it names the connection</param>
+/// <param name="ConnectionName">The connection's name, only for OutcomeUnknown: the parameter of the fixed notice in the app's language
+/// (<see cref="McpClientOutcomeUnknownTexts"/>, UI key <c>mcp-client.call.outcome-unknown</c>)</param>
 public sealed record McpClientCallResult(
-    [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientCallOutcome>))] McpClientCallOutcome Outcome, JsonObject? Content, McpClientPendingCall? Pending, string Text);
+    [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientCallOutcome>))] McpClientCallOutcome Outcome, JsonObject? Content, McpClientPendingCall? Pending, string Text,
+    string? ConnectionName = null);

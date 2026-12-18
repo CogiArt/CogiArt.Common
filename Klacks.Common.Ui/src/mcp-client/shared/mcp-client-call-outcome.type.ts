@@ -26,4 +26,5 @@ export type McpClientCallOutcome =
   | 'Declined'
   | 'TokenUnreadable'
   | 'TooManyPendingCalls'
-  | 'ServerChanged';
+  | 'ServerChanged'
+  | 'OutcomeUnknown';

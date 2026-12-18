@@ -52,6 +52,9 @@
                   <span class="chip audit-outcome">{{ entry.outcome }}</span>
                 }
               </div>
+              @if (outcomeUnknownParams(entry); as unknownParams) {
+                <p class="audit-unknown" role="note">{{ outcomeUnknownKey | translate: unknownParams }}</p>
+              }
               <details class="audit-details">
                 <summary class="audit-summary">{{ 'mcp-client.audit.details' | translate }}</summary>
                 <dl class="audit-facts">

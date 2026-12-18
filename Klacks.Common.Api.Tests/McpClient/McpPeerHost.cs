@@ -37,11 +37,14 @@ internal sealed class McpPeerHost : IAsyncDisposable
     private const string ParamHeaderPrefix = "Mcp-Param-";
     private const string SessionHeader = "Mcp-Session-Id";
 
+    private const int RebindAttempts = 50;
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RebindDelay = TimeSpan.FromMilliseconds(100);
 
     private readonly WebApplication _app;
     private int _active;
     private int _maxActive;
+    private int _disposed;
 
     private McpPeerHost(WebApplication app, string token)
     {
@@ -159,7 +162,33 @@ internal sealed class McpPeerHost : IAsyncDisposable
 
     internal static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 
-    public async ValueTask DisposeAsync() => await _app.DisposeAsync();
+    /// <summary>
+    /// Stops this host for real and starts a new stateful one on the same port (same token, a fresh session store); a bind that fails
+    /// because the port is not free yet is retried for up to five seconds.
+    /// </summary>
+    internal async Task<McpPeerHost> RestartAsync()
+    {
+        await DisposeAsync();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await StartAsync(Token, stateless: false, port: Port);
+            }
+            catch (IOException) when (attempt < RebindAttempts)
+            {
+                await Task.Delay(RebindDelay);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            await _app.DisposeAsync();
+        }
+    }
 
     private async Task RecordAsync(HttpContext context, Func<Task> next)
     {

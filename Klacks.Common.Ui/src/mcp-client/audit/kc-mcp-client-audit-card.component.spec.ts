@@ -146,6 +146,22 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(textOf(call.querySelector('.audit-head'))).not.toContain('Tool call');
   });
 
+  it('shows an unknown outcome translated with the notice naming the connection, and no notice on other rows', async () => {
+    await create();
+    http.expectOne(auditUrl(1)).flush({
+      items: [{ ...ENTRY, kind: 'ConfirmationGiven', toolName: 'send_mail', outcome: 'OutcomeUnknown', policy: 'Confirm', resultHmac: null }, { ...ENTRY, id: 2 }],
+      total: 2,
+    });
+    await settle(fixture);
+
+    const [unknown, done] = Array.from(host.querySelectorAll<HTMLElement>('#kc-mcp-client-audit-list > .audit-row'));
+    expect(textOf(unknown.querySelector('.audit-head .audit-outcome'))).toBe('Result unknown: may have been carried out');
+    expect(textOf(unknown.querySelector('.audit-unknown'))).toBe(
+      'The call to Mail reader may have been carried out, but its result is unknown. It is not repeated; check in Mail reader whether it happened.',
+    );
+    expect(done.querySelector('.audit-unknown')).toBeNull();
+  });
+
   it('pages with the total and filters by connection from page 1', async () => {
     await create();
     http.expectOne(auditUrl(1)).flush({ items: Array.from({ length: 20 }, (_, index) => ({ ...ENTRY, id: index })), total: 25 });

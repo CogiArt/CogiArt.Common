@@ -4,8 +4,10 @@ namespace Klacks.Common.Api.McpClient.Run;
 
 /// <summary>
 /// The closed list of what a tool call of a run can end in. Only <see cref="Ok"/> and <see cref="ToolError"/> carry the server's
-/// content (framed as untrusted); <see cref="RequiresConfirmation"/> carries the pending call; every other value is a refusal before the
-/// network or a failure of the transport, told by status code and exception type only.
+/// content (framed as untrusted); <see cref="RequiresConfirmation"/> carries the pending call; <see cref="OutcomeUnknown"/> says a writing
+/// tool's call left the client and then broke off without a refusal, so it may have been carried out (never repeat it blindly); every
+/// other value is a refusal before the network or a failure of the transport, told by status code and exception type only. New values are
+/// only appended (the audit stores the number).
 /// </summary>
 public enum McpClientCallOutcome : short
 {
@@ -35,4 +37,5 @@ public enum McpClientCallOutcome : short
     TokenUnreadable = 23,
     TooManyPendingCalls = 24,
     ServerChanged = 25,
+    OutcomeUnknown = 26,
 }

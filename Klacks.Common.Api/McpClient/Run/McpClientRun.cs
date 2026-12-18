@@ -20,7 +20,9 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
 /// untrusted frame with every stored token redacted. At call time the server must still answer initialize with the accepted name
 /// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
-/// then calls, or answers ToolChanged. An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
+/// then calls, or answers ToolChanged. A writing tool (accepted read-only hint not true) whose call left the client and then broke off
+/// without a refusal (no answer, an answer that broke off or stalled until the deadline, a server error) ends in OutcomeUnknown: it may
+/// have run, so it is never repeated (its confirmation is used up, the same write in the run is refused as repeated). An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
 /// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
@@ -334,7 +336,8 @@ public sealed class McpClientRun
 
         if (result.Value is not { } value)
         {
-            return await FailedAsync(kind, connection, tool, OutcomeOf(result.Failure!.Value), result.DurationMs, argumentsHmac, requestBytes);
+            var failed = tool.AcceptedReadOnlyHint != true && result.CallMayHaveRun ? McpClientCallOutcome.OutcomeUnknown : OutcomeOf(result.Failure!.Value);
+            return await FailedAsync(kind, connection, tool, failed, result.DurationMs, argumentsHmac, requestBytes);
         }
 
         return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
@@ -350,7 +353,9 @@ public sealed class McpClientRun
         int requestBytes)
     {
         await AuditAsync(kind, connection, tool.Name, failed, tool.Policy, durationMs, requestBytes, 0, argumentsHmac, null);
-        return new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
+        return failed == McpClientCallOutcome.OutcomeUnknown
+            ? new McpClientCallResult(failed, null, null, McpClientOutcomeUnknownTexts.For(connection.Name), connection.Name)
+            : new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
     }
 
     private async Task<McpClientCallResult> FramedAsync(

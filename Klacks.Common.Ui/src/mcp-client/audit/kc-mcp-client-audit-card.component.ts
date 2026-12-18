@@ -5,7 +5,8 @@
  * back and forward by the total), as a list that reads in a narrow card: each entry shows the time, the tool (or the kind when there is
  * no tool) and the outcome in its first line; the kind with the policy, the connection, the tool, the duration, the sizes of request and
  * answer and the first characters of the HMACs of arguments and result (never the arguments or the result) sit in a collapsed details
- * part. A filter shows one connection only; changing it starts again at page 1. Readable in a session restricted after a recovery
+ * part. A call whose outcome is unknown (OutcomeUnknown: it may have been carried out) shows the notice naming the connection below its first
+ * line. A filter shows one connection only; changing it starts again at page 1. Readable in a session restricted after a recovery
  * sign-in.
  * @param page - The page shown, counted from 1
  * @param connectionId - The connection the rows are filtered by; null for all
@@ -21,12 +22,15 @@ import { DataMcpClientService } from '../shared/data-mcp-client.service';
 import { McpClientAuditEntry } from '../shared/mcp-client-audit-entry.interface';
 import { McpClientAuditKind } from '../shared/mcp-client-audit-kind.type';
 import { McpClientAuditPage } from '../shared/mcp-client-audit-page.interface';
+import { McpClientCallOutcome } from '../shared/mcp-client-call-outcome.type';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientLimits } from '../shared/mcp-client-limits.constants';
 import {
   MCP_CLIENT_AUDIT_KIND_KEYS,
   MCP_CLIENT_CALL_OUTCOME_KEYS,
   MCP_CLIENT_OTHER_AUDIT_KIND_KEY,
+  MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM,
+  MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY,
   MCP_CLIENT_POLICY_KEYS,
   MCP_CLIENT_STATUS_KEYS,
 } from '../shared/mcp-client-text-keys.constants';
@@ -35,6 +39,7 @@ const PAGE_SIZE = McpClientLimits.AUDIT_PAGE_SIZE;
 const CHECK_KINDS: readonly McpClientAuditKind[] = ['Test', 'RefreshTools'];
 const CALL_KINDS: readonly McpClientAuditKind[] = ['Call', 'ConfirmationGiven', 'ConfirmationDeclined'];
 const EMPTY_VALUE = '–';
+const OUTCOME_UNKNOWN: McpClientCallOutcome = 'OutcomeUnknown';
 
 @Component({
   selector: 'kc-mcp-client-audit-card',
@@ -93,6 +98,12 @@ export class KcMcpClientAuditCardComponent implements OnInit {
     if (CHECK_KINDS.includes(entry.kind)) return MCP_CLIENT_STATUS_KEYS[entry.outcome as keyof typeof MCP_CLIENT_STATUS_KEYS] ?? null;
     if (CALL_KINDS.includes(entry.kind)) return MCP_CLIENT_CALL_OUTCOME_KEYS[entry.outcome as keyof typeof MCP_CLIENT_CALL_OUTCOME_KEYS] ?? null;
     return null;
+  }
+
+  protected readonly outcomeUnknownKey = MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY;
+
+  protected outcomeUnknownParams(entry: McpClientAuditEntry): Record<string, string> | null {
+    return CALL_KINDS.includes(entry.kind) && entry.outcome === OUTCOME_UNKNOWN ? { [MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM]: entry.connectionName } : null;
   }
 
   protected policyKey(entry: McpClientAuditEntry): string | null {

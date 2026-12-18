@@ -801,6 +801,7 @@ Llm/Sync/ModelEndpointLlmProviderClient.cs
 LlmSpeech/StoredKeyCloudSpeechProviderClient.cs  # builds the cloud-stt client for the speech area
 McpClient/Remote/RemoteMcpServerClient.cs        # the McpClient area's one sender (MCP SDK transport over the named client)
 McpClient/Remote/McpClientSessionEndHandler.cs   # DelegatingHandler of the McpClient client: bounds the session-end DELETE, passes the rest on
+McpClient/Remote/McpClientCallSendHandler.cs     # DelegatingHandler of the McpClient client: marks when a tool call's body goes out, passes it on
 Speech/Cleanup/LocalCleanupClient.cs
 Speech/Cloud/CloudSttClient.cs
 Speech/Stt/LocalSttApiKeyHandler.cs              # DelegatingHandler of local-stt: adds the bearer key, passes the request on
@@ -2027,6 +2028,7 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind OwnerRe
 var run = mcp.BeginRun();
 var catalog = await mcp.GetCatalogAsync(McpClientCatalogMode.Refresh, ct); // offer catalog.Tools to the model (ToolKey = "<key>__<tool>")
 var result = await run.CallToolAsync(toolKey, argumentsFromTheModel, ct);   // Ok/ToolError: result.Content is the untrusted frame
+// OutcomeUnknown (writing tool, may have run): hand the model result.Text or McpClientOutcomeUnknownTexts.For(result.ConnectionName!, lang)
 // RequiresConfirmation: show result.Pending (app, tool, the exact arguments) to the owner; on "yes" in a later request:
 await mcp.FindRun(run.Id)!.ConfirmAsync(result.Pending!.Id, ct);            // runs exactly the stored arguments, once
 ```
@@ -2093,6 +2095,24 @@ database context: await them one at a time. Any exception of the SDK becomes a f
 DELETE that ends a session is bounded to 2 seconds, so a server that never answers it does not hold the call. `ConfirmAsync` belongs to the owner's own gesture in the app's UI (a click on the
 waiting call); never offer it to the model as a tool, or the confirmation would confirm nothing. The SDK's log category is off, the named client logs nothing.
 
+**Outcome unknown (writing tools, `McpClientCallOutcome.OutcomeUnknown` = 26, appended).** A tool whose accepted `readOnlyHint` is not
+`true` ends in `OutcomeUnknown` when its tools/call **left the client** and then broke off without a refusal. "Left the client" means
+the connection began to write the request body (the innermost handler of the named client marks it; a failed connect, a refused
+address, the identity check, a slot not got or a deadline before that never count). "Without a refusal" means no answer at all, an
+answer that broke off or stalled until the call deadline, a server error (5xx) or an answer too large; a redirect or client error
+(3xx/4xx, e.g. 404 for a session the server no longer knows) is a refusal, so the call keeps its old outcome. Proven with a stateful
+server restarted for real (`McpClientOutcomeUnknownTests`): held before it left the client and then answered 404 by the new instance:
+`ProtocolError`; host stopped while the tool ran (it ran once): `OutcomeUnknown`; host stopped after the answer's headers: `OutcomeUnknown`;
+deadline after the request went out: `OutcomeUnknown`; unreachable: `Unreachable`. A reading tool keeps `ProtocolError`/`Timeout` in
+the same cases. Conservative on purpose: a JSON-RPC error inside a 200 answer also counts as unknown for a writing tool (the library
+cannot tell a remote refusal from a local break by the exception alone). The confirmation is used up (a second `ConfirmAsync` finds
+nothing), the same write with the same arguments in the run is `RepeatedWriteRefused`, the audit row stores `OutcomeUnknown`. The
+result carries `Text` = the English notice naming the connection and `ConnectionName`; `McpClientOutcomeUnknownTexts.For(name,
+language)` gives it in en/de/fr/it ("may have been carried out; do not retry; ask the owner to check in <app>"). **An app or agent
+(Regista included) must never offer a blind retry of an `OutcomeUnknown` call**: the owner checks in the other app first and then
+starts a new call with a new confirmation. A cancellation by the caller is still passed on as an exception without an audit row, as
+for every call.
+
 **Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token, and for a policy that switches a tool on (Confirm or Allowed; Off never needs it);
 16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,
 `PUT connections/{id}/endpoint`, `PUT connections/{id}/token`, `POST connections/{id}/test`, `POST connections/{id}/tools/refresh`,
@@ -2108,7 +2128,9 @@ token as a password field, cleared on submit and close, never kept in a signal),
 with last check, the server seen at the last check **next to** the accepted one, tool counts with a marker for new or changed tools),
 test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a
 changed tool and the choice Off/Confirm/Allowed (Allowed only for read-only tools). `<kc-mcp-client-audit-card />`: the audit, paged,
-filter by connection. The app brings `MCP_CLIENT_REQUIRED_APP_KEYS`; optional `mcp-client.app.connection-hint`.
+filter by connection; an `OutcomeUnknown` row shows "Result unknown: may have been carried out" and below it the notice naming the
+connection (`MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY` = `mcp-client.call.outcome-unknown`, parameter `MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM`
+= `app`; an app's chat can show the same notice). The app brings `MCP_CLIENT_REQUIRED_APP_KEYS`; optional `mcp-client.app.connection-hint`.
 
 The demo turns the area on and starts a second, separate web host in its process that plays another app's MCP server on its own
 loopback port (`Demo:McpClient:PeerUrl`, default `http://127.0.0.1:5182/mcp`; token `Demo:McpClient:PeerToken`, a demo value) with
@@ -2165,8 +2187,7 @@ still ends in a 500 (owner retries).
   answers 404 and sees no `initialize`; the call ends in `ProtocolError` after about 0.3 s, the tool runs on neither instance. A host
   stopped while the tool runs (the answer's headers already sent) or while the answer stalls cuts the connection: `ProtocolError`
   after about 0.5 s, the tool ran exactly once (no retry). Each time the audit row says `ProtocolError`, the slot is free and the next
-  call runs `Ok` in a new session on the new instance. Honest consequence: a writing tool can have run although its call reports
-  `ProtocolError`; the client never repeats it, the owner has to look in the other app. Not covered: a stateful server spread over
+  call runs `Ok` in a new session on the new instance (a reading tool; a writing tool in the same cases: see "Outcome unknown"). Not covered: a stateful server spread over
   several instances behind a load balancer.
 
 ## Development

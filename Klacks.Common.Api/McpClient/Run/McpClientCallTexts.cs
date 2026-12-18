@@ -3,7 +3,9 @@
 namespace Klacks.Common.Api.McpClient.Run;
 
 /// <summary>
-/// The fixed English text of each call outcome, for the model and the app's log; it never carries text of the remote server.
+/// The fixed English text of each call outcome, for the model and the app's log; it never carries text of the remote server. A run's
+/// OutcomeUnknown result carries the notice of <see cref="McpClientOutcomeUnknownTexts"/> with the connection's name instead of
+/// <see cref="OutcomeUnknown"/>.
 /// </summary>
 public static class McpClientCallTexts
 {
@@ -32,6 +34,7 @@ public static class McpClientCallTexts
     public const string Declined = "The owner declined the call.";
     public const string TokenUnreadable = "The stored access token can no longer be read; the owner must enter it again.";
     public const string ServerChanged = "The other app's server did not answer under the accepted name; the call was not sent. The owner must review the connection.";
+    public const string OutcomeUnknown = "The call may have been carried out, but its result is unknown. Do not retry it; ask the owner to check in the other app.";
     public const string TooManyPendingCalls = "Too many calls of this request wait for the owner; wait for the owner's answer first.";
 
     /// <param name="outcome">An outcome</param>
@@ -62,6 +65,7 @@ public static class McpClientCallTexts
         McpClientCallOutcome.TokenUnreadable => TokenUnreadable,
         McpClientCallOutcome.TooManyPendingCalls => TooManyPendingCalls,
         McpClientCallOutcome.ServerChanged => ServerChanged,
+        McpClientCallOutcome.OutcomeUnknown => OutcomeUnknown,
         _ => Declined,
     };
 }

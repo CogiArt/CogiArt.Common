@@ -101,4 +101,13 @@ export const MCP_CLIENT_CALL_OUTCOME_KEYS: Readonly<Record<McpClientCallOutcome,
   TokenUnreadable: 'mcp-client.audit.outcome.token-unreadable',
   ServerChanged: 'mcp-client.audit.outcome.server-changed',
   TooManyPendingCalls: 'mcp-client.audit.outcome.too-many-pending-calls',
+  OutcomeUnknown: 'mcp-client.audit.outcome.outcome-unknown',
 };
+
+/**
+ * The owner-facing notice of an OutcomeUnknown call (a writing call that may have been carried out; never repeat it blindly), with the
+ * connection's name as its only parameter: translate(MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY, { [MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM]: name }).
+ * The API's result carries the same meaning for the model (McpClientOutcomeUnknownTexts).
+ */
+export const MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY = 'mcp-client.call.outcome-unknown';
+export const MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM = 'app';

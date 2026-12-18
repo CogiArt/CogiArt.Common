@@ -34,8 +34,6 @@ public class McpClientStatefulRestartTests
     private const string ToolsCallMethod = "tools/call";
     private const string ToolRanText = "tool ran";
     private const int CallDeadlineSeconds = 10;
-    private const int RebindAttempts = 50;
-    private static readonly TimeSpan RebindDelay = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ToolHoldLimit = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
@@ -178,23 +176,7 @@ public class McpClientStatefulRestartTests
         (await LastAuditAsync()).Outcome.ShouldBe((short)McpClientCallOutcome.Ok);
     }
 
-    private async Task RestartAsync()
-    {
-        var port = _peer.Port;
-        await _peer.DisposeAsync();
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                _peer = await McpPeerHost.StartAsync(Token, stateless: false, port: port);
-                return;
-            }
-            catch (IOException) when (attempt < RebindAttempts)
-            {
-                await Task.Delay(RebindDelay);
-            }
-        }
-    }
+    private async Task RestartAsync() => _peer = await _peer.RestartAsync();
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {

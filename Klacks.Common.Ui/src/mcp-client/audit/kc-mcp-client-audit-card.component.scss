@@ -105,3 +105,9 @@
   gap: var(--spaceMd);
   margin-top: var(--spaceMd);
 }
+
+.audit-unknown {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
