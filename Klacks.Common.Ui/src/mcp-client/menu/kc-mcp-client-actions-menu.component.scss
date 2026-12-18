@@ -5,13 +5,24 @@
 
 .actions-menu-list {
   position: absolute;
-  inset-block-start: 100%;
-  inset-inline-end: 0;
+  top: 100%;
+  right: 0;
   width: max-content;
   max-width: 18rem;
   margin: var(--spaceXs) 0 0;
   padding: var(--spaceXs) 0;
   list-style: none;
+}
+
+.actions-menu-start {
+  right: auto;
+  left: 0;
+}
+
+.actions-menu-above {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 var(--spaceXs);
 }
 
 .actions-menu-entry {

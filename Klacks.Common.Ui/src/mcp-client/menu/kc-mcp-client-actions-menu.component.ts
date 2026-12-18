@@ -5,7 +5,8 @@
  * button. Enter, Space and ArrowDown open it on the first item, ArrowUp on the last; in the list the arrows move (wrapping, skipping
  * disabled items), Home and End jump, Escape closes and gives the focus back to the button, Tab closes and lets the focus move on, a
  * click outside closes it. Choosing an item closes the menu, gives the focus back and emits the item's action. When no item can be
- * chosen the button is disabled.
+ * chosen the button is disabled. The open list stays inside its card and the viewport: it grows to the left from the button, flips to
+ * grow to the right (and above the button) when there is no room, and caps its width when it fits on neither side.
  * @param menuId - Unique id of the list, referenced by aria-controls
  * @param label - Translated accessible name and tooltip of the button
  * @param items - The entries of the menu
@@ -30,6 +31,9 @@ import { TranslateModule } from '@ngx-translate/core';
 import { KcIconCommandDirective } from '../../core';
 import { MCP_CLIENT_ICONS } from '../connections/mcp-client-icons.constants';
 import { McpClientMenuItem } from './mcp-client-menu-item.interface';
+import { McpClientMenuBox } from './mcp-client-menu-box.interface';
+import { mcpClientMenuPlacement } from './mcp-client-menu-placement.helper';
+import { McpClientMenuPlacement } from './mcp-client-menu-placement.interface';
 
 const FORWARD = 1;
 const BACKWARD = -1;
@@ -42,6 +46,8 @@ const KEY_HOME = 'Home';
 const KEY_END = 'End';
 const KEY_ESCAPE = 'Escape';
 const KEY_TAB = 'Tab';
+const BOUNDING_CARD = '.card';
+const DEFAULT_PLACEMENT: McpClientMenuPlacement = { horizontal: 'end', vertical: 'below', maxWidth: null };
 
 @Component({
   selector: 'kc-mcp-client-actions-menu',
@@ -59,11 +65,13 @@ export class KcMcpClientActionsMenuComponent {
 
   protected readonly icons = MCP_CLIENT_ICONS;
   protected readonly open = signal(false);
+  protected readonly placement = signal<McpClientMenuPlacement>(DEFAULT_PLACEMENT);
   protected readonly allDisabled = computed(() => this.items().every((item) => item.disabled));
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly entries = viewChildren<ElementRef<HTMLButtonElement>>('entry');
+  private readonly list = viewChild<ElementRef<HTMLElement>>('list');
 
   protected toggle(): void {
     if (this.open()) {
@@ -127,9 +135,35 @@ export class KcMcpClientActionsMenuComponent {
 
   private show(direction: number): void {
     if (this.allDisabled()) return;
+    this.placement.set(DEFAULT_PLACEMENT);
     this.open.set(true);
     const start = direction === FORWARD ? BEFORE_FIRST : this.items().length;
-    afterNextRender(() => this.focusFrom(start, direction), { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.place();
+        this.focusFrom(start, direction);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private place(): void {
+    const list = this.list()?.nativeElement;
+    if (!list) return;
+    const size = list.getBoundingClientRect();
+    this.placement.set(mcpClientMenuPlacement(this.trigger().nativeElement.getBoundingClientRect(), this.bounds(), size));
+  }
+
+  private bounds(): McpClientMenuBox {
+    const viewport: McpClientMenuBox = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const card = this.host.nativeElement.closest(BOUNDING_CARD)?.getBoundingClientRect();
+    if (!card) return viewport;
+    return {
+      left: Math.max(viewport.left, card.left),
+      top: viewport.top,
+      right: Math.min(viewport.right, card.right),
+      bottom: viewport.bottom,
+    };
   }
 
   private close(refocus: boolean): void {

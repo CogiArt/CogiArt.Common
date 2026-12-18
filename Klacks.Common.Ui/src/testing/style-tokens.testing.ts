@@ -58,7 +58,13 @@ export interface PermittedStyleBinding {
   readonly reason: string;
 }
 
-export const PERMITTED_STYLE_BINDINGS: readonly PermittedStyleBinding[] = [];
+export const PERMITTED_STYLE_BINDINGS: readonly PermittedStyleBinding[] = [
+  {
+    file: 'src/mcp-client/menu/kc-mcp-client-actions-menu.component.html',
+    binding: '[style.max-width.px]',
+    reason: 'a measured room in pixels, set only when the open menu fits on neither side of its button in a narrow card; not a look',
+  },
+];
 
 const SIDE = '(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?';
 const GUARDED_PROPERTY = new RegExp(

@@ -14,7 +14,16 @@
   <fa-icon [icon]="icons.more" aria-hidden="true" />
 </button>
 @if (open() && !allDisabled()) {
-  <ul class="selector-dropdown-menu actions-menu-list" role="menu" [id]="menuId()" [attr.aria-label]="label()">
+  <ul
+    #list
+    class="selector-dropdown-menu actions-menu-list"
+    role="menu"
+    [class.actions-menu-start]="placement().horizontal === 'start'"
+    [class.actions-menu-above]="placement().vertical === 'above'"
+    [style.max-width.px]="placement().maxWidth"
+    [id]="menuId()"
+    [attr.aria-label]="label()"
+  >
     @for (item of items(); track item.action; let index = $index) {
       <li class="actions-menu-entry" role="none">
         <button
