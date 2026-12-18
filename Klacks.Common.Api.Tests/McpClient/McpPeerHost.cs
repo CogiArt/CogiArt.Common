@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using ModelContextProtocol.Protocol;
@@ -18,7 +19,8 @@ namespace Klacks.Common.Api.Tests.McpClient;
 
 /// <summary>
 /// A stand-alone MCP server for the McpClient tests, built from the SDK alone: Kestrel on a free loopback port, Streamable HTTP
-/// (stateless by default, stateful on request) at <see cref="Route"/>, a bearer token it expects (any other answers 401), a tool list and a call handler the test can change at
+/// (stateless by default, stateful on request) at <see cref="Route"/>, on a given port when a test restarts it in place (a stop
+/// waits at most one second for requests in flight, then cuts their connections), a bearer token it expects (any other answers 401), a tool list and a call handler the test can change at
 /// any time, and a record of what reached it (methods, authorization values, cookies, <c>Mcp-Param-*</c> headers, every POST body, the session id each request carried, every answer's status and issued session id).
 /// It is its own host on its own port, never an endpoint of the app under test (plan Q14).
 /// </summary>
@@ -34,6 +36,8 @@ internal sealed class McpPeerHost : IAsyncDisposable
     private const string BearerPrefix = "Bearer ";
     private const string ParamHeaderPrefix = "Mcp-Param-";
     private const string SessionHeader = "Mcp-Session-Id";
+
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(1);
 
     private readonly WebApplication _app;
     private int _active;
@@ -99,11 +103,12 @@ internal sealed class McpPeerHost : IAsyncDisposable
     internal int Requests => Methods.Count;
 
     internal static async Task<McpPeerHost> StartAsync(
-        string token, string serverName = ServerName, string serverVersion = ServerVersion, bool stateless = true, JsonNode? tokenScope = null)
+        string token, string serverName = ServerName, string serverVersion = ServerVersion, bool stateless = true, JsonNode? tokenScope = null, int port = 0)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        builder.WebHost.UseKestrel().UseUrls($"http://127.0.0.1:{port}");
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = ShutdownTimeout);
         McpPeerHost? self = null;
         builder.Services.AddMcpServer(options =>
             {

@@ -2159,8 +2159,15 @@ still ends in a 500 (owner retries).
   eviction) ends the operation with `ProtocolError` within milliseconds: the SDK does **not** re-initialize, the tool is not run, so no
   call ever goes out under an unchecked identity (the operation simply fails; the next one starts a new session). The name and version
   check still runs before tools/call; no standalone GET is opened (a control test shows the server would see one); with every app log
-  category captured from Debug, no line names the token or a session id. Not covered: a real server restart in mid-operation, and a
-  stateful server spread over several instances behind a load balancer.
+  category captured from Debug, no line names the token or a session id. A real stop in mid-operation (`McpClientStatefulRestartTests`, a run's
+  read call with its audit): the host stopped and a new one started on the same port after `initialize` and before `tools/call` leaves
+  the client (on Windows the port was bound again at the first try; the test retries for 5 s) gets the old session id on `tools/call`,
+  answers 404 and sees no `initialize`; the call ends in `ProtocolError` after about 0.3 s, the tool runs on neither instance. A host
+  stopped while the tool runs (the answer's headers already sent) or while the answer stalls cuts the connection: `ProtocolError`
+  after about 0.5 s, the tool ran exactly once (no retry). Each time the audit row says `ProtocolError`, the slot is free and the next
+  call runs `Ok` in a new session on the new instance. Honest consequence: a writing tool can have run although its call reports
+  `ProtocolError`; the client never repeats it, the owner has to look in the other app. Not covered: a stateful server spread over
+  several instances behind a load balancer.
 
 ## Development
 
