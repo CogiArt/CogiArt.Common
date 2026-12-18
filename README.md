@@ -504,9 +504,11 @@ that reads an answer has a limit that covers the body, not only the headers (`Ht
 `HttpCompletionOption.ResponseHeadersRead` ends with the headers): the speech, model-list, probe and installation calls pass their own
 linked limit into the read, the plain model calls read with `ResponseContentRead` under the client's `Timeout` (5 minutes, 30 s on
 `llm-sync`), the local cleanup completion runs under the caller's budget (the shared speech-step limit), and a **streamed** model call
-(OpenAI-compatible family, Gemini, Mistral, DeepSeek, Anthropic) is now cancelled after the client's `Timeout` as a whole
-(`LlmStreamDeadline`; pinned by `ResponseBodyDeadlineTests`, speech by `SpeechBodyDeadlineTests`). **BREAKING:** a healthy stream that
-runs longer than the client's `Timeout` (5 minutes on `llm`) now ends as a failed stream; before, it could run without end.
+(OpenAI-compatible family, Gemini, Mistral, DeepSeek, Anthropic) has an **idle** limit of the client's `Timeout` (`LlmStreamDeadline`):
+it runs over the send and an error body and starts again after every line, so a healthy long stream (a long draft of a reasoning
+model) runs as long as it keeps sending, with no total cap beyond the caller's token (pinned by `ResponseBodyDeadlineTests`, speech
+by `SpeechBodyDeadlineTests`). **BREAKING:** a stream that sends nothing for the idle limit (5 minutes on `llm`) now ends as a provider
+error (not as a cancel); before, it hung without end.
 
 For an app's own outbound-HTTP guard: see section 7, "Outbound HTTP: exact files".
 

@@ -732,10 +732,14 @@ Side finding of the MCP client spike (`docs/proposals/2026-12-18-third-app-maste
   speech-step limit is unchanged). **Gap:** the two streaming paths (`BaseHttpLlmProviderClient.PostStreamAsync` for the
   OpenAI-compatible family, Gemini, Mistral and DeepSeek; Anthropic's `ProcessStreamAsync`) read with `ResponseHeadersRead` and only
   the caller's token, so a provider that stalled after its headers (success or error body) held the call forever. Now
-  `LlmStreamDeadline` links the caller's token with `CancelAfter(client.Timeout)` over send, error body and every line; a deadline ends
-  as a failed stream (`ProviderStreamReader`: not cancelled, not transient), a caller's cancel still ends as cancelled. Tests:
-  `ResponseBodyDeadlineTests` (red first for the four stream cases; the plain call and the caller cancel as characterization),
-  `SpeechBodyDeadlineTests` (characterization).
-- **BREAKING:** a streamed model call that runs longer than the client's `Timeout` (5 minutes on `llm`) now fails; an app that sets an
-  infinite `Timeout` keeps only its own token. No library code read or set a cookie (grepped `Llm`, `LlmSpeech`, `Speech`), so no
+  `LlmStreamDeadline` is an **idle** limit: the caller's token linked with `CancelAfter(client.Timeout)`, running over the send and
+  the error body and started again after the headers and after every line, so only a stall ends the call; no total cap beyond the
+  caller's token (correction of the first version, which cut every stream after 5 minutes as a whole; no better-suited library
+  constant existed, so the limit stays the client's `Timeout`). A deadline ends as a failed stream (`ProviderStreamReader`: `Failed`,
+  not `Cancelled`, not transient; tested), a caller's cancel still ends as cancelled. Tests: `ResponseBodyDeadlineTests` (red first
+  for the four stalled-stream cases and for the two healthy streams longer than the idle limit, OpenAI-compatible and Anthropic; the
+  stall after some lines as a provider error, the plain call and the caller cancel as characterization), `SpeechBodyDeadlineTests`
+  (characterization).
+- **BREAKING:** a streamed model call that sends nothing for the idle limit (the client's `Timeout`, 5 minutes on `llm`) now ends as a
+  provider error; before, it hung. An app that sets an infinite `Timeout` keeps only its own token. No library code read or set a cookie (grepped `Llm`, `LlmSpeech`, `Speech`), so no
   library provider relied on one; a provider behind a cookie-based load balancer or session (sticky routing) loses that affinity.

@@ -16,6 +16,8 @@ internal sealed class LoopbackHttpServer : IDisposable
     private const int ReadBufferBytes = 4096;
     private const string HeaderEnd = "\r\n\r\n";
     private const string ContentLengthHeader = "content-length:";
+    private const string ChunkEnd = "\r\n";
+    private const string LastChunk = "0\r\n\r\n";
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly List<TcpClient> _held = [];
@@ -48,6 +50,53 @@ internal sealed class LoopbackHttpServer : IDisposable
             }
 
             return request;
+        }
+        finally
+        {
+            accepted?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Answers one request with a chunked stream: the head, then each part as its own chunk after <paramref name="interval"/>; then the
+    /// closing chunk, or, when asked to hold, nothing more while the connection stays open (a stream that stalls after some parts).
+    /// </summary>
+    /// <param name="head">Status line and headers (with <c>Transfer-Encoding: chunked</c>), ending with an empty line</param>
+    /// <param name="parts">The parts of the body, one chunk each</param>
+    /// <param name="interval">The pause before each part</param>
+    /// <param name="holdOpen">True: send no closing chunk and keep the connection open</param>
+    internal async Task ServeChunkedAsync(string head, IReadOnlyList<string> parts, TimeSpan interval, bool holdOpen = false)
+    {
+        var accepted = await _listener.AcceptTcpClientAsync();
+        try
+        {
+            var stream = accepted.GetStream();
+            await ReadRequestAsync(stream);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+            await stream.FlushAsync();
+            foreach (var part in parts)
+            {
+                await Task.Delay(interval);
+                var bytes = Encoding.UTF8.GetBytes(part);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"{bytes.Length:X}\r\n"));
+                await stream.WriteAsync(bytes);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(ChunkEnd));
+                await stream.FlushAsync();
+            }
+
+            if (holdOpen)
+            {
+                lock (_gate)
+                {
+                    _held.Add(accepted);
+                }
+
+                accepted = null;
+                return;
+            }
+
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(LastChunk));
+            await stream.FlushAsync();
         }
         finally
         {

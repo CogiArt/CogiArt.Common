@@ -177,6 +177,7 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
                 IsTransientStatusCode(response.StatusCode));
         }
 
+        deadline.Restart();
         await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
         using var reader = new StreamReader(stream);
 
@@ -184,6 +185,7 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
         {
             var line = await reader.ReadLineAsync(deadline.Token);
             if (line == null) break;
+            deadline.Restart();
             if (string.IsNullOrWhiteSpace(line)) continue;
             if (!line.StartsWith(SseDataPrefix)) continue;
 
