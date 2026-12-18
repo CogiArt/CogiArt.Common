@@ -1514,11 +1514,10 @@ its whole life. Rules ported from Distill `46ed2599` (`Domain/Models/OwnerSessio
 | `POST api/speech/glossary`, `POST api/llm/models`, `POST api/llm/models/sync`, `POST api/llm/providers/{providerId}/models/sync` | `Additive` |
 | `PUT api/speech/settings` | `OpenPoint` (Distill's owner has not decided it) |
 | `POST api/session/step-up` | `StepUp` |
-| `POST api/session/totp/enrolment`, `POST api/session/totp` (set up a new authenticator) | `AnnounceGate`; **here at once**, no 48-hour wait |
 
 | Refused to a restricted session | Distill source |
 | --- | --- |
-| `POST api/session/password`, `POST api/session/totp/disable`, `POST api/session/recovery-codes` | `AnnounceGate` (announced, done after 48 h); **here refused** (no announce gate) |
+| `POST api/session/password`, `POST api/session/totp/enrolment`, `POST api/session/totp`, `POST api/session/totp/disable`, `POST api/session/recovery-codes` | `AnnounceGate` (announced, done after 48 h); **here refused** (fail safe, no announce gate; open owner decision below) |
 | `POST api/mcp/tokens` | `DistillUnrestrictedFreshSignIn` |
 | `DELETE api/mcp/tokens/{tokenId}` | `DistillUnrestrictedSession` |
 | `POST api/llm/providers`, `PUT api/llm/providers/{providerId}` (endpoint and key) | `DistillUnrestrictedFreshSignIn` |
@@ -1544,22 +1543,34 @@ stay Distill's own.
   authorization and carry no gate (endpoints pinned only to other schemes, such as the MCP route, are left out). MVC controllers do not run
   endpoint filters: an app with controllers checks `OwnerSessionFeature.Of(context)?.RecoveryRestricted` in its own authorization handler
   (as Distill's `UnrestrictedSessionHandler`) and answers with `KcRecoveryRestriction.HeaderName`/`HeaderValue`.
-- **UI:** `authFailure` reads the refusal as `auth.error.recovery-restricted` (de/en/fr/it: the session is restricted after a recovery-code
-  sign-in; set up a new authenticator app, sign out and sign in again with password and code) and never opens the step-up form; an app's
-  own cards use `isRecoveryRestricted(error)` from `@klacks/common/auth` to show the same key. The LLM, speech and MCP cards of the library
-  show their generic refusal text for it (they cannot import the auth entry).
+- **UI:** in one place in core, every library card shows the restricted text for the refusal: `statusOf` gives
+  `HttpStatus.RECOVERY_RESTRICTED` for 403 + `X-Kc-Restricted: recovery` and `errorKeyFor` answers `errors.recovery-restricted` for it,
+  whatever keys the card documents; `KC_ERROR_HANDLED_BY_APP` still wins (the cards ask it with the raw error first). The text
+  (de/en/fr/it) says the session is restricted after a recovery-code sign-in and what to do: sign in with the password and a code of the
+  authenticator app; with the app lost, ask the person who runs the server to reset the sign-in (the operator runs
+  `--reset-owner --confirm`, section 11 "Owner reset"), then set it up again. `authFailure` (auth entry) gives the same key and never
+  opens the step-up form. An app's own cards use `isRecoveryRestricted(error)` or `errorKeyFor(statusOf(error), …)` from
+  `@klacks/common/core` (header constants `RECOVERY_RESTRICTED_HEADER`/`RECOVERY_RESTRICTED` there too).
 
 **BREAKING (2026-12-18, a2):** `ValidatedOwnerSession` gets a fourth positional parameter `RecoveryRestricted` (apps that construct it);
 the Auth model gets the column (apps need the migration above); a recovery-code session is refused the routes listed above.
 `OwnerSessionIssuer.OpenAsync` and `OwnerSessionRepository.AddAsync` are additive (optional `recoveryRestricted`, restricted eviction rule).
+Since the follow-up: `isRecoveryRestricted` and the header constants come from `@klacks/common/core` (no longer from the auth entry), the key
+`auth.error.recovery-restricted` is replaced by `errors.recovery-restricted`; `statusOf` gives `HttpStatus.RECOVERY_RESTRICTED` (-1) for that refusal.
 
-**Residual risk (open for the owner):** without Distill's 48-hour announce gate the restriction lasts only until the re-enrolment: a
-restricted session sets up a new authenticator at once, the confirmation answers ten new recovery codes and ends every other session (the
-owner's included, unchanged library behaviour), and a sign-out and sign-in with password and the new code opens an **unrestricted** session.
-So a stranger with the password and one recovery code reaches full access within minutes (exactly the path the UI text names for the
-owner); the refusals hold only until then. The library has no alert and no cancel. The re-enrolment stays open because the a2 decision asks
-for it. Options: refuse the re-enrolment too (an owner with a lost phone then needs `--reset-owner`), keep the owner's sessions on a
-restricted confirmation, or port the announce gate.
+**Fail safe until the owner decides (2026-12-18):** a restricted session cannot set up, replace or remove the authenticator, change the
+password or renew the recovery codes. The way out is a normal sign-in with password and authenticator code; an owner who lost the
+authenticator needs the owner reset by the server operator. Reason: with the set-up allowed at once (first build of a2), a stranger with the
+password and one recovery code could set up a new authenticator (ten new recovery codes, every other session ended) and sign in again
+**unrestricted** within minutes.
+
+**Open owner decision**, three options:
+1. **Block permanently** (today's fail-safe rule): safe; a lost authenticator always needs the server operator.
+2. **Keep the owner's sessions on a restricted confirmation:** the owner keeps working, but this **does not close the hole**: the stranger
+   still gets the new authenticator and an unrestricted session, and the library has no alert or cancel to stop it.
+3. **Distill's waiting period:** the set-up (and password, removal, new codes) is announced and done only after 48 hours; any unrestricted
+   sign-in or the authenticator code cancels it; reminders and alerts (needs `pending_security_change`, a cancel route and an alert channel).
+
 A restricted sign-in refused for lack of a place answers 401 without a failed `SignIn` row in the log, after its recovery code was used
 (Distill logs it as a failed `SignIn`).
 
@@ -1643,8 +1654,8 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Distill.
 - The pending TOTP set-up lives in memory (one instance); Distill does the same.
 - Recovery restriction without Distill's announce gate (see "Recovery restriction"): the password change, removing the authenticator and
-  new recovery codes are refused instead of announced with a 48-hour wait; setting up a new authenticator is done at once instead of after
-  the wait; no cancel, no reminders, no `pending_security_change`.
+  new recovery codes, and setting up or replacing the authenticator, are refused instead of announced with a 48-hour wait (fail safe, open
+  owner decision); no cancel, no reminders, no `pending_security_change`.
 
 #### Not verified / residual risks
 

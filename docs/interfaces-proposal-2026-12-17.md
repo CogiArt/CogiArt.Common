@@ -601,15 +601,20 @@ O4 `fdae088`.
 Backlog `docs/backlog-pc1-2026-12-18.md` section (a2), rules from Distill `46ed2599`; README section 11 "Recovery restriction".
 
 - **Flag** `owner_session.recovery_restricted` (`boolean NOT NULL`, Distill's column): set by the issuer at the recovery-code sign-in,
-  never derived from `auth_method`, never cleared (a new authenticator keeps it; tested). A restricted sign-in pushes out only restricted
+  never derived from `auth_method`, never cleared (a new authenticator keeps it; tested at the repository level). A restricted sign-in pushes out only restricted
   sessions and is refused when too few are active.
 - **Gate, fail closed:** every owner route of the library (preferences, speech, LLM, MCP, session) carries
   `RequireUnrestrictedOwnerSession`; only routes marked `AllowRecoveryRestrictedSession` let a restricted session through (reads, display
-  preferences, speech work, additive LLM routes, step-up, authenticator re-enrolment). Refusal 403 + `X-Kc-Restricted: recovery`, no body,
+  preferences, speech work, additive LLM routes, step-up). Refusal 403 + `X-Kc-Restricted: recovery`, no body,
   before the freshness check. `RecoveryRestrictionRouteGuardTests` holds the exact allow-list; `KcRecoveryRestriction.Ungated` serves app
   guard tests.
-- **Not ported:** Distill's 48-hour announce gate (`pending_security_change`, cancel, reminders, alerts). Hence password change, removing
-  the authenticator and new recovery codes are refused, and the re-enrolment is done at once; after it a sign-in with password and the new
-  code is unrestricted, so the restriction holds only until then (residual risk in README 11, owner decision open).
-- **UI:** `authFailure` → `auth.error.recovery-restricted` (de/en/fr/it), never the step-up; `isRecoveryRestricted` for app cards.
+- **Fail safe (follow-up 2026-12-18):** Distill's 48-hour announce gate (`pending_security_change`, cancel, reminders, alerts) is not
+  ported. A first build allowed the authenticator set-up at once; that let a stranger with password and one recovery code set up a new
+  authenticator and sign in again unrestricted within minutes. Now the set-up (`POST api/session/totp/enrolment`, `POST api/session/totp`)
+  is refused like the password change, removing the authenticator and new recovery codes. Way out: sign in with password and
+  authenticator code; with the authenticator lost, the server operator's owner reset.
+- **Open owner decision:** (1) block permanently (today's rule), (2) keep the owner's sessions on a restricted confirmation (does **not**
+  close the hole), (3) Distill's waiting period with announcement and cancel.
+- **UI:** one place in core: `statusOf` → `HttpStatus.RECOVERY_RESTRICTED`, `errorKeyFor` → `errors.recovery-restricted` (de/en/fr/it) in
+  every library card; `KC_ERROR_HANDLED_BY_APP` still wins; `authFailure` gives the same key, never the step-up; `isRecoveryRestricted` in core.
 - **BREAKING:** `ValidatedOwnerSession` gets `RecoveryRestricted`; apps add a migration for the column.
