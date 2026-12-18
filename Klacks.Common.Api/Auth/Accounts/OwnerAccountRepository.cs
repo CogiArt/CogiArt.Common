@@ -1,0 +1,68 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth.Sessions;
+using Klacks.Common.Api.Core;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Common.Api.Auth.Accounts;
+
+/// <summary>
+/// Stores the single owner row. The fixed primary key turns a second insert into a unique violation, which is reported as false. A
+/// password change updates the row (holding its row lock until the commit) and revokes every other session in one transaction.
+/// </summary>
+/// <param name="context">The app's database context of the current scope</param>
+public sealed class OwnerAccountRepository<TContext>(TContext context) : IOwnerAccountRepository
+    where TContext : DbContext
+{
+    public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) =>
+        context.Set<OwnerAccount>().AsNoTracking().FirstOrDefaultAsync(owner => owner.Id == SingleOwnerId.OwnerId, cancellationToken);
+
+    public async Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes)
+    {
+        var none = CancellationToken.None;
+        if (await context.Set<OwnerAccount>().AnyAsync(none))
+        {
+            return false;
+        }
+
+        context.Set<OwnerAccount>().Add(owner);
+        context.Set<OwnerRecoveryCode>().AddRange(recoveryCodes);
+        try
+        {
+            await context.SaveChangesAsync(none);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            return false;
+        }
+        finally
+        {
+            context.ChangeTracker.Clear();
+        }
+    }
+
+    public async Task<bool> SavePasswordAsync(string passwordHash, DateTime changedUtc, Guid keptSessionId)
+    {
+        var none = CancellationToken.None;
+        await using var transaction = await context.Database.BeginTransactionAsync(none);
+        var changed = await context.Set<OwnerAccount>()
+            .Where(owner => owner.Id == SingleOwnerId.OwnerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash).SetProperty(owner => owner.PasswordChangedUtc, changedUtc), none);
+        if (changed != 1)
+        {
+            return false;
+        }
+
+        await context.Set<OwnerSession>()
+            .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), none);
+        await transaction.CommitAsync(none);
+        return true;
+    }
+
+    public async Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash) =>
+        await context.Set<OwnerAccount>()
+            .Where(owner => owner.Id == SingleOwnerId.OwnerId && owner.PasswordHash == verifiedPasswordHash)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash), CancellationToken.None) == 1;
+}
