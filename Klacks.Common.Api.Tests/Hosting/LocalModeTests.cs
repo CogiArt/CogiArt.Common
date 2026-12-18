@@ -19,7 +19,8 @@ namespace Klacks.Common.Api.Tests.Hosting;
 /// rule for writes with same-port loopback origins as the app's own (any of the three names), explicit extra origins (browser
 /// extensions, also as a per-browser wildcard), Tauri origins only when opted in, both opt-outs, and the start refused for a binding beyond
 /// this computer unless AllowLanAccess (configuration and a listener added in code). The browser-extension pattern (anonymous pairing,
-/// bearer writes on parametrised routes, Origin of the extension) is proven in both modes.
+/// bearer writes on parametrised routes, Origin of the extension) is proven in both modes. The tests Setup_a to Setup_e pin the option
+/// set README section 10 gives per setup: a typical request passes, a foreign origin and a foreign host are refused.
 /// </summary>
 [TestFixture]
 public class LocalModeTests
@@ -248,6 +249,106 @@ public class LocalModeTests
             (await ExtensionWriteAsync(server, allowed: true, method, path, origin, fetchSite)).ShouldBe(HttpStatusCode.OK);
         }
     }
+
+    [Test]
+    public async Task Setup_a_single_pc_on_loopback_works_with_the_defaults()
+    {
+        await using var app = await StartAsync(SetupA);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "http://127.0.0.1:5180", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://evil.example", "cross-site")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Get, "evil.example:5180", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Setup_b_a_reverse_proxy_that_forwards_the_public_host_needs_lan_access_lan_hosts_and_the_cookie_origin()
+    {
+        await using var app = await StartAsync(SetupBForwardedHost);
+
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "https://notes.example.org", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "notes.example.org", "https://evil.example", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Get, "other.example.org", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Setup_b_a_reverse_proxy_that_sends_a_loopback_host_needs_only_the_cookie_origin()
+    {
+        await using var app = await StartAsync(SetupBLoopbackHost);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://notes.example.org", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://evil.example", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Get, "notes.example.org", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Setup_c_lan_access_accepts_the_lan_hosts_and_the_web_ui_origin_on_another_port()
+    {
+        await using var app = await StartAsync(SetupC);
+
+        (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://pc.lan:5180", "same-origin", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "192.168.1.20:5180", "http://pc.lan:4300", "same-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "pc.lan:5180", "http://evil.lan:5180", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Get, "other.lan:5180", origin: null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Setup_d_a_browser_extension_writes_with_its_bearer_token_but_never_with_the_app_cookie()
+    {
+        await using var app = await StartAsync(SetupD);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", ChromeExtension, "none")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "localhost:5180", FirefoxExtension, "cross-site")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", ChromeExtension, "none", "session=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://evil.example", "cross-site")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task Setup_e_a_tauri_shell_writes_with_the_app_cookie()
+    {
+        await using var app = await StartAsync(SetupE);
+
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "tauri://localhost", "cross-site", "session=1")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "http://tauri.localhost", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(app, HttpMethod.Post, "127.0.0.1:5180", "https://evil.example", "cross-site", "session=1"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    private static void SetupA(KcHostingOptions hosting)
+    {
+    }
+
+    private static void SetupBForwardedHost(KcHostingOptions hosting)
+    {
+        hosting.AllowLanAccess = true;
+        hosting.LanHosts = ["notes.example.org"];
+        hosting.AllowedCookieOrigins = ["https://notes.example.org"];
+    }
+
+    private static void SetupBLoopbackHost(KcHostingOptions hosting) => hosting.AllowedCookieOrigins = ["https://notes.example.org"];
+
+    private static void SetupC(KcHostingOptions hosting)
+    {
+        hosting.AllowLanAccess = true;
+        hosting.LanHosts = ["pc.lan", "192.168.1.20"];
+        hosting.AllowedCookieOrigins = ["http://pc.lan:4300"];
+    }
+
+    private static void SetupD(KcHostingOptions hosting)
+    {
+        hosting.AllowedOrigins = [KcAllowedOrigins.ChromeExtensionWildcard, KcAllowedOrigins.FirefoxExtensionWildcard];
+        hosting.OriginRuleCookieNames = ["session"];
+    }
+
+    private static void SetupE(KcHostingOptions hosting) => hosting.AllowTauriOrigins = true;
 
     private static async Task<HttpStatusCode> ExtensionWriteAsync(
         bool server, bool allowed, string method, string path, string origin, string? fetchSite)

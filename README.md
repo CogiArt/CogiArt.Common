@@ -1053,6 +1053,25 @@ start). A failed check stops the host with one message that lists every problem 
   `LocalOriginRuleEnabled` = false, the app's own rules stay in charge), or set `AllowLanAccess = true`, `LanHosts = ["name"]` and
   `AllowedCookieOrigins = ["https://name"]` (the page there signs in by cookie). Better: the server mode.
 
+**The local-mode defaults fit exactly one setup: a single PC on loopback.** The host filter (loopback names only), the Origin rule
+(same-port loopback origin or a listed extra origin) and the loopback-only binding together refuse every other setup, with 400 (host),
+403 (write) or a start refusal (binding). Use the narrowest set that fits; each is pinned by a test `Setup_*` in
+`Klacks.Common.Api.Tests/Hosting/LocalModeTests.cs` (a typical request passes, a foreign origin and a foreign host are refused):
+
+| Setup | Options (`o.Hosting.…`) |
+| --- | --- |
+| (a) single PC, browser and API on loopback | none: the defaults |
+| (b1) the app's own reverse proxy (TLS) in the local mode, forwarding the public `Host` (nginx `proxy_set_header Host $host`) | `AllowLanAccess = true`, `LanHosts = ["notes.example.org"]`, `AllowedCookieOrigins = ["https://notes.example.org"]`. `AllowLanAccess` is needed **even when the proxy runs on the same machine**: `LanHosts` count only with it (`KcAllowedOrigins.LocalHosts`). It only permits a binding beyond this computer; the API can still listen on loopback only |
+| (b2) the same proxy sending a loopback `Host` (nginx default `proxy_pass http://127.0.0.1:5180`) | `AllowedCookieOrigins = ["https://notes.example.org"]` only; the public name as `Host` is then refused (400) |
+| (c) LAN access (other devices reach the API directly) | `AllowLanAccess = true`, `LanHosts = ["pc.lan", "192.168.1.20"]` (the names and addresses the devices type). A web UI served by the API itself needs nothing more (same-port LAN origin = own origin); a web UI on another origin (e.g. `http://pc.lan:4300`) also `AllowedCookieOrigins = ["http://pc.lan:4300"]` |
+| (d) browser extension with its own bearer token | `AllowedOrigins = ["chrome-extension://*", "moz-extension://*"]` (or exact ids), and `OriginRuleCookieNames` naming the app's cookies. Bearer only: a request from such an origin that carries an app cookie is refused; never put an extension origin into `AllowedCookieOrigins` |
+| (e) Tauri shell | `AllowTauriOrigins = true` (`tauri://localhost`, `http(s)://tauri.localhost`, cookie-allowed) |
+
+Sets combine (e.g. (c) plus (d)). Switching the guards off entirely (`LocalHostFilteringEnabled = false`, `LocalOriginRuleEnabled = false`)
+is not a shortcut: without the host filter any host name is answered, so a page on a name rebound to 127.0.0.1 (DNS rebinding) can
+**read** every GET answer of the API, because reads never pass the Origin rule (it checks only state-changing requests and WebSocket
+upgrades); without the Origin rule any page can also write. Only an app with its own equivalent rules may do that.
+
 **Extra origins (both modes):** `Hosting:AllowedOrigins` lists origins that are not the app's page but may write **without the app's
 cookies**, e.g. a browser extension with its own bearer token (`chrome-extension://<id>`); exact, case ignored, and they pass even when
 the fetch is labelled cross-site. `chrome-extension://*` and `moz-extension://*` accept every extension of that browser (Firefox gives
