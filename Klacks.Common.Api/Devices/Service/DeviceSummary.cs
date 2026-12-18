@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Devices.Store;
+using System.Text.Json.Serialization;
 
 namespace Klacks.Common.Api.Devices.Service;
 
@@ -16,7 +17,7 @@ public sealed record DeviceSummary(
     string? Arch,
     string Scope,
     string DisplaySuffix,
-    DeviceState State,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<DeviceState>))] DeviceState State,
     DateTime CreatedUtc,
     DateTime? LastUsedUtc,
     DateTime? RevokedUtc,

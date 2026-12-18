@@ -10,7 +10,7 @@ namespace Klacks.Common.Api.Devices.Service;
 
 /// <summary>
 /// The owner's side of the Devices area: asks for a pairing code (bound to the owner session that asks, refused at the device limit),
-/// watches and cancels it, lists, renames and revokes devices and reads the device audit. A rename and a revocation write an audit row with
+/// watches and cancels it, lists, renames and revokes devices, lets a device end itself and reads the device audit. A rename and a revocation write an audit row with
 /// the pseudonym of the owner's address. Works without HTTP; the endpoints decide who may call it.
 /// </summary>
 /// <param name="devices">The device store</param>
@@ -98,6 +98,16 @@ public sealed class DeviceService(
     {
         var now = Now();
         return devices.RevokeAsync(owner.Value, id, now, DeviceAudit.Event(DeviceEventKind.Revoked, now, ip));
+    }
+
+    /// <summary>A device ends itself (its own token signed the request in).</summary>
+    /// <param name="deviceId">The calling device</param>
+    /// <param name="ownerId">Its owner</param>
+    /// <param name="ip">The device's address, for the audit pseudonym</param>
+    public Task<bool> RevokeSelfAsync(Guid deviceId, int ownerId, string? ip)
+    {
+        var now = Now();
+        return devices.RevokeAsync(ownerId, deviceId, now, DeviceAudit.Event(DeviceEventKind.SelfRevoked, now, ip));
     }
 
     /// <param name="page">The page, from 1</param>

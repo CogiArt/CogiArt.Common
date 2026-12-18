@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace Klacks.Common.Api.Devices.Pairing;
 
 /// <summary>
@@ -8,4 +10,5 @@ namespace Klacks.Common.Api.Devices.Pairing;
 /// <param name="State">Where the code stands</param>
 /// <param name="ExpiresUtc">When it stops working; null without a code</param>
 /// <param name="DeviceId">The device made from it, once paired</param>
-public sealed record PairingCodeStatus(PairingCodeState State, DateTime? ExpiresUtc, Guid? DeviceId);
+public sealed record PairingCodeStatus(
+    [property: JsonConverter(typeof(JsonStringEnumConverter<PairingCodeState>))] PairingCodeState State, DateTime? ExpiresUtc, Guid? DeviceId);

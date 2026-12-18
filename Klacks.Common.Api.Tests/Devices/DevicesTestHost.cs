@@ -5,6 +5,7 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Tokens;
 using Klacks.Common.Api.Devices;
 using Klacks.Common.Api.Devices.Auth;
+using Klacks.Common.Api.Devices.Endpoints;
 using Klacks.Common.Api.Devices.Store;
 using Klacks.Common.Api.Tests.Auth;
 using Klacks.Common.Api.Tests.Integration;
@@ -17,7 +18,7 @@ namespace Klacks.Common.Api.Tests.Devices;
 
 /// <summary>
 /// The Devices test host: the Auth test host over <see cref="DevicesTestDbContext"/> with the Devices area on (scopes <c>fetch</c> and
-/// <c>read</c>), plus two app routes: <see cref="FetchRoute"/> for scope <c>fetch</c> answering the caller, and <see cref="OwnerRoute"/>
+/// <c>read</c>) and its routes mapped, plus two app routes: <see cref="FetchRoute"/> for scope <c>fetch</c> answering the caller, and <see cref="OwnerRoute"/>
 /// for the owner cookie. Devices can be stored directly with a known token.
 /// </summary>
 internal static class DevicesTestHost
@@ -38,6 +39,7 @@ internal static class DevicesTestHost
             },
             map: app =>
             {
+                app.MapKlacksCommonDevices();
                 app.MapGet(FetchRoute, (HttpContext http) => Results.Ok(KcDeviceCallerReader.Read(http.User)))
                     .RequireDevice(KcDevicesOptionsTests.ValidScope);
                 app.MapGet(OwnerRoute, () => Results.Ok()).RequireScheme(Klacks.Common.Api.Auth.KcAuthOptions.DefaultSchemeName);
