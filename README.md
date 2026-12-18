@@ -822,12 +822,19 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   full. Each failed lookup waits `FailedLookupDelayMilliseconds` (1000); the failure is counted **before** that wait, so a client
   that hangs up does not escape it. At most `MaxTrackedAddresses` (10 000) addresses are tracked; when the tracker is full, an ended
   or the oldest below-limit window is dropped (O(1)), never a full one, and a malformed token from an untrackable address is refused.
-  One Warning per filled global window. Per token `CallsPerToken` (60) and in total `CallsGlobal` (600) per `CallWindowSeconds`.
+  One Warning per filled global window. A request **without any `Authorization` header** gets the same 401 but is **not counted**
+  (it guesses nothing; behind a shared proxy address 20 header-less POSTs, e.g. from browsers, would otherwise lock out everyone);
+  only a present header that fails counts (two headers, another scheme, `Bearer` without a token, wrong shape, unknown, revoked or
+  expired token). A header-less request from an address whose window is full still gets 429.
+  Per token `CallsPerToken` (60) and in total `CallsGlobal` (600) per `CallWindowSeconds`.
 - **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
   the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
   otherwise every client shares the proxy's address and one guesser locks everybody out.
   In the server mode (section 10) the library applies the forwarded headers itself, only from the trusted proxy, and warns once
-  when a request still carries them afterwards; the app then must **not** call `UseForwardedHeaders()` itself.
+  when a request still carries them afterwards; the app then must **not** call `UseForwardedHeaders()` itself. **Treat that
+  warning (and `KcForwardedHeadersHealthCheck` reporting *Degraded*) as an MCP incident:** it means clients share the proxy's
+  address, and 20 present-but-wrong `Authorization` headers per minute from anyone lock out every MCP client of the installation
+  (header-less requests no longer count, see above, but a junk header still does).
   IPv6 addresses count per /64, IPv4-mapped ones as IPv4.
 - **Log filters:** the library sets the SDK's category `ModelContextProtocol` to `None` (it would log method names) and
   `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). The app's own logging configuration (appsettings

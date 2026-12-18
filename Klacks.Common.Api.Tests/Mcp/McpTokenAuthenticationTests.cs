@@ -33,6 +33,7 @@ public class McpTokenAuthenticationTests
     private const string Probe = "/probe";
     private const string Other = "/other";
     private const int Owner = 7;
+    private const string Malformed = "Bearer test_mcp_short";
     private const string WellFormedWrong = "test_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
@@ -170,7 +171,7 @@ public class McpTokenAuthenticationTests
     {
         await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
         var token = await CreateTokenAsync(null);
-        using var failed = await SendAsync(Probe, null);
+        using var failed = await SendAsync(Probe, Malformed);
         using var braked = await SendAsync(Probe, $"Bearer {token.Token}");
         braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
 
@@ -184,9 +185,9 @@ public class McpTokenAuthenticationTests
     public async Task An_ipv4_mapped_address_counts_as_the_ipv4_address()
     {
         await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
-        using var failed = await SendAsync(Probe, null, "192.0.2.5");
+        using var failed = await SendAsync(Probe, Malformed, "192.0.2.5");
 
-        using var mapped = await SendAsync(Probe, null, "::ffff:192.0.2.5");
+        using var mapped = await SendAsync(Probe, Malformed, "::ffff:192.0.2.5");
 
         mapped.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
@@ -195,10 +196,10 @@ public class McpTokenAuthenticationTests
     public async Task Addresses_of_one_ipv6_network_count_as_one_client()
     {
         await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
-        using var failed = await SendAsync(Probe, null, "2001:db8:1:2::1");
+        using var failed = await SendAsync(Probe, Malformed, "2001:db8:1:2::1");
 
-        using var sameNetwork = await SendAsync(Probe, null, "2001:db8:1:2:ffff::9");
-        using var otherNetwork = await SendAsync(Probe, null, "2001:db8:1:3::1");
+        using var sameNetwork = await SendAsync(Probe, Malformed, "2001:db8:1:2:ffff::9");
+        using var otherNetwork = await SendAsync(Probe, Malformed, "2001:db8:1:3::1");
 
         sameNetwork.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         otherNetwork.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -211,7 +212,7 @@ public class McpTokenAuthenticationTests
         var token = await CreateTokenAsync(null);
         for (var client = 1; client <= 3; client++)
         {
-            using var failed = await SendAsync(Probe, null, $"192.0.2.{client}");
+            using var failed = await SendAsync(Probe, Malformed, $"192.0.2.{client}");
             failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
@@ -295,22 +296,62 @@ public class McpTokenAuthenticationTests
             limits.MaxTrackedAddresses = 2;
             limits.FailedSignInsPerAddress = 2;
         });
-        using var first = await SendAsync(Probe, null, "192.0.2.1");
+        using var first = await SendAsync(Probe, Malformed, "192.0.2.1");
         _time.Advance(TimeSpan.FromSeconds(1));
-        using var second = await SendAsync(Probe, null, "192.0.2.2");
+        using var second = await SendAsync(Probe, Malformed, "192.0.2.2");
         _time.Advance(TimeSpan.FromSeconds(1));
 
-        using var third = await SendAsync(Probe, null, "192.0.2.3");
-        using var thirdAgain = await SendAsync(Probe, null, "192.0.2.3");
-        using var thirdBlocked = await SendAsync(Probe, null, "192.0.2.3");
-        using var secondAgain = await SendAsync(Probe, null, "192.0.2.2");
-        using var secondBlocked = await SendAsync(Probe, null, "192.0.2.2");
+        using var third = await SendAsync(Probe, Malformed, "192.0.2.3");
+        using var thirdAgain = await SendAsync(Probe, Malformed, "192.0.2.3");
+        using var thirdBlocked = await SendAsync(Probe, Malformed, "192.0.2.3");
+        using var secondAgain = await SendAsync(Probe, Malformed, "192.0.2.2");
+        using var secondBlocked = await SendAsync(Probe, Malformed, "192.0.2.2");
 
         third.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         thirdAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         thirdBlocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         secondAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         secondBlocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task A_request_without_any_authorization_header_is_401_but_not_counted()
+    {
+        await StartAsync(limits =>
+        {
+            limits.FailedSignInsPerAddress = 3;
+            limits.FailedSignInsGlobal = 3;
+        });
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            using var headerless = await SendAsync(Probe, null);
+            await ShouldBeTheChallengeAsync(headerless);
+        }
+
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}");
+        using var malformed = await SendAsync(Probe, Malformed, "198.51.100.40");
+
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+        malformed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [TestCase("Basic abc")]
+    [TestCase("Bearer")]
+    [TestCase("Bearer  ")]
+    public async Task A_present_but_unusable_header_is_counted(string authorization)
+    {
+        await StartAsync(limits => limits.FailedSignInsPerAddress = 2);
+        var token = await CreateTokenAsync(null);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var failed = await SendAsync(Probe, authorization);
+            failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var braked = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Test]

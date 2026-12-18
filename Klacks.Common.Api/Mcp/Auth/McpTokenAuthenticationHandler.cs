@@ -13,14 +13,19 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// <summary>
 /// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
 /// nothing. On the route, first the failure brake: a client whose own failure window is full is refused with 429 before its header is
-/// read, hashed or looked up. While the malformed window over all clients is full (or the client cannot be tracked) a malformed token is
-/// refused with 429 too, but a well-formed one still goes to the lookup, so a spray from many addresses cannot lock out legitimate
-/// clients; above the failed-lookup ceiling a failing lookup is answered 429 after the configured delay, a succeeding one passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
-/// SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in. Every failure
-/// (no or two headers, wrong shape, unknown, revoked or expired token) counts for the brake and gets the same answer: 401 with
-/// <c>WWW-Authenticate: Bearer</c> and an empty body. The last use is written at most once per interval. Neither header nor token nor
-/// hash is logged. Every failure is counted before any wait the client could cancel (the lookup itself ignores the client's abort), so
-/// aborting a request never saves a guess. Off the route the challenge is a plain 401 and nothing is counted. A blocked client's 429 carries no challenge; the library lowers this handler's log category to Warning so the framework's per-request lines stay out.
+/// read, hashed or looked up. A request without any <c>Authorization</c> header is no guess: it gets the 401 challenge and is never
+/// counted (behind a proxy without working forwarded headers every client shares one address, and header-less requests, for example a
+/// browser's, must not lock it out). While the malformed window over all clients is full (or the client cannot be tracked) a malformed
+/// token is refused with 429 too, but a well-formed one still goes to the lookup, so a spray from many addresses cannot lock out
+/// legitimate clients; above the failed-lookup ceiling a failing lookup is answered 429 after the configured delay, a succeeding one
+/// passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's
+/// prefix; its SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in.
+/// Every failure with a header present (two headers, an empty value, another scheme, wrong shape, unknown, revoked or expired token)
+/// counts for the brake; every refusal gets the same answer: 401 with <c>WWW-Authenticate: Bearer</c> and an empty body. The last use
+/// is written at most once per interval. Neither header nor token nor hash is logged. Every failure is counted before any wait the
+/// client could cancel (the lookup itself ignores the client's abort), so aborting a request never saves a guess. Off the route the
+/// challenge is a plain 401 and nothing is counted. A blocked client's 429 carries no challenge; the library lowers this handler's log
+/// category to Warning so the framework's per-request lines stay out.
 /// </summary>
 public sealed class McpTokenAuthenticationHandler(
     IOptionsMonitor<McpTokenSchemeOptions> schemeOptions,
@@ -52,6 +57,11 @@ public sealed class McpTokenAuthenticationHandler(
         }
 
         var mcp = options.Value.Mcp;
+        if (Request.Headers.Authorization.Count == 0)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
         var wellFormed = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey);
         if (!wellFormed && brake.RefusesMalformed(clientKey))
         {
