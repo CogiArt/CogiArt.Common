@@ -388,16 +388,18 @@ with keys answers that with 401/403. Set the key **only from the server's config
   again in this process (only a SHA-256 fingerprint is kept; a refused key never falls back to keyless): a settings change or a changed
   model list wakes the installer, which then reports `NeedsAdminKey` without posting; a new key needs a restart. Once an admin has
   installed the models the state is `Ready` without any key;
-- 404 or another non-success answer that is not 5xx: `Refused` (kind `ModelsInstallRefused`, texts `speech.models.refused`,
+- 404 or another non-success answer that is not 408, 429 or 5xx: `Refused` (kind `ModelsInstallRefused`, texts `speech.models.refused`,
   `settings.speech.model-refused`), likewise not retried by time;
-- 5xx (`ServiceError`) and no answer: `FailedWillRetry` with the backoff above; 409: still running elsewhere.
+- 408, 429, 5xx (`ServiceError`) and no answer: `FailedWillRetry` with the backoff above; a `Retry-After` of such an answer (seconds or
+  an HTTP date) lengthens the next wait to that value, never shortens the backoff and is capped at 1 h
+  (`SpeechModelInstallRules.MaxRetryAfterSeconds`); 409: still running elsewhere.
 Every installation call writes one Information line (ids and numbers only, never an address or a key):
 
 ```
 Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}
 ```
 
-`Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `ServiceError` (5xx), `Refused` (any other
+`Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `ServiceError` (408, 429, 5xx), `Refused` (any other
 answer) or `Unreachable`.
 A failed model does not stop the next one; an unreachable service ends the pass. A test host or an app that must not install anything
 removes the `IHostedService` registration whose implementation type is `SpeechModelInstallService` after `AddKlacksCommon` (as

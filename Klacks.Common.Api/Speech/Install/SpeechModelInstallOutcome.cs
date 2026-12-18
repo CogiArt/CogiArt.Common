@@ -8,8 +8,8 @@ namespace Klacks.Common.Api.Speech.Install;
 /// have started it), so it is looked at again soon and nothing failed; <c>NotAllowed</c>: 401/403, the installation key (or, without
 /// one, the keyless installation) does not open the installation (only the admin key of a service with keys installs);
 /// <c>UnknownModel</c>: the service does not know the id;
-/// <c>Refused</c>: any other status that is no success (a redirect or a 4xx; not tried again until a settings change);
-/// <c>Unreachable</c>: no answer or no answer within the limit; <c>ServiceError</c>: a 5xx (tried again with a growing wait).
+/// <c>Refused</c>: any other status that is no success (a redirect or another 4xx; not tried again until a settings change);
+/// <c>Unreachable</c>: no answer or no answer within the limit; <c>ServiceError</c>: a 5xx, 408 or 429 (tried again with a growing wait, at least the <c>Retry-After</c> of the answer).
 /// </summary>
 public enum SpeechModelInstallOutcome
 {

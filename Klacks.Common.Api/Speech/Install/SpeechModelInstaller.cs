@@ -20,8 +20,8 @@ namespace Klacks.Common.Api.Speech.Install;
 /// one service. The state and the installed models in <see cref="SpeechModelInstallStatus"/> follow each step. A model the service
 /// does not install does not stop the next one (a broken download of the recognition model must not cost the voice), and Parakeet is
 /// installed in place of a chosen Ribbon that failed, so the speech input works; a service that does not answer ends the pass. After
-/// a service error (5xx) or no answer the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries
-/// again); after a refusal for good (unknown id, another 4xx) with <see cref="SpeechModelInstallState.Refused"/> (not tried again until a
+/// a service error (5xx, 408, 429) or no answer the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries
+/// again); after a refusal for good (unknown id, a 4xx other than 408 and 429) with <see cref="SpeechModelInstallState.Refused"/> (not tried again until a
 /// request). An installation carries <see cref="KcSpeechOptions.InstallKey"/>; without it the installation is posted without any key
 /// (a Klacks.Stt without keys installs it), never with the api key. Once the service answered 401/403 for that key, or for the keyless
 /// installation (remembered by fingerprint for this process; a refused key never falls back to keyless), a missing model ends the pass

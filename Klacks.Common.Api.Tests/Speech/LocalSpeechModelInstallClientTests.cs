@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// <summary>
 /// The installation of one model on the local speech service: one POST of <c>v1/models/{id}</c> (the id escaped) without a body;
 /// 200 and 201 mean installed, 409 in progress, 401 and 403 not allowed (a client key of a shared service), 404 an unknown model, a
-/// 5xx a service error (tried again), any other status (a redirect included, it is not followed) refused, no answer or an answer after 45 minutes unreachable; a cancelled
+/// 5xx, 408 and 429 a service error (tried again, its Retry-After handed on), any other status (a redirect included, it is not followed) refused, no answer or an answer after 45 minutes unreachable; a cancelled
 /// caller gets the cancellation; the log names the model id and the status code or exception type, never the address or the
 /// service's own words.
 /// </summary>
@@ -70,6 +70,8 @@ public class LocalSpeechModelInstallClientTests
     [TestCase(HttpStatusCode.BadGateway, SpeechModelInstallOutcome.ServiceError)]
     [TestCase(HttpStatusCode.ServiceUnavailable, SpeechModelInstallOutcome.ServiceError)]
     [TestCase(HttpStatusCode.InternalServerError, SpeechModelInstallOutcome.ServiceError)]
+    [TestCase(HttpStatusCode.RequestTimeout, SpeechModelInstallOutcome.ServiceError)]
+    [TestCase(HttpStatusCode.TooManyRequests, SpeechModelInstallOutcome.ServiceError)]
     [TestCase(HttpStatusCode.BadRequest, SpeechModelInstallOutcome.Refused)]
     [TestCase(HttpStatusCode.Redirect, SpeechModelInstallOutcome.Refused)]
     public async Task Each_answer_has_its_outcome_and_the_log_names_only_the_id_and_the_status(HttpStatusCode status, SpeechModelInstallOutcome expected)
@@ -85,6 +87,57 @@ public class LocalSpeechModelInstallClientTests
             logged.ShouldContain(SpeechModelIds.Ribbon);
             logged.ShouldContain(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+    }
+
+    [TestCase(HttpStatusCode.TooManyRequests)]
+    [TestCase(HttpStatusCode.RequestTimeout)]
+    [TestCase(HttpStatusCode.ServiceUnavailable)]
+    public async Task A_retry_after_in_seconds_is_passed_on_as_the_wait_before_the_next_try(HttpStatusCode status)
+    {
+        var hint = new SpeechModelInstallRetryHint();
+        var service = Service(_ => WithRetryAfter(Answer(status), response => response.Headers.RetryAfter = new(TimeSpan.FromSeconds(120))));
+
+        await ClientFor(service, hint).InstallAsync(BaseUrl, SpeechModelIds.Voice, CancellationToken.None);
+
+        hint.Take().ShouldBe(TimeSpan.FromSeconds(120));
+        hint.Take().ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_retry_after_as_a_date_is_measured_from_now()
+    {
+        var hint = new SpeechModelInstallRetryHint();
+        var service = Service(_ => WithRetryAfter(
+            Answer(HttpStatusCode.TooManyRequests), response => response.Headers.RetryAfter = new(Now.AddMinutes(7))));
+
+        await ClientFor(service, hint).InstallAsync(BaseUrl, SpeechModelIds.Voice, CancellationToken.None);
+
+        hint.Take().ShouldBe(TimeSpan.FromMinutes(7));
+    }
+
+    [Test]
+    public async Task Without_retry_after_or_with_a_date_in_the_past_nothing_is_passed_on()
+    {
+        var hint = new SpeechModelInstallRetryHint();
+        await ClientFor(Service(_ => Answer(HttpStatusCode.TooManyRequests)), hint)
+            .InstallAsync(BaseUrl, SpeechModelIds.Voice, CancellationToken.None);
+        hint.Take().ShouldBeNull();
+
+        var past = Service(_ => WithRetryAfter(
+            Answer(HttpStatusCode.TooManyRequests), response => response.Headers.RetryAfter = new(Now.AddMinutes(-1))));
+        await ClientFor(past, hint).InstallAsync(BaseUrl, SpeechModelIds.Voice, CancellationToken.None);
+        hint.Take().ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_retry_after_on_an_answer_that_is_not_tried_again_is_ignored()
+    {
+        var hint = new SpeechModelInstallRetryHint();
+        var service = Service(_ => WithRetryAfter(Answer(HttpStatusCode.NotFound), response => response.Headers.RetryAfter = new(TimeSpan.FromSeconds(120))));
+
+        await ClientFor(service, hint).InstallAsync(BaseUrl, SpeechModelIds.Voice, CancellationToken.None);
+
+        hint.Take().ShouldBeNull();
     }
 
     [Test]
@@ -140,11 +193,17 @@ public class LocalSpeechModelInstallClientTests
     private static HttpResponseMessage Answer(HttpStatusCode status) =>
         new(status) { Content = new StringContent("{\"error\":{\"message\":\"" + EngineWords + "\"}}", Encoding.UTF8, "application/json") };
 
-    private LocalSttClient ClientFor(FakeLocalSttService service)
+    private static HttpResponseMessage WithRetryAfter(HttpResponseMessage response, Action<HttpResponseMessage> set)
+    {
+        set(response);
+        return response;
+    }
+
+    private LocalSttClient ClientFor(FakeLocalSttService service, SpeechModelInstallRetryHint? hint = null)
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(LocalSttContract.HttpClientName)
             .Returns(_ => new HttpClient(service, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan });
-        return new LocalSttClient(factory, new CapturingLogger<LocalSttClient>(_logs), _time);
+        return new LocalSttClient(factory, new CapturingLogger<LocalSttClient>(_logs), _time, hint);
     }
 }

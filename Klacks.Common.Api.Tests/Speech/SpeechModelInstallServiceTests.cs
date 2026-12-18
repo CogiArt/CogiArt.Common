@@ -36,6 +36,7 @@ public class SpeechModelInstallServiceTests
     private ILocalSpeechModelsClient _client = null!;
     private SpeechModelInstallStatus _status = null!;
     private SpeechModelInstallTrigger _trigger = null!;
+    private SpeechModelInstallRetryHint _hint = null!;
     private LogCapture _logs = null!;
     private ServiceProvider _provider = null!;
     private SpeechModelInstallService _service = null!;
@@ -50,6 +51,7 @@ public class SpeechModelInstallServiceTests
         _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.Installed);
         _status = new SpeechModelInstallStatus();
         _trigger = new SpeechModelInstallTrigger();
+        _hint = new SpeechModelInstallRetryHint();
         _logs = new LogCapture();
         _listCalls = 0;
         var options = Options.Create(new KlacksCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, InstallKey = "admin-key-5d" } });
@@ -65,7 +67,7 @@ public class SpeechModelInstallServiceTests
         services.AddScoped<SpeechModelInstaller>();
         _provider = services.BuildServiceProvider();
         _service = new SpeechModelInstallService(
-            _provider.GetRequiredService<IServiceScopeFactory>(), _status, _trigger, _time, new CapturingLogger<SpeechModelInstallService>(_logs));
+            _provider.GetRequiredService<IServiceScopeFactory>(), _status, _trigger, _hint, _time, new CapturingLogger<SpeechModelInstallService>(_logs));
     }
 
     [TearDown]
@@ -198,6 +200,59 @@ public class SpeechModelInstallServiceTests
     [TestCase(100, SpeechModelInstallRules.MaxRetrySeconds)]
     public void The_wait_after_failures_grows_up_to_its_limit(int failures, int expectedSeconds) =>
         SpeechModelInstallRules.RetryDelay(failures).ShouldBe(TimeSpan.FromSeconds(expectedSeconds));
+
+    [TestCase(10 * 60, 10 * 60)]
+    [TestCase(5, SpeechModelInstallRules.FirstRetrySeconds)]
+    [TestCase(30 * 60 * 60, SpeechModelInstallRules.MaxRetryAfterSeconds)]
+    public async Task A_busy_service_is_asked_again_after_its_retry_after_never_sooner_than_the_backoff_and_at_most_after_the_cap(
+        int retryAfterSeconds, int expectedWaitSeconds)
+    {
+        ListAnswers(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(_ =>
+        {
+            _hint.Offer(TimeSpan.FromSeconds(retryAfterSeconds));
+            return SpeechModelInstallOutcome.ServiceError;
+        });
+
+        var firstWait = _time.NextTimerCreated();
+        await _service.StartAsync(CancellationToken.None);
+        await firstWait.WaitAsync(WaitLimit);
+        _status.Current.ShouldBe(SpeechModelInstallState.FailedWillRetry);
+
+        _time.Advance(TimeSpan.FromSeconds(expectedWaitSeconds - 1));
+        await Task.Delay(TimeSpan.FromMilliseconds(50));
+        _listCalls.ShouldBe(1);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await UntilReadyAsync();
+        _listCalls.ShouldBe(2);
+    }
+
+    [Test]
+    public void A_retry_after_lengthens_the_backoff_but_never_shortens_it_and_is_capped()
+    {
+        SpeechModelInstallRules.RetryDelay(1, null).ShouldBe(SpeechModelInstallRules.RetryDelay(1));
+        SpeechModelInstallRules.RetryDelay(1, TimeSpan.FromSeconds(1)).ShouldBe(SpeechModelInstallRules.RetryDelay(1));
+        SpeechModelInstallRules.RetryDelay(1, TimeSpan.FromMinutes(20)).ShouldBe(TimeSpan.FromMinutes(20));
+        SpeechModelInstallRules.RetryDelay(1, TimeSpan.FromDays(3))
+            .ShouldBe(TimeSpan.FromSeconds(SpeechModelInstallRules.MaxRetryAfterSeconds));
+        SpeechModelInstallRules.RetryDelay(100, TimeSpan.FromSeconds(1))
+            .ShouldBe(TimeSpan.FromSeconds(SpeechModelInstallRules.MaxRetrySeconds));
+    }
+
+    [Test]
+    public async Task A_hint_left_from_an_earlier_pass_does_not_stretch_the_wait()
+    {
+        _hint.Offer(TimeSpan.FromHours(1));
+        ListAnswers(null, new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
+
+        var firstWait = _time.NextTimerCreated();
+        await _service.StartAsync(CancellationToken.None);
+        await firstWait.WaitAsync(WaitLimit);
+
+        _time.Advance(TimeSpan.FromSeconds(SpeechModelInstallRules.FirstRetrySeconds));
+        await UntilReadyAsync();
+        _listCalls.ShouldBe(2);
+    }
 
     [Test]
     public async Task Choosing_another_recognition_model_installs_it_at_once()

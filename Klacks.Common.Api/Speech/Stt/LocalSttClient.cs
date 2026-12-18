@@ -21,14 +21,19 @@ namespace Klacks.Common.Api.Speech.Stt;
 /// error status (a redirect included, it is not followed), an unusable answer and no answer give null. An installation is one POST of
 /// <c>v1/models/{id}</c> (the id escaped) without a body, limited to <see cref="SpeechModelInstallRules.InstallTimeoutMinutes"/> minutes
 /// (the service answers only when the model is there; its body is never read), with the installation key only (never the api key; without
-/// an installation key nothing is sent): 200 and 201 are installed, 409 in progress, 401 and 403 not allowed, 404 an unknown model, a 5xx
-/// a service error, any other status refused, no answer unreachable. Nothing is ever uninstalled. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
+/// an installation key nothing is sent): 200 and 201 are installed, 409 in progress, 401 and 403 not allowed, 404 an unknown model, a 5xx, 408 and 429
+/// a service error (its <c>Retry-After</c>, seconds or a date, goes to <see cref="SpeechModelInstallRetryHint"/>), any other status refused, no answer unreachable. Nothing is ever uninstalled. A caller that cancels gets the cancellation, not a failure. Only the kind of a failure, a status code or an
 /// exception type is logged (with the model id of an installation): never the audio, the address, the key, the answer or an exception text.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the client of the speech service</param>
 /// <param name="logger">Receives the kind of a failure</param>
 /// <param name="time">Times the limits of a call</param>
-public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger<LocalSttClient> logger, TimeProvider time)
+/// <param name="retryHint">Receives the <c>Retry-After</c> of an installation the service takes again later; none: ignored</param>
+public sealed class LocalSttClient(
+    IHttpClientFactory httpClientFactory,
+    ILogger<LocalSttClient> logger,
+    TimeProvider time,
+    SpeechModelInstallRetryHint? retryHint = null)
     : ILocalSttClient, ILocalSpeechModelsClient
 {
     public async Task<SpeechFailureKind?> CheckHealthAsync(string serviceUrl, CancellationToken cancellationToken)
@@ -114,6 +119,11 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
             request.Options.Set(LocalSttContract.InstallRequest, true);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             var outcome = InstallOutcomeOf(response.StatusCode);
+            if (outcome == SpeechModelInstallOutcome.ServiceError && RetryAfterOf(response) is { } wait)
+            {
+                retryHint?.Offer(wait);
+            }
+
             if (outcome != SpeechModelInstallOutcome.Installed)
             {
                 logger.LogWarning(
@@ -138,7 +148,15 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
         HttpStatusCode.Conflict => SpeechModelInstallOutcome.InProgress,
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => SpeechModelInstallOutcome.NotAllowed,
         HttpStatusCode.NotFound => SpeechModelInstallOutcome.UnknownModel,
+        HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests => SpeechModelInstallOutcome.ServiceError,
         >= HttpStatusCode.InternalServerError => SpeechModelInstallOutcome.ServiceError,
         _ => SpeechModelInstallOutcome.Refused,
+    };
+
+    private TimeSpan? RetryAfterOf(HttpResponseMessage response) => response.Headers.RetryAfter switch
+    {
+        { Delta: { } delta } => delta,
+        { Date: { } date } => date - time.GetUtcNow(),
+        _ => null,
     };
 }

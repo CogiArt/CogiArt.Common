@@ -47,6 +47,7 @@ internal static class SpeechServiceCollectionExtensions
         services.AddSingleton<SpeechCleanupSlownessTally>();
         services.AddSingleton<SpeechModelInstallStatus>();
         services.AddSingleton<SpeechModelInstallTrigger>();
+        services.AddSingleton<SpeechModelInstallRetryHint>();
         services.AddSingleton<SpeechModelInventory>();
         services.AddScoped<SpeechModelInstaller>();
         services.AddHostedService<SpeechModelInstallService>();
