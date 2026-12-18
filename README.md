@@ -933,8 +933,11 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   app in the local mode behind a proxy on the same computer **without** working forwarded headers: every remote client then arrives as
   127.0.0.1, so set up `UseForwardedHeaders` (see above) or remote guessers get only the global ceiling too.
 - **Log filters:** the library sets the SDK's category `ModelContextProtocol` to `None` (it would log method names) and
-  `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). The app's own logging configuration (appsettings
-  `Logging:LogLevel`, `AddFilter`) can override both; check it with `McpGuards.LogFilterViolations`. The authorization middleware's
+  `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). Since 2026-12-18 (P6) both filters are also set for the
+  Windows event log provider (alias `EventLog`): a provider-specific rule beats every generic one, so the host's default `EventLog`
+  Warning rule let the SDK's warnings into the event log. The app's own logging configuration (appsettings `Logging:LogLevel`,
+  `AddFilter`, and any other provider-specific rule such as `Logging:Console:LogLevel:Default`) can still override them; check it with
+  `McpGuards.LogFilterViolations`. The authorization middleware's
   own Information lines (policy failed) are not filtered by the library.
 - **Tools:** `IKcMcpTool` with `McpToolDescriptor(Name, Description, InputSchema, McpToolHints(ReadOnly, Destructive, Idempotent,
   OpenWorld))`; the hints have **no defaults**, every tool states them. Checked at start (`McpToolRules`): name

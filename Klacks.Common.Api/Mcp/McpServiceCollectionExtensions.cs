@@ -24,12 +24,16 @@ namespace Klacks.Common.Api.Mcp;
 /// policy <see cref="KcMcpAuthentication.PolicyName"/> that accepts only it. Two log filters: the SDK's category
 /// <see cref="SdkLogCategory"/> is switched off (it would log the method and tool names a caller sent) and the token handler's category
 /// is lowered to Warning (the framework logs every challenge and failed sign-in at Information, a probing client would fill the log).
-/// An app that sets these categories itself in its logging configuration overrides them. Only the authorization core is registered (a
+/// A rule for one provider beats every rule without a provider, so the host's default rule for the Windows event log
+/// (<c>EventLog</c>, Warning) would let the SDK's warnings through: both filters are added for that provider too (by its alias). An app
+/// that sets these categories itself in its logging configuration overrides them, and so does any other provider-specific rule of the app
+/// (check with <c>McpGuards.LogFilterViolations</c>). Only the authorization core is registered (a
 /// headless host starts without routing); a web app calls <c>AddAuthorization</c> itself, as for any authorized route.
 /// </summary>
 internal static class McpServiceCollectionExtensions
 {
     internal const string SdkLogCategory = "ModelContextProtocol";
+    internal const string EventLogProviderAlias = "EventLog";
     internal const string NoRequestServicesMessage = "The MCP request has no service scope.";
 
     private static readonly string LibraryVersion =
@@ -63,6 +67,12 @@ internal static class McpServiceCollectionExtensions
         services.AddLogging(logging => logging
             .AddFilter(SdkLogCategory, LogLevel.None)
             .AddFilter(typeof(McpTokenAuthenticationHandler).FullName, LogLevel.Warning));
+        services.Configure<LoggerFilterOptions>(filters =>
+        {
+            filters.Rules.Add(new LoggerFilterRule(EventLogProviderAlias, SdkLogCategory, LogLevel.None, filter: null));
+            filters.Rules.Add(new LoggerFilterRule(
+                EventLogProviderAlias, typeof(McpTokenAuthenticationHandler).FullName, LogLevel.Warning, filter: null));
+        });
         services.AddAuthentication()
             .AddScheme<McpTokenSchemeOptions, McpTokenAuthenticationHandler>(KcMcpAuthentication.SchemeName, configureOptions: null);
         services.AddAuthorizationCore(authorization => authorization.AddPolicy(

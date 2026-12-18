@@ -6,6 +6,7 @@ using Klacks.Common.Api.Mcp.Tokens;
 using Klacks.Common.Api.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Mcp;
@@ -44,6 +45,25 @@ public class McpRegistrationTests
         scope.ServiceProvider.GetRequiredService<IMcpTokenVisibility>().ShouldBeOfType<AppVisibility>();
     }
 
+    [Test]
+    public void The_sdk_stays_silent_and_the_handler_at_warning_also_for_the_event_log_provider_and_its_default_rule()
+    {
+        using var services = Build(enabled: true, before: collection => collection.AddLogging(logging => logging
+            .AddProvider(new EventLogStandIn())
+            .AddFilter<EventLogStandIn>(null, LogLevel.Warning)));
+        var factory = services.GetRequiredService<ILoggerFactory>();
+
+        factory.CreateLogger("ModelContextProtocol.Server.McpServer").IsEnabled(LogLevel.Critical).ShouldBeFalse();
+        factory.CreateLogger(typeof(Klacks.Common.Api.Mcp.Auth.McpTokenAuthenticationHandler).FullName!).IsEnabled(LogLevel.Information).ShouldBeFalse();
+        Klacks.Common.Api.Mcp.Guards.McpGuards.LogFilterViolations(services).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_stand_in_carries_the_alias_of_the_real_event_log_provider() =>
+        System.Reflection.CustomAttributeExtensions.GetCustomAttribute<ProviderAliasAttribute>(
+                typeof(Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider))!.Alias
+            .ShouldBe(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<ProviderAliasAttribute>(typeof(EventLogStandIn))!.Alias);
+
     private static ServiceProvider Build(bool enabled, Action<IServiceCollection>? before = null)
     {
         var collection = new ServiceCollection().AddLogging();
@@ -61,5 +81,27 @@ public class McpRegistrationTests
     private sealed class AppVisibility : IMcpTokenVisibility
     {
         public Expression<Func<McpAccessToken, bool>> Visible() => _ => true;
+    }
+
+    [ProviderAlias("EventLog")]
+    private sealed class EventLogStandIn : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new AlwaysOnLogger();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class AlwaysOnLogger : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+        }
     }
 }
