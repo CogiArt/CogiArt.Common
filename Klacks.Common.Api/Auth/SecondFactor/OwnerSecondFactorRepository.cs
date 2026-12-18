@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Common.Api.Auth.SecondFactor;
@@ -112,7 +113,10 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context) : IO
         }
     }
 
-    private Task<int> RevokeOthersAsync(DateTime revokedUtc, Guid keptSessionId) =>
-        context.Set<OwnerSession>().Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
+    private async Task RevokeOthersAsync(DateTime revokedUtc, Guid keptSessionId)
+    {
+        await context.Set<OwnerSession>().Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None);
+        await PairedDeviceLifecycle.RevokeAllAsync(context, revokedUtc);
+    }
 }

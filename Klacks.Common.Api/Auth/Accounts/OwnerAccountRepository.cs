@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Common.Api.Auth.Accounts;
@@ -57,6 +58,7 @@ public sealed class OwnerAccountRepository<TContext>(TContext context) : IOwnerA
         await context.Set<OwnerSession>()
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), none);
+        await PairedDeviceLifecycle.RevokeAllAsync(context, changedUtc);
         await transaction.CommitAsync(none);
         return true;
     }

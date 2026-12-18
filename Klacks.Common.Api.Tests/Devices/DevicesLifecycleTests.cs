@@ -1,0 +1,116 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.Maintenance;
+using Klacks.Common.Api.Auth.SecondFactor;
+using Klacks.Common.Api.Auth.Sessions;
+using Klacks.Common.Api.Auth.Throttle;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Pairing;
+using Klacks.Common.Api.Devices.Service;
+using Klacks.Common.Api.Devices.Store;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Devices;
+
+/// <summary>
+/// Devices follow the owner's sign-in: a password change, a confirmed authenticator and a removed authenticator revoke every device
+/// (one audit row each, no address); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
+/// pairs. Without the Devices tables the same Auth steps work unchanged.
+/// </summary>
+[TestFixture]
+public class DevicesLifecycleTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+    private static readonly Guid SessionId = Guid.NewGuid();
+    private DevicesTestDbContext _context = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _context = TestDatabase.CreateDevicesContext();
+        var now = Start.UtcDateTime;
+        _context.Add(new OwnerAccount { Id = 1, PasswordHash = "hash", CreatedUtc = now, PasswordChangedUtc = now });
+        _context.Add(new OwnerSession
+        {
+            Id = SessionId, OwnerId = 1, TokenHash = new string('a', 64), CreatedUtc = now, LastSeenUtc = now, AuthenticatedUtc = now,
+            IdleExpiresUtc = now.AddDays(2), AbsoluteExpiresUtc = now.AddDays(7),
+        });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    [TearDown]
+    public void TearDown() => _context.Dispose();
+
+    [Test]
+    public async Task A_password_change_revokes_every_device_with_an_audit_row_each()
+    {
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
+        var changed = Start.UtcDateTime.AddMinutes(1);
+
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context).SavePasswordAsync("new hash", changed, SessionId)).ShouldBeTrue();
+
+        (await _context.Set<PairedDevice>().AsNoTracking().Select(device => device.RevokedUtc).ToListAsync()).ShouldAllBe(revoked => revoked == changed);
+        var audit = await _context.Set<DeviceEvent>().AsNoTracking().ToListAsync();
+        audit.Count.ShouldBe(2);
+        audit.ShouldAllBe(row => row.Kind == DeviceEventKind.RevokedWithSessions && row.DeviceId != null && row.IpHash == null);
+    }
+
+    [Test]
+    public async Task Confirming_and_removing_the_authenticator_revoke_every_device()
+    {
+        var repository = new OwnerSecondFactorRepository<DevicesTestDbContext>(_context);
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
+
+        (await repository.EnableTotpAsync("protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        (await ActiveCountAsync()).ShouldBe(0);
+
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime.AddMinutes(2));
+        (await repository.DisableTotpAsync(Start.UtcDateTime.AddMinutes(3), SessionId)).ShouldBeTrue();
+        (await ActiveCountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_reset_deletes_the_devices_keeps_the_audit_and_ends_waiting_codes()
+    {
+        var options = new KlacksCommonOptions();
+        options.Devices.Enabled = true;
+        KcDevicesOptionsTests.Valid(options.Devices);
+        var time = new ManualTimeProvider(Start);
+        var codes = new PendingPairingCodeStore(Options.Create(options));
+        var repository = new PairedDeviceRepository<DevicesTestDbContext>(_context);
+        var owner = new DeviceService(repository, codes, new SingleOwnerId(), Options.Create(options), time);
+        var pairing = new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time);
+        var first = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", CancellationToken.None)).Created!.Code;
+        (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
+            .Outcome.ShouldBe(DevicePairOutcome.Paired);
+        var waiting = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", CancellationToken.None)).Created!.Code;
+
+        await new OwnerReset<DevicesTestDbContext>(_context).ResetAsync(Start.UtcDateTime);
+
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
+        (await _context.Set<DeviceEvent>().CountAsync()).ShouldBe(1);
+        (await pairing.PairAsync(new DevicePairRequest(waiting, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
+            .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+    }
+
+    [Test]
+    public async Task Without_the_devices_tables_the_auth_steps_work_unchanged()
+    {
+        await using var context = new AuthOnlyTestDbContext(
+            new DbContextOptionsBuilder<AuthOnlyTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
+
+        (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+        (await new OwnerSecondFactorRepository<AuthOnlyTestDbContext>(context).EnableTotpAsync("p", 1, Start.UtcDateTime, [], SessionId)).ShouldBeTrue();
+        await new OwnerReset<AuthOnlyTestDbContext>(context).ResetAsync(Start.UtcDateTime);
+    }
+
+    private Task<int> ActiveCountAsync() => _context.Set<PairedDevice>().CountAsync(device => device.RevokedUtc == null);
+}

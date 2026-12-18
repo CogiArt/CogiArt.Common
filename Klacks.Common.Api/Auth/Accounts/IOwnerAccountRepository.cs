@@ -12,7 +12,7 @@ public interface IOwnerAccountRepository
     /// <summary>Adds the owner (and its first recovery codes) only while none exists; false when another setup came first.</summary>
     Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes);
 
-    /// <summary>Stores a new password hash and revokes every other session, in one transaction.</summary>
+    /// <summary>Stores a new password hash and revokes every other session and every paired device (Devices area), in one transaction.</summary>
     Task<bool> SavePasswordAsync(string passwordHash, DateTime changedUtc, Guid keptSessionId);
 
     /// <summary>Replaces the hash after a rehash, only while it is still <paramref name="verifiedPasswordHash"/>.</summary>

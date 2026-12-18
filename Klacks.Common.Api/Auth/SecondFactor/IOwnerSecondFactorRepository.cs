@@ -14,10 +14,10 @@ public interface IOwnerSecondFactorRepository
     /// <summary>Stores the step as the last accepted one, only while an authenticator is set up and no later step was accepted.</summary>
     Task<bool> TryAcceptTotpStepAsync(long step);
 
-    /// <summary>Sets up the authenticator, replaces the recovery codes and revokes every other session, in one transaction.</summary>
+    /// <summary>Sets up the authenticator, replaces the recovery codes and revokes every other session and every paired device (Devices area), in one transaction.</summary>
     Task<bool> EnableTotpAsync(string protectedSecret, long confirmedStep, DateTime enrolledUtc, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, Guid keptSessionId);
 
-    /// <summary>Removes the authenticator and every recovery code and revokes every other session, in one transaction.</summary>
+    /// <summary>Removes the authenticator and every recovery code and revokes every other session and every paired device (Devices area), in one transaction.</summary>
     Task<bool> DisableTotpAsync(DateTime disabledUtc, Guid keptSessionId);
 
     /// <summary>Replaces every recovery code, while an authenticator is set up.</summary>
