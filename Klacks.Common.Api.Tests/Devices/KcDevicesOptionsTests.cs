@@ -33,7 +33,7 @@ public class KcDevicesOptionsTests
         options.GlobalPairingFailureIntervalMilliseconds.ShouldBe(1000);
         options.MaxActiveDevices.ShouldBe(10);
         options.IdleExpiryDays.ShouldBe(90);
-        options.MaxLifetimeDays.ShouldBeNull();
+        options.MaxLifetimeDays.ShouldBe(365);
         options.LastUsedWriteIntervalSeconds.ShouldBe(300);
         options.RetentionDays.ShouldBe(30);
         options.EventRetentionDays.ShouldBe(180);

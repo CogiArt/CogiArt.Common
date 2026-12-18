@@ -6,6 +6,7 @@ using Klacks.Common.Api.Auth.SecondFactor;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices;
 using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
@@ -22,7 +23,7 @@ namespace Klacks.Common.Api.Tests.Devices;
 /// Devices follow the owner's sign-in: a password change, a confirmed authenticator and a removed authenticator revoke every device
 /// (one audit row each, no address) and end every waiting pairing code at the same moment, even one made by the changing session (one
 /// burnt row each); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
-/// pairs. Without the Devices tables the same Auth steps work unchanged.
+/// pairs. Signing out the other sessions keeps the devices; a device ends a year after pairing by default. Without the Devices tables the same Auth steps work unchanged.
 /// </summary>
 [TestFixture]
 public class DevicesLifecycleTests
@@ -111,6 +112,27 @@ public class DevicesLifecycleTests
         (await pairing.PairAsync(new DevicePairRequest(second, "Laptop", null, null), new DeviceClient("203.0.113.8", null, Server)))
             .Outcome.ShouldNotBe(DevicePairOutcome.Paired);
         (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.CodeBurnt)).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Signing_out_the_other_sessions_keeps_the_devices()
+    {
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
+
+        await new OwnerSessionRepository<DevicesTestDbContext>(_context).RevokeOthersAsync(SessionId, Start.UtcDateTime.AddMinutes(1));
+
+        (await ActiveCountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public void A_device_paired_a_year_ago_has_expired_even_when_used_daily()
+    {
+        var options = new KcDevicesOptions();
+        var paired = Start.UtcDateTime;
+        var device = new PairedDevice { CreatedUtc = paired, LastUsedUtc = paired.AddDays(365) };
+
+        device.StateAt(DeviceExpiry.At(paired.AddDays(365), options)).ShouldBe(DeviceState.Expired);
+        device.StateAt(DeviceExpiry.At(paired.AddDays(364), options)).ShouldBe(DeviceState.Active);
     }
 
     [Test]
