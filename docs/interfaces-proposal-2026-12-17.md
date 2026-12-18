@@ -507,8 +507,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   local mode warns).
 - **Review follow-ups (2026-12-18):** a TOTP owner never gets a session from the password alone (also under the row lock); a wrong and a
   right password do the same checks (timing); the server mode stops when the owner state cannot be read; unprotected owner routes are a
-  start error. Kept from Distill against the review: one sign-in request (no pending ticket) and PBKDF2 for recovery codes (instead of
-  HMAC with an app key).
+  start error; the recovery-code way counts with the strike rule. Not followed from the review: a separate pending ticket (one sign-in
+  request as in Distill) and HMAC for recovery codes (PBKDF2 kept, so Distill's rows keep verifying).
 - **UI:** separate entry `@klacks/common/auth` (sign-in, setup, TOTP card with QR via `uqr`, recovery codes once, step-up, sign-in log),
   de/en/fr/it; core stays free of it (guard).
 - **6c passkeys:** not built; next.

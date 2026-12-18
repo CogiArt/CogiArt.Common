@@ -1293,7 +1293,8 @@ app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName);             // token ro
 - **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
   codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
   `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`). Both run instead of
-  the host and never print a password.
+  the host and never print a password. A running host keeps refusing the setup after a reset (its setup code was retired at the
+  first setup, sessions are gone): **restart it**; the start issues a new setup code where one is needed (the command says so).
 
 | Route | Kind | Notes |
 | --- | --- | --- |
@@ -1324,21 +1325,25 @@ A guard keeps storage and console out of the entry.
 
 #### Switching Distill to this area
 
-- Tables, columns and routes keep Distill's names (`owner_account`, `owner_session`, `owner_recovery_code`, `sign_in_event`,
-  `auth_throttle`; `api/session/...`), so `dotnet ef migrations add` must show no change; compare once before the switch.
+- **Not verified against Distill's model:** tables, columns and routes were taken over with Distill's names (`owner_account`,
+  `owner_session`, `owner_recovery_code`, `sign_in_event`, `auth_throttle`; `api/session/...`), but the library adds rows and keys of
+  its own to `auth_throttle` (strike markers, strike budget, known-good addresses) and was not diffed against Distill's snapshot; run
+  `dotnet ef migrations add` once before the switch and read the result.
 - Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
   kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
 - Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
-  `SchemeName`), set `SecretPurpose` to Distill's existing TOTP purpose so stored secrets still open, and `CookieName` to its cookie.
+  `SchemeName`), set `CookieName` to its cookie. Whether Distill's stored TOTP secrets open with `SecretPurpose` set to Distill's purpose is **not
+  verified** (it needs the same protector chain and payload encoding); if not, the owner sets up the authenticator again after the switch.
 - Pennino's server mode (plan section 11 item 2, O3/A12): `RequireSetupCode` + `SetupCodeFile`, authenticator at setup, `--setup-link`
   for the first owner, `--reset-owner --confirm` as the recovery path.
 
 #### Deviations from Distill
 
 - Recovery codes and TOTP are checked in the same single sign-in request as in Distill (no separate "second factor pending" ticket);
-  the equal-work rule (both checks always run) and the brake replace the ticket's purpose. Recovery codes stay PBKDF2-hashed as in
-  Distill (a review asked for HMAC; not done, see the report of 2026-12-18).
-- Spray defence for the password path (strike budget per lock, known-good addresses), owner row lock against a password-only session
+  the equal-work rule (both checks always run) and the brake replace the ticket's purpose. **Review instruction not followed:**
+  recovery codes stay PBKDF2-hashed as in Distill instead of HMAC-SHA256 with an app key, so Distill's existing rows keep verifying
+  without a format switch; the cost is up to 11 PBKDF2 checks per recovery attempt, bounded by `rc:ip` and the password-way brake.
+- Spray defence for the password path and the recovery-code way (strike budget per lock, known-good addresses), owner row lock against a password-only session
   racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Distill.
 - The pending TOTP set-up lives in memory (one instance); Distill does the same.
 
