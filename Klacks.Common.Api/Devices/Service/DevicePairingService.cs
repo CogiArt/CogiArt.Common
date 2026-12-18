@@ -20,7 +20,8 @@ namespace Klacks.Common.Api.Devices.Service;
 /// device limit and stores the device with its audit row. From the reservation to the end one try/finally holds the code: it goes back
 /// to waiting (device limit, or any failure before the store answered) unless it was completed or discarded; once the store reports the
 /// device row committed it is never released again. The audit of a burnt code and clearing the brake are best effort (logged, never
-/// turning a try or a pairing into an error). A code whose session ended is dropped. Only the token's hash is stored; the token is returned once.
+/// turning a try or a pairing into an error). A code whose session ended is dropped; a code ended while its device was written (password
+/// or authenticator change, owner reset) hands out no token and its device is revoked. Only the token's hash is stored; the token is returned once.
 /// </summary>
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>
@@ -37,6 +38,8 @@ public sealed class DevicePairingService(
     ILogger<DevicePairingService> logger)
 {
     private const string BurntAuditFailedMessage = "The audit row of a burnt pairing code could not be written ({ErrorType}).";
+    private const string EndedRevokeFailedMessage =
+        "A device paired with a code that was ended meanwhile could not be revoked; its token was never handed out ({ErrorType}).";
     private const string BrakeClearFailedMessage = "The pairing brake could not be cleared after a pairing ({ErrorType}).";
 
     /// <param name="request">The code and the client's description of itself</param>
@@ -97,7 +100,12 @@ public sealed class DevicePairingService(
             switch (outcome)
             {
                 case DeviceAddOutcome.Added:
-                    codes.Complete(code, device.Id);
+                    if (!codes.Complete(code, device.Id))
+                    {
+                        await RevokeEndedAsync(device, now);
+                        return new DevicePairResult(DevicePairOutcome.CodeInvalid);
+                    }
+
                     await ClearBrakeAsync(counter);
                     return new DevicePairResult(
                         DevicePairOutcome.Paired, new DevicePaired(device.Id, generated.PlainKey, device.Scope, client.ServerOrigin));
@@ -148,6 +156,18 @@ public sealed class DevicePairingService(
         catch (Exception exception)
         {
             logger.LogWarning(BurntAuditFailedMessage, exception.GetType().Name);
+        }
+    }
+
+    private async Task RevokeEndedAsync(PairedDevice device, DateTime now)
+    {
+        try
+        {
+            await devices.RevokeAsync(device.OwnerId, device.Id, now, DeviceAudit.Event(DeviceEventKind.RevokedWithSessions, now, null));
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(EndedRevokeFailedMessage, exception.GetType().Name);
         }
     }
 

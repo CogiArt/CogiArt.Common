@@ -20,12 +20,15 @@ namespace Klacks.Common.Api.Tests.Devices;
 
 /// <summary>
 /// Devices follow the owner's sign-in: a password change, a confirmed authenticator and a removed authenticator revoke every device
-/// (one audit row each, no address); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
+/// (one audit row each, no address) and end every waiting pairing code at the same moment, even one made by the changing session (one
+/// burnt row each); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
 /// pairs. Without the Devices tables the same Auth steps work unchanged.
 /// </summary>
 [TestFixture]
 public class DevicesLifecycleTests
 {
+    private const string Ip = "203.0.113.7";
+    private const string Server = "https://example.org";
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
     private static readonly Guid SessionId = Guid.NewGuid();
     private DevicesTestDbContext _context = null!;
@@ -79,6 +82,38 @@ public class DevicesLifecycleTests
     }
 
     [Test]
+    public async Task A_code_made_before_a_password_change_no_longer_pairs_even_from_the_changing_session()
+    {
+        var (owner, pairing, codes) = Services();
+        var code = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+
+        (await pairing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
+            .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
+        (await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync()).Kind.ShouldBe(DeviceEventKind.CodeBurnt);
+    }
+
+    [Test]
+    public async Task Setting_up_and_removing_the_authenticator_end_waiting_codes()
+    {
+        var (owner, pairing, codes) = Services();
+        var repository = new OwnerSecondFactorRepository<DevicesTestDbContext>(_context, codes);
+        var first = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+
+        (await repository.EnableTotpAsync("protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        var second = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+        (await repository.DisableTotpAsync(Start.UtcDateTime.AddMinutes(2), SessionId)).ShouldBeTrue();
+
+        (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
+            .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        (await pairing.PairAsync(new DevicePairRequest(second, "Laptop", null, null), new DeviceClient("203.0.113.8", null, Server)))
+            .Outcome.ShouldNotBe(DevicePairOutcome.Paired);
+        (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.CodeBurnt)).ShouldBe(2);
+    }
+
+    [Test]
     public async Task A_reset_deletes_the_devices_keeps_the_audit_and_ends_waiting_codes()
     {
         var options = new KlacksCommonOptions();
@@ -112,6 +147,21 @@ public class DevicesLifecycleTests
         (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
         (await new OwnerSecondFactorRepository<AuthOnlyTestDbContext>(context).EnableTotpAsync("p", 1, Start.UtcDateTime, [], SessionId)).ShouldBeTrue();
         await new OwnerReset<AuthOnlyTestDbContext>(context).ResetAsync(Start.UtcDateTime);
+    }
+
+    private (DeviceService Owner, DevicePairingService Pairing, PendingPairingCodeStore Codes) Services()
+    {
+        var options = new KlacksCommonOptions();
+        options.Devices.Enabled = true;
+        KcDevicesOptionsTests.Valid(options.Devices);
+        var time = new ManualTimeProvider(Start);
+        var codes = new PendingPairingCodeStore(Options.Create(options));
+        var repository = new PairedDeviceRepository<DevicesTestDbContext>(_context);
+        return (
+            new DeviceService(repository, codes, new SingleOwnerId(), Options.Create(options), time),
+            new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time,
+                NullLogger<DevicePairingService>.Instance),
+            codes);
     }
 
     private Task<int> ActiveCountAsync() => _context.Set<PairedDevice>().CountAsync(device => device.RevokedUtc == null);

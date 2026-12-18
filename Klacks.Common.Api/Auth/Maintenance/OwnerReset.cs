@@ -5,6 +5,7 @@ using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.SignInLog;
 using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Mcp.Tokens;
+using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,7 @@ namespace Klacks.Common.Api.Auth.Maintenance;
 /// required).
 /// </summary>
 /// <param name="context">The app's database context</param>
-public sealed class OwnerReset<TContext>(TContext context) : IOwnerReset
+public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerReset
     where TContext : DbContext
 {
     private const string DatabaseNameFormat = "{0} on {1}";
@@ -45,7 +46,7 @@ public sealed class OwnerReset<TContext>(TContext context) : IOwnerReset
             await context.Set<McpAccessToken>().ExecuteDeleteAsync(none);
         }
 
-        await PairedDeviceLifecycle.DeleteAllAsync(context);
+        await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);

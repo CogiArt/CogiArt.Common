@@ -22,6 +22,7 @@ internal static class DevicesServiceCollectionExtensions
     {
         services.TryAddScoped<IPairedDeviceRepository, PairedDeviceRepository<TContext>>();
         services.TryAddSingleton<PendingPairingCodeStore>();
+        services.TryAddSingleton<IPairingCodeRevoker>(provider => provider.GetRequiredService<PendingPairingCodeStore>());
         services.TryAddScoped<DeviceService>();
         services.TryAddScoped<DevicePairingService>();
         services.AddHostedService<DevicesSweepService>();

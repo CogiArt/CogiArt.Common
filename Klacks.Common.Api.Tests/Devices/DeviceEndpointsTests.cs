@@ -100,6 +100,18 @@ public class DeviceEndpointsTests
     }
 
     [Test]
+    public async Task A_password_change_ends_the_waiting_code_of_the_same_session()
+    {
+        var cookie = await _host.SetUpOwnerAsync();
+        var code = await CodeAsync(cookie);
+
+        (await _host.PostAsync("/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "a new long password" }, cookie))
+            .IsSuccessStatusCode.ShouldBeTrue();
+
+        (await Pair(new { code, name = "Laptop" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
     public async Task One_address_is_throttled_with_retry_after()
     {
         var cookie = await _host.SetUpOwnerAsync();

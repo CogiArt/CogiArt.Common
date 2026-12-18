@@ -3,6 +3,7 @@
 using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,7 @@ namespace Klacks.Common.Api.Auth.SecondFactor;
 /// lock a new session takes) until the commit.
 /// </summary>
 /// <param name="context">The app's database context</param>
-public sealed class OwnerSecondFactorRepository<TContext>(TContext context) : IOwnerSecondFactorRepository
+public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerSecondFactorRepository
     where TContext : DbContext
 {
     private DbSet<OwnerAccount> Owners => context.Set<OwnerAccount>();
@@ -117,6 +118,6 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context) : IO
     {
         await context.Set<OwnerSession>().Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None);
-        await PairedDeviceLifecycle.RevokeAllAsync(context, revokedUtc);
+        await PairedDeviceLifecycle.RevokeAllAsync(context, revokedUtc, pairingCodes);
     }
 }

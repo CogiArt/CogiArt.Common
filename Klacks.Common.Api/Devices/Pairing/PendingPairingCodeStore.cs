@@ -19,10 +19,11 @@ namespace Klacks.Common.Api.Devices.Pairing;
 /// device id) or releases it (back to waiting, its own count taken back: a refusal after the code was right never burns it).
 /// </summary>
 /// <param name="options">The wrong-try limit</param>
-public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> options)
+public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> options) : IPairingCodeRevoker
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<int, Entry> _codes = [];
+    private readonly HashSet<PendingPairingCode> _ended = new(ReferenceEqualityComparer.Instance);
     private DateTime _nextTryUtc = DateTime.MinValue;
 
     /// <summary>Makes a new code for the owner (replacing a waiting one) and returns it in its shown form, once.</summary>
@@ -91,26 +92,70 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
     }
 
     /// <summary>Marks a reserved code as used for the device.</summary>
-    public void Complete(PendingPairingCode code, Guid deviceId) =>
+    /// <returns>False when the code was ended (<see cref="EndAll"/>) while it was reserved: the device must not stay</returns>
+    public bool Complete(PendingPairingCode code, Guid deviceId)
+    {
+        lock (_gate)
+        {
+            if (_ended.Remove(code))
+            {
+                return false;
+            }
+        }
+
         Update(code, entry =>
         {
             entry.State = PairingCodeState.Paired;
             entry.DeviceId = deviceId;
         });
+        return true;
+    }
 
-    /// <summary>Puts a reserved code back to waiting and takes back the count of the right try.</summary>
-    public void Release(PendingPairingCode code) =>
+    /// <summary>Ends every code at once (password change, authenticator change, owner reset); a reserved one is remembered as ended.</summary>
+    public int EndAll()
+    {
+        lock (_gate)
+        {
+            var open = 0;
+            foreach (var entry in _codes.Values)
+            {
+                if (entry.State == PairingCodeState.Reserved)
+                {
+                    _ended.Add(entry.Code);
+                    open++;
+                }
+                else if (entry.State == PairingCodeState.Waiting)
+                {
+                    open++;
+                }
+            }
+
+            _codes.Clear();
+            return open;
+        }
+    }
+
+    /// <summary>Puts a reserved code back to waiting and takes back the count of the right try (an ended code stays ended).</summary>
+    public void Release(PendingPairingCode code)
+    {
+        lock (_gate)
+        {
+            _ended.Remove(code);
+        }
+
         Update(code, entry =>
         {
             entry.State = PairingCodeState.Waiting;
             entry.Failures--;
         });
+    }
 
     /// <summary>Ends a reserved code for good (its session ended).</summary>
     public void Discard(PendingPairingCode code)
     {
         lock (_gate)
         {
+            _ended.Remove(code);
             if (_codes.TryGetValue(code.OwnerId, out var entry) && ReferenceEquals(entry.Code, code))
             {
                 _codes.Remove(code.OwnerId);
@@ -124,15 +169,6 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
         lock (_gate)
         {
             _codes.Remove(ownerId);
-        }
-    }
-
-    /// <summary>Ends every code (the owner reset).</summary>
-    public void Clear()
-    {
-        lock (_gate)
-        {
-            _codes.Clear();
         }
     }
 

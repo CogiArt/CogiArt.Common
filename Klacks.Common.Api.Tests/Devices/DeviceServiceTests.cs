@@ -162,6 +162,19 @@ public class DeviceServiceTests
     }
 
     [Test]
+    public async Task A_code_ended_while_its_device_is_written_hands_out_no_token_and_revokes_the_device()
+    {
+        var code = await CodeAsync();
+
+        var result = await Pairing(repository: new EndingRepository(Repository(), _codes)).PairAsync(
+            new DevicePairRequest(code, "Laptop", null, null), Client(Ip));
+
+        result.Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        result.Paired.ShouldBeNull();
+        (await _context.Set<PairedDevice>().AsNoTracking().SingleAsync()).RevokedUtc.ShouldNotBeNull();
+    }
+
+    [Test]
     public async Task A_failing_audit_of_a_burnt_code_never_breaks_the_try()
     {
         _options.Devices.MaxPairingFailures = 1;
@@ -433,6 +446,41 @@ public class DeviceServiceTests
         public Task<bool> RevokeAsync(int ownerId, Guid id, DateTime revokedUtc, DeviceEvent revoked) => inner.RevokeAsync(ownerId, id, revokedUtc, revoked);
 
         public Task AddEventsAsync(IReadOnlyList<DeviceEvent> events) => throw new InvalidOperationException("audit down");
+
+        public Task<IReadOnlyList<DeviceEvent>> ListEventsAsync(int skip, int take, CancellationToken cancellationToken) =>
+            inner.ListEventsAsync(skip, take, cancellationToken);
+
+        public Task<int> DeleteEndedAsync(DateTime revokedBeforeUtc, DeviceExpiry expiredAt, CancellationToken cancellationToken) =>
+            inner.DeleteEndedAsync(revokedBeforeUtc, expiredAt, cancellationToken);
+
+        public Task<int> DeleteEventsBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) => inner.DeleteEventsBeforeAsync(cutoffUtc, cancellationToken);
+    }
+
+    private sealed class EndingRepository(IPairedDeviceRepository inner, IPairingCodeRevoker codes) : IPairedDeviceRepository
+    {
+        public Task<DeviceAddOutcome> AddAsync(PairedDevice device, Guid sessionId, int maxActive, DeviceExpiry expiry, DeviceEvent paired)
+        {
+            codes.EndAll();
+            return inner.AddAsync(device, sessionId, maxActive, expiry, paired);
+        }
+
+        public Task<int> CountActiveAsync(int ownerId, DeviceExpiry expiry, CancellationToken cancellationToken) =>
+            inner.CountActiveAsync(ownerId, expiry, cancellationToken);
+
+        public Task<PairedDevice?> FindActiveByHashAsync(string tokenHash, DeviceExpiry expiry, CancellationToken cancellationToken) =>
+            inner.FindActiveByHashAsync(tokenHash, expiry, cancellationToken);
+
+        public Task TouchAsync(Guid id, DateTime usedUtc, string? ip, DateTime touchedBeforeUtc, CancellationToken cancellationToken) =>
+            inner.TouchAsync(id, usedUtc, ip, touchedBeforeUtc, cancellationToken);
+
+        public Task<IReadOnlyList<PairedDevice>> ListAsync(int ownerId, int limit, CancellationToken cancellationToken) =>
+            inner.ListAsync(ownerId, limit, cancellationToken);
+
+        public Task<bool> RenameAsync(int ownerId, Guid id, string? label, DeviceEvent renamed) => inner.RenameAsync(ownerId, id, label, renamed);
+
+        public Task<bool> RevokeAsync(int ownerId, Guid id, DateTime revokedUtc, DeviceEvent revoked) => inner.RevokeAsync(ownerId, id, revokedUtc, revoked);
+
+        public Task AddEventsAsync(IReadOnlyList<DeviceEvent> events) => inner.AddEventsAsync(events);
 
         public Task<IReadOnlyList<DeviceEvent>> ListEventsAsync(int skip, int take, CancellationToken cancellationToken) =>
             inner.ListEventsAsync(skip, take, cancellationToken);

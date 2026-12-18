@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,7 @@ namespace Klacks.Common.Api.Auth.Accounts;
 /// password change updates the row (holding its row lock until the commit) and revokes every other session in one transaction.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
-public sealed class OwnerAccountRepository<TContext>(TContext context) : IOwnerAccountRepository
+public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerAccountRepository
     where TContext : DbContext
 {
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) =>
@@ -58,7 +59,7 @@ public sealed class OwnerAccountRepository<TContext>(TContext context) : IOwnerA
         await context.Set<OwnerSession>()
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), none);
-        await PairedDeviceLifecycle.RevokeAllAsync(context, changedUtc);
+        await PairedDeviceLifecycle.RevokeAllAsync(context, changedUtc, pairingCodes);
         await transaction.CommitAsync(none);
         return true;
     }

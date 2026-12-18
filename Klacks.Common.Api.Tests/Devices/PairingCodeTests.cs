@@ -163,6 +163,33 @@ public class PairingCodeTests
     }
 
     [Test]
+    public void Ending_every_code_burns_waiting_and_reserved_ones_and_a_late_completion_learns_it()
+    {
+        var store = Store();
+        var waiting = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        var reservedCode = store.Create(2, Session, null, "fetch", Now, Lifetime);
+        var reserved = store.Reserve(HashOf(reservedCode), Now).Code.ShouldNotBeNull();
+
+        ((IPairingCodeRevoker)store).EndAll().ShouldBe(2);
+
+        store.Complete(reserved, Guid.NewGuid()).ShouldBeFalse();
+        store.Status(1, Now).State.ShouldBe(PairingCodeState.None);
+        store.Reserve(HashOf(waiting), Second(1)).Code.ShouldBeNull();
+        ((IPairingCodeRevoker)store).EndAll().ShouldBe(0);
+    }
+
+    [Test]
+    public void A_completion_after_the_owner_asked_for_a_new_code_still_counts()
+    {
+        var store = Store();
+        var first = store.Create(1, Session, null, "fetch", Now, Lifetime);
+        var reserved = store.Reserve(HashOf(first), Now).Code.ShouldNotBeNull();
+        store.Create(1, Session, null, "fetch", Now, Lifetime);
+
+        store.Complete(reserved, Guid.NewGuid()).ShouldBeTrue();
+    }
+
+    [Test]
     public async Task Parallel_tries_with_the_right_code_reserve_it_once()
     {
         var store = Store();
