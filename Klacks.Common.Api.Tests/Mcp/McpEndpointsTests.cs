@@ -340,6 +340,46 @@ public class McpEndpointsTests
         McpGuardsOf(TestOwnerAuthenticationHandler.SchemeName).ShouldBeEmpty();
     }
 
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task A_post_that_is_not_json_is_415_with_or_without_token_and_fallback_policy(bool fallback, bool withToken)
+    {
+        await StartAsync(services: services =>
+        {
+            if (fallback)
+            {
+                services.AddAuthorization(authorization => authorization.FallbackPolicy =
+                    new AuthorizationPolicyBuilder(TestOwnerAuthenticationHandler.SchemeName).RequireAuthenticatedUser().Build());
+            }
+        });
+        var token = await CreateAsync(Owner);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent("x", Encoding.UTF8, "text/plain") };
+        request.Headers.TryAddWithoutValidation("Accept", McpSdkFactsTests.BothAcceptTypes);
+        if (withToken)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token.Token}");
+        }
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_post_without_content_type_is_415()
+    {
+        await StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(ListTools)) };
+        request.Headers.TryAddWithoutValidation("Accept", McpSdkFactsTests.BothAcceptTypes);
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+    }
+
     [TestCase("GET")]
     [TestCase("DELETE")]
     public async Task With_an_app_fallback_policy_other_methods_are_still_405(string method)

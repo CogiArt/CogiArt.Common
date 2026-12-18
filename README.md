@@ -958,10 +958,12 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   429; every answer of the route and of the owner routes carries `Cache-Control: no-store`. The SDK refuses a JSON-RPC batch with
   400 before any handler runs, so one POST is one message and the limits count messages. A client must send
   `Accept: application/json, text/event-stream` (else 406); answers come as one SSE `event: message`.
-  **Order of the answers (2026-12-18, P4):** every method but POST is answered 405 by an anonymous endpoint, so an app's
-  `FallbackPolicy` no longer turns GET/DELETE into 401. A POST is signed in **first**: without a valid token it gets 401 (or 403/429
-  above) whatever its body, so a non-JSON POST or an oversized body gets 401, not 415/413; the 413 of the route gate and the SDK's
-  406/415 come only after a successful sign-in. A client therefore sees a missing token before a malformed request.
+  **Order of the answers (2026-12-18, P4):** routing hands the SDK's POST endpoint only a JSON body; every other request on the route
+  goes to an anonymous library endpoint, so an app's `FallbackPolicy` cannot turn it into 401: GET, DELETE and the other methods get
+  405 with `Allow: POST`, a POST whose `Content-Type` is not JSON (or missing) gets 415, with or without a token (before, such a POST got
+  405 `Allow: POST`, or 401 under a fallback policy). A JSON POST is signed in **first**: without a valid token it gets 401 (or 403/429
+  above), so an oversized JSON body without a valid token gets 401, not 413; the 413 of the route gate and the SDK's 406 come only after
+  a successful sign-in.
 - **Brake against guessing (before hash and database):** failed sign-ins are counted per client address in a window
   (`FailedSignInsPerAddress` 20 per `FailureWindowSeconds` 60): a full window refuses that address with 429 before any hash or
   lookup (the header is only parsed for its shape first, for the loopback rule below), also for a valid token, until the window ends. A malformed token is refused without lookup once the global window
@@ -1029,7 +1031,8 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   longer read and falls back to the default), `Find` gives
   the status; both only to the same token. `TryStart` answers `TokenBusy` with the id of the token's running job in `JobId` (the one started
   last when `JobsPerToken` > 1; since 2026-12-18, P7), so a tool can tell the caller which job to wait for instead of tracking it
-  itself; `OwnerBusy`, `ProcessBusy` and `StartLimitReached` carry no id (another token's job stays invisible). Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one
+  itself; `OwnerBusy`, `ProcessBusy` and `StartLimitReached` carry no id (another token's job stays invisible). An app that read `JobId != null`
+  as "started" must test `Outcome == Started` instead. Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one
   owner holds at most a quarter of the process slots, a second AI tool of the same owner waits), `JobsPerProcess` 4,
   `JobStartsPerTokenPerHour` 20;
   finished jobs are kept `JobRetentionMinutes` (30), at most `MaxRetainedJobs` (256). **Revoking a token writes the revocation and

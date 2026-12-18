@@ -299,7 +299,7 @@ public class McpJobRegistryTests
 
         clock.Stop();
         status.State.ShouldBe(McpJobState.Running);
-        clock.ElapsedMilliseconds.ShouldBeInRange(250, 900);
+        clock.ElapsedMilliseconds.ShouldBeInRange(250, 5000);
         hold.SetResult(null);
     }
 

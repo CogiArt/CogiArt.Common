@@ -532,17 +532,19 @@ README section 8 (and 10 for P3) updated in the same commit.
 - **P3 Permissions-Policy in the local mode:** sent there too (same option, blank = none, app header wins). **BREAKING:** old: no
   header in the local mode → new: `microphone=(), camera=(), geolocation=()` by default; a local app that serves its page from the
   API and records speech sets `PermissionsPolicy = PermissionsPolicyWithMicrophone`. CSP, X-Frame-Options etc. stay server-only.
-- **P4 405 under a fallback policy:** documented, and the small fix taken: the 405 endpoint for other methods is anonymous, so an
-  app's `FallbackPolicy` no longer turns GET/DELETE into 401. A POST still signs in first, so a non-JSON or oversized POST without a
-  valid token gets 401, and 413/415 come only after the sign-in (documented, not changed).
+- **P4 answers under a fallback policy:** documented, and a small fix taken. Routing gives the SDK's POST endpoint only JSON bodies;
+  everything else on the route lands on the library's catch-all endpoint, which is now anonymous (an app's `FallbackPolicy` turned it
+  into 401) and answers a POST with 415 (before: 405 `Allow: POST`, wrong for a POST), other methods 405 `Allow: POST`. A JSON POST
+  still signs in first, so an oversized one without a valid token gets 401, and 413/406 come only after the sign-in (documented).
 - **P5 scheme-pinned authorize entries:** `RequireScheme(scheme)` adds `[Authorize(AuthenticationSchemes = scheme)]` next to its
   policy, and the MCP route carries `[Authorize(Policy = McpPolicy, AuthenticationSchemes = McpScheme)]`; before, the framework
   added a bare `[Authorize]` (owner routes of every area, MCP route). Effective authorization unchanged (full suite green).
 - **P6 EventLog filter:** the SDK `None` and handler `Warning` filters are also registered for the provider alias `EventLog`,
   whose default provider rule beat the generic filters. Other provider-specific app rules still win (`McpGuards.LogFilterViolations`).
 - **P7 TokenBusy job id:** `McpJobStart.JobId` carries the token's running job (the latest when `JobsPerToken` > 1) on
-  `TokenBusy`; no id on `OwnerBusy`/`ProcessBusy`/`StartLimitReached`.
-- **P8 token state as string:** `McpTokenSummary.State` has a property-level `JsonStringEnumConverter<McpTokenState>`, so it is
+  `TokenBusy`; no id on `OwnerBusy`/`ProcessBusy`/`StartLimitReached`. Contract change: `JobId != null` no longer means "started"; test
+  `Outcome`.
+- **P8 token state as string (contract change for apps without a string enum converter: number → string):** `McpTokenSummary.State` has a property-level `JsonStringEnumConverter<McpTokenState>`, so it is
   `"Active"`/`"Expired"`/`"Revoked"` with no converter and also with an app converter that would write camelCase.
 - **P9 token card:** optional app key `mcp-settings.scope-name.<scope>` per scope (fallback: the scope word); input
   `[showSnippets]` (default true) hides the library's JSON/CLI examples, the plain-http warning stays (moved above the examples);
@@ -554,6 +556,6 @@ README section 8 (and 10 for P3) updated in the same commit.
 - **P12 creation window: not changed.** The library has no label-uniqueness ("name") check, so there is no name-check-vs-insert
   gap; count of active tokens and insert run in one transaction under `LOCK TABLE … SHARE ROW EXCLUSIVE` (self-conflicting, so
   creations of one table serialise). The existing test `Parallel_creations_never_pass_the_limit` (8 parallel creations, limit 3)
-  fails when the lock statement is replaced by `SELECT 1` (checked 2026-12-18) and passes with it, so it proves the guard. The gap
-  Pennino saw belongs to its own former code. Not tested: a creation racing `RevokeAllForOwnerAsync` (expected, not verified: the revoke's
+  fails when the lock statement is replaced by `SELECT 1` (checked 2026-12-18) and passes with it, so it proves the guard. Where exactly
+  Pennino saw its gap was not checked (Pennino's code not read here); the library has none of the two named. Not tested: a creation racing `RevokeAllForOwnerAsync` (expected, not verified: the revoke's
   UPDATE waits for the table lock and its execution snapshot then sees the new row; `IMcpOwnerGate` covers it at sign-in anyway).

@@ -92,7 +92,7 @@ public class LocalModeTests
         answer.StatusCode.ShouldBe(expected);
         answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single().ShouldBe(KcHostingOptions.DefaultPermissionsPolicy);
         answer.Headers.Contains("X-Frame-Options").ShouldBeFalse();
-        answer.Content.Headers.Contains("Content-Security-Policy").ShouldBeFalse();
+        answer.Headers.Contains("Content-Security-Policy").ShouldBeFalse();
     }
 
     [Test]
