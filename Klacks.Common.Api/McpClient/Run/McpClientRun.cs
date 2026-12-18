@@ -22,7 +22,10 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
 /// then calls, or answers ToolChanged. A writing tool (accepted read-only hint not true) whose call left the client and then broke off
 /// without a refusal (no answer, an answer that broke off or stalled until the deadline, a server error) ends in OutcomeUnknown: it may
-/// have run, so it is never repeated (its confirmation is used up, the same write in the run is refused as repeated). An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
+/// have run, so it is never repeated (its confirmation is used up, the same write in the run is refused as repeated); a JSON-RPC refusal
+/// code (McpClientRefusalCodes) keeps ProtocolError. When the caller cancels such a call after it was sent, the call is not thrown but
+/// returned and audited as OutcomeUnknown (the audit is saved without the caller's token); a reading call and any call cancelled before
+/// it was sent still throw the cancellation without an audit row. An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
 /// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
@@ -343,10 +346,20 @@ public sealed class McpClientRun
         return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
     }
 
-    private Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
-        McpClientConnection connection, McpClientTool tool, JsonObject values, string token, string? expectedVersion, CancellationToken cancellationToken) =>
-        _services.Remote.CallAsync(
-            connection.BaseUrl, token, tool.Name, values, connection.AcceptedServerName, expectedVersion, Settings.CallDeadlineSeconds, cancellationToken);
+    private async Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
+        McpClientConnection connection, McpClientTool tool, JsonObject values, string token, string? expectedVersion, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _services.Remote.CallAsync(
+                connection.BaseUrl, token, tool.Name, values, connection.AcceptedServerName, expectedVersion, Settings.CallDeadlineSeconds,
+                cancellationToken);
+        }
+        catch (McpClientCallAbortedAfterSendException aborted) when (tool.AcceptedReadOnlyHint != true)
+        {
+            return new McpClientRemoteResult<CallToolResult>(null, McpClientRemoteFailure.Timeout, aborted.DurationMs, CallMayHaveRun: true);
+        }
+    }
 
     private async Task<McpClientCallResult> FailedAsync(
         McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, McpClientCallOutcome failed, int durationMs, string argumentsHmac,

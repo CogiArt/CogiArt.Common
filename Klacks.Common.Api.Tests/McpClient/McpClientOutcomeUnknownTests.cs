@@ -43,6 +43,8 @@ public class McpClientOutcomeUnknownTests
     private const int ResponseCapBytes = 16 * 1024;
     private const int OverCapChars = 40 * 1024;
     private const string RemoteRefusal = "refused by the tool server";
+    private const int ServerDefinedErrorCode = -32099;
+    private const int AppErrorCode = 42;
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ToolHoldLimit = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
@@ -209,14 +211,111 @@ public class McpClientOutcomeUnknownTests
         _peer.CallArguments.ShouldHaveSingleItem();
     }
 
-    [TestCase(true, McpClientCallOutcome.OutcomeUnknown)]
-    [TestCase(false, McpClientCallOutcome.ProtocolError)]
-    public async Task A_json_rpc_error_answer_to_the_call(bool writes, McpClientCallOutcome expected)
+    [TestCase(true, McpErrorCode.InvalidRequest, McpClientCallOutcome.ProtocolError)]
+    [TestCase(true, McpErrorCode.MethodNotFound, McpClientCallOutcome.ProtocolError)]
+    [TestCase(true, McpErrorCode.InvalidParams, McpClientCallOutcome.ProtocolError)]
+    [TestCase(true, McpErrorCode.HeaderMismatch, McpClientCallOutcome.ProtocolError)]
+    [TestCase(true, McpErrorCode.UnsupportedProtocolVersion, McpClientCallOutcome.ProtocolError)]
+    [TestCase(true, McpErrorCode.InternalError, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(true, McpErrorCode.ParseError, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(true, McpErrorCode.MissingRequiredClientCapability, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(true, McpErrorCode.UrlElicitationRequired, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(true, (McpErrorCode)ServerDefinedErrorCode, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(true, (McpErrorCode)AppErrorCode, McpClientCallOutcome.OutcomeUnknown)]
+    [TestCase(false, McpErrorCode.InvalidParams, McpClientCallOutcome.ProtocolError)]
+    [TestCase(false, McpErrorCode.InternalError, McpClientCallOutcome.ProtocolError)]
+    [TestCase(false, (McpErrorCode)AppErrorCode, McpClientCallOutcome.ProtocolError)]
+    public async Task A_json_rpc_error_answer_to_the_call(bool writes, McpErrorCode code, McpClientCallOutcome expected)
     {
-        _peer.OnCall = _ => throw new McpProtocolException(RemoteRefusal, McpErrorCode.InvalidParams);
+        _peer.OnCall = _ => throw new McpProtocolException(RemoteRefusal, code);
 
         (await CallAsync(writes)).Outcome.ShouldBe(expected);
         _peer.Answers.Single(answer => answer.Key == ToolsCallMethod).Value.ShouldBe(StatusCodes.Status200OK);
+    }
+
+    [Test]
+    public async Task A_caller_abort_after_the_write_was_sent_is_returned_and_audited_as_unknown()
+    {
+        _peer.StallCalls = true;
+        var waiting = await WaitingWriteAsync();
+        using var caller = new CancellationTokenSource();
+
+        var call = _run.ConfirmAsync(waiting.Pending!.Id, caller.Token);
+        await WaitUntilAsync(() => _peer.Answers.Any(answer => answer.Key == ToolsCallMethod));
+        await caller.CancelAsync();
+        var result = await call.WaitAsync(HangGuard);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.OutcomeUnknown);
+        result.ConnectionName.ShouldBe(ConnectionName);
+        var audit = await LastAuditAsync();
+        audit.Kind.ShouldBe(McpClientAuditKind.ConfirmationGiven);
+        audit.Outcome.ShouldBe((short)McpClientCallOutcome.OutcomeUnknown);
+        (await _run.ConfirmAsync(waiting.Pending.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.PendingNotFound);
+        (await _run.CallToolAsync(WriteKey, Draft(), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.RepeatedWriteRefused);
+    }
+
+    [Test]
+    public async Task A_caller_abort_while_the_written_tool_runs_is_returned_as_unknown()
+    {
+        using var toolRunning = new ManualResetEventSlim();
+        using var letGo = new ManualResetEventSlim();
+        _peer.OnCall = _ =>
+        {
+            toolRunning.Set();
+            letGo.Wait(ToolHoldLimit);
+            return McpPeerHost.Text(ToolRanText);
+        };
+        var waiting = await WaitingWriteAsync();
+        using var caller = new CancellationTokenSource();
+
+        var call = _run.ConfirmAsync(waiting.Pending!.Id, caller.Token);
+        await WaitUntilAsync(() => toolRunning.IsSet);
+        await caller.CancelAsync();
+        McpClientCallResult result;
+        try
+        {
+            result = await call.WaitAsync(HangGuard);
+        }
+        finally
+        {
+            letGo.Set();
+        }
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.OutcomeUnknown);
+        (await LastAuditAsync()).Outcome.ShouldBe((short)McpClientCallOutcome.OutcomeUnknown);
+    }
+
+    [Test]
+    public async Task A_caller_abort_before_the_write_was_sent_still_throws_without_an_audit_row()
+    {
+        var waiting = await WaitingWriteAsync();
+        var rowsBefore = await AuditCountAsync();
+        _pause.Armed = true;
+        using var caller = new CancellationTokenSource();
+
+        var call = _run.ConfirmAsync(waiting.Pending!.Id, caller.Token);
+        await _pause.Reached.WaitAsync(HangGuard);
+        await caller.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => call.WaitAsync(HangGuard));
+        (await AuditCountAsync()).ShouldBe(rowsBefore);
+        _peer.Methods.ShouldNotContain(ToolsCallMethod);
+        (await _run.ConfirmAsync(waiting.Pending.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.PendingNotFound);
+    }
+
+    [Test]
+    public async Task A_caller_abort_after_a_read_was_sent_still_throws()
+    {
+        _peer.StallCalls = true;
+        var rowsBefore = await AuditCountAsync();
+        using var caller = new CancellationTokenSource();
+
+        var call = _run.CallToolAsync(ReadKey, null, caller.Token);
+        await WaitUntilAsync(() => _peer.Answers.Any(answer => answer.Key == ToolsCallMethod));
+        await caller.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => call.WaitAsync(HangGuard));
+        (await AuditCountAsync()).ShouldBe(rowsBefore);
     }
 
     [Test]
@@ -321,6 +420,12 @@ public class McpClientOutcomeUnknownTests
     {
         await using var context = TestDatabase.CreateMcpClientContext();
         return await context.Set<McpClientCall>().AsNoTracking().OrderByDescending(row => row.Id).FirstAsync();
+    }
+
+    private static async Task<int> AuditCountAsync()
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        return await context.Set<McpClientCall>().CountAsync();
     }
 
     private T Scoped<T>()

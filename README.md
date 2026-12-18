@@ -2106,15 +2106,21 @@ server restarted for real (`McpClientOutcomeUnknownTests`): held before it left 
 deadline after the request went out: `OutcomeUnknown`; unreachable: `Unreachable`; held before it left the client and the host
 gone meanwhile (the body never went out): `Unreachable` (marking the send any earlier turns this case red). A 500 answer and an
 answer over the cap are `OutcomeUnknown` too (run). A reading tool keeps `ProtocolError`/`Timeout`/`ServerError`/`ResponseTooLarge` in
-the same cases. Conservative on purpose: a JSON-RPC error inside a 200 answer (run: the server refused with InvalidParams) also counts
-as unknown for a writing tool, because the library cannot tell a remote refusal from a local break by the exception alone; an app
-that wants that case told apart needs a library change. The confirmation is used up (a second `ConfirmAsync` finds
+the same cases. A JSON-RPC error answer (the SDK's `McpProtocolException`, read by its `ErrorCode`, never by message) is a refusal
+only for the codes that mean "refused before running" (`McpClientRefusalCodes`: -32600 InvalidRequest, -32601 MethodNotFound, -32602
+InvalidParams, -32020 HeaderMismatch, -32022 UnsupportedProtocolVersion): the write keeps `ProtocolError`. Every other code stays
+`OutcomeUnknown` for a write (run for -32603 InternalError, which can follow a partial write; -32700 ParseError, which could also come
+from the client side; -32021 MissingRequiredClientCapability and -32042 UrlElicitationRequired, which a server can raise while the tool
+runs; -32099 and the app code 42). The confirmation is used up (a second `ConfirmAsync` finds
 nothing), the same write with the same arguments in the run is `RepeatedWriteRefused`, the audit row stores `OutcomeUnknown`. The
 result carries `Text` = the English notice naming the connection and `ConnectionName`; `McpClientOutcomeUnknownTexts.For(name,
 language)` gives it in en/de/fr/it ("may have been carried out; do not retry; ask the owner to check in <app>"). **An app or agent
 (Regista included) must never offer a blind retry of an `OutcomeUnknown` call**: the owner checks in the other app first and then
-starts a new call with a new confirmation. A cancellation by the caller is still passed on as an exception without an audit row, as
-for every call.
+starts a new call with a new confirmation. **Caller abort:** when the caller's own token fires after a writing call was sent (and
+no refusal came), the call is not thrown: it returns `OutcomeUnknown` and its audit row is written without the caller's token (run:
+abort while the tool runs and after the answer started; the confirmation stays used up). A reading call aborted after the send and any
+call aborted before the send still throw the cancellation without an audit row (there is no "cancelled" outcome); a read now throws it
+as `McpClientCallAbortedAfterSendException`, an `OperationCanceledException` carrying the caller's token.
 
 **Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token, and for a policy that switches a tool on (Confirm or Allowed; Off never needs it);
 16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,

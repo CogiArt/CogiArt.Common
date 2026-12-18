@@ -21,7 +21,9 @@ namespace Klacks.Common.Api.McpClient.Remote;
 /// handler), runs under a linked token cancelled after its deadline (the body included, because the SDK reads with
 /// <c>ResponseHeadersRead</c>), and disposes the SDK client afterwards (its session-ending DELETE is bounded by
 /// <see cref="McpClientSessionEndHandler"/>). For a tool call the operation carries a <see cref="McpClientCallSendState"/> (through
-/// <see cref="McpClientCallSendHandler.Current"/>), armed right before tools/call, so a failure tells whether the call may have run. A failure is classified by status code and exception type only
+/// <see cref="McpClientCallSendHandler.Current"/>), armed right before tools/call, so a failure tells whether the call may have run (a
+/// JSON-RPC refusal code of <see cref="McpClientRefusalCodes"/> says it did not); a cancellation by the caller after such a send is thrown
+/// as <see cref="McpClientCallAbortedAfterSendException"/>. A failure is classified by status code and exception type only
 /// (<see cref="McpClientRemoteFailure"/>), any exception the SDK throws included (an unknown one is a ProtocolError); only a cancellation
 /// by the caller is passed on. One operation per address runs at a time (<see cref="McpClientConcurrencyGate"/>).
 /// </summary>
@@ -165,21 +167,28 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
         {
             return new(null, identity.Failure, Elapsed(started));
         }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested && MayHaveRun(send, exception))
+        {
+            throw new McpClientCallAbortedAfterSendException(Elapsed(started), exception, cancellationToken);
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(null, McpClientRemoteFailure.Timeout, Elapsed(started), send?.MayHaveRun == true);
+            return new(null, McpClientRemoteFailure.Timeout, Elapsed(started), MayHaveRun(send, null));
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(null, deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested
                 ? McpClientRemoteFailure.Timeout
-                : Classify(exception), Elapsed(started), send?.MayHaveRun == true);
+                : Classify(exception), Elapsed(started), MayHaveRun(send, exception));
         }
         finally
         {
             gate.Release(url);
         }
     }
+
+    private static bool MayHaveRun(McpClientCallSendState? send, Exception? exception) =>
+        send?.MayHaveRun == true && (exception is null || !McpClientRefusalCodes.Refused(exception));
 
     private int Elapsed(long started) => (int)time.GetElapsedTime(started).TotalMilliseconds;
 }
