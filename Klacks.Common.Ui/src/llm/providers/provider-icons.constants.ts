@@ -12,6 +12,6 @@ export const PROVIDER_ICONS = {
   off: faToggleOff,
   edit: faPen,
   add: faPlus,
-  discover: COMMAND_ICONS.lookUp,
+  discover: COMMAND_ICONS.discover,
   remove: faTrash,
 } as const;

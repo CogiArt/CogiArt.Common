@@ -383,7 +383,7 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(discover.getAttribute('title')).toBe('Discover providers');
       expect(discover.getAttribute('aria-label')).toBe('Discover providers');
       expect(textOf(discover)).toBe('');
-      expect(discover.querySelector('svg')?.getAttribute('data-icon')).toBe('magnifying-glass');
+      expect(discover.querySelector('svg')?.getAttribute('data-icon')).toBe('compass');
       expect(discover.classList.contains('icon-command')).toBe(true);
       expect(discover.disabled).toBe(false);
       expect(discover.nextElementSibling).toBe(host.querySelector('.card-head button.add-provider'));
