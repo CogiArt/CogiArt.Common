@@ -2011,15 +2011,29 @@ still ends in a 500 (owner retries).
 ## Development
 
 ```
-dotnet test Klacks.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none
-                                                     # needs PostgreSQL on localhost:5434 (env KLACKS_COMMON_TEST_DB overrides);
-                                                     # the hang timeout aborts a stalled test host after 5 min and names the
-                                                     # running test (one silent 10-min stall was seen on 2026-12-18, cause unknown)
+pwsh scripts/test.ps1                                # ALWAYS run the .NET tests this way (extra args go to dotnet test,
+                                                     # e.g. --filter "FullyQualifiedName~Llm"); needs PostgreSQL on
+                                                     # localhost:5434 (env KLACKS_COMMON_TEST_DB overrides). It adds
+                                                     # --blame-hang-timeout 5m: a stalled test host is aborted after 5 min with
+                                                     # the running test named (one silent 10-min stall was seen on 2026-12-18)
 cd demo/Klacks.Common.Demo.Ui && npm ci && npx ng serve    # http://localhost:4300, proxy to the demo API
 dotnet run --project demo/Klacks.Common.Demo.Api     # http://127.0.0.1:5180, database klacks_common_demo (migrated at start)
 pwsh scripts/verify-fresh-clone.ps1                  # fresh clone of origin/main must build and pass
 ```
 
+**Always run the tests via `scripts/test.ps1`.** All clones on a machine share the database `klacks_common_test`, and a run drops and
+creates it, so two runs at once break each other. Two layers keep them apart:
+
+- `scripts/test.ps1` takes the folder lock `<parent of the repo root>\.kc-testdb.lock` (env `KC_TESTDB_LOCK` overrides, e.g. for a
+  clone outside `C:\Repos`) before the test host starts. It waits up to `-MaxWaitMinutes` (20), retrying every `-RetrySeconds` (30)
+  and naming the holder (clone, PID, start, command from the lock's `owner.json`). A lock whose owner process is gone or that is
+  older than `-MaxAgeMinutes` (90) is taken over with a warning; a lock without `owner.json` (a bare `mkdir` by older tooling) only
+  goes stale by age. The lock is released in `finally`, also on a failure or Ctrl+C, and the exit code is dotnet's. `-NoDb` skips
+  the folder lock for a quick filter.
+- The fixture (`TestDatabaseRunLock`) takes a PostgreSQL session advisory lock in the maintenance database `postgres` before it first
+  touches the test database, on its own unpooled connection held until the test process ends; PostgreSQL drops it when the process
+  ends, also on a crash or kill. So even a raw `dotnet test` (or a `-NoDb` run with a wrong filter) cannot collide; it waits up to
+  4 min (below the hang timeout) and then fails naming the holder. Long waits belong in the script.
 The demo needs no speech service and no key: its API serves a fake Klacks.Stt below `/fake-stt/` (a fixed sentence per language
 with one mishearing of the demo name "Mirabelle"), a fake cleanup service below `/fake-cleanup/` (removes "äh"/"ähm") and a demo
 correction model. `Demo:Speech:CorrectionMode` chooses `fix` (default: capital letter + full stop, `corrected`), `slow` (answers after

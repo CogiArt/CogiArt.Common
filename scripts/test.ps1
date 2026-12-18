@@ -71,7 +71,7 @@ function Test-OwnerAlive {
         return $false
     }
     try {
-        return $process.StartTime.ToUniversalTime().ToString($TimeFormat) -eq $Owner.processStart
+        return $process.StartTime.ToUniversalTime().Ticks -eq [long]$Owner.processStartTicks
     }
     catch {
         return $true
@@ -109,7 +109,7 @@ function New-OwnerFolder {
         token        = $Token
         clone        = $repoRoot
         pid          = $PID
-        processStart = $self.StartTime.ToUniversalTime().ToString($TimeFormat)
+        processStartTicks = $self.StartTime.ToUniversalTime().Ticks
         started      = [DateTime]::Now.ToString($TimeFormat)
         machine      = [Environment]::MachineName
         command      = "dotnet test $Target $($DotnetArguments -join ' ')".Trim()

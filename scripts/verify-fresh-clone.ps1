@@ -1,7 +1,8 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Proves that a fresh clone builds and tests without any local state: it clones the repository into a new folder under
-# C:\Repos\_verify\<timestamp>, runs the .NET tests (they need PostgreSQL on localhost:5434), builds the demo API and runs npm ci,
+# C:\Repos\_verify\<timestamp>, runs the .NET tests through this checkout's scripts\test.ps1 (PostgreSQL on localhost:5434, and the
+# test-database lock of this checkout's folder, not of _verify), builds the demo API and runs npm ci,
 # ng build, ng test and ng lint in demo/Klacks.Common.Demo.Ui only. Klacks.Common.Ui gets no node_modules of its own, so the build
 # also proves that the library sources resolve their packages from the demo app's node_modules. Exits non-zero on the first failure.
 #
@@ -56,7 +57,7 @@ try {
     Assert-NoLibraryNodeModules $clone
 
     $demoUi = Join-Path $clone 'demo\Klacks.Common.Demo.Ui'
-    Invoke-Step 'dotnet test' $clone { dotnet test Klacks.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none }
+    Invoke-Step 'dotnet test (scripts/test.ps1, shared DB lock)' $clone { pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test.ps1') -Target (Join-Path $clone 'Klacks.Common.slnx') }
     Invoke-Step 'dotnet build demo API' $clone { dotnet build demo\Klacks.Common.Demo.Api }
     Invoke-Step 'npm ci (demo UI only)' $demoUi { npm ci --no-audit --no-fund }
     Invoke-Step 'ng build' $demoUi { npx ng build }
