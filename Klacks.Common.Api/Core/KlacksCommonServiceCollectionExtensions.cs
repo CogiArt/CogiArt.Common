@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Secrets;
 using Klacks.Common.Api.LlmSpeech;
@@ -32,7 +33,8 @@ namespace Klacks.Common.Api.Core;
 /// port is the library's own default; a factory registration counts as the app's. At host start
 /// <see cref="KlacksCommonModelCheckService{TContext}"/> compares the app's EF model with the two switches (speech tables exactly when
 /// speech is on, LLM tables exactly when the LLM area is on, the MCP token table exactly when <see cref="KcMcpOptions.Enabled"/> is
-/// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read.
+/// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. The hosting mode
+/// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>.
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -44,6 +46,7 @@ public static class KlacksCommonServiceCollectionExtensions
         var llmEnabled = probe.Llm.Enabled;
         var speechEnabled = probe.Speech.Enabled;
         var mcpEnabled = probe.Mcp.Enabled;
+        var hostingMode = probe.Hosting.Mode;
 
         var options = services.AddOptions<KlacksCommonOptions>();
         if (configure is not null)
@@ -73,6 +76,7 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreNumbersValid(), KcMcpOptions.InvalidNumberMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
+            .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -81,6 +85,7 @@ public static class KlacksCommonServiceCollectionExtensions
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
         services.AddHostedService<KlacksCommonModelCheckService<TContext>>();
+        services.AddKlacksCommonHosting(hostingMode);
         if (llmEnabled)
         {
             services.AddKlacksCommonLlm<TContext>();

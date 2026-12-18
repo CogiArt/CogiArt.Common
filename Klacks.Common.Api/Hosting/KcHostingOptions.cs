@@ -1,0 +1,72 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.Hosting;
+
+/// <summary>
+/// The hosting area: how the app is reached. <see cref="Mode"/> (default <see cref="KcHostingMode.Local"/>) must be set inside the
+/// <c>AddKlacksCommon</c> callback; the local mode changes nothing and only logs warnings. The server mode starts only when the start check
+/// finds every setting in order: the public origin (<see cref="PublicOrigin"/>, https with a DNS name), the way the reverse proxy is
+/// trusted (every listener a Unix domain socket, e.g. <see cref="UnixSocketPath"/>, or a private <see cref="TrustedProxyNetwork"/> over
+/// TCP, never loopback), the key ring (<see cref="KeyRingPath"/>, persisted there and protected by the app's Data Protection setup) and
+/// the data paths (<see cref="DataPaths"/>, each absolute and outside the app's folders; <see cref="RequiredDataPaths"/> names those that
+/// must be set). In the server mode the library trusts forwarded headers only from that proxy, allows only the public host, sends HSTS
+/// (<see cref="HstsMaxAgeDays"/>, <see cref="HstsIncludeSubDomains"/>, <see cref="HstsPreload"/>) and the security headers
+/// (<see cref="ContentSecurityPolicy"/>, <see cref="PermissionsPolicy"/>), and refuses a write from a foreign origin (exact paths in
+/// <see cref="OriginRuleExemptPaths"/> are exempt, e.g. a route that accepts only a bearer token).
+/// </summary>
+public sealed class KcHostingOptions
+{
+    public const int DefaultHstsMaxAgeDays = 365;
+
+    public const string DefaultContentSecurityPolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
+        "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    public const string DefaultPermissionsPolicy = "microphone=(self), camera=(), geolocation=()";
+
+    public const string ModeOutsideCallbackMessage =
+        "options.Hosting.Mode must be set inside the AddKlacksCommon callback; a later Configure cannot switch the hosting mode.";
+
+    public KcHostingMode Mode { get; set; } = KcHostingMode.Local;
+
+    /// <summary>The public address, scheme and host only (e.g. <c>https://app.example.org</c>); required in the server mode.</summary>
+    public string? PublicOrigin { get; set; }
+
+    /// <summary>The absolute path of the Unix domain socket the library makes Kestrel listen on in the server mode; empty for none.</summary>
+    public string? UnixSocketPath { get; set; }
+
+    /// <summary>The network of a reverse proxy elsewhere (CIDR, private, at most /16 or /64); empty when the proxy uses the socket.</summary>
+    public string? TrustedProxyNetwork { get; set; }
+
+    /// <summary>The absolute folder the app persists its Data Protection key ring to; required in the server mode.</summary>
+    public string? KeyRingPath { get; set; }
+
+    /// <summary>The app's named data folders (e.g. files, upload temp); each value must be absolute in the server mode.</summary>
+    public Dictionary<string, string?> DataPaths { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>The names of <see cref="DataPaths"/> that must be set in the server mode.</summary>
+    public IReadOnlyList<string> RequiredDataPaths { get; set; } = [];
+
+    /// <summary>Exact paths (ordinal) the Origin rule of the server mode does not check: routes that accept a bearer token only.</summary>
+    public IReadOnlyList<string> OriginRuleExemptPaths { get; set; } = [];
+
+    public int HstsMaxAgeDays { get; set; } = DefaultHstsMaxAgeDays;
+
+    public bool HstsIncludeSubDomains { get; set; } = true;
+
+    public bool HstsPreload { get; set; }
+
+    public string ContentSecurityPolicy { get; set; } = DefaultContentSecurityPolicy;
+
+    public string PermissionsPolicy { get; set; } = DefaultPermissionsPolicy;
+
+    public bool IsServer => Mode == KcHostingMode.Server;
+
+    /// <summary>The public origin as a browser writes it in the <c>Origin</c> header; null when it is invalid.</summary>
+    public string? NormalizedPublicOrigin => KcPublicOriginRule.Normalize(PublicOrigin);
+
+    /// <summary>The configured data folder of that name; null when it is not set.</summary>
+    /// <param name="name">A key of <see cref="DataPaths"/></param>
+    public string? DataPath(string name) =>
+        DataPaths.TryGetValue(name, out var path) && !string.IsNullOrWhiteSpace(path) ? path : null;
+}

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Mcp;
 using Klacks.Common.Api.Preferences;
@@ -13,6 +14,7 @@ namespace Klacks.Common.Api.Core;
 /// <param name="SupportedUiLanguages">The UI languages the app ships texts for; the server refuses any other. Default: all of <see cref="UiLanguages.All"/></param>
 /// <param name="Llm">The app's language-model tasks, the purpose of its stored keys and the provider switches</param>
 /// <param name="Mcp">The MCP area (access tokens and one MCP route for external AI tools); off by default</param>
+/// <param name="Hosting">How the app is reached: the local mode (default, unchanged) or the server mode behind a reverse proxy</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class KlacksCommonOptions
 {
@@ -23,4 +25,6 @@ public sealed class KlacksCommonOptions
     public KcLlmOptions Llm { get; set; } = new();
 
     public KcMcpOptions Mcp { get; set; } = new();
+
+    public KcHostingOptions Hosting { get; set; } = new();
 }

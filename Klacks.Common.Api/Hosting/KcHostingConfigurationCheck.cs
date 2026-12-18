@@ -1,0 +1,173 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Sockets;
+
+namespace Klacks.Common.Api.Hosting;
+
+/// <summary>
+/// The configuration part of the start check of the server mode (fail closed): it names every setting that is missing or wrong, and the
+/// start stops when it names one. The local mode is never refused. The reverse proxy is trusted in exactly one of two ways. A proxy on
+/// the same server reaches the API over a Unix domain socket: every listener is such a socket and <c>TrustedProxyNetwork</c> is empty;
+/// only a process that may open the socket file (the proxy) can send forwarded headers. A proxy elsewhere (a Docker network) connects
+/// over TCP from a private network of its own (RFC 1918 or IPv6 unique local, not wider than a /16 or a /64), and no listener is a
+/// socket. Loopback (<c>127.0.0.1/32</c>, <c>::1/128</c>) is never trusted: every process of the server can open a loopback port and would
+/// set the client address the brakes count. A named pipe is refused (its connections have no address either, so they would pass as the
+/// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
+/// origin and host rules do not apply.
+/// </summary>
+public static class KcHostingConfigurationCheck
+{
+    public const string StartRefusedPrefix = "The app does not start in the server mode: ";
+    public const string ProblemSeparator = " ";
+
+    public const string UnknownModeProblem = "Hosting.Mode must be Local or Server.";
+    public const string PublicOriginProblem =
+        "Hosting.PublicOrigin must be an https address with a DNS host name of at least two labels and nothing else (no path, query, fragment, user info, IP address or localhost).";
+    public const string TrustedProxyNetworkMissingProblem =
+        "Hosting.TrustedProxyNetwork must name the network of the reverse proxy in CIDR form (for example 172.30.0.0/24), unless the API listens on Unix domain sockets alone (Hosting.UnixSocketPath).";
+    public const string TrustedProxyNetworkTooWideProblem =
+        "Hosting.TrustedProxyNetwork is too wide; it must be the reverse proxy's own network, never a whole address range.";
+    public const string TrustedProxyNetworkNotPrivateProblem =
+        "Hosting.TrustedProxyNetwork must lie in a private range (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7).";
+    public const string LoopbackProxyProblem =
+        "Hosting.TrustedProxyNetwork must not be loopback (127.0.0.1/32 or ::1/128): every process of the server can open a loopback port. A proxy on the same server connects over a Unix domain socket (Hosting.UnixSocketPath, TrustedProxyNetwork empty).";
+    public const string UnixSocketWithProxyNetworkProblem =
+        "Hosting.TrustedProxyNetwork must be empty when the API listens on Unix domain sockets alone; the socket is the trusted proxy.";
+    public const string MixedListenersProblem =
+        "The API must listen either on Unix domain sockets alone or on TCP alone in the server mode, never on both (urls, http_ports, https_ports and Kestrel:Endpoints must be empty next to Hosting.UnixSocketPath).";
+    public const string UnixSocketPathProblem = "Hosting.UnixSocketPath must be an absolute path.";
+    public const string NamedPipeProblem =
+        "The API must not listen on a named pipe in the server mode: a pipe connection has no client address and would be trusted as the proxy.";
+    public const string AllowedHostsProblem =
+        "AllowedHosts must be empty, loopback names only, or exactly the host of Hosting.PublicOrigin in the server mode; the library sets it to that host.";
+    public const string DevelopmentProblem =
+        "The server mode does not start in the Development environment (it shows detailed error pages).";
+
+    /// <summary>The problems of the configuration; empty when the app may start.</summary>
+    /// <param name="options">The hosting options</param>
+    /// <param name="listeners">Where the API listens</param>
+    /// <param name="configuredAllowedHosts">The configured value of <c>AllowedHosts</c></param>
+    /// <param name="isDevelopment">True in the Development environment</param>
+    /// <param name="hasWebServer">False for a headless host (no <c>IServer</c>): then only the mode and the environment are checked here</param>
+    public static IReadOnlyList<string> FindProblems(
+        KcHostingOptions options, KcListeners listeners, string? configuredAllowedHosts, bool isDevelopment, bool hasWebServer)
+    {
+        if (!Enum.IsDefined(options.Mode))
+        {
+            return [UnknownModeProblem];
+        }
+
+        if (!options.IsServer)
+        {
+            return [];
+        }
+
+        var problems = new List<string>();
+        if (isDevelopment)
+        {
+            problems.Add(DevelopmentProblem);
+        }
+
+        if (!hasWebServer)
+        {
+            return problems;
+        }
+
+        var host = KcPublicOriginRule.HostOf(options.PublicOrigin);
+        if (host is null)
+        {
+            problems.Add(PublicOriginProblem);
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.UnixSocketPath) && !KcAbsolutePath.IsAbsolute(options.UnixSocketPath))
+        {
+            problems.Add(UnixSocketPathProblem);
+        }
+
+        if (listeners.HasNamedPipe)
+        {
+            problems.Add(NamedPipeProblem);
+        }
+
+        problems.AddRange(FindProxyProblems(options.TrustedProxyNetwork, listeners));
+        if (!AllowedHostsFit(configuredAllowedHosts, host))
+        {
+            problems.Add(AllowedHostsProblem);
+        }
+
+        return problems;
+    }
+
+    /// <summary>True when the proxy is trusted by its Unix domain socket: every listener is a socket and no proxy network is set.</summary>
+    /// <param name="trustedProxyNetwork">The configured network</param>
+    /// <param name="listeners">Where the API listens</param>
+    public static bool TrustsUnixSocketProxy(string? trustedProxyNetwork, KcListeners listeners) =>
+        listeners.IsUnixSocketOnly && string.IsNullOrWhiteSpace(trustedProxyNetwork);
+
+    /// <summary>Parses the trusted proxy network; a bare address without a prefix length is not a network.</summary>
+    /// <param name="value">The configured CIDR</param>
+    /// <param name="network">The parsed network</param>
+    public static bool TryParseNetwork(string? value, out IPNetwork network)
+    {
+        network = default;
+        return !string.IsNullOrWhiteSpace(value) && value.Contains('/') && IPNetwork.TryParse(value.Trim(), out network);
+    }
+
+    private static IEnumerable<string> FindProxyProblems(string? trustedProxyNetwork, KcListeners listeners)
+    {
+        if (listeners.IsUnixSocketOnly)
+        {
+            return string.IsNullOrWhiteSpace(trustedProxyNetwork) ? [] : [UnixSocketWithProxyNetworkProblem];
+        }
+
+        if (listeners.HasUnixSocket)
+        {
+            return [MixedListenersProblem];
+        }
+
+        if (!TryParseNetwork(trustedProxyNetwork, out var network))
+        {
+            return [TrustedProxyNetworkMissingProblem];
+        }
+
+        if (IsLoopbackProxy(network))
+        {
+            return [LoopbackProxyProblem];
+        }
+
+        if (network.PrefixLength < MinPrefixLength(network))
+        {
+            return [TrustedProxyNetworkTooWideProblem];
+        }
+
+        return IsPrivate(network) ? [] : [TrustedProxyNetworkNotPrivateProblem];
+    }
+
+    private static bool IsLoopbackProxy(IPNetwork network) =>
+        network.Equals(IPNetwork.Parse(KcHostingDefaults.LoopbackProxyNetworkIPv4))
+        || network.Equals(IPNetwork.Parse(KcHostingDefaults.LoopbackProxyNetworkIPv6));
+
+    private static bool IsPrivate(IPNetwork network) =>
+        KcHostingDefaults.PrivateNetworks
+            .Select(IPNetwork.Parse)
+            .Any(range => range.BaseAddress.AddressFamily == network.BaseAddress.AddressFamily
+                && range.PrefixLength <= network.PrefixLength
+                && range.Contains(network.BaseAddress));
+
+    private static int MinPrefixLength(IPNetwork network) =>
+        network.BaseAddress.AddressFamily == AddressFamily.InterNetworkV6
+            ? KcHostingDefaults.MinTrustedProxyPrefixLengthIPv6
+            : KcHostingDefaults.MinTrustedProxyPrefixLengthIPv4;
+
+    private static bool AllowedHostsFit(string? configured, string? host)
+    {
+        var entries = KcListeners.Split(configured);
+        if (entries.Count == 0 || entries.All(entry => KcHostingDefaults.LoopbackHostNames.Contains(entry, StringComparer.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return host is not null && entries.Count == 1 && string.Equals(entries[0], host, StringComparison.OrdinalIgnoreCase);
+    }
+}
