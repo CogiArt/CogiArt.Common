@@ -18,7 +18,8 @@ namespace Klacks.Common.Api.Hosting;
 /// set the client address the brakes count. A named pipe is refused (its connections have no address either, so they would pass as the
 /// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
 /// origin and host rules do not apply. The local mode is refused for a listener beyond this computer without <c>AllowLanAccess</c>,
-/// for <c>ExplicitOwnOriginsOnly</c> without a cookie-allowed origin and for <c>OmitLoopbackHosts</c> without a counted LAN host; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
+/// with <c>AllowLanAccess</c> also for the host switch <c>ForwardedHeaders_Enabled</c> (any LAN device could claim to be this computer),
+/// and for <c>OmitLoopbackHosts</c> without a counted LAN host; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
 /// </summary>
 public static class KcHostingConfigurationCheck
 {
@@ -66,8 +67,8 @@ public static class KcHostingConfigurationCheck
         "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
     public const string OmitLoopbackHostsProblem =
         "Hosting.OmitLoopbackHosts needs Hosting.AllowLanAccess = true and at least one valid entry in Hosting.LanHosts; otherwise the host filter would allow no host at all.";
-    public const string ExplicitOwnOriginsProblem =
-        "Hosting.ExplicitOwnOriginsOnly needs at least one origin that may write with the app's cookies (Hosting.AllowedCookieOrigins, or Hosting.AllowTauriOrigins); otherwise every cookie-signed write is refused.";
+    public const string LanForwardedHeadersProblem =
+        "The host switch ForwardedHeaders_Enabled (ASPNETCORE_FORWARDEDHEADERS_ENABLED) trusts X-Forwarded-For and X-Forwarded-Proto from every caller, so with Hosting:AllowLanAccess any device in the network could claim to be this computer. Switch it off. For a reverse proxy on the same machine set Hosting:ExplicitOwnOriginsOnly = true with the public origin in Hosting:AllowedCookieOrigins, or use the server mode (Hosting:Mode = Server), which trusts forwarded headers only from its proxy.";
     public const string DevelopmentProblem =
         "The server mode does not start in the Development environment (it shows detailed error pages).";
 
@@ -97,6 +98,11 @@ public static class KcHostingConfigurationCheck
             if (hasWebServer && !options.AllowLanAccess && ListensBeyondThisComputer(listeners))
             {
                 problems.Add(LanAccessRequiredProblem);
+            }
+
+            if (hasWebServer && options.AllowLanAccess && forwardedHeadersEnabled)
+            {
+                problems.Add(LanForwardedHeadersProblem);
             }
 
             return problems;
@@ -220,11 +226,6 @@ public static class KcHostingConfigurationCheck
         if (!options.IsServer && options.OmitLoopbackHosts && KcAllowedOrigins.LanHostEntries(options).Count == 0)
         {
             yield return OmitLoopbackHostsProblem;
-        }
-
-        if (!options.IsServer && options.ExplicitOwnOriginsOnly && (options.AllowedCookieOrigins ?? []).Count == 0 && !options.AllowTauriOrigins)
-        {
-            yield return ExplicitOwnOriginsProblem;
         }
     }
 

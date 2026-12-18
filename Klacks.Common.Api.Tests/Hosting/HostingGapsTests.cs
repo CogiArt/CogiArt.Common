@@ -2,6 +2,7 @@
 
 using System.Net;
 using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Http;
@@ -68,11 +69,33 @@ public class HostingGapsTests
     }
 
     [Test]
-    public async Task G1_without_a_cookie_allowed_origin_the_switch_stops_the_start()
+    public async Task G1_without_a_cookie_allowed_origin_the_switch_starts_with_a_warning()
     {
-        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(hosting => hosting.ExplicitOwnOriginsOnly = true));
+        var logs = new LogCapture();
 
-        failure.Message.ShouldContain(KcHostingConfigurationCheck.ExplicitOwnOriginsProblem);
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            hosting => hosting.ExplicitOwnOriginsOnly = true,
+            logs: logs,
+            pipeline: web => web.MapPost(WritePath, () => "ok"));
+
+        logs.Messages.ShouldContain(KcHostingWarnings.ExplicitOwnOriginsWithoutCookieOriginWarning);
+        (await SendAsync(app, "127.0.0.1:5180", "http://127.0.0.1:5180", SessionCookie)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task G1_with_a_cookie_allowed_origin_the_switch_does_not_warn()
+    {
+        var logs = new LogCapture();
+
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            hosting =>
+            {
+                hosting.ExplicitOwnOriginsOnly = true;
+                hosting.AllowedCookieOrigins = ["http://localhost:4300"];
+            },
+            logs: logs);
+
+        logs.Messages.ShouldNotContain(KcHostingWarnings.ExplicitOwnOriginsWithoutCookieOriginWarning);
     }
 
     [Test]
@@ -214,27 +237,23 @@ public class HostingGapsTests
     }
 
     [Test]
-    public async Task G3_limit_the_host_switch_for_forwarded_headers_lets_any_caller_claim_loopback()
+    public async Task G3_the_host_switch_for_forwarded_headers_with_lan_access_stops_the_start()
     {
-        await using var app = await HostingStartCheckTests.StartWebAsync(
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(
             hosting =>
             {
                 hosting.AllowLanAccess = true;
                 hosting.LanHosts = ["pc.lan"];
             },
-            new() { ["ForwardedHeaders_Enabled"] = "true" },
-            pipeline: web => web.MapPost(WritePath, () => "ok"));
-        var context = await app.GetTestServer().SendAsync(request =>
-        {
-            request.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.30");
-            request.Request.Method = HttpMethods.Post;
-            request.Request.Host = new HostString(LanApiHost);
-            request.Request.Path = WritePath;
-            request.Request.Headers.Origin = "http://localhost:5180";
-            request.Request.Headers["X-Forwarded-For"] = LoopbackAddress;
-        });
+            new() { ["ForwardedHeaders_Enabled"] = "true" }));
 
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.LanForwardedHeadersProblem);
+    }
+
+    [Test]
+    public async Task G3_the_host_switch_for_forwarded_headers_without_lan_access_still_starts()
+    {
+        await using var app = await StartAsync(_ => { }, new() { ["ForwardedHeaders_Enabled"] = "true" });
     }
 
     [TestCase(null)]

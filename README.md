@@ -1209,9 +1209,11 @@ start). A failed check stops the host with one message that lists every problem 
   alternative; it was not chosen because it would refuse that owner, and listing `http://localhost:<port>` in `AllowedCookieOrigins`
   to reopen it would open it for every LAN client again. Without LAN access nothing changes (the start already refuses every listener
   beyond this computer). Limits: behind a proxy on the same machine every client arrives over loopback, so that setup needs
-  `ExplicitOwnOriginsOnly` (G1); and the host switch `ForwardedHeaders_Enabled`, which the local mode does not refuse, trusts
-  `X-Forwarded-For` from any caller, so a LAN client can claim `127.0.0.1` (pinned by
-  `G3_limit_the_host_switch_for_forwarded_headers_lets_any_caller_claim_loopback`). **BREAKING (G3):** old: in the local mode with
+  `ExplicitOwnOriginsOnly` (G1). The host switch `ForwardedHeaders_Enabled` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`) trusts
+  `X-Forwarded-For` from any caller, so a LAN client could claim `127.0.0.1`: **with `AllowLanAccess` the start refuses it**
+  (`LanForwardedHeadersProblem`, 2026-12-18; the message names the fix: `ExplicitOwnOriginsOnly` for a proxy on the same machine, or
+  the server mode). Without LAN access the switch is still accepted. **BREAKING (forwarded headers):** old: the local mode with
+  `AllowLanAccess` started with `ForwardedHeaders_Enabled` on → new: the start stops. **BREAKING (G3):** old: in the local mode with
   `AllowLanAccess`, a same-port loopback origin passed whatever the connection → new: 403 unless the connection is loopback (also 403
   over a Unix socket or named pipe; such a setup lists its page origin in `AllowedCookieOrigins`).
 - **behind a reverse proxy in the local mode** (an app that keeps its own server hardening for now): the library's steps run before the
@@ -1223,8 +1225,8 @@ start). A failed check stops the host with one message that lists every problem 
   library sees plain http, so with `LanHosts = ["name"]` it would also take `http://name` and `http://localhost` (port 80, the
   `Host` the proxy sends) as the API's own origin. With the switch the Origin rule takes no same-port origin under a local host name
   as own any more (loopback and LAN names alike); a cookie-signed write passes only from `AllowedCookieOrigins` (or Tauri with
-  `AllowTauriOrigins`), `AllowedOrigins` as always only without the app's cookies. The start refuses the switch without one such
-  origin (`ExplicitOwnOriginsProblem`). The server mode ignores it (its own origin is `PublicOrigin` anyway). Pinned by
+  `AllowTauriOrigins`), `AllowedOrigins` as always only without the app's cookies. Without one such origin the start only
+  logs a warning (`KcHostingWarnings.ExplicitOwnOriginsWithoutCookieOriginWarning`; a bearer-only app may want exactly that). The server mode ignores it (its own origin is `PublicOrigin` anyway). Pinned by
   `HostingGapsTests` (`G1_*`).
 
 **The local-mode defaults fit exactly one setup: a single PC on loopback.** The host filter (loopback names only), the Origin rule

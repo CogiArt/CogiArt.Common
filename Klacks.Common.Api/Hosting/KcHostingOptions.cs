@@ -97,7 +97,7 @@ public sealed class KcHostingOptions
     /// <see cref="AllowTauriOrigins"/>; <see cref="AllowedOrigins"/> as always without the app's cookies). The Origin rule then no longer
     /// takes a same-port origin under a local host name (loopback or LAN) as the API's own. Default off (unchanged). For an API behind a
     /// TLS proxy in the local mode (a company server): the library sees plain http there, so <c>http://&lt;public name&gt;</c> and
-    /// <c>http://localhost</c> would otherwise count as own. The start refuses it without an origin that may write with the app's cookies.
+    /// <c>http://localhost</c> would otherwise count as own. Without an origin that may write with the app's cookies the start logs a warning.
     /// The server mode ignores it (its own origin is <see cref="PublicOrigin"/>).
     /// </summary>
     public bool ExplicitOwnOriginsOnly { get; set; }

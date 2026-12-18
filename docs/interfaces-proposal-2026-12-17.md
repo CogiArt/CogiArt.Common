@@ -665,9 +665,9 @@ README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs
 
 - **G1 `ExplicitOwnOriginsOnly`** (local mode, default off = unchanged): the Origin rule no longer takes a same-port origin under a
   local host name as the API's own; only `AllowedCookieOrigins` and Tauri (when opted in) write with the app's cookies. For a company
-  server behind a TLS proxy, where the library sees `http://<public name>` and `http://localhost` on port 80. Start refused without a
-  cookie-allowed origin (`ExplicitOwnOriginsProblem`; an addition beyond the backlog text, for the owner to keep or drop: it also
-  refuses an app that writes by bearer token only and lists nothing). The server mode ignores G1-G3 (pinned).
+  server behind a TLS proxy, where the library sees `http://<public name>` and `http://localhost` on port 80. Without a cookie-allowed
+  origin the start logs a warning (`ExplicitOwnOriginsWithoutCookieOriginWarning`; PC 1 decision 2026-12-18: a warning, not a refusal,
+  so a bearer-only app can use the switch). The server mode ignores G1-G3 (pinned).
 - **G2 `OmitLoopbackHosts`** (local mode with `AllowLanAccess`, default off = unchanged): the local hosts are `LanHosts` alone, so the
   host filter refuses `localhost`/`127.0.0.1`/`[::1]` (400) and their origins are not own any more. Start refused without LAN access
   or a valid LAN host (`OmitLoopbackHostsProblem`; an empty list would be refilled by the framework from `AllowedHosts`). The resolved
@@ -677,7 +677,10 @@ README section 10. Tests in `Klacks.Common.Api.Tests/Hosting/HostingGapsTests.cs
   `[::1]` is own only when `Connection.RemoteIpAddress` is loopback (IPv4-mapped counts; no address, e.g. a Unix socket, does not).
   Chosen over "drop the loopback origins in the LAN mode", which would refuse the owner at the LAN-mode PC and could only be reopened
   for every LAN client. Without LAN access unchanged. Limits: a proxy on the same machine makes every client loopback (use G1); the
-  host switch `ForwardedHeaders_Enabled` (not refused in the local mode) lets any caller claim loopback (pinned by a test).
+  host switch `ForwardedHeaders_Enabled` would let any caller claim loopback, so with `AllowLanAccess` the start now refuses it
+  (`LanForwardedHeadersProblem`, PC 1 decision 2026-12-18; the text names the fix: `ExplicitOwnOriginsOnly` or the server mode).
+  **BREAKING:** old: local mode + `AllowLanAccess` started with `ForwardedHeaders_Enabled` → new: start refused. Distill at `5fa5a28a`
+  sets that switch nowhere (appsettings, compose templates, Dockerfile, systemd units, install scripts, docs grepped).
   **BREAKING:** old: with `AllowLanAccess` a same-port loopback origin passed from any connection → new: 403 unless the connection is
   loopback.
 
