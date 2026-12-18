@@ -20,6 +20,9 @@ public interface IOwnerSessionRepository
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>
     Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);
 
+    /// <summary>Whether the session with this id is active at <paramref name="nowUtc"/> (a device pairing code dies with its session).</summary>
+    Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken);
+
     /// <summary>Writes the last use and the new idle end, only when the session was last seen before <paramref name="seenBeforeUtc"/>.</summary>
     Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken);
 

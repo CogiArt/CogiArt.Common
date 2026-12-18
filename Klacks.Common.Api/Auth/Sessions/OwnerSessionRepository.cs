@@ -79,6 +79,9 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
     public Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
         Sessions.AsNoTracking().Where(OwnerSession.ActiveAt(nowUtc)).FirstOrDefaultAsync(session => session.TokenHash == tokenHash, cancellationToken);
 
+    public Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken) =>
+        Sessions.AsNoTracking().Where(OwnerSession.ActiveAt(nowUtc)).AnyAsync(session => session.Id == id, cancellationToken);
+
     public Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken) =>
         Sessions.Where(session => session.Id == id && session.RevokedUtc == null && session.LastSeenUtc < seenBeforeUtc)
             .ExecuteUpdateAsync(

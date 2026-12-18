@@ -30,9 +30,10 @@ public static class AuthThrottleCounters
     public const string StrikeMarkerKeyPrefix = "pw:strike:";
     public const string StrikeBudgetKey = "pw:strikes";
     public const string GoodAddressKeyPrefix = "pw:good:";
+    public const string PairingAddressKeyPrefix = "pair:ip:";
 
     /// <summary>The key prefixes of the address counters; the sweep removes their rows after the address window.</summary>
-    public static IReadOnlyList<string> AddressKeyPrefixes { get; } = [AddressKeyPrefix, RecoveryAddressKeyPrefix];
+    public static IReadOnlyList<string> AddressKeyPrefixes { get; } = [AddressKeyPrefix, RecoveryAddressKeyPrefix, PairingAddressKeyPrefix];
 
     private const int BitsPerByte = 8;
     private const string PrefixLengthSeparator = "/";
@@ -104,6 +105,10 @@ public static class AuthThrottleCounters
     /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
     public static AuthThrottleCounter ForRecoveryAddress(string? ip) =>
         new(AddressKey(ip, RecoveryAddressKeyPrefix), AddressPolicy, AuthThrottleScope.RecoveryAddress);
+
+    /// <summary>The address counter of the device pairing route (the address rule of the password way, its own key).</summary>
+    /// <param name="ip">The client address of the try, or null when the server does not know it</param>
+    public static AuthThrottleCounter ForPairingAddress(string? ip) => new(AddressKey(ip, PairingAddressKeyPrefix), AddressPolicy, AuthThrottleScope.PairingAddress);
 
     /// <param name="sessionId">The session that asks for the change</param>
     public static IReadOnlyList<AuthThrottleCounter> ForPasswordChange(Guid sessionId) =>

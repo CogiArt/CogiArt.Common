@@ -1,0 +1,171 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Security.Cryptography;
+using System.Text;
+using Klacks.Common.Api.Core;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Devices.Pairing;
+
+/// <summary>
+/// The waiting pairing codes, in memory (a singleton; one instance only, a restart ends every code): one per owner, a new one replaces
+/// the waiting one. Only the code's HMAC is kept (<see cref="PairingCodeGenerator.Hash"/>). Every try counts one failure on every waiting
+/// code before the comparison (a try could have hit any of them), so a client cannot escape the count; the try that reaches
+/// <see cref="KcDevicesOptions.MaxPairingFailures"/> burns a code, which then stays visible as burnt until it would have expired. A right
+/// try reserves the code (compared in fixed time) so parallel tries take it once; the pairing step then completes it (paired, with the
+/// device id) or releases it (back to waiting, its own count taken back: a refusal after the code was right never burns it).
+/// </summary>
+/// <param name="options">The wrong-try limit</param>
+public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> options)
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, Entry> _codes = [];
+
+    /// <summary>Makes a new code for the owner (replacing a waiting one) and returns it in its shown form, once.</summary>
+    /// <param name="ownerId">The owner</param>
+    /// <param name="sessionId">The owner session that asks; the code dies with it</param>
+    /// <param name="label">The owner's name for the device, or null</param>
+    /// <param name="scope">The scope the device gets</param>
+    /// <param name="nowUtc">The moment of creation</param>
+    /// <param name="lifetime">How long the code lives</param>
+    public string Create(int ownerId, Guid sessionId, string? label, string scope, DateTime nowUtc, TimeSpan lifetime)
+    {
+        var code = PairingCodeGenerator.NewCode();
+        var entry = new Entry(
+            PairingCodeGenerator.Hash(code), new PendingPairingCode(ownerId, sessionId, label, scope, nowUtc + lifetime));
+        lock (_gate)
+        {
+            _codes[ownerId] = entry;
+        }
+
+        return PairingCodeGenerator.Format(code);
+    }
+
+    /// <param name="codeHash">The hash of the normalised code the client sent</param>
+    /// <param name="nowUtc">The moment of the try</param>
+    public PairingCodeReservation Reserve(string codeHash, DateTime nowUtc)
+    {
+        var maxFailures = options.Value.Devices.MaxPairingFailures;
+        var typed = Encoding.ASCII.GetBytes(codeHash);
+        var burnt = new List<int>();
+        PendingPairingCode? reserved = null;
+        lock (_gate)
+        {
+            foreach (var (ownerId, entry) in _codes)
+            {
+                if (entry.State != PairingCodeState.Waiting || entry.Code.ExpiresUtc <= nowUtc)
+                {
+                    continue;
+                }
+
+                entry.Failures++;
+                if (reserved is null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(entry.Hash), typed))
+                {
+                    entry.State = PairingCodeState.Reserved;
+                    reserved = entry.Code;
+                }
+                else if (entry.Failures >= maxFailures)
+                {
+                    entry.State = PairingCodeState.Burnt;
+                    burnt.Add(ownerId);
+                }
+            }
+        }
+
+        return new PairingCodeReservation(reserved, burnt);
+    }
+
+    /// <summary>Marks a reserved code as used for the device.</summary>
+    public void Complete(PendingPairingCode code, Guid deviceId) =>
+        Update(code, entry =>
+        {
+            entry.State = PairingCodeState.Paired;
+            entry.DeviceId = deviceId;
+        });
+
+    /// <summary>Puts a reserved code back to waiting and takes back the count of the right try.</summary>
+    public void Release(PendingPairingCode code) =>
+        Update(code, entry =>
+        {
+            entry.State = PairingCodeState.Waiting;
+            entry.Failures--;
+        });
+
+    /// <summary>Ends a reserved code for good (its session ended).</summary>
+    public void Discard(PendingPairingCode code)
+    {
+        lock (_gate)
+        {
+            if (_codes.TryGetValue(code.OwnerId, out var entry) && ReferenceEquals(entry.Code, code))
+            {
+                _codes.Remove(code.OwnerId);
+            }
+        }
+    }
+
+    /// <summary>Ends the owner's code, whatever its state.</summary>
+    public void Cancel(int ownerId)
+    {
+        lock (_gate)
+        {
+            _codes.Remove(ownerId);
+        }
+    }
+
+    /// <summary>Ends every code (the owner reset).</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _codes.Clear();
+        }
+    }
+
+    /// <param name="ownerId">The owner</param>
+    /// <param name="nowUtc">The moment the state is taken at</param>
+    public PairingCodeStatus Status(int ownerId, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            if (!_codes.TryGetValue(ownerId, out var entry))
+            {
+                return new PairingCodeStatus(PairingCodeState.None, null, null);
+            }
+
+            var state = entry.State switch
+            {
+                PairingCodeState.Paired => PairingCodeState.Paired,
+                _ when entry.Code.ExpiresUtc <= nowUtc => PairingCodeState.Expired,
+                PairingCodeState.Reserved => PairingCodeState.Waiting,
+                _ => entry.State,
+            };
+            return new PairingCodeStatus(state, entry.Code.ExpiresUtc, entry.DeviceId);
+        }
+    }
+
+    public override string ToString() => nameof(PendingPairingCodeStore);
+
+    private void Update(PendingPairingCode code, Action<Entry> change)
+    {
+        lock (_gate)
+        {
+            if (_codes.TryGetValue(code.OwnerId, out var entry) && ReferenceEquals(entry.Code, code) && entry.State == PairingCodeState.Reserved)
+            {
+                change(entry);
+            }
+        }
+    }
+
+    private sealed class Entry(string hash, PendingPairingCode code)
+    {
+        public string Hash { get; } = hash;
+
+        public PendingPairingCode Code { get; } = code;
+
+        public int Failures { get; set; }
+
+        public PairingCodeState State { get; set; } = PairingCodeState.Waiting;
+
+        public Guid? DeviceId { get; set; }
+    }
+}

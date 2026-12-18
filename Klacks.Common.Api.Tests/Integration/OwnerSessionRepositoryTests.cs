@@ -57,6 +57,19 @@ public class OwnerSessionRepositoryTests
     }
 
     [Test]
+    public async Task A_session_is_active_until_it_is_revoked_or_its_idle_end_passes()
+    {
+        var opened = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null)).ShouldNotBeNull();
+        var now = Start.UtcDateTime;
+
+        (await _sessions.IsActiveAsync(opened.Id, now, CancellationToken.None)).ShouldBeTrue();
+        (await _sessions.IsActiveAsync(opened.Id, now.AddHours(48), CancellationToken.None)).ShouldBeFalse();
+        (await _sessions.IsActiveAsync(Guid.NewGuid(), now, CancellationToken.None)).ShouldBeFalse();
+        await _sessions.RevokeAsync(opened.Id, now);
+        (await _sessions.IsActiveAsync(opened.Id, now, CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_password_only_session_is_refused_under_the_lock_once_the_owner_has_an_authenticator()
     {
         await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters
