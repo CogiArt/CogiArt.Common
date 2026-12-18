@@ -83,6 +83,7 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => value.Mcp.Enabled == mcpEnabled, KcMcpOptions.EnabledOutsideCallbackMessage)
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsTokenPrefixValid(value.Mcp.TokenPrefix), KcMcpOptions.InvalidTokenPrefixMessage)
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsServerNameValid(value.Mcp.ServerName), KcMcpOptions.InvalidServerNameMessage)
+            .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsServerVersionValid(value.Mcp.ServerVersion), KcMcpOptions.InvalidServerVersionMessage)
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsRouteValid(value.Mcp.Route), KcMcpOptions.InvalidRouteMessage)
             .Validate(value => value.Mcp.Limits is null || !value.Mcp.Limits.UsesRemovedJobWaitSeconds(), KcMcpLimits.JobWaitSecondsRemovedMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreNumbersValid(), KcMcpOptions.InvalidNumberMessage)

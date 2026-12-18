@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Reflection;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp.Auth;
 using Klacks.Common.Api.Mcp.Endpoints;
@@ -28,7 +27,9 @@ namespace Klacks.Common.Api.Mcp;
 /// (<c>EventLog</c>, Warning) would let the SDK's warnings through: both filters are added for that provider too (by its alias). An app
 /// that sets these categories itself in its logging configuration overrides them, and so does any other provider-specific rule of the app
 /// (check with <c>McpGuards.LogFilterViolations</c>). Only the authorization core is registered (a
-/// headless host starts without routing); a web app calls <c>AddAuthorization</c> itself, as for any authorized route.
+/// headless host starts without routing); a web app calls <c>AddAuthorization</c> itself, as for any authorized route. The server
+/// reports the app's version (<see cref="KcMcpOptions.ServerVersion"/>, else <see cref="IMcpServerVersionSource"/>, by default the entry
+/// assembly), never the library's; the start fails when neither gives one.
 /// </summary>
 internal static class McpServiceCollectionExtensions
 {
@@ -36,15 +37,14 @@ internal static class McpServiceCollectionExtensions
     internal const string EventLogProviderAlias = "EventLog";
     internal const string NoRequestServicesMessage = "The MCP request has no service scope.";
 
-    private static readonly string LibraryVersion =
-        typeof(McpServiceCollectionExtensions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        ?? string.Empty;
-
     internal static IServiceCollection AddKlacksCommonMcp<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
         services.TryAddScoped<IMcpTokenVisibility, OwnMcpTokenVisibility>();
         services.TryAddScoped<IMcpOwnerGate, AlwaysActiveMcpOwnerGate>();
+        services.TryAddSingleton<IMcpServerVersionSource, EntryAssemblyMcpServerVersionSource>();
+        services.AddOptions<KlacksCommonOptions>().Validate<IMcpServerVersionSource>(
+            (value, source) => value.Mcp.ServerVersion is not null || source.Version is not null, KcMcpOptions.MissingServerVersionMessage);
         services.AddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
         services.AddScoped<McpTokenService>();
         services.AddSingleton<McpFailureBrake>();
@@ -63,11 +63,16 @@ internal static class McpServiceCollectionExtensions
             })
             .WithListToolsHandler((request, cancellationToken) => Dispatcher(request.Services).ListToolsAsync(request, cancellationToken))
             .WithCallToolHandler((request, cancellationToken) => Dispatcher(request.Services).CallToolAsync(request, cancellationToken));
-        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<IOptions<KlacksCommonOptions>>((server, common) =>
-        {
-            server.ServerInfo = new Implementation { Name = common.Value.Mcp.ServerName, Version = LibraryVersion };
-            server.ServerInstructions = common.Value.Mcp.ServerInstructions;
-        });
+        services.AddOptions<ModelContextProtocol.Server.McpServerOptions>()
+            .Configure<IOptions<KlacksCommonOptions>, IMcpServerVersionSource>((server, common, version) =>
+            {
+                server.ServerInfo = new Implementation
+                {
+                    Name = common.Value.Mcp.ServerName,
+                    Version = common.Value.Mcp.ServerVersion ?? version.Version ?? string.Empty,
+                };
+                server.ServerInstructions = common.Value.Mcp.ServerInstructions;
+            });
         services.AddLogging(logging => logging
             .AddFilter(SdkLogCategory, LogLevel.None)
             .AddFilter(typeof(McpTokenAuthenticationHandler).FullName, LogLevel.Warning));

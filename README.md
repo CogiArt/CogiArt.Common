@@ -943,6 +943,7 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     o.Mcp.Enabled = true;                       // only inside the callback; set outside, the start fails
     o.Mcp.TokenPrefix = "myapp_mcp_";           // ^[a-z][a-z0-9_]{1,30}_$, shown in front of every token
     o.Mcp.ServerName = "myapp";                 // the MCP server name the clients see
+    // o.Mcp.ServerVersion = "1.4.0";           // optional; default = the app's entry assembly version (never the library's)
     o.Mcp.SingleOwner = true;                   // only with the default ICurrentOwnerId (one owner); several users: own ICurrentOwnerId
     o.Mcp.ServerInstructions = "...";           // optional
     // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
@@ -962,6 +963,13 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   1) the start fails unless the app sets `o.Mcp.SingleOwner = true`. An app with several users registers its own `ICurrentOwnerId`
   before `AddKlacksCommon` (then `SingleOwner` is not needed). **Migration:** an existing single-owner app that switched MCP on
   must add `o.Mcp.SingleOwner = true`, else it no longer starts.
+- **Server version (since 2026-12-18):** the server reports the **app's** version as `serverInfo.version`, so a client sees an app
+  update (the library's McpClient shows "updated x → y", section 13). `o.Mcp.ServerVersion` sets it explicitly (1-50 visible ASCII
+  characters, no spaces; otherwise the start fails). Without it the library reads the app's entry assembly: its informational version
+  (e.g. `1.4.0+3f2a…`), else its assembly version, cut to 50 characters (the McpClient column length). When neither is readable
+  (no entry assembly, e.g. some test or native hosts) the start fails and names the option. Before, the server reported the
+  **library's** version, the same across every app update. **For apps:** nothing to do when the app's assembly carries its version
+  (`<Version>` in the csproj); a host whose entry assembly is not the app (a generic host, a plugin loader) sets `o.Mcp.ServerVersion`.
 - **Tables:** `modelBuilder.ApplyKlacksCommonConfigurations(... | KlacksCommonAreas.Mcp)` adds `mcp_access_token` (the start check
   refuses Mcp on without the table and the table without Mcp on). The app adds its migration.
 - **`MapKlacksCommonMcp(ownerScheme, configure?)`** throws when the area is off, and when `ownerScheme` is blank or the MCP scheme
@@ -2015,7 +2023,8 @@ still ends in a 500 (owner retries).
 - **A server that lies `readOnlyHint: true`** on a writing tool gets `Allowed` if the owner accepts it; the other app's token scope is
   the real limit.
 - Run against real other apps on 2026-12-18 (demo on its own port and database, throwaway app databases): Pennino `92d975e`
-  (library pin `aadfbb4`; server `klacks-pennino`, version = the library's `1.0.0+aadfbb4`, not Pennino's) and Distill `29f480b2`
+  (library pin `aadfbb4`; server `klacks-pennino`, version = the library's `1.0.0+aadfbb4`, not Pennino's; fixed since 2026-12-18,
+  section 8 "Server version") and Distill `29f480b2`
   (pin `2384c72`, its own MCP code; server `klacks-distill` `0.0.0-dev` in a local build). Both: add, test, refresh (Pennino 5
   tools, Distill 11; none unusable, every tool sends `readOnlyHint`, longest description 1051 characters), protocol `2026-07-28`
   negotiated, a read tool Allowed and called (framed; both apps frame their own data inside the frame), a tool on Confirm waiting,

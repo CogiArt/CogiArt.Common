@@ -22,6 +22,7 @@ public sealed partial class KcMcpOptions
     public const int DefaultMaxRequestBodyBytes = 64 * 1024;
     public const int DefaultTokenRetentionDays = 30;
     public const int MaxUntrustedContentNoticeLength = 1000;
+    public const int MaxServerVersionLength = McpClient.McpClientFieldLimits.ServerVersionLength;
 
     public const string AreaNotEnabledMessage =
         "The MCP area is not enabled: set options.Mcp.Enabled = true in the AddKlacksCommon callback before mapping it.";
@@ -34,6 +35,12 @@ public sealed partial class KcMcpOptions
 
     public const string InvalidServerNameMessage =
         "MCP ServerName must be 1 to 100 lower-case letters, digits, '.', '_' or '-', starting with a letter or digit.";
+
+    public const string InvalidServerVersionMessage =
+        "MCP ServerVersion must be null (the app's entry assembly version) or 1 to 50 visible ASCII characters without spaces, e.g. 1.4.0+3f2a.";
+
+    public const string MissingServerVersionMessage =
+        "The MCP server version cannot be read from the app's entry assembly: set options.Mcp.ServerVersion to the app's own version.";
 
     public const string InvalidRouteMessage =
         "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
@@ -72,6 +79,14 @@ public sealed partial class KcMcpOptions
     public string TokenPrefix { get; set; } = string.Empty;
 
     public string ServerName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The version the MCP server reports to clients (<c>serverInfo.version</c>): the app's own version, so a client sees an app update
+    /// (the library's McpClient shows "updated x → y"). Null (default) = the entry assembly's informational version, else its assembly
+    /// version, cut to <see cref="MaxServerVersionLength"/>; never the library's version. Set explicitly: 1 to
+    /// <see cref="MaxServerVersionLength"/> visible ASCII characters without spaces.
+    /// </summary>
+    public string? ServerVersion { get; set; }
 
     /// <summary>Optional instructions the server gives a connecting tool (English, fixed text of the app).</summary>
     public string? ServerInstructions { get; set; }
@@ -113,6 +128,8 @@ public sealed partial class KcMcpOptions
 
     internal static bool IsServerNameValid(string? name) => name is not null && ServerNamePattern().IsMatch(name);
 
+    internal static bool IsServerVersionValid(string? version) => version is null || ServerVersionPattern().IsMatch(version);
+
     internal static bool IsRouteValid(string? route) => route is not null && RoutePattern().IsMatch(route);
 
     internal bool AreNumbersValid() =>
@@ -142,6 +159,9 @@ public sealed partial class KcMcpOptions
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,99}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ServerNamePattern();
+
+    [GeneratedRegex(@"^[\x21-\x7E]{1,50}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ServerVersionPattern();
 
     [GeneratedRegex(@"^(/[a-z0-9][a-z0-9_-]{0,62})+\z", RegexOptions.CultureInvariant)]
     private static partial Regex RoutePattern();
