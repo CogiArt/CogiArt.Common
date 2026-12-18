@@ -23,8 +23,8 @@ Auth area's session, freshness filter (`RequireFreshOwnerSignIn`), recovery gate
 
 **Correction to the brief:** Distill's `Infrastructure/LinkedDevices/` are WhatsApp/Signal accounts run by a helper process, not client
 pairing (Pennino plan `docs/plans/2026-12-17-server-mode.md` section 11 item 3 says the same). The pairing reference is the vault
-extension (`vault_device`). Distill has no device-code (TV-style) flow for clients; its only device-code flow is the Microsoft sign-in
-(`MicrosoftDeviceCode*`), outbound to Microsoft.
+extension (`vault_device`). No TV-style device-code flow for clients was found in Distill; the device-code hits are outbound sign-ins to other services (Microsoft
+`MicrosoftDeviceCode*`, Discourse authorisation `NoDeviceCode`), not read in detail.
 
 **Tech Stack:** as MCP/Auth. No new NuGet or npm package.
 
@@ -46,7 +46,10 @@ backlog `docs/backlog-pc1-2026-12-18.md` (c), README sections 8, 10, 11.
   / `DevicesTablesWithoutAreaMessage`.
 - **Devices needs Auth** (`DevicesWithoutAuthMessage`, start refusal). Fresh sign-in, the recovery restriction, the session the code is
   bound to, the flood limiter and the sign-in log all live there; an owner scheme argument like `MapKlacksCommonMcp(ownerScheme)` would
-  lose all five. Consequence for the reference app: it keeps its own vault pairing until it switches to the Auth area (README 11).
+  lose all five. Consequence for the reference app: it keeps its own vault pairing until it switches to the Auth area (README 11). Consequence for the
+  second consumer: today it uses the library's MCP area with **its own** cookie scheme (`PenninoMcpSetup.cs`:
+  `MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme)`) and its own copied sign-in; its slice C6 therefore needs
+  the switch to the library's Auth area first (or Q10).
 - **App-supplied names (required when on, no defaults that name an app):** `TokenPrefix` (`^[a-z][a-z0-9_]{1,30}_$`, must differ from
   `o.Mcp.TokenPrefix`), `Scopes` (at least one flat word `^[a-z][a-z0-9_-]{0,49}$`) and `DefaultScope` (one of them). Optional:
   `LinkScheme` (`^[a-z][a-z0-9+.-]{1,31}$`, never `http`, `https`, `file`, `javascript`, `data`, `ws`, `wss`, `mailto`, `about`,
@@ -60,7 +63,8 @@ backlog `docs/backlog-pc1-2026-12-18.md` (c), README sections 8, 10, 11.
 1. **Never more than the declared device routes.** The device scheme handler answers `NoResult` unless the endpoint carries
    `KcDeviceEndpointMetadata` (MCP Review Focus 1), also when it is the only scheme. `RequireDevice(scope)` pins the endpoint to the device
    scheme alone plus a scope claim. A start check refuses an endpoint that carries device metadata **and** any owner marker
-   (`KcOwnerEndpointMetadata`, `KcRecoveryGateMetadata`, the freshness filter's metadata, `McpEndpointMetadata`, an Auth route). Cross
+   (`KcOwnerEndpointMetadata`, `KcRecoveryGateMetadata`, `McpEndpointMetadata`, an Auth route; and a new `KcFreshSignInMetadata` that
+   `RequireFreshOwnerSignIn` adds from now on, since today it only adds an endpoint filter that no check can see). Cross
    tests: device token on `/mcp`, `api/session/*`, `api/mcp/tokens`, `api/devices/*` owner routes = 401; cookie and MCP token on a device
    route = 401.
 2. **The code is weak (~40 bit), the token strong (256 bit), so they are hashed differently.** Token: SHA-256 lower hex (as MCP). Code:
@@ -81,19 +85,19 @@ backlog `docs/backlog-pc1-2026-12-18.md` (c), README sections 8, 10, 11.
 |---|---|---|---|
 | D1 | Code shape | 8 characters, Crockford Base32 without I, L, O, U, shown `ABCD-EFGH`, input normalised (case, spaces, `-`), 32 chars max input | Distill `VaultDefaults`; typable from a screen, one code for link and typing |
 | D2 | Code life | 10 min, single use, **one waiting code per owner** (a new one replaces it), 5 wrong tries burn it, kept **in memory** (a restart ends it; the HMAC key dies with the process anyway) | Distill numbers; an in-memory pending store has precedent (TOTP enrolment); no table, no sweep |
-| D3 | Code bound to the session | The code remembers the creating session id; redeem refuses it when that session is no longer active (logout, revoked, password change, idle/absolute end) | Z16 "an deinen Login gebunden"; a code outlives nothing the owner ended |
+| D3 | Code bound to the session | The code remembers the creating session id; redeem refuses it when that session is no longer active (logout, revoked, password change, idle/absolute end). Needs `IOwnerSessionRepository.IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken)` (new; **breaking** for an app that implements the interface itself) | Z16 "an deinen Login gebunden"; a code outlives nothing the owner ended |
 | D4 | Creating a code | Owner route, **recovery gate first, then freshness** (`RequireUnrestrictedOwnerSession`, then `RequireFreshOwnerSignIn`) | Pennino 2.2 lists "creating a pairing code" as a step-up lever; Distill `ChannelVaultController.CreatePairingCode` needs fresh + unrestricted; the gate runs first so a restricted session never sees the fresh mark |
 | D5 | Token | `TokenPrefix` + 32 random bytes Base64url (no padding), SHA-256 lower hex stored, `char(64)` unique, display prefix + last 4 | MCP token store, Distill device token; one generator in `Core/Tokens/` |
 | D6 | Token lifetime | **Idle expiry** `IdleExpiryDays` (90) counted from `last_used_utc` (else `created_utc`); no absolute lifetime by default (`MaxLifetimeDays` null), **no rotation**, no renewal call: an expired device pairs again | A background client must not break every 90 days; rotation needs an atomic swap in the client's store and a grace window (two valid tokens), cost without a threat it removes that revoke and idle expiry do not |
 | D7 | Scope | **One scope per device** (column `scope`), chosen at code creation (default `DefaultScope`); a device route names the scopes it accepts (`RequireDevice("fetch")`); unknown or undeclared scope = no route | MCP parity (single `scope`); Z16 "the token can only these routes" |
 | D8 | What a device token never does | Nothing of the library: no Auth, MCP, Devices-owner, Preferences, Speech or LLM route; never becomes a cookie or session; cannot create codes, list or revoke devices (only itself, `DELETE api/devices/self`) | Structural (Review Focus 1), not by convention |
-| D9 | Lifecycle | Revoke (owner) and self-revoke (device) write `revoked_utc`; **owner reset deletes every device row in its transaction** (as MCP tokens); **whatever ends every other owner session also revokes every device** (password change, TOTP confirm); sweeper deletes revoked/expired rows after `RetentionDays` (30), at start and every 6 h; `last_used_utc` written at most every 60 s | One rule the owner can predict; after a stolen password the owner's password change also cuts a device the thief paired. **Deviates from Distill** (its password change keeps vault devices) |
+| D9 | Lifecycle | Revoke (owner) and self-revoke (device) write `revoked_utc`; **owner reset deletes every device row in its transaction** (as MCP tokens); **whatever ends every other owner session also revokes every device** (password change, TOTP confirm); sweeper deletes revoked/expired rows after `RetentionDays` (30), at start and every 6 h; `last_used_utc` written at most every 60 s | One rule the owner can predict; after a stolen password the owner's password change also cuts a device the thief paired. **Deviates from Distill**: on `origin/main` `46ed2599` only the vault handlers use `IVaultDeviceRepository` and nothing outside the vault names `vault_device`, so its password change (and, by the same absence, its owner reset) keeps vault devices [code, by absence] |
 | D10 | Limits | `MaxActiveDevices` (10) per owner, counted and inserted under a table lock; at the limit the pair answer is `409 TooManyDevices` and the code stays usable | Distill `AddWithinLimitAsync` and its test `…still_works_after_a_revocation` |
 | D11 | Origin | Pair route and device routes: `OriginMode = RefuseAny` (default, 403 before anything is counted) or `AllowList` (`AllowedOrigins`, for an extension). With `AllowList` the device is **bound to the origin seen at pairing** (column `origin`); a later request with an Origin must match it, one without passes (Distill handler) | A desktop client's native HTTP stack sends no Origin; MCP's option shape; Distill's extension binding |
 | D12 | Hosting Origin rule | No exempt path needed: a write with no app cookie and no Origin passes the rule (README 10 item 6); an extension origin is listed in `Hosting.AllowedOrigins` as today (README 10, case (d)) | Already built |
 | D13 | Modes | **Both modes.** The link's `server` is `Hosting.PublicOrigin` in the server mode and the request's own origin (after the local host filter) in the local mode | The reference pairs its extension in the local mode; the second consumer pairs only in the server mode (its local shell uses loopback and needs no token) |
 | D14 | Bearer brake | The MCP pre-auth brake, extracted and instantiated with its own windows: per client address 20 failures / 60 s, global 200 malformed / 2000 lookups, 1 s delay per failed lookup counted before the wait, loopback keyed per token (P2) | Same threat as MCP, proven code |
-| D15 | Pair-route brake | Code burn (5) + the Auth flood limiter (30 / 60 s per address) + 16 KB body limit; **no** `auth_throttle` counter | The burn bounds guessing to 5 tries per code (5 / 2^40); an address counter would not stop the burn (5 tries come from one address either way) and would add rows |
+| D15 | Pair-route brake | **Per-address brake in `auth_throttle`** (key `pair:ip:<address>`, IPv6 /64, the Auth address rule: 5 code failures / 15 min → 15 min lock, `Retry-After`), checked **before** the code counter, so a locked address can no longer burn a code; then the code burn (5); plus the Auth flood limiter (30 / 60 s per address) and a 16 KB body limit. A failure is counted only for a code failure, with `CancellationToken.None` | The burn bounds guessing to 5 tries per code (5 / 2^40). Without the address brake one address burns every new code within seconds and blocks pairing for good (sustained denial); with it, one address burns at most one code per 15 min. Reuses the Auth brake as the brief asks; no new table |
 | D16 | Sign-in log | New library kinds, numbers per open question Q5: code created, paired, wrong code while a code waits (bounded: at most 5 per code), code burnt, device revoked, devices revoked (count) | The owner must see a foreign pairing and attempts; wrong codes with none waiting are internet noise and are not logged |
 | D17 | Fallback without the link | **The same code typed** into the client with the server address (Distill's extension flow). **No TV-style device-code flow** | See Q1: the device-code flow is the known phishing pattern |
 
@@ -148,6 +152,32 @@ Owner routes are pinned to `Auth.SchemeName`, carry the recovery gate (`AllowRec
 origin-mismatch. App routes: `endpoint.RequireDevice("fetch", …)`; the caller is `KcDeviceCaller(DeviceId, OwnerId, Scope)`
 (`KcDeviceCaller.From(httpContext)`).
 
+## DI registration (what `AddKlacksCommon` adds with `o.Devices.Enabled`)
+
+- Options validation and the start checks; `KcDeviceService` (scoped), `IPairedDeviceRepository` → EF repository (scoped),
+  `PendingPairingCodeStore` (singleton), the device brake (singleton instance of `KcBearerFailureBrake`), `PairedDeviceSweepService`
+  (hosted). An app may register its own `IPairedDeviceRepository` and `IPairedDeviceVisibility` (default: own `owner_id`, as MCP)
+  **before** `AddKlacksCommon` (`TryAdd`).
+- `AddAuthentication().AddScheme<…>(KcDeviceAuthentication.SchemeName)` **without** a default scheme and without a fallback policy
+  (as MCP and Auth); `AddAuthorizationCore` with the device policies. The app still calls `AddAuthorization`, `UseAuthentication`,
+  `UseAuthorization`.
+- `MapKlacksCommonDevices` puts `AllowAnonymous` on `POST api/devices/pair`, so an app's `FallbackPolicy` cannot turn it into 401 (the
+  MCP P4 lesson) and the "never 401 on pair" rule holds; a test with a fallback policy proves it.
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Auth.Enabled = true; /* … Auth options … */
+    o.Devices.Enabled = true;
+    o.Devices.TokenPrefix = "myapp_dev_";
+    o.Devices.Scopes = ["fetch"]; o.Devices.DefaultScope = "fetch";
+    o.Devices.LinkScheme = "myapp";                      // optional
+});
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.Devices);   // + paired_device
+app.MapKlacksCommonDevices();
+app.MapGet("api/files/pending", Handler).RequireDevice("fetch");   // KcDeviceCaller.From(httpContext) inside
+```
+
 ## Options (`o.Devices`, `KcDevicesOptions`)
 
 `Enabled`, `TokenPrefix`, `Scopes`, `DefaultScope`, `LinkScheme`, `PairingCodeLifetimeMinutes` (10, 2–30), `MaxPairingFailures` (5,
@@ -178,7 +208,7 @@ origin-mismatch. App routes: `endpoint.RequireDevice("fetch", …)`; the caller 
 | Stolen device token | OS credential store on the client; opens only routes with its scope; never a library route; revoke at once; idle expiry 90 days; last use shown; password change revokes all (D9) |
 | Replay | TLS (HSTS in the server mode); code single use (conditional consume); a captured token is the "stolen token" row |
 | Enumeration / guessing | One `403 CodeInvalid` for every code failure; HMAC compare in fixed time; 5 tries per code; flood limiter; device ids are GUIDs and another owner's id answers 404; token failures one 401, brake before the hash |
-| Burning the owner's code (denial) | Anyone reaching the pair route can burn a waiting code with 5 wrong tries; the owner sees `Burnt` and makes a new one. Residual risk, accepted (Distill the same) |
+| Burning the owner's code (denial) | D15: one address burns at most one code per 15 min. Residual: an attacker with many addresses can still burn every code while it waits (Distill the same, it has no address brake); the owner sees `Burnt`; with an allowlist in front (second consumer) only allowed addresses reach the route |
 | CSRF on owner routes | SameSite Strict cookie, Hosting Origin rule, freshness on code creation |
 | Client follows a redirect with the code or token | Client MUST NOT follow redirects on the pair and device calls (a 30x answer is an error) |
 
@@ -227,12 +257,14 @@ origin-mismatch. App routes: `endpoint.RequireDevice("fetch", …)`; the caller 
 - Tests (red first): each validation message; model names, lengths, unique index, checks; area off registers nothing and mapping throws;
   Devices without Auth stops the start.
 
-### Task 3: pairing code store
+### Task 3: pairing code store and pair brake
 
 - `KcPairingCodeGenerator` (D1, HMAC key per process), `PendingPairingCodeStore` (singleton, one per owner, D2/D3, failures counted
   before the compare, burnt state kept until expiry for the card).
+  `IOwnerSessionRepository.IsActiveAsync` (D3, README note: breaking for own implementations); pair brake key `pair:ip:` in
+  `AuthThrottleCounters` with the address rule (D15).
 - Tests (red first): alphabet and normalisation; plain SHA-256 of a code never matches; second code replaces the first; fifth wrong burns,
-  fourth does not; expired refused; single use under parallel redeems (one winner); bound session ended → refused; key not readable.
+  fourth does not; a locked address (`pair:ip:`) is refused before the code counter and burns nothing; expired refused; single use under parallel redeems (one winner); bound session ended → refused; key not readable.
 
 ### Task 4: device repository and service
 
@@ -247,6 +279,7 @@ origin-mismatch. App routes: `endpoint.RequireDevice("fetch", …)`; the caller 
 - `KcDeviceAuthentication` (scheme, policy per scope set), `PairedDeviceAuthenticationHandler` (NoResult off device endpoints, Origin
   mode, brake before hash, one 401), `KcDeviceEndpointMetadata`, `RequireDevice(params string[] scopes)` (undeclared scope throws at
   mapping), `KcDeviceCaller`, start check against mixed metadata (Review Focus 1), `DeviceGuards.EndpointViolations(services)`.
+  `RequireFreshOwnerSignIn` adds `KcFreshSignInMetadata` (no behaviour change; the Auth tests stay green).
 - Tests (red first): every malformed header the same 401; revoked/expired 401 at the next request; wrong scope 403 (token valid, route
   not its scope; not 401); Origin refused 403 before counting; origin binding (AllowList); full brake window 429 without a lookup; device
   token on `/mcp`, `api/session/*`, `api/mcp/tokens`, owner device routes 401; cookie and MCP token on a device route 401; mixed metadata
@@ -300,3 +333,4 @@ origin-mismatch. App routes: `endpoint.RequireDevice("fetch", …)`; the caller 
 | Q7 | One scope per device or a set | One (MCP parity); a route may accept several scopes |
 | Q8 | Pending codes in memory (one instance only) | Yes, like the TOTP enrolment; scale-out documented as unsupported for pairing |
 | Q9 | Client warning when a link names a different server than the paired one | Recommend it as a client MUST in the README; the library cannot check it |
+| Q10 | Devices needs the library's Auth area; the second consumer does not use it yet | Keep the requirement (five Auth pieces are needed); the second consumer switches to the Auth area before C6. The alternative (an owner-scheme argument plus app ports for freshness, restriction, session lookup and log) is more code in both places |
