@@ -251,16 +251,17 @@ public class AnthropicLlmProviderClient : ILLMProvider
         var anthropicRequest = BuildStreamRequest(request);
 
         var options = BuildSerializerOptions();
-        var response = await SendStreamRequestAsync(anthropicRequest, options, cancellationToken);
+        using var deadline = LlmStreamDeadline.Start(_httpClient, cancellationToken);
+        using var response = await SendStreamRequestAsync(anthropicRequest, options, deadline.Token);
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
         using var reader = new StreamReader(stream);
 
         var accumulator = new StreamEventAccumulator(options, _logger);
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(cancellationToken);
+            var line = await reader.ReadLineAsync(deadline.Token);
             if (line == null) break;
 
             var (stopReading, text) = accumulator.ApplyLine(line);
@@ -308,6 +309,7 @@ public class AnthropicLlmProviderClient : ILLMProvider
     /// </summary>
     /// <param name="anthropicRequest">The request body, already built with Stream = true</param>
     /// <param name="options">Serializer options shared with the event parsing of the same stream</param>
+    /// <param name="cancellationToken">The time limit of the whole stream (<see cref="LlmStreamDeadline"/>), the error body included</param>
     private async Task<HttpResponseMessage> SendStreamRequestAsync(
         AnthropicRequest anthropicRequest, JsonSerializerOptions options, CancellationToken cancellationToken)
     {

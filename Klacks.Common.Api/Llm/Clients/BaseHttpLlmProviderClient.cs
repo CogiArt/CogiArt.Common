@@ -160,13 +160,14 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
 
         _logger.LogDebug("{Provider} sending streaming request to {Endpoint}", ProviderName, RedactQuery(endpoint));
 
+        using var deadline = LlmStreamDeadline.Start(_httpClient, cancellationToken);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
-        var response = await _httpClient.SendAsync(
-            httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await _httpClient.SendAsync(
+            httpRequest, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
 
         if (!response.IsSuccessStatusCode)
         {
-            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var errorBody = await response.Content.ReadAsStringAsync(deadline.Token);
             _logger.LogError("{Provider} streaming API error: {StatusCode} ({ResponseLength} chars)",
                 ProviderName, response.StatusCode, errorBody.LengthForLog());
             throw new LLMProviderHttpException(
@@ -176,12 +177,12 @@ public abstract class BaseHttpLlmProviderClient : ILLMProvider
                 IsTransientStatusCode(response.StatusCode));
         }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
         using var reader = new StreamReader(stream);
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(cancellationToken);
+            var line = await reader.ReadLineAsync(deadline.Token);
             if (line == null) break;
             if (string.IsNullOrWhiteSpace(line)) continue;
             if (!line.StartsWith(SseDataPrefix)) continue;
