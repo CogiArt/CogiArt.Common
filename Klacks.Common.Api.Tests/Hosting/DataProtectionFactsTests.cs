@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.Versioning;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -73,6 +74,7 @@ public class DataProtectionFactsTests
 
     [Test]
     [Platform("Win")]
+    [SupportedOSPlatform("windows")]
     public void Dpapi_sets_the_dpapi_encryptor_and_its_decryptor_in_the_key_file()
     {
         void Configure(IDataProtectionBuilder builder) => builder.PersistKeysToFileSystem(new DirectoryInfo(_folder)).ProtectKeysWithDpapi();

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.Versioning;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Tests.Integration;
@@ -53,6 +54,7 @@ public class KeyRingAndDataPathCheckTests
 
     [Test]
     [Platform("Win")]
+    [SupportedOSPlatform("windows")]
     public void Dpapi_is_accepted_on_windows_only()
     {
         var keys = Keys(builder => builder.PersistKeysToFileSystem(new DirectoryInfo(_folder)).ProtectKeysWithDpapi());
@@ -104,6 +106,7 @@ public class KeyRingAndDataPathCheckTests
 
     [Test]
     [Platform("Win")]
+    [SupportedOSPlatform("windows")]
     public void A_dpapi_key_file_counts_as_unprotected_where_dpapi_is_not_accepted()
     {
         WriteKey(builder => builder.PersistKeysToFileSystem(new DirectoryInfo(_folder)).ProtectKeysWithDpapi());
