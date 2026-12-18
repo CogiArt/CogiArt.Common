@@ -284,7 +284,7 @@ app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per K
 ```
 
 `o.Speech` (`KcSpeechOptions`): `LocalSttUrl` (default `http://127.0.0.1:5095/`), `ApiKey` (bearer token for Klacks.Stt, only to
-that address, never logged), `InstallKey` (Klacks.Stt's **admin** key, used only for model installation, see S3 below), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
+that address, never logged), `InstallKey` (Klacks.Stt's **admin** key, used only for model installation, see S3 below), `InstallRecheckInterval` (default 10 min: how often the model list is read while the installation is `NeedsAdminKey` or `Refused`, see S3), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
 (`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
 `SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
@@ -384,12 +384,16 @@ with keys answers that with 401/403. Set the key **only from the server's config
 `Speech__InstallKey`); the library never stores it in the database, never returns it to the UI and never logs it. States:
 - the service answered 401/403 to the installation (with `InstallKey`, or keyless without it) while a needed model is missing:
   `NeedsAdminKey` (409 kind `ModelsInstallNeedsAdminKey`, texts `speech.models.needs-admin-key`,
-  `settings.speech.model-needs-admin-key`); nothing is retried by time, and the refused key, or the keyless installation, is not tried
+  `settings.speech.model-needs-admin-key`); no installation is retried by time, and the refused key, or the keyless installation, is not tried
   again in this process (only a SHA-256 fingerprint is kept; a refused key never falls back to keyless): a settings change or a changed
   model list wakes the installer, which then reports `NeedsAdminKey` without posting; a new key needs a restart. Once an admin has
   installed the models the state is `Ready` without any key;
 - 404 or another non-success answer that is not 408, 429 or 5xx: `Refused` (kind `ModelsInstallRefused`, texts `speech.models.refused`,
   `settings.speech.model-refused`), likewise not retried by time;
+- while the state is `NeedsAdminKey` or `Refused` the installer still asks Klacks.Stt for its model list every
+  `o.Speech.InstallRecheckInterval` (default 10 min, at least 1 min; `GET v1/models` with `ApiKey`, never an installation POST): once
+  every needed model is listed (an admin installed it by hand) the state becomes `Ready` without a restart or a settings change; a
+  failed list keeps the state. A settings change or a changed model list still runs a full pass at once;
 - 408, 429, 5xx (`ServiceError`) and no answer: `FailedWillRetry` with the backoff above; a `Retry-After` of such an answer (seconds or
   an HTTP date) lengthens the next wait to that value, never shortens the backoff and is capped at 1 h
   (`SpeechModelInstallRules.MaxRetryAfterSeconds`); 409: still running elsewhere.

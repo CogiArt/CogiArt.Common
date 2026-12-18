@@ -20,7 +20,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// The background service that installs the speech models by itself, on a hand-moved clock (the reference app's tests ported): it
 /// starts a pass at once, tries again after a failure (the speech service not up yet) with a growing wait and then only waits until a
 /// pass is requested; with speech switched off it looks again later; while the service installs a model for someone else it looks again
-/// after a short wait without growing it; a pass that throws counts as failed and is logged by exception type only; stopping the
+/// after a short wait without growing it; after a refusal (admin key, refused model) it only lists the models every interval and turns
+/// ready once an admin installed them, never posting by time; a Retry-After lengthens the backoff, capped; a pass that throws counts as failed and is logged by exception type only; stopping the
 /// application ends it quietly.
 /// </summary>
 [TestFixture]
@@ -37,6 +38,7 @@ public class SpeechModelInstallServiceTests
     private SpeechModelInstallStatus _status = null!;
     private SpeechModelInstallTrigger _trigger = null!;
     private SpeechModelInstallRetryHint _hint = null!;
+    private IOptions<KlacksCommonOptions> _options = null!;
     private LogCapture _logs = null!;
     private ServiceProvider _provider = null!;
     private SpeechModelInstallService _service = null!;
@@ -55,6 +57,7 @@ public class SpeechModelInstallServiceTests
         _logs = new LogCapture();
         _listCalls = 0;
         var options = Options.Create(new KlacksCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, InstallKey = "admin-key-5d" } });
+        _options = options;
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(new LoggerFactory([new CapturingLoggerProvider(_logs)]));
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
@@ -67,7 +70,7 @@ public class SpeechModelInstallServiceTests
         services.AddScoped<SpeechModelInstaller>();
         _provider = services.BuildServiceProvider();
         _service = new SpeechModelInstallService(
-            _provider.GetRequiredService<IServiceScopeFactory>(), _status, _trigger, _hint, _time, new CapturingLogger<SpeechModelInstallService>(_logs));
+            _provider.GetRequiredService<IServiceScopeFactory>(), _status, _trigger, _hint, options, _time, new CapturingLogger<SpeechModelInstallService>(_logs));
     }
 
     [TearDown]
@@ -289,21 +292,92 @@ public class SpeechModelInstallServiceTests
     [TestCase(SpeechModelInstallOutcome.NotAllowed, SpeechModelInstallState.NeedsAdminKey)]
     [TestCase(SpeechModelInstallOutcome.Refused, SpeechModelInstallState.Refused)]
     [TestCase(SpeechModelInstallOutcome.UnknownModel, SpeechModelInstallState.Refused)]
-    public async Task After_a_refusal_it_is_not_tried_again_by_time_only_on_a_request(
+    public async Task After_a_refusal_it_only_looks_every_interval_whether_an_admin_installed_the_models_and_never_posts_by_time(
         SpeechModelInstallOutcome outcome, SpeechModelInstallState expected)
     {
-        ListAnswers(new HashSet<string>(StringComparer.Ordinal));
+        var interval = TimeSpan.FromMinutes(KcSpeechOptions.DefaultInstallRecheckMinutes);
+        ListAnswers(
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
         _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
 
+        var firstWait = _time.NextTimerCreated();
         await _service.StartAsync(CancellationToken.None);
-        await UntilAsync(() => _status.Current == expected);
-        _time.Advance(TimeSpan.FromSeconds(SpeechModelInstallRules.MaxRetrySeconds));
-        await Task.Delay(TimeSpan.FromMilliseconds(50));
+        await firstWait.WaitAsync(WaitLimit);
+        _status.Current.ShouldBe(expected);
+        var posted = _client.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ILocalSpeechModelsClient.InstallAsync));
 
+        var secondWait = _time.NextTimerCreated();
+        _time.Advance(interval - TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromMilliseconds(50));
         _listCalls.ShouldBe(1);
-        _time.TimersCreated.ShouldBe(0);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await secondWait.WaitAsync(WaitLimit);
+        _listCalls.ShouldBe(2);
+        _status.Current.ShouldBe(expected);
+
+        _time.Advance(interval);
+        await UntilReadyAsync();
+        _listCalls.ShouldBe(3);
+        _client.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ILocalSpeechModelsClient.InstallAsync)).ShouldBe(posted);
+    }
+
+    [TestCase(SpeechModelInstallOutcome.Refused, SpeechModelInstallState.Refused)]
+    [TestCase(SpeechModelInstallOutcome.NotAllowed, SpeechModelInstallState.NeedsAdminKey)]
+    public async Task A_recheck_whose_list_fails_keeps_the_refusal_and_looks_again_after_the_interval(
+        SpeechModelInstallOutcome outcome, SpeechModelInstallState expected)
+    {
+        var interval = TimeSpan.FromMinutes(KcSpeechOptions.DefaultInstallRecheckMinutes);
+        ListAnswers(new HashSet<string>(StringComparer.Ordinal), null, new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
+
+        var firstWait = _time.NextTimerCreated();
+        await _service.StartAsync(CancellationToken.None);
+        await firstWait.WaitAsync(WaitLimit);
+
+        var secondWait = _time.NextTimerCreated();
+        _time.Advance(interval);
+        await secondWait.WaitAsync(WaitLimit);
+        _listCalls.ShouldBe(2);
+        _status.Current.ShouldBe(expected);
+
+        _time.Advance(interval);
+        await UntilReadyAsync();
+    }
+
+    [Test]
+    public async Task A_request_during_the_wait_after_a_refusal_runs_a_full_pass_that_posts_again()
+    {
+        ListAnswers(new HashSet<string>(StringComparer.Ordinal));
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.Refused);
+
+        var firstWait = _time.NextTimerCreated();
+        await _service.StartAsync(CancellationToken.None);
+        await firstWait.WaitAsync(WaitLimit);
+        await _client.Received(1).InstallAsync(Arg.Any<string>(), SpeechModelIds.Recognition, Arg.Any<CancellationToken>());
+
         _trigger.Request();
         await UntilAsync(() => _listCalls == 2);
+        await UntilAsync(() => _client.ReceivedCalls().Count(call => call.GetArguments().Contains(SpeechModelIds.Recognition)) == 2);
+    }
+
+    [Test]
+    public async Task The_interval_of_the_recheck_comes_from_the_options_and_is_at_least_a_minute()
+    {
+        new KcSpeechOptions().InstallRecheckInterval.ShouldBe(TimeSpan.FromMinutes(10));
+        _options.Value.Speech.InstallRecheckInterval = TimeSpan.FromMinutes(3);
+        ListAnswers(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(SpeechModelIds.All, StringComparer.Ordinal));
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.NotAllowed);
+
+        var firstWait = _time.NextTimerCreated();
+        await _service.StartAsync(CancellationToken.None);
+        await firstWait.WaitAsync(WaitLimit);
+        _time.Advance(TimeSpan.FromMinutes(3));
+        await UntilReadyAsync();
+
+        new KcSpeechOptions { InstallRecheckInterval = TimeSpan.FromMilliseconds(1) }.EffectiveInstallRecheckInterval
+            .ShouldBe(TimeSpan.FromMinutes(1));
     }
 
     [Test]

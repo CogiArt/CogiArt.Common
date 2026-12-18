@@ -133,6 +133,22 @@ public sealed partial class KcSpeechOptions
 
     public bool HasInstallKey => !string.IsNullOrWhiteSpace(InstallKey);
 
+    public const int DefaultInstallRecheckMinutes = 10;
+
+    public const int MinInstallRecheckSeconds = 60;
+
+    /// <summary>
+    /// While the installation stands at <c>NeedsAdminKey</c> or <c>Refused</c>, how often the library asks the speech service for its
+    /// list of models, so a model an admin installed by hand is noticed without a restart or a settings change (default
+    /// <see cref="DefaultInstallRecheckMinutes"/> minutes, at least <see cref="MinInstallRecheckSeconds"/> seconds). That check only lists:
+    /// it never posts an installation; only a settings change or a list that no longer matches runs a full pass again.
+    /// </summary>
+    public TimeSpan InstallRecheckInterval { get; set; } = TimeSpan.FromMinutes(DefaultInstallRecheckMinutes);
+
+    /// <summary><see cref="InstallRecheckInterval"/>, raised to <see cref="MinInstallRecheckSeconds"/> seconds.</summary>
+    public TimeSpan EffectiveInstallRecheckInterval =>
+        InstallRecheckInterval < TimeSpan.FromSeconds(MinInstallRecheckSeconds) ? TimeSpan.FromSeconds(MinInstallRecheckSeconds) : InstallRecheckInterval;
+
     /// <summary>
     /// True unless a key (<see cref="ApiKey"/> or <see cref="InstallKey"/>) would go over plain http to another machine without
     /// <see cref="AllowKeyOverPlainHttp"/>: https, this machine (loopback, <c>localhost</c>) and no key at all are always fine, and so

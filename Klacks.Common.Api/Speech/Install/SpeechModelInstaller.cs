@@ -124,6 +124,37 @@ public sealed class SpeechModelInstaller(
             : SpeechModelInstallState.Ready);
     }
 
+    /// <summary>
+    /// Looks whether the models a refused installation (<paramref name="blocked"/>: <see cref="SpeechModelInstallState.NeedsAdminKey"/>
+    /// or <see cref="SpeechModelInstallState.Refused"/>) still waits for are there now, e.g. installed by an admin: one list call, never
+    /// an installation. Every needed model listed: <see cref="SpeechModelInstallState.Ready"/>; otherwise, also when the list fails, the
+    /// state stays <paramref name="blocked"/>. Without a local speech service or with speech off it is
+    /// <see cref="SpeechModelInstallState.NotNeeded"/>, as in <see cref="RunOnceAsync"/>.
+    /// </summary>
+    /// <param name="blocked">The state the last full pass ended with</param>
+    public async Task<SpeechModelInstallState> RecheckAsync(SpeechModelInstallState blocked, CancellationToken cancellationToken)
+    {
+        if (!target.LocalAvailable)
+        {
+            return Report(SpeechModelInstallState.NotNeeded);
+        }
+
+        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        if (settings.Engine != SpeechEngine.LocalStt)
+        {
+            return Report(SpeechModelInstallState.NotNeeded);
+        }
+
+        var installed = await client.ListInstalledAsync(target.Address, cancellationToken);
+        if (installed is null)
+        {
+            return Report(blocked);
+        }
+
+        status.SetInstalled(installed);
+        return Report(Needed(settings.RecognitionModel).All(installed.Contains) ? SpeechModelInstallState.Ready : blocked);
+    }
+
     private IEnumerable<string> Needed(string recognitionModel)
     {
         if (!SpeechModelIds.IsCloud(recognitionModel))

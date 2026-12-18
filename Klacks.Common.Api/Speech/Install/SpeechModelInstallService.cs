@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Speech.Status;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Speech.Install;
 
@@ -14,14 +16,18 @@ namespace Klacks.Common.Api.Speech.Install;
 /// <see cref="SpeechModelInstallRules.RetryDelay(int, TimeSpan?)"/> (at least the <c>Retry-After</c> the service sent, capped); while the service installs a model for someone else it looks again after
 /// <see cref="SpeechModelInstallRules.RecheckWhileInProgressSeconds"/> seconds without growing that wait; with speech switched off or
 /// without a local speech service after <see cref="SpeechModelInstallRules.RecheckWhileOffSeconds"/> seconds. Once the models are ready
-/// (or a needed model needs the service's admin key, or the service refused one for good) it only waits for the next request of <see cref="SpeechModelInstallTrigger"/> (a settings change, or a list of models that no longer
-/// matches), which also cuts every other wait short. A pass that throws is logged by exception type only and counts as failed; no
+/// it only waits for the next request of <see cref="SpeechModelInstallTrigger"/> (a settings change, or a list of models that no longer
+/// matches), which also cuts every other wait short. While a needed model needs the service's admin key or the service refused one for
+/// good it also waits for such a request, but looks every <see cref="KcSpeechOptions.EffectiveInstallRecheckInterval"/> (default 10 min)
+/// whether the models are there now (<see cref="SpeechModelInstaller.RecheckAsync"/>: a list call, never an installation), so a model an
+/// admin installed later is noticed without a restart or a settings change. A pass that throws is logged by exception type only and counts as failed; no
 /// exception leaves the loop (it would stop the host), and the service ends quietly when the application stops.
 /// </summary>
 /// <param name="scopes">Opens a scope per pass for the scoped installer</param>
 /// <param name="status">Receives the failed state of a pass that threw</param>
 /// <param name="trigger">Asks for a pass at once</param>
 /// <param name="retryHint">The <c>Retry-After</c> of the last pass, cleared before each pass</param>
+/// <param name="options">Supplies the interval of the recheck after a refusal</param>
 /// <param name="timeProvider">Drives the waits between passes</param>
 /// <param name="logger">Logs a pass that threw, by exception type</param>
 public sealed class SpeechModelInstallService(
@@ -29,6 +35,7 @@ public sealed class SpeechModelInstallService(
     SpeechModelInstallStatus status,
     SpeechModelInstallTrigger trigger,
     SpeechModelInstallRetryHint retryHint,
+    IOptions<KlacksCommonOptions> options,
     TimeProvider timeProvider,
     ILogger<SpeechModelInstallService> logger) : BackgroundService
 {
@@ -37,16 +44,27 @@ public sealed class SpeechModelInstallService(
         try
         {
             var failures = 0;
+            SpeechModelInstallState? recheckOf = null;
             while (true)
             {
-                var state = await RunPassAsync(stoppingToken);
+                var state = recheckOf is { } blocked
+                    ? await RunPassAsync((installer, token) => installer.RecheckAsync(blocked, token), blocked, stoppingToken)
+                    : await RunPassAsync((installer, token) => installer.RunOnceAsync(token), SpeechModelInstallState.FailedWillRetry, stoppingToken);
+                recheckOf = null;
                 switch (state)
                 {
                     case SpeechModelInstallState.Ready:
+                        failures = 0;
+                        await trigger.WaitAsync(stoppingToken);
+                        continue;
                     case SpeechModelInstallState.NeedsAdminKey:
                     case SpeechModelInstallState.Refused:
                         failures = 0;
-                        await trigger.WaitAsync(stoppingToken);
+                        if (!await WaitAsync(options.Value.Speech.EffectiveInstallRecheckInterval, stoppingToken))
+                        {
+                            recheckOf = state;
+                        }
+
                         continue;
                     case SpeechModelInstallState.FailedWillRetry:
                         failures++;
@@ -67,21 +85,26 @@ public sealed class SpeechModelInstallService(
         }
     }
 
-    private async Task WaitAsync(TimeSpan wait, CancellationToken stoppingToken)
+    private async Task<bool> WaitAsync(TimeSpan wait, CancellationToken stoppingToken)
     {
         using var over = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        var first = await Task.WhenAny(Task.Delay(wait, timeProvider, over.Token), trigger.WaitAsync(over.Token));
+        var requested = trigger.WaitAsync(over.Token);
+        var first = await Task.WhenAny(Task.Delay(wait, timeProvider, over.Token), requested);
         await over.CancelAsync();
         await first;
+        return first == requested;
     }
 
-    private async Task<SpeechModelInstallState> RunPassAsync(CancellationToken stoppingToken)
+    private async Task<SpeechModelInstallState> RunPassAsync(
+        Func<SpeechModelInstaller, CancellationToken, Task<SpeechModelInstallState>> pass,
+        SpeechModelInstallState afterException,
+        CancellationToken stoppingToken)
     {
         try
         {
             retryHint.Take();
             await using var scope = scopes.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<SpeechModelInstaller>().RunOnceAsync(stoppingToken);
+            return await pass(scope.ServiceProvider.GetRequiredService<SpeechModelInstaller>(), stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -90,8 +113,8 @@ public sealed class SpeechModelInstallService(
         catch (Exception exception)
         {
             logger.LogWarning("A pass of the speech model installation failed ({ExceptionType})", exception.GetType().Name);
-            status.Set(SpeechModelInstallState.FailedWillRetry);
-            return SpeechModelInstallState.FailedWillRetry;
+            status.Set(afterException);
+            return afterException;
         }
     }
 }

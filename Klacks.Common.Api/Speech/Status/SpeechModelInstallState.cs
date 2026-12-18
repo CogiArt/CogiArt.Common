@@ -8,7 +8,8 @@ namespace Klacks.Common.Api.Speech.Status;
 /// <c>FailedWillRetry</c>: the speech service did not answer or refused an installation, the app tries again by itself;
 /// <c>NotNeeded</c>: speech is switched off; <c>NeedsAdminKey</c>: a needed model is missing and the app has no installation key, or
 /// the service did not accept it (401/403); not tried again in this process with that key; <c>Refused</c>: the service refused a
-/// needed model for good (unknown id, a 4xx other than 408 and 429); not tried again until the speech settings change.
+/// needed model for good (unknown id, a 4xx other than 408 and 429); not tried again until the speech settings change. In both refused states the model list is still read every
+/// <c>KcSpeechOptions.InstallRecheckInterval</c>, so a model an admin installed by hand turns the state to <c>Ready</c>.
 /// </summary>
 public enum SpeechModelInstallState
 {
