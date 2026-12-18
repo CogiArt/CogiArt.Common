@@ -26,6 +26,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
+| Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (opt-in, default local, unchanged for existing apps); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -787,7 +788,7 @@ builder.Services.AddKlacksCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
 builder.Services.AddAuthorization();                       // REQUIRED: the library only adds AddAuthorizationCore + its policy
 
-app.UseForwardedHeaders();                                  // behind a proxy, BEFORE authentication (see below)
+app.UseForwardedHeaders();                                  // local mode behind a proxy, BEFORE authentication; server mode: never (section 10)
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
@@ -824,8 +825,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   One Warning per filled global window. Per token `CallsPerToken` (60) and in total `CallsGlobal` (600) per `CallWindowSeconds`.
 - **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
   the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
-  otherwise every client shares the proxy's address and one guesser locks everybody out. IPv6 addresses count per /64, IPv4-mapped
-  ones as IPv4.
+  otherwise every client shares the proxy's address and one guesser locks everybody out.
+  In the server mode (section 10) the library applies the forwarded headers itself, only from the trusted proxy, and warns once
+  when a request still carries them afterwards; the app then must **not** call `UseForwardedHeaders()` itself.
+  IPv6 addresses count per /64, IPv4-mapped ones as IPv4.
 - **Log filters:** the library sets the SDK's category `ModelContextProtocol` to `None` (it would log method names) and
   `McpTokenAuthenticationHandler` to `Warning` (no line per refused token). The app's own logging configuration (appsettings
   `Logging:LogLevel`, `AddFilter`) can override both; check it with `McpGuards.LogFilterViolations`. The authorization middleware's
@@ -933,6 +936,103 @@ customizer.
 names and keys as in Distill). An app with older tables of the same purpose migrates the rows once into them; the library never
 reads an app table directly (only through the ports above). The start check (section 5) holds here too: with an area on, the app's model must
 contain that area's library tables, even while the app's own older tables still exist next to them.
+
+### 10. Hosting (local or server mode)
+
+Opt-in. `o.Hosting.Mode` is `Local` by default: nothing changes for an existing app, the library only logs warnings (wildcard
+`AllowedHosts`, a listener that is not loopback). `Server` is for an API on a server behind a reverse proxy (TLS ends at the proxy)
+and starts **only** when every check below passes; a failed check stops the host with one message
+(`The app does not start in the server mode: …`, every problem listed). Set the mode **inside** the `AddKlacksCommon` callback (a
+later `Configure` is refused at the start). A headless host (no web server) gets only the environment, key-ring and data-path checks.
+
+```csharp
+builder.Services.AddDataProtection()                          // the app's own key ring; the library never calls AddDataProtection
+    .SetApplicationName("MyApp")
+    .PersistKeysToFileSystem(new DirectoryInfo("/var/lib/myapp/keyring"))
+    .ProtectKeysWithCertificate(certificate);                 // on Windows ProtectKeysWithDpapi() is accepted too
+builder.Services.AddKlacksCommon<MyDbContext>(o =>
+{
+    o.Hosting.Mode = KcHostingMode.Server;
+    o.Hosting.PublicOrigin = "https://app.example.org";
+    o.Hosting.UnixSocketPath = "/run/myapp/api.sock";       // or TrustedProxyNetwork = "172.30.0.0/24" with TCP listeners
+    o.Hosting.KeyRingPath = "/var/lib/myapp/keyring";
+    o.Hosting.DataPaths["helpers"] = "/var/lib/myapp/helpers";
+    o.Hosting.RequiredDataPaths = ["helpers"];
+    o.Hosting.OriginRuleExemptPaths = ["/api/tokens/exchange"]; // exact paths that take a bearer token only
+});
+builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forwarded-headers");   // optional
+// in the server mode do NOT call app.UseForwardedHeaders() or app.UseHsts(): the library puts its steps in front of the pipeline
+```
+
+**Start checks (server mode, fail closed):**
+
+- not in the `Development` environment (detailed error pages);
+- `PublicOrigin`: https with a DNS host of at least two labels and nothing else (no path, query, fragment, user info, IP address or
+  localhost);
+- proxy trust, one of two: **every** listener is a Unix domain socket (`UnixSocketPath` and/or `urls=http://unix:/…`) and
+  `TrustedProxyNetwork` is empty; or TCP listeners only and `TrustedProxyNetwork` is a private CIDR (RFC 1918 / ULA, at least /16 or
+  /64), **never loopback** (every local process can open a loopback port). Sockets next to TCP, named pipes and (after the start) a
+  listener added in code next to the trusted socket stop the host;
+- `AllowedHosts` unset, loopback names only, or exactly the public host (`*` is refused); the library sets it to the public host and
+  refuses requests without a host;
+- Unix socket (skipped on Windows): its folder must exist before the start (systemd `RuntimeDirectory`) and give other users no
+  access (0750 or stricter, group = the proxy's group). After binding the library sets the socket to **0660** and reads the mode back;
+  a failure or another mode stops the host. Until that check is done every request gets **503**. Kestrel creates the socket with the
+  process umask, so run the service with `UMask=0077` (the socket is 0600 until the library opens it to the group). The owner of the
+  socket is not compared (no portable API); the closed folder covers that;
+- key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
+  (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
+  folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). Whether the certificate
+  is usable (private key, expiry) is not checked;
+- `DataPaths`: each absolute and outside the content root and the app's binaries; names in `RequiredDataPaths` must be set. Read
+  them with `o.Hosting.DataPath(name)`.
+
+**What the server mode adds to every request** (an `IStartupFilter`, so it runs before the app's own middlewares, in this order):
+
+1. 503 until the socket check is done (see above).
+2. Forwarded headers `X-Forwarded-For` and `X-Forwarded-Proto`, **one hop**, with the library's own options (the app's
+   `ForwardedHeadersOptions` stay untouched): behind the socket only for a connection without a client address (that is the socket),
+   otherwise only from `TrustedProxyNetwork` (IPv4-mapped addresses count); loopback and everyone else never. The proxy must
+   **overwrite** `X-Forwarded-For` with the real client (Caddy: `header_up X-Forwarded-For {remote_host}`), not append to it.
+3. Leftover check: when a request still carries `X-Forwarded-For` or `X-Forwarded-Proto` after step 2 (the step removes what it
+   applied), it did not come from the trusted proxy, or the proxy sent more than one hop. The library logs **one Warning per process**
+   (without the header value) and sets `KcForwardedHeadersState.UnprocessedForwardedHeadersSeen`; `KcForwardedHeadersHealthCheck`
+   then reports *Degraded*. **Without working forwarded headers every client behind the proxy has the proxy's address and shares one
+   brake key** (the MCP sign-in brake, the app's own sign-in brakes): one guesser locks everybody out.
+4. HSTS on https answers (after step 2: forwarded https): `max-age` = `HstsMaxAgeDays` (365), `includeSubDomains`
+   (`HstsIncludeSubDomains`), `preload` only with `HstsPreload = true` (default off; preload is hard to undo).
+5. Security headers on every answer, refusals included (a header the app already set on the answer wins): `X-Content-Type-Options:
+   nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` = `ContentSecurityPolicy`,
+   `Permissions-Policy` = `PermissionsPolicy` (a blank option sends none). `Cache-Control` for the app's API stays the app's.
+6. Origin rule for writes (every method but GET, HEAD, OPTIONS, TRACE), 403 with an empty body: `Sec-Fetch-Site` `cross-site` or
+   `same-site`; an `Origin` that is not exactly one value equal to `PublicOrigin` (case ignored; `null` refused); a `Cookie` without
+   `Origin` unless `Sec-Fetch-Site: same-origin`. A write with neither cookie nor Origin (a script with a bearer token) passes.
+   Exempt: exact paths in `OriginRuleExemptPaths` and, with the MCP area on, `o.Mcp.Route` (it has its own Origin rule). The app's
+   own CSRF rule (e.g. a custom request header) stays.
+
+**Cookies:** `KcHostingCookies.Apply(cookieBuilder, "session", mode)` (authentication, session, antiforgery) or
+`Response.Cookies.Append(KcHostingCookies.Name("session", mode), value, KcHostingCookies.Options(mode))`. Server mode:
+`__Host-session`, Secure always, path `/`, no Domain; local: `session`, Secure on https only. Both HttpOnly, SameSite Strict.
+
+**Deliberate differences from the reference app (Klacks.Distill `3e584f76`):** loopback is never a trusted proxy; the key ring is
+checked by its protection (certificate, DPAPI on Windows), not by file permissions; the local mode only warns; Development, named
+pipes, `*` in `AllowedHosts` and a listener added in code next to the socket are refused; a socket folder open to others and a failed
+or wrong socket mode stop the host (the reference only logs a failed mode change); the Origin rule also refuses a cookie write
+without Origin and a same-site fetch; CSP and Permissions-Policy are options.
+
+**Linux (reference deployment):** systemd unit with `User=myapp`, `Group=myapp-proxy` (shared only with the proxy user),
+`RuntimeDirectory=myapp`, `RuntimeDirectoryMode=0750`, `UMask=0077`, `Environment=ASPNETCORE_ENVIRONMENT=Production`; the proxy
+connects to `unix//run/myapp/api.sock` and sets `header_up X-Forwarded-For {remote_host}` and `header_up -Forwarded`. **Not run on
+Linux by this repository:** the tests run on Windows (socket rules with a fake file system; the real socket test uses Windows
+AF_UNIX, where file modes do not exist).
+
+**Demo:** `ASPNETCORE_ENVIRONMENT=Server` loads `appsettings.Server.json` (TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`,
+public origin `https://demo.klacks-common.example.org`, key ring under `C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI; off
+Windows set `Demo:KeyRingCertificate`). `pwsh scripts/demo-server-check.ps1` builds it into `artifacts/demo-server`, starts it, checks
+the host filter, the headers, the Origin rule and the leftover warning, and stops it. In that profile the demo UI (Origin
+`http://localhost:4300`) is refused by design, and the demo's fake speech services in the same host answer 400 to the library's own
+calls to `127.0.0.1` (host filter); a real speech service runs elsewhere. The demo's `DemoOwner` scheme signs in every request in
+that profile too: never expose it.
 
 ## Development
 

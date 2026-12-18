@@ -127,3 +127,12 @@ API only; no UI entry.
 
 - `dotnet test Klacks.Common.slnx`, `ng test` + `ng lint` in lib and demo, `pwsh scripts/verify-fresh-clone.ps1`, delete the clone;
   demo API (5180) and `ng serve` (4300) running in Local mode.
+
+## As built (2026-12-18)
+
+- Tasks 1-8 done as planned. Additions: a second coordinator request (security review) made the Unix socket fail closed: the
+  socket folder must exist and be closed to other users before the start, 0660 is set and read back after binding or the host stops,
+  every request is 503 until then (`KcUnixSocketGate`), file-system calls behind `IKcUnixFileSystem` so the refusals are tested on
+  Windows. The leftover flag is exposed as `KcForwardedHeadersHealthCheck` (the app maps it; the library maps no route).
+- The demo's server profile runs over TCP on 127.0.0.1:5181 with a private proxy network (no socket on Windows);
+  `scripts/demo-server-check.ps1` proves it. Docs: README section 10, proposal 8.11.

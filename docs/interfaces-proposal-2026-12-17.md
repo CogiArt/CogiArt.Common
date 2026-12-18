@@ -414,3 +414,24 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   the app must place; jobs generic with per-job cancellation and the write budget as a per-token start limit; tool hints explicit
   (the reference hard-coded `DestructiveHint = false`).
 - **Not verified:** a real MCP client (Claude Code/Desktop) against the demo; behaviour behind a real reverse proxy.
+
+### 8.11 Hosting / server hardening as built (2026-12-18)
+
+- **Area `Hosting`, opt-in:** `o.Hosting.Mode` `Local` (default, unchanged behaviour, warnings only) or `Server`; set only inside the
+  `AddKlacksCommon` callback (a later change is refused by option validation). Requirements from Pennino's server-mode plan
+  (section 11 item 1), ported from Distill `3e584f76` without app names.
+- **Start check, fail closed** (`KcHostingStartCheckService`, before Kestrel binds): no Development; `PublicOrigin` https + DNS
+  name; proxy trust by Unix sockets alone or a private TCP proxy network (/16, /64 at most; never loopback); no mixed listeners, no
+  named pipes; `AllowedHosts` unset/loopback/the public host; key ring persisted in `KeyRingPath` and protected (certificate; DPAPI
+  on Windows) with every key file encrypted; data paths absolute and outside the app; socket folders exist and closed to others.
+  After the start: no TCP address next to a trusted socket; socket mode 0660 set and read back, else the host stops; 503 until then.
+- **Pipeline (`IStartupFilter`, server mode only):** socket gate, forwarded headers (one hop, library-own options, socket or network
+  only), leftover detection (one Warning per process, `KcForwardedHeadersState`, `KcForwardedHeadersHealthCheck`), HSTS (365 days,
+  subdomains, preload off), security headers (CSP and Permissions-Policy as options), Origin rule for writes with exact exemptions
+  and the MCP route when on. Host filtering = the public host, no empty host.
+- **Helpers:** `KcHostingCookies` (`__Host-` in the server mode), `KcHostingOptions.DataPath(name)`.
+- **Deviations from Distill:** loopback never trusted; key ring checked by protection, not file mode; Development, named pipes, `*`
+  hosts, code listeners refused; socket mode failures stop the host (Distill logged); Origin rule also covers cookie writes without
+  Origin and same-site fetches.
+- **Not verified:** Linux (socket 0660, folder check against a real `RuntimeDirectory`, a stale socket file), a real reverse proxy
+  (Caddy) in front, certificate usability of the key ring.
