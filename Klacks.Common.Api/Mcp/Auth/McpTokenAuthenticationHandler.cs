@@ -12,7 +12,9 @@ namespace Klacks.Common.Api.Mcp.Auth;
 
 /// <summary>
 /// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
-/// nothing. On the route, first the failure brake: a client whose own failure window is full is refused with 429 before its header is
+/// nothing. On the route, first the browser-origin rule (<see cref="McpOriginRule"/>): a request whose <c>Origin</c> the rule refuses
+/// is answered 403 without a challenge before anything is read, counted or looked up, so a cross-site page cannot spend the failure
+/// window of its visitor's address with no-cors POSTs. Then the failure brake: a client whose own failure window is full is refused with 429 before its header is
 /// read, hashed or looked up. A request without any <c>Authorization</c> header is no guess: it gets the 401 challenge and is never
 /// counted (behind a proxy without working forwarded headers every client shares one address, and header-less requests, for example a
 /// browser's, must not lock it out). While the malformed window over all clients is full (or the client cannot be tracked) a malformed
@@ -41,12 +43,20 @@ public sealed class McpTokenAuthenticationHandler(
 
     private const char Space = ' ';
     private static readonly object BrakedKey = new();
+    private static readonly object OriginRefusedKey = new();
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!IsMcpRoute())
         {
             return AuthenticateResult.NoResult();
+        }
+
+        var mcp = options.Value.Mcp;
+        if (McpOriginRule.IsRefused(Request, mcp))
+        {
+            Context.Items[OriginRefusedKey] = true;
+            return AuthenticateResult.Fail(FailureMessage);
         }
 
         var clientKey = McpClientAddress.KeyOf(Context);
@@ -56,7 +66,6 @@ public sealed class McpTokenAuthenticationHandler(
             return AuthenticateResult.Fail(FailureMessage);
         }
 
-        var mcp = options.Value.Mcp;
         if (Request.Headers.Authorization.Count == 0)
         {
             return AuthenticateResult.NoResult();
@@ -94,6 +103,12 @@ public sealed class McpTokenAuthenticationHandler(
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
         Response.Headers.CacheControl = KcMcpAuthentication.NoStore;
+        if (Context.Items.ContainsKey(OriginRefusedKey))
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+
         if (Context.Items.ContainsKey(BrakedKey))
         {
             Response.StatusCode = StatusCodes.Status429TooManyRequests;

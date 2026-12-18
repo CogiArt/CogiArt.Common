@@ -811,7 +811,8 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **Pinning a scheme on the app's own endpoints:** `endpoint.RequireScheme(scheme)` (`KcEndpointAuthorization`) builds a policy with
   exactly that scheme plus an authenticated user. Owner endpoints use the app's cookie/session scheme, never the MCP scheme.
 - **Answers:** no token / unknown / expired / revoked: 401 + `WWW-Authenticate: Bearer`, the same answer for all; an `Origin` header
-  (default `OriginMode = RefuseAny`, or not on `AllowedOrigins`): 403; body over `MaxRequestBodyBytes` (64 KB): 413; rate limits:
+  (default `OriginMode = RefuseAny`, or not on `AllowedOrigins`): 403, decided in the token handler **before** the brake counts or
+  looks up anything (a cross-site page cannot spend its visitor's failure window with no-cors POSTs), with or without a token; body over `MaxRequestBodyBytes` (64 KB): 413; rate limits:
   429; every answer of the route and of the owner routes carries `Cache-Control: no-store`. The SDK refuses a JSON-RPC batch with
   400 before any handler runs, so one POST is one message and the limits count messages. A client must send
   `Accept: application/json, text/event-stream` (else 406); answers come as one SSE `event: message`.
@@ -891,7 +892,6 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - `McpGuards.LogFilterViolations` sees nothing on a host without any log provider (then nothing is logged anyway).
 - A valid token from a blocked address is refused until its window ends; a guesser with more than `MaxTrackedAddresses` addresses
   can still push out below-limit windows; a well-formed guess still costs one indexed lookup (and its delay).
-- The origin rule runs after the sign-in: a request without a token gets 401 whatever its origin.
 
 ### 9. Integrating into an app that already has its own speech/LLM tables and services
 

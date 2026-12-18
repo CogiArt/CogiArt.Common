@@ -355,6 +355,32 @@ public class McpTokenAuthenticationTests
     }
 
     [Test]
+    public async Task A_refused_origin_is_403_before_anything_is_counted_or_looked_up()
+    {
+        await StartAsync(limits =>
+        {
+            limits.FailedSignInsPerAddress = 2;
+            limits.FailedSignInsGlobal = 2;
+        });
+        var token = await CreateTokenAsync(null);
+        var lookupsBefore = _lookups.Value;
+        foreach (var authorization in new[] { Malformed, $"Bearer {WellFormedWrong}", Malformed, $"Bearer {WellFormedWrong}", null })
+        {
+            using var crossSite = await SendAsync(Probe, authorization, origin: "https://evil.example");
+            crossSite.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            crossSite.Headers.WwwAuthenticate.ShouldBeEmpty();
+            crossSite.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        }
+
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}");
+        using var malformed = await SendAsync(Probe, Malformed, "198.51.100.41");
+
+        _lookups.Value.ShouldBe(lookupsBefore + 1);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+        malformed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task Off_the_mcp_route_a_token_signs_in_nothing_and_counts_nothing_even_as_the_only_scheme()
     {
         await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
@@ -436,9 +462,14 @@ public class McpTokenAuthenticationTests
     private static McpTokenRepository<McpTestDbContext> Repository() => new(TestDatabase.CreateMcpContext());
 
     private async Task<HttpResponseMessage> SendAsync(
-        string path, string? authorization, string? address = null, CancellationToken cancellationToken = default)
+        string path, string? authorization, string? address = null, CancellationToken cancellationToken = default, string? origin = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+        }
+
         if (authorization is not null)
         {
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
