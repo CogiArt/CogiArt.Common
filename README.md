@@ -1775,19 +1775,21 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
 | `DELETE api/devices/pairing-code` | OwnerWrite | 204, drops a waiting code (audit `CodeCancelled`) |
 | `PUT api/devices/{id}` | OwnerWrite | `{ label }` (≤ 40); 204; 400 key `Label`, 404 unknown or revoked |
 | `DELETE api/devices/{id}` | OwnerWrite | 204 (also when already revoked), 404 |
-| `POST api/devices/pair` | AnonymousWrite | `{ code, name, os?, arch? }`; 201 `{ deviceId, token, scope, serverOrigin }` (the token once); 400 `AddressUnknown` when the client address cannot be determined, 403 code invalid or origin refused, 409 too many devices, 429 + `Retry-After` (address brake `pair:ip:` 5 per 15 min, or the global failure interval) |
+| `POST api/devices/pair` | AnonymousWrite | `{ code, name, os?, arch? }`; 201 `{ deviceId, token, scope, serverOrigin }` (the token once); 400 `AddressUnknown` when the client address cannot be determined, 403 code invalid or origin refused, 409 too many devices, 429 + `Retry-After` (the global failure interval, checked first and charging nothing, or the address brake `pair:ip:` 5 per 15 min) |
 | `GET api/devices/self` / `DELETE api/devices/self` | device token | the calling device; the client ends itself |
 
 - **Code:** 8 characters Crockford Base32, only its HMAC kept in memory (a restart ends every code), one per owner, bound to the
   session that made it (a signed-out or reset session cannot complete it). Every wrong try counts on every waiting code; the 50th
   burns it (audit `CodeBurnt`). After a wrong try every try from any address is refused for one second before any code counts, so a
   flood from many addresses cannot burn codes faster than one wrong try per second (a code then lasts about 50 s of flood), and the
-  chance to guess one code stays about 50 / 2^40. A right try reserves the code until the device row is committed; one try/finally releases it on any failure before that,
+  chance to guess one code stays about 50 / 2^40. A try refused by that pause is answered before the address brake and never charges
+  it, so a flood from other addresses cannot lock a legitimate client out. A right try reserves the code until the device row is committed; one try/finally releases it on any failure before that,
   never after. The audit of a burnt code and clearing the brake are best effort (logged, a pairing never turns into a 500 because of them).
 - **Client address:** the pair route refuses a request whose address is unknown (400 `AddressUnknown`) instead of counting it in one
   shared bucket that would lock every client out. **Server mode:** the proxy must send the client address (`X-Forwarded-For`, applied by
   the hosting area's forwarded-headers handling, section 10); behind a proxy that does not, every pairing is refused. There is no start
-  check for this: the library cannot see what the proxy sends.
+  check for this: the library cannot see what the proxy sends. The same holds for a proxy on the Unix socket without forwarded headers:
+  the socket has no client address, so pairing is refused (fail closed, 400 `AddressUnknown`) until the proxy forwards it.
 - **Token:** prefix + 43 Base64url characters, only its SHA-256 stored, scheme `KlacksCommonDevice`, which answers nothing on routes
   without `RequireDevice`. The origin rule: `RefuseAny` refuses every browser `Origin` on the pair and device routes; `AllowList` lets the
   listed origins pair and binds the device to the origin it paired from.
@@ -1795,7 +1797,8 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   revoking are refused (403 + `X-Kc-Restricted: recovery`, UI text `errors.recovery-restricted`).
 - **Lifecycle:** a password change and setting up or removing the authenticator revoke every device (audit `RevokedWithSessions`) and
   end every open pairing code at the same moment (audit `CodeBurnt`), also one made by the session that changes the password; a code
-  ended while its device is being written hands out no token and that device is revoked. The owner reset deletes the devices (the audit
+  ended while its device is being written hands out no token and that device is revoked; the same holds when the owner cancels the
+  code (also by leaving the page) or shows a new one while a device is completing the old one. The owner reset deletes the devices (the audit
   stays) and ends every code. **Only** these steps, an explicit revoke and the expiry end a device: "sign out all other sessions" does
   not. The Auth repositories end the codes through `IPairingCodeRevoker`, which the container passes to `OwnerAccountRepository`,
   `OwnerSecondFactorRepository` and `OwnerReset` when Devices are on (tested over the real container); **an app that builds these
