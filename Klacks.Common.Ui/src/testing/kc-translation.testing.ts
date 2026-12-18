@@ -19,9 +19,13 @@ import coreEn from '../core/i18n/en.json';
 import coreFr from '../core/i18n/fr.json';
 import coreIt from '../core/i18n/it.json';
 import llmDe from '../llm/i18n/de.json';
+import mcpDe from '../mcp/i18n/de.json';
 import llmEn from '../llm/i18n/en.json';
+import mcpEn from '../mcp/i18n/en.json';
 import llmFr from '../llm/i18n/fr.json';
+import mcpFr from '../mcp/i18n/fr.json';
 import llmIt from '../llm/i18n/it.json';
+import mcpIt from '../mcp/i18n/it.json';
 import speechDe from '../speech/i18n/de.json';
 import speechEn from '../speech/i18n/en.json';
 import speechFr from '../speech/i18n/fr.json';
@@ -48,6 +52,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp kann im Moment keine Notizen schreiben, weil",
     "ai-settings.sync-log.hint": "Eine Zeile je Anbieter und Abgleich, der etwas verändert hat. Hier siehst du die neuesten {{shown}} Zeilen; TestApp behält die neuesten {{kept}}. Der Abgleich schaltet nur Modelle aus, die er selbst angelegt hat.",
     "ai-settings.sync.skipped.budget-exhausted": "Tagesbudget aufgebraucht, nicht getestet",
+    "mcp-settings.intro": "TestApp lässt ein externes KI-Werkzeug mit deinen Daten arbeiten, soweit dein Zugriff reicht.",
+    "mcp-settings.privacy": "Das Werkzeug und sein Anbieter erhalten die Daten, die es abruft. Du entscheidest, welches Werkzeug du verbindest.",
     "profile.settings.language-hint": "Hinweis der App zur Sprache.",
     "settings.speech.cleanup.not-configured": "Kein lokaler Glätt-Dienst eingerichtet. Die Adresse wird in der Server-Konfiguration hinterlegt (TestApp:Speech:CleanupUrl).",
     "settings.speech.glossary.intro": "TestApp schreibt Namen nach der Spracherkennung richtig: Was hier als Verhörer steht, wird durch den Namen ersetzt, nur als ganzes Wort. Die Liste bleibt auf diesem Server; nur mit der KI-Korrektur gehen die Namen der Liste zusammen mit dem erkannten Text an dein Standardmodell.",
@@ -74,6 +80,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp cannot write any notes at the moment, because",
     "ai-settings.sync-log.hint": "One row per provider and update that changed something. This list shows the newest {{shown}} rows; TestApp keeps the newest {{kept}}. The update only switches off models that it created itself.",
     "ai-settings.sync.skipped.budget-exhausted": "Daily budget used up, not tested",
+    "mcp-settings.intro": "TestApp lets an external AI tool work with your data as far as your access reaches.",
+    "mcp-settings.privacy": "The tool and its provider receive the data it fetches. You decide which tool you connect.",
     "profile.settings.language-hint": "The app hint about the language.",
     "settings.speech.cleanup.not-configured": "No local smoothing service is set up. Its address is entered in the server configuration (TestApp:Speech:CleanupUrl).",
     "settings.speech.glossary.intro": "TestApp writes names correctly after the speech recognition: what is listed here as a mishearing is replaced by the name, only as a whole word. The list stays on this server; only with the AI correction do the names of the list go to your default model together with the recognised text.",
@@ -100,6 +108,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "TestApp ne peut pas rédiger de notes pour le moment, car",
     "ai-settings.sync-log.hint": "Une ligne par fournisseur et par mise à jour qui a changé quelque chose. Cette liste montre les {{shown}} lignes les plus récentes ; TestApp conserve les {{kept}} plus récentes. La mise à jour ne désactive que les modèles qu'elle a créés elle-même.",
     "ai-settings.sync.skipped.budget-exhausted": "Budget quotidien épuisé, pas de test",
+    "mcp-settings.intro": "TestApp laisse un outil d’IA externe travailler avec vos données dans la limite de votre accès.",
+    "mcp-settings.privacy": "L’outil et son fournisseur reçoivent les données qu’il récupère. Vous décidez quel outil vous connectez.",
     "profile.settings.language-hint": "L'indication de l'app sur la langue.",
     "settings.speech.cleanup.not-configured": "Aucun service de lissage local n'est configuré. Son adresse se règle dans la configuration du serveur (TestApp:Speech:CleanupUrl).",
     "settings.speech.glossary.intro": "TestApp écrit correctement les noms après la reconnaissance vocale : ce qui figure ici comme erreur d'écoute est remplacé par le nom, uniquement en tant que mot entier. La liste reste sur ce serveur ; seulement avec la correction par l’IA, les noms de la liste partent vers votre modèle par défaut avec le texte reconnu.",
@@ -126,6 +136,8 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
     "ai-settings.readiness.lead": "Al momento TestApp non può scrivere note, perché",
     "ai-settings.sync-log.hint": "Una riga per fornitore e per aggiornamento che ha cambiato qualcosa. Questo elenco mostra le {{shown}} righe più recenti; TestApp conserva le {{kept}} più recenti. L'aggiornamento disabilita solo i modelli che ha creato da sé.",
     "ai-settings.sync.skipped.budget-exhausted": "Budget giornaliero esaurito, non testato",
+    "mcp-settings.intro": "TestApp lascia che uno strumento di IA esterno lavori con i tuoi dati nei limiti del tuo accesso.",
+    "mcp-settings.privacy": "Lo strumento e il suo fornitore ricevono i dati che richiama. Decidi tu quale strumento collegare.",
     "profile.settings.language-hint": "L'indicazione dell'app sulla lingua.",
     "settings.speech.cleanup.not-configured": "Nessun servizio di levigatura locale configurato. Il suo indirizzo si imposta nella configurazione del server (TestApp:Speech:CleanupUrl).",
     "settings.speech.glossary.intro": "TestApp scrive correttamente i nomi dopo il riconoscimento vocale: ciò che è indicato qui come errore di ascolto viene sostituito dal nome, solo come parola intera. La lista resta su questo server; solo con la correzione IA i nomi della lista vanno al tuo modello predefinito insieme al testo riconosciuto.",
@@ -141,10 +153,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe],
-  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn],
-  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr],
-  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt],
+  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe],
+  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn],
+  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr],
+  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {

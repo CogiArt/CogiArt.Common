@@ -2,7 +2,7 @@
 
 /**
  * Composition root of the demo: HTTP client with the demo request header, translations (library texts merged with the demo's
- * own), the library configuration with all four languages, the demo notifier (passed as a class; the library
+ * own), the library configuration with all four languages, the public address of the API for the MCP connection examples, the demo notifier (passed as a class; the library
  * wires its failures to it), the demo's microphone permission reset and its speech settings opener (scrolls to the card), and the start of theme, language and the server
  * preferences. The first page waits until the language file is loaded.
  */
@@ -13,8 +13,9 @@ import { tap } from 'rxjs';
 import { kcTranslateLoader, provideKlacksCommon, UI_LANGUAGES } from '@klacks/common/core';
 import { PreferenceSyncService } from '@klacks/common/appearance';
 import { LanguageService } from '@klacks/common/language';
+import { KC_MCP_PUBLIC_BASE_URL } from '@klacks/common/mcp';
 import { ThemeService } from '@klacks/common/theme';
-import { DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from './demo.constants';
+import { DEMO_API_PUBLIC_URL, DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from './demo.constants';
 import { demoMicPermissionReset } from './demo-mic-permission-reset';
 import { demoOpenSpeechSettings } from './demo-open-speech-settings';
 import { DemoNotifier } from './demo-notifier';
@@ -32,6 +33,7 @@ export const appConfig: ApplicationConfig = {
       micPermissionReset: demoMicPermissionReset,
       openSpeechSettings: demoOpenSpeechSettings,
     }),
+    { provide: KC_MCP_PUBLIC_BASE_URL, useValue: DEMO_API_PUBLIC_URL },
     importProvidersFrom(
       TranslateModule.forRoot({
         loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new DemoTranslateLoader()) },

@@ -1,0 +1,162 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.limits {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: var(--spaceMd);
+}
+
+.create-btn {
+  margin-bottom: var(--spaceMd);
+}
+
+.created {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.created-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.created-warning {
+  margin: 0;
+  font-weight: 600;
+}
+
+.created-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.created-token {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--fontFamilyMono);
+}
+
+.dismiss-btn {
+  align-self: flex-start;
+  gap: var(--spaceSm);
+}
+
+.list-title {
+  margin: var(--spaceLg) 0 var(--spaceSm);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.token-list {
+  @include page.settings-list;
+}
+
+.token-row {
+  @include page.settings-list-row;
+}
+
+.token-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.token-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.token-key {
+  color: var(--colorInactive);
+}
+
+.token-meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.token-state[data-state="Active"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.token-state[data-state="Expired"] {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}
+
+.token-state[data-state="Revoked"] {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}
+
+.snippets-hint {
+  @include page.settings-card-note;
+}
+
+.snippet {
+  margin-bottom: var(--spaceMd);
+}
+
+.snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.snippet-title {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.snippet-code {
+  margin: 0;
+  padding: var(--spaceMd);
+  overflow-x: auto;
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--standartTextBackgroundReadOnly);
+  color: var(--standartTextColor);
+  font-family: var(--fontFamilyMono);
+  font-size: var(--fontSizeLabel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,227 @@
+<section class="card" aria-labelledby="kc-mcp-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-mcp-title">{{ 'mcp-settings.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <kc-explanation
+      explanationId="kc-mcp-intro"
+      [explainTopic]="'mcp-access'"
+      [title]="'mcp-settings.intro-title' | translate"
+      [text]="'mcp-settings.intro' | translate"
+    />
+    <kc-explanation
+      explanationId="kc-mcp-privacy"
+      [explainTopic]="'mcp-access'"
+      [title]="'mcp-settings.privacy-title' | translate"
+      [text]="'mcp-settings.privacy' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-mcp-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-mcp-reload" [label]="'mcp-settings.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as settings) {
+      <p class="limits" id="kc-mcp-limits">
+        {{ 'mcp-settings.limits' | translate: { max: settings.maxActiveTokensPerOwner, days: settings.tokenLifetimeDays } }}
+      </p>
+
+      <div class="create" id="kc-mcp-create">
+        <div class="field">
+          <label class="form-label" for="kc-mcp-label">{{ 'mcp-settings.label' | translate }}</label>
+          <input
+            #labelInput
+            class="form-control"
+            type="text"
+            id="kc-mcp-label"
+            name="mcp-label"
+            autocomplete="off"
+            required
+            [maxLength]="labelMaxLength"
+            [value]="label()"
+            [disabled]="busy()"
+            [attr.aria-invalid]="labelErrorKey() !== null"
+            aria-describedby="kc-mcp-label-hint kc-mcp-label-error"
+            (input)="label.set(labelInput.value)"
+            (keydown.enter)="create()"
+          />
+          <div class="form-text" id="kc-mcp-label-hint">{{ 'mcp-settings.label-hint' | translate: { max: labelMaxLength } }}</div>
+          <div class="field-error" id="kc-mcp-label-error" role="alert" aria-live="assertive">
+            @if (labelErrorKey(); as key) {
+              <p class="error-text">{{ key | translate: { max: labelMaxLength } }}</p>
+            }
+          </div>
+        </div>
+
+        @if (scopes().length > 0) {
+          <div class="field">
+            <label class="form-label" for="kc-mcp-scope">{{ 'mcp-settings.scope' | translate }}</label>
+            <select
+              #scopeSelect
+              class="form-select"
+              id="kc-mcp-scope"
+              name="mcp-scope"
+              [disabled]="busy()"
+              [attr.aria-invalid]="scopeErrorKey() !== null"
+              aria-describedby="kc-mcp-scope-error"
+              (change)="scopeChoice.set(scopeSelect.value)"
+            >
+              @for (option of scopes(); track option) {
+                <option [value]="option" [selected]="option === scope()">{{ option }}</option>
+              }
+            </select>
+            <div class="field-error" id="kc-mcp-scope-error" role="alert" aria-live="assertive">
+              @if (scopeErrorKey(); as key) {
+                <p class="error-text">{{ key | translate }}</p>
+              }
+            </div>
+          </div>
+        }
+
+        <button type="button" class="btn btn-primary create-btn" id="kc-mcp-create-button" [disabled]="busy()" (click)="create()">
+          {{ 'mcp-settings.create' | translate }}
+        </button>
+      </div>
+    }
+
+    <div class="field-error" id="kc-mcp-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+
+    @if (createdToken(); as created) {
+      <div class="alert alert-warning created" id="kc-mcp-created" role="group" aria-labelledby="kc-mcp-created-title">
+        <h4 class="created-title" id="kc-mcp-created-title">{{ 'mcp-settings.created-title' | translate: { label: created.label } }}</h4>
+        <p class="created-warning" id="kc-mcp-created-warning">{{ 'mcp-settings.created-warning' | translate }}</p>
+        <div class="created-row">
+          <input
+            class="form-control created-token"
+            type="text"
+            id="kc-mcp-created-token"
+            readonly
+            autocomplete="off"
+            spellcheck="false"
+            [value]="created.token"
+            [attr.aria-label]="'mcp-settings.created-field' | translate"
+            aria-describedby="kc-mcp-created-warning"
+          />
+          <button
+            kcIconCommand
+            type="button"
+            id="kc-mcp-copy-token"
+            [label]="(copied() === 'token' ? 'mcp-settings.copied' : 'mcp-settings.copy') | translate"
+            [tone]="copied() === 'token' ? 'active' : 'default'"
+            (click)="copyToken()"
+          >
+            <fa-icon [icon]="copied() === 'token' ? icons.copied : icons.copy" aria-hidden="true" />
+          </button>
+        </div>
+        <button type="button" class="btn btn-secondary dismiss-btn" id="kc-mcp-dismiss" (click)="dismissToken()">
+          <fa-icon [icon]="icons.hide" aria-hidden="true" />
+          {{ 'mcp-settings.dismiss' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (page.tokensAnswered()) {
+      <h4 class="list-title" id="kc-mcp-list-title">{{ 'mcp-settings.list-title' | translate }}</h4>
+      @if (page.tokens().length === 0) {
+        <p class="empty" id="kc-mcp-empty">{{ 'mcp-settings.empty' | translate }}</p>
+      } @else {
+        <ul class="token-list" id="kc-mcp-list" aria-labelledby="kc-mcp-list-title">
+          @for (token of page.tokens(); track token.id) {
+            <li class="token-row">
+              <div class="token-text">
+                <span class="token-head">
+                  <strong class="token-label">{{ token.label }}</strong>
+                  <span class="chip token-state" [attr.data-state]="token.state">{{ stateKey(token) | translate }}</span>
+                </span>
+                <code class="token-key">{{ token.prefix }}…{{ token.displaySuffix }}</code>
+                @if (scopes().length > 0) {
+                  <span class="token-meta token-scope">{{ 'mcp-settings.column.scope' | translate }}: {{ token.scope ?? '–' }}</span>
+                }
+                <span class="token-meta token-created">{{ 'mcp-settings.column.created' | translate }}: {{ token.createdUtc | kcTimestamp: language() }}</span>
+                <span class="token-meta token-expires">{{ 'mcp-settings.column.expires' | translate }}: {{ token.expiresUtc | kcTimestamp: language() }}</span>
+                <span class="token-meta token-last-used">
+                  {{ 'mcp-settings.column.last-used' | translate }}:
+                  @if (token.lastUsedUtc) {
+                    {{ token.lastUsedUtc | kcTimestamp: language() }}
+                  } @else {
+                    {{ 'mcp-settings.never-used' | translate }}
+                  }
+                </span>
+              </div>
+              @if (token.state === 'Active') {
+                <button
+                  kcIconCommand
+                  type="button"
+                  class="token-revoke"
+                  tone="danger"
+                  [label]="'mcp-settings.revoke-label' | translate: { label: token.label }"
+                  [disabled]="busy()"
+                  (click)="revoke(token)"
+                >
+                  <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    @if (jsonSnippet(); as json) {
+      <h4 class="list-title" id="kc-mcp-snippets-title">{{ 'mcp-settings.snippets-title' | translate }}</h4>
+      <p class="snippets-hint" id="kc-mcp-snippets-hint">{{ 'mcp-settings.snippets-hint' | translate: { placeholder: tokenPlaceholder } }}</p>
+
+      <div class="snippet" id="kc-mcp-snippet-json">
+        <div class="snippet-head">
+          <span class="snippet-title">{{ 'mcp-settings.snippet-json' | translate }}</span>
+          <button
+            kcIconCommand
+            type="button"
+            id="kc-mcp-copy-json"
+            [label]="(copied() === 'json' ? 'mcp-settings.copied' : 'mcp-settings.copy') | translate"
+            [tone]="copied() === 'json' ? 'active' : 'default'"
+            (click)="copyJson()"
+          >
+            <fa-icon [icon]="copied() === 'json' ? icons.copied : icons.copy" aria-hidden="true" />
+          </button>
+        </div>
+        <pre class="snippet-code"><code>{{ json }}</code></pre>
+      </div>
+
+      @if (cliSnippet(); as cli) {
+        <div class="snippet" id="kc-mcp-snippet-cli">
+          <div class="snippet-head">
+            <span class="snippet-title">{{ 'mcp-settings.snippet-cli' | translate }}</span>
+            <button
+              kcIconCommand
+              type="button"
+              id="kc-mcp-copy-cli"
+              [label]="(copied() === 'cli' ? 'mcp-settings.copied' : 'mcp-settings.copy') | translate"
+              [tone]="copied() === 'cli' ? 'active' : 'default'"
+              (click)="copyCli()"
+            >
+              <fa-icon [icon]="copied() === 'cli' ? icons.copied : icons.copy" aria-hidden="true" />
+            </button>
+          </div>
+          <pre class="snippet-code"><code>{{ cli }}</code></pre>
+        </div>
+      }
+    }
+  </div>
+</section>

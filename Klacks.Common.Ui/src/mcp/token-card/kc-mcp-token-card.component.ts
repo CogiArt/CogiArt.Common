@@ -1,0 +1,218 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Card "Zugriff für KI-Werkzeuge" of the settings page (kc-mcp-token-card): the owner manages the access tokens with which an
+ * external AI tool reaches the app's MCP endpoint. A label (required, at most 60 characters) and, only when the API offers scopes,
+ * a scope (the default scope first) create a token; the token is shown once in a read-only field with a copy button and a warning
+ * that it is not shown again, and the dismiss button removes it from memory (it lives only in the signal createdToken, never in a
+ * storage or a log). The list shows label, the start and the last four characters of each token, scope (if scopes exist), created,
+ * expires, last used (or "never used") and the state; an active token can be revoked after a question (destructive confirm
+ * dialog via KC_DIALOG_OPENER), then the list is reloaded. A hint tells the limit of active tokens and the lifetime. Two copyable
+ * connection examples (a JSON block and a command line) are built from the public address (KC_MCP_PUBLIC_BASE_URL, else the address of
+ * the page), the route and the server name, with the placeholder in place of a token. A refusal is shown at its field or above the
+ * list; a success of a revoke goes to KC_NOTIFIER.success when the app offers one. There is no form: Enter in the label field creates.
+ * The card provides the page service.
+ * @param label - The text of the field "Name"
+ * @param scopeChoice - The scope the owner picked; null while the default is still in force
+ * @param createdToken - The token just created, with its secret; null when none is shown
+ * @param copied - What was copied last ("token", "json" or "cli"), shown as a check mark for a moment; null when nothing
+ * @param busy - A write is running or its question is open
+ * @param labelErrorKey - i18n key of the refusal of the label; null when there is none
+ * @param scopeErrorKey - i18n key of the refusal of the scope; null when there is none
+ * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize, Observable } from 'rxjs';
+import {
+  KC_CONFIRM_DIALOG_TITLE_ID,
+  KC_DIALOG_OPENER,
+  KC_NOTIFIER,
+  KcConfirmDialogComponent,
+  KcExplanationComponent,
+  KcIconCommandDirective,
+  KcTimestampPipe,
+} from '../../core';
+import { LanguageService } from '../../language';
+import { copyToClipboard } from '../shared/copy-to-clipboard.helper';
+import { CreatedMcpToken } from '../shared/created-mcp-token.interface';
+import { McpErrorKeys } from '../shared/mcp-error-keys.constants';
+import { McpLimits } from '../shared/mcp-limits.constants';
+import { mcpCliSnippet, mcpJsonSnippet, MCP_TOKEN_PLACEHOLDER } from '../shared/mcp-connection-snippets.helper';
+import { McpTokenState } from '../shared/mcp-token-state.type';
+import { McpToken } from '../shared/mcp-token.interface';
+import { KC_MCP_PUBLIC_BASE_URL } from '../shared/mcp-tokens';
+import { McpWriteResult } from '../shared/mcp-write-result.interface';
+import { MCP_ICONS } from './mcp-icons.constants';
+import { McpTokenPageService } from './mcp-token-page.service';
+
+type CopyTarget = 'token' | 'json' | 'cli';
+
+const STATE_KEYS: Readonly<Record<McpTokenState, string>> = {
+  Active: 'mcp-settings.state.active',
+  Expired: 'mcp-settings.state.expired',
+  Revoked: 'mcp-settings.state.revoked',
+};
+
+const COPIED_RESET_MS = 2000;
+const REVOKE_TITLE_KEY = 'mcp-settings.revoke-title';
+const REVOKE_MESSAGE_KEY = 'mcp-settings.revoke-message';
+const REVOKE_CONFIRM_KEY = 'mcp-settings.revoke';
+const REVOKED_KEY = 'mcp-settings.revoked';
+const CREATED_KEY = 'mcp-settings.created-done';
+
+@Component({
+  selector: 'kc-mcp-token-card',
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcTimestampPipe],
+  providers: [McpTokenPageService],
+  templateUrl: './kc-mcp-token-card.component.html',
+  styleUrl: './kc-mcp-token-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcMcpTokenCardComponent implements OnInit {
+  protected readonly page = inject(McpTokenPageService);
+  protected readonly language = inject(LanguageService).language;
+  protected readonly icons = MCP_ICONS;
+  protected readonly labelMaxLength = McpLimits.LABEL_MAX_LENGTH;
+  protected readonly tokenPlaceholder = MCP_TOKEN_PLACEHOLDER;
+  private readonly dialogs = inject(KC_DIALOG_OPENER);
+  private readonly injector = inject(Injector);
+  private readonly notifier = inject(KC_NOTIFIER);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly publicBaseUrl = inject(KC_MCP_PUBLIC_BASE_URL);
+
+  protected readonly label = signal('');
+  protected readonly scopeChoice = signal<string | null>(null);
+  protected readonly createdToken = signal<CreatedMcpToken | null>(null);
+  protected readonly copied = signal<CopyTarget | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly labelErrorKey = signal<string | null>(null);
+  protected readonly scopeErrorKey = signal<string | null>(null);
+  protected readonly errorKey = signal<string | null>(null);
+
+  protected readonly scopes = computed(() => this.page.settings()?.scopes ?? []);
+  protected readonly scope = computed<string | null>(() => {
+    if (this.scopes().length === 0) return null;
+    return this.scopeChoice() ?? this.page.settings()?.defaultScope ?? this.scopes()[0];
+  });
+  protected readonly jsonSnippet = computed(() => {
+    const settings = this.page.settings();
+    return settings === null ? null : mcpJsonSnippet(this.publicBaseUrl, settings);
+  });
+  protected readonly cliSnippet = computed(() => {
+    const settings = this.page.settings();
+    return settings === null ? null : mcpCliSnippet(this.publicBaseUrl, settings);
+  });
+
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.clearCopiedTimer());
+  }
+
+  ngOnInit(): void {
+    this.page.load();
+  }
+
+  protected create(): void {
+    if (this.busy()) return;
+    const label = this.label().trim();
+    this.clearErrors();
+    if (label === '') {
+      this.labelErrorKey.set(McpErrorKeys.LABEL_MISSING);
+      return;
+    }
+    this.send(this.page.createToken(label, this.scope()), (result) => {
+      if (result.created === null) return;
+      this.createdToken.set(result.created);
+      this.copied.set(null);
+      this.label.set('');
+      this.notifier.success?.(CREATED_KEY);
+    });
+  }
+
+  protected stateKey(token: McpToken): string {
+    return STATE_KEYS[token.state];
+  }
+
+  protected dismissToken(): void {
+    this.createdToken.set(null);
+    this.copied.set(null);
+  }
+
+  protected copyToken(): void {
+    const created = this.createdToken();
+    if (created !== null) void this.copy('token', created.token);
+  }
+
+  protected copyJson(): void {
+    const snippet = this.jsonSnippet();
+    if (snippet !== null) void this.copy('json', snippet);
+  }
+
+  protected copyCli(): void {
+    const snippet = this.cliSnippet();
+    if (snippet !== null) void this.copy('cli', snippet);
+  }
+
+  protected revoke(token: McpToken): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.clearErrors();
+    const dialog = this.dialogs.open(KcConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: KC_CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: REVOKE_TITLE_KEY,
+          messageKey: REVOKE_MESSAGE_KEY,
+          messageParams: { label: token.label },
+          confirmKey: REVOKE_CONFIRM_KEY,
+        }),
+    });
+    dialog.result.then(
+      () => this.sendRevoke(token),
+      () => this.busy.set(false),
+    );
+  }
+
+  private sendRevoke(token: McpToken): void {
+    this.send(this.page.revokeToken(token.id), () => this.notifier.success?.(REVOKED_KEY));
+  }
+
+  private send(write: Observable<McpWriteResult>, onSuccess: (result: McpWriteResult) => void): void {
+    this.busy.set(true);
+    write
+      .pipe(
+        finalize(() => this.busy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.sessionEnded || result.handledByApp === true) return;
+        this.labelErrorKey.set(result.labelErrorKey);
+        this.scopeErrorKey.set(result.scopeErrorKey);
+        this.errorKey.set(result.errorKey);
+        if (result.labelErrorKey === null && result.scopeErrorKey === null && result.errorKey === null) onSuccess(result);
+      });
+  }
+
+  private async copy(target: CopyTarget, text: string): Promise<void> {
+    if (!(await copyToClipboard(text))) return;
+    this.copied.set(target);
+    this.clearCopiedTimer();
+    this.copiedTimer = setTimeout(() => this.copied.set(null), COPIED_RESET_MS);
+  }
+
+  private clearCopiedTimer(): void {
+    if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
+    this.copiedTimer = null;
+  }
+
+  private clearErrors(): void {
+    this.labelErrorKey.set(null);
+    this.scopeErrorKey.set(null);
+    this.errorKey.set(null);
+  }
+}

@@ -78,6 +78,27 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
   ],
   ['/api/llm/models/sync-log?limit=20', []],
   ['/api/llm/administration', { providerSettingsLocked: false, allowKeyOverPlainHttp: false }],
+  [
+    '/api/mcp/settings',
+    { route: '/mcp', serverName: 'klacks-common-demo', tokenPrefix: 'kcm_', scopes: [], defaultScope: null, tokenLifetimeDays: 90, maxActiveTokensPerOwner: 5 },
+  ],
+  [
+    '/api/mcp/tokens',
+    [
+      {
+        id: '6f1c2b8e-1d2a-4c55-9a7e-0b1f2e3d4c5a',
+        label: 'Laptop',
+        prefix: 'kcm_ab',
+        displaySuffix: 'wxyz',
+        scope: null,
+        state: 'Active',
+        createdUtc: '2026-12-01T10:00:00Z',
+        expiresUtc: '2027-03-01T10:00:00Z',
+        lastUsedUtc: null,
+        revokedUtc: null,
+      },
+    ],
+  ],
 ];
 
 describe('SettingsPageComponent', () => {
@@ -163,6 +184,17 @@ describe('SettingsPageComponent', () => {
     expect(taskCard?.textContent).toContain('Standardmodell (fake-chat)');
     expect(taskCard?.textContent).toContain('Keine Korrektur');
     expect(taskCard?.textContent).toContain('Ohne Modell keine Korrektur');
+  });
+
+  it('shows the section "AI tools" with the token card, its tokens and the connection example of the demo API', async () => {
+    await render('de');
+
+    expect(text('h2#demo-settings-mcp-heading')).toBe('KI-Werkzeuge');
+    const card = element().querySelector('section[aria-labelledby="demo-settings-mcp-heading"] kc-mcp-token-card#demo-mcp-token-card');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('Laptop');
+    expect(card?.textContent).toContain('kcm_ab…wxyz');
+    expect(card?.querySelector('#kc-mcp-snippet-cli code')?.textContent).toContain('klacks-common-demo');
   });
 
   it('offers all eight themes and the four languages of the demo', async () => {

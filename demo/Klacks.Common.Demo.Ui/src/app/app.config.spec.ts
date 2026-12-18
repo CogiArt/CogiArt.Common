@@ -4,8 +4,9 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { KC_MCP_PUBLIC_BASE_URL } from '@klacks/common/mcp';
 import { appConfig } from './app.config';
-import { DEMO_REQUEST_HEADER, DEMO_REQUEST_HEADER_VALUE, DEMO_STORAGE_PREFIX } from './demo.constants';
+import { DEMO_API_PUBLIC_URL, DEMO_REQUEST_HEADER, DEMO_REQUEST_HEADER_VALUE, DEMO_STORAGE_PREFIX } from './demo.constants';
 import { DemoNotifier } from './demo-notifier';
 
 describe('appConfig', () => {
@@ -40,5 +41,14 @@ describe('appConfig', () => {
     backend.expectOne('/api/preferences').flush(null, { status: 500, statusText: 'Server Error' });
 
     expect(TestBed.inject(DemoNotifier).message()).toBe('profile.settings.preferences-load-error');
+  });
+
+  it('gives the library the public address of the demo API for the connection examples of the MCP card', async () => {
+    const backend = await start();
+
+    expect(TestBed.inject(KC_MCP_PUBLIC_BASE_URL)).toBe(DEMO_API_PUBLIC_URL);
+    expect(DEMO_API_PUBLIC_URL).toBe('http://localhost:5180');
+    backend.expectOne('/api/preferences').flush(null, { status: 500, statusText: 'Server Error' });
+    backend.verify();
   });
 });
