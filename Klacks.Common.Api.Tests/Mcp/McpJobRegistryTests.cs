@@ -149,12 +149,15 @@ public class McpJobRegistryTests
         await StartAsync(services: services => services.AddSingleton<IMcpOwnerGate>(gate));
         var caller = await CallerAsync();
         var gateOpen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var start = Registry.TryStart(caller, async (context, _) =>
         {
+            working.SetResult();
             await gateOpen.Task;
             return JsonValue.Create(await context.IsTokenActiveAsync(CancellationToken.None));
         });
 
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
         gate.Disable(Owner);
         gateOpen.SetResult();
 
@@ -184,6 +187,29 @@ public class McpJobRegistryTests
         (await Registry.WaitAsync(mine.JobId!.Value, caller.TokenId, CancellationToken.None))!.State.ShouldBe(McpJobState.Cancelled);
         Registry.Find(theirs.JobId!.Value, other.TokenId)!.State.ShouldBe(McpJobState.Running);
         Registry.CancelFor(other.TokenId);
+    }
+
+    [Test]
+    public async Task A_job_started_after_its_token_was_revoked_never_runs_its_work()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        await using (var scope = _app!.Services.CreateAsyncScope())
+        {
+            await new McpTokenRepository<McpOnlyTestDbContext>(scope.ServiceProvider.GetRequiredService<McpOnlyTestDbContext>())
+                .RevokeAsync(caller.TokenId, _ => true, Start.UtcDateTime, CancellationToken.None);
+        }
+
+        var ran = false;
+        var start = Registry.TryStart(caller, (_, _) =>
+        {
+            ran = true;
+            return Task.FromResult<JsonNode?>(null);
+        });
+
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+        ran.ShouldBeFalse();
+        status.State.ShouldBe(McpJobState.Cancelled);
     }
 
     [Test]

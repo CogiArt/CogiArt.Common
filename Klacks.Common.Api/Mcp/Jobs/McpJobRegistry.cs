@@ -15,12 +15,16 @@ namespace Klacks.Common.Api.Mcp.Jobs;
 /// Runs the longer work of MCP tools as jobs, so a tool call can answer within its wait (<see cref="KcMcpLimits.JobWaitSeconds"/>) and
 /// the caller asks again later. Each job runs in its own service scope with its own cancellation source, linked to the app's stopping
 /// token; <see cref="CancelFor"/> cancels every running job of a token, and the token service calls it right after it wrote a revocation
-/// (so a job that reacts to the cancellation already reads the token as revoked). A job must call
+/// (so a job that reacts to the cancellation already reads the token as revoked). Before the work starts the job reads its token (and
+/// owner) once more, after it is registered: a revocation written between the sign-in and the start is then either seen by that read
+/// or followed by a cancellation that finds the job, so the work never runs for a revoked token. A job must call
 /// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
 /// running per token, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
 /// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
 /// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
-/// singleton; a restart drops every job.
+/// singleton; a restart drops every job. Per process: with several app instances (scale-out) every instance has its own jobs and
+/// limits (the limits multiply by the number of instances) and a revocation cancels only the jobs of the instance that handled it;
+/// jobs on other instances stop at their next <see cref="McpJobContext.IsTokenActiveAsync"/>.
 /// </summary>
 /// <param name="scopes">Creates each job's scope</param>
 /// <param name="options">The limits</param>
@@ -150,6 +154,12 @@ public sealed class McpJobRegistry(
         JsonNode? result = null;
         try
         {
+            if (!await IsActiveAsync(job.Caller, job.Cancellation.Token))
+            {
+                state = McpJobState.Cancelled;
+                return;
+            }
+
             await using var scope = scopes.CreateAsyncScope();
             var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller, cancellationToken));
             result = await work(context, job.Cancellation.Token);
