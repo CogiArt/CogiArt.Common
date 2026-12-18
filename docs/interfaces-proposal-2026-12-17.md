@@ -297,7 +297,7 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   gira {{appName}}"). The i18n guard refuses "this computer" in every library catalogue and language. Texts about the user's own device
   (the sound settings of the computer, the computer-generated voice) stay. The identifier `isThisComputer` stays. App keys (for
   example `speech.status.unreachable`, `settings.speech.privacy`) are the app's wording; the demo's own texts were not changed.
-- **Errors the app handles itself (R2):** optional UI port `KC_ERROR_HANDLED_BY_APP: (error: HttpErrorResponse) => boolean`
+- **Errors the app handles itself (R2):** optional UI port `KC_ERROR_HANDLED_BY_APP: (error: unknown) => boolean` (was `HttpErrorResponse`; since 2026-12-18 (D2) it gets the raw error of every failure the library would show, so an app can mark its own error types; a predicate typed `HttpErrorResponse` no longer compiles)
   (`provideKlacksCommon({ errorHandledByApp })`, default none). It replaces Distill's recovery-way branch in `errorKeyFor`. For such an
   error the library shows no text and no toast anywhere it maps HTTP errors (preferences, LLM page and cards, speech cards, recording,
   microphone test, voice); the step still fails (choices go back, forms stay open, discover/import/model update end as at an ended

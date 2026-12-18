@@ -10,5 +10,6 @@ export const APP_HANDLED_TITLE = 'appRecovery';
 export const APP_HANDLED_BODY = { status: 403, title: APP_HANDLED_TITLE };
 export const APP_HANDLED_STATUS = { status: 403, statusText: 'Forbidden' };
 
-export const handledByTestApp = (error: HttpErrorResponse): boolean =>
+export const handledByTestApp = (error: unknown): boolean =>
+  error instanceof HttpErrorResponse &&
   typeof error.error === 'object' && error.error !== null && (error.error as { title?: unknown }).title === APP_HANDLED_TITLE;
