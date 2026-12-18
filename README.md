@@ -864,13 +864,21 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - Create (label, scope when the app has scopes), show the token once with a copy button, list (prefix…last four, created, expires,
   last used, state), revoke with a confirmation, connection snippets with the placeholder `<TOKEN>` (the real token is never put into
   a snippet).
+- The snippets are built by the library (they are protocol format, not wording): a JSON block and a command line from
+  `KC_MCP_PUBLIC_BASE_URL` + the route and the server name of `GET api/mcp/settings`; `{{appName}}` appears in the revoke
+  confirmation. (The plan had them as app keys with `{{appName}}`/`{{url}}`; changed because no app words a URL differently.)
+- Guard spec `mcp-token-secret.guard.spec.ts`: no storage, cookie or console use anywhere in the `mcp` entry.
 - `KC_MCP_PUBLIC_BASE_URL`: the public address the external tool reaches the app at (fallback `window.location.origin`).
 - Required app keys: `MCP_REQUIRED_APP_KEYS` (check with `missingRequiredAppKeys`); they say what an external AI tool can do with the
   app's data and that the data goes to that tool's provider, so the library does not word them.
 
 #### Not verified / residual risks
 
-- Not run against a real MCP client (Claude Code, Claude Desktop); the demo check script uses raw HTTP.
+- Not run against a real MCP client (Claude Code, Claude Desktop); the demo check script uses raw HTTP. French and Italian card texts
+  are not reviewed by a native speaker.
+- A job that ignores its cancellation keeps one of the `JobsPerProcess` slots until it ends; the host does not wait for jobs at
+  shutdown (they are cancelled, not awaited).
+- `McpGuards.LogFilterViolations` sees nothing on a host without any log provider (then nothing is logged anyway).
 - A valid token from a blocked address is refused until its window ends; a guesser with more than `MaxTrackedAddresses` addresses
   can still push out below-limit windows; a well-formed guess still costs one indexed lookup (and its delay).
 - The origin rule runs after the sign-in: a request without a token gets 401 whatever its origin.
