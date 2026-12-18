@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 
 namespace Klacks.Common.Api.Devices.Store;
 
@@ -51,6 +52,22 @@ public class PairedDevice
     public DateTime? LastUsedUtc { get; set; }
 
     public DateTime? RevokedUtc { get; set; }
+
+    /// <summary>The one rule of the device state: a revocation wins, then the two expiry limits.</summary>
+    /// <param name="expiry">The limits at the moment the state is taken at</param>
+    public DeviceState StateAt(DeviceExpiry expiry) =>
+        RevokedUtc is not null ? DeviceState.Revoked
+        : (LastUsedUtc ?? CreatedUtc) <= expiry.IdleCutoffUtc || CreatedUtc <= expiry.LifetimeCutoffUtc ? DeviceState.Expired
+        : DeviceState.Active;
+
+    /// <summary>The query form of <see cref="StateAt"/> equal to <see cref="DeviceState.Active"/>.</summary>
+    /// <param name="expiry">The limits at the moment the state is taken at</param>
+    public static Expression<Func<PairedDevice, bool>> ActiveAt(DeviceExpiry expiry)
+    {
+        var idle = expiry.IdleCutoffUtc;
+        var lifetime = expiry.LifetimeCutoffUtc;
+        return device => device.RevokedUtc == null && (device.LastUsedUtc ?? device.CreatedUtc) > idle && device.CreatedUtc > lifetime;
+    }
 
     public override string ToString() => nameof(PairedDevice);
 }

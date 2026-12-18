@@ -1,0 +1,335 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.Sessions;
+using Klacks.Common.Api.Auth.Throttle;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Core.Tokens;
+using Klacks.Common.Api.Devices;
+using Klacks.Common.Api.Devices.Pairing;
+using Klacks.Common.Api.Devices.Service;
+using Klacks.Common.Api.Devices.Store;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Devices;
+
+/// <summary>
+/// The Devices services over the test database: a code from a signed-in session pairs one device (only its token hash stored, the audit
+/// row with the address pseudonym), dies with its session, respects the device limit and never sticks when the pairing step fails; wrong
+/// tries burn the code (audited) and the address brake stops one address; the origin rule; rename and revoke with their audit rows; the
+/// list with states, last use and address; the last-use write at most once per interval; the sweep.
+/// </summary>
+[TestFixture]
+public class DeviceServiceTests
+{
+    private const string Ip = "203.0.113.7";
+    private const string Server = "https://example.org";
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+    private static readonly Guid SessionId = Guid.NewGuid();
+    private ManualTimeProvider _time = null!;
+    private DevicesTestDbContext _context = null!;
+    private KlacksCommonOptions _options = null!;
+    private PendingPairingCodeStore _codes = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _time = new ManualTimeProvider(Start);
+        _context = TestDatabase.CreateDevicesContext();
+        _options = new KlacksCommonOptions();
+        _options.Devices.Enabled = true;
+        KcDevicesOptionsTests.Valid(_options.Devices);
+        _options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope, "read"];
+        _codes = new PendingPairingCodeStore(Options.Create(_options));
+        var now = Start.UtcDateTime;
+        _context.Add(new OwnerAccount { Id = 1, PasswordHash = "hash", CreatedUtc = now, PasswordChangedUtc = now });
+        _context.Add(new OwnerSession
+        {
+            Id = SessionId, OwnerId = 1, TokenHash = new string('a', 64), CreatedUtc = now, LastSeenUtc = now, AuthenticatedUtc = now,
+            IdleExpiresUtc = now.AddDays(2), AbsoluteExpiresUtc = now.AddDays(7),
+        });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    [TearDown]
+    public void TearDown() => _context.Dispose();
+
+    [Test]
+    public async Task A_code_pairs_one_device_whose_token_hash_only_is_stored()
+    {
+        var code = await CodeAsync(label: "Office", scope: "read");
+
+        var result = await Pair(code, name: "Laptop", os: "win", arch: "sparc");
+
+        result.Outcome.ShouldBe(DevicePairOutcome.Paired);
+        var paired = result.Paired.ShouldNotBeNull();
+        paired.Token.ShouldStartWith(KcDevicesOptionsTests.ValidPrefix);
+        paired.Scope.ShouldBe("read");
+        paired.ServerOrigin.ShouldBe(Server);
+        paired.ToString().ShouldNotContain(paired.Token);
+        var row = await _context.Set<PairedDevice>().AsNoTracking().SingleAsync();
+        row.Id.ShouldBe(paired.DeviceId);
+        row.TokenHash.ShouldBe(KcTokenGenerator.Hash(paired.Token));
+        (row.Name, row.Label, row.Os, row.Arch, row.LastSeenIp, row.Origin).ShouldBe(("Laptop", "Office", "win", null, Ip, null));
+        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync();
+        (audit.Kind, audit.DeviceId, audit.DeviceName).ShouldBe((DeviceEventKind.Paired, paired.DeviceId, "Laptop"));
+        audit.IpHash.ShouldBe(DeviceAudit.HashOf(Ip));
+        audit.IpHash.ShouldNotContain(Ip);
+        Owner().CodeStatus().ShouldBe(new PairingCodeStatus(PairingCodeState.Paired, Start.UtcDateTime.AddMinutes(10), paired.DeviceId));
+        (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+    }
+
+    [Test]
+    public async Task The_link_carries_server_and_code_only_with_a_link_scheme()
+    {
+        (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created.ShouldNotBeNull().Link.ShouldBeNull();
+        _options.Devices.LinkScheme = "kc-test";
+
+        var created = (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created.ShouldNotBeNull();
+
+        created.Link.ShouldBe("kc-test://pair?server=https%3A%2F%2Fexample.org&code=" + created.Code);
+    }
+
+    [TestCase("", null, DeviceCodeOutcome.Created)]
+    [TestCase("bad\u202Elabel", null, DeviceCodeOutcome.InvalidLabel)]
+    [TestCase("this label is far longer than forty characters allowed", null, DeviceCodeOutcome.InvalidLabel)]
+    [TestCase(null, "other", DeviceCodeOutcome.InvalidScope)]
+    public async Task A_code_request_checks_label_and_scope(string? label, string? scope, DeviceCodeOutcome expected) =>
+        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, CancellationToken.None)).Outcome.ShouldBe(expected);
+
+    [Test]
+    public async Task A_code_dies_with_its_session()
+    {
+        var code = await CodeAsync();
+        await _context.Set<OwnerSession>().ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, Start.UtcDateTime));
+
+        (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.None);
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_device_limit_refuses_a_new_code()
+    {
+        _options.Devices.MaxActiveDevices = 1;
+        (await Pair(await CodeAsync())).Outcome.ShouldBe(DevicePairOutcome.Paired);
+
+        (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Outcome.ShouldBe(DeviceCodeOutcome.TooManyDevices);
+    }
+
+    [Test]
+    public async Task A_pairing_over_the_limit_releases_the_code()
+    {
+        _options.Devices.MaxActiveDevices = 1;
+        var code = await CodeAsync();
+        await AddDeviceAsync("other");
+
+        (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.TooManyDevices);
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Waiting);
+    }
+
+    [Test]
+    public async Task A_failing_pairing_step_never_leaves_the_code_reserved()
+    {
+        var code = await CodeAsync();
+        var failing = new DevicePairingService(
+            new FailingRepository(), _codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => failing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), Client(Ip)));
+
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Waiting);
+        (await Pair(code, ip: "203.0.113.9")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
+    public async Task Five_wrong_tries_from_five_addresses_burn_the_code_once_audited()
+    {
+        var code = await CodeAsync();
+        for (var address = 1; address <= 5; address++)
+        {
+            (await Pair("0000-0000", ip: "198.51.100." + address)).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        }
+
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Burnt);
+        (await Pair(code, ip: "198.51.100.9")).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync();
+        (audit.Kind, audit.DeviceId).ShouldBe((DeviceEventKind.CodeBurnt, null));
+        audit.IpHash.ShouldBe(DeviceAudit.HashOf("198.51.100.5"));
+    }
+
+    [Test]
+    public async Task One_address_is_stopped_by_the_brake_even_with_the_right_code()
+    {
+        _options.Devices.MaxPairingFailures = 10;
+        var code = await CodeAsync();
+        for (var wrong = 0; wrong < 5; wrong++)
+        {
+            await Pair("0000-0000");
+        }
+
+        var refused = await Pair(code);
+
+        refused.Outcome.ShouldBe(DevicePairOutcome.Throttled);
+        refused.RetryAfter.ShouldNotBeNull().ShouldBeGreaterThan(TimeSpan.Zero);
+        (await Pair(code, ip: "198.51.100.1")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
+    public async Task A_bad_name_is_refused_without_counting_a_try()
+    {
+        var code = await CodeAsync();
+        for (var bad = 0; bad < 6; bad++)
+        {
+            (await Pair(code, name: "  ")).Outcome.ShouldBe(DevicePairOutcome.InvalidName);
+        }
+
+        (await Pair(code, name: "Laptop")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
+    public async Task The_origin_rule_refuses_or_binds()
+    {
+        var code = await CodeAsync();
+        (await Pair(code, origin: "chrome-extension://abc")).Outcome.ShouldBe(DevicePairOutcome.OriginRefused);
+        _options.Devices.OriginMode = DeviceOriginMode.AllowList;
+        _options.Devices.AllowedOrigins = ["chrome-extension://*"];
+        (await Pair(code, origin: "https://evil.example")).Outcome.ShouldBe(DevicePairOutcome.OriginRefused);
+
+        (await Pair(code, origin: "chrome-extension://abc")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+
+        (await _context.Set<PairedDevice>().AsNoTracking().SingleAsync()).Origin.ShouldBe("chrome-extension://abc");
+    }
+
+    [Test]
+    public async Task Rename_and_revoke_write_their_audit_rows_once()
+    {
+        var id = await AddDeviceAsync("Laptop");
+
+        (await Owner().RenameAsync(id, "Desk", Ip)).ShouldBe(DeviceRenameOutcome.Renamed);
+        (await Owner().RenameAsync(id, "bad\u200Bname", Ip)).ShouldBe(DeviceRenameOutcome.InvalidLabel);
+        (await Owner().RevokeAsync(id, Ip)).ShouldBeTrue();
+        (await Owner().RevokeAsync(id, Ip)).ShouldBeTrue();
+        (await Owner().RevokeAsync(Guid.NewGuid(), Ip)).ShouldBeFalse();
+        (await Owner().RenameAsync(id, "Again", Ip)).ShouldBe(DeviceRenameOutcome.NotFound);
+
+        var kinds = (await Owner().ListEventsAsync(1, 50, CancellationToken.None)).Select(row => row.Kind).ToList();
+        kinds.ShouldBe([DeviceEventKind.Revoked, DeviceEventKind.Renamed], ignoreOrder: true);
+        (await Owner().ListAsync(CancellationToken.None)).Single().ShouldSatisfyAllConditions(
+            device => device.Label.ShouldBe("Desk"),
+            device => device.State.ShouldBe(DeviceState.Revoked));
+    }
+
+    [Test]
+    public async Task The_list_shows_the_state_last_use_and_address()
+    {
+        var id = await AddDeviceAsync("Laptop");
+        await Repository().TouchAsync(id, Start.UtcDateTime.AddDays(1), "198.51.100.4", Start.UtcDateTime.AddDays(1).AddMinutes(-5), CancellationToken.None);
+
+        var shown = (await Owner().ListAsync(CancellationToken.None)).Single();
+        (shown.State, shown.LastUsedUtc, shown.LastSeenIp).ShouldBe((DeviceState.Active, Start.UtcDateTime.AddDays(1), "198.51.100.4"));
+
+        _time.Advance(TimeSpan.FromDays(91));
+        (await Owner().ListAsync(CancellationToken.None)).Single().State.ShouldBe(DeviceState.Expired);
+    }
+
+    [Test]
+    public async Task The_last_use_is_written_at_most_once_per_interval()
+    {
+        var id = await AddDeviceAsync("Laptop");
+        var first = Start.UtcDateTime.AddMinutes(1);
+        await Repository().TouchAsync(id, first, "198.51.100.1", first.AddSeconds(-300), CancellationToken.None);
+
+        var second = first.AddSeconds(299);
+        await Repository().TouchAsync(id, second, "198.51.100.2", second.AddSeconds(-300), CancellationToken.None);
+
+        var row = await _context.Set<PairedDevice>().AsNoTracking().SingleAsync();
+        (row.LastUsedUtc, row.LastSeenIp).ShouldBe((first, "198.51.100.1"));
+    }
+
+    [Test]
+    public async Task The_sweep_deletes_ended_devices_and_old_audit_rows_after_their_retention()
+    {
+        var revoked = await AddDeviceAsync("Revoked");
+        await AddDeviceAsync("Active");
+        await Owner().RevokeAsync(revoked, Ip);
+        _time.Advance(TimeSpan.FromDays(31));
+        var services = new ServiceCollection()
+            .AddScoped<IPairedDeviceRepository>(_ => new PairedDeviceRepository<DevicesTestDbContext>(TestDatabase.CreateDevicesContext()))
+            .BuildServiceProvider();
+        var sweep = new DevicesSweepService(
+            services.GetRequiredService<IServiceScopeFactory>(), Options.Create(_options), _time, NullLogger<DevicesSweepService>.Instance);
+
+        (await sweep.RunOnceAsync(CancellationToken.None)).ShouldBe(1);
+        (await _context.Set<PairedDevice>().AsNoTracking().SingleAsync()).Name.ShouldBe("Active");
+        (await _context.Set<DeviceEvent>().CountAsync()).ShouldBe(1);
+
+        _time.Advance(TimeSpan.FromDays(150));
+        await sweep.RunOnceAsync(CancellationToken.None);
+        (await _context.Set<DeviceEvent>().CountAsync()).ShouldBe(0);
+    }
+
+    private async Task<string> CodeAsync(string? label = null, string? scope = null) =>
+        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, CancellationToken.None)).Created.ShouldNotBeNull().Code;
+
+    private Task<DevicePairResult> Pair(string code, string name = "Laptop", string? os = null, string? arch = null, string ip = Ip, string? origin = null) =>
+        Pairing().PairAsync(new DevicePairRequest(code, name, os, arch), new DeviceClient(ip, origin, Server));
+
+    private static DeviceClient Client(string ip) => new(ip, null, Server);
+
+    private async Task<Guid> AddDeviceAsync(string name)
+    {
+        var device = new PairedDevice
+        {
+            Id = Guid.NewGuid(), OwnerId = 1, Name = name, TokenHash = KcTokenGenerator.Hash(Guid.NewGuid().ToString()), DisplaySuffix = "abcd",
+            Scope = KcDevicesOptionsTests.ValidScope, CreatedUtc = _time.GetUtcNow().UtcDateTime,
+        };
+        _context.Add(device);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        return device.Id;
+    }
+
+    private PairedDeviceRepository<DevicesTestDbContext> Repository() => new(_context);
+
+    private DeviceService Owner() => new(Repository(), _codes, new SingleOwnerId(), Options.Create(_options), _time);
+
+    private DevicePairingService Pairing() =>
+        new(Repository(), _codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time);
+
+    private sealed class FailingRepository : IPairedDeviceRepository
+    {
+        public Task<DeviceAddOutcome> AddAsync(PairedDevice device, Guid sessionId, int maxActive, DeviceExpiry expiry, DeviceEvent paired) =>
+            throw new InvalidOperationException("database down");
+
+        public Task<int> CountActiveAsync(int ownerId, DeviceExpiry expiry, CancellationToken cancellationToken) => Task.FromResult(0);
+
+        public Task<PairedDevice?> FindActiveByHashAsync(string tokenHash, DeviceExpiry expiry, CancellationToken cancellationToken) =>
+            Task.FromResult<PairedDevice?>(null);
+
+        public Task TouchAsync(Guid id, DateTime usedUtc, string? ip, DateTime touchedBeforeUtc, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<PairedDevice>> ListAsync(int ownerId, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PairedDevice>>([]);
+
+        public Task<bool> RenameAsync(int ownerId, Guid id, string? label, DeviceEvent renamed) => Task.FromResult(false);
+
+        public Task<bool> RevokeAsync(int ownerId, Guid id, DateTime revokedUtc, DeviceEvent revoked) => Task.FromResult(false);
+
+        public Task AddEventsAsync(IReadOnlyList<DeviceEvent> events) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<DeviceEvent>> ListEventsAsync(int skip, int take, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DeviceEvent>>([]);
+
+        public Task<int> DeleteEndedAsync(DateTime revokedBeforeUtc, DeviceExpiry expiredAt, CancellationToken cancellationToken) => Task.FromResult(0);
+
+        public Task<int> DeleteEventsBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) => Task.FromResult(0);
+    }
+}

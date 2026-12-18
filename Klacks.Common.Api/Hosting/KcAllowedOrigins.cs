@@ -65,7 +65,16 @@ public static class KcAllowedOrigins
             return false;
         }
 
-        return IsCookieAllowed(origin, hosting) || (hosting.AllowedOrigins ?? []).Any(entry => IsExtensionWildcard(entry)
+        return IsCookieAllowed(origin, hosting) || IsListed(origin, hosting.AllowedOrigins);
+    }
+
+    /// <summary>True when the origin equals an exact entry of the list or matches one of its extension wildcards.</summary>
+    /// <param name="origin">The value of the <c>Origin</c> header</param>
+    /// <param name="entries">Origins and extension wildcards</param>
+    public static bool IsListed(string? origin, IReadOnlyList<string>? entries)
+    {
+        var normalized = Normalize(origin);
+        return normalized is not null && (entries ?? []).Any(entry => IsExtensionWildcard(entry)
             ? normalized.StartsWith(entry.Trim()[..^WildcardHost.Length], StringComparison.OrdinalIgnoreCase)
             : string.Equals(Normalize(entry), normalized, StringComparison.Ordinal));
     }
