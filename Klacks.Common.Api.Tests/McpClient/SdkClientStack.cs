@@ -16,7 +16,7 @@ internal static class SdkClientStack
     internal const int DefaultCapBytes = 64 * 1024;
 
     internal static HttpClient Client(int capBytes = DefaultCapBytes) =>
-        new(new ResponseSizeCapHandler(capBytes) { InnerHandler = McpClientPrimaryHandler.Create() }) { Timeout = Timeout.InfiniteTimeSpan };
+        new(new ResponseSizeCapHandler(capBytes) { InnerHandler = McpClientHttpClientSetup.PrimaryHandler() }) { Timeout = Timeout.InfiniteTimeSpan };
 
     internal static HttpClientTransport Transport(HttpClient client, string url, string token) =>
         new(

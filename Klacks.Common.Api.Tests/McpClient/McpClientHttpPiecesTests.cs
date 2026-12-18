@@ -12,17 +12,17 @@ namespace Klacks.Common.Api.Tests.McpClient;
 /// network error while reading a stream and would resume with a new request); the deadline cancels after its seconds.
 /// </summary>
 [TestFixture]
-public class McpClientPrimaryHandlerTests
+public class McpClientHttpPiecesTests
 {
     [Test]
     public void The_primary_handler_keeps_no_cookies_follows_no_redirect_and_uses_no_proxy()
     {
-        using var handler = McpClientPrimaryHandler.Create();
+        using var handler = McpClientHttpClientSetup.PrimaryHandler();
 
         handler.UseCookies.ShouldBeFalse();
         handler.AllowAutoRedirect.ShouldBeFalse();
         handler.UseProxy.ShouldBeFalse();
-        handler.PooledConnectionLifetime.ShouldBe(TimeSpan.FromMinutes(McpClientPrimaryHandler.PooledConnectionMinutes));
+        handler.PooledConnectionLifetime.ShouldBe(TimeSpan.FromMinutes(McpClientHttpClientSetup.PooledConnectionMinutes));
     }
 
     [Test]

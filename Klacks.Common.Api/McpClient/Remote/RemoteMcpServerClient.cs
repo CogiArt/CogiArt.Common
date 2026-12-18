@@ -1,0 +1,148 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.McpClient.Address;
+using ModelContextProtocol;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using SdkClient = ModelContextProtocol.Client.McpClient;
+
+namespace Klacks.Common.Api.McpClient.Remote;
+
+/// <summary>
+/// The one place the McpClient area talks to another app's MCP server. Each operation takes a slot of
+/// <see cref="McpClientConcurrencyGate"/>, opens its own Streamable HTTP transport over the area's named client (no standalone GET stream,
+/// the connection's token in that transport's headers only, the client not owned, no logger, no OAuth, no sampling, elicitation or roots
+/// handler), runs under a linked token cancelled after its deadline (the body included, because the SDK reads with
+/// <c>ResponseHeadersRead</c>), and disposes the SDK client afterwards. A failure is classified by status code and exception type only
+/// (<see cref="McpClientRemoteFailure"/>); a cancellation by the caller is passed on.
+/// </summary>
+/// <param name="clients">The app's HTTP client factory</param>
+/// <param name="gate">The process-wide slots</param>
+/// <param name="time">The clock of the durations</param>
+public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientConcurrencyGate gate, TimeProvider time)
+{
+    private const string BearerScheme = "Bearer";
+    private const int UnauthorizedStatus = (int)HttpStatusCode.Unauthorized;
+    private const int ForbiddenStatus = (int)HttpStatusCode.Forbidden;
+    private const int FirstRedirectStatus = 300;
+    private const int FirstClientErrorStatus = 400;
+    private const int FirstServerErrorStatus = 500;
+
+    /// <summary>Opens the connection and reports what the server said about itself.</summary>
+    public Task<McpClientRemoteResult<McpClientServerInfo>> TestAsync(string url, string token, int deadlineSeconds, CancellationToken cancellationToken) =>
+        RunAsync(url, token, deadlineSeconds, (client, _) => Task.FromResult(Info(client)), cancellationToken);
+
+    /// <summary>Lists the tools, every page, but at most <paramref name="maxTools"/> + 1.</summary>
+    public Task<McpClientRemoteResult<McpClientListing>> ListAsync(
+        string url, string token, int maxTools, int deadlineSeconds, CancellationToken cancellationToken) =>
+        RunAsync(url, token, deadlineSeconds, async (client, token) =>
+        {
+            var tools = new List<Tool>();
+            string? cursor = null;
+            do
+            {
+                var page = await client.ListToolsAsync(new ListToolsRequestParams { Cursor = cursor }, token);
+                tools.AddRange(page.Tools);
+                cursor = page.NextCursor;
+            }
+            while (cursor is not null && tools.Count <= maxTools);
+
+            return new McpClientListing(Info(client), tools.Take(maxTools + 1).ToList());
+        }, cancellationToken);
+
+    /// <summary>Calls one tool with the given arguments.</summary>
+    public Task<McpClientRemoteResult<CallToolResult>> CallAsync(
+        string url, string token, string toolName, JsonObject? arguments, int deadlineSeconds, CancellationToken cancellationToken) =>
+        RunAsync(url, token, deadlineSeconds, (client, token) => client.CallToolAsync(
+            new CallToolRequestParams { Name = toolName, Arguments = Arguments(arguments) }, token).AsTask(), cancellationToken);
+
+    public override string ToString() => nameof(RemoteMcpServerClient);
+
+    internal static McpClientRemoteFailure Classify(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            switch (current)
+            {
+                case LlmResponseTooLargeException:
+                    return McpClientRemoteFailure.TooLarge;
+                case McpClientAddressRefusedException:
+                    return McpClientRemoteFailure.AddressRefused;
+                case HttpRequestException { StatusCode: { } status }:
+                    return Status((int)status);
+            }
+        }
+
+        return exception is HttpRequestException ? McpClientRemoteFailure.Unreachable : McpClientRemoteFailure.ProtocolError;
+    }
+
+    private static McpClientRemoteFailure Status(int status) => status switch
+    {
+        UnauthorizedStatus or ForbiddenStatus => McpClientRemoteFailure.Unauthorized,
+        >= FirstRedirectStatus and < FirstClientErrorStatus => McpClientRemoteFailure.Redirected,
+        >= FirstServerErrorStatus => McpClientRemoteFailure.ServerError,
+        _ => McpClientRemoteFailure.ProtocolError,
+    };
+
+    private static McpClientServerInfo Info(SdkClient client) =>
+        new(client.ServerInfo?.Name, client.ServerInfo?.Version, client.NegotiatedProtocolVersion);
+
+    private static Dictionary<string, JsonElement>? Arguments(JsonObject? arguments) =>
+        arguments?.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value));
+
+    private async Task<McpClientRemoteResult<T>> RunAsync<T>(
+        string url, string token, int deadlineSeconds, Func<SdkClient, CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
+        where T : class
+    {
+        var started = time.GetTimestamp();
+        using var deadline = McpClientCallDeadline.Start(deadlineSeconds, cancellationToken);
+        if (!await gate.EnterAsync(deadline.Token))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(null, McpClientRemoteFailure.Busy, Elapsed(started));
+        }
+
+        try
+        {
+            var http = clients.CreateClient(McpClientHttpClientNames.Remote);
+            var transport = new HttpClientTransport(
+                new HttpClientTransportOptions
+                {
+                    Endpoint = new Uri(url),
+                    TransportMode = HttpTransportMode.StreamableHttp,
+                    EnableStandaloneGetStream = false,
+                    AdditionalHeaders = new Dictionary<string, string> { [nameof(HttpRequestHeaders.Authorization)] = BearerScheme + " " + token },
+                },
+                http,
+                loggerFactory: null,
+                ownsHttpClient: false);
+            var options = new McpClientOptions { InitializationTimeout = TimeSpan.FromSeconds(deadlineSeconds) };
+            await using var client = await SdkClient.CreateAsync(transport, options, null, deadline.Token);
+            var value = await operation(client, deadline.Token);
+            return new(value, null, Elapsed(started));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(null, McpClientRemoteFailure.Timeout, Elapsed(started));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or McpException or JsonException or IOException
+            or LlmResponseTooLargeException or McpClientAddressRefusedException or InvalidOperationException or TimeoutException)
+        {
+            return new(null, deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested
+                ? McpClientRemoteFailure.Timeout
+                : Classify(exception), Elapsed(started));
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private int Elapsed(long started) => (int)time.GetElapsedTime(started).TotalMilliseconds;
+}

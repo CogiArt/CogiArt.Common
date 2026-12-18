@@ -8,14 +8,14 @@ namespace Klacks.Common.Api.Tests.Architecture;
 /// <summary>
 /// Outbound HTTP of the library stays in the classes an including app can allow-list by their name: a file that builds or sends a
 /// request (<c>IHttpClientFactory</c>, <c>HttpRequestMessage</c>, <c>new HttpClient</c>, <c>.SendAsync(</c>) must be named
-/// <c>*SttClient</c>, <c>*SpeechProviderClient</c>, <c>*CleanupClient</c>, <c>*TtsClient</c> or <c>*LlmProviderClient</c>; the exceptions are
+/// <c>*SttClient</c>, <c>*SpeechProviderClient</c>, <c>*CleanupClient</c>, <c>*TtsClient</c>, <c>*LlmProviderClient</c> or <c>*McpServerClient</c> (the McpClient area's remote client); the exceptions are
 /// the key handler of the named client of the speech service, the observing handler of the model update client and the size cap handler
 /// of the model client (all <c>DelegatingHandler</c>s that pass the request on) and the LLM provider factory (it creates named clients and sends nothing).
 /// </summary>
 [TestFixture]
 public partial class OutboundHttpGuardTests
 {
-    private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient", "LlmProviderClient"];
+    private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient", "LlmProviderClient", "McpServerClient"];
     private static readonly string[] AllowedFiles = ["LocalSttApiKeyHandler", "LlmProviderFactory", "ResponseObservingHandler", "ResponseSizeCapHandler"];
 
     [Test]
@@ -45,7 +45,7 @@ public partial class OutboundHttpGuardTests
             "GenericOpenAiCompatibleLlmProviderClient",
             "LlmProviderFactory", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "MistralLlmProviderClient",
             "ModelEndpointLlmProviderClient",
-            "OpenAiCompatibleLlmProviderClient", "ResponseObservingHandler", "ResponseSizeCapHandler", "StoredKeyCloudSpeechProviderClient",
+            "OpenAiCompatibleLlmProviderClient", "RemoteMcpServerClient", "ResponseObservingHandler", "ResponseSizeCapHandler", "StoredKeyCloudSpeechProviderClient",
         ]);
     }
 

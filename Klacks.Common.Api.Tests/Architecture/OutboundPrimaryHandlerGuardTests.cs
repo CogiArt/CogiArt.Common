@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Llm.Clients;
+using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.Speech.Cleanup;
 using Klacks.Common.Api.Speech.Stt;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ namespace Klacks.Common.Api.Tests.Architecture;
 /// <summary>
 /// Every named outbound client the library registers has a primary handler that keeps and sends no cookie (a provider's
 /// <c>Set-Cookie</c> must never come back on a later request), follows no redirect and uses no proxy. The registered names are read
-/// from the registrations, so a seventh client fails the pinned list; the files that register a client are pinned as well, and each of
+/// from the registrations, so an eighth client fails the pinned list; the files that register a client are pinned as well, and each of
 /// them must switch cookies and redirects off.
 /// </summary>
 [TestFixture]
@@ -26,7 +27,7 @@ public class OutboundPrimaryHandlerGuardTests
     internal static readonly string[] LibraryClientNames =
     [
         LlmHttpClientNames.Llm, LlmHttpClientNames.Sync, LlmHttpClientNames.Discovery, LlmHttpClientNames.CloudStt,
-        LocalSttContract.HttpClientName, LocalCleanupContract.HttpClientName,
+        LocalSttContract.HttpClientName, LocalCleanupContract.HttpClientName, McpClientHttpClientNames.Remote,
     ];
 
     [Test]
@@ -53,7 +54,7 @@ public class OutboundPrimaryHandlerGuardTests
             .ToList();
 
         registering.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal).ShouldBe(
-            ["LlmHttpClientSetup", "LocalCleanupHttpClientSetup", "LocalSttHttpClientSetup"]);
+            ["LlmHttpClientSetup", "LocalCleanupHttpClientSetup", "LocalSttHttpClientSetup", "McpClientHttpClientSetup"]);
         foreach (var path in registering)
         {
             var source = File.ReadAllText(path);
@@ -67,7 +68,8 @@ public class OutboundPrimaryHandlerGuardTests
             .AddLogging()
             .AddKlacksCommonLlmHttpClients()
             .AddLocalSttHttpClient()
-            .AddLocalCleanupHttpClient();
+            .AddLocalCleanupHttpClient()
+            .AddMcpClientHttpClient();
 
     private static IEnumerable<string> RegisteredNames(IServiceCollection collection) =>
         collection

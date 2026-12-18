@@ -69,6 +69,6 @@ public class McpClientConnectRuleTests
     private static HttpClient Client(Func<string, IPAddress[]> resolve)
     {
         var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)));
-        return new HttpClient(McpClientPrimaryHandler.Create(rule.ConnectAsync));
+        return new HttpClient(McpClientHttpClientSetup.PrimaryHandler(rule.ConnectAsync));
     }
 }

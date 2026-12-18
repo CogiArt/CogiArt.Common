@@ -1,21 +1,26 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.McpClient.Address;
+using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.McpClient.Service;
 using Klacks.Common.Api.McpClient.Store;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.McpClient;
 
 /// <summary>
 /// Registers the McpClient area when the app switched it on (together with the Auth area): the store over the app's context (an app may
 /// register its own <see cref="IMcpClientRepository"/> first), the token protector over the app's Data Protection, the reader of the
-/// app's own addresses and the owner's connection service.
+/// app's own addresses, the owner's connection service, the named HTTP client with its slots and the remote client; the SDK's log
+/// category is switched off (it would name methods and tools).
 /// </summary>
 internal static class McpClientServiceCollectionExtensions
 {
+    private const string ModelContextProtocolCategory = "ModelContextProtocol";
+
     internal static IServiceCollection AddKlacksCommonMcpClient<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
@@ -23,6 +28,10 @@ internal static class McpClientServiceCollectionExtensions
         services.TryAddSingleton<McpClientTokenProtector>();
         services.TryAddSingleton<McpClientSelfAddressReader>();
         services.TryAddScoped<McpClientConnectionService>();
+        services.TryAddSingleton<McpClientConcurrencyGate>();
+        services.TryAddSingleton<RemoteMcpServerClient>();
+        services.AddMcpClientHttpClient();
+        services.AddLogging(logging => logging.AddFilter(ModelContextProtocolCategory, LogLevel.None));
         return services;
     }
 }
