@@ -12,8 +12,9 @@ namespace Klacks.Common.Api.Mcp.Auth;
 
 /// <summary>
 /// Signs in a request on the MCP route by its token. Off the route (an endpoint without <see cref="McpEndpointMetadata"/>) it does
-/// nothing. On the route, first the failure brake: a blocked client is refused with 429 before its header is read, hashed or looked up.
-/// Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
+/// nothing. On the route, first the failure brake: a client whose own failure window is full is refused with 429 before its header is
+/// read, hashed or looked up. While the global failure window is full a malformed token is refused with 429 too, but a well-formed one
+/// still goes to the lookup (so a spray from many addresses cannot lock out legitimate clients). Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's prefix; its
 /// SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in. Every failure
 /// (no or two headers, wrong shape, unknown, revoked or expired token) counts for the brake and gets the same answer: 401 with
 /// <c>WWW-Authenticate: Bearer</c> and an empty body. The last use is written at most once per interval. Neither header nor token nor
@@ -49,8 +50,15 @@ public sealed class McpTokenAuthenticationHandler(
         }
 
         var mcp = options.Value.Mcp;
+        var wellFormed = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey);
+        if (!wellFormed && brake.IsUnderAttack())
+        {
+            Context.Items[BrakedKey] = true;
+            return AuthenticateResult.Fail(FailureMessage);
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
-        var token = TryReadToken(Request.Headers.Authorization, mcp.TokenPrefix, out var plainKey)
+        var token = wellFormed
             ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, Context.RequestAborted)
             : null;
         if (token is null)

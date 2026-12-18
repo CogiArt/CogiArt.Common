@@ -20,8 +20,9 @@ namespace Klacks.Common.Api.Tests.Mcp;
 /// <summary>
 /// The token sign-in on a route marked as the MCP route: a valid token signs in (the endpoint sees token, owner and scope), every kind of
 /// failure gets the same 401 with the bearer challenge and no-store; the brake refuses a client whose failure window is full with 429
-/// without a token lookup (also a valid token), counts IPv4-mapped addresses as IPv4 and an IPv6 /64 as one client, has a global window
-/// and opens again after the window; the handler does nothing on other routes, even as the only (default) scheme; failures leave no
+/// without a token lookup (also a valid token), counts IPv4-mapped addresses as IPv4 and an IPv6 /64 as one client and opens again after
+/// the window; a full global window refuses only malformed tokens (a well-formed one still reaches the lookup, so a spray from many
+/// addresses locks nobody out) and a full address tracker evicts its oldest client; the handler does nothing on other routes, even as the only (default) scheme; failures leave no
 /// line of the handler in the log and never the token.
 /// </summary>
 [TestFixture]
@@ -31,6 +32,7 @@ public class McpTokenAuthenticationTests
     private const string Probe = "/probe";
     private const string Other = "/other";
     private const int Owner = 7;
+    private const string WellFormedWrong = "test_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     private WebApplication? _app;
@@ -202,30 +204,69 @@ public class McpTokenAuthenticationTests
     }
 
     [Test]
-    public async Task The_global_window_refuses_every_client_once_full()
+    public async Task A_full_global_window_refuses_only_malformed_tokens_and_lets_well_formed_ones_reach_the_lookup()
     {
         await StartAsync(limits => limits.FailedSignInsGlobal = 3);
+        var token = await CreateTokenAsync(null);
         for (var client = 1; client <= 3; client++)
         {
             using var failed = await SendAsync(Probe, null, $"192.0.2.{client}");
             failed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
-        using var braked = await SendAsync(Probe, null, "192.0.2.99");
+        using var malformed = await SendAsync(Probe, "Bearer test_mcp_short", "192.0.2.90");
+        var lookupsBefore = _lookups.Value;
+        using var wellFormedWrong = await SendAsync(Probe, $"Bearer {WellFormedWrong}", "192.0.2.91");
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "192.0.2.92");
 
-        braked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        malformed.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        wellFormedWrong.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _lookups.Value.ShouldBe(lookupsBefore + 2);
     }
 
     [Test]
-    public async Task A_new_client_while_the_counter_is_full_is_refused()
+    public async Task A_spray_from_many_addresses_does_not_lock_out_a_valid_token_from_a_fresh_address()
     {
-        await StartAsync(limits => limits.MaxTrackedAddresses = 2);
+        await StartAsync(limits =>
+        {
+            limits.FailedSignInsGlobal = 5;
+            limits.MaxTrackedAddresses = 8;
+        });
+        var token = await CreateTokenAsync(null);
+        for (var client = 1; client <= 40; client++)
+        {
+            var authorization = client % 2 == 0 ? $"Bearer {WellFormedWrong}" : "Bearer test_mcp_short";
+            using var sprayed = await SendAsync(Probe, authorization, $"198.18.0.{client}");
+        }
+
+        using var valid = await SendAsync(Probe, $"Bearer {token.Token}", "203.0.113.200");
+
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_full_tracker_evicts_the_oldest_client_instead_of_refusing_new_ones()
+    {
+        await StartAsync(limits =>
+        {
+            limits.MaxTrackedAddresses = 2;
+            limits.FailedSignInsPerAddress = 1;
+        });
         using var first = await SendAsync(Probe, null, "192.0.2.1");
+        _time.Advance(TimeSpan.FromSeconds(1));
         using var second = await SendAsync(Probe, null, "192.0.2.2");
+        _time.Advance(TimeSpan.FromSeconds(1));
 
         using var third = await SendAsync(Probe, null, "192.0.2.3");
+        using var thirdAgain = await SendAsync(Probe, null, "192.0.2.3");
+        using var secondAgain = await SendAsync(Probe, null, "192.0.2.2");
+        using var firstAgain = await SendAsync(Probe, null, "192.0.2.1");
 
-        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        third.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        thirdAgain.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        secondAgain.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        firstAgain.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]
