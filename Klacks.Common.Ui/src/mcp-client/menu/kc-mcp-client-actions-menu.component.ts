@@ -6,7 +6,8 @@
  * disabled items), Home and End jump, Escape closes and gives the focus back to the button, Tab closes and lets the focus move on, a
  * click outside closes it. Choosing an item closes the menu, gives the focus back and emits the item's action. When no item can be
  * chosen the button is disabled. The open list stays inside its card and the viewport: it grows to the left from the button, flips to
- * grow to the right (and above the button) when there is no room, and caps its width when it fits on neither side.
+ * grow to the right (and above the button) when there is no room, and caps its width when it fits on neither side; after a cap the
+ * list is taller, so its height is measured again.
  * @param menuId - Unique id of the list, referenced by aria-controls
  * @param label - Translated accessible name and tooltip of the button
  * @param items - The entries of the menu
@@ -150,8 +151,19 @@ export class KcMcpClientActionsMenuComponent {
   private place(): void {
     const list = this.list()?.nativeElement;
     if (!list) return;
-    const size = list.getBoundingClientRect();
-    this.placement.set(mcpClientMenuPlacement(this.trigger().nativeElement.getBoundingClientRect(), this.bounds(), size));
+    const trigger = this.trigger().nativeElement.getBoundingClientRect();
+    const bounds = this.bounds();
+    const first = mcpClientMenuPlacement(trigger, bounds, list.getBoundingClientRect());
+    this.placement.set(first);
+    if (first.maxWidth === null) return;
+    afterNextRender(
+      () => {
+        const capped = list.getBoundingClientRect();
+        const vertical = mcpClientMenuPlacement(trigger, bounds, { width: first.maxWidth ?? capped.width, height: capped.height }).vertical;
+        this.placement.set({ ...first, vertical });
+      },
+      { injector: this.injector },
+    );
   }
 
   private bounds(): McpClientMenuBox {
@@ -160,9 +172,9 @@ export class KcMcpClientActionsMenuComponent {
     if (!card) return viewport;
     return {
       left: Math.max(viewport.left, card.left),
-      top: viewport.top,
+      top: card.top,
       right: Math.min(viewport.right, card.right),
-      bottom: viewport.bottom,
+      bottom: card.bottom,
     };
   }
 

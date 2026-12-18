@@ -55,4 +55,32 @@ describe('KcMcpClientActionsMenuComponent placement', () => {
     expect(list.classList.contains('actions-menu-above')).toBe(true);
     expect(list.style.maxWidth).toBe('196px');
   });
+
+  it('measures the height again after capping the width and opens above when the taller list no longer fits below', async () => {
+    let capped = false;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('actions-menu-trigger')) return rect(150, 300, 30, 30);
+      if (this.classList.contains('card')) return rect(0, 0, 256, 500);
+      if (this.classList.contains('actions-menu-list')) {
+        capped = capped || (this as HTMLElement).style.maxWidth !== '';
+        return capped ? rect(0, 0, 180, 260) : rect(0, 0, 240, 150);
+      }
+      return rect(0, 0, 0, 0);
+    });
+    TestBed.configureTestingModule({ imports: [MenuHostComponent], providers: [kcTestTranslation()] });
+    useEnglish();
+    const fixture = TestBed.createComponent(MenuHostComponent);
+    await settle(fixture);
+    (fixture.nativeElement.querySelector('.actions-menu-trigger') as HTMLButtonElement).click();
+    await settle(fixture);
+    await settle(fixture);
+    const list = fixture.nativeElement.querySelector('.actions-menu-list') as HTMLElement;
+    expect(list.style.maxWidth).toBe('180px');
+    expect(list.classList.contains('actions-menu-above')).toBe(true);
+  });
+
+  it('opens above when the card ends below the button, even though the viewport has room', async () => {
+    const list = await open(rect(220, 400, 30, 30), rect(0, 0, 256, 460), rect(0, 0, 200, 150));
+    expect(list.classList.contains('actions-menu-above')).toBe(true);
+  });
 });
