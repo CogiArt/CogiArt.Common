@@ -1,0 +1,296 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Text.Json;
+using Klacks.Common.Api.Auth;
+using Klacks.Common.Api.Auth.Endpoints;
+using Klacks.Common.Api.Auth.SignInLog;
+using Klacks.Common.Api.Auth.Throttle;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Auth;
+
+/// <summary>
+/// The session routes over a real host and database: the state, the first setup (local without code, with the setup code when required),
+/// the sign-in into a cookie that holds only a session id, the brake (429 before the password hash; a bad body is 400 and neither counts
+/// nor hashes; a locked whole way still lets the owner in from a fresh address), the flood limit, sign-out, the password change (fresh
+/// sign-in, revokes the other sessions) and the sign-in log. Owner routes accept only the session cookie.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class AuthEndpointsTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+    private AuthTestHost? _host;
+    private string? _folder;
+
+    [SetUp]
+    public Task SetUp() => TestDatabase.ResetAsync();
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+
+        if (_folder is not null && Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Mapping_with_the_area_off_is_refused()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddKlacksCommon<AuthOnlyTestDbContext>(options => options.Speech.Enabled = false);
+        using var app = builder.Build();
+
+        Should.Throw<InvalidOperationException>(() => app.MapKlacksCommonAuth()).Message.ShouldBe(KcAuthOptions.AreaNotEnabledMessage);
+    }
+
+    [Test]
+    public async Task The_first_setup_in_the_local_mode_signs_the_owner_in_and_a_second_one_is_refused()
+    {
+        var host = await StartAsync();
+        (await State(host)).GetProperty("state").GetString().ShouldBe("SetupRequired");
+
+        var cookie = await host.SetUpOwnerAsync();
+
+        cookie.ShouldStartWith("owner_session=");
+        var state = await State(host, cookie);
+        state.GetProperty("state").GetString().ShouldBe("SignedIn");
+        state.GetProperty("passwordMinLength").GetInt32().ShouldBe(12);
+        (await host.PostAsync("/api/session/setup", new { password = AuthTestHost.Password })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await State(host)).GetProperty("state").GetString().ShouldBe("SignedOut");
+    }
+
+    [Test]
+    public async Task A_short_password_is_refused_at_setup()
+    {
+        var host = await StartAsync();
+
+        (await host.PostAsync("/api/session/setup", new { password = "too short" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task A_required_setup_code_must_be_named_and_is_retired_after_the_setup()
+    {
+        _folder = Path.Combine(Path.GetTempPath(), "kc-auth-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(_folder, "setup-code.txt");
+        var host = await StartAsync(options =>
+        {
+            options.RequireSetupCode = true;
+            options.SetupCodeFile = file;
+        });
+        (await State(host)).GetProperty("setupCodeRequired").GetBoolean().ShouldBeTrue();
+        var code = File.ReadAllText(file).Trim();
+
+        (await host.PostAsync("/api/session/setup/code", new { setupCode = "AAAA-AAAA-AAAA-AAAA" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await host.PostAsync("/api/session/setup", new { password = AuthTestHost.Password })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await host.PostAsync("/api/session/setup/code", new { setupCode = code })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await host.PostAsync("/api/session/setup", new { password = AuthTestHost.Password, setupCode = code })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        File.Exists(file).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_sign_in_sets_a_cookie_with_a_session_id_only_and_a_wrong_password_is_401()
+    {
+        var host = await StartAsync();
+        await host.SetUpOwnerAsync();
+
+        var response = await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password });
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var setCookie = response.Headers.GetValues(HeaderNames.SetCookie).Single(value => value.StartsWith("owner_session="));
+        setCookie.ToLowerInvariant().ShouldContain("httponly");
+        setCookie.ToLowerInvariant().ShouldContain("samesite=strict");
+        setCookie.ShouldNotContain(AuthTestHost.Password);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+
+        (await host.PostAsync("/api/session/login", new { password = "wrong password!" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task The_sixth_wrong_password_from_one_address_is_refused_before_the_hash()
+    {
+        var host = await StartAsync();
+        await host.SetUpOwnerAsync();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await host.PostAsync("/api/session/login", new { password = "wrong password!" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var checks = host.Hasher.Verifications;
+        var refused = await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password });
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        refused.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldNotBeNull().TotalSeconds.ShouldBeGreaterThan(0);
+        host.Hasher.Verifications.ShouldBe(checks);
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password }, address: "198.51.100.1")).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_bad_body_is_400_and_neither_counts_nor_hashes()
+    {
+        var host = await StartAsync();
+        await host.SetUpOwnerAsync();
+        var checks = host.Hasher.Verifications;
+
+        (await host.PostAsync("/api/session/login", new { password = "" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await host.PostAsync("/api/session/login", new { password = new string('x', 129) })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await host.PostAsync("/api/session/login", new { })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        host.Hasher.Verifications.ShouldBe(checks);
+        await using var context = TestDatabase.CreateAuthContext();
+        (await context.Set<AuthThrottleEntry>().CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_locked_whole_way_still_lets_the_owner_in_from_a_fresh_address()
+    {
+        var host = await StartAsync();
+        await host.SetUpOwnerAsync();
+        await using (var context = TestDatabase.CreateAuthContext())
+        {
+            context.Add(new AuthThrottleEntry { Key = "pw:global", WindowStartUtc = DateTime.UtcNow, LockedUntilUtc = DateTime.UtcNow.AddHours(1), LockLevel = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password }, address: "198.51.100.77")).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        await using var after = TestDatabase.CreateAuthContext();
+        (await after.Set<AuthThrottleEntry>().AnyAsync(entry => entry.Key == "pw:global")).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_flood_from_one_address_is_refused_after_thirty_requests_a_minute()
+    {
+        var host = await StartAsync();
+        for (var request = 0; request < 30; request++)
+        {
+            (await host.PostAsync("/api/session/login", new { password = "" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        var flooded = await host.PostAsync("/api/session/login", new { password = "" });
+        flooded.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        flooded.Headers.RetryAfter.ShouldNotBeNull();
+        (await host.PostAsync("/api/session/login", new { password = "" }, address: "198.51.100.1")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Owner_routes_need_the_session_cookie_and_sign_out_ends_it()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        (await host.GetAsync("/api/session/events")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var bearer = new HttpRequestMessage(HttpMethod.Get, "/api/session/events");
+        bearer.Headers.Add(HeaderNames.Authorization, "Bearer " + cookie.Split('=')[1]);
+        (await host.Client.SendAsync(bearer)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await host.PostAsync("/api/session/logout", cookie: cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.PostAsync("/api/session/logout")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_password_change_needs_the_current_password_and_ends_the_other_sessions()
+    {
+        var host = await StartAsync();
+        var first = await host.SetUpOwnerAsync();
+        var second = await host.SignInAsync();
+
+        (await host.PostAsync("/api/session/password", new { currentPassword = "wrong password!", newPassword = "a new long password" }, first))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await host.PostAsync("/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "a new long password" }, first))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await host.GetAsync("/api/session/events", second)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events", first)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.PostAsync("/api/session/login", new { password = "a new long password" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_password_change_after_fifteen_minutes_asks_for_a_fresh_sign_in()
+    {
+        var time = new ManualTimeProvider(Start);
+        var host = await StartAsync(time: time);
+        var cookie = await host.SetUpOwnerAsync();
+        time.Advance(TimeSpan.FromMinutes(16));
+
+        var stale = await host.PostAsync("/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "a new long password" }, cookie);
+
+        stale.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stale.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
+    }
+
+    [Test]
+    public async Task The_sign_in_log_lists_the_newest_first_without_session_ids()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        await host.PostAsync("/api/session/login", new { password = "wrong password!" });
+
+        var response = await host.GetAsync("/api/session/events?page=1&pageSize=10", cookie);
+        var text = await response.Content.ReadAsStringAsync();
+        var page = JsonDocument.Parse(text).RootElement;
+
+        page.GetProperty("totalCount").GetInt32().ShouldBe(2);
+        var items = page.GetProperty("items").EnumerateArray().ToList();
+        items[0].GetProperty("kind").GetInt32().ShouldBe((int)SignInEventKind.SignIn);
+        items[0].GetProperty("outcome").GetInt32().ShouldBe((int)SignInEventOutcome.Failed);
+        items[0].GetProperty("currentSession").GetBoolean().ShouldBeFalse();
+        items[1].GetProperty("kind").GetInt32().ShouldBe((int)SignInEventKind.Setup);
+        items[1].GetProperty("currentSession").GetBoolean().ShouldBeTrue();
+        text.ShouldNotContain("sessionId");
+        (await host.GetAsync("/api/session/events?pageSize=1000", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public void The_cookie_gets_the_host_prefix_in_the_server_mode()
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddDataProtection();
+        services.AddKlacksCommon<AuthOnlyTestDbContext>(options =>
+        {
+            options.Speech.Enabled = false;
+            options.Hosting.Mode = KcHostingMode.Server;
+            options.Auth.Enabled = true;
+            options.Auth.SetupCodeFile = Path.Combine(Path.GetTempPath(), "kc-auth-unused", "setup-code.txt");
+            KcAuthOptionsTests.Valid(options.Auth);
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var cookie = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(KcAuthOptions.DefaultSchemeName).Cookie;
+        cookie.Name.ShouldBe("__Host-owner_session");
+        cookie.SecurePolicy.ShouldBe(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+    }
+
+    private async Task<AuthTestHost> StartAsync(Action<KcAuthOptions>? configure = null, TimeProvider? time = null) =>
+        _host = await AuthTestHost.StartAsync(configure, time);
+
+    private static async Task<JsonElement> State(AuthTestHost host, string? cookie = null)
+    {
+        var response = await host.GetAsync("/api/session", cookie);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+    }
+}

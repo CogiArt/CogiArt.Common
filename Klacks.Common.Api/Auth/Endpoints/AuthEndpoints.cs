@@ -1,0 +1,78 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth.Web;
+using Klacks.Common.Api.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Common.Api.Auth.Endpoints;
+
+/// <summary>
+/// Maps the session routes (<see cref="AuthRoutes"/>). The anonymous ones (state, setup, sign-in, sign-out) read the cookie themselves;
+/// the owner's are pinned to the Auth scheme (<see cref="KcEndpointAuthorization.RequireScheme"/>, so no other scheme, e.g. an MCP token,
+/// opens them); the password change needs a fresh sign-in (<see cref="KcFreshSignIn"/>). Every answer is <c>Cache-Control: no-store</c>;
+/// the routes that check a secret run behind the flood limit (<see cref="KcAuthFloodGate"/>). The app's callback gets each route with its
+/// <see cref="KcAuthEndpointKind"/> (for its CSRF filter). The app needs <c>UseAuthentication</c> and <c>UseAuthorization</c> (behind a
+/// proxy <c>UseForwardedHeaders</c> before them). Mapping needs the area switched on, else it stops with
+/// <see cref="KcAuthOptions.AreaNotEnabledMessage"/>.
+/// </summary>
+public static class AuthEndpoints
+{
+    /// <param name="endpoints">The app's route builder</param>
+    /// <param name="configure">Attaches the app's own conventions by <see cref="KcAuthEndpointKind"/></param>
+    public static IEndpointRouteBuilder MapKlacksCommonAuth(
+        this IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure = null)
+    {
+        var auth = endpoints.ServiceProvider.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Auth;
+        if (!auth.Enabled)
+        {
+            throw new InvalidOperationException(KcAuthOptions.AreaNotEnabledMessage);
+        }
+
+        var flood = endpoints.ServiceProvider.GetRequiredService<KcAuthFloodGate>();
+        Anonymous(endpoints.MapGet(AuthRoutes.State, SessionStateEndpoint.HandleAsync), KcAuthEndpointKind.AnonymousRead, configure);
+        Anonymous(endpoints.MapPost(AuthRoutes.SetupCode, SetupEndpoints.CheckCodeAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        Anonymous(endpoints.MapPost(AuthRoutes.Setup, SetupEndpoints.SetUpAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync), KcAuthEndpointKind.AnonymousWrite, configure);
+        Owner(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)
+            .RequireFreshOwnerSignIn();
+        Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        return endpoints;
+    }
+
+    internal static RouteHandlerBuilder Anonymous(
+        RouteHandlerBuilder builder, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate? flood = null)
+    {
+        builder.AllowAnonymous();
+        return Common(builder, kind, configure, flood);
+    }
+
+    internal static RouteHandlerBuilder Owner(
+        RouteHandlerBuilder builder, string scheme, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure,
+        KcAuthFloodGate? flood = null)
+    {
+        builder.RequireScheme(scheme);
+        return Common(builder, kind, configure, flood);
+    }
+
+    private static RouteHandlerBuilder Common(
+        RouteHandlerBuilder builder, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate? flood)
+    {
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = AuthEndpointTexts.NoStore;
+            return await next(context);
+        });
+        if (flood is not null)
+        {
+            builder.AddEndpointFilter(flood.FilterAsync);
+        }
+
+        configure?.Invoke(builder, kind);
+        return builder;
+    }
+}

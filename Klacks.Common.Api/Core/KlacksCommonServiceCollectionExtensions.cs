@@ -124,7 +124,7 @@ public static class KlacksCommonServiceCollectionExtensions
 
         if (authEnabled)
         {
-            services.AddKlacksCommonAuth<TContext>();
+            services.AddKlacksCommonAuth<TContext>(probe.Auth.SchemeName);
         }
 
         return services;

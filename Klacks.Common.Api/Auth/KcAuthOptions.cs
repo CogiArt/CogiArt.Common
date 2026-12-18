@@ -100,6 +100,8 @@ public sealed class KcAuthOptions
     /// <param name="hosting">The hosting options: the server mode always requires the setup code</param>
     internal bool NeedsSetupCode(KcHostingOptions hosting) => hosting.IsServer || RequireSetupCode;
 
+    internal bool NeedsAuthenticatorAtSetup(KcHostingOptions hosting) => hosting.IsServer && !AllowPasswordOnlyInServerMode;
+
     /// <param name="hosting">The hosting options</param>
     internal bool IsSetupCodeFileValid(KcHostingOptions hosting) =>
         !NeedsSetupCode(hosting) || (SetupCodeFile is { } file && Path.IsPathFullyQualified(file));
