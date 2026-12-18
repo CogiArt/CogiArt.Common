@@ -56,6 +56,17 @@ public class OwnerSessionRepositoryTests
     }
 
     [Test]
+    public async Task A_password_only_session_is_refused_under_the_lock_once_the_owner_has_an_authenticator()
+    {
+        await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters
+            .SetProperty(owner => owner.ProtectedTotpSecret, "protected")
+            .SetProperty(owner => owner.TotpEnrolledUtc, Start.UtcDateTime));
+
+        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null)).ShouldBeNull();
+        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordTotp, Device, null)).ShouldNotBeNull();
+    }
+
+    [Test]
     public async Task A_sign_in_against_a_changed_password_opens_nothing()
     {
         (await Issuer().OpenAsync("an older hash", OwnerAuthMethod.Password, Device, null)).ShouldBeNull();

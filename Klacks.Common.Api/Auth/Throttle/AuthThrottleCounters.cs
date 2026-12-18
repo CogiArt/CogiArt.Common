@@ -10,7 +10,8 @@ namespace Klacks.Common.Api.Auth.Throttle;
 /// Which brake counters an attempt counts on, with the reference app's keys, always the whole-way counter first: the password way
 /// (password alone or with an authenticator code) on <c>pw:global</c> and <c>pw:ip:&lt;prefix&gt;</c>; the recovery-code way on its own
 /// address counter <c>rc:ip:&lt;prefix&gt;</c> and, behind a right password, on <c>rc:global</c> (a wrong password counts on
-/// <c>rc:shadow</c>, which never locks, so both do the same work), refused while <c>pw:global</c> is locked; the password change of a
+/// <c>rc:shadow</c>, which never locks, so both do the same work); every attempt on the recovery-code way also counts on <c>pw:global</c> and is
+/// refused while it is locked, so that way opens no second door for guessing passwords; the password change of a
 /// session on <c>pwchange:session:&lt;id&gt;</c>; the step-up of a session on <c>stepup:session:&lt;id&gt;</c>. The whole password way
 /// escalates only in the server mode. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its
 /// /64 network (also for the strike markers and the remembered addresses); an unknown or unreadable address counts in one shared bucket,

@@ -10,6 +10,7 @@ using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Http;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
@@ -32,7 +33,8 @@ public static class SignInEndpoints
     public static async Task<IResult> SignInAsync(
         HttpRequest request, IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, IAuthThrottleRepository throttle,
         OwnerSecondFactor secondFactor, IOwnerSecondFactorRepository factors, OwnerSessionIssuer issuer, SignInEventRecorder recorder,
-        TimeProvider time, IOptions<KlacksCommonOptions> options, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        TimeProvider time, IOptions<KlacksCommonOptions> options, IOptions<JsonOptions> json, ILoggerFactory loggers,
+        CancellationToken cancellationToken)
     {
         var (input, refusal) = await JsonRequestBody.ReadAsync<LoginInput>(
             request, AuthEndpointTexts.MaxBodyBytes, json.Value.SerializerOptions, AuthEndpointTexts.BodyKey, AuthEndpointTexts.BodyNotValid,
@@ -50,8 +52,10 @@ public static class SignInEndpoints
             return Results.Conflict();
         }
 
-        var recoveryWay = !string.IsNullOrEmpty(input!.RecoveryCode);
-        if (owner.HasTotp && !recoveryWay && string.IsNullOrEmpty(input.Code))
+        var serverRule = common.Auth.NeedsAuthenticatorAtSetup(common.Hosting);
+        var needsCode = owner.HasTotp || serverRule;
+        var recoveryWay = needsCode && !string.IsNullOrEmpty(input!.RecoveryCode);
+        if (needsCode && !recoveryWay && string.IsNullOrEmpty(input!.Code))
         {
             return JsonRequestBody.Refused(AuthEndpointTexts.SecondFactorKey, AuthEndpointTexts.SecondFactorRequired);
         }
@@ -59,38 +63,43 @@ public static class SignInEndpoints
         var replaced = (await OwnerCookieSession.ReadAsync(context))?.Id;
         var device = SignInDeviceReader.Read(context);
         var now = time.GetUtcNow().UtcDateTime;
-        var counters = recoveryWay
-            ? [.. AuthThrottleCounters.ForPasswordPath(common.Hosting.IsServer), AuthThrottleCounters.ForRecoveryAddress(device.Ip)]
+        IReadOnlyList<AuthThrottleCounter> counters = recoveryWay
+            ? [AuthThrottleCounters.ForRecoveryAddress(device.Ip), .. AuthThrottleCounters.ForPasswordPath(common.Hosting.IsServer)]
             : AuthThrottleCounters.ForPassword(device.Ip, common.Hosting.IsServer);
         var reservation = recoveryWay
-            ? await throttle.ReserveAsync(counters, [AuthThrottleCounters.RecoveryPath], now)
+            ? await throttle.ReserveAsync(counters, [], now)
             : await throttle.ReservePasswordAsync(counters, now, common.Auth.StrikeBudgetPerLock);
         if (reservation.RetryAfter is { } wait)
         {
             return AuthResults.TooManyAttempts(context, wait);
         }
 
-        var check = hasher.Verify(owner.PasswordHash, input.Password!);
-        var method = recoveryWay ? OwnerAuthMethod.PasswordRecoveryCode : owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
-        if (recoveryWay)
+        var method = recoveryWay ? OwnerAuthMethod.PasswordRecoveryCode : needsCode ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
+        var check = hasher.Verify(owner.PasswordHash, input!.Password!);
+        var wrongPassword = check == OwnerPasswordCheck.Wrong;
+        var secondFactorPassed = false;
+        if (needsCode)
         {
-            var wayCounter = check == OwnerPasswordCheck.Wrong ? AuthThrottleCounters.RecoveryPathShadow : AuthThrottleCounters.RecoveryPath;
-            var wayReservation = await throttle.ReserveAsync([wayCounter], [], now);
-            reservation = reservation with { LockedScopes = [.. reservation.LockedScopes, .. wayReservation.LockedScopes] };
+            var (passed, wayScopes) = await SecondFactorPassedAsync(owner, input, recoveryWay, !wrongPassword, secondFactor, factors, throttle, now);
+            reservation = reservation with { LockedScopes = [.. reservation.LockedScopes, .. wayScopes] };
+            secondFactorPassed = passed;
         }
-
-        if (check == OwnerPasswordCheck.Wrong)
+        if (wrongPassword)
         {
             await recorder.RecordFailureAsync(SignInEventKind.SignIn, method, device, null, reservation);
             return Results.Unauthorized();
         }
 
-        if (!await SecondFactorPassedAsync(owner, input, recoveryWay, secondFactor, factors, now, cancellationToken))
+        if (needsCode && !secondFactorPassed)
         {
+            if (!owner.HasTotp && serverRule)
+            {
+                loggers.CreateLogger(typeof(SignInEndpoints)).LogWarning("Owner sign-in refused: {Problem}", KcAuthOptions.ServerOwnerWithoutAuthenticatorMessage);
+            }
+
             await recorder.RecordFailureAsync(SignInEventKind.SecondFactorRefused, method, device, null, reservation);
             return Results.Unauthorized();
         }
-
         var verifiedHash = owner.PasswordHash;
         if (check == OwnerPasswordCheck.CorrectRehashNeeded)
         {
@@ -106,7 +115,7 @@ public static class SignInEndpoints
             return failed;
         }
 
-        await throttle.ClearAsync(recoveryWay ? [.. counters, AuthThrottleCounters.RecoveryPath] : counters);
+        await throttle.ClearAsync(recoveryWay ? [.. counters, AuthThrottleCounters.RecoveryPath, AuthThrottleCounters.RecoveryPathShadow] : counters);
         await throttle.RememberGoodAddressAsync(AuthThrottleCounters.AddressKey(device.Ip), now, TimeSpan.FromDays(common.Auth.KnownAddressDays));
         return Results.NoContent();
     }
@@ -143,25 +152,28 @@ public static class SignInEndpoints
     }
 
     /// <summary>
-    /// Fail closed: without an authenticator nothing more is needed; with one, the authenticator code (its step stored as used, so it
-    /// works once) or an unused recovery code (marked used) must pass. A recovery code is accepted only on the recovery way.
+    /// Fail closed, and the same work behind a wrong and a right password: the authenticator code is matched (its step stored as used only
+    /// behind a right password, so it works once and a wrong password never uses it up), or every unused recovery code is checked against
+    /// the typed one and the recovery way counted (on <c>rc:global</c> behind a right password, on <c>rc:shadow</c> behind a wrong one;
+    /// while <c>rc:global</c> is locked every attempt fails alike). A recovery code is marked used only behind a right password.
     /// </summary>
-    private static async Task<bool> SecondFactorPassedAsync(
-        OwnerAccount owner, LoginInput input, bool recoveryWay, OwnerSecondFactor secondFactor, IOwnerSecondFactorRepository factors,
-        DateTime now, CancellationToken cancellationToken)
+    /// <returns>Whether the second factor passed, and the scopes a count locked</returns>
+    private static async Task<(bool Passed, IReadOnlyList<AuthThrottleScope> LockedScopes)> SecondFactorPassedAsync(
+        OwnerAccount owner, LoginInput input, bool recoveryWay, bool passwordRight, OwnerSecondFactor secondFactor,
+        IOwnerSecondFactorRepository factors, IAuthThrottleRepository throttle, DateTime now)
     {
         if (recoveryWay)
         {
             var stored = await secondFactor.MatchRecoveryCodeAsync(input.RecoveryCode, CancellationToken.None);
-            return stored is not null && await factors.TryUseRecoveryCodeAsync(stored.Id, now);
-        }
-
-        if (!owner.HasTotp)
-        {
-            return true;
+            IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
+            IReadOnlyList<AuthThrottleCounter> shadow = [AuthThrottleCounters.RecoveryPathShadow];
+            var wayReservation = await throttle.ReserveAsync(passwordRight ? path : shadow, passwordRight ? shadow : path, now);
+            var used = passwordRight && wayReservation.RetryAfter is null && stored is not null && await factors.TryUseRecoveryCodeAsync(stored.Id, now);
+            return (used, wayReservation.LockedScopes);
         }
 
         var step = secondFactor.MatchTotp(owner, input.Code, now);
-        return step is not null && await factors.TryAcceptTotpStepAsync(step.Value);
+        var accepted = passwordRight && owner.HasTotp && step is not null && await factors.TryAcceptTotpStepAsync(step.Value);
+        return (accepted, []);
     }
 }

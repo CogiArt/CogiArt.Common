@@ -13,7 +13,8 @@ public interface IOwnerSessionRepository
     /// <paramref name="verifiedPasswordHash"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
     /// sessions are revoked.
     /// </summary>
-    /// <returns>False when no owner exists or the password hash changed meanwhile</returns>
+    /// <returns>False when no owner exists, the password hash changed meanwhile, or a password-only session is asked for an owner with an
+    /// authenticator</returns>
     Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId);
 
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>

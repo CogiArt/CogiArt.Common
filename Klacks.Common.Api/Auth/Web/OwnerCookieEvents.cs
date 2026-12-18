@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Security.Claims;
+using Klacks.Common.Api.Auth.Accounts;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Core;
 using Microsoft.AspNetCore.Authentication;
@@ -14,11 +15,14 @@ namespace Klacks.Common.Api.Auth.Web;
 /// Cookie events of the owner session: a missing or refused session is answered with a status code (401, 403) instead of a redirect, and
 /// every cookie is checked against the server-side session row on every request (<see cref="OwnerSessionValidator"/>), so a revoked, idle
 /// or too old session, a removed owner or a cookie without the session claim ends at once and its cookie is deleted. A valid session is
-/// put on the request as <see cref="OwnerSessionFeature"/>. Resolved per request (<c>EventsType</c>).
+/// put on the request as <see cref="OwnerSessionFeature"/>. In the server mode (unless <c>Auth.AllowPasswordOnlyInServerMode</c>) a session
+/// counts only while the owner has an authenticator (one more read per request). Resolved per request (<c>EventsType</c>).
 /// </summary>
 /// <param name="validator">Checks the session id against the session rows</param>
+/// <param name="owners">Reads whether the owner has an authenticator (server mode)</param>
 /// <param name="options">The Auth options: the scheme and the claim type</param>
-public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOptions<KlacksCommonOptions> options) : CookieAuthenticationEvents
+public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOwnerAccountRepository owners, IOptions<KlacksCommonOptions> options)
+    : CookieAuthenticationEvents
 {
     public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
     {
@@ -37,7 +41,7 @@ public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOptions<
         var auth = options.Value.Auth;
         var token = context.Principal?.FindFirstValue(auth.SessionClaimType);
         var session = await validator.ValidateAsync(token, context.HttpContext.RequestAborted);
-        if (session is not null)
+        if (session is not null && await SecondFactorRuleHoldsAsync(context.HttpContext.RequestAborted))
         {
             context.HttpContext.Features.Set(new OwnerSessionFeature(session));
             return;
@@ -45,5 +49,11 @@ public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOptions<
 
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(auth.SchemeName);
+    }
+
+    private async Task<bool> SecondFactorRuleHoldsAsync(CancellationToken cancellationToken)
+    {
+        var common = options.Value;
+        return !common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) || (await owners.FindAsync(cancellationToken))?.HasTotp == true;
     }
 }

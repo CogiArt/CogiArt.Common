@@ -8,7 +8,8 @@ namespace Klacks.Common.Api.Auth.Sessions;
 /// <summary>
 /// Stores the server-side owner sessions (ported from the reference app). A new session is added in one transaction that first locks the
 /// owner row (<see cref="AuthTables.OwnerRowLockSql"/>) and re-reads the password hash: a password change holds the same lock, so a
-/// sign-in checked against the old hash either commits first (and is revoked by the change) or sees the new hash and adds nothing. The
+/// sign-in checked against the old hash either commits first (and is revoked by the change) or sees the new hash and adds nothing. Under the
+/// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
@@ -23,6 +24,13 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
         await using var transaction = await context.Database.BeginTransactionAsync(none);
         var storedHashes = await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, session.OwnerId).ToListAsync(none);
         if (storedHashes.Count != 1 || !string.Equals(storedHashes[0], verifiedPasswordHash, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var hasAuthenticator = await context.Set<OwnerAccount>()
+            .AnyAsync(owner => owner.Id == session.OwnerId && owner.TotpEnrolledUtc != null, none);
+        if (hasAuthenticator && session.AuthMethod == OwnerAuthMethod.Password)
         {
             return false;
         }

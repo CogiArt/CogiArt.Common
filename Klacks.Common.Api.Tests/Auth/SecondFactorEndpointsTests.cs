@@ -218,6 +218,56 @@ public class SecondFactorEndpointsTests
     }
 
     [Test]
+    public async Task A_wrong_and_a_right_password_do_the_same_checks()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        var (secret, _) = await EnrolAsync(host, cookie);
+
+        var before = host.Hasher.Verifications;
+        (await host.PostAsync("/api/session/login", new { password = "wrong password!", recoveryCode = "ZZZZZ-ZZZZZ" })).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+        var wrongPassword = host.Hasher.Verifications - before;
+        before = host.Hasher.Verifications;
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = "ZZZZZ-ZZZZZ" }, address: "198.51.100.2"))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var rightPassword = host.Hasher.Verifications - before;
+
+        wrongPassword.ShouldBe(11);
+        rightPassword.ShouldBe(wrongPassword);
+    }
+
+    [Test]
+    public async Task A_server_mode_session_of_an_owner_without_an_authenticator_is_not_accepted()
+    {
+        var host = await StartServerAsync();
+        var code = File.ReadAllText(Path.Combine(_folder!, "setup-code.txt")).Trim();
+        var enrolment = await Json(await host.PostAsync("/api/session/setup/authenticator", new { setupCode = code }));
+        var setup = await host.PostAsync("/api/session/setup", new
+        {
+            password = AuthTestHost.Password,
+            setupCode = code,
+            enrolmentId = enrolment.GetProperty("enrolmentId").GetString(),
+            code = CodeNow(enrolment.GetProperty("secret").GetString()!),
+        });
+        var cookie = AuthTestHost.SessionCookie(setup);
+        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await using (var context = TestDatabase.CreateAuthContext())
+        {
+            await context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters
+                .SetProperty(owner => owner.ProtectedTotpSecret, (string?)null)
+                .SetProperty(owner => owner.TotpLastStep, (long?)null)
+                .SetProperty(owner => owner.TotpEnrolledUtc, (DateTime?)null));
+        }
+
+        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, code = "123456" })).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task A_server_mode_owner_without_an_authenticator_stops_the_start()
     {
         await using (var context = TestDatabase.CreateAuthContext())

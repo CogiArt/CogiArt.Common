@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Core;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Auth.Sessions;
 
@@ -8,11 +9,12 @@ namespace Klacks.Common.Api.Auth.Sessions;
 /// Opens a new server-side session after a successful sign-in: a new random id for every sign-in (no session fixation), the idle end
 /// <see cref="OwnerSessionDefaults.IdleHours"/> hours and the absolute end <see cref="OwnerSessionDefaults.AbsoluteDays"/> days ahead, the
 /// sign-in time as the base of the freshness rule. The row is added only while the password hash the sign-in was checked against is still
-/// stored. All times are UTC from <see cref="TimeProvider"/>.
+/// stored; in the server mode (unless <c>Auth.AllowPasswordOnlyInServerMode</c>) never for the password alone. All times are UTC from <see cref="TimeProvider"/>.
 /// </summary>
 /// <param name="sessions">Stores the new session</param>
 /// <param name="time">The time of the sign-in</param>
-public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimeProvider time)
+/// <param name="options">The hosting mode and the Auth options</param>
+public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimeProvider time, IOptions<KlacksCommonOptions>? options = null)
 {
     /// <param name="verifiedPasswordHash">The stored hash the password was checked against</param>
     /// <param name="method">How the owner signed in</param>
@@ -21,6 +23,12 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
     /// <returns>The row id and the session id for the cookie, or null when the password changed meanwhile</returns>
     public async Task<OpenedOwnerSession?> OpenAsync(string verifiedPasswordHash, OwnerAuthMethod method, SignInDevice device, Guid? replacedSessionId)
     {
+        var common = options?.Value;
+        if (method == OwnerAuthMethod.Password && common is not null && common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
+        {
+            return null;
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
         var token = OwnerSessionTokens.New();
         var session = new OwnerSession
