@@ -17,6 +17,7 @@
   "mcp-settings.error.label-missing": "Dai un nome al token.",
   "mcp-settings.error.scope": "Questo ambito non è disponibile.",
   "mcp-settings.error.too-many": "Hai raggiunto il numero massimo di token attivi. Revocane prima uno.",
+  "mcp-settings.insecure-address": "L’indirizzo {{url}} usa http senza cifratura. Uno strumento di IA su un altro dispositivo invierebbe il suo token e tutti i dati in chiaro sulla rete. Configura https prima di collegare uno strumento.",
   "mcp-settings.intro-title": "Cosa può fare qui uno strumento di IA",
   "mcp-settings.label": "Nome del token",
   "mcp-settings.label-hint": "Per riconoscerlo più avanti, ad esempio lo strumento che lo usa. Al massimo {{max}} caratteri.",

@@ -419,7 +419,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Logs:** `ModelContextProtocol` at `None`, the token handler at `Warning`; the app's configuration can override both
   (`McpGuards.LogFilterViolations`).
 - **Guards for apps:** `McpGuards.EndpointViolations`, `ToolViolations`, `LogFilterViolations`.
-- **UI:** `@klacks/common/mcp` `<kc-mcp-token-card>` with `KC_MCP_PUBLIC_BASE_URL` and `MCP_REQUIRED_APP_KEYS`.
+- **UI:** `@klacks/common/mcp` `<kc-mcp-token-card>` with `KC_MCP_PUBLIC_BASE_URL` and `MCP_REQUIRED_APP_KEYS`; since the security
+  review (2026-12-18) a warning when that address is plain http to another machine.
 - **Deviations from the reference app (Pennino):** `visibility` column became `scope` + `owner_id`; the brake refuses before the
   lookup (the reference looked up and only turned 401 into 429) and has global windows; origin allow-list mode added; no middleware
   the app must place; jobs generic with per-job cancellation and the write budget as a per-token start limit; tool hints explicit

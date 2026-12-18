@@ -17,6 +17,7 @@
   "mcp-settings.error.label-missing": "Enter a name for the token.",
   "mcp-settings.error.scope": "This scope is not available.",
   "mcp-settings.error.too-many": "You have reached the maximum number of active tokens. Revoke one first.",
+  "mcp-settings.insecure-address": "The address {{url}} uses http without encryption. An AI tool on another device would send its token and all data readable over the network. Set up https before you connect a tool.",
   "mcp-settings.intro-title": "What an AI tool can do here",
   "mcp-settings.label": "Name of the token",
   "mcp-settings.label-hint": "So you recognise it later, for example the tool that uses it. At most {{max}} characters.",

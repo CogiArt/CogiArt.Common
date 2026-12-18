@@ -51,7 +51,11 @@ describe('KcMcpTokenCardComponent', () => {
   let notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
   let writeText: Mock<(text: string) => Promise<void>>;
 
-  const create = async (settings: McpSettings = SETTINGS, tokens: readonly McpToken[] = [ACTIVE, REVOKED]): Promise<void> => {
+  const create = async (
+    settings: McpSettings = SETTINGS,
+    tokens: readonly McpToken[] = [ACTIVE, REVOKED],
+    baseUrl: string = BASE_URL,
+  ): Promise<void> => {
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -62,7 +66,7 @@ describe('KcMcpTokenCardComponent', () => {
         provideHttpClientTesting(),
         kcTestConfig({ notifier }),
         kcTestTranslation(),
-        { provide: KC_MCP_PUBLIC_BASE_URL, useValue: BASE_URL },
+        { provide: KC_MCP_PUBLIC_BASE_URL, useValue: baseUrl },
       ],
     });
     useEnglish();
@@ -333,6 +337,22 @@ describe('KcMcpTokenCardComponent', () => {
         `claude mcp add --transport http demo-server ${BASE_URL}/mcp --header "Authorization: Bearer <TOKEN>"`,
       );
       expect(writeText.mock.calls[1][0]).toContain('"url": "https://app.example.org/mcp"');
+    });
+
+    it('warn when the public address is plain http to another machine', async () => {
+      await create(SETTINGS, [ACTIVE], 'http://app.example.org');
+
+      const warning = field('kc-mcp-insecure-address');
+      expect(warning).not.toBeNull();
+      expect(warning.getAttribute('role')).toBe('alert');
+      expect(textOf(warning)).toContain('http://app.example.org');
+      expect(textOf(warning)).toContain('https');
+    });
+
+    it.each([BASE_URL, 'http://localhost:4300', 'http://127.0.0.1:5180'])('do not warn for %s', async (baseUrl) => {
+      await create(SETTINGS, [ACTIVE], baseUrl);
+
+      expect(field('kc-mcp-insecure-address')).toBeNull();
     });
   });
 

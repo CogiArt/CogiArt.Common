@@ -185,6 +185,11 @@
 
     @if (jsonSnippet(); as json) {
       <h4 class="list-title" id="kc-mcp-snippets-title">{{ 'mcp-settings.snippets-title' | translate }}</h4>
+      @if (insecureAddress) {
+        <div class="alert alert-warning insecure-address" id="kc-mcp-insecure-address" role="alert">
+          {{ 'mcp-settings.insecure-address' | translate: { url: publicBaseUrl } }}
+        </div>
+      }
       <p class="snippets-hint" id="kc-mcp-snippets-hint">{{ 'mcp-settings.snippets-hint' | translate: { placeholder: tokenPlaceholder } }}</p>
 
       <div class="snippet" id="kc-mcp-snippet-json">

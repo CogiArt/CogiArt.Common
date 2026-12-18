@@ -17,6 +17,7 @@
   "mcp-settings.error.label-missing": "Gib dem Token einen Namen.",
   "mcp-settings.error.scope": "Dieser Bereich ist nicht verfügbar.",
   "mcp-settings.error.too-many": "Du hast die höchste Anzahl aktiver Tokens erreicht. Widerrufe zuerst eines.",
+  "mcp-settings.insecure-address": "Die Adresse {{url}} verwendet http ohne Verschlüsselung. Ein KI-Werkzeug auf einem anderen Gerät würde sein Token und alle Daten lesbar über das Netz senden. Richte https ein, bevor du ein Werkzeug verbindest.",
   "mcp-settings.intro-title": "Was ein KI-Werkzeug hier kann",
   "mcp-settings.label": "Name des Tokens",
   "mcp-settings.label-hint": "Damit du es später erkennst, zum Beispiel das Werkzeug, das es nutzt. Höchstens {{max}} Zeichen.",

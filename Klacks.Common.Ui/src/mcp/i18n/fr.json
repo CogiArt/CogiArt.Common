@@ -17,6 +17,7 @@
   "mcp-settings.error.label-missing": "Donnez un nom au jeton.",
   "mcp-settings.error.scope": "Cette portée n’est pas disponible.",
   "mcp-settings.error.too-many": "Vous avez atteint le nombre maximal de jetons actifs. Révoquez-en un d’abord.",
+  "mcp-settings.insecure-address": "L’adresse {{url}} utilise http sans chiffrement. Un outil d’IA sur un autre appareil enverrait son jeton et toutes les données en clair sur le réseau. Configurez https avant de connecter un outil.",
   "mcp-settings.intro-title": "Ce qu’un outil d’IA peut faire ici",
   "mcp-settings.label": "Nom du jeton",
   "mcp-settings.label-hint": "Pour le reconnaître plus tard, par exemple l’outil qui l’utilise. {{max}} caractères au maximum.",

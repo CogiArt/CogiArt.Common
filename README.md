@@ -918,7 +918,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `KC_MCP_PUBLIC_BASE_URL` + the route and the server name of `GET api/mcp/settings`; `{{appName}}` appears in the revoke
   confirmation. (The plan had them as app keys with `{{appName}}`/`{{url}}`; changed because no app words a URL differently.)
 - Guard spec `mcp-token-secret.guard.spec.ts`: no storage, cookie or console use anywhere in the `mcp` entry.
-- `KC_MCP_PUBLIC_BASE_URL`: the public address the external tool reaches the app at (fallback `window.location.origin`).
+- `KC_MCP_PUBLIC_BASE_URL`: the public address the external tool reaches the app at (fallback `window.location.origin`). When it
+  is plain `http://` to another machine (not `localhost`, `*.localhost`, `127.0.0.0/8` or `[::1]`) the card shows a warning above
+  the connection examples (`#kc-mcp-insecure-address`, key `mcp-settings.insecure-address`): the token would travel unencrypted.
+  An address that cannot be parsed gets no warning.
 - Required app keys: `MCP_REQUIRED_APP_KEYS` (check with `missingRequiredAppKeys`); they say what an external AI tool can do with the
   app's data and that the data goes to that tool's provider, so the library does not word them.
 

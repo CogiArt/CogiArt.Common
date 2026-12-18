@@ -9,7 +9,8 @@
  * expires, last used (or "never used") and the state; an active token can be revoked after a question (destructive confirm
  * dialog via KC_DIALOG_OPENER), then the list is reloaded. A hint tells the limit of active tokens and the lifetime. Two copyable
  * connection examples (a JSON block and a command line) are built from the public address (KC_MCP_PUBLIC_BASE_URL, else the address of
- * the page), the route and the server name, with the placeholder in place of a token. A refusal is shown at its field or above the
+ * the page), the route and the server name, with the placeholder in place of a token; when that address is plain http to another
+ * machine a warning says that the token would travel unencrypted (insecureAddress). A refusal is shown at its field or above the
  * list; a success of a revoke goes to KC_NOTIFIER.success when the app offers one. There is no form: Enter in the label field creates.
  * The card provides the page service.
  * @param label - The text of the field "Name"
@@ -40,6 +41,7 @@ import { copyToClipboard } from '../shared/copy-to-clipboard.helper';
 import { CreatedMcpToken } from '../shared/created-mcp-token.interface';
 import { McpErrorKeys } from '../shared/mcp-error-keys.constants';
 import { McpLimits } from '../shared/mcp-limits.constants';
+import { isPlainHttpToAnotherMachine } from '../shared/mcp-public-address.helper';
 import { mcpCliSnippet, mcpJsonSnippet, MCP_TOKEN_PLACEHOLDER } from '../shared/mcp-connection-snippets.helper';
 import { McpTokenState } from '../shared/mcp-token-state.type';
 import { McpToken } from '../shared/mcp-token.interface';
@@ -81,7 +83,8 @@ export class KcMcpTokenCardComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly publicBaseUrl = inject(KC_MCP_PUBLIC_BASE_URL);
+  protected readonly publicBaseUrl = inject(KC_MCP_PUBLIC_BASE_URL);
+  protected readonly insecureAddress = isPlainHttpToAnotherMachine(this.publicBaseUrl);
 
   protected readonly label = signal('');
   protected readonly scopeChoice = signal<string | null>(null);
