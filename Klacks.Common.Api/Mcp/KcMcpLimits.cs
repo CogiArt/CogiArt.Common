@@ -10,11 +10,15 @@ namespace Klacks.Common.Api.Mcp;
 /// all clients: at most <see cref="FailedLookupsGlobal"/> per window (default ten times the malformed limit); above it a failing lookup
 /// is answered 429 after <see cref="FailedLookupDelayMilliseconds"/> (0 = no delay), a succeeding one is never refused. At most
 /// <see cref="MaxTrackedAddresses"/> addresses are counted (a full window is never evicted). Calls of signed-in tokens: at most
-/// <see cref="CallsPerToken"/> per token and <see cref="CallsGlobal"/> over all tokens per window of <see cref="CallWindowSeconds"/>
-/// seconds; one POST carries one JSON-RPC message (the SDK refuses batches), so this counts messages. Jobs: <see cref="JobsPerToken"/>
-/// running per token, <see cref="JobsPerProcess"/> in the process, <see cref="JobStartsPerTokenPerHour"/> starts per token and hour, a
+/// <see cref="CallsPerToken"/> per token, <see cref="CallsPerOwner"/> over all tokens of one owner and <see cref="CallsGlobal"/> over all
+/// tokens per window of <see cref="CallWindowSeconds"/> seconds; one POST carries one JSON-RPC message (the SDK refuses batches), so
+/// this counts messages. Jobs: <see cref="JobsPerToken"/> running per token, <see cref="JobsPerOwner"/> per owner,
+/// <see cref="JobsPerProcess"/> in the process, <see cref="JobStartsPerTokenPerHour"/> starts per token and hour, a
 /// tool call waits at most <see cref="JobWaitSeconds"/> seconds for its job, a finished job is kept <see cref="JobRetentionMinutes"/>
-/// minutes, at most <see cref="MaxRetainedJobs"/> jobs are kept.
+/// minutes, at most <see cref="MaxRetainedJobs"/> jobs are kept. The call and job limits must nest (<see cref="AreConsistent"/>), so one
+/// owner, whatever number of tokens it holds, can never fill the global call window or every job slot (defaults: 60 per token, 120 per
+/// owner, 1200 global, above 10 tokens x 60; jobs 1 per token, 1 per owner, 4 per process). In an installation with one owner the
+/// per-owner limits are the installation's limits.
 /// </summary>
 public sealed class KcMcpLimits
 {
@@ -26,9 +30,11 @@ public sealed class KcMcpLimits
     public const int DefaultFailedLookupDelayMilliseconds = 1000;
     public const int DefaultMaxTrackedAddresses = 10_000;
     public const int DefaultCallsPerToken = 60;
-    public const int DefaultCallsGlobal = 600;
+    public const int DefaultCallsPerOwner = 120;
+    public const int DefaultCallsGlobal = 1200;
     public const int DefaultCallWindowSeconds = 60;
-    public const int DefaultJobsPerProcess = 2;
+    public const int DefaultJobsPerOwner = 1;
+    public const int DefaultJobsPerProcess = 4;
     public const int DefaultJobStartsPerTokenPerHour = 20;
     public const int DefaultJobWaitSeconds = 25;
     public const int DefaultJobRetentionMinutes = 30;
@@ -48,11 +54,15 @@ public sealed class KcMcpLimits
 
     public int CallsPerToken { get; set; } = DefaultCallsPerToken;
 
+    public int CallsPerOwner { get; set; } = DefaultCallsPerOwner;
+
     public int CallsGlobal { get; set; } = DefaultCallsGlobal;
 
     public int CallWindowSeconds { get; set; } = DefaultCallWindowSeconds;
 
     public int JobsPerToken { get; set; } = 1;
+
+    public int JobsPerOwner { get; set; } = DefaultJobsPerOwner;
 
     public int JobsPerProcess { get; set; } = DefaultJobsPerProcess;
 
@@ -68,7 +78,11 @@ public sealed class KcMcpLimits
     public bool AreValid() =>
         new[]
         {
-            FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken, CallsGlobal,
-            CallWindowSeconds, JobsPerToken, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitSeconds, JobRetentionMinutes, MaxRetainedJobs,
+            FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken,
+            CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitSeconds, JobRetentionMinutes, MaxRetainedJobs,
         }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0;
+
+    /// <summary>True when the call and job limits nest: per token &lt;= per owner &lt; global (calls) and per process (jobs).</summary>
+    public bool AreConsistent() =>
+        CallsPerToken <= CallsPerOwner && CallsPerOwner < CallsGlobal && JobsPerToken <= JobsPerOwner && JobsPerOwner < JobsPerProcess;
 }

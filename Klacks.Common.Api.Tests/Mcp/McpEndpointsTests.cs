@@ -29,6 +29,7 @@ public class McpEndpointsTests
 {
     private const string Owner = "7";
     private const string OtherOwner = "8";
+    private const string ThirdOwner = "9";
     private const string ListTools = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
 
     private WebApplication? _app;
@@ -351,15 +352,47 @@ public class McpEndpointsTests
     [Test]
     public async Task Calls_over_the_global_limit_are_429_for_every_token()
     {
-        await StartAsync(options => options.Limits.CallsGlobal = 2);
+        await StartAsync(options =>
+        {
+            options.Limits.CallsPerToken = 1;
+            options.Limits.CallsPerOwner = 1;
+            options.Limits.CallsGlobal = 2;
+        });
         var token = await CreateAsync(Owner);
         var other = await CreateAsync(OtherOwner);
+        var third = await CreateAsync(ThirdOwner);
 
         using var first = await McpAsync(ListTools, token.Token);
         using var second = await McpAsync(ListTools, other.Token);
-        using var third = await McpAsync(ListTools, other.Token);
+        using var refused = await McpAsync(ListTools, third.Token);
 
-        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public async Task Calls_over_the_per_owner_limit_are_429_for_every_token_of_that_owner_only()
+    {
+        await StartAsync(options =>
+        {
+            options.Limits.CallsPerToken = 2;
+            options.Limits.CallsPerOwner = 3;
+            options.Limits.CallsGlobal = 10;
+        });
+        var first = await CreateAsync(Owner);
+        var second = await CreateAsync(Owner);
+        var other = await CreateAsync(OtherOwner);
+
+        using var one = await McpAsync(ListTools, first.Token);
+        using var two = await McpAsync(ListTools, first.Token);
+        using var three = await McpAsync(ListTools, second.Token);
+        using var four = await McpAsync(ListTools, second.Token);
+        using var otherOwner = await McpAsync(ListTools, other.Token);
+
+        three.StatusCode.ShouldBe(HttpStatusCode.OK);
+        four.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        otherOwner.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Test]

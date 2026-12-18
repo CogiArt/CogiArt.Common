@@ -33,6 +33,36 @@ public class KcMcpOptionsTests
     }
 
     [Test]
+    public void One_owner_cannot_fill_the_global_call_window_or_every_job_slot_by_default()
+    {
+        var options = new KcMcpOptions();
+        var limits = options.Limits;
+
+        limits.CallsGlobal.ShouldBeGreaterThan(options.MaxActiveTokensPerOwner * limits.CallsPerToken);
+        limits.CallsPerOwner.ShouldBeLessThan(limits.CallsGlobal);
+        limits.CallsPerToken.ShouldBeLessThanOrEqualTo(limits.CallsPerOwner);
+        limits.JobsPerProcess.ShouldBe(4);
+        limits.JobsPerOwner.ShouldBe(1);
+        limits.JobsPerToken.ShouldBeLessThanOrEqualTo(limits.JobsPerOwner);
+        Value(_ => { }).Mcp.Limits.CallsPerOwner.ShouldBe(120);
+    }
+
+    [TestCase(61, 60, 1200, 1, 1, 4)]
+    [TestCase(60, 1200, 1200, 1, 1, 4)]
+    [TestCase(60, 120, 1200, 2, 1, 4)]
+    [TestCase(60, 120, 1200, 1, 4, 4)]
+    public void Limits_that_do_not_nest_stop_the_start(int perToken, int perOwner, int global, int jobsPerToken, int jobsPerOwner, int jobsPerProcess) =>
+        StartFails(options =>
+        {
+            options.Limits.CallsPerToken = perToken;
+            options.Limits.CallsPerOwner = perOwner;
+            options.Limits.CallsGlobal = global;
+            options.Limits.JobsPerToken = jobsPerToken;
+            options.Limits.JobsPerOwner = jobsPerOwner;
+            options.Limits.JobsPerProcess = jobsPerProcess;
+        }).ShouldContain(KcMcpOptions.InconsistentLimitsMessage);
+
+    [Test]
     public void Off_with_nothing_named_starts() => Value(_ => { }, enabled: false).Mcp.Enabled.ShouldBeFalse();
 
     [Test]

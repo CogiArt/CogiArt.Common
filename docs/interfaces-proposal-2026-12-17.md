@@ -400,7 +400,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Brake:** per client address (`Connection.RemoteIpAddress`, after the app's `UseForwardedHeaders`; `X-Forwarded-For` is never
   read), refusing before hash and lookup; global window for malformed tokens, a 10x higher lookup ceiling for well-formed ones; a
   delay per failed lookup, counted before the wait; bounded tracker with O(1) eviction that never drops a full window. Call limits
-  per token and global. Security review 2026-12-18: a request without any `Authorization` header is answered 401 but not counted
+  per token and global; since the security review (2026-12-18) also per owner (`CallsPerOwner` 120, global raised to 1200, jobs 1 per
+  owner and 4 per process; the start refuses limits that do not nest). Security review 2026-12-18: a request without any `Authorization` header is answered 401 but not counted
   (one shared proxy address must not be locked out by header-less requests); a present header that fails still counts.
 - **Route gate** (wraps the MCP endpoint, so the app's pipeline cannot skip it): no-store, origin rule (`RefuseAny` default or
   `AllowList`), body cap 413, call limiter 429, other methods 405. Since the security review (2026-12-18) the token handler applies

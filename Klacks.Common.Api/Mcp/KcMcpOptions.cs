@@ -45,6 +45,10 @@ public sealed partial class KcMcpOptions
     public const string InvalidScopeMessage =
         "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters) and DefaultScope must be null or one of them.";
 
+    public const string InconsistentLimitsMessage =
+        "MCP limits must nest: CallsPerToken <= CallsPerOwner < CallsGlobal and JobsPerToken <= JobsPerOwner < JobsPerProcess, so one " +
+        "owner can never fill the global call window or every job slot.";
+
     public const string DefaultRoute = "/mcp";
 
     public bool Enabled { get; set; }
@@ -85,6 +89,8 @@ public sealed partial class KcMcpOptions
     internal bool AreNumbersValid() =>
         TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0
         && Limits is not null && Limits.AreValid();
+
+    internal bool AreLimitsConsistent() => Limits is null || Limits.AreConsistent();
 
     internal bool AreOriginsValid() =>
         AllowedOrigins is not null && AllowedOrigins.All(origin =>

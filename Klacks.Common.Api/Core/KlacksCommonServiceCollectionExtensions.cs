@@ -74,6 +74,7 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsServerNameValid(value.Mcp.ServerName), KcMcpOptions.InvalidServerNameMessage)
             .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsRouteValid(value.Mcp.Route), KcMcpOptions.InvalidRouteMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreNumbersValid(), KcMcpOptions.InvalidNumberMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreLimitsConsistent(), KcMcpOptions.InconsistentLimitsMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)

@@ -14,7 +14,7 @@ namespace Klacks.Common.Api.Mcp.Endpoints;
 /// Wraps the SDK's request delegate of the MCP route, so the app places no middleware of its own. It runs after the app's
 /// authentication and authorization (the token is already checked) and answers with an empty body: an <c>Origin</c> the rule refuses is
 /// 403 (<see cref="McpOriginRule"/>; the token handler already refused it before counting anything, this is the second line), a body over <see cref="KcMcpOptions.MaxRequestBodyBytes"/> is 413 (by its length, or by reading
-/// at most that much of a body without one), a call over the per-token or the global call limit is 429 (<see cref="McpCallLimiter"/>;
+/// at most that much of a body without one), a call over the per-token, per-owner or global call limit is 429 (<see cref="McpCallLimiter"/>;
 /// the SDK refuses batches, so one POST is one message). <see cref="RefuseOtherMethods"/> answers every other method on the route with
 /// 405 and <c>Allow: POST</c>. Every answer carries <c>Cache-Control: no-store</c>.
 /// </summary>
@@ -44,7 +44,7 @@ internal static class McpRouteGate
             return;
         }
 
-        if (!services.GetRequiredService<McpCallLimiter>().TryAcquire(caller.TokenId))
+        if (!services.GetRequiredService<McpCallLimiter>().TryAcquire(caller))
         {
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;

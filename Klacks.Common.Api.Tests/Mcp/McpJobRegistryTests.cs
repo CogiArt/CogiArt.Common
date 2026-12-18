@@ -29,6 +29,7 @@ public class McpJobRegistryTests
 {
     private const int Owner = 7;
     private const int OtherOwner = 8;
+    private const int ThirdOwner = 9;
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     private WebApplication? _app;
@@ -230,16 +231,22 @@ public class McpJobRegistryTests
     }
 
     [Test]
-    public async Task One_job_per_token_two_per_process_and_a_start_limit_per_hour()
+    public async Task One_job_per_token_and_owner_two_per_process_and_a_start_limit_per_hour()
     {
-        await StartAsync(limits => limits.JobStartsPerTokenPerHour = 2);
+        await StartAsync(limits =>
+        {
+            limits.JobStartsPerTokenPerHour = 2;
+            limits.JobsPerProcess = 2;
+        });
         var first = await CallerAsync();
-        var second = await CallerAsync();
-        var third = await CallerAsync();
+        var sameOwner = await CallerAsync();
+        var second = await CallerAsync(OtherOwner);
+        var third = await CallerAsync(ThirdOwner);
         var hold = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var running = Registry.TryStart(first, (_, _) => hold.Task);
         Registry.TryStart(first, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.TokenBusy);
+        Registry.TryStart(sameOwner, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.OwnerBusy);
         Registry.TryStart(second, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.Started);
         Registry.TryStart(third, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.ProcessBusy);
         hold.SetResult(null);

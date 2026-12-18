@@ -19,7 +19,7 @@ namespace Klacks.Common.Api.Mcp.Jobs;
 /// owner) once more, after it is registered: a revocation written between the sign-in and the start is then either seen by that read
 /// or followed by a cancellation that finds the job, so the work never runs for a revoked token. A job must call
 /// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
-/// running per token, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
+/// running per token, <see cref="KcMcpLimits.JobsPerOwner"/> per owner, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
 /// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
 /// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
 /// singleton; a restart drops every job. Per process: with several app instances (scale-out) every instance has its own jobs and
@@ -59,6 +59,11 @@ public sealed class McpJobRegistry(
             if (running.Count(candidate => candidate.Caller.TokenId == caller.TokenId) >= limits.JobsPerToken)
             {
                 return new McpJobStart(McpJobStartOutcome.TokenBusy, null);
+            }
+
+            if (running.Count(candidate => candidate.Caller.OwnerId == caller.OwnerId) >= limits.JobsPerOwner)
+            {
+                return new McpJobStart(McpJobStartOutcome.OwnerBusy, null);
             }
 
             if (running.Count >= limits.JobsPerProcess)

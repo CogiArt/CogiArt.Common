@@ -11,4 +11,5 @@ public enum McpJobStartOutcome
     TokenBusy = 1,
     ProcessBusy = 2,
     StartLimitReached = 3,
+    OwnerBusy = 4,
 }

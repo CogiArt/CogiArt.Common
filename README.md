@@ -835,7 +835,10 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   (it guesses nothing; behind a shared proxy address 20 header-less POSTs, e.g. from browsers, would otherwise lock out everyone);
   only a present header that fails counts (two headers, another scheme, `Bearer` without a token, wrong shape, unknown, revoked or
   expired token). A header-less request from an address whose window is full still gets 429.
-  Per token `CallsPerToken` (60) and in total `CallsGlobal` (600) per `CallWindowSeconds`.
+  Calls per `CallWindowSeconds` (60): `CallsPerToken` (60) per token, `CallsPerOwner` (120) over all tokens of one owner and
+  `CallsGlobal` (1200) over all tokens; the global default is above `MaxActiveTokensPerOwner` x `CallsPerToken` (600), so one owner
+  with ten tokens can never fill it. The start refuses limits that do not nest (`CallsPerToken <= CallsPerOwner < CallsGlobal`,
+  `JobsPerToken <= JobsPerOwner < JobsPerProcess`). In an installation with one owner the per-owner limits are the installation's.
 - **Client address = `HttpContext.Connection.RemoteIpAddress`.** The library never reads `X-Forwarded-For`. Behind a reverse proxy
   the app **must** call `UseForwardedHeaders()` with `KnownProxies`/`KnownNetworks` set to its proxy, before authentication;
   otherwise every client shares the proxy's address and one guesser locks everybody out.
@@ -857,7 +860,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   tool. `McpToolResult.Refused(code)` is an error answer without frame.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitSeconds` (25), `Find` gives
-  the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerProcess` 2, `JobStartsPerTokenPerHour` 20;
+  the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one
+  owner holds at most a quarter of the process slots, a second AI tool of the same owner waits), `JobsPerProcess` 4,
+  `JobStartsPerTokenPerHour` 20;
   finished jobs are kept `JobRetentionMinutes` (30), at most `MaxRetainedJobs` (256). **Revoking a token writes the revocation and
   then cancels its running jobs**; a job must call `context.IsTokenActiveAsync(ct)` right before it persists anything. Before its
   work starts a job reads its token and owner once more (after it is registered), so a revocation between sign-in and start never
