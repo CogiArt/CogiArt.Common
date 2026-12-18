@@ -15,7 +15,8 @@ namespace Klacks.Common.Api.Tests.Speech;
 /// <summary>
 /// The installation key through the real handler chain of the speech client (least privilege): a model installation carries only
 /// <see cref="KcSpeechOptions.InstallKey"/>, every other call only <see cref="KcSpeechOptions.ApiKey"/>; without an installation key
-/// nothing is posted (never a fallback to the api key) and the outcome is "not allowed".
+/// the installation is posted without any <c>Authorization</c> header (a keyless Klacks.Stt installs; never a fallback to the api key),
+/// and a 401/403 for it is "not allowed".
 /// </summary>
 [TestFixture]
 public class LocalSttInstallKeyTests
@@ -49,21 +50,35 @@ public class LocalSttInstallKeyTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("  ")]
-    public async Task Without_an_install_key_nothing_is_posted_and_the_api_key_is_never_used_for_it(string? installKey)
+    public async Task Without_an_install_key_the_installation_is_posted_without_any_key_and_never_with_the_api_key(string? installKey)
     {
         var (client, service) = ClientWith(new KcSpeechOptions { LocalSttUrl = ServiceUrl, ApiKey = ApiKey, InstallKey = installKey });
 
-        (await client.InstallAsync(ServiceUrl, SpeechModelIds.Voice, CancellationToken.None)).ShouldBe(SpeechModelInstallOutcome.NotAllowed);
+        (await client.InstallAsync(ServiceUrl, SpeechModelIds.Voice, CancellationToken.None)).ShouldBe(SpeechModelInstallOutcome.Installed);
 
-        service.Requests.ShouldBeEmpty();
+        var posted = service.Requests.Single();
+        posted.Method.ShouldBe(HttpMethod.Post);
+        posted.Authorization.ShouldBeNull();
     }
 
-    private static (LocalSttClient Client, FakeLocalSttService Service) ClientWith(KcSpeechOptions options)
+    [TestCase(HttpStatusCode.Unauthorized)]
+    [TestCase(HttpStatusCode.Forbidden)]
+    public async Task A_keyless_installation_the_service_refuses_is_not_allowed(HttpStatusCode refusal)
+    {
+        var (client, service) = ClientWith(new KcSpeechOptions { LocalSttUrl = ServiceUrl, ApiKey = ApiKey }, refusal);
+
+        (await client.InstallAsync(ServiceUrl, SpeechModelIds.Voice, CancellationToken.None)).ShouldBe(SpeechModelInstallOutcome.NotAllowed);
+
+        service.Requests.Single().Authorization.ShouldBeNull();
+    }
+
+    private static (LocalSttClient Client, FakeLocalSttService Service) ClientWith(
+        KcSpeechOptions options, HttpStatusCode installAnswer = HttpStatusCode.OK)
     {
         var service = new FakeLocalSttService((captured, _) => Task.FromResult(
             captured.Uri.AbsolutePath.EndsWith("/v1/models", StringComparison.Ordinal)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[]}") }
-                : new HttpResponseMessage(HttpStatusCode.OK)));
+                : new HttpResponseMessage(installAnswer)));
         var services = new ServiceCollection();
         services.AddSingleton(TestSpeechTarget.Options(options));
         services.AddLocalSttHttpClient();

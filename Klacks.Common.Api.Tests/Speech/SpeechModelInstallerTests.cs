@@ -148,16 +148,60 @@ public class SpeechModelInstallerTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("   ")]
-    public async Task Without_an_install_key_a_missing_model_needs_the_admin_key_and_nothing_is_posted(string? installKey)
+    public async Task Without_an_install_key_a_missing_model_is_installed_keyless(string? installKey)
     {
         _speech.InstallKey = installKey;
         Listed(SpeechModelIds.Recognition);
 
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.Ready);
+
+        await _client.Received(1).InstallAsync(TestSpeechTarget.LocalAddress, SpeechModelIds.Voice, Arg.Any<CancellationToken>());
+        _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Ready);
+    }
+
+    [Test]
+    public async Task A_keyless_installation_the_service_refuses_needs_the_admin_key_and_is_not_posted_again()
+    {
+        _speech.InstallKey = null;
+        Listed(SpeechModelIds.Recognition);
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.NotAllowed);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
         (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
 
-        await _client.DidNotReceiveWithAnyArgs().InstallAsync(default!, default!, default);
-        _status.StateOf(SpeechModelIds.Recognition).ShouldBe(SpeechModelInstallState.Ready);
+        await _client.Received(1).InstallAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         _status.Explain(SpeechFailureKind.VoiceNotInstalled, SpeechModelIds.Voice).ShouldBe(SpeechFailureKind.ModelsInstallNeedsAdminKey);
+    }
+
+    [Test]
+    public async Task A_refused_install_key_never_falls_back_to_a_keyless_installation()
+    {
+        Listed();
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(SpeechModelInstallOutcome.NotAllowed);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+
+        _status.IsInstallKeyRefused(InstallKey).ShouldBeTrue();
+        _status.IsInstallKeyRefused(null).ShouldBeFalse();
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(SpeechModelInstallState.NeedsAdminKey);
+        await _client.Received(1).InstallAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(SpeechModelInstallOutcome.ServiceError, SpeechModelInstallState.FailedWillRetry)]
+    [TestCase(SpeechModelInstallOutcome.Unreachable, SpeechModelInstallState.FailedWillRetry)]
+    [TestCase(SpeechModelInstallOutcome.InProgress, SpeechModelInstallState.Installing)]
+    public async Task A_keyless_installation_keeps_retrying_after_a_service_error_no_answer_or_a_running_installation(
+        SpeechModelInstallOutcome outcome, SpeechModelInstallState expected)
+    {
+        _speech.InstallKey = null;
+        Listed(SpeechModelIds.Recognition);
+        _client.InstallAsync(default!, default!, default).ReturnsForAnyArgs(outcome);
+
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(expected);
+        (await Installer().RunOnceAsync(CancellationToken.None)).ShouldBe(expected);
+
+        await _client.Received(2).InstallAsync(TestSpeechTarget.LocalAddress, SpeechModelIds.Voice, Arg.Any<CancellationToken>());
+        _status.IsInstallKeyRefused(null).ShouldBeFalse();
     }
 
     [Test]

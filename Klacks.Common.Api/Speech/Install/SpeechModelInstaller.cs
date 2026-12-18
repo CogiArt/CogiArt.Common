@@ -22,9 +22,10 @@ namespace Klacks.Common.Api.Speech.Install;
 /// installed in place of a chosen Ribbon that failed, so the speech input works; a service that does not answer ends the pass. After
 /// a service error (5xx) or no answer the pass ends with <see cref="SpeechModelInstallState.FailedWillRetry"/> (the caller waits and tries
 /// again); after a refusal for good (unknown id, another 4xx) with <see cref="SpeechModelInstallState.Refused"/> (not tried again until a
-/// request). Installing needs <see cref="KcSpeechOptions.InstallKey"/>: without it, or once the service answered 401/403 for that key
-/// (remembered by fingerprint for this process), a missing model ends the pass with
-/// <see cref="SpeechModelInstallState.NeedsAdminKey"/> and nothing is posted; with every needed model listed the pass is ready
+/// request). An installation carries <see cref="KcSpeechOptions.InstallKey"/>; without it the installation is posted without any key
+/// (a Klacks.Stt without keys installs it), never with the api key. Once the service answered 401/403 for that key, or for the keyless
+/// installation (remembered by fingerprint for this process; a refused key never falls back to keyless), a missing model ends the pass
+/// with <see cref="SpeechModelInstallState.NeedsAdminKey"/> and nothing more is posted; with every needed model listed the pass is ready
 /// without any key. A model the
 /// service is installing right now (another app may have started it) is no failure, and the pass then ends with
 /// <see cref="SpeechModelInstallState.Installing"/>. Every installation call writes one Information line (<see cref="DurationTemplate"/>):
@@ -71,7 +72,7 @@ public sealed class SpeechModelInstaller(
         var present = new HashSet<string>(installed, StringComparer.Ordinal);
         var asked = new HashSet<string>(StringComparer.Ordinal);
         var needed = new Queue<string>(Needed(settings.RecognitionModel));
-        var installKey = options.Value.Speech.HasInstallKey ? options.Value.Speech.InstallKey! : null;
+        var installKey = options.Value.Speech.HasInstallKey ? options.Value.Speech.InstallKey : null;
         var failed = false;
         var refused = false;
         var inProgress = false;
@@ -82,7 +83,7 @@ public sealed class SpeechModelInstaller(
                 continue;
             }
 
-            if (installKey is null || status.IsInstallKeyRefused(installKey))
+            if (status.IsInstallKeyRefused(installKey))
             {
                 return Report(SpeechModelInstallState.NeedsAdminKey);
             }

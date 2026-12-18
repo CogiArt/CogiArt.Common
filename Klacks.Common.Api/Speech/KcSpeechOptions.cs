@@ -125,8 +125,9 @@ public sealed partial class KcSpeechOptions
     /// <summary>
     /// The admin key of the speech service, used only for installing models (<c>POST v1/models/{id}</c>); every other call keeps
     /// <see cref="ApiKey"/>. It comes from the server's configuration only (configuration file or environment), is never stored in the
-    /// database, never sent to the browser and never logged. Without it the library installs nothing and reports
-    /// <c>NeedsAdminKey</c> while a needed model is missing; it never falls back to <see cref="ApiKey"/> for an installation.
+    /// database, never sent to the browser and never logged. Without it the installation is posted without any key (a Klacks.Stt
+    /// without keys, e.g. on a single PC or in the Windows bundle, installs it); a 401/403 then reports <c>NeedsAdminKey</c> while a
+    /// needed model is missing. It never falls back to <see cref="ApiKey"/> for an installation.
     /// </summary>
     public string? InstallKey { get; set; }
 

@@ -5,8 +5,9 @@ namespace Klacks.Common.Api.Speech.Install;
 /// <summary>
 /// How one installation call to the local speech service ended. <c>Installed</c>: the service has the model (it was there already or
 /// is installed now); <c>InProgress</c>: the service says the model is being installed right now (another app on the same service may
-/// have started it), so it is looked at again soon and nothing failed; <c>NotAllowed</c>: the key does not open the installation (a
-/// client key of a shared service; only its admin key installs); <c>UnknownModel</c>: the service does not know the id;
+/// have started it), so it is looked at again soon and nothing failed; <c>NotAllowed</c>: 401/403, the installation key (or, without
+/// one, the keyless installation) does not open the installation (only the admin key of a service with keys installs);
+/// <c>UnknownModel</c>: the service does not know the id;
 /// <c>Refused</c>: any other status that is no success (a redirect or a 4xx; not tried again until a settings change);
 /// <c>Unreachable</c>: no answer or no answer within the limit; <c>ServiceError</c>: a 5xx (tried again with a growing wait).
 /// </summary>

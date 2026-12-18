@@ -25,12 +25,15 @@ public sealed class SpeechModelInstallStatus
     /// <summary>The models the speech service listed last (or the installer installed since).</summary>
     public IReadOnlySet<string> Installed => _installed;
 
-    /// <summary>Remembers that the service refused this installation key, so it is not used again in this process.</summary>
-    /// <param name="installKey">The refused key; only its fingerprint is kept</param>
-    public void MarkInstallKeyRefused(string installKey) => _refusedInstallKey = Fingerprint(installKey);
+    /// <summary>
+    /// Remembers that the service refused this installation key (null: the keyless installation), so it is not used again in this
+    /// process.
+    /// </summary>
+    /// <param name="installKey">The refused key, null for none; only its fingerprint is kept</param>
+    public void MarkInstallKeyRefused(string? installKey) => _refusedInstallKey = Fingerprint(installKey);
 
-    /// <param name="installKey">The configured installation key</param>
-    public bool IsInstallKeyRefused(string installKey) =>
+    /// <param name="installKey">The configured installation key, null for none (the keyless installation)</param>
+    public bool IsInstallKeyRefused(string? installKey) =>
         _refusedInstallKey is { } refused && string.Equals(refused, Fingerprint(installKey), StringComparison.Ordinal);
 
     /// <param name="state">The new state</param>
@@ -79,6 +82,6 @@ public sealed class SpeechModelInstallStatus
         };
     }
 
-    private static string Fingerprint(string installKey) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(installKey.Trim())));
+    private static string Fingerprint(string? installKey) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(installKey?.Trim() ?? string.Empty)));
 }

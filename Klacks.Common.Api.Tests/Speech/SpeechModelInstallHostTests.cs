@@ -27,6 +27,7 @@ namespace Klacks.Common.Api.Tests.Speech;
 public class SpeechModelInstallHostTests
 {
     private const string HostInstallKey = "admin-key-host-4e";
+    private const string HostApiKey = "client-key-host-7a";
 
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
 
@@ -54,60 +55,51 @@ public class SpeechModelInstallHostTests
     }
 
     [Test]
-    public async Task A_started_host_without_an_install_key_posts_nothing_and_needs_the_admin_key()
+    public async Task A_started_host_without_an_install_key_that_the_service_refuses_posts_once_without_a_key_and_needs_the_admin_key()
     {
-        var stt = new FakeLocalSttService((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json"),
-        }));
+        var stt = new FakeLocalSttService((request, _) => Task.FromResult(request.Method == HttpMethod.Post
+            ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json") }));
 
         await using var host = await TestHost.StartSpeechAsync(
-            overrides: services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
+            speech => speech.ApiKey = HostApiKey,
+            services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
-        using (var limit = new CancellationTokenSource(WaitLimit))
-        {
-            while (status.Current != SpeechModelInstallState.NeedsAdminKey)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10), limit.Token);
-            }
-        }
+        await WaitForAsync(status, SpeechModelInstallState.NeedsAdminKey);
 
-        stt.Requests.ShouldNotContain(request => request.Method == HttpMethod.Post);
+        var posts = stt.Requests.Where(request => request.Method == HttpMethod.Post).ToList();
+        posts.Count.ShouldBe(1);
+        posts.ShouldAllBe(request => request.Authorization == null);
+    }
+
+    [Test]
+    public async Task A_started_host_without_an_install_key_installs_on_a_keyless_service_and_reaches_ready()
+    {
+        var stt = InstallingService();
+
+        await using var host = await TestHost.StartSpeechAsync(
+            speech => speech.ApiKey = HostApiKey,
+            services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
+        var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
+        await WaitForAsync(status, SpeechModelInstallState.Ready);
+
+        var posts = stt.Requests.Where(request => request.Method == HttpMethod.Post).ToList();
+        posts.Select(request => request.Uri.AbsolutePath)
+            .ShouldBe(["/v1/models/" + SpeechModelIds.Recognition, "/v1/models/" + SpeechModelIds.Voice]);
+        posts.ShouldAllBe(request => request.Authorization == null);
+        stt.Requests.Where(request => request.Method == HttpMethod.Get).ShouldAllBe(request => request.Authorization == "Bearer " + HostApiKey);
     }
 
     [Test]
     public async Task A_started_host_installs_the_missing_models_and_reaches_ready()
     {
-        var installed = new HashSet<string>(StringComparer.Ordinal);
-        var stt = new FakeLocalSttService((request, _) =>
-        {
-            lock (installed)
-            {
-                if (request.Method == HttpMethod.Post)
-                {
-                    installed.Add(Uri.UnescapeDataString(request.Uri.Segments[^1]));
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
-                }
-
-                var data = string.Join(',', installed.Select(id => $"{{\"id\":\"{id}\"}}"));
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent($"{{\"data\":[{data}]}}", Encoding.UTF8, "application/json"),
-                });
-            }
-        });
+        var stt = InstallingService();
 
         await using var host = await TestHost.StartSpeechAsync(
             speech => speech.InstallKey = HostInstallKey,
             services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
-        using (var limit = new CancellationTokenSource(WaitLimit))
-        {
-            while (status.Current != SpeechModelInstallState.Ready)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10), limit.Token);
-            }
-        }
+        await WaitForAsync(status, SpeechModelInstallState.Ready);
 
         stt.Requests.Where(request => request.Method == HttpMethod.Post).Select(request => request.Uri.AbsolutePath)
             .ShouldBe(["/v1/models/" + SpeechModelIds.Recognition, "/v1/models/" + SpeechModelIds.Voice]);
@@ -116,5 +108,36 @@ public class SpeechModelInstallHostTests
         string.Join(Environment.NewLine, host.Logs.AllText).ShouldNotContain(HostInstallKey);
         host.Logs.Messages.Count(message => message.StartsWith("Speech model install: ", StringComparison.Ordinal)).ShouldBe(2);
         string.Join(Environment.NewLine, host.Logs.AllText).ShouldNotContain(TestHost.TestSpeechServiceUrl);
+    }
+
+    private static FakeLocalSttService InstallingService()
+    {
+        var models = new HashSet<string>(StringComparer.Ordinal);
+        return new FakeLocalSttService((request, _) =>
+        {
+            lock (models)
+            {
+                if (request.Method == HttpMethod.Post)
+                {
+                    models.Add(Uri.UnescapeDataString(request.Uri.Segments[^1]));
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+                }
+
+                var data = string.Join(',', models.Select(id => $"{{\"id\":\"{id}\"}}"));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{{\"data\":[{data}]}}", Encoding.UTF8, "application/json"),
+                });
+            }
+        });
+    }
+
+    private static async Task WaitForAsync(SpeechModelInstallStatus status, SpeechModelInstallState state)
+    {
+        using var limit = new CancellationTokenSource(WaitLimit);
+        while (status.Current != state)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), limit.Token);
+        }
     }
 }

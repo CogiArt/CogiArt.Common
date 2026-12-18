@@ -353,14 +353,18 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Klacks.Stt needs its admin key to install.** A client key opens only the model list, transcription and speech. Changed the same
   day (lead follow-up, least privilege): the installation uses its own option **`Speech.InstallKey`**, transcription, voice and the
   model list keep `Speech.ApiKey`; there is **no fallback** from one to the other (`LocalSttApiKeyHandler` sends an installation only
-  with the install key and never sends one without it). Rules for the key: it comes **only from the server's configuration**
+  with the install key or, without one, with no key at all; see below). Rules for the key: it comes **only from the server's configuration**
   (configuration file or environment, e.g. `Speech:InstallKey`), it is never stored in the database, never sent to the UI and never
   logged (the process keeps only the SHA-256 fingerprint of a refused key).
-- **No install key, or 401/403:** while a needed model is missing the pass ends at once with the new state `NeedsAdminKey` (failure
+- **No install key (changed 2026-12-18, a consumer was blocked):** keyless Klacks.Stt setups (the owner's single PC, the Windows
+  bundle) must keep installing by themselves. Without `InstallKey` the installation is posted **without any `Authorization` header**
+  (never with `ApiKey`; `LocalSttApiKeyHandler` no longer answers it with a local 401). 409, 5xx and no answer behave as with a key.
+- **401/403 (with the key, or keyless):** while a needed model is missing the pass ends at once with the state `NeedsAdminKey` (failure
   kind `ModelsInstallNeedsAdminKey`, 409, text `speech.models.needs-admin-key` / `settings.speech.model-needs-admin-key`: "only the
-  admin key of the speech service can install them"), nothing is posted, and the background service waits only for a request (a
-  settings change or a changed model list), never by time. A key that got 401/403 is not used again in this process. With every
-  needed model listed the state is `Ready` without any key (an admin installed them).
+  admin key of the speech service can install them"), and the background service waits only for a request (a settings change or a
+  changed model list), never by time. The refused key, or the keyless installation, is not tried again in this process (fingerprint;
+  a refused key never falls back to keyless), so a wake reports `NeedsAdminKey` without posting. With every needed model listed the
+  state is `Ready` without any key (an admin installed them).
 - **Retry only on 5xx (new outcome `ServiceError`) and no answer**; 409 stays "in progress" (30 s). 404 and any other answer
   (3xx, 4xx) end as the new state `Refused` (kind `ModelsInstallRefused`, text `speech.models.refused`), not retried until a request.
 - **One owner of the state:** the installer sets `SpeechModelInstallStatus.Current` (`Installing`, `Ready`, `FailedWillRetry`,

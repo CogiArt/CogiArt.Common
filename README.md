@@ -356,15 +356,18 @@ owns the install state (`chosenModel` of the status route, `models` and the reas
 `ModelsInstallNeedsAdminKey`/`ModelsInstallRefused` of the voice route); the model list read by those routes only updates the installed
 set.
 
-**Installation key (least privilege).** Klacks.Stt accepts an installation only with its admin key. The installer sends
+**Installation key (least privilege).** A Klacks.Stt with keys accepts an installation only with its admin key. The installer sends
 `o.Speech.InstallKey` and nothing else on `POST v1/models/{id}`; listing, transcription and voice send `o.Speech.ApiKey` (a client key).
-There is no fallback between the two: without `InstallKey` no installation is ever sent. Set it **only from the server's
-configuration** (configuration file or environment, e.g. `Speech__InstallKey`); the library never stores it in the database, never
-returns it to the UI and never logs it. States:
-- no `InstallKey` while a needed model is missing, or the service answered 401/403 for it: `NeedsAdminKey` (409 kind
-  `ModelsInstallNeedsAdminKey`, texts `speech.models.needs-admin-key`, `settings.speech.model-needs-admin-key`); nothing is retried by
-  time, a refused key is not used again in this process (only its SHA-256 fingerprint is kept), and a settings change or a changed
-  model list wakes the installer again; once an admin has installed the models the state is `Ready` without any key;
+There is no fallback from one to the other. **Without `InstallKey` the installation is posted without any `Authorization` header**
+(never with `ApiKey`), so a Klacks.Stt without keys (the owner's single PC, the Windows bundle) keeps installing by itself; a Klacks.Stt
+with keys answers that with 401/403. Set the key **only from the server's configuration** (configuration file or environment, e.g.
+`Speech__InstallKey`); the library never stores it in the database, never returns it to the UI and never logs it. States:
+- the service answered 401/403 to the installation (with `InstallKey`, or keyless without it) while a needed model is missing:
+  `NeedsAdminKey` (409 kind `ModelsInstallNeedsAdminKey`, texts `speech.models.needs-admin-key`,
+  `settings.speech.model-needs-admin-key`); nothing is retried by time, and the refused key, or the keyless installation, is not tried
+  again in this process (only a SHA-256 fingerprint is kept; a refused key never falls back to keyless): a settings change or a changed
+  model list wakes the installer, which then reports `NeedsAdminKey` without posting; a new key needs a restart. Once an admin has
+  installed the models the state is `Ready` without any key;
 - 404 or another non-success answer that is not 5xx: `Refused` (kind `ModelsInstallRefused`, texts `speech.models.refused`,
   `settings.speech.model-refused`), likewise not retried by time;
 - 5xx (`ServiceError`) and no answer: `FailedWillRetry` with the backoff above; 409: still running elsewhere.
@@ -1212,7 +1215,7 @@ WAV. `Demo:Speech:VoiceMode` chooses `ok` (default), `busy` (429, `Retry-After: 
 start), `slow` (none at start, each installation takes `Demo:Speech:InstallSeconds`, default 20, so the speech and voice cards show
 "being loaded" and then ready by themselves) or `refuse` (none at start, 502 `download_failed`, the cards show "tried again"), e.g.
 `$env:Demo__Speech__InstallMode='slow'`. The fake installs only with its admin key `demo-fake-stt-admin-key` (401 otherwise), which
-`appsettings.json` sets as `Demo:Speech:InstallKey`; `$env:Demo__Speech__InstallKey=' '` (a blank value; an empty one removes the variable in PowerShell) shows "needs the admin key". The installed set lives in memory: a restart starts again. To run the demo like an app
+`appsettings.json` sets as `Demo:Speech:InstallKey`; `$env:Demo__Speech__InstallKey=' '` (a blank value; an empty one removes the variable in PowerShell) makes the installer post once without a key, which the fake refuses with 401, and shows "needs the admin key". The installed set lives in memory: a restart starts again. To run the demo like an app
 without a local speech service:
 `Demo__Speech__LocalSttAvailable=false`, `Demo__Speech__LocalSttUrl=http://127.0.0.1:9/` (a closed port, so any call to it would show)
 and, optionally, `Demo__Speech__FakeCloudProvider=groq` (a stand-in cloud provider whose client points at the fake service's
