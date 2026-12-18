@@ -1,0 +1,137 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Linux verification kit of Klacks.Common's server mode behind nginx (README.md next to this file). Start it only through run.sh: it
+# generates the secrets below at runtime, runs the checks and always removes the project again (down -v).
+# No published ports, no volume outside this folder: the networks are internal, nginx reaches the API over a Unix socket in the
+# project volume "sock", and the check container talks to nginx inside the network.
+name: kc-linux-check
+
+x-public-host: &public-host demo.klacks-common.example.org
+
+services:
+  init:
+    build:
+      context: .
+      dockerfile: tools.Dockerfile
+    image: kc-linux-check/tools:local
+    entrypoint: ["/bin/bash", "/kit/init.sh"]
+    environment:
+      KC_KEYRING_PFX_PASSWORD: ${KC_KEYRING_PFX_PASSWORD:?run.sh generates it}
+      KC_PUBLIC_HOST: *public-host
+      KC_API_UID: "1654"
+      KC_PROXY_GID: "4242"
+    volumes:
+      - ./init.sh:/kit/init.sh:ro
+      - sock:/vol/sock
+      - keyring:/vol/keyring
+      - setup:/vol/setup
+      - secrets:/vol/secrets
+      - tls:/vol/tls
+    network_mode: none
+
+  postgres:
+    image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
+    environment:
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?run.sh generates it}
+      POSTGRES_DB: klacks_common_demo_server
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "klacks_common_demo_server"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/linux-check/api.Dockerfile
+    image: kc-linux-check/api:local
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: ""
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=klacks_common_demo_server;Username=postgres;Password=${KC_DB_PASSWORD:?run.sh generates it}
+      Demo__Hosting__Mode: Server
+      Demo__Hosting__PublicOrigin: https://demo.klacks-common.example.org
+      Demo__Hosting__UnixSocketPath: /run/kc/api.sock
+      Demo__Hosting__KeyRingPath: /var/lib/kc/keyring
+      Demo__Auth__SetupCodeFile: /var/lib/kc/setup/setup-code.txt
+      Demo__KeyRingCertificate: /run/kc-secrets/keyring.pfx
+      Demo__KeyRingCertificatePassword: ${KC_KEYRING_PFX_PASSWORD:?run.sh generates it}
+      Demo__McpClient__PeerUrl: http://127.0.0.1:5182
+      Demo__McpClient__PeerToken: ${KC_PEER_TOKEN:?run.sh generates it}
+    volumes:
+      - sock:/run/kc
+      - keyring:/var/lib/kc/keyring
+      - setup:/var/lib/kc/setup
+      - secrets:/run/kc-secrets:ro
+    stop_grace_period: 15s
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  stall:
+    image: kc-linux-check/tools:local
+    pull_policy: never
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["socat", "TCP-LISTEN:9000,fork,reuseaddr", "SYSTEM:sleep 600"]
+    networks: [edge]
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx.Dockerfile
+    image: kc-linux-check/nginx:local
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      api:
+        condition: service_started
+      stall:
+        condition: service_started
+    volumes:
+      - sock:/run/kc:ro
+      - tls:/etc/nginx/kc-tls:ro
+    networks:
+      edge:
+        aliases: [*public-host]
+
+  checker:
+    image: kc-linux-check/tools:local
+    pull_policy: never
+    depends_on:
+      nginx:
+        condition: service_started
+    user: "1654:1654"
+    command: ["sleep", "3600"]
+    environment:
+      HOME: /tmp
+      KC_PEER_TOKEN: ${KC_PEER_TOKEN:?run.sh generates it}
+      KC_PEER_URL: http://127.0.0.1:5182/mcp
+    volumes:
+      - ./check.sh:/kit/check.sh:ro
+      - tls:/kit/tls:ro
+      - setup:/kit/setup:ro
+      - keyring:/kit/keyring:ro
+      - sock:/run/kc:ro
+    tmpfs:
+      - /state:uid=1654,gid=1654,mode=0700
+    networks: [edge]
+
+networks:
+  backend:
+    internal: true
+  edge:
+    internal: true
+
+volumes:
+  sock:
+  keyring:
+  setup:
+  secrets:
+  tls:

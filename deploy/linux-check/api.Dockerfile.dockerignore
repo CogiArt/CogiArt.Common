@@ -1,0 +1,6 @@
+*
+!Klacks.Common.Api
+!demo/Klacks.Common.Demo.Api
+!deploy/linux-check/appsettings.linux-check.json
+**/bin
+**/obj

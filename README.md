@@ -1467,6 +1467,111 @@ connects to `unix//run/myapp/api.sock` and sets `header_up X-Forwarded-For {remo
 Linux by this repository:** the tests run on Windows (socket rules with a fake file system; the real socket test uses Windows
 AF_UNIX, where file modes do not exist; links are tested with junctions).
 
+**Behind a reverse proxy (nginx).** The recommended setup: nginx ends TLS and talks to the API over the Unix socket
+(`Hosting.UnixSocketPath`, every listener a socket, `TrustedProxyNetwork` empty). Checked by the kit `deploy/linux-check/` (Docker
+Compose, demo API, nginx 1.30, `run.sh`; its README lists what each check proves and what is still unverified). **State 2026-12-18:**
+the kit's checks passed on Windows against the demo in the server mode on an AF_UNIX socket with nginx simulated; the first run on
+Linux with the real nginx is still open, so the block below is not yet proven on Linux:
+
+```nginx
+upstream kc_api {
+    server unix:/run/myapp/api.sock;
+    keepalive 16;
+}
+
+# Unknown names: no answer on port 80, no TLS handshake for an unknown SNI, 421 for a known SNI with a foreign Host header.
+server {
+    listen 80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 421;
+}
+
+server {
+    listen 80;
+    server_name app.example.org;
+    return 301 https://app.example.org$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name app.example.org;
+
+    ssl_certificate /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:kc_tls:1m;
+    ssl_session_tickets off;
+
+    client_max_body_size 1m;
+    client_header_timeout 15s;
+    client_body_timeout 15s;
+    send_timeout 30s;
+    keepalive_timeout 30s;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header Forwarded "";
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 30s;
+    proxy_read_timeout 60s;
+    proxy_redirect off;
+
+    location / {
+        proxy_pass http://kc_api;
+    }
+
+    location = /mcp {
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        gzip off;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+        proxy_pass http://kc_api;
+    }
+}
+```
+
+What matters, and the matching library options:
+
+- **Socket and group.** `upstream … unix:/run/myapp/api.sock` = `o.Hosting.UnixSocketPath`. The folder is `2750` (or `0750` with
+  `Group=` in the unit), owned by the app user and a group of its own that only nginx's workers share (`user nginx myapp-proxy;` in
+  `nginx.conf`, or that group as a supplementary group of the nginx user); the library opens the socket to `0660` after binding. The
+  API has no TCP listener: no `urls`, no `Kestrel:Endpoints`, `ASPNETCORE_HTTP_PORTS` empty (the .NET container images set 8080).
+- **Forwarded headers.** `X-Forwarded-For $remote_addr` and `X-Forwarded-Proto $scheme` **overwrite** what the client sent (one hop:
+  `$proxy_add_x_forwarded_for` would append, the library would then see a leftover and warn). The library applies them only from the
+  socket and does not read `X-Forwarded-Host` or `Forwarded`; the block clears both so no client can smuggle them past the proxy.
+  `Host $host` sends the public name, which must be the host of `o.Hosting.PublicOrigin` (the library's host filter allows exactly
+  that host). Do not call `UseForwardedHeaders()` in the app and keep `ASPNETCORE_FORWARDEDHEADERS_ENABLED` off.
+- **Unknown names.** The catch-all servers refuse other names before the app (444 on port 80, no TLS handshake for an unknown SNI, 421
+  for a foreign `Host` on a known SNI); the library's host filter refuses them again (400) should a request reach the socket.
+- **MCP route.** nginx passes every request header unchanged, so `Authorization`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`
+  and `Mcp-Param-*` arrive without any directive: never add `proxy_pass_request_headers off` or a whitelist, and leave
+  `underscores_in_headers` off (no MCP header has an underscore). A proxy that drops `Mcp-Method` sends every 2026-07-28 client into
+  the fallback (section 8). `location = /mcp` (= `o.Mcp.Route`) turns buffering off both ways for the Server-Sent Events and gives a
+  read deadline above the library's longest wait (tool call 30 s, job wait 25 s) that still ends a stalled upstream (the kit expects
+  504 at 75 s).
+- **Limits.** `client_max_body_size 1m` refuses large bodies before the API (the library's own limits stay: 16 KB on the McpClient
+  routes, the MCP route gate); client and upstream timeouts are short except on `/mcp`.
+- **Headers the app sends.** HSTS (`o.Hosting.HstsMaxAgeDays`, `HstsIncludeSubDomains`, `HstsPreload`), CSP, `X-Frame-Options`,
+  `nosniff`, `Referrer-Policy` and `Permissions-Policy` come from the library in the server mode: do not add them in nginx as well
+  (a browser would get two values). Add HSTS in nginx only for paths nginx serves itself.
+- **Key ring.** Unrelated to nginx but part of the same deployment: `PersistKeysToFileSystem(o.Hosting.KeyRingPath)` and
+  `ProtectKeysWithCertificate(…)` with an RSA certificate; the kit checks that a restart keeps the stored TOTP secret and McpClient
+  tokens readable.
+
 **Demo:** the local demo (`http://127.0.0.1:5180`) runs in the local mode with the framework's default key ring (no
 `PersistKeysTo…`): on Windows that is the profile folder with DPAPI and the start is quiet; off Windows the keys sit unencrypted in
 `~/.aspnet/DataProtection-Keys` and the Devices area honestly logs `UnprotectedAtRestMessage` (a demo, not a recommended setup). The dev server on `http://localhost:4300` proxies `/api`

@@ -1,0 +1,7 @@
+# Run logs and anything generated at runtime stay out of the repository.
+out/
+*.pem
+*.key
+*.crt
+*.pfx
+.env
