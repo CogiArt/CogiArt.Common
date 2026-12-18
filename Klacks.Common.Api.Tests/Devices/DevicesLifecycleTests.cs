@@ -13,6 +13,7 @@ using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.Devices;
@@ -87,7 +88,8 @@ public class DevicesLifecycleTests
         var codes = new PendingPairingCodeStore(Options.Create(options));
         var repository = new PairedDeviceRepository<DevicesTestDbContext>(_context);
         var owner = new DeviceService(repository, codes, new SingleOwnerId(), Options.Create(options), time);
-        var pairing = new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time);
+        var pairing = new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time,
+            NullLogger<DevicePairingService>.Instance);
         var first = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", CancellationToken.None)).Created!.Code;
         (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
             .Outcome.ShouldBe(DevicePairOutcome.Paired);

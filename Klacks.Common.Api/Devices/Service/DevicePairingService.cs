@@ -6,6 +6,7 @@ using Klacks.Common.Api.Core.Tokens;
 using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Store;
 using Klacks.Common.Api.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Devices.Service;
@@ -16,21 +17,28 @@ namespace Klacks.Common.Api.Devices.Service;
 /// client out), the brake of the client address (counted before the code is looked at; a pairing clears it), the global failure interval
 /// of the code store (refused before any code counts), the code (every try counts on every waiting code; a code that reaches its limit is
 /// burnt and audited), then one transaction that checks the code's session and the
-/// device limit and stores the device with its audit row. A code that was right but could not be used goes back to waiting (device limit,
-/// or any failure of the store); a code whose session ended is dropped. Only the token's hash is stored; the token is returned once.
+/// device limit and stores the device with its audit row. From the reservation to the end one try/finally holds the code: it goes back
+/// to waiting (device limit, or any failure before the store answered) unless it was completed or discarded; once the store reports the
+/// device row committed it is never released again. The audit of a burnt code and clearing the brake are best effort (logged, never
+/// turning a try or a pairing into an error). A code whose session ended is dropped. Only the token's hash is stored; the token is returned once.
 /// </summary>
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>
 /// <param name="brake">The persistent brake (the address counter of the pairing route)</param>
 /// <param name="options">Prefix, limits, origin rule</param>
 /// <param name="time">The clock</param>
+/// <param name="logger">Logs the best-effort steps that failed (audit of a burnt code, clearing the brake)</param>
 public sealed class DevicePairingService(
     IPairedDeviceRepository devices,
     PendingPairingCodeStore codes,
     IAuthThrottleRepository brake,
     IOptions<KlacksCommonOptions> options,
-    TimeProvider time)
+    TimeProvider time,
+    ILogger<DevicePairingService> logger)
 {
+    private const string BurntAuditFailedMessage = "The audit row of a burnt pairing code could not be written ({ErrorType}).";
+    private const string BrakeClearFailedMessage = "The pairing brake could not be cleared after a pairing ({ErrorType}).";
+
     /// <param name="request">The code and the client's description of itself</param>
     /// <param name="client">The client's address and origin, and the server's origin</param>
     public async Task<DevicePairResult> PairAsync(DevicePairRequest request, DeviceClient client)
@@ -67,25 +75,54 @@ public sealed class DevicePairingService(
             return new DevicePairResult(DevicePairOutcome.Throttled, RetryAfter: wait);
         }
 
-        if (tried.Burnt.Count > 0)
+        var held = tried.Code;
+        try
         {
-            await devices.AddEventsAsync(tried.Burnt.Select(_ => DeviceAudit.Event(DeviceEventKind.CodeBurnt, now, client.Ip)).ToList());
-        }
+            if (tried.Burnt.Count > 0)
+            {
+                await AuditBurntAsync(tried.Burnt.Count, now, client.Ip);
+            }
 
-        if (tried.Code is not { } code)
+            if (held is null)
+            {
+                return new DevicePairResult(DevicePairOutcome.CodeInvalid);
+            }
+
+            var generated = KcTokenGenerator.Generate(settings.TokenPrefix);
+            var device = NewDevice(held, name, request, client, generated, now);
+            var outcome = await devices.AddAsync(
+                device, held.SessionId, settings.MaxActiveDevices, DeviceExpiry.At(now, settings), DeviceAudit.Event(DeviceEventKind.Paired, now, client.Ip));
+            var code = held;
+            held = null;
+            switch (outcome)
+            {
+                case DeviceAddOutcome.Added:
+                    codes.Complete(code, device.Id);
+                    await ClearBrakeAsync(counter);
+                    return new DevicePairResult(
+                        DevicePairOutcome.Paired, new DevicePaired(device.Id, generated.PlainKey, device.Scope, client.ServerOrigin));
+                case DeviceAddOutcome.TooManyDevices:
+                    codes.Release(code);
+                    return new DevicePairResult(DevicePairOutcome.TooManyDevices);
+                default:
+                    codes.Discard(code);
+                    return new DevicePairResult(DevicePairOutcome.CodeInvalid);
+            }
+        }
+        finally
         {
-            return new DevicePairResult(DevicePairOutcome.CodeInvalid);
+            if (held is not null)
+            {
+                codes.Release(held);
+            }
         }
-
-        return await StoreAsync(code, name, request, client, counter, now);
     }
 
-    private async Task<DevicePairResult> StoreAsync(
-        PendingPairingCode code, string name, DevicePairRequest request, DeviceClient client, IReadOnlyList<AuthThrottleCounter> counter, DateTime now)
+    private PairedDevice NewDevice(
+        PendingPairingCode code, string name, DevicePairRequest request, DeviceClient client, KcGeneratedToken generated, DateTime now)
     {
         var settings = options.Value.Devices;
-        var generated = KcTokenGenerator.Generate(settings.TokenPrefix);
-        var device = new PairedDevice
+        return new PairedDevice
         {
             Id = Guid.NewGuid(),
             OwnerId = code.OwnerId,
@@ -100,31 +137,29 @@ public sealed class DevicePairingService(
             LastSeenIp = client.Ip,
             CreatedUtc = now,
         };
-        DeviceAddOutcome outcome;
+    }
+
+    private async Task AuditBurntAsync(int count, DateTime now, string? ip)
+    {
         try
         {
-            outcome = await devices.AddAsync(
-                device, code.SessionId, settings.MaxActiveDevices, DeviceExpiry.At(now, settings), DeviceAudit.Event(DeviceEventKind.Paired, now, client.Ip));
+            await devices.AddEventsAsync(Enumerable.Range(0, count).Select(_ => DeviceAudit.Event(DeviceEventKind.CodeBurnt, now, ip)).ToList());
         }
-        catch
+        catch (Exception exception)
         {
-            codes.Release(code);
-            throw;
+            logger.LogWarning(BurntAuditFailedMessage, exception.GetType().Name);
         }
+    }
 
-        switch (outcome)
+    private async Task ClearBrakeAsync(IReadOnlyList<AuthThrottleCounter> counter)
+    {
+        try
         {
-            case DeviceAddOutcome.Added:
-                codes.Complete(code, device.Id);
-                await brake.ClearAsync(counter);
-                return new DevicePairResult(
-                    DevicePairOutcome.Paired, new DevicePaired(device.Id, generated.PlainKey, device.Scope, client.ServerOrigin));
-            case DeviceAddOutcome.TooManyDevices:
-                codes.Release(code);
-                return new DevicePairResult(DevicePairOutcome.TooManyDevices);
-            default:
-                codes.Discard(code);
-                return new DevicePairResult(DevicePairOutcome.CodeInvalid);
+            await brake.ClearAsync(counter);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(BrakeClearFailedMessage, exception.GetType().Name);
         }
     }
 

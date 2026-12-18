@@ -140,13 +140,40 @@ public class DeviceServiceTests
     public async Task A_failing_pairing_step_never_leaves_the_code_reserved()
     {
         var code = await CodeAsync();
-        var failing = new DevicePairingService(
-            new FailingRepository(), _codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time);
+        var failing = Pairing(repository: new FailingRepository());
 
         await Should.ThrowAsync<InvalidOperationException>(() => failing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), Client(Ip)));
 
         Owner().CodeStatus().State.ShouldBe(PairingCodeState.Waiting);
         (await Pair(code, ip: "203.0.113.9")).Outcome.ShouldBe(DevicePairOutcome.Paired);
+    }
+
+    [Test]
+    public async Task A_brake_failure_after_the_device_is_stored_still_pairs_and_never_reopens_the_code()
+    {
+        var code = await CodeAsync();
+
+        var result = await Pairing(brake: new ClearFailingBrake(new AuthThrottleRepository<DevicesTestDbContext>(_context))).PairAsync(
+            new DevicePairRequest(code, "Laptop", null, null), Client(Ip));
+
+        result.Outcome.ShouldBe(DevicePairOutcome.Paired);
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Paired);
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_failing_audit_of_a_burnt_code_never_breaks_the_try()
+    {
+        _options.Devices.MaxPairingFailures = 1;
+        var code = await CodeAsync();
+
+        var result = await Pairing(repository: new AuditFailingRepository(Repository())).PairAsync(
+            new DevicePairRequest("0000-0000", "Laptop", null, null), Client(Ip));
+
+        result.Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+        Owner().CodeStatus().State.ShouldBe(PairingCodeState.Burnt);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        (await Pair(code, ip: "198.51.100.9")).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
     }
 
     [Test]
@@ -333,8 +360,9 @@ public class DeviceServiceTests
 
     private DeviceService Owner() => new(Repository(), _codes, new SingleOwnerId(), Options.Create(_options), _time);
 
-    private DevicePairingService Pairing() =>
-        new(Repository(), _codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time);
+    private DevicePairingService Pairing(IPairedDeviceRepository? repository = null, IAuthThrottleRepository? brake = null) =>
+        new(repository ?? Repository(), _codes, brake ?? new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time,
+            NullLogger<DevicePairingService>.Instance);
 
     private sealed class FailingRepository : IPairedDeviceRepository
     {
@@ -363,5 +391,55 @@ public class DeviceServiceTests
         public Task<int> DeleteEndedAsync(DateTime revokedBeforeUtc, DeviceExpiry expiredAt, CancellationToken cancellationToken) => Task.FromResult(0);
 
         public Task<int> DeleteEventsBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) => Task.FromResult(0);
+    }
+
+    private sealed class ClearFailingBrake(IAuthThrottleRepository inner) : IAuthThrottleRepository
+    {
+        public Task<AuthThrottleReservation> ReservePasswordAsync(IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, int strikeBudget) =>
+            inner.ReservePasswordAsync(counters, nowUtc, strikeBudget);
+
+        public Task RememberGoodAddressAsync(string addressKey, DateTime nowUtc, TimeSpan keep) => inner.RememberGoodAddressAsync(addressKey, nowUtc, keep);
+
+        public Task<AuthThrottleReservation> ReserveAsync(
+            IReadOnlyList<AuthThrottleCounter> counters, IReadOnlyList<AuthThrottleCounter> checkedOnly, DateTime nowUtc) =>
+            inner.ReserveAsync(counters, checkedOnly, nowUtc);
+
+        public Task ClearAsync(IReadOnlyList<AuthThrottleCounter> counters) => throw new InvalidOperationException("brake down");
+
+        public Task<int> ClearAllAsync() => inner.ClearAllAsync();
+
+        public Task<int> DeleteStaleAsync(DateTime nowUtc, CancellationToken cancellationToken) => inner.DeleteStaleAsync(nowUtc, cancellationToken);
+    }
+
+    private sealed class AuditFailingRepository(IPairedDeviceRepository inner) : IPairedDeviceRepository
+    {
+        public Task<DeviceAddOutcome> AddAsync(PairedDevice device, Guid sessionId, int maxActive, DeviceExpiry expiry, DeviceEvent paired) =>
+            inner.AddAsync(device, sessionId, maxActive, expiry, paired);
+
+        public Task<int> CountActiveAsync(int ownerId, DeviceExpiry expiry, CancellationToken cancellationToken) =>
+            inner.CountActiveAsync(ownerId, expiry, cancellationToken);
+
+        public Task<PairedDevice?> FindActiveByHashAsync(string tokenHash, DeviceExpiry expiry, CancellationToken cancellationToken) =>
+            inner.FindActiveByHashAsync(tokenHash, expiry, cancellationToken);
+
+        public Task TouchAsync(Guid id, DateTime usedUtc, string? ip, DateTime touchedBeforeUtc, CancellationToken cancellationToken) =>
+            inner.TouchAsync(id, usedUtc, ip, touchedBeforeUtc, cancellationToken);
+
+        public Task<IReadOnlyList<PairedDevice>> ListAsync(int ownerId, int limit, CancellationToken cancellationToken) =>
+            inner.ListAsync(ownerId, limit, cancellationToken);
+
+        public Task<bool> RenameAsync(int ownerId, Guid id, string? label, DeviceEvent renamed) => inner.RenameAsync(ownerId, id, label, renamed);
+
+        public Task<bool> RevokeAsync(int ownerId, Guid id, DateTime revokedUtc, DeviceEvent revoked) => inner.RevokeAsync(ownerId, id, revokedUtc, revoked);
+
+        public Task AddEventsAsync(IReadOnlyList<DeviceEvent> events) => throw new InvalidOperationException("audit down");
+
+        public Task<IReadOnlyList<DeviceEvent>> ListEventsAsync(int skip, int take, CancellationToken cancellationToken) =>
+            inner.ListEventsAsync(skip, take, cancellationToken);
+
+        public Task<int> DeleteEndedAsync(DateTime revokedBeforeUtc, DeviceExpiry expiredAt, CancellationToken cancellationToken) =>
+            inner.DeleteEndedAsync(revokedBeforeUtc, expiredAt, cancellationToken);
+
+        public Task<int> DeleteEventsBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) => inner.DeleteEventsBeforeAsync(cutoffUtc, cancellationToken);
     }
 }
