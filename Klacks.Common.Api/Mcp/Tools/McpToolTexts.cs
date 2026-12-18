@@ -16,6 +16,12 @@ public static class McpToolTexts
     public const string InvalidToolsMessage =
         "MCP tools must have distinct names (lower-case letters, digits, '_', starting with a letter, at most 64 characters), a " +
         "description, an object input schema and hints that are not read-only and destructive at once.";
+    public const string ScopeNotAllowedCode = "scope_not_allowed";
+    public const string InvalidToolScopesMessage =
+        "MCP tool scopes: with Scopes declared every tool that is not read-only must name AllowedScopes; AllowedScopes must be a " +
+        "non-empty list of declared scopes, and without declared scopes no tool may name any.";
+    public const string SdkToolWithScopesMessage =
+        "With MCP Scopes declared, every tool registered directly with the MCP SDK must be read-only: the library cannot check its scope.";
     public const string SdkToolWithoutHintsMessage =
         "Every tool registered directly with the MCP SDK must state ReadOnly and Destructive annotations; prefer AddKlacksCommonMcpTool.";
 }

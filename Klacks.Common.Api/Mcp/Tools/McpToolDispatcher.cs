@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp.Auth;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -11,21 +13,27 @@ namespace Klacks.Common.Api.Mcp.Tools;
 
 /// <summary>
 /// Answers the SDK's two tool requests from the app's tools (<see cref="IKcMcpTool"/>). Both need a principal signed in by an MCP token.
-/// The list shows each tool with exactly the four hints it states. A call runs the tool with the caller and the arguments; a result is
+/// The list shows each tool the token's scope may use (<see cref="McpToolRules.MayUse"/>) with exactly the four hints it states; a call
+/// of a tool the scope may not use is refused with the code <see cref="McpToolTexts.ScopeNotAllowedCode"/> before the tool runs. A call runs the tool with the caller and the arguments; a result is
 /// wrapped in <see cref="McpUntrustedFrame"/>, a refusal goes back unframed as an error, and the text is capped
 /// (<see cref="McpResultCap"/>). An unknown tool is the protocol error InvalidParams and any failure of a tool InternalError; neither
 /// repeats the tool name or the exception text, and the log names the exception type only.
 /// </summary>
 /// <param name="tools">The app's tools of this request scope</param>
 /// <param name="logger">Receives the type of an unexpected exception</param>
-public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<McpToolDispatcher> logger)
+/// <param name="options">The declared scopes</param>
+public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<McpToolDispatcher> logger, IOptions<KlacksCommonOptions> options)
 {
     private const string ToolFailedMessage = "An MCP tool call failed ({ExceptionType})";
 
     public ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> request, CancellationToken cancellationToken)
     {
-        CallerOf(request);
-        return ValueTask.FromResult(new ListToolsResult { Tools = tools.Select(tool => ToTool(tool.Descriptor)).ToList() });
+        var caller = CallerOf(request);
+        var scopes = options.Value.Mcp.Scopes;
+        return ValueTask.FromResult(new ListToolsResult
+        {
+            Tools = tools.Where(tool => McpToolRules.MayUse(tool.Descriptor, caller.Scope, scopes)).Select(tool => ToTool(tool.Descriptor)).ToList(),
+        });
     }
 
     public async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)
@@ -34,6 +42,10 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
         var name = request.Params?.Name;
         var tool = tools.FirstOrDefault(candidate => string.Equals(candidate.Descriptor.Name, name, StringComparison.Ordinal))
             ?? throw new McpProtocolException(McpToolTexts.UnknownTool, McpErrorCode.InvalidParams);
+        if (!McpToolRules.MayUse(tool.Descriptor, caller.Scope, options.Value.Mcp.Scopes))
+        {
+            return Answer(McpToolResult.Refused(McpToolTexts.ScopeNotAllowedCode));
+        }
         IReadOnlyDictionary<string, JsonElement> arguments = request.Params?.Arguments is { } sent
             ? new Dictionary<string, JsonElement>(sent, StringComparer.Ordinal)
             : new Dictionary<string, JsonElement>();
@@ -48,6 +60,11 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
             throw new McpProtocolException(McpToolTexts.InternalError, McpErrorCode.InternalError);
         }
 
+        return Answer(result);
+    }
+
+    private static CallToolResult Answer(McpToolResult result)
+    {
         var body = result.IsError ? result.Data : McpUntrustedFrame.Wrap(result.Data);
         var text = McpResultCap.Cut(body?.ToJsonString() ?? string.Empty);
         return new CallToolResult { IsError = result.IsError, Content = [new TextContentBlock { Text = text }] };

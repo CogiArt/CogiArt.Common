@@ -407,7 +407,9 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   `AllowList`), body cap 413, call limiter 429, other methods 405. Since the security review (2026-12-18) the token handler applies
   the origin rule first, before the brake counts or looks up anything (403, no challenge); the gate keeps it as a second line.
 - **Tools:** app-side `IKcMcpTool`, hints explicit per tool without defaults, checked at start; dispatcher with untrusted frame, cap
-  and type-only error logs.
+  and type-only error logs. Security review 2026-12-18: `McpToolDescriptor.AllowedScopes` enforced by the dispatcher (list filtered,
+  call refused with `scope_not_allowed`, a token scope no longer declared gets nothing); with scopes declared a non-read-only tool
+  without `AllowedScopes` and a non-read-only SDK-direct tool (the SDK calls those itself) stop the start.
 - **Jobs:** `McpJobRegistry` with per-job cancellation linked to app stopping; revoke writes first, then `CancelFor(tokenId)`;
   `IsTokenActiveAsync` before persisting; limits per token, process and hour; retention. Security review 2026-12-18: the token
   and owner are read again right before the work starts (closes the revoke-between-sign-in-and-start gap); registry, brake and

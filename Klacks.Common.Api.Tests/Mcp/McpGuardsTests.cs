@@ -104,6 +104,18 @@ public class McpGuardsTests
     }
 
     [Test]
+    public async Task A_tool_breaking_the_scope_rules_is_named_without_starting()
+    {
+        _app = await McpTestHost.StartAsync(
+            app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName),
+            options => options.Scopes = ["work"],
+            services: services => services.AddKlacksCommonMcpTool<ProbeTools.UnscopedWrite>(),
+            replace: services => services.RemoveAll<Microsoft.Extensions.Hosting.IHostedService>());
+
+        McpGuards.ToolViolations(_app.Services).ShouldContain(violation => violation.Contains("probe_unscoped_write", StringComparison.Ordinal));
+    }
+
+    [Test]
     public async Task A_logging_configuration_that_lets_the_handler_or_the_sdk_through_is_named()
     {
         _app = await McpTestHost.StartAsync(

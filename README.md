@@ -858,6 +858,16 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   the SDK directly must state its read-only and destructive hints. The dispatcher answers an unknown tool with InvalidParams, wraps
   every result in an "untrusted external content" frame, caps it at 60 000 characters and logs only the exception type of a failing
   tool. `McpToolResult.Refused(code)` is an error answer without frame.
+- **Scopes are enforced (fail closed):** `McpToolDescriptor(..., AllowedScopes: ["write"])` names the token scopes that may see and
+  call a tool (null = every token). At start: with `o.Mcp.Scopes` declared, a tool that is **not read-only must name
+  `AllowedScopes`**; every named scope must be declared; an empty list, or `AllowedScopes` without declared scopes, stops the start.
+  At call time (`McpToolRules.MayUse`): a token whose scope the app no longer declares (removed, or any scope while the app declares
+  none) gets **no tool at all**; a tool with `AllowedScopes` needs a token scope in that list; a tool without them is open to every
+  other token, including one without a scope. `tools/list` shows only what the token may call; a call outside its scope is
+  answered with the error code `scope_not_allowed` before the tool runs. The scopes are flat words, no hierarchy: a tool that
+  `read` and `write` tokens may both use lists both. **Tools registered directly with the SDK** (`McpServerOptions.ToolCollection`)
+  are called by the SDK itself and never reach the library's check (pinned by a test); with scopes declared they must therefore be
+  read-only, else the start stops. `McpGuards.ToolViolations` names the same violations.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitSeconds` (25), `Find` gives
   the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one

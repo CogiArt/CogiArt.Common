@@ -32,7 +32,7 @@ internal static class ProbeTools
     internal sealed class Delete : IKcMcpTool
     {
         public McpToolDescriptor Descriptor { get; } =
-            new("probe_delete", "Deletes nothing.", ObjectSchema, new McpToolHints(ReadOnly: false, Destructive: true, Idempotent: false, OpenWorld: true));
+            new("probe_delete", "Deletes nothing.", ObjectSchema, new McpToolHints(ReadOnly: false, Destructive: true, Idempotent: false, OpenWorld: true), ["work"]);
 
         public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
             Task.FromResult(McpToolResult.Refused("not_found"));
@@ -67,6 +67,30 @@ internal static class ProbeTools
     internal sealed class WithoutHints : IKcMcpTool
     {
         public McpToolDescriptor Descriptor { get; } = new("probe_nohints", "No hints.", ObjectSchema, null!);
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    internal sealed class UnscopedWrite : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_unscoped_write", "Writes without a scope.", ObjectSchema, new McpToolHints(ReadOnly: false, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    internal sealed class UndeclaredScope : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_undeclared_scope", "Names a scope the app does not declare.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false), ["private"]);
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    internal sealed class EmptyScopes : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new("probe_empty_scopes", "Names no scope in a list.", ObjectSchema, new McpToolHints(ReadOnly: false, Destructive: false, Idempotent: true, OpenWorld: false), []);
 
         public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

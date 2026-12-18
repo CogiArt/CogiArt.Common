@@ -11,4 +11,8 @@ namespace Klacks.Common.Api.Mcp.Tools;
 /// <param name="Description">What the tool does (English, fixed text of the app)</param>
 /// <param name="InputSchema">The JSON schema of its arguments</param>
 /// <param name="Hints">Its annotations, stated by the tool itself</param>
-public sealed record McpToolDescriptor(string Name, string Description, JsonElement InputSchema, McpToolHints Hints);
+/// <param name="AllowedScopes">The token scopes (<see cref="KcMcpOptions.Scopes"/>) that may see and call the tool; null when any token
+/// may. When the app declares scopes, a tool that is not read-only must name them; names outside the declared scopes, an empty list,
+/// or a list without declared scopes stop the start</param>
+public sealed record McpToolDescriptor(
+    string Name, string Description, JsonElement InputSchema, McpToolHints Hints, IReadOnlyList<string>? AllowedScopes = null);

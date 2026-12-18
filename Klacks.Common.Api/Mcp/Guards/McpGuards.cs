@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Mcp.Auth;
 using Klacks.Common.Api.Mcp.Tools;
 using Microsoft.AspNetCore.Authorization;
@@ -16,8 +17,8 @@ namespace Klacks.Common.Api.Mcp.Guards;
 /// Checks an app runs in its own tests against its built (or started) host, with any test framework: each returns the violations as
 /// readable lines, empty when all is well. <see cref="EndpointViolations"/>: the MCP route is mapped and requires the MCP policy; no other
 /// endpoint names the MCP policy or the MCP scheme; every owner route of the area (<c>api/mcp/…</c>) is pinned to the owner scheme alone.
-/// <see cref="ToolViolations"/>: every app tool meets <see cref="McpToolRules"/> and every tool registered with the SDK itself states its
-/// read-only and destructive hints. <see cref="LogFilterViolations"/>: the token handler logs nothing below Warning and the SDK's category
+/// <see cref="ToolViolations"/>: every app tool meets <see cref="McpToolRules"/> (scope rules included) and every tool registered with the
+/// SDK itself states its read-only and destructive hints and, when the app declares scopes, is read-only. <see cref="LogFilterViolations"/>: the token handler logs nothing below Warning and the SDK's category
 /// nothing at all (an app's own logging configuration can override the library's filters).
 /// </summary>
 public static class McpGuards
@@ -29,6 +30,8 @@ public static class McpGuards
     private const string OwnerRouteNotPinned = "An owner route of the MCP area is not pinned to the owner scheme alone: ";
     private const string InvalidTool = "An MCP tool breaks the tool rules: ";
     private const string SdkToolWithoutHints = "An MCP tool registered with the SDK states no read-only or destructive hint: ";
+    private const string InvalidToolScopes = "An MCP tool breaks the scope rules (AllowedScopes against the declared Scopes): ";
+    private const string SdkToolWithScopes = "An MCP tool registered with the SDK is not read-only while the app declares scopes: ";
     private const string HandlerLogsTooMuch = "The MCP token handler logs below Warning: ";
     private const string SdkLogs = "The MCP SDK logs: ";
 
@@ -75,8 +78,12 @@ public static class McpGuards
             violations.Add(InvalidTool + string.Join(", ", descriptors.Select(descriptor => descriptor.Name)));
         }
 
+        var declared = services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Mcp.Scopes;
+        violations.AddRange(descriptors.Where(descriptor => !McpToolRules.HaveValidScopes([descriptor], declared))
+            .Select(descriptor => InvalidToolScopes + descriptor?.Name));
         var sdkTools = services.GetRequiredService<IOptions<McpServerOptions>>().Value.ToolCollection ?? [];
         violations.AddRange(sdkTools.Where(tool => !McpToolRules.HaveHints([tool])).Select(tool => SdkToolWithoutHints + tool.ProtocolTool.Name));
+        violations.AddRange(sdkTools.Where(tool => !McpToolRules.SdkToolsFitScopes([tool], declared)).Select(tool => SdkToolWithScopes + tool.ProtocolTool.Name));
         return violations;
     }
 

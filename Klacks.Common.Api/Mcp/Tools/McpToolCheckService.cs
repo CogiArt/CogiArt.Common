@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -8,12 +9,14 @@ using ModelContextProtocol.Server;
 namespace Klacks.Common.Api.Mcp.Tools;
 
 /// <summary>
-/// Stops the host start when a tool breaks <see cref="McpToolRules"/>: it resolves the app's tools in their own scope and reads their
+/// Stops the host start when a tool breaks <see cref="McpToolRules"/> (including the scope rules against the declared scopes): it resolves the app's tools in their own scope and reads their
 /// descriptors, and reads the SDK's own tool collection. A hosted service, so a headless host is checked too.
 /// </summary>
 /// <param name="scopes">Creates the scope the tools are resolved in</param>
 /// <param name="server">The SDK's server options with its own tool collection</param>
-internal sealed class McpToolCheckService(IServiceScopeFactory scopes, IOptions<McpServerOptions> server) : IHostedService
+/// <param name="options">The declared scopes</param>
+internal sealed class McpToolCheckService(IServiceScopeFactory scopes, IOptions<McpServerOptions> server, IOptions<KlacksCommonOptions> options)
+    : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -24,9 +27,21 @@ internal sealed class McpToolCheckService(IServiceScopeFactory scopes, IOptions<
             throw new InvalidOperationException(McpToolTexts.InvalidToolsMessage);
         }
 
-        if (!McpToolRules.HaveHints(server.Value.ToolCollection ?? []))
+        var declared = options.Value.Mcp.Scopes;
+        if (!McpToolRules.HaveValidScopes(descriptors, declared))
+        {
+            throw new InvalidOperationException(McpToolTexts.InvalidToolScopesMessage);
+        }
+
+        var sdkTools = server.Value.ToolCollection ?? [];
+        if (!McpToolRules.HaveHints(sdkTools))
         {
             throw new InvalidOperationException(McpToolTexts.SdkToolWithoutHintsMessage);
+        }
+
+        if (!McpToolRules.SdkToolsFitScopes(sdkTools, declared))
+        {
+            throw new InvalidOperationException(McpToolTexts.SdkToolWithScopesMessage);
         }
 
         return Task.CompletedTask;

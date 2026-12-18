@@ -130,6 +130,101 @@ public class McpToolsTests
     }
 
     [Test]
+    public async Task A_token_whose_scope_a_tool_does_not_allow_neither_sees_nor_calls_it()
+    {
+        await StartAsync(scopes: ["work", "all"], tokenScope: "all");
+
+        var list = await CallAsync("tools/list", null);
+        var call = (await CallAsync("tools/call", new { name = "probe_delete" })).GetProperty("result");
+
+        Names(list).ShouldNotContain("probe_delete");
+        Names(list).ShouldContain("probe_echo");
+        call.GetProperty("isError").GetBoolean().ShouldBeTrue();
+        call.GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("{\"code\":\"scope_not_allowed\"}");
+    }
+
+    [Test]
+    public async Task A_token_whose_scope_was_removed_from_the_app_has_no_access_at_all()
+    {
+        await StartAsync(scopes: ["work", "old"], tokenScope: "old");
+        await _app!.DisposeAsync();
+        var token = _token;
+        _app = null;
+        await StartAsync(scopes: ["work"], createToken: false);
+        _token = token;
+
+        var list = await CallAsync("tools/list", null);
+        var call = (await CallAsync("tools/call", new { name = "probe_echo" })).GetProperty("result");
+
+        Names(list).ShouldBeEmpty();
+        call.GetProperty("isError").GetBoolean().ShouldBeTrue();
+        call.GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("{\"code\":\"scope_not_allowed\"}");
+    }
+
+    [Test]
+    public async Task Without_declared_scopes_a_token_that_carries_a_scope_has_no_access()
+    {
+        await StartAsync(scopes: ["work"], tokenScope: "work");
+        await _app!.DisposeAsync();
+        var token = _token;
+        _app = null;
+        await StartAsync(scopes: [], createToken: false, tools: services => services.AddKlacksCommonMcpTool<ProbeTools.Echo>());
+        _token = token;
+
+        var call = (await CallAsync("tools/call", new { name = "probe_echo" })).GetProperty("result");
+
+        call.GetProperty("isError").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task With_declared_scopes_a_tool_that_is_not_read_only_and_names_no_scope_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services => services.AddKlacksCommonMcpTool<ProbeTools.UnscopedWrite>())))
+            .Message.ShouldBe(McpToolTexts.InvalidToolScopesMessage);
+
+    [Test]
+    public async Task A_tool_naming_an_undeclared_scope_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services => services.AddKlacksCommonMcpTool<ProbeTools.UndeclaredScope>())))
+            .Message.ShouldBe(McpToolTexts.InvalidToolScopesMessage);
+
+    [Test]
+    public async Task A_tool_with_an_empty_scope_list_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services => services.AddKlacksCommonMcpTool<ProbeTools.EmptyScopes>())))
+            .Message.ShouldBe(McpToolTexts.InvalidToolScopesMessage);
+
+    [Test]
+    public async Task Without_declared_scopes_a_tool_naming_scopes_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(scopes: [])))
+            .Message.ShouldBe(McpToolTexts.InvalidToolScopesMessage);
+
+    [Test]
+    public async Task With_declared_scopes_an_sdk_tool_that_is_not_read_only_stops_the_start()
+    {
+        var tool = McpServerTool.Create((Func<string>)(() => "x"), new McpServerToolCreateOptions { Name = "sdk_write", ReadOnly = false, Destructive = false });
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services =>
+            services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool))));
+
+        failure.Message.ShouldBe(McpToolTexts.SdkToolWithScopesMessage);
+    }
+
+    [Test]
+    public async Task An_sdk_tool_is_called_by_the_sdk_itself_so_the_scope_check_does_not_reach_it()
+    {
+        var tool = McpServerTool.Create((Func<string>)(() => "sdk-ran"), new McpServerToolCreateOptions { Name = "sdk_read", ReadOnly = true, Destructive = false });
+        await StartAsync(scopes: ["work", "old"], tokenScope: "old");
+        await _app!.DisposeAsync();
+        var token = _token;
+        _app = null;
+        await StartAsync(services => services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool)), scopes: ["work"], createToken: false);
+        _token = token;
+
+        var call = (await CallAsync("tools/call", new { name = "sdk_read" })).GetProperty("result");
+
+        call.TryGetProperty("isError", out var isError).ShouldBeFalse(isError.ToString());
+        call.GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("sdk-ran");
+    }
+
+    [Test]
     public async Task A_read_only_and_destructive_tool_stops_the_start() =>
         (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services => services.AddKlacksCommonMcpTool<ProbeTools.ReadOnlyAndDestructive>())))
             .Message.ShouldBe(McpToolTexts.InvalidToolsMessage);
@@ -170,26 +265,49 @@ public class McpToolsTests
             annotations.GetProperty("openWorldHint").GetBoolean());
     }
 
-    private async Task StartAsync(Action<IServiceCollection>? more = null)
+    private static List<string> Names(JsonElement list) =>
+        list.GetProperty("result").GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString()!).ToList();
+
+    private async Task StartAsync(
+        Action<IServiceCollection>? more = null,
+        string[]? scopes = null,
+        string? tokenScope = null,
+        bool createToken = true,
+        Action<IServiceCollection>? tools = null)
     {
+        _client?.Dispose();
+        var declared = scopes ?? ["work"];
         _app = await McpTestHost.StartAsync(
             app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName),
             options =>
             {
-                options.Scopes = ["work"];
-                options.DefaultScope = "work";
+                options.Scopes = declared;
+                options.DefaultScope = declared.FirstOrDefault();
             },
             services =>
             {
-                services.AddKlacksCommonMcpTool<ProbeTools.Echo>();
-                services.AddKlacksCommonMcpTool<ProbeTools.Delete>();
-                services.AddKlacksCommonMcpTool<ProbeTools.Throwing>();
-                services.AddKlacksCommonMcpTool<ProbeTools.Huge>();
+                if (tools is not null)
+                {
+                    tools(services);
+                }
+                else
+                {
+                    services.AddKlacksCommonMcpTool<ProbeTools.Echo>();
+                    services.AddKlacksCommonMcpTool<ProbeTools.Delete>();
+                    services.AddKlacksCommonMcpTool<ProbeTools.Throwing>();
+                    services.AddKlacksCommonMcpTool<ProbeTools.Huge>();
+                }
+
                 more?.Invoke(services);
             },
             _logs);
         _client = _app.GetTestClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, McpRoutes.Tokens) { Content = JsonContent.Create(new { label = "tools" }) };
+        if (!createToken)
+        {
+            return;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, McpRoutes.Tokens) { Content = JsonContent.Create(new { label = "tools", scope = tokenScope }) };
         request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, "7");
         using var created = await _client.SendAsync(request);
         _token = (await created.Content.ReadFromJsonAsync<McpTokenCreated>())!.Token;
