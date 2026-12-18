@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
+using System.Security.Cryptography.X509Certificates;
 using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
 using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Settings;
@@ -32,7 +34,10 @@ using Microsoft.EntityFrameworkCore;
 // machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
 // demo_delete_note (destructive); its owner routes are pinned to the scheme DemoOwner, which signs in EVERY request (demo only, never
-// in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders.
+// in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders. Demo:Hosting is bound into the hosting
+// options; the server profile (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json) switches the server mode on, persists the key
+// ring to Hosting.KeyRingPath and protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a
+// certificate the start check refuses the start). The DemoOwner scheme signs in every request in that profile too: never expose it.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -40,7 +45,24 @@ var connectionString = builder.Configuration.GetConnectionString(DemoSettings.Co
 var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguagesKey] ?? string.Empty)
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
+var hosting = builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Get<KcHostingOptions>() ?? new KcHostingOptions();
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
+if (hosting.IsServer && !string.IsNullOrWhiteSpace(hosting.KeyRingPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(hosting.KeyRingPath));
+    var certificatePath = builder.Configuration[DemoSettings.KeyRingCertificateKey];
+    if (!string.IsNullOrWhiteSpace(certificatePath))
+    {
+        dataProtection.ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+            certificatePath, builder.Configuration[DemoSettings.KeyRingCertificatePasswordKey]));
+    }
+    else if (OperatingSystem.IsWindows())
+    {
+        dataProtection.ProtectKeysWithDpapi();
+    }
+}
+
+
 builder.Services.AddDbContext<DemoDbContext>(options => DemoDatabase.Configure(options, connectionString));
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 if (!string.Equals(builder.Configuration[DemoSettings.CorrectionModeKey], DemoCorrectionMode.Llm, StringComparison.OrdinalIgnoreCase))
@@ -71,6 +93,7 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Llm.Tasks = DemoLlmTasks.All;
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
+    builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Bind(options.Hosting);
     builder.Configuration.GetSection(DemoSettings.McpSectionKey).Bind(options.Mcp);
     options.Mcp.Enabled = true;
     options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;

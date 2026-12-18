@@ -11,7 +11,7 @@ public sealed class KcUnixFileSystem : IKcUnixFileSystem
 
     public UnixFileMode? GetMode(string path)
     {
-        if (IsWindows || (!File.Exists(path) && !Directory.Exists(path)))
+        if (OperatingSystem.IsWindows() || (!File.Exists(path) && !Directory.Exists(path)))
         {
             return null;
         }
@@ -21,7 +21,7 @@ public sealed class KcUnixFileSystem : IKcUnixFileSystem
 
     public void SetMode(string path, UnixFileMode mode)
     {
-        if (!IsWindows)
+        if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(path, mode);
         }

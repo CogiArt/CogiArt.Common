@@ -6,7 +6,9 @@ namespace Klacks.Common.Demo.Api;
 /// The demo's configuration keys and its request header. <see cref="SpeechSectionKey"/> is bound into the library's speech options
 /// (the addresses of the fake services); <see cref="CorrectionModeKey"/> picks the behaviour of the demo's correction model, <see cref="VoiceModeKey"/> the one of its stand-in voice, and <see cref="FakeCloudProviderKey"/> names a stand-in cloud provider (empty: none), and <see cref="LlmSectionKey"/> is bound into the library's LLM options. The header stands for the CSRF or session check a real app attaches to its
 /// write endpoints; the demo asks for it on every endpoint that writes. <see cref="DataProtectionApplicationName"/> and
-/// <see cref="SecretPurpose"/> protect the stored LLM keys, as an app sets its own.
+/// <see cref="SecretPurpose"/> protect the stored LLM keys, as an app sets its own. <see cref="HostingSectionKey"/> is bound into the
+/// library's hosting options (the server profile, appsettings.Server.json); <see cref="KeyRingCertificateKey"/> and
+/// <see cref="KeyRingCertificatePasswordKey"/> name a PKCS#12 file that protects the server key ring (required off Windows).
 /// </summary>
 public static class DemoSettings
 {
@@ -21,6 +23,9 @@ public static class DemoSettings
     public const string FakeCloudUrlKey = "Demo:Speech:FakeCloudUrl";
     public const string LlmSectionKey = "Demo:Llm";
     public const string McpSectionKey = "Demo:Mcp";
+    public const string HostingSectionKey = "Demo:Hosting";
+    public const string KeyRingCertificateKey = "Demo:KeyRingCertificate";
+    public const string KeyRingCertificatePasswordKey = "Demo:KeyRingCertificatePassword";
     public const string McpTokenPrefix = "demo_mcp_";
     public const string McpServerName = "klacks-common-demo";
     public const string FakeSttAdminKey = "demo-fake-stt-admin-key";
