@@ -34,50 +34,66 @@
       @if (current.items.length === 0) {
         <p class="empty" id="kc-mcp-client-audit-empty">{{ 'mcp-client.audit.empty' | translate }}</p>
       } @else {
-        <div class="table-wrap">
-          <table class="table audit-table" id="kc-mcp-client-audit-table" aria-labelledby="kc-mcp-client-audit-title">
-            <thead>
-              <tr>
-                <th scope="col">{{ 'mcp-client.audit.column.time' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.connection' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.tool' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.kind' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.outcome' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.duration' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.sizes' | translate }}</th>
-                <th scope="col">{{ 'mcp-client.audit.column.hmac' | translate }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (entry of current.items; track entry.id) {
-                <tr class="audit-row">
-                  <td>{{ entry.occurredUtc | kcTimestamp: language() }}</td>
-                  <td>{{ entry.connectionName }}</td>
-                  <td><code>{{ entry.toolName ?? emptyValue }}</code></td>
-                  <td>
+        <ul class="audit-list" id="kc-mcp-client-audit-list" aria-labelledby="kc-mcp-client-audit-title">
+          @for (entry of current.items; track entry.id) {
+            @let outcome = outcomeKey(entry);
+            <li class="audit-row">
+              <div class="audit-head">
+                <span class="audit-time">{{ entry.occurredUtc | kcTimestamp: language() }}</span>
+                @if (entry.toolName) {
+                  <code class="audit-tool">{{ toolLabel(entry.toolName) }}</code>
+                }
+                @if (!entry.toolName || !entry.outcome) {
+                  <strong class="audit-kind">{{ kindKey(entry) | translate }}</strong>
+                }
+                @if (outcome) {
+                  <span class="chip audit-outcome">{{ outcome | translate }}</span>
+                } @else if (entry.outcome) {
+                  <span class="chip audit-outcome">{{ entry.outcome }}</span>
+                }
+              </div>
+              <details class="audit-details">
+                <summary class="audit-summary">{{ 'mcp-client.audit.details' | translate }}</summary>
+                <dl class="audit-facts">
+                  <dt>{{ 'mcp-client.audit.column.kind' | translate }}</dt>
+                  <dd>
                     {{ kindKey(entry) | translate }}
                     @if (policyKey(entry); as policy) {
                       <span class="chip">{{ policy | translate }}</span>
                     }
-                  </td>
-                  <td>
-                    @if (outcomeKey(entry); as outcome) {
-                      {{ outcome | translate }}
+                  </dd>
+                  <dt>{{ 'mcp-client.audit.column.connection' | translate }}</dt>
+                  <dd class="audit-value">{{ entry.connectionName }}</dd>
+                  <dt>{{ 'mcp-client.audit.column.tool' | translate }}</dt>
+                  <dd class="audit-value">
+                    @if (entry.toolName) {
+                      <code>{{ toolLabel(entry.toolName) }}</code>
                     } @else {
-                      {{ entry.outcome ?? emptyValue }}
+                      <span class="audit-tool-empty">{{ emptyValue }}</span>
                     }
-                  </td>
-                  <td class="number">{{ 'mcp-client.audit.duration' | translate: { ms: entry.durationMs } }}</td>
-                  <td class="number">{{ entry.requestBytes ?? emptyValue }} / {{ entry.responseBytes ?? emptyValue }}</td>
-                  <td>
-                    <code>{{ shortHmac(entry.argumentsHmac) }}</code> /
-                    <code>{{ shortHmac(entry.resultHmac) }}</code>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+                  </dd>
+                  <dt>{{ 'mcp-client.audit.column.duration' | translate }}</dt>
+                  <dd>{{ 'mcp-client.audit.duration' | translate: { ms: entry.durationMs } }}</dd>
+                  <dt>{{ 'mcp-client.audit.column.sizes' | translate }}</dt>
+                  <dd>{{ entry.requestBytes ?? emptyValue }} / {{ entry.responseBytes ?? emptyValue }}</dd>
+                  <dt>{{ 'mcp-client.audit.column.hmac' | translate }}</dt>
+                  <dd>
+                    @for (hmac of [entry.argumentsHmac, entry.resultHmac]; track $index) {
+                      @if (!$first) {
+                        /
+                      }
+                      @if (hmac) {
+                        <code>{{ shortHmac(hmac) }}</code>
+                      } @else {
+                        <span class="audit-empty">{{ emptyValue }}</span>
+                      }
+                    }
+                  </dd>
+                </dl>
+              </details>
+            </li>
+          }
+        </ul>
       }
       @if (current.total > 0 || page() > 1) {
         <div class="paging">

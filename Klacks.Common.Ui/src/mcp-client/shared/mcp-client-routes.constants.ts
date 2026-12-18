@@ -28,3 +28,4 @@ export const mcpClientPolicyRoute = (toolId: string): string => `${McpClientRout
 
 export const MCP_CLIENT_FRESH_SIGN_IN_HEADER = 'X-Kc-Fresh-Sign-In';
 export const MCP_CLIENT_FRESH_SIGN_IN_REQUIRED = 'required';
+export const MCP_CLIENT_HASHED_TOOL_KEY_PREFIX = 'hmac:';

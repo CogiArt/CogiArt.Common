@@ -131,6 +131,17 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     element.click();
     await settle(fixture);
   };
+  const trigger = (): HTMLButtonElement => inRow<HTMLButtonElement>('.actions-menu-trigger');
+  const menu = (): HTMLElement | null => row().querySelector('[role="menu"]');
+  const press = async (element: HTMLElement, key: string): Promise<void> => {
+    element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await settle(fixture);
+  };
+  const menuItem = async <T extends HTMLElement = HTMLButtonElement>(selector: string): Promise<T> => {
+    if (menu() === null) await click(trigger());
+    return inRow<T>(selector);
+  };
+  const choose = async (selector: string): Promise<void> => click(await menuItem(selector));
   const mockModal = (result: Promise<unknown>) =>
     vi
       .spyOn(TestBed.inject(NgbModal), 'open')
@@ -305,7 +316,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
   it('switches a connection off with its current name', async () => {
     await create();
 
-    await click(inRow('.connection-toggle'));
+    await choose('.connection-toggle');
     const put = http.expectOne((request) => request.method === 'PUT' && request.url === CONNECTION_URL);
     expect(put.request.body).toEqual({ name: 'Mail reader', enabled: false });
     put.flush(null);
@@ -318,7 +329,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
   it('renames inline with Enter and keeps the switch', async () => {
     await create();
 
-    await click(inRow('.connection-rename'));
+    await choose('.connection-rename');
     const input = inRow<HTMLInputElement>('.rename-input');
     typeInto(input, 'Mails');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -333,10 +344,121 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(textOf(row())).toContain('Mails');
   });
 
+  it('focuses the name field when renaming starts and saves or cancels it with its own buttons', async () => {
+    await create();
+
+    await choose('.connection-rename');
+    const input = inRow<HTMLInputElement>('.rename-input');
+    expect(document.activeElement).toBe(input);
+    await click(inRow('.rename-cancel'));
+    expect(inRow('.rename-input')).toBeNull();
+
+    await choose('.connection-rename');
+    typeInto(inRow<HTMLInputElement>('.rename-input'), 'Mails');
+    await click(inRow('.rename-save'));
+    const put = http.expectOne((request) => request.method === 'PUT' && request.url === CONNECTION_URL);
+    expect(put.request.body).toEqual({ name: 'Mails', enabled: true });
+    put.flush(null);
+    http.expectOne(CONNECTIONS_URL).flush([{ ...CONNECTION, name: 'Mails' }]);
+    await settle(fixture);
+  });
+
+  describe('actions', () => {
+    it('puts the actions in their own row below the text: test and tools as icons, the rest in a menu', async () => {
+      await create();
+
+      const text = inRow('.connection-text');
+      const actions = inRow('.connection-actions');
+      expect(text.contains(actions)).toBe(false);
+      expect(text.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const icons = Array.from(actions.querySelectorAll<HTMLButtonElement>(':scope > button'));
+      expect(icons.map((button) => button.className.split(' ').find((name) => name.startsWith('connection-')))).toEqual([
+        'connection-test',
+        'connection-tools',
+      ]);
+      expect(icons.every((button) => (button.getAttribute('aria-label') ?? '').includes('Mail reader'))).toBe(true);
+      expect(trigger().getAttribute('aria-haspopup')).toBe('menu');
+      expect(trigger().getAttribute('aria-expanded')).toBe('false');
+      expect(trigger().getAttribute('aria-label')).toContain('Mail reader');
+      expect(menu()).toBeNull();
+    });
+
+    it('opens the menu with the trigger, names it, focuses the first item and lists the other actions', async () => {
+      await create();
+
+      await click(trigger());
+
+      const list = menu() as HTMLElement;
+      expect(list).not.toBeNull();
+      expect(trigger().getAttribute('aria-expanded')).toBe('true');
+      expect(trigger().getAttribute('aria-controls')).toBe(list.id);
+      const items = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(items.map((item) => textOf(item))).toEqual([
+        'Read the tools of "Mail reader" again',
+        'Switch "Mail reader" off',
+        'Rename "Mail reader"',
+        'Replace the token of "Mail reader"',
+        'Change the address of "Mail reader"',
+        'Delete "Mail reader"',
+      ]);
+      expect(document.activeElement).toBe(items[0]);
+    });
+
+    it('opens with ArrowDown, moves with the arrows, closes with Escape and gives the focus back to the trigger', async () => {
+      await create();
+
+      await press(trigger(), 'ArrowDown');
+      const items = Array.from((menu() as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(document.activeElement).toBe(items[0]);
+      await press(items[0], 'ArrowDown');
+      expect(document.activeElement).toBe(items[1]);
+      await press(items[1], 'ArrowUp');
+      await press(items[0], 'ArrowUp');
+      expect(document.activeElement).toBe(items[items.length - 1]);
+
+      await press(items[items.length - 1], 'Escape');
+      expect(menu()).toBeNull();
+      expect(trigger().getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it('closes with Tab and with a click outside', async () => {
+      await create();
+
+      await press(trigger(), 'Enter');
+      expect(menu()).not.toBeNull();
+      await press(document.activeElement as HTMLElement, 'Tab');
+      expect(menu()).toBeNull();
+
+      await click(trigger());
+      expect(menu()).not.toBeNull();
+      await click(field('kc-mcp-client-list-title'));
+      expect(menu()).toBeNull();
+    });
+
+    it('runs the chosen action and closes the menu', async () => {
+      await create();
+
+      await choose('.connection-toggle');
+
+      expect(menu()).toBeNull();
+      http.expectOne((request) => request.method === 'PUT' && request.url === CONNECTION_URL).flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      await settle(fixture);
+    });
+
+    it('lets a long address and server name wrap as values, not the labels', async () => {
+      await create();
+
+      expect(inRow('.connection-address .meta-value').textContent).toBe('http://127.0.0.1:5100');
+      expect(inRow('.connection-server .meta-value').textContent).toBe('mail-server 1.2.0');
+    });
+  });
+
   it('replaces the token from a password field and clears it on submit', async () => {
     await create();
 
-    await click(inRow('.connection-replace-secret'));
+    await choose('.connection-replace-secret');
     expect(inRow('.credentials-address')).toBeNull();
     const secretInput = inRow<HTMLInputElement>('.credentials-secret');
     expect(secretInput.type).toBe('password');
@@ -355,7 +477,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
   it('changes the address only together with a new token and warns that accepted tools are forgotten', async () => {
     await create();
 
-    await click(inRow('.connection-change-address'));
+    await choose('.connection-change-address');
     expect(textOf(inRow('.credentials-warning'))).toContain('forgets');
     const address = inRow<HTMLInputElement>('.credentials-address');
     expect(address.value).toBe('http://127.0.0.1:5100');
@@ -392,7 +514,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await create();
     mockModal(Promise.resolve(true));
 
-    await click(inRow('.connection-delete'));
+    await choose('.connection-delete');
     await settle(fixture);
     http.expectOne((request) => request.method === 'DELETE' && request.url === CONNECTION_URL).flush(null);
     http.expectOne(CONNECTIONS_URL).flush([]);
@@ -406,7 +528,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await create();
     mockModal(Promise.resolve(true));
 
-    await click(inRow('.connection-delete'));
+    await choose('.connection-delete');
     await settle(fixture);
     http
       .expectOne((request) => request.method === 'DELETE')
@@ -414,7 +536,9 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await settle(fixture);
 
     expect(textOf(field('kc-mcp-client-error'))).toContain('recovery code');
-    expect(inRow<HTMLButtonElement>('.connection-delete').disabled).toBe(true);
+    expect(menu()).toBeNull();
+    expect(trigger().disabled).toBe(true);
+    expect(inRow<HTMLButtonElement>('.connection-test').disabled).toBe(true);
     expect(field<HTMLButtonElement>('kc-mcp-client-add').disabled).toBe(true);
     expect(inRow<HTMLButtonElement>('.connection-tools').disabled).toBe(false);
   });
@@ -442,11 +566,18 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(textOf(tool.querySelector('details.tool-schema'))).toContain('"query"');
     });
 
-    it('preselects the suggested policy for a new tool and sends it with the fingerprint the owner saw', async () => {
+    it('shows the effective Off of a new tool with the suggestion beside it and sends the owner\'s pick with the fingerprint', async () => {
       await openTools();
-      expect(radio('t-new', 'Allowed').checked).toBe(true);
+      expect(radio('t-new', 'Off').checked).toBe(true);
+      expect(radio('t-new', 'Allowed').checked).toBe(false);
+      expect(textOf(toolRow('t-new').querySelector('.tool-suggestion'))).toBe('Suggestion: Allowed');
+      const save = toolRow('t-new').querySelector('.tool-save') as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
 
-      await click(toolRow('t-new').querySelector('.tool-save') as HTMLElement);
+      await click(radio('t-new', 'Allowed'));
+      expect(save.disabled).toBe(false);
+      expect(textOf(save)).toBe('Accept');
+      await click(save);
       const put = http.expectOne((request) => request.method === 'PUT' && request.url === '/api/mcp-client/tools/t-new/policy');
       expect(put.request.body).toEqual({ policy: 'Allowed', fingerprint: 'fp-new' });
       put.flush(null);
@@ -463,7 +594,9 @@ describe('KcMcpClientConnectionsCardComponent', () => {
 
       expect(radio('t-write', 'Allowed').disabled).toBe(true);
       expect(radio('t-write', 'Confirm').disabled).toBe(false);
-      expect(radio('t-write', 'Confirm').checked).toBe(true);
+      expect(radio('t-write', 'Off').checked).toBe(true);
+      expect(radio('t-write', 'Confirm').checked).toBe(false);
+      expect(textOf(toolRow('t-write').querySelector('.tool-suggestion'))).toBe('Suggestion: Ask me each time');
       expect(textOf(toolRow('t-write').querySelector('.tool-allowed-reason'))).toContain('only reads');
       expect(radio('t-new', 'Allowed').disabled).toBe(false);
     });
@@ -483,6 +616,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(radio('t-gone', 'Confirm').disabled).toBe(true);
       expect(radio('t-gone', 'Allowed').disabled).toBe(true);
       expect(radio('t-gone', 'Off').checked).toBe(true);
+      expect(toolRow('t-gone').querySelector('.tool-suggestion')).toBeNull();
     });
 
     it('cannot accept an unusable tool and says why', async () => {
@@ -498,6 +632,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     it('reloads the tools and asks to look again when the tool changed meanwhile', async () => {
       await openTools();
 
+      await click(radio('t-write', 'Confirm'));
       await click(toolRow('t-write').querySelector('.tool-save') as HTMLElement);
       http.expectOne('/api/mcp-client/tools/t-write/policy').flush({ title: 'ToolChangedMeanwhile' }, { status: 409, statusText: 'Conflict' });
       await settle(fixture);
@@ -519,8 +654,12 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
 
       expect(toolRow('t-new').querySelector('.tool-not-in-effect')).not.toBeNull();
-      expect(radio('t-new', 'Confirm').checked).toBe(true);
+      expect(radio('t-new', 'Off').checked).toBe(true);
+      expect(toolRow('t-new').querySelector('.tool-suggestion')).toBeNull();
+      expect(textOf(toolRow('t-new').querySelector('.tool-saved-setting'))).toBe('Saved setting: Ask me each time');
       const save = toolRow('t-new').querySelector('.tool-save') as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      await click(radio('t-new', 'Confirm'));
       expect(save.disabled).toBe(false);
       await click(save);
       const put = http.expectOne('/api/mcp-client/tools/t-new/policy');
@@ -530,6 +669,30 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       http.expectOne(TOOLS_URL).flush([{ ...TOOL, state: 'Accepted', policy: 'Confirm', effectivePolicy: 'Confirm' }]);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
       await settle(fixture);
+    });
+
+    it('shows the saved setting of an accepted tool that is off for now and never wipes it without a pick', async () => {
+      configure();
+      await start();
+      http.expectOne(SETTINGS_URL).flush(SETTINGS);
+      http.expectOne(CONNECTIONS_URL).flush([{ ...CONNECTION, enabled: false }]);
+      await settle(fixture);
+      await click(inRow('.connection-tools'));
+      http.expectOne(TOOLS_URL).flush([{ ...TOOL, state: 'Accepted', policy: 'Confirm', effectivePolicy: 'Off' }]);
+      await settle(fixture);
+
+      expect(radio('t-new', 'Off').checked).toBe(true);
+      expect(toolRow('t-new').querySelector('.tool-suggestion')).toBeNull();
+      expect(textOf(toolRow('t-new').querySelector('.tool-saved-setting'))).toBe('Saved setting: Ask me each time');
+      expect((toolRow('t-new').querySelector('.tool-save') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows the effective policy of an accepted tool and no suggestion', async () => {
+      await openTools([{ ...TOOL, state: 'Accepted', policy: 'Allowed', effectivePolicy: 'Allowed' }]);
+
+      expect(radio('t-new', 'Allowed').checked).toBe(true);
+      expect(toolRow('t-new').querySelector('.tool-suggestion')).toBeNull();
+      expect(toolRow('t-new').querySelector('.tool-saved-setting')).toBeNull();
     });
 
     it('never shows the tools of one connection under another', async () => {
@@ -559,7 +722,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     it('refreshes the tools of the open connection', async () => {
       await openTools();
 
-      await click(inRow('.connection-refresh'));
+      await choose('.connection-refresh');
       http
         .expectOne((request) => request.method === 'POST' && request.url === `${CONNECTION_URL}/tools/refresh`)
         .flush({ status: 'Ok', serverName: 'mail-server', serverVersion: '1.2.0', protocolVersion: null, durationMs: 7, tools: [TOOL] });

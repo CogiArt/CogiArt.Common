@@ -32,17 +32,65 @@
   @include page.empty-state-single;
 }
 
-.table-wrap {
-  @include page.table-wrap;
+.audit-list {
+  @include page.settings-list;
 }
 
-.audit-table {
-  @include page.data-table;
-  @include page.data-table-stacked-on-phone;
+.audit-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space2xs);
+  padding: var(--spaceSm) 0;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
 }
 
-.number {
+.audit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.audit-time {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
   white-space: nowrap;
+}
+
+.audit-tool {
+  overflow-wrap: anywhere;
+}
+
+.audit-summary {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  cursor: pointer;
+}
+
+.audit-facts {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  gap: var(--space2xs) var(--spaceMd);
+  margin: var(--spaceXs) 0 0;
+  font-size: var(--fontSizeLabel);
+
+  dt {
+    font-weight: 600;
+    color: var(--colorLabel);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--standartTextColor);
+  }
+}
+
+.audit-value {
+  overflow-wrap: anywhere;
 }
 
 .meta {

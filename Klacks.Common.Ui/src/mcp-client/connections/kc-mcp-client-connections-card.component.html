@@ -81,19 +81,34 @@
                 <div class="connection-text">
                   <span class="connection-head">
                     @if (editingId() === connection.id) {
-                      <input
-                        #renameInput
-                        class="form-control rename-input"
-                        type="text"
-                        autocomplete="off"
-                        [maxLength]="nameMaxLength"
-                        [value]="editName()"
-                        [disabled]="busy()"
-                        [attr.aria-label]="'mcp-client.rename-field' | translate"
-                        (input)="editName.set(renameInput.value)"
-                        (keydown.enter)="saveRename(connection)"
-                        (keydown.escape)="cancelRename()"
-                      />
+                      <span class="rename">
+                        <input
+                          #renameInput
+                          class="form-control rename-input"
+                          type="text"
+                          autocomplete="off"
+                          [maxLength]="nameMaxLength"
+                          [value]="editName()"
+                          [disabled]="busy()"
+                          [attr.aria-label]="'mcp-client.rename-field' | translate"
+                          (input)="editName.set(renameInput.value)"
+                          (keydown.enter)="saveRename(connection)"
+                          (keydown.escape)="cancelRename()"
+                        />
+                        <button
+                          kcIconCommand
+                          type="button"
+                          class="rename-save"
+                          [label]="'common.save' | translate"
+                          [disabled]="busy()"
+                          (click)="saveRename(connection)"
+                        >
+                          <fa-icon [icon]="icons.save" aria-hidden="true" />
+                        </button>
+                        <button kcIconCommand type="button" class="rename-cancel" [label]="'common.cancel' | translate" (click)="cancelRename()">
+                          <fa-icon [icon]="icons.close" aria-hidden="true" />
+                        </button>
+                      </span>
                     } @else {
                       <strong class="connection-name">{{ connection.name }}</strong>
                     }
@@ -105,8 +120,12 @@
                       <span class="chip connection-review">{{ 'mcp-client.review' | translate }}</span>
                     }
                   </span>
-                  <span class="connection-meta connection-key">{{ 'mcp-client.column.key' | translate }}: <code>{{ connection.key }}</code></span>
-                  <span class="connection-meta connection-address">{{ 'mcp-client.column.address' | translate }}: {{ connection.baseUrl }}</span>
+                  <span class="connection-meta connection-key">
+                    {{ 'mcp-client.column.key' | translate }}: <code class="meta-value">{{ connection.key }}</code>
+                  </span>
+                  <span class="connection-meta connection-address">
+                    {{ 'mcp-client.column.address' | translate }}: <span class="meta-value">{{ connection.baseUrl }}</span>
+                  </span>
                   <span class="connection-meta">
                     {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
                   </span>
@@ -119,10 +138,14 @@
                     }
                   </span>
                   @if (seen) {
-                    <span class="connection-meta connection-server">{{ 'mcp-client.column.server' | translate }}: {{ seen }}</span>
+                    <span class="connection-meta connection-server">
+                      {{ 'mcp-client.column.server' | translate }}: <span class="meta-value">{{ seen }}</span>
+                    </span>
                   }
                   @if (accepted) {
-                    <span class="connection-meta connection-accepted-server">{{ 'mcp-client.column.accepted-server' | translate }}: {{ accepted }}</span>
+                    <span class="connection-meta connection-accepted-server">
+                      {{ 'mcp-client.column.accepted-server' | translate }}: <span class="meta-value">{{ accepted }}</span>
+                    </span>
                   }
                   @if (!connection.serverChanged && connection.acceptedServerVersion && connection.serverVersion && connection.acceptedServerVersion !== connection.serverVersion) {
                     <span class="connection-meta connection-server-updated">
@@ -164,16 +187,6 @@
                   <button
                     kcIconCommand
                     type="button"
-                    class="connection-refresh"
-                    [label]="'mcp-client.refresh-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="refresh(connection)"
-                  >
-                    <fa-icon [icon]="icons.refresh" aria-hidden="true" />
-                  </button>
-                  <button
-                    kcIconCommand
-                    type="button"
                     class="connection-tools"
                     [label]="'mcp-client.tools-label' | translate: { name: connection.name }"
                     [tone]="page.toolsFor() === connection.id ? 'active' : 'default'"
@@ -181,57 +194,13 @@
                   >
                     <fa-icon [icon]="icons.tools" aria-hidden="true" />
                   </button>
-                  <button
-                    kcIconCommand
-                    type="button"
-                    class="connection-toggle"
-                    [label]="(connection.enabled ? 'mcp-client.switch-off' : 'mcp-client.switch-on') | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="toggleEnabled(connection)"
-                  >
-                    <fa-icon [icon]="icons.toggle" aria-hidden="true" />
-                  </button>
-                  <button
-                    kcIconCommand
-                    type="button"
-                    class="connection-rename"
-                    [label]="'mcp-client.rename-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="editingId() === connection.id ? saveRename(connection) : startRename(connection)"
-                  >
-                    <fa-icon [icon]="icons.rename" aria-hidden="true" />
-                  </button>
-                  <button
-                    kcIconCommand
-                    type="button"
-                    class="connection-replace-secret"
-                    [label]="'mcp-client.replace-secret-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="openCredentials(connection, 'secret')"
-                  >
-                    <fa-icon [icon]="icons.secret" aria-hidden="true" />
-                  </button>
-                  <button
-                    kcIconCommand
-                    type="button"
-                    class="connection-change-address"
-                    [label]="'mcp-client.change-address-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="openCredentials(connection, 'address')"
-                  >
-                    <fa-icon [icon]="icons.address" aria-hidden="true" />
-                  </button>
-                  <button
-                    kcIconCommand
-                    type="button"
-                    class="connection-delete"
-                    tone="danger"
-                    [label]="'mcp-client.delete-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
-                    (click)="remove(connection)"
-                  >
-                    <fa-icon [icon]="icons.remove" aria-hidden="true" />
-                  </button>
+                  <kc-mcp-client-actions-menu
+                    class="connection-menu"
+                    [menuId]="menuIdPrefix + connection.id"
+                    [label]="'mcp-client.more-label' | translate: { name: connection.name }"
+                    [items]="menuItems(connection)"
+                    (chosen)="run(connection, $event)"
+                  />
                 </div>
               </div>
 

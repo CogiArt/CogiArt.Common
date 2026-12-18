@@ -87,6 +87,65 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(shown[3]).toContain('Strange');
   });
 
+  it('shortens the hashed key of an unknown tool in the first line', async () => {
+    await create();
+    const hashed = `hmac:${'ab'.repeat(32)}`;
+    http.expectOne(auditUrl(1)).flush({ items: [{ ...ENTRY, toolName: hashed, outcome: 'ToolUnknown' }], total: 1 });
+    await settle(fixture);
+
+    const head = host.querySelector('#kc-mcp-client-audit-list > .audit-row .audit-head') as HTMLElement;
+    expect(textOf(head.querySelector('.audit-tool'))).toBe('hmac:abababab');
+  });
+
+  it('lists each entry with time, tool and outcome in its first line and the rest collapsed', async () => {
+    await create();
+    http.expectOne(auditUrl(1)).flush({
+      items: [
+        ENTRY,
+        {
+          ...ENTRY,
+          id: 2,
+          kind: 'ConnectionAdded',
+          toolName: null,
+          runId: null,
+          outcome: null,
+          policy: null,
+          requestBytes: null,
+          responseBytes: null,
+          argumentsHmac: null,
+          resultHmac: null,
+        },
+        { ...ENTRY, id: 3, kind: 'PolicyChanged', outcome: null, policy: 'Confirm', argumentsHmac: null, resultHmac: null },
+      ],
+      total: 3,
+    });
+    await settle(fixture);
+
+    expect(host.querySelector('table')).toBeNull();
+    const [call, added, changed] = Array.from(host.querySelectorAll<HTMLElement>('#kc-mcp-client-audit-list > .audit-row'));
+    const head = call.querySelector('.audit-head') as HTMLElement;
+    expect(head.querySelector('.audit-time')).not.toBeNull();
+    expect(textOf(head.querySelector('.audit-tool'))).toBe('search_mail');
+    expect(textOf(head.querySelector('.audit-outcome'))).toBe('Done');
+    expect(textOf(head)).not.toContain('Mail reader');
+    const details = call.querySelector('details.audit-details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(textOf(details)).toContain('Mail reader');
+    expect(textOf(details)).toContain('abcdef01');
+    expect(textOf(details)).toContain('Allowed');
+
+    expect(textOf(added.querySelector('.audit-head'))).toContain('Connection added');
+    expect(added.querySelector('.audit-head .audit-tool')).toBeNull();
+    expect(Array.from(added.querySelectorAll('code')).some((code) => textOf(code) === '–')).toBe(false);
+    expect(textOf(added.querySelector('.audit-details .audit-tool-empty'))).toBe('–');
+    expect(added.querySelectorAll('.audit-details .audit-empty').length).toBeGreaterThan(0);
+
+    expect(textOf(changed.querySelector('.audit-head .audit-tool'))).toBe('search_mail');
+    expect(textOf(changed.querySelector('.audit-head .audit-kind'))).toBe('Tool setting changed');
+    expect(changed.querySelector('.audit-head .audit-outcome')).toBeNull();
+    expect(textOf(call.querySelector('.audit-head'))).not.toContain('Tool call');
+  });
+
   it('pages with the total and filters by connection from page 1', async () => {
     await create();
     http.expectOne(auditUrl(1)).flush({ items: Array.from({ length: 20 }, (_, index) => ({ ...ENTRY, id: index })), total: 25 });

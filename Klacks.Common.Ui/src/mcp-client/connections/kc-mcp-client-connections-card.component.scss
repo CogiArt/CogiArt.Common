@@ -64,18 +64,21 @@
   }
 }
 
+.load-state,
+.field-error {
+  min-height: 0;
+}
+
 .connection-main {
   display: flex;
-  align-items: flex-start;
-  gap: var(--spaceMd);
+  flex-direction: column;
+  gap: var(--spaceXs);
 }
 
 .connection-text {
   display: flex;
-  flex: 1;
   flex-direction: column;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .connection-head {
@@ -85,8 +88,22 @@
   gap: var(--spaceSm);
 }
 
+.connection-name,
+.meta-value {
+  overflow-wrap: anywhere;
+}
+
+.rename {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
 .rename-input {
-  max-width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 .connection-meta {
@@ -96,8 +113,12 @@
 
 .connection-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--spaceXs);
+}
+
+.connection-menu {
+  margin-inline-start: auto;
 }
 
 .connection-server-changed {

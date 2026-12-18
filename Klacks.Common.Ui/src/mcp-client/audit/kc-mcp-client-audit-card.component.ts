@@ -2,12 +2,15 @@
 
 /**
  * Card "Tool calls and changes" (kc-mcp-client-audit-card): the audit of the McpClient area, newest first, one page at a time (20 rows,
- * back and forward by the total): when, which connection and tool, what kind, the outcome, the duration, the sizes of request and answer
- * and the first characters of the HMACs of arguments and result (never the arguments or the result). A filter shows one connection
- * only; changing it starts again at page 1. Readable in a session restricted after a recovery sign-in.
+ * back and forward by the total), as a list that reads in a narrow card: each entry shows the time, the tool (or the kind when there is
+ * no tool) and the outcome in its first line; the kind with the policy, the connection, the tool, the duration, the sizes of request and
+ * answer and the first characters of the HMACs of arguments and result (never the arguments or the result) sit in a collapsed details
+ * part. A filter shows one connection only; changing it starts again at page 1. Readable in a session restricted after a recovery
+ * sign-in.
  * @param page - The page shown, counted from 1
  * @param connectionId - The connection the rows are filtered by; null for all
  */
+import { MCP_CLIENT_HASHED_TOOL_KEY_PREFIX } from '../shared/mcp-client-routes.constants';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -96,7 +99,13 @@ export class KcMcpClientAuditCardComponent implements OnInit {
     return entry.policy === null ? null : (MCP_CLIENT_POLICY_KEYS[entry.policy] ?? null);
   }
 
-  protected shortHmac(value: string | null): string {
-    return value === null ? EMPTY_VALUE : value.slice(0, McpClientLimits.HMAC_SHOWN_LENGTH);
+  protected toolLabel(toolName: string): string {
+    return toolName.startsWith(MCP_CLIENT_HASHED_TOOL_KEY_PREFIX)
+      ? MCP_CLIENT_HASHED_TOOL_KEY_PREFIX + this.shortHmac(toolName.slice(MCP_CLIENT_HASHED_TOOL_KEY_PREFIX.length))
+      : toolName;
+  }
+
+  protected shortHmac(value: string): string {
+    return value.slice(0, McpClientLimits.HMAC_SHOWN_LENGTH);
   }
 }

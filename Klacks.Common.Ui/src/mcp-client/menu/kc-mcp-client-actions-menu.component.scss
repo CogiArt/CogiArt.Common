@@ -1,0 +1,39 @@
+:host {
+  position: relative;
+  display: inline-flex;
+}
+
+.actions-menu-list {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 18rem;
+  margin: var(--spaceXs) 0 0;
+  padding: var(--spaceXs) 0;
+  list-style: none;
+}
+
+.actions-menu-entry {
+  display: block;
+}
+
+.actions-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  width: 100%;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: break-word;
+}
+
+.actions-menu-icon {
+  flex: none;
+  color: var(--colorInactive);
+}
+
+.actions-menu-danger,
+.actions-menu-danger .actions-menu-icon {
+  color: var(--standartRedColor);
+}

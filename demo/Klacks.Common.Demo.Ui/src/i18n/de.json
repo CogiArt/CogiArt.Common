@@ -53,7 +53,7 @@
   "mcp-client.app.data-flow": "Was ein Werkzeug einer anderen App zurückgibt, zeigt die Demo nur dir an. Eine echte App gibt es an ihr Sprachmodell weiter, also an deinen KI-Anbieter.",
   "mcp-client.app.intro": "Hier verbindest du die Demo mit anderen Apps auf diesem Computer, die einen MCP-Server haben. Der Assistent der Demo darf danach die Werkzeuge nutzen, die du freigibst.",
   "mcp-settings.intro": "Ein externes KI-Werkzeug kann sich mit einem Token deiner Demo verbinden und die Demo-Einstellungen nutzen, soweit dein Zugriff reicht. Die Demo selbst schickt dabei nichts an einen Anbieter.",
-  "mcp-settings.privacy": "Das Werkzeug, das du verbindest, und sein Anbieter erhalten alles, was das Werkzeug aus der Demo abruft. Du entscheidest, welches Werkzeug du verbindest, und trägst dafür die Verantwortung. Widerrufe ein Token, sobald du es nicht mehr brauchst.",
+  "mcp-settings.privacy": "Das Werkzeug, das du verbindest, und sein Anbieter erhalten alles, was das Werkzeug aus der Demo abruft. Du entscheidest, welches Werkzeug du verbindest, und trägst dafür die Verantwortung. Widerrufe einen Token, sobald du ihn nicht mehr brauchst.",
   "profile.settings.language-hint": "Die Sprache gilt für alle Texte dieser Demo.",
   "settings.speech.cleanup.not-configured": "Kein lokaler Glätt-Dienst eingerichtet. Die Demo setzt seine Adresse in ihrer Konfiguration (Demo:Speech:CleanupUrl).",
   "settings.speech.glossary.intro": "Die Demo schreibt Namen nach der Spracherkennung richtig: Was hier als Verhörer steht, wird durch den Namen ersetzt, nur als ganzes Wort. Die Liste bleibt auf diesem Server; nur mit der KI-Korrektur gehen die Namen zusammen mit dem erkannten Text an das Korrekturmodell.",

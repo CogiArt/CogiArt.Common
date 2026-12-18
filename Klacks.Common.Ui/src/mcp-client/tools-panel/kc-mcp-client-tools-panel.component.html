@@ -83,11 +83,17 @@
               </p>
             }
 
-            <fieldset class="tool-policy" [disabled]="savingId() !== null || page.restricted()">
+            @let suggested = suggestion(tool);
+            @let saved = savedSetting(tool);
+            <fieldset
+              class="tool-policy"
+              [disabled]="savingId() !== null || page.restricted()"
+              [attr.aria-describedby]="suggested || saved ? 'kc-mcp-client-tool-note-' + tool.id : null"
+            >
               <legend class="tool-meta">{{ 'mcp-client.tools.policy' | translate }}</legend>
               <div class="policy-options">
                 @for (policy of policies; track policy) {
-                  <label class="form-check-label policy-option">
+                  <label class="form-check-label policy-option" [class.policy-option-disabled]="disabled(tool, policy)">
                     <input
                       class="form-check-input"
                       type="radio"
@@ -99,6 +105,15 @@
                     />
                     {{ policyKeys[policy] | translate }}
                   </label>
+                }
+                @if (suggested) {
+                  <span class="tool-meta tool-suggestion" [id]="'kc-mcp-client-tool-note-' + tool.id">
+                    {{ 'mcp-client.tools.suggestion' | translate: { policy: (policyKeys[suggested] | translate) } }}
+                  </span>
+                } @else if (saved) {
+                  <span class="tool-meta tool-saved-setting" [id]="'kc-mcp-client-tool-note-' + tool.id">
+                    {{ 'mcp-client.tools.saved-setting' | translate: { policy: (policyKeys[saved] | translate) } }}
+                  </span>
                 }
               </div>
               @if (!tool.mayBeAllowed && acceptable(tool)) {

@@ -3,11 +3,13 @@
 /**
  * Tools panel of one connection: every tool the other app lists, with its name, title, the server's hints as badges, its state, the
  * description and input schema (collapsed; for a changed tool the accepted and the seen version side by side) and a three-way choice
- * Off / Confirm / Allowed. A new or changed tool starts at the suggested policy; Allowed is disabled for a tool that may write (with the
- * reason), a gone or unusable tool can only be Off (with the reason). An accepted tool whose policy is not in effect says so; after the
- * server changed it can be accepted again at its policy. Saving sends the fingerprint of what the owner looked at; when the
- * tool changed meanwhile the list is read again and the owner is asked to look again. Everything the other app sent is shown as plain
- * text. Uses the page service of the card.
+ * Off / Confirm / Allowed. The choice always shows the effective policy, so a new or changed tool shows Off; the server's suggestion
+ * stands beside it as a label, and accepting needs the owner's own pick. An accepted tool that is off for now (connection off or
+ * another server answers) shows its saved setting beside the choice and can be accepted again after a server change. Allowed is
+ * disabled for a tool that may write (with the reason), a gone or unusable tool can only be Off (with the reason). Save is only
+ * possible after a pick, so an untouched tool never loses its stored policy. Saving sends the fingerprint of what the owner looked at;
+ * when the tool changed meanwhile the list is read again and the owner is asked to look again. Everything the other app sent is shown
+ * as plain text. Uses the page service of the card.
  * @param connection - The connection whose tools are shown
  * @param choices - The owner's unsaved choice per tool id
  * @param savingId - The tool whose policy is being saved; null when none
@@ -30,12 +32,15 @@ import {
 } from '../shared/mcp-client-text-keys.constants';
 import { McpClientToolHints } from '../shared/mcp-client-tool-hints.interface';
 import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
+import { McpClientToolState } from '../shared/mcp-client-tool-state.type';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
 
 const POLICIES: readonly McpClientToolPolicy[] = ['Off', 'Confirm', 'Allowed'];
 const OFF: McpClientToolPolicy = 'Off';
 const ALLOWED: McpClientToolPolicy = 'Allowed';
 const ACCEPT_KEY = 'mcp-client.tools.accept';
+const NEW: McpClientToolState = 'New';
+const CHANGED: McpClientToolState = 'Changed';
 const SAVE_KEY = 'common.save';
 const JSON_INDENT = 2;
 
@@ -94,8 +99,16 @@ export class KcMcpClientToolsPanelComponent {
   protected choice(tool: McpClientTool): McpClientToolPolicy {
     const chosen = this.choices().get(tool.id);
     if (chosen !== undefined) return chosen;
-    if (!this.acceptable(tool)) return OFF;
-    return tool.state === 'New' || tool.state === 'Changed' ? tool.suggestedPolicy : tool.policy;
+    return this.acceptable(tool) ? tool.effectivePolicy : OFF;
+  }
+
+  protected suggestion(tool: McpClientTool): McpClientToolPolicy | null {
+    if (tool.state !== NEW && tool.state !== CHANGED) return null;
+    return tool.suggestedPolicy === OFF ? null : tool.suggestedPolicy;
+  }
+
+  protected savedSetting(tool: McpClientTool): McpClientToolPolicy | null {
+    return this.notInEffect(tool) ? tool.policy : null;
   }
 
   protected disabled(tool: McpClientTool, policy: McpClientToolPolicy): boolean {
@@ -108,8 +121,9 @@ export class KcMcpClientToolsPanelComponent {
   }
 
   protected canSave(tool: McpClientTool): boolean {
-    const choice = this.choice(tool);
-    return choice !== tool.policy || (this.pending(tool) && choice !== OFF);
+    const picked = this.choices().get(tool.id);
+    if (picked === undefined) return false;
+    return picked !== tool.policy || (this.pending(tool) && picked !== OFF);
   }
 
   protected saveKey(tool: McpClientTool): string {

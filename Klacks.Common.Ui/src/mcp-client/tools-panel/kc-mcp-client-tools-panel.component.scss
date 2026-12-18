@@ -22,6 +22,15 @@
   @include page.settings-card-note;
 }
 
+.load-state,
+.field-error {
+  min-height: 0;
+}
+
+.field-error {
+  margin-top: 0;
+}
+
 .empty {
   @include page.empty-state-single;
 }
@@ -93,6 +102,7 @@
 .policy-options {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--spaceMd);
 }
 
@@ -100,6 +110,34 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spaceXs);
+  color: var(--colorLabel);
+  cursor: pointer;
+
+  .form-check-input {
+    margin: 0;
+    border-color: var(--colorInactive);
+    background-color: var(--standartTextBackground);
+  }
+
+  .form-check-input:checked {
+    border-color: var(--bootstrapPrimaryColor);
+    background-color: var(--bootstrapPrimaryColor);
+  }
+}
+
+.policy-option-disabled {
+  color: var(--colorInactive);
+  cursor: not-allowed;
+
+  .form-check-input:disabled {
+    border-style: dashed;
+    opacity: 1;
+  }
+}
+
+.tool-suggestion,
+.tool-saved-setting {
+  font-style: italic;
 }
 
 .tool-state[data-state="Accepted"] {

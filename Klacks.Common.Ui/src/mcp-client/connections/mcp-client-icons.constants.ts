@@ -1,6 +1,19 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { faKey, faLink, faListCheck, faPen, faPlay, faPlus, faPowerOff, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
+import {
+  faCheck,
+  faEllipsisVertical,
+  faKey,
+  faLink,
+  faListCheck,
+  faPen,
+  faPlay,
+  faPlus,
+  faPowerOff,
+  faRotate,
+  faTrash,
+  faXmark,
+} from '@fortawesome/free-solid-svg-icons';
 import { COMMAND_ICONS } from '../../core';
 
 export const MCP_CLIENT_ICONS = {
@@ -14,5 +27,7 @@ export const MCP_CLIENT_ICONS = {
   address: faLink,
   remove: faTrash,
   tools: faListCheck,
+  more: faEllipsisVertical,
+  save: faCheck,
   reload: COMMAND_ICONS.lookUp,
 } as const;

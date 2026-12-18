@@ -1,0 +1,38 @@
+<button
+  #trigger
+  kcIconCommand
+  type="button"
+  class="actions-menu-trigger"
+  aria-haspopup="menu"
+  [label]="label()"
+  [attr.aria-expanded]="open()"
+  [attr.aria-controls]="menuId()"
+  [disabled]="allDisabled()"
+  (click)="toggle()"
+  (keydown)="onTriggerKey($event)"
+>
+  <fa-icon [icon]="icons.more" aria-hidden="true" />
+</button>
+@if (open() && !allDisabled()) {
+  <ul class="selector-dropdown-menu actions-menu-list" role="menu" [id]="menuId()" [attr.aria-label]="label()">
+    @for (item of items(); track item.action; let index = $index) {
+      <li class="actions-menu-entry" role="none">
+        <button
+          #entry
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          class="dropdown-item actions-menu-item"
+          [class]="item.className"
+          [class.actions-menu-danger]="item.danger"
+          [disabled]="item.disabled"
+          (click)="pick(item)"
+          (keydown)="onItemKey($event, index)"
+        >
+          <fa-icon class="actions-menu-icon" [icon]="item.icon" aria-hidden="true" />
+          <span>{{ item.labelKey | translate: item.labelParams }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+}

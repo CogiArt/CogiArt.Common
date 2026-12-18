@@ -6,9 +6,11 @@
  * names the allowed https hosts, the call deadline, the calls per run and the most connections. Each connection shows its name, key,
  * address, the token only as "…" and its last characters, the status of the last check with its time, the server seen at that check
  * next to the one the owner accepted tools from (with a warning when another program answers: every tool is off then), the tool counts
- * with a marker when tools are new or changed, and whether it is switched off. Actions: test, refresh the tools, switch on or off,
- * rename inline (Enter saves, Escape cancels), replace the token, change the address (with a new token), delete after a question
- * (KC_DIALOG_OPENER) and show the tools (kc-mcp-client-tools-panel). "Add a connection" opens kc-mcp-client-add-panel. A refusal is
+ * with a marker when tools are new or changed, and whether it is switched off. The actions sit in their own row below the text: test
+ * and show the tools (kc-mcp-client-tools-panel) as icon buttons, and in the actions menu (kc-mcp-client-actions-menu) refresh the
+ * tools, switch on or off, rename inline (the field takes the focus; Enter or the check saves, Escape or the cross cancels), replace
+ * the token, change the address (with a new token) and delete after a question (KC_DIALOG_OPENER). "Add a connection" opens
+ * kc-mcp-client-add-panel. A refusal is
  * shown above the list; after a refusal of the recovery restriction every write is disabled. The card provides the page service.
  * @param adding - True while the add panel is open
  * @param editingId - The connection whose name is being edited; null when none
@@ -18,7 +20,7 @@
  * @param busy - A write is running or its question is open
  * @param errorKey - i18n key of a refusal; null when there is none
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -29,6 +31,8 @@ import { KcExplanationComponent } from '../../core/explanation';
 import { LanguageService } from '../../language';
 import { KcMcpClientAddPanelComponent } from '../add-panel/kc-mcp-client-add-panel.component';
 import { KcMcpClientCredentialsFormComponent } from '../credentials/kc-mcp-client-credentials-form.component';
+import { KcMcpClientActionsMenuComponent } from '../menu/kc-mcp-client-actions-menu.component';
+import { McpClientMenuItem } from '../menu/mcp-client-menu-item.interface';
 import { McpClientCheckResult } from '../shared/mcp-client-check-result.interface';
 import { McpClientConnectionStatus } from '../shared/mcp-client-connection-status.type';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
@@ -37,6 +41,7 @@ import { MCP_CLIENT_OTHER_STATUS_KEY, MCP_CLIENT_STATUS_KEYS } from '../shared/m
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { KcMcpClientToolsPanelComponent } from '../tools-panel/kc-mcp-client-tools-panel.component';
 import { McpClientCheckAnswer } from './mcp-client-check-answer.interface';
+import { MCP_CLIENT_CONNECTION_ACTIONS } from './mcp-client-connection-actions.constants';
 import { McpClientCredentialEdit } from './mcp-client-credential-edit.interface';
 import { MCP_CLIENT_ICONS } from './mcp-client-icons.constants';
 import { McpClientPageService } from './mcp-client-page.service';
@@ -48,6 +53,16 @@ const DELETED_KEY = 'mcp-client.deleted';
 const ADDED_KEY = 'mcp-client.added';
 const HOSTS_SEPARATOR = ', ';
 const SERVER_SEPARATOR = ' ';
+const MENU_ID_PREFIX = 'kc-mcp-client-menu-';
+const MENU_LABEL_KEYS = {
+  refresh: 'mcp-client.refresh-label',
+  switchOff: 'mcp-client.switch-off',
+  switchOn: 'mcp-client.switch-on',
+  rename: 'mcp-client.rename-label',
+  secret: 'mcp-client.replace-secret-label',
+  address: 'mcp-client.change-address-label',
+  remove: 'mcp-client.delete-label',
+} as const;
 
 @Component({
   selector: 'kc-mcp-client-connections-card',
@@ -60,6 +75,7 @@ const SERVER_SEPARATOR = ' ';
     KcMcpClientAddPanelComponent,
     KcMcpClientCredentialsFormComponent,
     KcMcpClientToolsPanelComponent,
+    KcMcpClientActionsMenuComponent,
   ],
   providers: [McpClientPageService],
   templateUrl: './kc-mcp-client-connections-card.component.html',
@@ -71,10 +87,12 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = MCP_CLIENT_ICONS;
   protected readonly nameMaxLength = McpClientLimits.NAME_MAX_LENGTH;
+  protected readonly menuIdPrefix = MENU_ID_PREFIX;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
   protected readonly adding = signal(false);
   protected readonly editingId = signal<string | null>(null);
@@ -103,6 +121,57 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected needsReview(connection: McpClientConnection): boolean {
     return connection.toolCounts.new + connection.toolCounts.changed > 0;
+  }
+
+  protected menuItems(connection: McpClientConnection): readonly McpClientMenuItem[] {
+    const disabled = this.busy() || this.page.restricted();
+    const labelParams = { name: connection.name };
+    const item = (action: string, labelKey: string, icon: McpClientMenuItem['icon'], className: string, danger = false): McpClientMenuItem => ({
+      action,
+      labelKey,
+      labelParams,
+      icon,
+      disabled,
+      danger,
+      className,
+    });
+    return [
+      item(MCP_CLIENT_CONNECTION_ACTIONS.refresh, MENU_LABEL_KEYS.refresh, this.icons.refresh, 'connection-refresh'),
+      item(
+        MCP_CLIENT_CONNECTION_ACTIONS.toggle,
+        connection.enabled ? MENU_LABEL_KEYS.switchOff : MENU_LABEL_KEYS.switchOn,
+        this.icons.toggle,
+        'connection-toggle',
+      ),
+      item(MCP_CLIENT_CONNECTION_ACTIONS.rename, MENU_LABEL_KEYS.rename, this.icons.rename, 'connection-rename'),
+      item(MCP_CLIENT_CONNECTION_ACTIONS.secret, MENU_LABEL_KEYS.secret, this.icons.secret, 'connection-replace-secret'),
+      item(MCP_CLIENT_CONNECTION_ACTIONS.address, MENU_LABEL_KEYS.address, this.icons.address, 'connection-change-address'),
+      item(MCP_CLIENT_CONNECTION_ACTIONS.remove, MENU_LABEL_KEYS.remove, this.icons.remove, 'connection-delete', true),
+    ];
+  }
+
+  protected run(connection: McpClientConnection, action: string): void {
+    switch (action) {
+      case MCP_CLIENT_CONNECTION_ACTIONS.refresh:
+        this.refresh(connection);
+        break;
+      case MCP_CLIENT_CONNECTION_ACTIONS.toggle:
+        this.toggleEnabled(connection);
+        break;
+      case MCP_CLIENT_CONNECTION_ACTIONS.rename:
+        if (this.editingId() === connection.id) this.saveRename(connection);
+        else this.startRename(connection);
+        break;
+      case MCP_CLIENT_CONNECTION_ACTIONS.secret:
+        this.openCredentials(connection, 'secret');
+        break;
+      case MCP_CLIENT_CONNECTION_ACTIONS.address:
+        this.openCredentials(connection, 'address');
+        break;
+      case MCP_CLIENT_CONNECTION_ACTIONS.remove:
+        this.remove(connection);
+        break;
+    }
   }
 
   protected openAdd(): void {
@@ -138,6 +207,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.errorKey.set(null);
     this.editingId.set(connection.id);
     this.editName.set(connection.name);
+    afterNextRender(() => this.renameInput()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected cancelRename(): void {
