@@ -85,6 +85,7 @@ public static class KlacksCommonServiceCollectionExtensions
                 KcMcpOptions.SingleOwnerNotConfirmedMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.IsUntrustedContentNoticeValid(), KcMcpOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
             .Validate(value => value.Auth.Enabled == authEnabled, KcAuthOptions.EnabledOutsideCallbackMessage)
             .Validate(value => !value.Auth.Enabled || !string.IsNullOrWhiteSpace(value.Auth.SecretPurpose), KcAuthOptions.MissingSecretPurposeMessage)

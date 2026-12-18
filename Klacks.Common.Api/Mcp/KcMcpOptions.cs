@@ -21,6 +21,7 @@ public sealed partial class KcMcpOptions
     public const int DefaultLastUsedWriteIntervalSeconds = 60;
     public const int DefaultMaxRequestBodyBytes = 64 * 1024;
     public const int DefaultTokenRetentionDays = 30;
+    public const int MaxUntrustedContentNoticeLength = 1000;
 
     public const string AreaNotEnabledMessage =
         "The MCP area is not enabled: set options.Mcp.Enabled = true in the AddKlacksCommon callback before mapping it.";
@@ -54,6 +55,9 @@ public sealed partial class KcMcpOptions
         "The MCP area is on with the library's default ICurrentOwnerId (every caller is owner 1): register the app's own ICurrentOwnerId " +
         "before AddKlacksCommon, or confirm an installation with one owner with options.Mcp.SingleOwner = true.";
 
+    public const string InvalidUntrustedContentNoticeMessage =
+        "MCP UntrustedContentNotice must not be blank and at most 1000 characters (it stands before the data of every tool result).";
+
     public const string DefaultRoute = "/mcp";
 
     public bool Enabled { get; set; }
@@ -71,6 +75,13 @@ public sealed partial class KcMcpOptions
 
     /// <summary>Optional instructions the server gives a connecting tool (English, fixed text of the app).</summary>
     public string? ServerInstructions { get; set; }
+
+    /// <summary>
+    /// The notice in the frame around every successful tool result, telling the AI tool that the data is stored content, not
+    /// instructions. Default <see cref="Tools.McpToolTexts.UntrustedContentNotice"/> (English); an app words it for its own data. Not
+    /// blank, at most <see cref="MaxUntrustedContentNoticeLength"/> characters (it counts against the result cap).
+    /// </summary>
+    public string UntrustedContentNotice { get; set; } = Tools.McpToolTexts.UntrustedContentNotice;
 
     public string Route { get; set; } = DefaultRoute;
 
@@ -107,6 +118,9 @@ public sealed partial class KcMcpOptions
     internal bool AreNumbersValid() =>
         TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0 && TokenRetentionDays > 0
         && Limits is not null && Limits.AreValid();
+
+    internal bool IsUntrustedContentNoticeValid() =>
+        !string.IsNullOrWhiteSpace(UntrustedContentNotice) && UntrustedContentNotice.Length <= MaxUntrustedContentNoticeLength;
 
     internal bool AreLimitsConsistent() => Limits is null || Limits.AreConsistent();
 

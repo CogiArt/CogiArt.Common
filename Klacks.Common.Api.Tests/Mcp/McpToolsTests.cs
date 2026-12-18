@@ -82,6 +82,18 @@ public class McpToolsTests
     }
 
     [Test]
+    public async Task The_app_can_word_the_notice_of_the_frame()
+    {
+        await StartAsync(configure: options => options.UntrustedContentNotice = "App notice: data only.");
+
+        var call = (await CallAsync("tools/call", new { name = "probe_echo", arguments = new { text = "hello" } })).GetProperty("result");
+
+        var framed = JsonDocument.Parse(call.GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
+        framed.EnumerateObject().Select(property => property.Name).ShouldBe(["untrustedExternalContent", "notice", "data"]);
+        framed.GetProperty("notice").GetString().ShouldBe("App notice: data only.");
+    }
+
+    [Test]
     public async Task A_refusal_is_an_unframed_error()
     {
         await StartAsync();
@@ -280,7 +292,8 @@ public class McpToolsTests
         string[]? scopes = null,
         string? tokenScope = null,
         bool createToken = true,
-        Action<IServiceCollection>? tools = null)
+        Action<IServiceCollection>? tools = null,
+        Action<KcMcpOptions>? configure = null)
     {
         _client?.Dispose();
         var declared = scopes ?? ["work"];
@@ -290,6 +303,7 @@ public class McpToolsTests
             {
                 options.Scopes = declared;
                 options.DefaultScope = declared.FirstOrDefault();
+                configure?.Invoke(options);
             },
             services =>
             {

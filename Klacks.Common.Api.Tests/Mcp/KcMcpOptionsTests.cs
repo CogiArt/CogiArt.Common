@@ -114,6 +114,19 @@ public class KcMcpOptionsTests
         Value(options => options.AllowedOrigins = ["https://example.org:8443"]).Mcp.AllowedOrigins.Count.ShouldBe(1);
 
     [Test]
+    public void The_untrusted_content_notice_defaults_to_the_library_text() =>
+        new KcMcpOptions().UntrustedContentNotice.ShouldBe(Klacks.Common.Api.Mcp.Tools.McpToolTexts.UntrustedContentNotice);
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public void A_blank_untrusted_content_notice_stops_the_start(string notice) =>
+        StartFails(options => options.UntrustedContentNotice = notice).ShouldContain(KcMcpOptions.InvalidUntrustedContentNoticeMessage);
+
+    [Test]
+    public void An_untrusted_content_notice_over_1000_characters_stops_the_start() =>
+        StartFails(options => options.UntrustedContentNotice = new string('a', 1001)).ShouldContain(KcMcpOptions.InvalidUntrustedContentNoticeMessage);
+
+    [Test]
     public void Duplicate_scopes_stop_the_start() =>
         StartFails(options => options.Scopes = ["work", "work"]).ShouldContain(KcMcpOptions.InvalidScopeMessage);
 

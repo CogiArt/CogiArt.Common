@@ -63,9 +63,9 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
         return Answer(result);
     }
 
-    private static CallToolResult Answer(McpToolResult result)
+    private CallToolResult Answer(McpToolResult result)
     {
-        var body = result.IsError ? result.Data : McpUntrustedFrame.Wrap(result.Data);
+        var body = result.IsError ? result.Data : McpUntrustedFrame.Wrap(result.Data, options.Value.Mcp.UntrustedContentNotice);
         var text = McpResultCap.Cut(body?.ToJsonString() ?? string.Empty);
         return new CallToolResult { IsError = result.IsError, Content = [new TextContentBlock { Text = text }] };
     }

@@ -15,10 +15,14 @@ public static class McpUntrustedFrame
     public const string DataKey = "data";
 
     /// <param name="data">The result data</param>
-    public static JsonObject Wrap(JsonNode? data) => new()
+    public static JsonObject Wrap(JsonNode? data) => Wrap(data, McpToolTexts.UntrustedContentNotice);
+
+    /// <param name="data">The result data</param>
+    /// <param name="notice">The app's notice (<see cref="KcMcpOptions.UntrustedContentNotice"/>)</param>
+    public static JsonObject Wrap(JsonNode? data, string notice) => new()
     {
         [FlagKey] = true,
-        [NoticeKey] = McpToolTexts.UntrustedContentNotice,
+        [NoticeKey] = notice,
         [DataKey] = data,
     };
 }

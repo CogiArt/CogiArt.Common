@@ -943,7 +943,8 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   OpenWorld))`; the hints have **no defaults**, every tool states them. Checked at start (`McpToolRules`): name
   `^[a-z][a-z0-9_]{0,63}$`, distinct, a description, an object schema, not read-only and destructive at once; a tool registered with
   the SDK directly must state its read-only and destructive hints. The dispatcher answers an unknown tool with InvalidParams, wraps
-  every result in an "untrusted external content" frame, caps it at 60 000 characters and logs only the exception type of a failing
+  every result in an "untrusted external content" frame (its `notice` is `o.Mcp.UntrustedContentNotice`, default the library's English
+  text; since 2026-12-18, P10, the app words it, not blank, at most 1000 characters), caps it at 60 000 characters and logs only the exception type of a failing
   tool. `McpToolResult.Refused(code)` is an error answer without frame. **The library does not validate the arguments against the
   tool's `InputSchema`** (the schema is only shown to the client): every argument in `McpToolCall.Arguments` is untrusted input of
   the caller, and the tool checks type, range, length and ownership itself before it uses it.
