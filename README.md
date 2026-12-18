@@ -1388,17 +1388,57 @@ A guard keeps storage and console out of the entry.
 
 #### Switching Distill to this area
 
-- **Not verified against Distill's model:** tables, columns and routes were taken over with Distill's names (`owner_account`,
-  `owner_session`, `owner_recovery_code`, `sign_in_event`, `auth_throttle`; `api/session/...`), but the library adds rows and keys of
-  its own to `auth_throttle` (strike markers, strike budget, known-good addresses) and was not diffed against Distill's snapshot; run
-  `dotnet ef migrations add` once before the switch and read the result.
+- **Data take-over is proven** against Distill `29f480b2` (see "Proven against Distill's data" below): the stored TOTP secret, the
+  recovery-code rows and the password hash work unchanged; the schema differs in three Distill-only columns and four check constraints,
+  which Distill handles in its own model at the switch.
 - Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
   kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
 - Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
-  `SchemeName`), set `CookieName` to its cookie. Whether Distill's stored TOTP secrets open with `SecretPurpose` set to Distill's purpose is **not
-  verified** (it needs the same protector chain and payload encoding); if not, the owner sets up the authenticator again after the switch.
+  `SchemeName`), set `CookieName` to its cookie. Keep `AddDistillDataProtection` unchanged (application name `Klacks.Distill`, same key
+  ring folder, same DPAPI/certificate) and set `Auth.SecretPurpose = "Klacks.Distill.Secrets.v1"`, `Auth.TotpIssuer = "Distill"`: then
+  the stored authenticator secrets open and no owner has to set up the authenticator again.
 - Pennino's server mode (plan section 11 item 2, O3/A12): `RequireSetupCode` + `SetupCodeFile`, authenticator at setup, `--setup-link`
   for the first owner, `--reset-owner --confirm` as the recovery path.
+
+#### Proven against Distill's data (Distill `29f480b2`, 2026-12-18)
+
+The fixture `Klacks.Common.Api.Tests/Auth/ReferenceAppFixtures/` was produced once by Distill's own code, compiled unchanged from its
+repository (`DataProtectionSecretProtector`, `AspNetOwnerPasswordHasher`, `OwnerSecondFactor.Protect`/`NewRecoveryCodes`, `Base32`,
+`Totp`, `RecoveryCodes`), with a throwaway **test** key ring (keys unencrypted at rest; Distill wraps them with DPAPI or a certificate,
+which does not change the payload). Tests: `ReferenceAppTotpSecretTests`, `ReferenceAppHashTests` (unit), `ReferenceAppRecoveryCodeTests`
+(integration, rows inserted by raw SQL with Distill's column names).
+
+| Point | Proven | Condition / difference |
+| --- | --- | --- |
+| TOTP secret | `DataProtectionOwnerTotpSecretProtector` with `SecretPurpose = "Klacks.Distill.Secrets.v1"` opens Distill's stored value; `OwnerSecondFactor.MatchTotp` accepts Distill's code of the step and the steps ±1, refuses ±2 and a step at or before `totp_last_step` | The Data Protection **application name** is part of the purpose chain: it must stay `Klacks.Distill` (Distill `Infrastructure/Security/DataProtectionSetup.cs:20,55`); another name or purpose does not open it (tested). A key past its expiry still opens it, with automatic key generation off (tested) |
+| `Totp` / `Base32` | Library `Totp.Code` gives Distill's codes for five steps, `Base32` round-trips Distill's text | Same rules (6 digits, 30 s, ±1 step, last-step rule, SHA-1, no padding written, case/space/padding ignored on read). Only API differences: Distill `Totp.Code` takes an optional `digits` (`Domain/Services/Totp.cs:32`, library `Auth/SecondFactor/Totp.cs:29` fixed 6); the issuer is a constant `"Distill"` there (`Domain/Constants/TotpDefaults.cs:23`) and `Auth.TotpIssuer` here; enrolment ids are checked to 64 characters there (`TotpDefaults.cs:22`) and made of 16 random bytes here (`TotpDefaults.cs:21`), in memory only |
+| Recovery codes | Each Distill row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, `TryUseRecoveryCodeAsync` is true once, then false, and the code no longer matches | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
+| Password hash | Distill's owner hash verifies as `Correct` (not `CorrectRehashNeeded`), a wrong password as `Wrong` | Both `PasswordHasher<T>` V3 with default options (Distill `Infrastructure/Security/AspNetOwnerPasswordHasher.cs`, library `Auth/Accounts/AspNetOwnerPasswordHasher.cs`) |
+| Enum numbers | `OwnerAuthMethod` 0–3, `SignInEventKind` 0–19, `DevicePlatform` 0–6, `DeviceBrowser` 0–4, `OwnerPasswordCheck` 0–2 equal | Distill-only: kinds 20–25 (its app kinds), outcomes `Announced = 2`, `Reminder = 3` (`Domain/Enums/SignInEventOutcome.cs:17,18`); the library's checks (`>= 0`) allow them and the log answers them as numbers |
+| Throttle keys | `pw:global`, `pw:ip:`, `pwchange:session:`, `rc:global`, `rc:shadow`, `rc:ip:`, `stepup:session:`, session ids as `N`, IPv6 by /64 equal | Distill-only `pk:ip:`, `cx:ip:` (`Domain/Services/AuthThrottleCounters.cs:40,41`) stay its own; library-only `pw:strike:`, `pw:strikes`, `pw:good:` (`Auth/Throttle/AuthThrottleCounters.cs:30-32`) are new rows in the same table, no schema change |
+
+**Schema diff.** EF's own model differ (`IMigrationsModelDiffer`, what `dotnet ef migrations add` runs) between Distill's
+`Infrastructure/Persistence/Migrations/DistillDbContextModelSnapshot.cs` and the library model (`ApplyKlacksCommonConfigurations(... |
+Auth)`, snake_case), restricted to the five tables: table names, column names, types, nullability, max lengths, primary keys, indexes
+(`ix_owner_session_token_hash` unique, `ix_owner_session_owner_id`, `ix_owner_recovery_code_owner_id`, `ix_sign_in_event_occurred_utc`),
+the cascades to `owner_account` and the other check constraints are **equal**. Neither side has a model default on these tables. The
+differences, and what Distill does at the switch:
+
+| Table.column / constraint | Distill (snapshot line) | Library | Without action | Distill at the switch |
+| --- | --- | --- | --- | --- |
+| `owner_session.passkey_verified_utc` | `timestamp with time zone NULL` (1535) | not mapped | `DROP COLUMN` (passkey step-up state lost) | map as shadow property on the library's `OwnerSession` |
+| `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | not mapped | `DROP COLUMN` (the recovery restriction is lost) | map as shadow property; the library's issuer never sets it, so Distill must derive it from `auth_method = 2` (as its own migration did) or set it after a recovery-code sign-in, or a library-opened recovery session is **not** restricted |
+| `sign_in_event.effective_utc` | `timestamp with time zone NULL` (1584) | not mapped | `DROP COLUMN` (when announced changes take effect is lost) | map as shadow property on the library's `SignInEvent` |
+| `ck_owner_session_auth_method` | `auth_method IN (0, 1, 2, 3)` (1564) | `auth_method >= 0` (`Auth/AuthTables.cs:44`) | dropped and re-added looser | accept (or override with the same name) |
+| `ck_sign_in_event_kind` / `_method` / `_outcome` | `IN (0..25)` / `IN (0..3)` / `IN (0..3)` (1838, 1840, 1842) | `>= 0` (`Auth/AuthTables.cs:47-49`) | dropped and re-added looser | accept (open upwards for app kinds) |
+
+With the three shadow properties (`Property<DateTime?>("PasskeyVerifiedUtc")`, `Property<bool>("RecoveryRestricted")` on `OwnerSession`,
+`Property<DateTime?>("EffectiveUtc")` on `SignInEvent`) the differ leaves only the four check-constraint swaps (run, 2026-12-18). Not
+covered by this diff (outside the five tables): Distill's foreign keys **into** these tables, from `mcp_access_token`, `owner_passkey`,
+`owner_preference`, `pending_security_change` (to `owner_account`) and `sign_in_cancel_notice` (to `owner_session`) (snapshot 2375–2464),
+must be re-pointed to the library's `OwnerAccount`/`OwnerSession` types, or EF drops them; Distill then runs `dotnet ef migrations add`
+once and expects nothing beyond the four constraint swaps. No library model change is needed: no difference loses or corrupts data
+the library itself owns.
 
 #### Deviations from Distill
 
@@ -1413,6 +1453,8 @@ A guard keeps storage and console out of the entry.
 #### Not verified / residual risks
 
 - Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+- Distill take-over: proven with data its code produced, not with a copy of a live Distill database; the DPAPI/certificate wrap of
+  its key files and the foreign keys of its own tables into the Auth tables were not run through the library.
 - A real reverse proxy and Linux not run with Auth.
 - The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
 - Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
