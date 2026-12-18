@@ -40,6 +40,7 @@ internal static class McpServiceCollectionExtensions
         where TContext : DbContext
     {
         services.TryAddScoped<IMcpTokenVisibility, OwnMcpTokenVisibility>();
+        services.TryAddScoped<IMcpOwnerGate, AlwaysActiveMcpOwnerGate>();
         services.AddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
         services.AddScoped<McpTokenService>();
         services.AddSingleton<McpFailureBrake>();

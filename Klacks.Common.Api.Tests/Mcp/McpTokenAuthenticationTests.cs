@@ -381,6 +381,30 @@ public class McpTokenAuthenticationTests
     }
 
     [Test]
+    public async Task A_token_of_an_owner_the_app_disabled_signs_in_nothing()
+    {
+        var gate = new SwitchableOwnerGate();
+        await StartAsync(services: services => services.AddSingleton<IMcpOwnerGate>(gate));
+        var token = await CreateTokenAsync(null);
+        using var before = await SendAsync(Probe, $"Bearer {token.Token}");
+        before.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        gate.Disable(Owner);
+        using var after = await SendAsync(Probe, $"Bearer {token.Token}");
+
+        await ShouldBeTheChallengeAsync(after);
+    }
+
+    [Test]
+    public async Task By_default_every_owner_is_active()
+    {
+        await StartAsync();
+
+        using var scope = _app!.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IMcpOwnerGate>().ShouldBeOfType<AlwaysActiveMcpOwnerGate>();
+    }
+
+    [Test]
     public async Task Off_the_mcp_route_a_token_signs_in_nothing_and_counts_nothing_even_as_the_only_scheme()
     {
         await StartAsync(limits => limits.FailedSignInsPerAddress = 1);
@@ -424,7 +448,7 @@ public class McpTokenAuthenticationTests
         McpCallerReader.Read(null).ShouldBeNull();
     }
 
-    private async Task StartAsync(Action<KcMcpLimits>? limits = null)
+    private async Task StartAsync(Action<KcMcpLimits>? limits = null, Action<IServiceCollection>? services = null)
     {
         _app = await McpTestHost.StartAsync(
             app =>
@@ -439,7 +463,7 @@ public class McpTokenAuthenticationTests
                 options.Scopes = ["work", "all"];
                 limits?.Invoke(options.Limits);
             },
-            null,
+            services,
             _logs,
             _time,
             services => services.AddScoped<IMcpTokenRepository>(provider =>

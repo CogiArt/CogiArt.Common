@@ -21,7 +21,8 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// token is refused with 429 too, but a well-formed one still goes to the lookup, so a spray from many addresses cannot lock out
 /// legitimate clients; above the failed-lookup ceiling a failing lookup is answered 429 after the configured delay, a succeeding one
 /// passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's
-/// prefix; its SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment signs in.
+/// prefix; its SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment, whose owner
+/// the app's <see cref="IMcpOwnerGate"/> calls active, signs in (an inactive owner's token fails like an unknown one).
 /// Every failure with a header present (two headers, an empty value, another scheme, wrong shape, unknown, revoked or expired token)
 /// counts for the brake; every refusal gets the same answer: 401 with <c>WWW-Authenticate: Bearer</c> and an empty body. The last use
 /// is written at most once per interval. Neither header nor token nor hash is logged. Every failure is counted before any wait the
@@ -34,6 +35,7 @@ public sealed class McpTokenAuthenticationHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     IMcpTokenRepository tokens,
+    IMcpOwnerGate owners,
     McpFailureBrake brake,
     IOptions<Core.KlacksCommonOptions> options,
     TimeProvider time)
@@ -82,6 +84,11 @@ public sealed class McpTokenAuthenticationHandler(
         var token = wellFormed
             ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, CancellationToken.None)
             : null;
+        if (token is not null && !await owners.IsOwnerActiveAsync(token.OwnerId, CancellationToken.None))
+        {
+            token = null;
+        }
+
         if (token is null)
         {
             var overCeiling = wellFormed && brake.LookupCeilingReached();

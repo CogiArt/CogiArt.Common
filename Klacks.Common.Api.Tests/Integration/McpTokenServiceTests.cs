@@ -224,6 +224,22 @@ public class McpTokenServiceTests
         (await Rows()).Single().LastUsedUtc.ShouldBe(first.AddSeconds(61));
     }
 
+    [Test]
+    public async Task Revoking_every_token_of_an_owner_ignores_visibility_and_spares_other_owners()
+    {
+        await Service(Owner).CreateAsync("one", null, CancellationToken.None);
+        await Service(Owner).CreateAsync("two", null, CancellationToken.None);
+        await Service(OtherOwner).CreateAsync("other", null, CancellationToken.None);
+
+        var revoked = await Service(OtherOwner).RevokeAllForOwnerAsync(Owner, CancellationToken.None);
+
+        revoked.ShouldBe(2);
+        var rows = await Rows();
+        rows.Where(row => row.OwnerId == Owner).ShouldAllBe(row => row.RevokedUtc == Start.UtcDateTime);
+        rows.Single(row => row.OwnerId == OtherOwner).RevokedUtc.ShouldBeNull();
+        (await Service(OtherOwner).RevokeAllForOwnerAsync(Owner, CancellationToken.None)).ShouldBe(0);
+    }
+
     private McpTokenService Service(int owner, IMcpTokenVisibility? visibility = null)
     {
         var ownerId = new FixedOwner(owner);

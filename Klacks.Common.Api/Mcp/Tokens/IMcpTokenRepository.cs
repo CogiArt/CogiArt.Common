@@ -23,4 +23,7 @@ public interface IMcpTokenRepository
 
     /// <summary>Revokes a visible token; true when it is (now or already) revoked, false when no visible token has the id.</summary>
     Task<bool> RevokeAsync(Guid id, Expression<Func<McpAccessToken, bool>> visible, DateTime revokedUtc, CancellationToken cancellationToken);
+
+    /// <summary>Revokes every not yet revoked token of the owner (expired ones included) and returns how many it revoked.</summary>
+    Task<int> RevokeAllForOwnerAsync(int ownerId, DateTime revokedUtc, CancellationToken cancellationToken);
 }

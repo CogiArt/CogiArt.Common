@@ -27,7 +27,8 @@ public sealed class McpJobContext
     public IServiceProvider Services { get; }
 
     /// <summary>
-    /// True while the job's token is neither revoked nor expired, read from the database at this moment. A job calls it right before it
+    /// True while the job's token is neither revoked nor expired, read from the database at this moment, and its owner is active
+    /// (<see cref="Tokens.IMcpOwnerGate"/>). A job calls it right before it
     /// persists a result and persists nothing when it is false (a revocation may arrive between the last cancellation check and the write).
     /// </summary>
     public Task<bool> IsTokenActiveAsync(CancellationToken cancellationToken) => _isTokenActive(cancellationToken);

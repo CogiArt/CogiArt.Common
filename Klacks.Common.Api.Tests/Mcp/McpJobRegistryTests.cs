@@ -28,6 +28,7 @@ namespace Klacks.Common.Api.Tests.Mcp;
 public class McpJobRegistryTests
 {
     private const int Owner = 7;
+    private const int OtherOwner = 8;
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     private WebApplication? _app;
@@ -142,6 +143,50 @@ public class McpJobRegistryTests
     }
 
     [Test]
+    public async Task A_job_of_an_owner_the_app_disabled_reads_its_token_as_not_active()
+    {
+        var gate = new SwitchableOwnerGate();
+        await StartAsync(services: services => services.AddSingleton<IMcpOwnerGate>(gate));
+        var caller = await CallerAsync();
+        var gateOpen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = Registry.TryStart(caller, async (context, _) =>
+        {
+            await gateOpen.Task;
+            return JsonValue.Create(await context.IsTokenActiveAsync(CancellationToken.None));
+        });
+
+        gate.Disable(Owner);
+        gateOpen.SetResult();
+
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+        status.Result!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Revoking_every_token_of_an_owner_cancels_the_owners_running_jobs_and_spares_other_owners()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var other = await CallerAsync(OtherOwner);
+        Func<McpJobContext, CancellationToken, Task<JsonNode?>> forever = async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return null;
+        };
+        var mine = Registry.TryStart(caller, forever);
+        var theirs = Registry.TryStart(other, forever);
+
+        await using (var scope = _app!.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<McpTokenService>().RevokeAllForOwnerAsync(Owner, CancellationToken.None)).ShouldBe(1);
+        }
+
+        (await Registry.WaitAsync(mine.JobId!.Value, caller.TokenId, CancellationToken.None))!.State.ShouldBe(McpJobState.Cancelled);
+        Registry.Find(theirs.JobId!.Value, other.TokenId)!.State.ShouldBe(McpJobState.Running);
+        Registry.CancelFor(other.TokenId);
+    }
+
+    [Test]
     public async Task Stopping_the_app_cancels_every_job()
     {
         await StartAsync();
@@ -221,25 +266,25 @@ public class McpJobRegistryTests
 
     private McpJobRegistry Registry => _app!.Services.GetRequiredService<McpJobRegistry>();
 
-    private async Task StartAsync(Action<KcMcpLimits>? limits = null)
+    private async Task StartAsync(Action<KcMcpLimits>? limits = null, Action<IServiceCollection>? services = null)
     {
         _app = await McpTestHost.StartAsync(
             app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName),
             options => limits?.Invoke(options.Limits),
-            null,
+            services,
             _logs,
             _time);
         _client = _app.GetTestClient();
     }
 
-    private async Task<McpCaller> CallerAsync()
+    private async Task<McpCaller> CallerAsync(int owner = Owner)
     {
-        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, new { label = "jobs" });
+        using var response = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, new { label = "jobs" }, owner);
         var created = (await response.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
-        return new McpCaller(created.Id, Owner, created.Scope);
+        return new McpCaller(created.Id, owner, created.Scope);
     }
 
-    private async Task<HttpResponseMessage> OwnerAsync(HttpMethod method, string path, object? body = null)
+    private async Task<HttpResponseMessage> OwnerAsync(HttpMethod method, string path, object? body = null, int owner = Owner)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
@@ -247,7 +292,7 @@ public class McpJobRegistryTests
             request.Content = JsonContent.Create(body);
         }
 
-        request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, Owner.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        request.Headers.TryAddWithoutValidation(TestOwnerAuthenticationHandler.Header, owner.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return await _client.SendAsync(request);
     }
 }

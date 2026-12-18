@@ -56,5 +56,10 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
         return changed == 1 || await Tokens().Where(visible).AnyAsync(token => token.Id == id, cancellationToken);
     }
 
+    public Task<int> RevokeAllForOwnerAsync(int ownerId, DateTime revokedUtc, CancellationToken cancellationToken) =>
+        context.Set<McpAccessToken>()
+            .Where(token => token.OwnerId == ownerId && token.RevokedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedUtc, revokedUtc), cancellationToken);
+
     private IQueryable<McpAccessToken> Tokens() => context.Set<McpAccessToken>().AsNoTracking();
 }

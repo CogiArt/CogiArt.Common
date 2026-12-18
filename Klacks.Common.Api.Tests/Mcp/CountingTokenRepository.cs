@@ -34,6 +34,9 @@ internal sealed class CountingTokenRepository(IMcpTokenRepository inner, Countin
     public Task<bool> RevokeAsync(Guid id, Expression<Func<McpAccessToken, bool>> visible, DateTime revokedUtc, CancellationToken cancellationToken) =>
         inner.RevokeAsync(id, visible, revokedUtc, cancellationToken);
 
+    public Task<int> RevokeAllForOwnerAsync(int ownerId, DateTime revokedUtc, CancellationToken cancellationToken) =>
+        inner.RevokeAllForOwnerAsync(ownerId, revokedUtc, cancellationToken);
+
     internal sealed class Counter
     {
         private int _value;

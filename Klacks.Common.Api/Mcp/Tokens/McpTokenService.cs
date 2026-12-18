@@ -9,7 +9,8 @@ namespace Klacks.Common.Api.Mcp.Tokens;
 
 /// <summary>
 /// Creates, lists and revokes MCP tokens for the current owner; a revocation is written first and then cancels the token's running
-/// jobs. Works without HTTP, so a headless host can manage tokens too.
+/// jobs. <see cref="RevokeAllForOwnerAsync"/> is for the app when it disables a user. Works without HTTP, so a headless host can manage
+/// tokens too.
 /// </summary>
 /// <param name="tokens">The token store</param>
 /// <param name="visibility">The app's rule which tokens the caller sees and may revoke</param>
@@ -88,5 +89,19 @@ public sealed class McpTokenService(
 
         jobs?.CancelFor(id);
         return true;
+    }
+
+    /// <summary>
+    /// Revokes every token of the owner, whatever the visibility hook and the current owner say, and then cancels the owner's running
+    /// jobs. For the app when it disables or deletes a user; it has no route, the app decides who may call it.
+    /// </summary>
+    /// <param name="ownerId">The owner whose tokens stop working</param>
+    /// <param name="cancellationToken">Ends the write early</param>
+    /// <returns>How many tokens were revoked now</returns>
+    public async Task<int> RevokeAllForOwnerAsync(int ownerId, CancellationToken cancellationToken)
+    {
+        var revoked = await tokens.RevokeAllForOwnerAsync(ownerId, time.GetUtcNow().UtcDateTime, cancellationToken);
+        jobs?.CancelForOwner(ownerId);
+        return revoked;
     }
 }

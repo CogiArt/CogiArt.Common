@@ -118,12 +118,18 @@ public sealed class McpJobRegistry(
     /// <summary>Cancels every running job of the token (called after its revocation is written); a job that ended meanwhile is
     /// skipped, the others are still cancelled.</summary>
     /// <param name="tokenId">The revoked token</param>
-    public void CancelFor(Guid tokenId)
+    public void CancelFor(Guid tokenId) => Cancel(job => job.Caller.TokenId == tokenId);
+
+    /// <summary>Cancels every running job of the owner's tokens (called after all its tokens were revoked).</summary>
+    /// <param name="ownerId">The owner whose tokens were revoked</param>
+    public void CancelForOwner(int ownerId) => Cancel(job => job.Caller.OwnerId == ownerId);
+
+    private void Cancel(Func<Job, bool> matches)
     {
         List<Job> running;
         lock (_gate)
         {
-            running = _jobs.Values.Where(job => job.Caller.TokenId == tokenId && job.State == McpJobState.Running).ToList();
+            running = _jobs.Values.Where(job => matches(job) && job.State == McpJobState.Running).ToList();
         }
 
         foreach (var job in running)
@@ -145,7 +151,7 @@ public sealed class McpJobRegistry(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller.TokenId, cancellationToken));
+            var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller, cancellationToken));
             result = await work(context, job.Cancellation.Token);
             state = McpJobState.Succeeded;
         }
@@ -168,11 +174,12 @@ public sealed class McpJobRegistry(
         }
     }
 
-    private async Task<bool> IsActiveAsync(Guid tokenId, CancellationToken cancellationToken)
+    private async Task<bool> IsActiveAsync(McpCaller caller, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IMcpTokenRepository>()
-            .IsActiveAsync(tokenId, time.GetUtcNow().UtcDateTime, cancellationToken);
+                   .IsActiveAsync(caller.TokenId, time.GetUtcNow().UtcDateTime, cancellationToken)
+               && await scope.ServiceProvider.GetRequiredService<IMcpOwnerGate>().IsOwnerActiveAsync(caller.OwnerId, cancellationToken);
     }
 
     private void Drop(DateTimeOffset now, KcMcpLimits limits)

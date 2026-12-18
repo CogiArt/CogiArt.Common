@@ -805,6 +805,14 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `MaxActiveTokensPerOwner` (10) active per owner (checked under a table lock), revocation is idempotent, `last_used_utc` is written
   at most every `LastUsedWriteIntervalSeconds` (60). Which tokens an owner sees and revokes: `IMcpTokenVisibility` (default: the
   owner's own tokens, by `ICurrentOwnerId`); register your own before `AddKlacksCommon` to widen it (e.g. an admin).
+- **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
+  app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
+  `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddKlacksCommon` (scoped; asked at every sign-in and by
+  `McpJobContext.IsTokenActiveAsync`, so it gets only the owner id, never an `HttpContext`), and/or call
+  `McpTokenService.RevokeAllForOwnerAsync(ownerId, ct)` when it disables the user (revokes every token of that owner, ignoring
+  `IMcpTokenVisibility` and `ICurrentOwnerId`, then cancels the owner's running jobs; no route, the app decides who may call it).
+  Default gate `AlwaysActiveMcpOwnerGate`: every owner is active. `IMcpTokenRepository` gained `RevokeAllForOwnerAsync` (breaking
+  for an app that implements the repository itself).
 - **Sign-in only on the MCP route:** the scheme `KcMcpAuthentication.SchemeName` (`KlacksCommonMcpToken`) answers only on endpoints
   with `McpEndpointMetadata`; it is **never** the default scheme, and the MCP route accepts nothing else (policy
   `KcMcpAuthentication.PolicyName`). The caller is in the tool call as `McpCaller(TokenId, OwnerId, Scope)`.
