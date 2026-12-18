@@ -246,6 +246,32 @@ describe('KcDeviceCardComponent', () => {
       expect(field('kc-devices-connect')).not.toBeNull();
     });
 
+    it('cancels a waiting code when the page is left, quietly', async () => {
+      await create();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await showCode();
+      http.expectOne(CODE_URL).flush({ code: 'ABCD-EFGH', expiresUtc: new Date(Date.now() + 600_000).toISOString(), link: null });
+      await settle(fixture);
+
+      fixture.destroy();
+      http
+        .expectOne((request) => request.method === 'DELETE' && request.url === CODE_URL)
+        .flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(notifier.error).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(4000);
+      http.expectNone(CODE_URL);
+    });
+
+    it('leaves nothing to cancel when the page is left without a waiting code', async () => {
+      await create();
+      await click(field('kc-devices-connect'));
+
+      fixture.destroy();
+
+      http.expectNone((request) => request.method === 'DELETE');
+    });
+
     it('shows the refusal of a full device list', async () => {
       await create();
       await showCode();

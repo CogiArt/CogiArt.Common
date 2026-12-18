@@ -6,7 +6,7 @@
  * (a fresh sign-in may be asked for first, the app's step-up handles that). The code is shown large in two groups with a countdown, a
  * copy button and, when the app has a link scheme, a button that hands the link to the system so the app's client opens (the code
  * never enters the address of this page). While the code waits the panel asks for its state every two seconds: paired ends the panel
- * with the new device, burnt or expired shows why and offers a new code; a code being written (Reserved) still waits. Closing cancels a waiting code and drops it from memory.
+ * with the new device, burnt or expired shows why and offers a new code; a code being written (Reserved) still waits. Closing the panel or leaving the page cancels a waiting code (best effort, without a message) and drops it from memory.
  * @param settings - The settings of the Devices area (scopes, link scheme, server origin)
  * @param paired - Emits the id of the device made from the code
  * @param closed - Emits when the owner closes the panel
@@ -93,6 +93,7 @@ export class KcPairingDialogComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => {
+      if (this.isWaiting()) this.page.cancelCode().subscribe();
       this.stopTimers();
       if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
     });
@@ -144,11 +145,15 @@ export class KcPairingDialogComponent {
   }
 
   protected close(): void {
-    const waiting = this.created() !== null && this.ended() === null;
+    const waiting = this.isWaiting();
     this.stopTimers();
     this.created.set(null);
     if (waiting) this.page.cancelCode().subscribe();
     this.closed.emit();
+  }
+
+  private isWaiting(): boolean {
+    return this.created() !== null && this.ended() === null;
   }
 
   private startTimers(): void {
