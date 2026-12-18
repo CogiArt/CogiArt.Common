@@ -23,7 +23,7 @@ namespace Klacks.Common.Api.Mcp.Auth;
 /// passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's
 /// prefix; its SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment, whose owner
 /// the app's <see cref="IMcpOwnerGate"/> calls active, signs in (an inactive owner's token fails like an unknown one).
-/// Every failure with a header present (two headers, an empty value, another scheme, wrong shape, unknown, revoked or expired token)
+/// Every failure with a header present (two headers, another scheme, a bearer without token, wrong shape, unknown, revoked or expired token)
 /// counts for the brake; every refusal gets the same answer: 401 with <c>WWW-Authenticate: Bearer</c> and an empty body. The last use
 /// is written at most once per interval. Neither header nor token nor hash is logged. Every failure is counted before any wait the
 /// client could cancel (the lookup itself ignores the client's abort), so aborting a request never saves a guess. Off the route the
