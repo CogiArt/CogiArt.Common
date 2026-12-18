@@ -711,3 +711,31 @@ these commits.
   via the configure callback.
 - **Still open:** a sustained flood blocks pairing while it lasts and burns a waiting code after about 50 s (accepted trade-off of the
   decided numbers); no real client and no server mode behind a real proxy run.
+
+### 8.18 Outbound cookies and body deadlines (2026-12-18)
+
+Side finding of the MCP client spike (`docs/proposals/2026-12-18-third-app-master-agent.md`, "Spike 2026-12-18"). README section 6
+("Outbound cookies and body deadlines").
+
+- **Cookies:** the library's six named clients (`llm`, `llm-sync`, `llm-discovery`, `cloud-stt` through `LlmHttpClientSetup`;
+  `local-stt`, `local-cleanup`) had `SocketsHttpHandler`s without `UseCookies = false`, so the default cookie store kept a
+  provider's `Set-Cookie` and sent it back on the next request of the same cached handler (proved red on all six by
+  `OutboundCookieTests`). All six now set `UseCookies = false` next to `AllowAutoRedirect = false` and `UseProxy = false`.
+  Guards: `OutboundPrimaryHandlerGuardTests` (registered names read from the registrations and pinned; each primary handler checked;
+  only the three setup files may call `AddHttpClient(` and each must switch cookies and redirects off). Not the library's to switch:
+  an app's own primary handler from `ILlmHttpClientCustomizer` and the client of an app's `ICloudSpeechProviderSource` (README sample
+  and demo now show `UseCookies = false`).
+- **Body deadlines:** every call site that reads an answer was checked. Covered before: local speech (health without body,
+  transcription, model list, installation without body), voice (synthesis, models check), cloud recognition, provider probe (no body),
+  model list and model test of the sync client (linked `CancelAfter` into the read), the plain model calls and provider model lists
+  (`ResponseContentRead` under `HttpClient.Timeout`), the cleanup completion (the caller's budget from `SpeechCleaner`; the shared
+  speech-step limit is unchanged). **Gap:** the two streaming paths (`BaseHttpLlmProviderClient.PostStreamAsync` for the
+  OpenAI-compatible family, Gemini, Mistral and DeepSeek; Anthropic's `ProcessStreamAsync`) read with `ResponseHeadersRead` and only
+  the caller's token, so a provider that stalled after its headers (success or error body) held the call forever. Now
+  `LlmStreamDeadline` links the caller's token with `CancelAfter(client.Timeout)` over send, error body and every line; a deadline ends
+  as a failed stream (`ProviderStreamReader`: not cancelled, not transient), a caller's cancel still ends as cancelled. Tests:
+  `ResponseBodyDeadlineTests` (red first for the four stream cases; the plain call and the caller cancel as characterization),
+  `SpeechBodyDeadlineTests` (characterization).
+- **BREAKING:** a streamed model call that runs longer than the client's `Timeout` (5 minutes on `llm`) now fails; an app that sets an
+  infinite `Timeout` keeps only its own token. No library code read or set a cookie (grepped `Llm`, `LlmSpeech`, `Speech`), so no
+  library provider relied on one; a provider behind a cookie-based load balancer or session (sticky routing) loses that affinity.

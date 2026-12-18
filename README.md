@@ -491,8 +491,22 @@ removes the `IHostedService` registration whose implementation type is `SpeechMo
 Outbound HTTP of the speech area (the exact list of every calling file of the library, LLM included, is in section 7): `LocalSttClient` (health, model list, model installation, transcription; named client `local-stt`, with
 `LocalSttApiKeyHandler`), `CloudSttClient` (only through the client the app's `ICloudSpeechProviderSource` hands over),
 `LocalCleanupClient` (health, completion; named client `local-cleanup`, never a key) and `LocalTtsClient` (synthesis and the voice
-check, on `local-stt`). The two named clients follow no redirect, use no proxy, have no own timeout (every call has its own limit) and
-no own log lines.
+check, on `local-stt`). The two named clients follow no redirect, use no proxy, keep and send no cookie, have no own timeout (every
+call has its own limit, the answer body included) and no own log lines.
+
+**Outbound cookies and body deadlines (2026-12-18).** Every primary handler the library registers (`llm`, `llm-sync`,
+`llm-discovery`, `cloud-stt`, `local-stt`, `local-cleanup`) is a `SocketsHttpHandler` with `AllowAutoRedirect = false`,
+`UseProxy = false` and `UseCookies = false`: a `Set-Cookie` of a provider or service never comes back on a later request (pinned by
+`OutboundPrimaryHandlerGuardTests`, on the wire by `OutboundCookieTests`). Two handlers are the app's and the library cannot switch
+them: a primary handler an app returns from `ILlmHttpClientCustomizer.CreatePrimaryHandler`, and the client an app hands over through
+`ICloudSpeechProviderSource` (the sample below and the demo build it with `UseCookies = false`; an app must do the same). Every call
+that reads an answer has a limit that covers the body, not only the headers (`HttpClient.Timeout` with
+`HttpCompletionOption.ResponseHeadersRead` ends with the headers): the speech, model-list, probe and installation calls pass their own
+linked limit into the read, the plain model calls read with `ResponseContentRead` under the client's `Timeout` (5 minutes, 30 s on
+`llm-sync`), the local cleanup completion runs under the caller's budget (the shared speech-step limit), and a **streamed** model call
+(OpenAI-compatible family, Gemini, Mistral, DeepSeek, Anthropic) is now cancelled after the client's `Timeout` as a whole
+(`LlmStreamDeadline`; pinned by `ResponseBodyDeadlineTests`, speech by `SpeechBodyDeadlineTests`). **BREAKING:** a healthy stream that
+runs longer than the client's `Timeout` (5 minutes on `llm`) now ends as a failed stream; before, it could run without end.
 
 For an app's own outbound-HTTP guard: see section 7, "Outbound HTTP: exact files".
 
@@ -528,6 +542,10 @@ public sealed class AppCloudSpeechProviders(AppModelSettings settings, IHttpClie
         return client;                                          // the library disposes it after the call
     }
 }
+
+// registration of that client: no redirects, no cookies (a provider's Set-Cookie must not come back)
+services.AddHttpClient("app-guarded-llm")
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 ```
 
 A setting whose host is not one of the three (a local model server, another provider) names no cloud speech provider; the cloud models
@@ -789,6 +807,7 @@ Llm/Clients/ILlmHttpClientCustomizer.cs
 Llm/Clients/LlmHttpClientLimits.cs
 Llm/Clients/LlmHttpClientNames.cs
 Llm/Clients/LlmHttpClientSetup.cs
+Llm/Clients/LlmStreamDeadline.cs
 Llm/Clients/NoLlmHttpClientCustomizer.cs
 Llm/Clients/SizeCappedContent.cs
 Llm/LlmServiceCollectionExtensions.cs
