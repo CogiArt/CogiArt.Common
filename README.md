@@ -27,7 +27,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); not yet run against a real MCP client |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
-| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run); passkeys not built (next) |
+| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run); passkeys not built (next) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -1487,6 +1487,77 @@ app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName);             // token ro
 | `POST api/session/totp/disable` | OwnerWrite, fresh | local mode only, with a code |
 | `POST api/session/recovery-codes` | OwnerWrite, fresh | new codes once (current code unless the session signed in with a recovery code) |
 
+#### Recovery restriction (a2, 2026-12-18)
+
+A session opened with a recovery code (the owner lost the phone, or a stranger has the password and one printed code) is restricted for
+its whole life. Rules ported from Distill `46ed2599` (`Domain/Models/OwnerSession.cs`, `UnrestrictedSessionRequirement`,
+`UnrestrictedRouteGuardTests`, `docs/api.md` "Recovery restriction"):
+
+- **Flag** `owner_session.recovery_restricted` (`OwnerSession.RecoveryRestricted`, `boolean NOT NULL`, Distill's column name and type), set
+  by `OwnerSessionIssuer.OpenAsync(..., recoveryRestricted)` when the row is inserted: true for the recovery-code sign-in, false for
+  password + code, password alone and the setup. Never derived from `auth_method` and never changed later: a step-up and setting up a new
+  authenticator (which turns `auth_method` into `PasswordTotp`) keep it. `ValidatedOwnerSession.RecoveryRestricted` carries it to the request.
+- **Places:** a restricted sign-in pushes out only restricted sessions when the 10 places are full and is refused (401) when too few are
+  active, so it never ends the owner's own sessions (Distill `OwnerSessionRepository.AddAsync`).
+- **Gate, fail closed:** every owner route of the library carries the recovery gate (`RequireUnrestrictedOwnerSession`, metadata
+  `KcRecoveryGateMetadata`); a restricted session passes only routes marked `AllowRecoveryRestrictedSession` (`KcRecoveryAllowedMetadata`).
+  Refused: **403**, `X-Kc-Restricted: recovery`, no body (Distill: 403 + `X-Distill-Restricted: recovery`, no body); the gate runs before the
+  freshness check, so the answer never carries `X-Kc-Fresh-Sign-In` (no step-up lifts the restriction). Without a session of the Auth area
+  (another scheme, Auth off) the gate lets the request through. `RecoveryRestrictionRouteGuardTests` lists the allowed routes; a new owner
+  route is refused to a restricted session until it is listed there.
+
+| Allowed to a restricted session | Distill source (allow-list reason) |
+| --- | --- |
+| every `GET` of preferences, speech, LLM, MCP (`settings`, `tokens`), `api/session/events`, `api/session/second-factor` | reads are open ("read and work"; the allow-list covers write routes only) |
+| `PUT api/preferences/theme`, `PUT api/preferences/language` | `DisplayPreference` |
+| `POST api/speech/transcribe`, `POST api/speech/synthesize`, `POST api/llm/providers/discover` | `NormalWork` |
+| `POST api/speech/glossary`, `POST api/llm/models`, `POST api/llm/models/sync`, `POST api/llm/providers/{providerId}/models/sync` | `Additive` |
+| `PUT api/speech/settings` | `OpenPoint` (Distill's owner has not decided it) |
+| `POST api/session/step-up` | `StepUp` |
+| `POST api/session/totp/enrolment`, `POST api/session/totp` (set up a new authenticator) | `AnnounceGate`; **here at once**, no 48-hour wait |
+
+| Refused to a restricted session | Distill source |
+| --- | --- |
+| `POST api/session/password`, `POST api/session/totp/disable`, `POST api/session/recovery-codes` | `AnnounceGate` (announced, done after 48 h); **here refused** (no announce gate) |
+| `POST api/mcp/tokens` | `DistillUnrestrictedFreshSignIn` |
+| `DELETE api/mcp/tokens/{tokenId}` | `DistillUnrestrictedSession` |
+| `POST api/llm/providers`, `PUT api/llm/providers/{providerId}` (endpoint and key) | `DistillUnrestrictedFreshSignIn` |
+| `DELETE api/llm/providers/{providerId}`, `DELETE api/llm/models/{modelId}`, `PUT api/llm/models/{modelId}/enabled`, `PUT api/llm/models/{modelId}/default` | `DistillUnrestrictedSession` |
+| `PUT api/llm/tasks/{taskKey}`, `PUT` and `DELETE api/speech/glossary/{id}` | kind `Destructive` (Distill's `KcEndpointKindPolicies` gives it `DistillUnrestrictedSession`) |
+
+No library route reads a secret (keys are never answered), so the "no secret reads" rule has no library route to refuse. Distill routes
+without a library counterpart (devices, locks, pending changes, passkeys, MCP settings `PUT`, notification recipient, vault, accounts)
+stay Distill's own.
+
+**What an app does:**
+- **Database:** the column is part of the Auth model: run `dotnet ef migrations add <Name>` once (the demo's `RecoveryRestriction` adds
+  `recovery_restricted boolean NOT NULL DEFAULT false`). Sessions opened with a recovery code before the update stay unrestricted; to
+  restrict them as Distill did, add to that migration
+  `UPDATE owner_session SET recovery_restricted = true WHERE auth_method = 2 AND revoked_utc IS NULL`.
+- **Own owner routes:** put the gate on the group that holds them and let single routes through:
+  ```csharp
+  var owner = app.MapGroup("api").RequireScheme(KcAuthOptions.DefaultSchemeName).RequireUnrestrictedOwnerSession();
+  owner.MapGet("notes", ListNotes).AllowRecoveryRestrictedSession();   // reading and normal work
+  owner.MapDelete("notes/{id}", DeleteNote);                           // refused to a restricted session
+  ```
+  For an app guard test: `KcRecoveryRestriction.Ungated(endpoints, KcAuthOptions.DefaultSchemeName)` lists the endpoints that need
+  authorization and carry no gate (endpoints pinned only to other schemes, such as the MCP route, are left out). MVC controllers do not run
+  endpoint filters: an app with controllers checks `OwnerSessionFeature.Of(context)?.RecoveryRestricted` in its own authorization handler
+  (as Distill's `UnrestrictedSessionHandler`) and answers with `KcRecoveryRestriction.HeaderName`/`HeaderValue`.
+- **UI:** `authFailure` reads the refusal as `auth.error.recovery-restricted` (de/en/fr/it: the session is restricted after a recovery-code
+  sign-in; set up a new authenticator app, sign out and sign in again with password and code) and never opens the step-up form; an app's
+  own cards use `isRecoveryRestricted(error)` from `@klacks/common/auth` to show the same key. The LLM, speech and MCP cards of the library
+  show their generic refusal text for it (they cannot import the auth entry).
+
+**BREAKING (2026-12-18, a2):** `ValidatedOwnerSession` gets a fourth positional parameter `RecoveryRestricted` (apps that construct it);
+the Auth model gets the column (apps need the migration above); a recovery-code session is refused the routes listed above.
+`OwnerSessionIssuer.OpenAsync` and `OwnerSessionRepository.AddAsync` are additive (optional `recoveryRestricted`, restricted eviction rule).
+
+**Residual risk (open for the owner):** without Distill's 48-hour announce gate, a stranger with the password and one recovery code can
+set up a new authenticator at once; its confirmation ends every other session, the owner's included (unchanged library behaviour). The
+library has no alert and no cancel. Options: refuse the re-enrolment too (an owner with a lost phone then needs `--reset-owner`), keep the
+owner's sessions on a restricted confirmation, or port the announce gate.
+
 #### UI (`@klacks/common/auth`, separate entry)
 
 `KcSignInCardComponent`, `KcSetupCardComponent` (takes `#code=` from the address and removes it at once; server-mode authenticator
@@ -1500,8 +1571,9 @@ A guard keeps storage and console out of the entry.
 #### Switching Distill to this area
 
 - **Data take-over is proven** against Distill `29f480b2` (see "Proven against Distill's data" below): the stored TOTP secret, the
-  recovery-code rows and the password hash work unchanged; the schema differs in three Distill-only columns and four check constraints,
-  which Distill handles in its own model at the switch; one item stays open (the recovery restriction of a new session).
+  recovery-code rows and the password hash work unchanged; the schema differs in two Distill-only columns and four check constraints,
+  which Distill handles in its own model at the switch. `owner_session.recovery_restricted` is the library's own column since a2
+  (2026-12-18, "Recovery restriction" below), the same name and type as Distill's.
 - Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
   kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
 - Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
@@ -1538,25 +1610,23 @@ differences, and what Distill does at the switch:
 | Table.column / constraint | Distill (snapshot line) | Library | Without action | Distill at the switch |
 | --- | --- | --- | --- | --- |
 | `owner_session.passkey_verified_utc` | `timestamp with time zone NULL` (1535) | not mapped | `DROP COLUMN` (passkey step-up state lost) | map as shadow property on the library's `OwnerSession` |
-| `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | not mapped | `DROP COLUMN` (the recovery restriction is lost) | map as shadow property; **open switch item** (see below): the library's issuer never sets it, so a library-opened recovery session is **not** restricted |
+| `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | mapped since a2: `OwnerSession.RecoveryRestricted`, `boolean NOT NULL`, no model default (`AuthModelNameTests`) | nothing (same column) | drop its own shadow property or `RecoveryRestricted` member; the library sets the flag at the recovery-code sign-in |
 | `sign_in_event.effective_utc` | `timestamp with time zone NULL` (1799) | not mapped | `DROP COLUMN` (when announced changes take effect is lost) | map as shadow property on the library's `SignInEvent` |
 | `ck_owner_session_auth_method` | `auth_method IN (0, 1, 2, 3)` (1564) | `auth_method >= 0` (`Auth/AuthTables.cs:44`) | dropped and re-added looser | accept (or override with the same name) |
 | `ck_sign_in_event_kind` / `_method` / `_outcome` | `IN (0..25)` / `IN (0..3)` / `IN (0..3)` (1838, 1840, 1842) | `>= 0` (`Auth/AuthTables.cs:47-49`) | dropped and re-added looser | accept (open upwards for app kinds) |
 
-With the three shadow properties (`Property<DateTime?>("PasskeyVerifiedUtc")`, `Property<bool>("RecoveryRestricted")` on `OwnerSession`,
-`Property<DateTime?>("EffectiveUtc")` on `SignInEvent`) the differ leaves only the four check-constraint swaps (run, 2026-12-18). Not
+With the two shadow properties (`Property<DateTime?>("PasskeyVerifiedUtc")` on `OwnerSession`, `Property<DateTime?>("EffectiveUtc")` on
+`SignInEvent`) the differ leaves only the four check-constraint swaps (run 2026-12-18 with three shadow properties, before a2 mapped
+`recovery_restricted`; not re-run since). Not
 covered by this diff (outside the five tables): Distill's foreign keys **into** these tables, from `mcp_access_token`, `owner_passkey`,
 `owner_preference`, `pending_security_change` (to `owner_account`) and `sign_in_cancel_notice` (to `owner_session`) (snapshot 2375–2464),
 must be re-pointed to the library's `OwnerAccount`/`OwnerSession` types, or EF drops them; Distill then runs `dotnet ef migrations add`
-once and expects nothing beyond the four constraint swaps. **Without the three mappings the generated migration drops Distill data**;
+once and expects nothing beyond the four constraint swaps. **Without the two mappings the generated migration drops Distill data**;
 that is avoidable on Distill's side, so the library model stays unchanged (the owner can decide otherwise).
 
-**Open switch item: the recovery restriction.** Distill sets `recovery_restricted` when a session is opened and never changes it
-(Distill `Domain/Models/OwnerSession.cs:17-19`, `:41`): true for a recovery-code sign-in and for a passkey sign-in still in its wait.
-Deriving it from `auth_method = 2` is **not** equivalent: setting up an authenticator turns the kept session into `PasswordTotp`
-(library `OwnerSecondFactorRepository.EnableTotpAsync`, as in Distill), which would silently end the restriction. The flag must be
-written when the session row is inserted, which needs either a session-open hook in the library or Distill-side code at that insert;
-like the passkey session port above, it is built only when Distill switches.
+**Recovery restriction at the switch.** Distill's flag is the library's column; its passkey sign-in with a passkey still in its wait
+must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through its passkey port. Its `UnrestrictedSessionHandler` reads
+`OwnerSessionFeature.Of(context)?.RecoveryRestricted` unchanged; its announce gate (48 h wait, cancel, reminders) stays Distill's own.
 
 #### Deviations from Distill
 
@@ -1567,6 +1637,9 @@ like the passkey session port above, it is built only when Distill switches.
 - Spray defence for the password path and the recovery-code way (strike budget per lock, known-good addresses), owner row lock against a password-only session
   racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Distill.
 - The pending TOTP set-up lives in memory (one instance); Distill does the same.
+- Recovery restriction without Distill's announce gate (see "Recovery restriction"): the password change, removing the authenticator and
+  new recovery codes are refused instead of announced with a 48-hour wait; setting up a new authenticator is done at once instead of after
+  the wait; no cancel, no reminders, no `pending_security_change`.
 
 #### Not verified / residual risks
 

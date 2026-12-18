@@ -595,3 +595,20 @@ O4 `fdae088`.
   "Inserisci nome", magnifier button), filters the rows by name in the browser, beside the commands (discover = Klacks' "refresh").
   The discover command already uses the magnifier icon, so two magnifiers stand side by side on the providers card; the icon of the
   discover command was left as it is (not decided by O4).
+
+### 8.15 Recovery restriction (2026-12-18)
+
+Backlog `docs/backlog-pc1-2026-12-18.md` section (a2), rules from Distill `46ed2599`; README section 11 "Recovery restriction".
+
+- **Flag** `owner_session.recovery_restricted` (`boolean NOT NULL`, Distill's column): set by the issuer at the recovery-code sign-in,
+  never derived from `auth_method`, never cleared (a new authenticator keeps it; tested). A restricted sign-in pushes out only restricted
+  sessions and is refused when too few are active.
+- **Gate, fail closed:** every owner route of the library (preferences, speech, LLM, MCP, session) carries
+  `RequireUnrestrictedOwnerSession`; only routes marked `AllowRecoveryRestrictedSession` let a restricted session through (reads, display
+  preferences, speech work, additive LLM routes, step-up, authenticator re-enrolment). Refusal 403 + `X-Kc-Restricted: recovery`, no body,
+  before the freshness check. `RecoveryRestrictionRouteGuardTests` holds the exact allow-list; `KcRecoveryRestriction.Ungated` serves app
+  guard tests.
+- **Not ported:** Distill's 48-hour announce gate (`pending_security_change`, cancel, reminders, alerts). Hence password change, removing
+  the authenticator and new recovery codes are refused, and the re-enrolment is done at once (residual risk in README 11, owner decision open).
+- **UI:** `authFailure` → `auth.error.recovery-restricted` (de/en/fr/it), never the step-up; `isRecoveryRestricted` for app cards.
+- **BREAKING:** `ValidatedOwnerSession` gets `RecoveryRestricted`; apps add a migration for the column.
