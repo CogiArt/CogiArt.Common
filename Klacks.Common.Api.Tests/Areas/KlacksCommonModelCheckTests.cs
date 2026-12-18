@@ -13,7 +13,7 @@ namespace Klacks.Common.Api.Tests.Areas;
 
 /// <summary>
 /// At host start the library compares the app's EF model with the area switches: speech on needs the speech tables, speech off must
-/// not have them, and the same for the LLM area. A mismatch stops the start with a message that names the switch and the fix. Only the
+/// not have them, and the same for the LLM and the MCP area. A mismatch stops the start with a message that names the switch and the fix. Only the
 /// model is read: the connection string points to a closed port, so any database call would fail the consistent cases.
 /// </summary>
 [TestFixture]
@@ -91,7 +91,33 @@ public class KlacksCommonModelCheckTests
         using var llmOnly = await StartAsync<LlmWithoutSpeechTestDbContext>(speech: false, llm: true);
     }
 
-    private static async Task<IHost> StartAsync<TContext>(bool speech, bool llm)
+    [Test]
+    public async Task Mcp_on_without_the_mcp_table_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync<TestDbContext>(speech: true, llm: true, mcp: true));
+
+        failure.Message.ShouldBe(KlacksCommonModelCheck.McpWithoutTablesMessage);
+        failure.Message.ShouldContain("Mcp.Enabled");
+        failure.Message.ShouldContain("KlacksCommonAreas.Mcp");
+    }
+
+    [Test]
+    public async Task Mcp_off_with_the_mcp_table_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync<McpTestDbContext>(speech: true, llm: true));
+
+        failure.Message.ShouldBe(KlacksCommonModelCheck.McpTablesWithoutAreaMessage);
+        failure.Message.ShouldContain("Mcp.Enabled");
+        failure.Message.ShouldContain("KlacksCommonAreas.Mcp");
+    }
+
+    [Test]
+    public async Task Mcp_on_with_the_mcp_table_starts()
+    {
+        using var host = await StartAsync<McpTestDbContext>(speech: true, llm: true, mcp: true);
+    }
+
+    private static async Task<IHost> StartAsync<TContext>(bool speech, bool llm, bool mcp = false)
         where TContext : DbContext
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
@@ -104,6 +130,9 @@ public class KlacksCommonModelCheckTests
             options.Speech.LocalSttUrl = ClosedSpeechService;
             options.Llm.Enabled = llm;
             options.Llm.SecretPurpose = TestSecretPurpose;
+            options.Mcp.Enabled = mcp;
+            options.Mcp.TokenPrefix = "test_mcp_";
+            options.Mcp.ServerName = "test-server";
         });
         var host = builder.Build();
         try

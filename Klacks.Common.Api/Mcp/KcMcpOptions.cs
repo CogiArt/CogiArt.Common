@@ -1,0 +1,113 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.RegularExpressions;
+
+namespace Klacks.Common.Api.Mcp;
+
+/// <summary>
+/// The MCP area: access for external AI tools through one MCP route with tokens the owner creates and revokes. Off by default; switched
+/// on with <see cref="Enabled"/> inside the <c>AddKlacksCommon</c> callback. The app names the token prefix (<see cref="TokenPrefix"/>,
+/// lower case, ending in <c>_</c>, e.g. <c>myapp_mcp_</c>) and the server name it reports (<see cref="ServerName"/>); the library
+/// names no app. Tokens live <see cref="TokenLifetimeDays"/> days, at most <see cref="MaxActiveTokensPerOwner"/> per owner are active,
+/// their last use is written at most once per <see cref="LastUsedWriteIntervalSeconds"/>. The route (<see cref="Route"/>, default
+/// <c>/mcp</c>) takes bodies up to <see cref="MaxRequestBodyBytes"/>; <see cref="OriginMode"/> and <see cref="AllowedOrigins"/> decide
+/// about browser origins. <see cref="Scopes"/> are app-defined words a token may carry (e.g. what it may see); the app's tools read
+/// them. <see cref="Limits"/> holds the brakes.
+/// </summary>
+public sealed partial class KcMcpOptions
+{
+    public const int DefaultTokenLifetimeDays = 90;
+    public const int DefaultMaxActiveTokensPerOwner = 10;
+    public const int DefaultLastUsedWriteIntervalSeconds = 60;
+    public const int DefaultMaxRequestBodyBytes = 64 * 1024;
+
+    public const string AreaNotEnabledMessage =
+        "The MCP area is not enabled: set options.Mcp.Enabled = true in the AddKlacksCommon callback before mapping it.";
+
+    public const string EnabledOutsideCallbackMessage =
+        "options.Mcp.Enabled must be set inside the AddKlacksCommon callback; a later Configure cannot switch the MCP area.";
+
+    public const string InvalidTokenPrefixMessage =
+        "MCP TokenPrefix must be lower-case letters, digits and underscores, start with a letter, end with '_' and be 3 to 32 characters.";
+
+    public const string InvalidServerNameMessage =
+        "MCP ServerName must be 1 to 100 lower-case letters, digits, '.', '_' or '-', starting with a letter or digit.";
+
+    public const string InvalidRouteMessage =
+        "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
+
+    public const string InvalidNumberMessage =
+        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes and every limit must be greater than zero.";
+
+    public const string InvalidOriginMessage =
+        "MCP AllowedOrigins must be origins like https://host or https://host:port (no path, no query, no trailing slash).";
+
+    public const string InvalidScopeMessage =
+        "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters) and DefaultScope must be null or one of them.";
+
+    public const string DefaultRoute = "/mcp";
+
+    public bool Enabled { get; set; }
+
+    public string TokenPrefix { get; set; } = string.Empty;
+
+    public string ServerName { get; set; } = string.Empty;
+
+    /// <summary>Optional instructions the server gives a connecting tool (English, fixed text of the app).</summary>
+    public string? ServerInstructions { get; set; }
+
+    public string Route { get; set; } = DefaultRoute;
+
+    public int TokenLifetimeDays { get; set; } = DefaultTokenLifetimeDays;
+
+    public int MaxActiveTokensPerOwner { get; set; } = DefaultMaxActiveTokensPerOwner;
+
+    public int LastUsedWriteIntervalSeconds { get; set; } = DefaultLastUsedWriteIntervalSeconds;
+
+    public int MaxRequestBodyBytes { get; set; } = DefaultMaxRequestBodyBytes;
+
+    public McpOriginMode OriginMode { get; set; } = McpOriginMode.RefuseAny;
+
+    public IReadOnlyList<string> AllowedOrigins { get; set; } = [];
+
+    public IReadOnlyList<string> Scopes { get; set; } = [];
+
+    public string? DefaultScope { get; set; }
+
+    public KcMcpLimits Limits { get; set; } = new();
+
+    internal static bool IsTokenPrefixValid(string? prefix) => prefix is not null && TokenPrefixPattern().IsMatch(prefix);
+
+    internal static bool IsServerNameValid(string? name) => name is not null && ServerNamePattern().IsMatch(name);
+
+    internal static bool IsRouteValid(string? route) => route is not null && RoutePattern().IsMatch(route);
+
+    internal bool AreNumbersValid() =>
+        TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0
+        && Limits is not null && Limits.AreValid();
+
+    internal bool AreOriginsValid() =>
+        AllowedOrigins is not null && AllowedOrigins.All(origin =>
+            origin is not null
+            && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            && string.Equals(uri.GetLeftPart(UriPartial.Authority), origin, StringComparison.OrdinalIgnoreCase));
+
+    internal bool AreScopesValid() =>
+        Scopes is not null
+        && Scopes.All(scope => scope is not null && ScopePattern().IsMatch(scope))
+        && Scopes.Distinct(StringComparer.Ordinal).Count() == Scopes.Count
+        && (DefaultScope is null || Scopes.Contains(DefaultScope, StringComparer.Ordinal));
+
+    [GeneratedRegex(@"^[a-z][a-z0-9_]{1,30}_\z", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenPrefixPattern();
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,99}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ServerNamePattern();
+
+    [GeneratedRegex(@"^(/[a-z0-9][a-z0-9_-]{0,62})+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex RoutePattern();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,49}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ScopePattern();
+}
