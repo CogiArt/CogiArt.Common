@@ -138,10 +138,11 @@ public sealed class McpClientRun
             return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.ConfirmationGiven, connection, pending.Call.ToolName);
         }
 
-        if (Refusal(connection, tool) is not null || !string.Equals(tool.AcceptedFingerprint, pending.Fingerprint, StringComparison.Ordinal))
+        var refusal = Refusal(connection, tool)
+            ?? (string.Equals(tool.AcceptedFingerprint, pending.Fingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
+        if (refusal is { } refused)
         {
-            return await RefuseAsync(
-                McpClientCallOutcome.ToolChanged, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes, pending.ArgumentsHmac);
+            return await RefuseAsync(refused, McpClientAuditKind.ConfirmationGiven, connection, tool.Name, pending.RequestBytes, pending.ArgumentsHmac);
         }
 
         var overBudget = false;

@@ -152,6 +152,18 @@ public class McpClientRunTests
     }
 
     [Test]
+    public async Task A_tool_switched_off_before_the_confirmation_is_refused_as_off()
+    {
+        var run = Service.BeginRun();
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
+        var write = (await Scoped<McpClientToolService>().ToolsAsync(_connectionId, CancellationToken.None))!.Single(tool => tool.Name == McpPeerHost.WriteToolName);
+        await Scoped<McpClientToolService>().SetPolicyAsync(write.Id, McpClientToolPolicy.Off, null);
+
+        (await Service.FindRun(run.Id)!.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolOff);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task The_call_budget_holds()
     {
         var run = Service.BeginRun();
