@@ -144,6 +144,7 @@ public class LocalSttHttpClientTests
         }
 
         chain.OfType<SocketsHttpHandler>().Single().AllowAutoRedirect.ShouldBeFalse();
+        chain.OfType<SocketsHttpHandler>().Single().UseCookies.ShouldBeFalse();
         chain.Select(item => item.GetType().Name).ShouldNotContain(name => name.Contains("Logging", StringComparison.Ordinal));
         client.Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
     }

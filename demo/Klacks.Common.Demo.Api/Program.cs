@@ -87,7 +87,8 @@ if (!string.Equals(builder.Configuration[DemoSettings.CorrectionModeKey], DemoCo
 
 builder.Services.AddSingleton<ILlmHttpClientCustomizer, DemoLlmHttpClientCustomizer>();
 builder.Services.AddSingleton<FakeSttModels>();
-builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName);
+builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false });
 builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
 builder.Services.AddSingleton<DemoNotes>();
 builder.Services.AddKlacksCommonMcpTool<DemoListNotesTool>();

@@ -32,6 +32,7 @@ public class LlmHttpClientSetupTests
             var handler = Build(services, name).PrimaryHandler.ShouldBeOfType<SocketsHttpHandler>(name);
             handler.AllowAutoRedirect.ShouldBeFalse(name);
             handler.UseProxy.ShouldBeFalse(name);
+            handler.UseCookies.ShouldBeFalse(name);
             handler.PooledConnectionLifetime.ShouldBe(TimeSpan.FromMinutes(2), name);
             handler.ConnectCallback.ShouldBeNull(name);
         }

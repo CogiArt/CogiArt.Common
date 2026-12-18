@@ -9,7 +9,8 @@ namespace Klacks.Common.Api.Llm.Clients;
 
 /// <summary>
 /// Registers the four named clients of the LLM area. Redirects are never followed (a redirect could carry the key header and the text to
-/// another host), no proxy is used, and a connection is reused for at most <see cref="LlmHttpClientLimits.PooledConnectionMinutes"/>
+/// another host), no proxy is used, no cookie is kept or sent back (a provider's <c>Set-Cookie</c> never returns on a later request; an
+/// app's own primary handler from the customizer must switch cookies off itself), and a connection is reused for at most <see cref="LlmHttpClientLimits.PooledConnectionMinutes"/>
 /// minutes. The model client takes no answer larger than <see cref="KcLlmOptions.MaxResponseBytes"/> (2 MB by default): it buffers at
 /// most that much, and its <see cref="ResponseSizeCapHandler"/> (the outermost handler) aborts a longer body, also a stream read line by
 /// line, with <see cref="LlmProviderErrorTexts.ResponseTooLarge"/>. The library refuses no destination: an app that keeps rules about private or LAN addresses, approvals or a proxy puts them
@@ -75,6 +76,7 @@ public static class LlmHttpClientSetup
     {
         AllowAutoRedirect = false,
         UseProxy = false,
+        UseCookies = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(LlmHttpClientLimits.PooledConnectionMinutes),
     };
 }
