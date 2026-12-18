@@ -84,7 +84,8 @@ public sealed class KcHostingOptions
 
     /// <summary>
     /// Local mode: lets the API listen beyond this computer (a LAN address, <c>0.0.0.0</c>, the port settings); off by default, then such a
-    /// binding stops the start. The host filter then also accepts <see cref="LanHosts"/> and the Origin rule their same-port origins.
+    /// binding stops the start. The host filter then also accepts <see cref="LanHosts"/> and the Origin rule their same-port origins; a
+    /// same-port loopback origin (<c>localhost</c>, <c>127.0.0.1</c>, <c>[::1]</c>) then counts as own only on a loopback connection.
     /// </summary>
     public bool AllowLanAccess { get; set; }
 

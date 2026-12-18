@@ -17,8 +17,8 @@ namespace Klacks.Common.Api.Hosting;
 /// socket. Loopback (<c>127.0.0.1/32</c>, <c>::1/128</c>) is never trusted: every process of the server can open a loopback port and would
 /// set the client address the brakes count. A named pipe is refused (its connections have no address either, so they would pass as the
 /// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
-/// origin and host rules do not apply. The local mode is refused only for a listener beyond this computer without
-/// <c>AllowLanAccess</c>; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
+/// origin and host rules do not apply. The local mode is refused for a listener beyond this computer without <c>AllowLanAccess</c>,
+/// for <c>ExplicitOwnOriginsOnly</c> without a cookie-allowed origin and for <c>OmitLoopbackHosts</c> without a counted LAN host; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
 /// </summary>
 public static class KcHostingConfigurationCheck
 {

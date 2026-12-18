@@ -5,8 +5,8 @@ namespace Klacks.Common.Api.Hosting;
 /// <summary>
 /// The extra origins the Origin rule accepts in both modes (<see cref="KcHostingOptions.AllowedOrigins"/> only without the app's
 /// cookies, <see cref="KcHostingOptions.AllowedCookieOrigins"/> and the Tauri origins with <see cref="KcHostingOptions.AllowTauriOrigins"/>
-/// also with them) and the host names of the local mode (this computer's names, with
-/// <see cref="KcHostingOptions.AllowLanAccess"/> also <see cref="KcHostingOptions.LanHosts"/>). An origin is compared in its normal form:
+/// also with them) and the host names of the local mode (this computer's names unless <see cref="KcHostingOptions.OmitLoopbackHosts"/>,
+/// with <see cref="KcHostingOptions.AllowLanAccess"/> also <see cref="KcHostingOptions.LanHosts"/>). An origin is compared in its normal form:
 /// scheme, host and a port other than the scheme's default, in lower case. Only <c>chrome-extension://*</c> and <c>moz-extension://*</c>
 /// are wildcards: they accept every extension of that browser.
 /// </summary>

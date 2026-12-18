@@ -252,6 +252,25 @@ public class HostingGapsTests
         hosting.OmitLoopbackHosts = true;
     }
 
+    [TestCase(ServerModeHost.PublicOrigin, HttpStatusCode.OK)]
+    [TestCase("http://localhost", HttpStatusCode.Forbidden)]
+    [TestCase("http://app.example.org", HttpStatusCode.Forbidden)]
+    public async Task G2_G3_the_server_mode_ignores_the_local_switches(string origin, HttpStatusCode expected)
+    {
+        await using var host = await ServerModeHost.StartAsync(
+            map: web => web.MapPost(WritePath, () => "ok"),
+            hosting: hosting =>
+            {
+                hosting.OmitLoopbackHosts = true;
+                hosting.AllowLanAccess = true;
+            });
+        var request = new HttpRequestMessage(HttpMethod.Post, WritePath);
+        request.Headers.TryAddWithoutValidation("Origin", origin);
+        request.Headers.TryAddWithoutValidation("Cookie", SessionCookie);
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
     private static void CompanyServerBehindProxy(KcHostingOptions hosting)
     {
         hosting.AllowLanAccess = true;
