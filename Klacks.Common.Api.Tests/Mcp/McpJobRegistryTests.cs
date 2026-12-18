@@ -301,10 +301,10 @@ public class McpJobRegistryTests
         var hold = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var running = Registry.TryStart(first, (_, _) => hold.Task);
-        Registry.TryStart(first, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.TokenBusy);
-        Registry.TryStart(sameOwner, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.OwnerBusy);
+        Registry.TryStart(first, (_, _) => hold.Task).ShouldBe(new McpJobStart(McpJobStartOutcome.TokenBusy, running.JobId));
+        Registry.TryStart(sameOwner, (_, _) => hold.Task).ShouldBe(new McpJobStart(McpJobStartOutcome.OwnerBusy, null));
         Registry.TryStart(second, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.Started);
-        Registry.TryStart(third, (_, _) => hold.Task).Outcome.ShouldBe(McpJobStartOutcome.ProcessBusy);
+        Registry.TryStart(third, (_, _) => hold.Task).ShouldBe(new McpJobStart(McpJobStartOutcome.ProcessBusy, null));
         hold.SetResult(null);
         await Registry.WaitAsync(running.JobId!.Value, first.TokenId, CancellationToken.None);
 

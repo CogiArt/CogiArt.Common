@@ -960,7 +960,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   violations.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitSeconds` (25), `Find` gives
-  the status; both only to the same token. Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one
+  the status; both only to the same token. `TryStart` answers `TokenBusy` with the id of the token's running job in `JobId` (the one started
+  last when `JobsPerToken` > 1; since 2026-12-18, P7), so a tool can tell the caller which job to wait for instead of tracking it
+  itself; `OwnerBusy`, `ProcessBusy` and `StartLimitReached` carry no id (another token's job stays invisible). Limits: `JobsPerToken` 1 running, `JobsPerOwner` 1 (outcome `OwnerBusy`; decided: one
   owner holds at most a quarter of the process slots, a second AI tool of the same owner waits), `JobsPerProcess` 4,
   `JobStartsPerTokenPerHour` 20;
   finished jobs are kept `JobRetentionMinutes` (30), at most `MaxRetainedJobs` (256). **Revoking a token writes the revocation and

@@ -58,9 +58,10 @@ public sealed class McpJobRegistry(
             var now = time.GetUtcNow();
             Drop(now, limits);
             var running = _jobs.Values.Where(candidate => candidate.State == McpJobState.Running).ToList();
-            if (running.Count(candidate => candidate.Caller.TokenId == caller.TokenId) >= limits.JobsPerToken)
+            var tokenJobs = running.Where(candidate => candidate.Caller.TokenId == caller.TokenId).ToList();
+            if (tokenJobs.Count >= limits.JobsPerToken)
             {
-                return new McpJobStart(McpJobStartOutcome.TokenBusy, null);
+                return new McpJobStart(McpJobStartOutcome.TokenBusy, tokenJobs.MaxBy(candidate => candidate.StartedUtc)!.Id);
             }
 
             if (running.Count(candidate => candidate.Caller.OwnerId == caller.OwnerId) >= limits.JobsPerOwner)
@@ -254,6 +255,8 @@ public sealed class McpJobRegistry(
 
         public McpCaller Caller { get; } = caller;
 
+        public DateTime StartedUtc { get; } = startedUtc;
+
         public CancellationTokenSource Cancellation { get; } = cancellation;
 
         public Task Run { get; set; } = Task.CompletedTask;
@@ -271,6 +274,6 @@ public sealed class McpJobRegistry(
             FinishedUtc = finishedUtc;
         }
 
-        public McpJobStatus Status() => new(Id, State, Result?.DeepClone(), startedUtc, FinishedUtc);
+        public McpJobStatus Status() => new(Id, State, Result?.DeepClone(), StartedUtc, FinishedUtc);
     }
 }
