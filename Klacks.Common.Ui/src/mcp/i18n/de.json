@@ -13,7 +13,7 @@
   "mcp-settings.dismiss": "Ich habe es kopiert, Token ausblenden",
   "mcp-settings.empty": "Du hast noch keine Tokens.",
   "mcp-settings.error.gone": "Dieses Token gibt es nicht mehr. Die Liste wurde neu geladen.",
-  "mcp-settings.error.label": "Der Name wird nicht angenommen. Nimm einen Namen mit höchstens {{max}} Zeichen.",
+  "mcp-settings.error.label": "Der Name wird nicht angenommen. Nimm einen Namen mit höchstens {{max}} Zeichen, ohne unsichtbare Steuerzeichen.",
   "mcp-settings.error.label-missing": "Gib dem Token einen Namen.",
   "mcp-settings.error.scope": "Dieser Bereich ist nicht verfügbar.",
   "mcp-settings.error.too-many": "Du hast die höchste Anzahl aktiver Tokens erreicht. Widerrufe zuerst eines.",

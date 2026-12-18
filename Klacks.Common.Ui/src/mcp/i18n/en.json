@@ -13,7 +13,7 @@
   "mcp-settings.dismiss": "I have copied it, hide the token",
   "mcp-settings.empty": "You have no tokens yet.",
   "mcp-settings.error.gone": "This token no longer exists. The list has been reloaded.",
-  "mcp-settings.error.label": "The name is not accepted. Use a name of at most {{max}} characters.",
+  "mcp-settings.error.label": "The name is not accepted. Use a name of at most {{max}} characters, without invisible control characters.",
   "mcp-settings.error.label-missing": "Enter a name for the token.",
   "mcp-settings.error.scope": "This scope is not available.",
   "mcp-settings.error.too-many": "You have reached the maximum number of active tokens. Revoke one first.",

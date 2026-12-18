@@ -89,12 +89,22 @@ public class McpTokenServiceTests
     [TestCase("   ")]
     [TestCase("bad\u0001label")]
     [TestCase("line\nbreak")]
+    [TestCase("evil\u202Etxt.exe")]
+    [TestCase("zero\u200Bwidth")]
+    [TestCase("joiner\u200Dlabel")]
+    [TestCase("tag\U000E0041char")]
+    [TestCase("\uFEFFbom")]
     public async Task A_bad_label_is_refused(string label) =>
         (await Service(Owner).CreateAsync(label, null, CancellationToken.None)).Outcome.ShouldBe(McpTokenCreateOutcome.InvalidLabel);
 
     [Test]
     public async Task A_label_over_60_characters_is_refused() =>
         (await Service(Owner).CreateAsync(new string('a', 61), null, CancellationToken.None)).Outcome.ShouldBe(McpTokenCreateOutcome.InvalidLabel);
+
+    [TestCase("Café Laptop")]
+    [TestCase("Claude Code 🙂")]
+    public async Task A_label_with_letters_of_any_script_and_spaces_is_accepted(string label) =>
+        (await Service(Owner).CreateAsync(label, null, CancellationToken.None)).Token!.Label.ShouldBe(label);
 
     [Test]
     public async Task A_label_is_trimmed() =>

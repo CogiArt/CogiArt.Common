@@ -13,7 +13,7 @@
   "mcp-settings.dismiss": "L’ho copiato, nascondi il token",
   "mcp-settings.empty": "Non hai ancora nessun token.",
   "mcp-settings.error.gone": "Questo token non esiste più. L’elenco è stato ricaricato.",
-  "mcp-settings.error.label": "Il nome non è accettato. Usa un nome di al massimo {{max}} caratteri.",
+  "mcp-settings.error.label": "Il nome non è accettato. Usa un nome di al massimo {{max}} caratteri, senza caratteri di controllo invisibili.",
   "mcp-settings.error.label-missing": "Dai un nome al token.",
   "mcp-settings.error.scope": "Questo ambito non è disponibile.",
   "mcp-settings.error.too-many": "Hai raggiunto il numero massimo di token attivi. Revocane prima uno.",

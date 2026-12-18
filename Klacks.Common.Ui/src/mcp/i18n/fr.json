@@ -13,7 +13,7 @@
   "mcp-settings.dismiss": "Je l’ai copié, masquer le jeton",
   "mcp-settings.empty": "Vous n’avez pas encore de jeton.",
   "mcp-settings.error.gone": "Ce jeton n’existe plus. La liste a été rechargée.",
-  "mcp-settings.error.label": "Le nom n’est pas accepté. Utilisez un nom de {{max}} caractères au maximum.",
+  "mcp-settings.error.label": "Le nom n’est pas accepté. Utilisez un nom de {{max}} caractères au maximum, sans caractères de contrôle invisibles.",
   "mcp-settings.error.label-missing": "Donnez un nom au jeton.",
   "mcp-settings.error.scope": "Cette portée n’est pas disponible.",
   "mcp-settings.error.too-many": "Vous avez atteint le nombre maximal de jetons actifs. Révoquez-en un d’abord.",

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using System.Text;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Text;
 using Klacks.Common.Api.Mcp.Jobs;
@@ -8,7 +10,9 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Common.Api.Mcp.Tokens;
 
 /// <summary>
-/// Creates, lists and revokes MCP tokens for the current owner; a revocation is written first and then cancels the token's running
+/// Creates, lists and revokes MCP tokens for the current owner. A label is refused when it holds a control character (Unicode Cc) or a
+/// format character (Unicode Cf: bidirectional overrides, zero-width characters, the byte order mark, tag characters, also the
+/// zero-width joiner), so the list cannot show a name that reads differently from what it is. A revocation is written first and then cancels the token's running
 /// jobs. <see cref="RevokeAllForOwnerAsync"/> is for the app when it disables a user. Works without HTTP, so a headless host can manage
 /// tokens too.
 /// </summary>
@@ -34,7 +38,8 @@ public sealed class McpTokenService(
         var mcp = options.Value.Mcp;
         var trimmed = label?.Trim() ?? string.Empty;
         if (trimmed.Length is 0 or > McpFieldLimits.LabelLength
-            || TextSanitizer.Clean(trimmed, McpFieldLimits.LabelLength, allowLineBreaks: false) != trimmed)
+            || TextSanitizer.Clean(trimmed, McpFieldLimits.LabelLength, allowLineBreaks: false) != trimmed
+            || HasFormatCharacter(trimmed))
         {
             return new McpTokenCreateResult(McpTokenCreateOutcome.InvalidLabel, null);
         }
@@ -104,4 +109,7 @@ public sealed class McpTokenService(
         jobs?.CancelForOwner(ownerId);
         return revoked;
     }
+
+    private static bool HasFormatCharacter(string label) =>
+        label.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format);
 }

@@ -859,7 +859,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   and the owner routes below, each pinned to `ownerScheme` alone; `configure(endpoint, kind)` works like in the other areas.
 - **Token:** `prefix + 43 Base64url characters` (32 random bytes). Only its SHA-256 (lower hex, `character(64)`, unique index) is
   stored; the token itself is in the create answer **once** and nowhere else (not in the list, not in logs; `ToString()` of the
-  types shows no secret). Display: prefix + last four characters. Lifetime `TokenLifetimeDays` (90), at most
+  types shows no secret). Display: prefix + last four characters. The label (1-60 characters after trimming) is
+  refused (400 `Label`) when it holds a control character (Unicode Cc) or a format character (Cf: bidirectional overrides, zero-width
+  characters including the joiner, byte order mark, tag characters; since 2026-12-18 P1). Lifetime `TokenLifetimeDays` (90), at most
   `MaxActiveTokensPerOwner` (10) active per owner (checked under a table lock), revocation is idempotent, `last_used_utc` is written
   at most every `LastUsedWriteIntervalSeconds` (60). Which tokens an owner sees and revokes: `IMcpTokenVisibility` (default: the
   owner's own tokens, by `ICurrentOwnerId`); register your own before `AddKlacksCommon` to widen it (e.g. an admin).
