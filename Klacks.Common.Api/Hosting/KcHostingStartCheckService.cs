@@ -41,7 +41,8 @@ public sealed class KcHostingStartCheckService(
         var listeners = KcListeners.From(configuration, hosting.IsServer ? hosting.UnixSocketPath : null);
         var allowedHosts = configuration[KcHostingDefaults.AllowedHostsKey];
         var problems = KcHostingConfigurationCheck.FindProblems(
-            hosting, listeners, allowedHosts, environment.IsDevelopment(), HasWebServer()).ToList();
+            hosting, listeners, allowedHosts, environment.IsDevelopment(), HasWebServer(),
+            configuration.GetValue<bool>(KcHostingDefaults.ForwardedHeadersEnabledKey)).ToList();
         if (hosting.IsServer)
         {
             problems.AddRange(KcKeyRingCheck.FindProblems(
@@ -79,9 +80,11 @@ public sealed class KcHostingStartCheckService(
         }
 
         var listeners = KcListeners.From(configuration, hosting.UnixSocketPath);
-        if (KcHostingConfigurationCheck.TrustsUnixSocketProxy(hosting.TrustedProxyNetwork, listeners)
-            && services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses
-                .Any(address => !KcListeners.IsUnixSocketAddress(address)) == true)
+        var socketTrusted = KcHostingConfigurationCheck.TrustsUnixSocketProxy(hosting.TrustedProxyNetwork, listeners);
+        if (services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses
+                .Any(address => socketTrusted
+                    ? !KcListeners.IsUnixSocketAddress(address)
+                    : KcListeners.IsUnixSocketAddress(address) || KcListeners.IsNamedPipeUrl(address)) == true)
         {
             throw new InvalidOperationException(KcHostingConfigurationCheck.StartRefusedPrefix + KcHostingConfigurationCheck.CodeListenerProblem);
         }

@@ -42,7 +42,9 @@ public static class KcHostingConfigurationCheck
     public const string AllowedHostsProblem =
         "AllowedHosts must be empty, loopback names only, or exactly the host of Hosting.PublicOrigin in the server mode; the library sets it to that host.";
     public const string CodeListenerProblem =
-        "The API listens on an address that is not a Unix domain socket (a listener added in code) while the socket is trusted as the proxy; remove it or use Hosting.TrustedProxyNetwork.";
+        "A listener added in code does not fit the proxy trust: next to a trusted Unix socket only Unix sockets, next to Hosting.TrustedProxyNetwork no Unix socket or named pipe (such a connection has no client address); remove it.";
+    public const string ForwardedHeadersEnabledProblem =
+        "ForwardedHeaders_Enabled (ASPNETCORE_FORWARDEDHEADERS_ENABLED) must be off in the server mode: it trusts forwarded headers from every caller; the library applies them from the trusted proxy only.";
     public const string DevelopmentProblem =
         "The server mode does not start in the Development environment (it shows detailed error pages).";
 
@@ -52,8 +54,14 @@ public static class KcHostingConfigurationCheck
     /// <param name="configuredAllowedHosts">The configured value of <c>AllowedHosts</c></param>
     /// <param name="isDevelopment">True in the Development environment</param>
     /// <param name="hasWebServer">False for a headless host (no <c>IServer</c>): then only the mode and the environment are checked here</param>
+    /// <param name="forwardedHeadersEnabled">True when the host switch <c>ForwardedHeaders_Enabled</c> is on (it trusts every caller)</param>
     public static IReadOnlyList<string> FindProblems(
-        KcHostingOptions options, KcListeners listeners, string? configuredAllowedHosts, bool isDevelopment, bool hasWebServer)
+        KcHostingOptions options,
+        KcListeners listeners,
+        string? configuredAllowedHosts,
+        bool isDevelopment,
+        bool hasWebServer,
+        bool forwardedHeadersEnabled = false)
     {
         if (!Enum.IsDefined(options.Mode))
         {
@@ -74,6 +82,11 @@ public static class KcHostingConfigurationCheck
         if (!hasWebServer)
         {
             return problems;
+        }
+
+        if (forwardedHeadersEnabled)
+        {
+            problems.Add(ForwardedHeadersEnabledProblem);
         }
 
         var host = KcPublicOriginRule.HostOf(options.PublicOrigin);

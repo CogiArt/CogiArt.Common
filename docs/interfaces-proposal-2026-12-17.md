@@ -424,7 +424,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   name; proxy trust by Unix sockets alone or a private TCP proxy network (/16, /64 at most; never loopback); no mixed listeners, no
   named pipes; `AllowedHosts` unset/loopback/the public host; key ring persisted in `KeyRingPath` and protected (certificate; DPAPI
   on Windows) with every key file encrypted; data paths absolute and outside the app; socket folders exist and closed to others.
-  After the start: no TCP address next to a trusted socket; socket mode 0660 set and read back, else the host stops; 503 until then.
+  `ForwardedHeaders_Enabled` off (it trusts every caller). After the start: no TCP address next to a trusted socket and no socket or
+  pipe next to a proxy network; socket mode 0660 set and read back, else the host stops; 503 until then.
 - **Pipeline (`IStartupFilter`, server mode only):** socket gate, forwarded headers (one hop, library-own options, socket or network
   only), leftover detection (one Warning per process, `KcForwardedHeadersState`, `KcForwardedHeadersHealthCheck`), HSTS (365 days,
   subdomains, preload off), security headers (CSP and Permissions-Policy as options), Origin rule for writes with exact exemptions

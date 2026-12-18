@@ -73,6 +73,17 @@ public class UnixSocketListenerTests
         failure.Message.ShouldContain(KcHostingConfigurationCheck.CodeListenerProblem);
     }
 
+    [Test]
+    public async Task A_socket_added_in_code_next_to_the_proxy_network_stops_the_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => ServerModeHost.StartAsync(
+            hosting: hosting => hosting.TrustedProxyNetwork = "172.30.0.0/24",
+            configuration: new() { ["urls"] = "http://127.0.0.1:0" },
+            kestrel: true,
+            webHost: web => web.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(_socket))));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.CodeListenerProblem);
+    }
     private static async Task<string> SendOverSocketAsync(string path, string request)
     {
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);

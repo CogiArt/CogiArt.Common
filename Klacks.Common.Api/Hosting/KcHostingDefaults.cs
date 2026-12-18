@@ -17,6 +17,7 @@ public static class KcHostingDefaults
     public const string HttpsPortsKey = "https_ports";
     public const string KestrelEndpointsKey = "Kestrel:Endpoints";
     public const string KestrelEndpointUrlKey = "Url";
+    public const string ForwardedHeadersEnabledKey = "ForwardedHeaders_Enabled";
     public const string AllowedHostsKey = "AllowedHosts";
     public const char ListSeparator = ';';
     public const string AnyHost = "*";

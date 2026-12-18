@@ -62,6 +62,42 @@ public class ServerPipelineTests
     }
 
     [Test]
+    public async Task With_a_proxy_network_a_connection_without_an_address_is_not_the_proxy()
+    {
+        await using var host = await StartAsync(network: true);
+
+        (await EchoAsync(host, null, ClientAddress, "https")).ShouldBe($"none|http|{ClientAddress}");
+    }
+
+    [Test]
+    public async Task Fact_the_host_switch_applies_forwarded_headers_from_any_caller()
+    {
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            _ => { },
+            configuration: new() { ["ForwardedHeaders_Enabled"] = "true" },
+            pipeline: web => MapEcho(web));
+
+        var context = await app.GetTestServer().SendAsync(request =>
+        {
+            request.Connection.RemoteIpAddress = IPAddress.Parse("198.51.100.7");
+            request.Request.Method = HttpMethods.Get;
+            request.Request.Path = EchoPath;
+            request.Request.Headers[ForwardedFor] = ClientAddress;
+        });
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(ClientAddress));
+    }
+    [Test]
+    public async Task The_host_switch_that_trusts_every_proxy_stops_the_server_mode()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => ServerModeHost.StartAsync(
+            map: app => MapEcho(app),
+            hosting: options => options.TrustedProxyNetwork = ProxyNetwork,
+            configuration: new() { ["urls"] = "http://127.0.0.1:5000", ["ForwardedHeaders_Enabled"] = "true" }));
+
+        failure.Message.ShouldContain(KcHostingConfigurationCheck.ForwardedHeadersEnabledProblem);
+    }
+    [Test]
     public async Task Only_one_hop_is_taken_and_the_rest_is_a_flagged_leftover_with_one_warning()
     {
         var logs = new LogCapture();

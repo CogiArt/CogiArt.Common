@@ -967,12 +967,15 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 **Start checks (server mode, fail closed):**
 
 - not in the `Development` environment (detailed error pages);
+- the host switch `ForwardedHeaders_Enabled` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`) is off: it adds the framework's own
+  forwarded-headers step in front of the library's and trusts every caller;
 - `PublicOrigin`: https with a DNS host of at least two labels and nothing else (no path, query, fragment, user info, IP address or
   localhost);
 - proxy trust, one of two: **every** listener is a Unix domain socket (`UnixSocketPath` and/or `urls=http://unix:/…`) and
   `TrustedProxyNetwork` is empty; or TCP listeners only and `TrustedProxyNetwork` is a private CIDR (RFC 1918 / ULA, at least /16 or
   /64), **never loopback** (every local process can open a loopback port). Sockets next to TCP, named pipes and (after the start) a
-  listener added in code next to the trusted socket stop the host;
+  listener added in code that does not fit (a TCP address next to the trusted socket, a socket or pipe next to the proxy network)
+  stop the host;
 - `AllowedHosts` unset, loopback names only, or exactly the public host (`*` is refused); the library sets it to the public host and
   refuses requests without a host;
 - Unix socket (skipped on Windows): its folder must exist before the start (systemd `RuntimeDirectory`) and give other users no
@@ -989,15 +992,17 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 
 **What the server mode adds to every request** (an `IStartupFilter`, so it runs before the app's own middlewares, in this order):
 
-1. 503 until the socket check is done (see above).
+1. The host filter (only the public host; also for a host built without the default one), then 503 until the socket check is done (see above).
 2. Forwarded headers `X-Forwarded-For` and `X-Forwarded-Proto`, **one hop**, with the library's own options (the app's
    `ForwardedHeadersOptions` stay untouched): behind the socket only for a connection without a client address (that is the socket),
-   otherwise only from `TrustedProxyNetwork` (IPv4-mapped addresses count); loopback and everyone else never. The proxy must
+   otherwise only from an address in `TrustedProxyNetwork` (IPv4-mapped addresses count), never from a connection without an
+   address; loopback and everyone else never. The proxy must
    **overwrite** `X-Forwarded-For` with the real client (Caddy: `header_up X-Forwarded-For {remote_host}`), not append to it.
 3. Leftover check: when a request still carries `X-Forwarded-For` or `X-Forwarded-Proto` after step 2 (the step removes what it
    applied), it did not come from the trusted proxy, or the proxy sent more than one hop. The library logs **one Warning per process**
    (without the header value) and sets `KcForwardedHeadersState.UnprocessedForwardedHeadersSeen`; `KcForwardedHeadersHealthCheck`
-   then reports *Degraded*. **Without working forwarded headers every client behind the proxy has the proxy's address and shares one
+   then reports *Degraded* and stays so until the process restarts (a client can set it through a proxy that appends instead of
+   overwriting: that is the misconfiguration it reports). **Without working forwarded headers every client behind the proxy has the proxy's address and shares one
    brake key** (the MCP sign-in brake, the app's own sign-in brakes): one guesser locks everybody out.
 4. HSTS on https answers (after step 2: forwarded https): `max-age` = `HstsMaxAgeDays` (365), `includeSubDomains`
    (`HstsIncludeSubDomains`), `preload` only with `HstsPreload = true` (default off; preload is hard to undo).
@@ -1016,7 +1021,7 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 
 **Deliberate differences from the reference app (Klacks.Distill `3e584f76`):** loopback is never a trusted proxy; the key ring is
 checked by its protection (certificate, DPAPI on Windows), not by file permissions; the local mode only warns; Development, named
-pipes, `*` in `AllowedHosts` and a listener added in code next to the socket are refused; a socket folder open to others and a failed
+pipes, `*` in `AllowedHosts`, `ForwardedHeaders_Enabled` and a listener added in code that does not fit the trust are refused; a socket folder open to others and a failed
 or wrong socket mode stop the host (the reference only logs a failed mode change); the Origin rule also refuses a cookie write
 without Origin and a same-site fetch; CSP and Permissions-Policy are options.
 
