@@ -7,6 +7,7 @@ namespace Klacks.Common.Api.Tests.Integration;
 /// <summary>
 /// The database of the integration tests: <c>klacks_common_test</c> only (any other name is refused, so a test never empties a real
 /// database). It is created from the full library model (<see cref="FullTestDbContext"/>) once per run and emptied before each test.
+/// The first use of <see cref="ConnectionString"/> takes <see cref="TestDatabaseRunLock"/>, so two runs never share the database.
 /// </summary>
 internal static class TestDatabase
 {
@@ -18,7 +19,15 @@ internal static class TestDatabase
     private static readonly SemaphoreSlim CreateLock = new(1, 1);
     private static bool _created;
 
-    internal static string ConnectionString => Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
+    internal static string ConnectionString
+    {
+        get
+        {
+            var connectionString = Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
+            TestDatabaseRunLock.Acquire(connectionString);
+            return connectionString;
+        }
+    }
 
     internal static string Require(string connectionString)
     {

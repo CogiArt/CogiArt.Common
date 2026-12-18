@@ -1,0 +1,47 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Npgsql;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.Integration;
+
+/// <summary>
+/// Pins the run lock of the test database: the lock lives in the maintenance database on an unpooled connection, and once a run has
+/// touched the test database no other session can take the same advisory key.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class TestDatabaseRunLockTests
+{
+    private const string SampleConnection = "Host=db.example;Port=6543;Database=klacks_common_test;Username=tester;Password=secret";
+    private const string SampleHost = "db.example";
+    private const int SamplePort = 6543;
+    private const string SampleUser = "tester";
+
+    [Test]
+    public void Maintenance_connection_keeps_server_and_user_but_uses_postgres_unpooled()
+    {
+        var builder = new NpgsqlConnectionStringBuilder(TestDatabaseRunLock.MaintenanceConnectionString(SampleConnection));
+
+        builder.Database.ShouldBe(TestDatabaseRunLock.MaintenanceDatabase);
+        builder.Pooling.ShouldBeFalse();
+        builder.Host.ShouldBe(SampleHost);
+        builder.Port.ShouldBe(SamplePort);
+        builder.Username.ShouldBe(SampleUser);
+        builder.ApplicationName.ShouldNotBeNull();
+        builder.ApplicationName.ShouldStartWith(TestDatabaseRunLock.ApplicationNamePrefix);
+        builder.ApplicationName.ShouldContain(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public void Another_session_cannot_take_the_key_while_this_run_holds_it()
+    {
+        var testConnection = TestDatabase.ConnectionString;
+
+        using var other = new NpgsqlConnection(TestDatabaseRunLock.MaintenanceConnectionString(testConnection));
+        other.Open();
+
+        TestDatabaseRunLock.TryLock(other).ShouldBeFalse();
+        TestDatabaseRunLock.DescribeHolder(other).ShouldContain($"pid {Environment.ProcessId} ");
+    }
+}
