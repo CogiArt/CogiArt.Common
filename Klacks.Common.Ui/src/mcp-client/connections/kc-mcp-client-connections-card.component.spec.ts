@@ -213,6 +213,20 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(inRow('.connection-server-updated')).toBeNull();
   });
 
+  it.each([
+    [['work', 'all'], 'Permissions of this token: work, all'],
+    [[], 'Permissions of this token: none reported by the app'],
+    [null, 'Permissions of this token: not reported'],
+  ])('shows the token scopes the server reported (%j) as information', async (scopesSeen, text) => {
+    await create([{ ...CONNECTION, scopesSeen }]);
+    expect(textOf(inRow('.connection-scopes'))).toBe(text);
+  });
+
+  it('shows no token scopes before the first check', async () => {
+    await create([{ ...CONNECTION, scopesSeen: null, lastCheckedUtc: null }]);
+    expect(inRow('.connection-scopes')).toBeNull();
+  });
+
   describe('add panel', () => {
     const open = async (): Promise<HTMLInputElement> => {
       await click(field('kc-mcp-client-add'));

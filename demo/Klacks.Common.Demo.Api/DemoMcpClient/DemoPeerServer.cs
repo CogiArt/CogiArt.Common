@@ -3,6 +3,8 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Common.Api.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -47,9 +49,19 @@ public sealed class DemoPeerServer(IConfiguration configuration) : IHostedServic
         builder.Configuration.AddInMemoryCollection();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls(configuration[DemoPeerSettings.UrlKey] ?? DemoPeerSettings.DefaultUrl);
-        builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation
+        builder.Services.AddMcpServer(options =>
             {
-                Name = DemoPeerSettings.ServerName, Version = DemoPeerSettings.ServerVersion,
+                options.ServerInfo = new Implementation { Name = DemoPeerSettings.ServerName, Version = DemoPeerSettings.ServerVersion };
+                options.Capabilities = new ServerCapabilities
+                {
+                    Experimental = new Dictionary<string, object>
+                    {
+                        [McpTokenScopeCapability.Key] = new JsonObject
+                        {
+                            [McpTokenScopeCapability.ScopesProperty] = new JsonArray(DemoPeerSettings.TokenScope),
+                        },
+                    },
+                };
             })
             .WithHttpTransport(transport => transport.Stateless = true)
             .WithListToolsHandler((_, _) => ValueTask.FromResult(new ListToolsResult { Tools = Tools() }))

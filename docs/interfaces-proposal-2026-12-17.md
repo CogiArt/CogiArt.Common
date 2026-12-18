@@ -777,3 +777,9 @@ each (plus one follow-up commit for task 9).
   the McpClient connections when the tables are in the model.
 - **Not verified:** no real other app (Distill, Pennino) connected; no stateful MCP server (session id); a real reverse proxy and
   several API instances not run; the app's orchestration loop (S2) and its prompt about the frame are not built.
+- **Q1 token scopes (2026-12-18, approved by PC 1):** the MCP server area reports the scopes of the signing-in token as the
+  capability `klacks-common/token-scope` = `{"scopes": [...]}` (per request via `ConfigureSessionOptions`; a list, 0 or 1 entry today);
+  the McpClient stores it in `scopes_seen` at test and refresh and the card shows "Permissions of this token: …"; missing or malformed
+  is "not reported". Information only, never an authorisation decision on the client. Deviation from the plan's `_meta` on
+  initialize: SDK 2.4.0 offers no clean way to set or read it (only a raw outgoing message filter on the server and a raw HTTP reader
+  on the client), and the 2.4.0 client may use `server/discover` instead of `initialize`; capabilities work for both.

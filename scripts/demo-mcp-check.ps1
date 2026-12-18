@@ -2,7 +2,7 @@
 #
 # Checks the MCP area of the running demo API end to end: signs the demo owner in (Auth area: setup when no owner exists, else the
 # demo password; a stale owner is reset through --reset-owner --confirm), creates a token on the owner route, lists and calls the demo tools on the
-# MCP route, proves the refusals (browser origin 403 with and without a token, no token 401, other method 405) and that a revoked token is refused at once.
+# MCP route, checks that initialize reports the token's scopes (capability klacks-common/token-scope), proves the refusals (browser origin 403 with and without a token, no token 401, other method 405) and that a revoked token is refused at once.
 # The token is never printed (only prefix and last four characters). Usage: pwsh scripts/demo-mcp-check.ps1 [-BaseUrl http://127.0.0.1:5180]
 param(
     [string]$BaseUrl = 'http://127.0.0.1:5180',
@@ -45,6 +45,11 @@ Test-Step 'token routes need the owner cookie (401)' ($anonymous.StatusCode -eq 
 
 $list = Invoke-WebRequest "$BaseUrl/api/mcp/tokens" -Headers $demoHeader -UseBasicParsing
 Test-Step 'list holds no secret' ($list.StatusCode -eq 200 -and -not $list.Content.Contains($token))
+
+$init = Invoke-Mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo-check","version":"1"}}}' $token
+$capability = (Read-SseJson $init).result.capabilities.experimental.'klacks-common/token-scope'
+$expectedScopes = @($tokenInfo.scope | Where-Object { $_ })
+Test-Step 'initialize reports the token scopes as a list (klacks-common/token-scope)' ($init.StatusCode -eq 200 -and $null -ne $capability -and $capability.scopes -is [array] -and (@($capability.scopes) -join ',') -eq ($expectedScopes -join ',')) "status $($init.StatusCode) scopes $(@($capability.scopes) -join ',')"
 
 $tools = Invoke-Mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' $token
 $toolList = (Read-SseJson $tools).result.tools

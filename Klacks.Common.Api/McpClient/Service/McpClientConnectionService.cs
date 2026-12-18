@@ -2,6 +2,7 @@
 
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.McpClient.Address;
+using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.McpClient.Store;
 using Klacks.Common.Api.McpClient.Tools;
 using Microsoft.Extensions.Options;
@@ -177,7 +178,7 @@ public sealed class McpClientConnectionService(
         return new McpClientConnectionSummary(
             connection.Id, connection.Key, connection.Name, connection.BaseUrl, connection.DisplaySuffix, connection.TokenSetUtc, connection.Enabled,
             connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
-            McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, connection.ScopesSeen, connection.LastCheckedUtc,
+            McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, McpClientTokenScopes.Parse(connection.ScopesSeen), connection.LastCheckedUtc,
             connection.LastStatus, counts);
     }
 

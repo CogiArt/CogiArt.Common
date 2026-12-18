@@ -5,7 +5,8 @@
  * use their tools. The intro and the data-flow notice are the app's texts; the notice is always shown above the list. The settings line
  * names the allowed https hosts, the call deadline, the calls per run and the most connections. Each connection shows its name, key,
  * address, the token only as "…" and its last characters, the status of the last check with its time, the server seen at that check
- * next to the one the owner accepted tools from (with a warning when another program answers: every tool is off then), the tool counts
+ * next to the one the owner accepted tools from (with a warning when another program answers: every tool is off then), after a check
+ * the scopes the server reported for the token (information only; "not reported" when it said nothing), the tool counts
  * with a marker when tools are new or changed, and whether it is switched off. The actions sit in their own row below the text: test
  * and show the tools (kc-mcp-client-tools-panel) as icon buttons, and in the actions menu (kc-mcp-client-actions-menu) refresh the
  * tools, switch on or off, rename inline (the field takes the focus; Enter or the check saves, Escape or the cross cancels), replace
@@ -53,6 +54,7 @@ const DELETED_KEY = 'mcp-client.deleted';
 const ADDED_KEY = 'mcp-client.added';
 const HOSTS_SEPARATOR = ', ';
 const SERVER_SEPARATOR = ' ';
+const SCOPE_SEPARATOR = ', ';
 const MENU_ID_PREFIX = 'kc-mcp-client-menu-';
 const MENU_LABEL_KEYS = {
   refresh: 'mcp-client.refresh-label',
@@ -117,6 +119,10 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected statusKey(status: McpClientConnectionStatus): string {
     return MCP_CLIENT_STATUS_KEYS[status] ?? MCP_CLIENT_OTHER_STATUS_KEY;
+  }
+
+  protected scopeList(scopes: readonly string[]): string {
+    return scopes.join(SCOPE_SEPARATOR);
   }
 
   protected needsReview(connection: McpClientConnection): boolean {

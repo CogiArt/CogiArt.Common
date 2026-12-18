@@ -522,7 +522,7 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | The library MCP **server** area adds `_meta["klacks-common/token-scope"]` to its `initialize` result (a wire change of that area, so not part of this plan's tasks; its own small slice after PC 1 agrees); Distill copies it later; `scopes_seen` stays null until then |
+| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | The library MCP **server** area adds `_meta["klacks-common/token-scope"]` to its `initialize` result (a wire change of that area, so not part of this plan's tasks; its own small slice after PC 1 agrees); Distill copies it later; `scopes_seen` stays null until then. **Built 2026-12-18 as the capability `experimental["klacks-common/token-scope"]` = `{"scopes": [...]}` instead of `_meta`** (SDK 2.4.0 cannot set or read initialize `_meta` cleanly; approved by PC 1; proposal 8.19) |
 | Q2 | One `McpClient` per operation or a cached session per connection | **Per operation** in v1 (both targets are stateless; a token change applies at once; no session state to leak); cache later if loopback round trips matter |
 | Q3 | May the owner set a not-read-only tool to `Allowed` | **No** (safety rule 3); the library refuses it, not only the UI |
 | Q4 | Keep `AllowedHttpsHosts` at all, given "same PC, never over the internet" | **Keep, empty by default, private addresses only**; costs one list and is the path for "same server, other container" (proposal 4.2); drop if PC 1 prefers loopback-only |

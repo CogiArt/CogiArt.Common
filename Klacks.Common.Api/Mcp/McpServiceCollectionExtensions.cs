@@ -56,7 +56,11 @@ internal static class McpServiceCollectionExtensions
         services.AddScoped<McpToolDispatcher>();
         services.AddHostedService<McpToolCheckService>();
         services.AddMcpServer()
-            .WithHttpTransport(transport => transport.SessionMode = HttpServerSessionMode.Stateless)
+            .WithHttpTransport(transport =>
+            {
+                transport.SessionMode = HttpServerSessionMode.Stateless;
+                transport.ConfigureSessionOptions = McpTokenScopeCapability.ApplyAsync;
+            })
             .WithListToolsHandler((request, cancellationToken) => Dispatcher(request.Services).ListToolsAsync(request, cancellationToken))
             .WithCallToolHandler((request, cancellationToken) => Dispatcher(request.Services).CallToolAsync(request, cancellationToken));
         services.AddOptions<ModelContextProtocol.Server.McpServerOptions>().Configure<IOptions<KlacksCommonOptions>>((server, common) =>

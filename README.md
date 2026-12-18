@@ -1069,6 +1069,12 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   are called by the SDK itself and never reach the library's check (a test shows the call reaching such a tool); with scopes
   declared **no** such tool is allowed (read-only ones included), else the start stops. `McpGuards.ToolViolations` names the same
   violations.
+- **The token's scopes are reported to the client (since 2026-12-18, McpClient Q1):** every request sets the non-standard server
+  capability `klacks-common/token-scope` = `{"scopes": [...]}` on its own session options (`HttpServerTransportOptions.
+  ConfigureSessionOptions`, `McpTokenScopeCapability`): the scope of the token that signed in, as a list (0 or 1 entry today; a token
+  without scope gives `[]`). It arrives in the answer to `initialize` and to `server/discover`. It is information for the connecting
+  app (its owner sees it on the connection), never a permission: the server alone decides by the rules above. Not `_meta`: the SDK
+  2.4.0 has no clean way to set or read `_meta` of the initialize result, the capabilities are public API on both sides.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
   scope with its own cancellation, linked to the app's stopping token; `WaitAsync` waits at most `JobWaitMilliseconds` (25 000; **BREAKING** since 2026-12-18, P11:
   old `Limits.JobWaitSeconds` (whole seconds) → new `Limits.JobWaitMilliseconds`. The library binds no configuration itself; the old
@@ -1924,6 +1930,12 @@ or `Allowed` accepts exactly the fingerprint the owner looked at (409 `ToolChang
 question) only for a tool whose hints say it only reads and destroys nothing. The catalogue serves the **accepted** snapshot, never the
 live text. When the server name seen at a check differs from the one the tools were accepted under, every tool is off
 (`serverChanged`) until the owner accepts again.
+
+**Token scopes (Q1).** At every test and refresh the client reads the server capability `klacks-common/token-scope` (`{"scopes":
+[...]}`, see section 8) from `ServerCapabilities.Experimental` and stores the list in `scopes_seen` (JSON list, entries cleaned like
+names, cut to whole entries within 200 characters). Missing, or of any other shape, it is "not reported" (`scopesSeen: null`), never an
+error; `[]` means the server reported no scope. The card shows "Permissions of this token: …" after the first check. **Information
+only:** the client never allows or refuses anything because of it; what a token may do is decided by the other app's server.
 
 **Runs and calls.** `CallToolAsync`: resolve the key → effective policy (off, unknown, changed, disabled refuse) → arguments (one JSON
 object, size) → secret scan (any stored token of the owner refuses the call: every key, string and number, each alone and joined,

@@ -22,7 +22,7 @@ export interface McpClientConnection {
   readonly acceptedServerVersion: string | null;
   readonly serverChanged: boolean;
   readonly protocolVersion: string | null;
-  readonly scopesSeen: string | null;
+  readonly scopesSeen: readonly string[] | null;
   readonly lastCheckedUtc: string | null;
   readonly lastStatus: McpClientConnectionStatus;
   readonly toolCounts: McpClientToolCounts;

@@ -239,6 +239,7 @@ public sealed partial class McpClientToolService(
             connection.ServerName = McpClientServerIdentity.Name(server.Name);
             connection.ServerVersion = McpClientServerIdentity.Version(server.Version);
             connection.ProtocolVersion = Clip(server.ProtocolVersion, McpClientFieldLimits.ProtocolVersionLength);
+            connection.ScopesSeen = McpClientTokenScopes.Serialize(server.Scopes);
         }
 
         return status;

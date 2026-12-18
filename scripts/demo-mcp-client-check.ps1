@@ -2,7 +2,8 @@
 #
 # Checks the McpClient area of the running demo API end to end against the demo's peer MCP server (a second host of the demo process
 # on its own loopback port, see Demo:McpClient): signs the demo owner in (kc-auth-helpers.ps1), proves that the demo's own address is
-# refused, adds the peer (tools arrive New and Off, the token never comes back, only its last four characters), accepts the read-only
+# refused, adds the peer (tools arrive New and Off, the token never comes back, only its last four characters; the token scopes the peer
+# reports are stored as information), accepts the read-only
 # tool as Allowed and the writing tool as Confirm (Allowed for the writing tool is refused), reads the catalogue, calls the read tool
 # (framed as untrusted), calls the writing tool (waits for the owner), confirms it once (a second confirmation is not found), proves the
 # repeated-write refusal, the secret scan and an unknown tool, reads the audit without any secret, and deletes the connection again.
@@ -59,6 +60,7 @@ $added = Invoke-Kc Post 'api/mcp-client/connections' @{ key = 'peer'; name = 'De
 $connection = $added.Content | ConvertFrom-Json
 Test-Step 'add the peer (201, Ok, two new tools, last four only)' ($added.StatusCode -eq 201 -and $connection.lastStatus -eq 'Ok' -and $connection.toolCounts.new -eq 2 -and $connection.displaySuffix -eq $PeerToken.Substring($PeerToken.Length - 4) -and -not $added.Content.Contains($PeerToken)) "status $($added.StatusCode)"
 Test-Step 'the seen server name is the peer' ($connection.serverName -eq 'klacks-common-demo-peer') "$($connection.serverName)"
+Test-Step 'the token scopes the peer reported are stored (information only)' ((@($connection.scopesSeen) -join ',') -eq 'items') "$(@($connection.scopesSeen) -join ',')"
 
 $tools = (Invoke-Kc Get "api/mcp-client/connections/$($connection.id)/tools").Content | ConvertFrom-Json
 $read = $tools | Where-Object name -eq 'peer_list_items'

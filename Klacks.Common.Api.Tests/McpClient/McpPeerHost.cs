@@ -80,13 +80,23 @@ internal sealed class McpPeerHost : IAsyncDisposable
     internal int Requests => Methods.Count;
 
     internal static async Task<McpPeerHost> StartAsync(
-        string token, string serverName = ServerName, string serverVersion = ServerVersion, bool stateless = true)
+        string token, string serverName = ServerName, string serverVersion = ServerVersion, bool stateless = true, JsonNode? tokenScope = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
         McpPeerHost? self = null;
-        builder.Services.AddMcpServer(options => options.ServerInfo = new Implementation { Name = serverName, Version = serverVersion })
+        builder.Services.AddMcpServer(options =>
+            {
+                options.ServerInfo = new Implementation { Name = serverName, Version = serverVersion };
+                if (tokenScope is not null)
+                {
+                    options.Capabilities = new ServerCapabilities
+                    {
+                        Experimental = new Dictionary<string, object> { [Klacks.Common.Api.Mcp.McpTokenScopeCapability.Key] = tokenScope },
+                    };
+                }
+            })
             .WithHttpTransport(transport => transport.Stateless = stateless)
             .WithListToolsHandler((_, _) => ValueTask.FromResult(new ListToolsResult { Tools = self!.Tools }))
             .WithCallToolHandler((request, _) =>

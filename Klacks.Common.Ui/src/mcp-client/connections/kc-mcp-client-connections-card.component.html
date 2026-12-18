@@ -147,6 +147,18 @@
                       {{ 'mcp-client.column.accepted-server' | translate }}: <span class="meta-value">{{ accepted }}</span>
                     </span>
                   }
+                  @if (connection.lastCheckedUtc) {
+                    <span class="connection-meta connection-scopes">
+                      {{ 'mcp-client.column.scopes' | translate }}:
+                      @if (connection.scopesSeen === null) {
+                        {{ 'mcp-client.scopes.not-reported' | translate }}
+                      } @else if (connection.scopesSeen.length === 0) {
+                        {{ 'mcp-client.scopes.none' | translate }}
+                      } @else {
+                        <span class="meta-value">{{ scopeList(connection.scopesSeen) }}</span>
+                      }
+                    </span>
+                  }
                   @if (!connection.serverChanged && connection.acceptedServerVersion && connection.serverVersion && connection.acceptedServerVersion !== connection.serverVersion) {
                     <span class="connection-meta connection-server-updated">
                       {{ 'mcp-client.server-updated' | translate: { from: connection.acceptedServerVersion, to: connection.serverVersion } }}

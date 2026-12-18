@@ -118,7 +118,7 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
     };
 
     private static McpClientServerInfo Info(SdkClient client) =>
-        new(client.ServerInfo?.Name, client.ServerInfo?.Version, client.NegotiatedProtocolVersion);
+        new(client.ServerInfo?.Name, client.ServerInfo?.Version, client.NegotiatedProtocolVersion, McpClientTokenScopes.Read(client.ServerCapabilities));
 
     private static Dictionary<string, JsonElement>? Arguments(JsonObject? arguments) =>
         arguments?.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value));

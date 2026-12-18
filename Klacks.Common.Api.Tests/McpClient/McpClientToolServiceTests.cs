@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Klacks.Common.Api.McpClient.Service;
 using Klacks.Common.Api.McpClient.Store;
 using Klacks.Common.Api.McpClient.Tools;
@@ -55,6 +56,49 @@ public class McpClientToolServiceTests
         result.ServerVersion.ShouldBe(McpPeerHost.ServerVersion);
         result.ProtocolVersion.ShouldNotBeNullOrEmpty();
     }
+
+    [Test]
+    public async Task Without_the_capability_the_scopes_are_not_reported()
+    {
+        await Tools.TestAsync(_connectionId, CancellationToken.None);
+
+        (await Summary()).ScopesSeen.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_test_and_a_refresh_store_the_reported_scopes_and_a_later_server_without_them_clears_them()
+    {
+        await using var scoped = await McpPeerHost.StartAsync(Token, tokenScope: JsonNode.Parse("{\"scopes\":[\"work\"]}"));
+        await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, scoped.BaseUrl, Token);
+
+        await Tools.TestAsync(_connectionId, CancellationToken.None);
+        (await Summary()).ScopesSeen.ShouldBe(["work"]);
+
+        await using var other = await McpPeerHost.StartAsync(Token, tokenScope: JsonNode.Parse("{\"scopes\":[\"all\",\"work\"]}"));
+        await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, other.BaseUrl, Token);
+        other.Tools.Add(McpPeerHost.ReadTool());
+        await Tools.RefreshAsync(_connectionId, CancellationToken.None);
+        (await Summary()).ScopesSeen.ShouldBe(["all", "work"]);
+
+        await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, _peer.BaseUrl, Token);
+        await Tools.TestAsync(_connectionId, CancellationToken.None);
+        (await Summary()).ScopesSeen.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_capability_of_another_shape_is_not_reported_and_the_check_still_succeeds()
+    {
+        await using var odd = await McpPeerHost.StartAsync(Token, tokenScope: JsonNode.Parse("{\"scopes\":\"work\"}"));
+        await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, odd.BaseUrl, Token);
+
+        var result = await Tools.TestAsync(_connectionId, CancellationToken.None);
+
+        result!.Status.ShouldBe(McpClientConnectionStatus.Ok);
+        (await Summary()).ScopesSeen.ShouldBeNull();
+    }
+
+    private async Task<McpClientConnectionSummary> Summary() =>
+        (await Scoped<McpClientConnectionService>().ListAsync(CancellationToken.None)).Single(connection => connection.Id == _connectionId);
 
     [Test]
     public async Task A_wrong_token_shows_as_unauthorized()

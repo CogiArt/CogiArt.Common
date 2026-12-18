@@ -32,6 +32,8 @@ public class McpEndpointsTests
     private const string OtherOwner = "8";
     private const string ThirdOwner = "9";
     private const string ListTools = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+    private const string Initialize =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}";
 
     private WebApplication? _app;
     private HttpClient _client = null!;
@@ -222,6 +224,49 @@ public class McpEndpointsTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         (await response.Content.ReadAsStringAsync()).ShouldContain("\"tools\"");
+    }
+
+    [TestCase("all", "[\"all\"]")]
+    [TestCase(null, "[\"work\"]")]
+    public async Task Initialize_reports_the_scopes_of_the_token_and_keeps_the_tools_capability(string? scope, string expected)
+    {
+        await StartAsync();
+        using var created = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "probe", scope });
+        var token = (await created.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+
+        using var response = await McpAsync(Initialize, token.Token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var capabilities = InitializeCapabilities(await response.Content.ReadAsStringAsync());
+        capabilities["tools"].ShouldNotBeNull();
+        capabilities["experimental"]!["klacks-common/token-scope"]!["scopes"]!.ToJsonString().ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task Each_token_sees_its_own_scopes_on_the_same_server()
+    {
+        await StartAsync();
+        using var first = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "one", scope = "all" });
+        var all = (await first.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+        using var second = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "two", scope = "work" });
+        var work = (await second.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull();
+
+        using var a = await McpAsync(Initialize, all.Token);
+        using var b = await McpAsync(Initialize, work.Token);
+        using var c = await McpAsync(Initialize, all.Token);
+
+        Scopes(await a.Content.ReadAsStringAsync()).ShouldBe("[\"all\"]");
+        Scopes(await b.Content.ReadAsStringAsync()).ShouldBe("[\"work\"]");
+        Scopes(await c.Content.ReadAsStringAsync()).ShouldBe("[\"all\"]");
+    }
+
+    private static string Scopes(string body) =>
+        InitializeCapabilities(body)["experimental"]!["klacks-common/token-scope"]!["scopes"]!.ToJsonString();
+
+    private static System.Text.Json.Nodes.JsonNode InitializeCapabilities(string body)
+    {
+        var data = body.Split('\n').Single(line => line.StartsWith("data:", StringComparison.Ordinal))["data:".Length..];
+        return System.Text.Json.Nodes.JsonNode.Parse(data)!["result"]!["capabilities"]!;
     }
 
     [Test]
