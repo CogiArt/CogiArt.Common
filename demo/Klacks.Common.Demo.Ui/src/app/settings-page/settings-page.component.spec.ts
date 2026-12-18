@@ -144,6 +144,58 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
       },
     ],
   ],
+  [
+    '/api/mcp-client/settings',
+    { allowedHttpsHosts: [], callDeadlineSeconds: 30, maxResponseBytes: 1048576, maxToolCallsPerRun: 10, maxConcurrentCalls: 2, maxConnections: 10 },
+  ],
+  [
+    '/api/mcp-client/connections',
+    [
+      {
+        id: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+        key: 'peer',
+        name: 'Demo peer',
+        baseUrl: 'http://127.0.0.1:5182/mcp',
+        displaySuffix: '1234',
+        tokenSetUtc: '2026-12-01T10:00:00Z',
+        enabled: true,
+        serverName: 'klacks-common-demo-peer',
+        serverVersion: '1.0.0',
+        acceptedServerName: 'klacks-common-demo-peer',
+        acceptedServerVersion: '1.0.0',
+        serverChanged: false,
+        protocolVersion: '2025-11-25',
+        scopesSeen: null,
+        lastCheckedUtc: '2026-12-01T10:00:00Z',
+        lastStatus: 'Ok',
+        toolCounts: { accepted: 2, new: 0, changed: 0, gone: 0, unusable: 0 },
+      },
+    ],
+  ],
+  [
+    '/api/mcp-client/audit?page=1&pageSize=20',
+    {
+      items: [
+        {
+          id: 1,
+          occurredUtc: '2026-12-01T10:00:00Z',
+          kind: 'ConnectionAdded',
+          connectionId: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+          connectionName: 'Demo peer',
+          toolName: null,
+          runId: null,
+          outcome: null,
+          policy: null,
+          durationMs: 0,
+          requestBytes: null,
+          responseBytes: null,
+          argumentsHmac: null,
+          resultHmac: null,
+        },
+      ],
+      total: 1,
+    },
+  ],
   ['/api/session/second-factor', { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false }],
   ['/api/session/events?page=1&pageSize=20', { items: [], totalCount: 0, page: 1, pageSize: 20 }],
 ];
@@ -250,6 +302,19 @@ describe('SettingsPageComponent', () => {
     expect(card?.textContent).toContain('Laptop');
     expect(card?.textContent).toContain('kcm_ab…wxyz');
     expect(card?.querySelector('#kc-mcp-snippet-cli code')?.textContent).toContain('klacks-common-demo');
+  });
+
+  it('shows the section "Other apps" with the connections card (the app texts, the peer with its token as last four) and the audit card', async () => {
+    await render('en');
+
+    expect(text('h2#demo-settings-mcp-client-heading')).toBe('Other apps');
+    const card = element().querySelector('#demo-settings-mcp-client-row kc-mcp-client-connections-card#demo-mcp-client-connections-card');
+    expect(card?.textContent).toContain("The demo's assistant may then use the tools you allow.");
+    expect(card?.textContent).toContain("only to the demo's test language model");
+    expect(card?.textContent).toContain('Demo peer');
+    expect(card?.textContent).toContain('1234');
+    const audit = element().querySelector('#demo-settings-mcp-client-row kc-mcp-client-audit-card#demo-mcp-client-audit-card');
+    expect(audit?.textContent).toContain('Demo peer');
   });
 
   it('shows the section "Devices" with the device card, the paired demo client and its events', async () => {

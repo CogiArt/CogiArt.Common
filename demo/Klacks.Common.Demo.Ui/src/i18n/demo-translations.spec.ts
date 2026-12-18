@@ -5,6 +5,7 @@ import { missingRequiredAppKeys, TranslationCatalogue } from '@klacks/common/cor
 import { DEVICES_REQUIRED_APP_KEYS } from '@klacks/common/devices';
 import { LLM_REQUIRED_APP_KEYS } from '@klacks/common/llm';
 import { MCP_REQUIRED_APP_KEYS } from '@klacks/common/mcp';
+import { MCP_CLIENT_REQUIRED_APP_KEYS } from '@klacks/common/mcp-client';
 import { SPEECH_REQUIRED_APP_KEYS } from '@klacks/common/speech';
 import deTexts from './de.json';
 import enTexts from './en.json';
@@ -32,6 +33,10 @@ describe('demo language files', () => {
 
   it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the device card needs from the app', (language) => {
     expect(missingRequiredAppKeys(CATALOGUES[language], DEVICES_REQUIRED_APP_KEYS)).toEqual([]);
+  });
+
+  it.each(Object.keys(CATALOGUES).map((language) => [language]))('%s brings every text the McpClient cards need from the app', (language) => {
+    expect(missingRequiredAppKeys(CATALOGUES[language], MCP_CLIENT_REQUIRED_APP_KEYS)).toEqual([]);
   });
 
   it('have the same sorted keys in every language and no empty text', () => {

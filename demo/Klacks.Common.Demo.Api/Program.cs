@@ -14,6 +14,7 @@ using Klacks.Common.Api.Llm.Clients;
 using Klacks.Common.Api.Llm.Settings;
 using Klacks.Common.Api.Mcp.Endpoints;
 using Klacks.Common.Api.Mcp.Tools;
+using Klacks.Common.Api.McpClient.Endpoints;
 using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
@@ -21,6 +22,7 @@ using Klacks.Common.Api.Speech.Correction;
 using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Demo.Api;
 using Klacks.Common.Demo.Api.DemoMcp;
+using Klacks.Common.Demo.Api.DemoMcpClient;
 using Klacks.Common.Demo.Api.FakeLlm;
 using Klacks.Common.Demo.Api.FakeStt;
 using Microsoft.AspNetCore.DataProtection;
@@ -41,7 +43,10 @@ using Microsoft.EntityFrameworkCore;
 // one merged call (the demo's smoothing model, or with CorrectionMode=llm the model chosen for that task). The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
 // demo_delete_note (destructive). The Devices area is on (Demo:Devices is bound into its options; prefix demo_dev_, scope demo, link scheme
-// kc-demo): the owner pairs a client from the settings, and GET api/demo/device/ping answers the calling device. The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
+// kc-demo): the owner pairs a client from the settings, and GET api/demo/device/ping answers the calling device. The McpClient area is
+// on: a second host in this process plays another app's MCP server on Demo:McpClient:PeerUrl (default 127.0.0.1:5182, token
+// Demo:McpClient:PeerToken; off without a token) with peer_list_items (read-only) and peer_create_draft (writes), and
+// api/demo/mcp-client/{catalog,call,confirm} stand in for an app's chat route over IKcMcpClientService. The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
 // library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
 // header stays an extra on writes), the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
 // migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
@@ -91,6 +96,7 @@ builder.Services.AddHttpClient(DemoCloudSpeechProviders.HttpClientName)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false });
 builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>();
 builder.Services.AddSingleton<DemoNotes>();
+builder.Services.AddHostedService<DemoPeerServer>();
 builder.Services.AddKlacksCommonMcpTool<DemoListNotesTool>();
 builder.Services.AddKlacksCommonMcpTool<DemoDeleteNoteTool>();
 builder.Services.AddAuthorization();
@@ -122,6 +128,8 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Devices.Scopes = [DemoSettings.DeviceScope];
     options.Devices.DefaultScope = DemoSettings.DeviceScope;
     options.Devices.LinkScheme = DemoSettings.DeviceLinkScheme;
+    options.McpClient.Enabled = true;
+    options.McpClient.SecretPurpose = DemoPeerSettings.SecretPurpose;
 });
 builder.Services.AddProblemDetails();
 
@@ -172,6 +180,14 @@ app.MapKlacksCommonDevices((endpoint, kind) =>
         endpoint.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
     }
 });
+app.MapKlacksCommonMcpClient((endpoint, kind) =>
+{
+    if (kind == KcAuthEndpointKind.OwnerWrite)
+    {
+        endpoint.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
+    }
+});
+app.MapDemoMcpClient();
 app.MapGet(DemoSettings.DevicePingRoute, (HttpContext http) => Results.Ok(KcDeviceCallerReader.Read(http.User)))
     .RequireDevice(DemoSettings.DeviceScope);
 app.MapFakeLlm();

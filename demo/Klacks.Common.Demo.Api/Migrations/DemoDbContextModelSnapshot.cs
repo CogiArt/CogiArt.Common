@@ -692,6 +692,331 @@ namespace Klacks.Common.Demo.Api.Migrations
                     b.ToTable("mcp_access_token", (string)null);
                 });
 
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientAuditKey", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("ProtectedKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_client_audit_key");
+
+                    b.ToTable("mcp_client_audit_key", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientCall", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ArgumentsHmac")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("arguments_hmac");
+
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<string>("ConnectionName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("connection_name");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.Property<short>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<short?>("Policy")
+                        .HasColumnType("smallint")
+                        .HasColumnName("policy");
+
+                    b.Property<int?>("RequestBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("request_bytes");
+
+                    b.Property<int?>("ResponseBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("response_bytes");
+
+                    b.Property<string>("ResultHmac")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("result_hmac");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tool_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_client_call");
+
+                    b.HasIndex("ConnectionId")
+                        .HasDatabaseName("ix_mcp_client_call_connection_id");
+
+                    b.HasIndex("OccurredUtc")
+                        .HasDatabaseName("ix_mcp_client_call_occurred_utc");
+
+                    b.HasIndex("OwnerId", "OccurredUtc")
+                        .HasDatabaseName("ix_mcp_client_call_owner_id_occurred_utc");
+
+                    b.ToTable("mcp_client_call", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AcceptedServerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("accepted_server_name");
+
+                    b.Property<string>("AcceptedServerVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("accepted_server_version");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("base_url");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("DisplaySuffix")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("display_suffix");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTime?>("LastCheckedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_checked_utc");
+
+                    b.Property<short>("LastStatus")
+                        .HasColumnType("smallint")
+                        .HasColumnName("last_status");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("ProtocolVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("protocol_version");
+
+                    b.Property<string>("ScopesSeen")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("scopes_seen");
+
+                    b.Property<string>("ServerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("server_name");
+
+                    b.Property<string>("ServerVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("server_version");
+
+                    b.Property<string>("TokenProtected")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_protected");
+
+                    b.Property<DateTime>("TokenSetUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("token_set_utc");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_client_connection");
+
+                    b.HasIndex("OwnerId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mcp_client_connection_owner_id_key");
+
+                    b.ToTable("mcp_client_connection", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mcp_client_connection_key", "key ~ '^[a-z][a-z0-9]{0,11}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AcceptedDescription")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)")
+                        .HasColumnName("accepted_description");
+
+                    b.Property<string>("AcceptedFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("accepted_fingerprint");
+
+                    b.Property<string>("AcceptedInputSchema")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("accepted_input_schema");
+
+                    b.Property<bool?>("AcceptedReadOnlyHint")
+                        .HasColumnType("boolean")
+                        .HasColumnName("accepted_read_only_hint");
+
+                    b.Property<string>("AcceptedTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("accepted_title");
+
+                    b.Property<DateTime?>("AcceptedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_utc");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool?>("DestructiveHint")
+                        .HasColumnType("boolean")
+                        .HasColumnName("destructive_hint");
+
+                    b.Property<DateTime>("FirstSeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_utc");
+
+                    b.Property<DateTime?>("GoneUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("gone_utc");
+
+                    b.Property<bool?>("IdempotentHint")
+                        .HasColumnType("boolean")
+                        .HasColumnName("idempotent_hint");
+
+                    b.Property<string>("InputSchema")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("input_schema");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_utc");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<bool?>("OpenWorldHint")
+                        .HasColumnType("boolean")
+                        .HasColumnName("open_world_hint");
+
+                    b.Property<short>("Policy")
+                        .HasColumnType("smallint")
+                        .HasColumnName("policy");
+
+                    b.Property<bool?>("ReadOnlyHint")
+                        .HasColumnType("boolean")
+                        .HasColumnName("read_only_hint");
+
+                    b.Property<string>("SeenFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("seen_fingerprint");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<short?>("UnusableReason")
+                        .HasColumnType("smallint")
+                        .HasColumnName("unusable_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_client_tool");
+
+                    b.HasIndex("ConnectionId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mcp_client_tool_connection_id_name");
+
+                    b.ToTable("mcp_client_tool", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Common.Api.Preferences.OwnerPreference", b =>
                 {
                     b.Property<int>("OwnerId")
@@ -880,6 +1205,25 @@ namespace Klacks.Common.Demo.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_llm_task_model_llm_model_setting_model_setting_id");
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientCall", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.McpClient.Store.McpClientConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_mcp_client_call_mcp_client_connection_connection_id");
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.McpClient.Store.McpClientTool", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.McpClient.Store.McpClientConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_mcp_client_tool_mcp_client_connection_connection_id");
                 });
 #pragma warning restore 612, 618
         }
