@@ -1731,8 +1731,9 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
 - The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
 - Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
 - Clients behind one unknown address share its bucket; with a full database leak the known-good keys can be tested offline.
-- `AddAuthentication` registers framework Data Protection defaults if the app did not set up its own key ring (the server-mode start
-  check requires a persisted, protected one).
+- `AddAuthentication` registers framework Data Protection defaults if the app did not set up its own key ring: the keys then go to the
+  user profile folder (DPAPI on Windows, unencrypted elsewhere), the IIS registry key or, with neither, memory only (the server-mode
+  start check requires the app's own persisted, protected one).
 
 ### 12. Devices (device pairing, opt-in)
 
@@ -1820,9 +1821,14 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
 - **Audit addresses:** `ip_hash` is an HMAC-SHA256 of the address key (IPv4, IPv6 /64) under a random key stored in `device_audit_key`,
   protected by the app's Data Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
   never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open, or a stored value
-  that is not valid base64, is replaced and logged as an **error** (older values then no longer compare). **Without a key ring the app
-  persists (`PersistKeysTo…`), the audit addresses are not comparable across restarts**: the start logs a warning when the app set no
-  key repository or uses the ephemeral provider (the server mode already refuses to start then). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
+  that is not valid base64, is replaced and logged as an **error** (older values then no longer compare). **Without a persisted key ring the
+  audit addresses are not comparable across restarts.** The start (`KcKeyRingCheck.StateOf`) reads the real state, framework defaults
+  included: a repository the app set (`PersistKeysTo…`) counts as persisted; without one ASP.NET Core falls back to the user profile
+  folder (Windows `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys` with DPAPI, elsewhere `~/.aspnet/DataProtection-Keys` unencrypted), then
+  on Windows to the IIS registry key (DPAPI), else to memory only. It warns `NotPersistedMessage` only for keys in memory (no Data
+  Protection, the ephemeral provider, or neither profile folder nor registry key) and `UnprotectedAtRestMessage` for keys stored
+  unencrypted (no `ProtectKeysWith…` and not the Windows DPAPI default): a copy of the key folder plus the database lets someone test the
+  addresses. The server mode stays stricter: it refuses both and every framework default (see Hosting). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
   owner can spot a stranger on the card.
 - **CSRF / Origin on the owner routes is the app's duty**, exactly as for the Auth routes: pass your CSRF filter (e.g. a required header)
   in the `MapKlacksCommonDevices` callback for `OwnerWrite`; the anonymous pair route is meant for non-browser clients and keeps its

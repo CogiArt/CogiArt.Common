@@ -14,6 +14,7 @@ using Klacks.Common.Api.Tests.Auth;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -171,6 +172,7 @@ public class DevicesLifecycleTests
             await ActivatorUtilities.CreateInstance<DevicesKeyRingStartWarning>(provider).StartAsync(CancellationToken.None);
 
             capture.Messages.Count(message => message == DevicesKeyRingStartWarning.NotPersistedMessage).ShouldBe(persisted ? 0 : 1);
+            capture.Messages.Count(message => message == DevicesKeyRingStartWarning.UnprotectedAtRestMessage).ShouldBe(persisted ? 1 : 0);
             new ServiceCollection()
                 .AddKlacksCommon<DevicesTestDbContext>(options =>
                 {
@@ -262,7 +264,20 @@ public class DevicesLifecycleTests
             codes);
     }
 
-    private static ServiceProvider Container(bool devices, LogCapture? capture = null, DirectoryInfo? keyRing = null)
+    [Test]
+    public async Task The_start_does_not_warn_when_the_framework_default_persists_the_key_ring()
+    {
+        Assume.That(FileSystemXmlRepository.DefaultKeyStorageDirectory, Is.Not.Null, "needs a user profile with the default key folder");
+        var capture = new LogCapture();
+        await using var provider = Container(devices: true, capture, frameworkDefault: true);
+
+        await ActivatorUtilities.CreateInstance<DevicesKeyRingStartWarning>(provider).StartAsync(CancellationToken.None);
+
+        capture.Messages.ShouldNotContain(DevicesKeyRingStartWarning.NotPersistedMessage);
+        capture.Messages.Count(message => message == DevicesKeyRingStartWarning.UnprotectedAtRestMessage).ShouldBe(OperatingSystem.IsWindows() ? 0 : 1);
+    }
+
+    private static ServiceProvider Container(bool devices, LogCapture? capture = null, DirectoryInfo? keyRing = null, bool frameworkDefault = false)
     {
         var services = new ServiceCollection()
             .AddLogging(logging =>
@@ -274,7 +289,11 @@ public class DevicesLifecycleTests
             })
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
             .AddScoped(_ => TestDatabase.CreateDevicesContext());
-        if (keyRing is null)
+        if (frameworkDefault)
+        {
+            services.AddDataProtection();
+        }
+        else if (keyRing is null)
         {
             services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         }

@@ -46,6 +46,8 @@ public static class KcKeyRingCheck
     private const string EncryptedSecretElement = "<encryptedSecret";
     private const string DecryptorTypePrefix = "decryptorType=\"";
     private const string Dot = ".";
+    private const string AzureWebSitesInstanceVariable = "WEBSITE_INSTANCE_ID";
+    private const string HomeVariable = "HOME";
 
     /// <param name="hosting">The hosting options (key ring folder)</param>
     /// <param name="keys">The app's Data Protection key management options</param>
@@ -114,13 +116,73 @@ public static class KcKeyRingCheck
     }
 
     /// <summary>
-    /// True when the app persisted its key ring itself (a <c>PersistKeysTo…</c> repository) and does not use the ephemeral provider. Without
-    /// it the framework picks a fallback that may keep the keys in memory only, so values protected before a restart cannot be read after it.
+    /// The real state of the app's key ring: what the app configured, and where it configured nothing, what the framework falls back to
+    /// (<see cref="FrameworkFallback"/>). Unlike <see cref="FindProblems"/> (the strict server mode, which accepts only the app's own
+    /// repository and encryptor), a framework default that keeps the keys in a file or the registry counts as persisted.
     /// </summary>
-    /// <param name="services">The app's services</param>
-    public static bool IsPersistedByApp(IServiceProvider services) =>
-        services.GetService<IDataProtectionProvider>() is not EphemeralDataProtectionProvider
-        && services.GetService<IOptions<KeyManagementOptions>>()?.Value.XmlRepository is not null;
+    /// <param name="services">The app's services (Data Protection provider and key management options)</param>
+    public static KcKeyRingState StateOf(IServiceProvider services)
+    {
+        var provider = services.GetService<IDataProtectionProvider>();
+        return StateOf(
+            provider is null ? null : services.GetRequiredService<IOptions<KeyManagementOptions>>().Value,
+            provider is EphemeralDataProtectionProvider,
+            FrameworkFallback,
+            OperatingSystem.IsWindows());
+    }
+
+    /// <summary>
+    /// The decision rule of <see cref="StateOf(IServiceProvider)"/>: no Data Protection or the ephemeral provider is neither persisted nor
+    /// protected; a repository the app set is persisted, protected when an encryptor is set that encrypts (not
+    /// <see cref="NullXmlEncryptor"/>); without a repository the framework's
+    /// fallback decides (the app's encryptor, if any, replaces the fallback's, as in <c>XmlKeyManager</c>).
+    /// </summary>
+    /// <param name="keys">The app's key management options after configuration; null when the app registered no Data Protection</param>
+    /// <param name="ephemeralProvider">True when the provider is <see cref="EphemeralDataProtectionProvider"/></param>
+    /// <param name="fallback">The framework's fallback; called only when the app set no repository</param>
+    /// <param name="isWindows">True on Windows, where the profile fallback encrypts with DPAPI</param>
+    public static KcKeyRingState StateOf(KeyManagementOptions? keys, bool ephemeralProvider, Func<KcKeyRingFallback> fallback, bool isWindows)
+    {
+        if (keys is null || ephemeralProvider)
+        {
+            return new KcKeyRingState(Persisted: false, ProtectedAtRest: false);
+        }
+
+        if (keys.XmlRepository is not null)
+        {
+            return new KcKeyRingState(Persisted: true, ProtectedAtRest: Encrypts(keys.XmlEncryptor));
+        }
+
+        var resolved = fallback();
+        var encryptedByFallback = resolved == KcKeyRingFallback.HklmRegistry || (resolved == KcKeyRingFallback.UserProfile && isWindows);
+        return resolved == KcKeyRingFallback.Ephemeral
+            ? new KcKeyRingState(Persisted: false, ProtectedAtRest: false)
+            : new KcKeyRingState(Persisted: true, ProtectedAtRest: keys.XmlEncryptor is null ? encryptedByFallback : Encrypts(keys.XmlEncryptor));
+    }
+
+    /// <summary>
+    /// Resolves the framework's fallback with its own public defaults, in its order (ASP.NET Core 10,
+    /// <c>XmlKeyManager.GetFallbackKeyRepositoryEncryptorPair</c>): Azure App Service, then
+    /// <see cref="FileSystemXmlRepository.DefaultKeyStorageDirectory"/> (null without a usable user profile; the framework creates the
+    /// folder), then <see cref="RegistryXmlRepository.DefaultRegistryKey"/> on Windows, else in memory.
+    /// </summary>
+    public static KcKeyRingFallback FrameworkFallback()
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(AzureWebSitesInstanceVariable))
+            && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(HomeVariable)))
+        {
+            return KcKeyRingFallback.AzureWebSites;
+        }
+
+        if (FileSystemXmlRepository.DefaultKeyStorageDirectory is not null)
+        {
+            return KcKeyRingFallback.UserProfile;
+        }
+
+        return OperatingSystem.IsWindows() && RegistryXmlRepository.DefaultRegistryKey is not null
+            ? KcKeyRingFallback.HklmRegistry
+            : KcKeyRingFallback.Ephemeral;
+    }
 
     private static bool IsUnexpiredKey(XElement element, DateTimeOffset now) =>
         element.Name.LocalName == KeyElement
@@ -142,6 +204,8 @@ public static class KcKeyRingCheck
         var decryptor = (IXmlDecryptor)ActivatorUtilities.CreateInstance(services, type);
         decryptor.Decrypt(encryptedSecret.Elements().First());
     }
+
+    private static bool Encrypts(IXmlEncryptor? encryptor) => encryptor is not null and not NullXmlEncryptor;
 
     private static bool IsAcceptedEncryptor(IXmlEncryptor? encryptor, bool isWindows) => encryptor switch
     {
