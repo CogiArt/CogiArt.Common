@@ -22,7 +22,11 @@ public sealed class KcHostingOptions
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
         "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
-    public const string DefaultPermissionsPolicy = "microphone=(self), camera=(), geolocation=()";
+    /// <summary>The default denies the microphone too: an app that records speech in the browser opts in with <see cref="PermissionsPolicyWithMicrophone"/>.</summary>
+    public const string DefaultPermissionsPolicy = "microphone=(), camera=(), geolocation=()";
+
+    /// <summary>The policy for an app that records speech in the browser (its own page may use the microphone); set it as <see cref="PermissionsPolicy"/>.</summary>
+    public const string PermissionsPolicyWithMicrophone = "microphone=(self), camera=(), geolocation=()";
 
     public const string ModeOutsideCallbackMessage =
         "options.Hosting.Mode must be set inside the AddKlacksCommon callback; a later Configure cannot switch the hosting mode.";
@@ -86,6 +90,11 @@ public sealed class KcHostingOptions
 
     public int HstsMaxAgeDays { get; set; } = DefaultHstsMaxAgeDays;
 
+    /// <summary>
+    /// Sends <c>includeSubDomains</c> with HSTS (default on: covers the app's own sub-hosts and is required for preload). With a public
+    /// origin on the apex of a domain (<c>https://example.org</c>) it forces https on every host of that domain for a year, also on
+    /// unrelated http-only hosts; such an installation switches it off.
+    /// </summary>
     public bool HstsIncludeSubDomains { get; set; } = true;
 
     public bool HstsPreload { get; set; }

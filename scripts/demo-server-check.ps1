@@ -46,6 +46,7 @@ try {
         Test-Step 'security headers are sent' (
             $public.Headers['X-Frame-Options'] -eq 'DENY' -and $public.Headers['X-Content-Type-Options'] -eq 'nosniff' `
                 -and $public.Headers['Referrer-Policy'] -eq 'no-referrer' -and $public.Headers['Content-Security-Policy'])
+        Test-Step 'the demo opts its own page into the microphone' ("$($public.Headers['Permissions-Policy'])" -eq 'microphone=(self), camera=(), geolocation=()') "$($public.Headers['Permissions-Policy'])"
         Test-Step 'no HSTS on plain http' (-not $public.Headers['Strict-Transport-Security'])
 
         $foreign = Invoke-Probe "$baseUrl/fake-cleanup/" @{ Host = $publicHost; Origin = 'https://evil.example' } 'Post'

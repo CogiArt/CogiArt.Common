@@ -161,6 +161,22 @@ public class ServerPipelineTests
     }
 
     [Test]
+    public async Task The_default_permissions_policy_denies_the_microphone_and_an_app_opts_in()
+    {
+        await using (var host = await StartAsync())
+        {
+            (await PublicClient(host).GetAsync(EchoPath)).Headers.GetValues("Permissions-Policy").Single()
+                .ShouldBe("microphone=(), camera=(), geolocation=()");
+        }
+
+        await using (var host = await StartAsync(hosting: hosting => hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone))
+        {
+            (await PublicClient(host).GetAsync(EchoPath)).Headers.GetValues("Permissions-Policy").Single()
+                .ShouldBe("microphone=(self), camera=(), geolocation=()");
+        }
+    }
+
+    [Test]
     public async Task The_local_mode_adds_no_step()
     {
         await using var app = await HostingStartCheckTests.StartWebAsync(
