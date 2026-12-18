@@ -12,7 +12,7 @@ deploy/linux-check/run.sh        # from any folder; needs docker with the compos
 deploy/linux-check/run.sh --keep-images   # same, but keeps the three built images (kc-linux-check/api|nginx|tools:local) for a faster rerun
 ```
 
-- **Runtime:** measured 215 s on Ubuntu 24.04 (2026-12-18, 90 of 90 checks passed); estimated up to about 12 minutes on a cold build cache (SDK and runtime images, NuGet restore,
+- **Runtime:** measured 215 s on Ubuntu 24.04 (2026-12-18, 90 of 90 checks passed at `107985b`); 148 s with the outbound guard checks (2026-12-18, 96 of 96 passed at `2824ba1`, images removed, runner networking unchanged, no secrets in the log); estimated up to about 12 minutes on a cold build cache (SDK and runtime images, NuGet restore,
   `apk add`). The stalled-upstream check alone takes 75 s. The run stops itself after 14 minutes (every step has its own `timeout`).
 - **Result:** the last lines say `== RESULT: all steps passed` (exit 0) or `== RESULT: FAILED …` (exit ≠ 0). Every check prints
   `PASS` or `FAIL`.

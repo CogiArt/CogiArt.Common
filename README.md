@@ -1554,7 +1554,9 @@ Compose, demo API, nginx 1.30, `run.sh`; its README lists what each check proves
 the kit (commit `107985b`) passed on Linux: Ubuntu 24.04 with Docker on a build runner, real nginx 1.30 over the socket, 90 of 90
 checks, 215 s (socket 0660 in a 2750 folder, Host 421/400, 413 on `/mcp`, `__Host-` cookie, a forged `X-Forwarded-For` overwritten,
 device pairing, MCP with the `Mcp-*` headers, McpClient confirm once, key ring encrypted with an X509 certificate and unchanged after
-an API restart, a stalled upstream ends in 504 after 75 s). The block below is the one that run used:
+an API restart, a stalled upstream ends in 504 after 75 s). A second run with the outbound address guard on (commit `2824ba1`)
+passed 96 of 96 checks in 148 s: 169.254.169.254, compose-internal names, the decimal 127 form and `[::127.0.0.1]` were refused as
+`AddressNotAllowed` before any connection (counting listeners saw 0), the allow-listed fake model server was reached. The block below is the one that run used:
 
 ```nginx
 upstream kc_api {
