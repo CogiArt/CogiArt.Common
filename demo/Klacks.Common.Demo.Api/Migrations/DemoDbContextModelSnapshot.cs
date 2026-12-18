@@ -23,6 +23,255 @@ namespace Klacks.Common.Demo.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Accounts.OwnerAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<DateTime>("PasswordChangedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_changed_utc");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("ProtectedTotpSecret")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("protected_totp_secret");
+
+                    b.Property<DateTime?>("TotpEnrolledUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("totp_enrolled_utc");
+
+                    b.Property<long?>("TotpLastStep")
+                        .HasColumnType("bigint")
+                        .HasColumnName("totp_last_step");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_account");
+
+                    b.ToTable("owner_account", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_account_single_row", "id = 1");
+
+                            t.HasCheckConstraint("ck_owner_account_totp", "(protected_totp_secret IS NULL AND totp_enrolled_utc IS NULL AND totp_last_step IS NULL) OR (protected_totp_secret IS NOT NULL AND totp_enrolled_utc IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Accounts.OwnerRecoveryCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<DateTime?>("UsedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_recovery_code");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_owner_recovery_code_owner_id");
+
+                    b.ToTable("owner_recovery_code", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Sessions.OwnerSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AbsoluteExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("absolute_expires_utc");
+
+                    b.Property<short>("AuthMethod")
+                        .HasColumnType("smallint")
+                        .HasColumnName("auth_method");
+
+                    b.Property<DateTime>("AuthenticatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("authenticated_utc");
+
+                    b.Property<string>("CreatedIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("created_ip");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<short>("DeviceBrowser")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_browser");
+
+                    b.Property<short>("DevicePlatform")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_platform");
+
+                    b.Property<DateTime>("IdleExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("idle_expires_utc");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_utc");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_session");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_owner_session_owner_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_owner_session_token_hash");
+
+                    b.ToTable("owner_session", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_session_auth_method", "auth_method >= 0");
+
+                            t.HasCheckConstraint("ck_owner_session_device_browser", "device_browser IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("ck_owner_session_device_platform", "device_platform IN (0, 1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("ck_owner_session_expiry", "idle_expires_utc > created_utc AND absolute_expires_utc > created_utc");
+
+                            t.HasCheckConstraint("ck_owner_session_token_hash", "token_hash ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.SignInLog.SignInEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("DeviceBrowser")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_browser");
+
+                    b.Property<short>("DevicePlatform")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_platform");
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<short?>("Method")
+                        .HasColumnType("smallint")
+                        .HasColumnName("method");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.Property<short>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sign_in_event");
+
+                    b.HasIndex("OccurredUtc")
+                        .HasDatabaseName("ix_sign_in_event_occurred_utc");
+
+                    b.ToTable("sign_in_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sign_in_event_device_browser", "device_browser IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_device_platform", "device_platform IN (0, 1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_kind", "kind >= 0");
+
+                            t.HasCheckConstraint("ck_sign_in_event_method", "method IS NULL OR method >= 0");
+
+                            t.HasCheckConstraint("ck_sign_in_event_outcome", "outcome >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Throttle.AuthThrottleEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer")
+                        .HasColumnName("failures");
+
+                    b.Property<int>("LockLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("lock_level");
+
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until_utc");
+
+                    b.Property<DateTime>("WindowStartUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start_utc");
+
+                    b.HasKey("Key")
+                        .HasName("pk_auth_throttle");
+
+                    b.ToTable("auth_throttle", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_auth_throttle_counts", "failures >= 0 AND lock_level >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Common.Api.Llm.Settings.LlmModelSetting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -397,6 +646,26 @@ namespace Klacks.Common.Demo.Api.Migrations
 
                             t.HasCheckConstraint("ck_speech_setting_single_row", "id = 1");
                         });
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Accounts.OwnerRecoveryCode", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.Auth.Accounts.OwnerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_owner_recovery_code_owner_account_owner_id");
+                });
+
+            modelBuilder.Entity("Klacks.Common.Api.Auth.Sessions.OwnerSession", b =>
+                {
+                    b.HasOne("Klacks.Common.Api.Auth.Accounts.OwnerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_owner_session_owner_account_owner_id");
                 });
 
             modelBuilder.Entity("Klacks.Common.Api.Llm.Settings.LlmModelSetting", b =>

@@ -1,12 +1,19 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Checks the MCP area of the running demo API end to end: creates a token on the owner route, lists and calls the demo tools on the
+# Checks the MCP area of the running demo API end to end: signs the demo owner in (Auth area: setup when no owner exists, else the
+# demo password; a stale owner is reset through --reset-owner --confirm), creates a token on the owner route, lists and calls the demo tools on the
 # MCP route, proves the refusals (browser origin 403 with and without a token, no token 401, other method 405) and that a revoked token is refused at once.
 # The token is never printed (only prefix and last four characters). Usage: pwsh scripts/demo-mcp-check.ps1 [-BaseUrl http://127.0.0.1:5180]
-param([string]$BaseUrl = 'http://127.0.0.1:5180')
+param(
+    [string]$BaseUrl = 'http://127.0.0.1:5180',
+    [string]$OwnerPassword = 'demo owner password',
+    [string]$DemoDll = (Join-Path (Split-Path -Parent $PSScriptRoot) 'demo/Klacks.Common.Demo.Api/bin/Debug/net10.0/Klacks.Common.Demo.Api.dll')
+)
+. (Join-Path $PSScriptRoot 'kc-auth-helpers.ps1')
 
 $ErrorActionPreference = 'Stop'
-$demoHeader = @{ 'X-Kc-Demo-Request' = '1' }
+$cookie = Connect-KcDemoOwner $BaseUrl $OwnerPassword $DemoDll
+$demoHeader = @{ 'X-Kc-Demo-Request' = '1'; 'Sec-Fetch-Site' = 'same-origin'; 'Cookie' = $cookie }
 $accept = 'application/json, text/event-stream'
 $failures = 0
 
@@ -33,7 +40,10 @@ $tokenInfo = $created.Content | ConvertFrom-Json
 $token = $tokenInfo.token
 Write-Host "     token $($tokenInfo.prefix)…$($tokenInfo.displaySuffix)"
 
-$list = Invoke-WebRequest "$BaseUrl/api/mcp/tokens" -UseBasicParsing
+$anonymous = Invoke-WebRequest "$BaseUrl/api/mcp/tokens" -SkipHttpErrorCheck -UseBasicParsing
+Test-Step 'token routes need the owner cookie (401)' ($anonymous.StatusCode -eq 401) "status $($anonymous.StatusCode)"
+
+$list = Invoke-WebRequest "$BaseUrl/api/mcp/tokens" -Headers $demoHeader -UseBasicParsing
 Test-Step 'list holds no secret' ($list.StatusCode -eq 200 -and -not $list.Content.Contains($token))
 
 $tools = Invoke-Mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' $token

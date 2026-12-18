@@ -2,6 +2,9 @@
 
 using System.Text.Json.Serialization;
 using System.Security.Cryptography.X509Certificates;
+using Klacks.Common.Api.Auth;
+using Klacks.Common.Api.Auth.Endpoints;
+using Klacks.Common.Api.Auth.Maintenance;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
 using Klacks.Common.Api.Llm;
@@ -17,7 +20,6 @@ using Klacks.Common.Demo.Api;
 using Klacks.Common.Demo.Api.DemoMcp;
 using Klacks.Common.Demo.Api.FakeLlm;
 using Klacks.Common.Demo.Api.FakeStt;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,12 +35,14 @@ using Microsoft.EntityFrameworkCore;
 // AllowKeyOverPlainHttp), a fake OpenAI-compatible provider answers below /fake-llm/v1/, and every LLM client may only call this
 // machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
-// demo_delete_note (destructive), confirmed as an installation with one owner (Mcp.SingleOwner, the default ICurrentOwnerId); its owner routes are pinned to the scheme DemoOwner, which signs in EVERY request (demo only, never
-// in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders. Demo:Hosting is bound into the hosting
-// options; the server profile (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json) switches the server mode on, persists the key
-// ring to Hosting.KeyRingPath and protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a
-// certificate the start check refuses the start). The DemoOwner scheme signs in every request in that profile too: never expose it; the
-// demo refuses the server mode unless the public origin lies below example.org or example.com (DemoOwnerGuard).
+// demo_delete_note (destructive). The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
+// library's session routes, the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
+// migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
+// --setup-link instead of starting (KcOwnerCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
+// UseForwardedHeaders. Demo:Hosting is bound into the hosting options; the server profile (ASPNETCORE_ENVIRONMENT=Server,
+// appsettings.Server.json) switches the server mode on with its own database, persists the key ring to Hosting.KeyRingPath and
+// protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a certificate the start check
+// refuses the start); there the first setup needs the setup code (Demo:Auth:SetupCodeFile) and an authenticator.
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -47,7 +51,6 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 var hosting = builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Get<KcHostingOptions>() ?? new KcHostingOptions();
-DemoOwnerGuard.EnsureSafe(hosting);
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
 if (hosting.IsServer && !string.IsNullOrWhiteSpace(hosting.KeyRingPath))
 {
@@ -79,8 +82,6 @@ builder.Services.AddScoped<ICloudSpeechProviderSource, DemoCloudSpeechProviders>
 builder.Services.AddSingleton<DemoNotes>();
 builder.Services.AddKlacksCommonMcpTool<DemoListNotesTool>();
 builder.Services.AddKlacksCommonMcpTool<DemoDeleteNoteTool>();
-builder.Services.AddAuthentication()
-    .AddScheme<AuthenticationSchemeOptions, DemoOwnerAuthenticationHandler>(DemoOwnerAuthenticationHandler.SchemeName, configureOptions: null);
 builder.Services.AddAuthorization();
 builder.Services.AddKlacksCommon<DemoDbContext>(options =>
 {
@@ -100,11 +101,18 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     options.Mcp.Enabled = true;
     options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;
     options.Mcp.ServerName = DemoSettings.McpServerName;
-    options.Mcp.SingleOwner = true;
+    builder.Configuration.GetSection(DemoSettings.AuthSectionKey).Bind(options.Auth);
+    options.Auth.Enabled = true;
+    options.Auth.SecretPurpose = DemoSettings.AuthSecretPurpose;
+    options.Auth.TotpIssuer = DemoSettings.TotpIssuer;
 });
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+if (KcOwnerCommandLine.IsRequested(args))
+{
+    return await KcOwnerCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);
+}
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -126,9 +134,17 @@ void RequireDemoHeaderOnWrites(IEndpointConventionBuilder endpoint, KcEndpointKi
 app.MapKlacksCommonPreferences(RequireDemoHeaderOnWrites);
 app.MapKlacksCommonSpeech(RequireDemoHeaderOnWrites);
 app.MapKlacksCommonLlm(RequireDemoHeaderOnWrites);
-app.MapKlacksCommonMcp(DemoOwnerAuthenticationHandler.SchemeName, RequireDemoHeaderOnWrites);
+app.MapKlacksCommonAuth((endpoint, kind) =>
+{
+    if (kind is KcAuthEndpointKind.AnonymousWrite or KcAuthEndpointKind.OwnerWrite)
+    {
+        endpoint.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
+    }
+});
+app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName, RequireDemoHeaderOnWrites);
 app.MapFakeLlm();
 app.MapFakeStt();
 app.MapFakeCleanup();
 
 await app.RunAsync();
+return 0;
