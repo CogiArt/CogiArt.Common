@@ -1072,7 +1072,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **The token's scopes are reported to the client (since 2026-12-18, McpClient Q1):** every request sets the non-standard server
   capability `klacks-common/token-scope` = `{"scopes": [...]}` on its own session options (`HttpServerTransportOptions.
   ConfigureSessionOptions`, `McpTokenScopeCapability`): the scope of the token that signed in, as a list (0 or 1 entry today; a token
-  without scope gives `[]`). It arrives in the answer to `initialize` and to `server/discover`. It is information for the connecting
+  without scope gives `[]`). It arrives in the answer to `initialize` and to `server/discover`; `McpTokenScopeHandshakeTests` proves
+  both with the real SDK 2.4.0 client (protocol 2025-11-25 takes `initialize`, 2026-07-28 and the default take `server/discover`; the
+  first JSON-RPC method is recorded). It is information for the connecting
   app (its owner sees it on the connection), never a permission: the server alone decides by the rules above. Not `_meta`: the SDK
   2.4.0 has no clean way to set or read `_meta` of the initialize result, the capabilities are public API on both sides.
 - **Jobs (`McpJobRegistry`, singleton):** for work longer than a tool call. `TryStart(caller, work)` runs `work` in its own service
