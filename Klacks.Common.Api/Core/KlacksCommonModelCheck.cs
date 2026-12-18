@@ -68,7 +68,7 @@ public static class KlacksCommonModelCheck
         "ApplyKlacksCommonConfigurations without KlacksCommonAreas.Devices, or switch the Devices area on with options.Devices.Enabled = true " +
         "in the AddKlacksCommon callback.";
 
-    private static readonly Type[] DevicesEntities = [typeof(PairedDevice), typeof(DeviceEvent)];
+    private static readonly Type[] DevicesEntities = [typeof(PairedDevice), typeof(DeviceEvent), typeof(DeviceAuditKey)];
 
     private static readonly Type[] McpEntities = [typeof(McpAccessToken)];
 

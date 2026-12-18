@@ -164,11 +164,14 @@ public sealed class PendingPairingCodeStore(IOptions<KlacksCommonOptions> option
     }
 
     /// <summary>Ends the owner's code, whatever its state.</summary>
-    public void Cancel(int ownerId)
+    /// <returns>True when a code was still waiting</returns>
+    public bool Cancel(int ownerId)
     {
         lock (_gate)
         {
+            var waiting = _codes.TryGetValue(ownerId, out var entry) && entry.State == PairingCodeState.Waiting;
             _codes.Remove(ownerId);
+            return waiting;
         }
     }
 

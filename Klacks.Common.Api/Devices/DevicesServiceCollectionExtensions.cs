@@ -13,7 +13,7 @@ namespace Klacks.Common.Api.Devices;
 
 /// <summary>
 /// Registers the Devices area when the app switched it on (together with the Auth area): the device store over the app's context, the
-/// in-memory pairing codes (one per process), the owner and pairing services, the sweep, the device token scheme with its brake (its handler logs nothing below Warning).
+/// in-memory pairing codes (one per process), the audit key and the address value of the audit, the owner and pairing services, the sweep, the device token scheme with its brake (its handler logs nothing below Warning).
 /// </summary>
 internal static class DevicesServiceCollectionExtensions
 {
@@ -23,6 +23,9 @@ internal static class DevicesServiceCollectionExtensions
         services.TryAddScoped<IPairedDeviceRepository, PairedDeviceRepository<TContext>>();
         services.TryAddSingleton<PendingPairingCodeStore>();
         services.TryAddSingleton<IPairingCodeRevoker>(provider => provider.GetRequiredService<PendingPairingCodeStore>());
+        services.TryAddScoped<IDeviceAuditKeyRepository, DeviceAuditKeyRepository<TContext>>();
+        services.TryAddSingleton<DeviceAuditKeyCache>();
+        services.TryAddScoped<DeviceAddressPseudonym>();
         services.TryAddScoped<DeviceService>();
         services.TryAddScoped<DevicePairingService>();
         services.AddHostedService<DevicesSweepService>();

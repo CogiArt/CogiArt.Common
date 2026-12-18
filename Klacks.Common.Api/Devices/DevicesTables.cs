@@ -10,6 +10,7 @@ public static class DevicesTables
 {
     public const string PairedDevice = "paired_device";
     public const string DeviceEvent = "device_event";
+    public const string DeviceAuditKey = "device_audit_key";
     public const string TokenHashIndex = "ux_paired_device_token_hash";
     public const string EventTimeIndex = "ix_device_event_occurred_utc";
     public const string OsCheckName = "ck_paired_device_os";

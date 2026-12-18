@@ -11,6 +11,7 @@ using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -36,6 +37,8 @@ public class DeviceServiceTests
     private DevicesTestDbContext _context = null!;
     private KlacksCommonOptions _options = null!;
     private PendingPairingCodeStore _codes = null!;
+    private readonly EphemeralDataProtectionProvider _protection = new();
+    private DeviceAuditKeyCache _auditKey = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -48,6 +51,7 @@ public class DeviceServiceTests
         KcDevicesOptionsTests.Valid(_options.Devices);
         _options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope, "read"];
         _codes = new PendingPairingCodeStore(Options.Create(_options));
+        _auditKey = new DeviceAuditKeyCache();
         var now = Start.UtcDateTime;
         _context.Add(new OwnerAccount { Id = 1, PasswordHash = "hash", CreatedUtc = now, PasswordChangedUtc = now });
         _context.Add(new OwnerSession
@@ -79,21 +83,34 @@ public class DeviceServiceTests
         row.Id.ShouldBe(paired.DeviceId);
         row.TokenHash.ShouldBe(KcTokenGenerator.Hash(paired.Token));
         (row.Name, row.Label, row.Os, row.Arch, row.LastSeenIp, row.Origin).ShouldBe(("Laptop", "Office", "win", null, Ip, null));
-        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync();
-        (audit.Kind, audit.DeviceId, audit.DeviceName).ShouldBe((DeviceEventKind.Paired, paired.DeviceId, "Laptop"));
-        audit.IpHash.ShouldBe(DeviceAudit.HashOf(Ip));
+        var audit = await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync(row => row.Kind == DeviceEventKind.Paired);
+        (audit.DeviceId, audit.DeviceName).ShouldBe((paired.DeviceId, "Laptop"));
+        audit.IpHash.ShouldBe(await Pseudonym().OfAsync(Ip));
         audit.IpHash.ShouldNotContain(Ip);
         Owner().CodeStatus().ShouldBe(new PairingCodeStatus(PairingCodeState.Paired, Start.UtcDateTime.AddMinutes(10), paired.DeviceId));
         (await Pair(code)).Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
     }
 
     [Test]
+    public async Task Creating_and_cancelling_a_code_is_audited_without_the_code()
+    {
+        var code = await CodeAsync();
+        await Owner().CancelCodeAsync(Ip);
+        await Owner().CancelCodeAsync(Ip);
+
+        var rows = await _context.Set<DeviceEvent>().AsNoTracking().OrderBy(row => row.Kind).ToListAsync();
+        rows.Select(row => row.Kind).ShouldBe([DeviceEventKind.CodeCreated, DeviceEventKind.CodeCancelled]);
+        rows.ShouldAllBe(row => row.IpHash != null && row.DeviceId == null);
+        rows.ShouldAllBe(row => !(row.DeviceName ?? string.Empty).Contains(code));
+    }
+
+    [Test]
     public async Task The_link_carries_server_and_code_only_with_a_link_scheme()
     {
-        (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created.ShouldNotBeNull().Link.ShouldBeNull();
+        (await Owner().CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created.ShouldNotBeNull().Link.ShouldBeNull();
         _options.Devices.LinkScheme = "kc-test";
 
-        var created = (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created.ShouldNotBeNull();
+        var created = (await Owner().CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created.ShouldNotBeNull();
 
         created.Link.ShouldBe("kc-test://pair?server=https%3A%2F%2Fexample.org&code=" + created.Code);
     }
@@ -103,7 +120,7 @@ public class DeviceServiceTests
     [TestCase("this label is far longer than forty characters allowed", null, DeviceCodeOutcome.InvalidLabel)]
     [TestCase(null, "other", DeviceCodeOutcome.InvalidScope)]
     public async Task A_code_request_checks_label_and_scope(string? label, string? scope, DeviceCodeOutcome expected) =>
-        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, CancellationToken.None)).Outcome.ShouldBe(expected);
+        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, Ip, CancellationToken.None)).Outcome.ShouldBe(expected);
 
     [Test]
     public async Task A_code_dies_with_its_session()
@@ -122,7 +139,7 @@ public class DeviceServiceTests
         _options.Devices.MaxActiveDevices = 1;
         (await Pair(await CodeAsync())).Outcome.ShouldBe(DevicePairOutcome.Paired);
 
-        (await Owner().CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Outcome.ShouldBe(DeviceCodeOutcome.TooManyDevices);
+        (await Owner().CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Outcome.ShouldBe(DeviceCodeOutcome.TooManyDevices);
     }
 
     [Test]
@@ -349,7 +366,7 @@ public class DeviceServiceTests
     }
 
     private async Task<string> CodeAsync(string? label = null, string? scope = null) =>
-        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, CancellationToken.None)).Created.ShouldNotBeNull().Code;
+        (await Owner().CreateCodeAsync(SessionId, label, scope, Server, Ip, CancellationToken.None)).Created.ShouldNotBeNull().Code;
 
     private Task<DevicePairResult> Pair(string code, string name = "Laptop", string? os = null, string? arch = null, string? ip = Ip, string? origin = null) =>
         Pairing().PairAsync(new DevicePairRequest(code, name, os, arch), new DeviceClient(ip, origin, Server));
@@ -371,11 +388,14 @@ public class DeviceServiceTests
 
     private PairedDeviceRepository<DevicesTestDbContext> Repository() => new(_context);
 
-    private DeviceService Owner() => new(Repository(), _codes, new SingleOwnerId(), Options.Create(_options), _time);
+    private DeviceService Owner() => new(Repository(), _codes, new SingleOwnerId(), Pseudonym(), Options.Create(_options), _time);
+
+    private DeviceAddressPseudonym Pseudonym() =>
+        new(new DeviceAuditKeyRepository<DevicesTestDbContext>(_context), _protection, _auditKey, _time, NullLogger<DeviceAddressPseudonym>.Instance);
 
     private DevicePairingService Pairing(IPairedDeviceRepository? repository = null, IAuthThrottleRepository? brake = null) =>
-        new(repository ?? Repository(), _codes, brake ?? new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(_options), _time,
-            NullLogger<DevicePairingService>.Instance);
+        new(repository ?? Repository(), _codes, brake ?? new AuthThrottleRepository<DevicesTestDbContext>(_context), Pseudonym(), Options.Create(_options),
+            _time, NullLogger<DevicePairingService>.Instance);
 
     private sealed class FailingRepository : IPairedDeviceRepository
     {

@@ -26,6 +26,7 @@ namespace Klacks.Common.Api.Devices.Service;
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>
 /// <param name="brake">The persistent brake (the address counter of the pairing route)</param>
+/// <param name="addresses">The audit value of the client's address</param>
 /// <param name="options">Prefix, limits, origin rule</param>
 /// <param name="time">The clock</param>
 /// <param name="logger">Logs the best-effort steps that failed (audit of a burnt code, clearing the brake)</param>
@@ -33,6 +34,7 @@ public sealed class DevicePairingService(
     IPairedDeviceRepository devices,
     PendingPairingCodeStore codes,
     IAuthThrottleRepository brake,
+    DeviceAddressPseudonym addresses,
     IOptions<KlacksCommonOptions> options,
     TimeProvider time,
     ILogger<DevicePairingService> logger)
@@ -64,6 +66,7 @@ public sealed class DevicePairingService(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
+        var ipHash = await addresses.OfAsync(client.Ip);
         IReadOnlyList<AuthThrottleCounter> counter = [AuthThrottleCounters.ForPairingAddress(client.Ip)];
         var reservation = await brake.ReserveAsync(counter, [], now);
         if (reservation.RetryAfter is { } retryAfter)
@@ -83,7 +86,7 @@ public sealed class DevicePairingService(
         {
             if (tried.Burnt.Count > 0)
             {
-                await AuditBurntAsync(tried.Burnt.Count, now, client.Ip);
+                await AuditBurntAsync(tried.Burnt.Count, now, ipHash);
             }
 
             if (held is null)
@@ -94,7 +97,7 @@ public sealed class DevicePairingService(
             var generated = KcTokenGenerator.Generate(settings.TokenPrefix);
             var device = NewDevice(held, name, request, client, generated, now);
             var outcome = await devices.AddAsync(
-                device, held.SessionId, settings.MaxActiveDevices, DeviceExpiry.At(now, settings), DeviceAudit.Event(DeviceEventKind.Paired, now, client.Ip));
+                device, held.SessionId, settings.MaxActiveDevices, DeviceExpiry.At(now, settings), DeviceAudit.Event(DeviceEventKind.Paired, now, ipHash));
             var code = held;
             held = null;
             switch (outcome)
@@ -147,11 +150,11 @@ public sealed class DevicePairingService(
         };
     }
 
-    private async Task AuditBurntAsync(int count, DateTime now, string? ip)
+    private async Task AuditBurntAsync(int count, DateTime now, string? ipHash)
     {
         try
         {
-            await devices.AddEventsAsync(Enumerable.Range(0, count).Select(_ => DeviceAudit.Event(DeviceEventKind.CodeBurnt, now, ip)).ToList());
+            await devices.AddEventsAsync(Enumerable.Range(0, count).Select(_ => DeviceAudit.Event(DeviceEventKind.CodeBurnt, now, ipHash)).ToList());
         }
         catch (Exception exception)
         {

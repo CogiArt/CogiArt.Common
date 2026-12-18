@@ -10,16 +10,22 @@ namespace Klacks.Common.Api.Devices.Service;
 
 /// <summary>
 /// The owner's side of the Devices area: asks for a pairing code (bound to the owner session that asks, refused at the device limit),
-/// watches and cancels it, lists, renames and revokes devices, lets a device end itself and reads the device audit. A rename and a revocation write an audit row with
-/// the pseudonym of the owner's address. Works without HTTP; the endpoints decide who may call it.
+/// watches and cancels it, lists, renames and revokes devices, lets a device end itself and reads the device audit. Creating and
+/// cancelling a code, a rename and a revocation write an audit row with the audit value of the address (never the code). Works without HTTP; the endpoints decide who may call it.
 /// </summary>
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>
 /// <param name="owner">The current owner</param>
+/// <param name="addresses">The audit value of an address</param>
 /// <param name="options">Scopes, limits, link scheme</param>
 /// <param name="time">The clock</param>
 public sealed class DeviceService(
-    IPairedDeviceRepository devices, PendingPairingCodeStore codes, ICurrentOwnerId owner, IOptions<KlacksCommonOptions> options, TimeProvider time)
+    IPairedDeviceRepository devices,
+    PendingPairingCodeStore codes,
+    ICurrentOwnerId owner,
+    DeviceAddressPseudonym addresses,
+    IOptions<KlacksCommonOptions> options,
+    TimeProvider time)
 {
     public const int ListLimit = 200;
     public const int MaxEventPageSize = 200;
@@ -29,9 +35,10 @@ public sealed class DeviceService(
     /// <param name="label">The owner's name for the device, or null/empty for none</param>
     /// <param name="scope">The scope the device gets, or null for the default scope</param>
     /// <param name="serverOrigin">The origin the link names</param>
+    /// <param name="ip">The owner's address, for the audit</param>
     /// <param name="cancellationToken">Ends the count early</param>
     public async Task<DeviceCodeResult> CreateCodeAsync(
-        Guid sessionId, string? label, string? scope, string serverOrigin, CancellationToken cancellationToken)
+        Guid sessionId, string? label, string? scope, string serverOrigin, string? ip, CancellationToken cancellationToken)
     {
         var settings = options.Value.Devices;
         var cleanLabel = DeviceText.CleanLine(label, DevicesFieldLimits.LabelLength);
@@ -52,6 +59,7 @@ public sealed class DeviceService(
             return new DeviceCodeResult(DeviceCodeOutcome.TooManyDevices);
         }
 
+        await devices.AddEventsAsync([DeviceAudit.Event(DeviceEventKind.CodeCreated, now, await addresses.OfAsync(ip))]);
         var lifetime = TimeSpan.FromMinutes(settings.PairingCodeLifetimeMinutes);
         var code = codes.Create(owner.Value, sessionId, cleanLabel, effectiveScope, now, lifetime);
         var link = settings.LinkScheme is null
@@ -63,7 +71,14 @@ public sealed class DeviceService(
 
     public PairingCodeStatus CodeStatus() => codes.Status(owner.Value, Now());
 
-    public void CancelCode() => codes.Cancel(owner.Value);
+    /// <param name="ip">The owner's address, for the audit</param>
+    public async Task CancelCodeAsync(string? ip)
+    {
+        if (codes.Cancel(owner.Value))
+        {
+            await devices.AddEventsAsync([DeviceAudit.Event(DeviceEventKind.CodeCancelled, Now(), await addresses.OfAsync(ip))]);
+        }
+    }
 
     public async Task<IReadOnlyList<DeviceSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -86,7 +101,7 @@ public sealed class DeviceService(
             return DeviceRenameOutcome.InvalidLabel;
         }
 
-        return await devices.RenameAsync(owner.Value, id, cleanLabel, DeviceAudit.Event(DeviceEventKind.Renamed, Now(), ip))
+        return await devices.RenameAsync(owner.Value, id, cleanLabel, DeviceAudit.Event(DeviceEventKind.Renamed, Now(), await addresses.OfAsync(ip)))
             ? DeviceRenameOutcome.Renamed
             : DeviceRenameOutcome.NotFound;
     }
@@ -94,20 +109,20 @@ public sealed class DeviceService(
     /// <param name="id">The device</param>
     /// <param name="ip">The owner's address, for the audit pseudonym</param>
     /// <returns>False when the owner has no such device</returns>
-    public Task<bool> RevokeAsync(Guid id, string? ip)
+    public async Task<bool> RevokeAsync(Guid id, string? ip)
     {
         var now = Now();
-        return devices.RevokeAsync(owner.Value, id, now, DeviceAudit.Event(DeviceEventKind.Revoked, now, ip));
+        return await devices.RevokeAsync(owner.Value, id, now, DeviceAudit.Event(DeviceEventKind.Revoked, now, await addresses.OfAsync(ip)));
     }
 
     /// <summary>A device ends itself (its own token signed the request in).</summary>
     /// <param name="deviceId">The calling device</param>
     /// <param name="ownerId">Its owner</param>
     /// <param name="ip">The device's address, for the audit pseudonym</param>
-    public Task<bool> RevokeSelfAsync(Guid deviceId, int ownerId, string? ip)
+    public async Task<bool> RevokeSelfAsync(Guid deviceId, int ownerId, string? ip)
     {
         var now = Now();
-        return devices.RevokeAsync(ownerId, deviceId, now, DeviceAudit.Event(DeviceEventKind.SelfRevoked, now, ip));
+        return await devices.RevokeAsync(ownerId, deviceId, now, DeviceAudit.Event(DeviceEventKind.SelfRevoked, now, await addresses.OfAsync(ip)));
     }
 
     /// <param name="page">The page, from 1</param>

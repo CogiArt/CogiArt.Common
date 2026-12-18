@@ -276,6 +276,27 @@ namespace Klacks.Common.Demo.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Common.Api.Devices.Store.DeviceAuditKey", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("ProtectedKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_audit_key");
+
+                    b.ToTable("device_audit_key", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Common.Api.Devices.Store.DeviceEvent", b =>
                 {
                     b.Property<Guid>("Id")

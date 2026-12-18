@@ -56,7 +56,7 @@ public static class DevicesEndpoints
             scheme, KcAuthEndpointKind.OwnerRead, configure).AllowRecoveryRestrictedSession();
         AuthEndpoints.Owner(endpoints.MapPost(DevicesRoutes.PairingCode, CreateCodeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure)
             .RequireFreshOwnerSignIn();
-        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCode), scheme, KcAuthEndpointKind.OwnerWrite, configure);
+        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCodeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Owner(endpoints.MapPut(DevicesRoutes.Device, RenameAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Anonymous(endpoints.MapPost(DevicesRoutes.Pair, PairAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
@@ -98,7 +98,8 @@ public static class DevicesEndpoints
             return refusal;
         }
 
-        var result = await service.CreateCodeAsync(session.Id, input!.Label, input.Scope, ServerOrigin(http.Request, options.Value), cancellationToken);
+        var result = await service.CreateCodeAsync(
+            session.Id, input!.Label, input.Scope, ServerOrigin(http.Request, options.Value), SignInDeviceReader.Read(http).Ip, cancellationToken);
         return result.Outcome switch
         {
             DeviceCodeOutcome.Created => Results.Json(result.Created, json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created),
@@ -108,9 +109,9 @@ public static class DevicesEndpoints
         };
     }
 
-    private static IResult CancelCode(DeviceService service)
+    private static async Task<IResult> CancelCodeAsync(HttpContext http, DeviceService service)
     {
-        service.CancelCode();
+        await service.CancelCodeAsync(SignInDeviceReader.Read(http).Ip);
         return Results.NoContent();
     }
 

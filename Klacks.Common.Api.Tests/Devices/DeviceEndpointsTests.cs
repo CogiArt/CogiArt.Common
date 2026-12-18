@@ -74,7 +74,7 @@ public class DeviceEndpointsTests
         (await DevicesTestHost.CallAsync(_host, HttpMethod.Get, "/api/devices/self", token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         var kinds = (await Json(await _host.GetAsync("/api/devices/events?page=1&pageSize=10", cookie))).EnumerateArray()
             .Select(row => row.GetProperty("kind").GetString()).ToList();
-        kinds.ShouldBe(["SelfRevoked", "Paired"], ignoreOrder: true);
+        kinds.ShouldBe(["SelfRevoked", "Paired", "CodeCreated"], ignoreOrder: true);
     }
 
     [Test]

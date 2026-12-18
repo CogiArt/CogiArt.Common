@@ -12,6 +12,7 @@ using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -86,14 +87,14 @@ public class DevicesLifecycleTests
     public async Task A_code_made_before_a_password_change_no_longer_pairs_even_from_the_changing_session()
     {
         var (owner, pairing, codes) = Services();
-        var code = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+        var code = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
 
         (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
 
         (await pairing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
         (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
-        (await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync()).Kind.ShouldBe(DeviceEventKind.CodeBurnt);
+        (await _context.Set<DeviceEvent>().AsNoTracking().SingleAsync(row => row.Kind != DeviceEventKind.CodeCreated)).Kind.ShouldBe(DeviceEventKind.CodeBurnt);
     }
 
     [Test]
@@ -101,10 +102,10 @@ public class DevicesLifecycleTests
     {
         var (owner, pairing, codes) = Services();
         var repository = new OwnerSecondFactorRepository<DevicesTestDbContext>(_context, codes);
-        var first = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+        var first = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
 
         (await repository.EnableTotpAsync("protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
-        var second = (await owner.CreateCodeAsync(SessionId, null, null, Server, CancellationToken.None)).Created!.Code;
+        var second = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
         (await repository.DisableTotpAsync(Start.UtcDateTime.AddMinutes(2), SessionId)).ShouldBeTrue();
 
         (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
@@ -144,18 +145,19 @@ public class DevicesLifecycleTests
         var time = new ManualTimeProvider(Start);
         var codes = new PendingPairingCodeStore(Options.Create(options));
         var repository = new PairedDeviceRepository<DevicesTestDbContext>(_context);
-        var owner = new DeviceService(repository, codes, new SingleOwnerId(), Options.Create(options), time);
-        var pairing = new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time,
-            NullLogger<DevicePairingService>.Instance);
-        var first = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", CancellationToken.None)).Created!.Code;
+        var pseudonym = Pseudonym();
+        var owner = new DeviceService(repository, codes, new SingleOwnerId(), pseudonym, Options.Create(options), time);
+        var pairing = new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), pseudonym, Options.Create(options),
+            time, NullLogger<DevicePairingService>.Instance);
+        var first = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", null, CancellationToken.None)).Created!.Code;
         (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
             .Outcome.ShouldBe(DevicePairOutcome.Paired);
-        var waiting = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", CancellationToken.None)).Created!.Code;
+        var waiting = (await owner.CreateCodeAsync(SessionId, null, null, "https://example.org", null, CancellationToken.None)).Created!.Code;
 
         await new OwnerReset<DevicesTestDbContext>(_context).ResetAsync(Start.UtcDateTime);
 
         (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
-        (await _context.Set<DeviceEvent>().CountAsync()).ShouldBe(1);
+        (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.Paired)).ShouldBe(1);
         (await pairing.PairAsync(new DevicePairRequest(waiting, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
     }
@@ -180,11 +182,15 @@ public class DevicesLifecycleTests
         var codes = new PendingPairingCodeStore(Options.Create(options));
         var repository = new PairedDeviceRepository<DevicesTestDbContext>(_context);
         return (
-            new DeviceService(repository, codes, new SingleOwnerId(), Options.Create(options), time),
-            new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Options.Create(options), time,
-                NullLogger<DevicePairingService>.Instance),
+            new DeviceService(repository, codes, new SingleOwnerId(), Pseudonym(), Options.Create(options), time),
+            new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Pseudonym(), Options.Create(options),
+                time, NullLogger<DevicePairingService>.Instance),
             codes);
     }
+
+    private DeviceAddressPseudonym Pseudonym() =>
+        new(new DeviceAuditKeyRepository<DevicesTestDbContext>(_context), new EphemeralDataProtectionProvider(), new DeviceAuditKeyCache(), TimeProvider.System,
+            NullLogger<DeviceAddressPseudonym>.Instance);
 
     private Task<int> ActiveCountAsync() => _context.Set<PairedDevice>().CountAsync(device => device.RevokedUtc == null);
 }

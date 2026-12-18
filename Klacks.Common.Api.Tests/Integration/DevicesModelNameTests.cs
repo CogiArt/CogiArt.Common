@@ -65,6 +65,18 @@ public class DevicesModelNameTests
     }
 
     [Test]
+    public void Device_audit_key_names_and_types()
+    {
+        var entity = Entity<DeviceAuditKey>();
+        var table = StoreObjectIdentifier.Table("device_audit_key");
+
+        entity.GetTableName().ShouldBe("device_audit_key");
+        Column(entity, nameof(DeviceAuditKey.Id), table).ShouldBe(("id", "smallint", false));
+        Column(entity, nameof(DeviceAuditKey.ProtectedKey), table).ShouldBe(("protected_key", "text", false));
+        Column(entity, nameof(DeviceAuditKey.CreatedUtc), table).ShouldBe(("created_utc", "timestamp with time zone", false));
+    }
+
+    [Test]
     public void The_model_check_knows_the_devices_tables()
     {
         using var withDevices = TestDatabase.CreateDevicesContext();

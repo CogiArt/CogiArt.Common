@@ -39,6 +39,11 @@ internal static class DevicesModelConfiguration
             entity.Property(row => row.IpHash).HasColumnType(FixedHashType);
             entity.HasIndex(row => row.OccurredUtc).HasDatabaseName(DevicesTables.EventTimeIndex);
         });
+        modelBuilder.Entity<DeviceAuditKey>(entity =>
+        {
+            entity.ToTable(DevicesTables.DeviceAuditKey);
+            entity.Property(key => key.Id).ValueGeneratedNever();
+        });
     }
 
     private static string In(string column, IReadOnlyList<string> values) =>

@@ -6,8 +6,8 @@ namespace Klacks.Common.Api.Devices.Store;
 
 /// <summary>
 /// One row of the device audit, in <c>device_event</c>: when, what, which device (id and the name it paired with, when there is one) and
-/// the lower-hex SHA-256 of the client's address key (<see cref="IpHash"/>, a pseudonym: it tells "same network or not", it does not
-/// hide an IPv4 address from someone who tries them all). It never holds a pairing code, a token, a hash of either or a plain address.
+/// the audit value of the client's address (<see cref="IpHash"/>: a keyed HMAC-SHA256 of the address key, see
+/// <c>DeviceAddressPseudonym</c>; it tells "same network or not" and cannot be turned back into the address without the app's key ring). It never holds a pairing code, a token, a hash of either or a plain address.
 /// The device id is a plain value without a foreign key, so the audit outlives swept devices and an owner reset.
 /// </summary>
 public class DeviceEvent
