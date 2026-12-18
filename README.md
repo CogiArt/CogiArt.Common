@@ -431,11 +431,14 @@ status says `CloudKeyMissing`); the voice answers `reason: "NoLocalService"` (sy
 and the voice card says that the app has no voice of its own (`settings.speech.voice-no-local-service`, a library text with
 `{{appName}}`).
 
-**Address rules stay in the app.** The library checks only the shape of `LocalSttUrl`/`CleanupUrl`; it never blocks or assumes
-anything about private, LAN or loopback hosts, and plain http to another machine is allowed. An app that must keep a rule checks it
-before it binds the options. Distill must keep its two checks of `SpeechServiceOptions` there:
-- **no key over plain http:** `LocalSttUrl` is https anywhere, plain http only to this machine, or to the `InternalServiceHost` while
-  an `ApiKey` is set (Distill `ProviderBaseUrlRule` + `SpeechServiceOptions.NormalizedLocalSttUrl`); otherwise the start fails;
+**Address rules stay in the app, except for keys.** The library checks the shape of `LocalSttUrl`/`CleanupUrl`; it never blocks or
+assumes anything about private, LAN or loopback hosts. **Since the security review of 2026-12-18 it refuses to start when a key
+(`ApiKey` or `InstallKey`) would go over plain http to another machine**: `LocalSttUrl` with a key must be https, this machine
+(loopback, `localhost`), or the declared `InternalServiceHost` while an `ApiKey` is set (Distill's rule); otherwise the app sets
+`o.Speech.AllowKeyOverPlainHttp = true` (same name as the LLM switch) for a trusted network without TLS. **Migration:** an app that
+sends a key over plain http to a LAN host, or only an `InstallKey` to its internal host, must set that switch. The cleanup service
+never gets a key. Distill must still keep its other check of `SpeechServiceOptions`:
+- **no key over plain http:** now also enforced by the library (see above); Distill's own check may stay as a second line;
 - **cleanup only local:** `CleanupUrl` counts only on a local host (loopback, private network, single-label or `.local` name) and for a
   model whose name does not end in "cloud" (Distill `LocalModelEndpoint.IsLocal`), because the transcript goes there unmasked;
   otherwise Distill binds no `CleanupUrl` (no cleanup service, the start goes on).

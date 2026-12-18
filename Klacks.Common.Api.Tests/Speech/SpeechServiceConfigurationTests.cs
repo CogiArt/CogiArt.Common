@@ -32,6 +32,46 @@ public class SpeechServiceConfigurationTests
         exception.Message.ShouldContain(KcSpeechOptions.InvalidAddressMessage);
     }
 
+    [TestCase("http://stt.example.org/", "api")]
+    [TestCase("http://192.168.1.20:5095/", "install")]
+    [TestCase("http://other-stt:8000/", "api")]
+    [TestCase("http://speech-stt:8000/", "install")]
+    public async Task A_key_over_plain_http_to_another_machine_stops_the_start(string address, string key)
+    {
+        await using var app = TestHost.Build(["de"], speech =>
+        {
+            speech.LocalSttUrl = address;
+            speech.ApiKey = key == "api" ? "secret" : null;
+            speech.InstallKey = key == "install" ? "admin-secret" : null;
+            speech.InternalServiceHost = "speech-stt";
+        }, null, new LogCapture());
+
+        var exception = Should.Throw<OptionsValidationException>(() => app.Services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value);
+
+        exception.Message.ShouldContain(KcSpeechOptions.KeyOverPlainHttpMessage);
+    }
+
+    [TestCase("http://127.0.0.1:5095/", "secret", false)]
+    [TestCase("http://localhost:5095/", "secret", false)]
+    [TestCase("http://[::1]:5095/", "secret", false)]
+    [TestCase("https://stt.example.org/", "secret", false)]
+    [TestCase("http://stt.example.org/", null, false)]
+    [TestCase("http://stt.example.org/", "secret", true)]
+    [TestCase("http://speech-stt:8000/", "secret", false)]
+    public async Task A_key_over_https_to_this_machine_to_the_declared_internal_host_or_explicitly_allowed_starts(string address, string? key, bool allow)
+    {
+        await using var app = TestHost.Build(["de"], speech =>
+        {
+            speech.LocalSttUrl = address;
+            speech.ApiKey = key;
+            speech.InstallKey = key;
+            speech.InternalServiceHost = "speech-stt";
+            speech.AllowKeyOverPlainHttp = allow;
+        }, null, new LogCapture());
+
+        app.Services.GetRequiredService<IOptions<KlacksCommonOptions>>().Value.Speech.LocalSttUrl.ShouldBe(address);
+    }
+
     [TestCase("Parakeet")]
     [TestCase("a/b")]
     [TestCase("")]

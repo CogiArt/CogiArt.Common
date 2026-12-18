@@ -424,6 +424,9 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
   the app must place; jobs generic with per-job cancellation and the write budget as a per-token start limit; tool hints explicit
   (the reference hard-coded `DestructiveHint = false`).
 - **Not verified:** a real MCP client (Claude Code/Desktop) against the demo; behaviour behind a real reverse proxy.
+- **Found by the same review outside MCP (2026-12-18):** speech refuses to start when `ApiKey`/`InstallKey` would go over plain http
+  to another machine, except to the declared `InternalServiceHost` with an `ApiKey` (Distill's rule); `Speech.AllowKeyOverPlainHttp`
+  opens it (README section 6).
 
 ### 8.11 Hosting / server hardening as built (2026-12-18)
 

@@ -12,8 +12,9 @@ namespace Klacks.Common.Api.Speech;
 /// (Klacks.Stt) listens, its optional key, the one internal host of a container network, the optional local cleanup service and the
 /// app's built-in name list. The owner never enters an address. <see cref="LocalSttUrl"/> must have the shape of
 /// <see cref="ServiceAddressRule"/> (http or https, no user info, query or fragment); otherwise the app does not start. The library
-/// makes no rule about the host: whether a private, LAN or loopback address, or plain http to another machine (where a key would
-/// travel unencrypted), may be used is the app's decision before it binds the value. The key is sent as a bearer token with every call
+/// makes no rule about the host (a private, LAN or loopback address is the app's decision), with one exception: a key
+/// (<see cref="ApiKey"/>, <see cref="InstallKey"/>) over plain http to another machine stops the start unless the app sets
+/// <see cref="AllowKeyOverPlainHttp"/> (<see cref="IsKeyTransportAllowed"/>). The key is sent as a bearer token with every call
 /// to the speech service, and only to the configured address; it is never logged and never shown. The cleanup address is used when it
 /// has the same shape; an empty or malformed one means that there is no cleanup service and never stops the start.
 /// </summary>
@@ -25,6 +26,16 @@ public sealed partial class KcSpeechOptions
         "Speech LocalSttUrl must be an absolute http or https address without user info, query or fragment.";
 
     public const string DefaultCleanupModel = "openwhispr-text-edit-2b";
+
+    public const string KeyOverPlainHttpMessage =
+        "Speech ApiKey or InstallKey would travel over plain http to another machine (LocalSttUrl): use https, the local machine, or set " +
+        "Speech.AllowKeyOverPlainHttp = true for a trusted network without TLS.";
+
+    /// <summary>
+    /// True to allow <see cref="ApiKey"/> and <see cref="InstallKey"/> over plain http to another machine (a container network or a
+    /// LAN without TLS, the app's decision); false (default) stops the start in that case. Same naming as <c>Llm.AllowKeyOverPlainHttp</c>.
+    /// </summary>
+    public bool AllowKeyOverPlainHttp { get; set; }
 
     public const string AreaNotEnabledMessage =
         "The speech area is switched off: KlacksCommonOptions.Speech.Enabled is false, so its endpoints cannot be mapped.";
@@ -120,6 +131,20 @@ public sealed partial class KcSpeechOptions
     public string? InstallKey { get; set; }
 
     public bool HasInstallKey => !string.IsNullOrWhiteSpace(InstallKey);
+
+    /// <summary>
+    /// True unless a key (<see cref="ApiKey"/> or <see cref="InstallKey"/>) would go over plain http to another machine without
+    /// <see cref="AllowKeyOverPlainHttp"/>: https, this machine (loopback, <c>localhost</c>) and no key at all are always fine, and so
+    /// is the declared <see cref="InternalServiceHost"/> while an <see cref="ApiKey"/> is set (the app named that one container host as
+    /// part of this server; the rule of the reference app Distill).
+    /// </summary>
+    public bool IsKeyTransportAllowed() =>
+        (!HasApiKey && !HasInstallKey)
+        || AllowKeyOverPlainHttp
+        || !Uri.TryCreate(NormalizedLocalSttUrl, UriKind.Absolute, out var address)
+        || address.Scheme != Uri.UriSchemeHttp
+        || LocalMachineHostRule.IsThisMachine(address.DnsSafeHost)
+        || IsInternalServiceHost(address.DnsSafeHost);
 
     /// <summary>The speech address in its normalised form (trailing slash); null when it has not the shape of a service address.</summary>
     public string? NormalizedLocalSttUrl => ServiceAddressRule.Normalize(LocalSttUrl);
