@@ -1,0 +1,74 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Common.Api.McpClient.Address;
+using Klacks.Common.Api.McpClient.Remote;
+using Shouldly;
+
+namespace Klacks.Common.Api.Tests.McpClient;
+
+/// <summary>
+/// The connect-time rule (DNS rebinding): a name is resolved once and every resolved address must be loopback for http, loopback or
+/// private for https; a name that resolves elsewhere is refused before any byte is sent, a loopback literal connects.
+/// </summary>
+[TestFixture]
+public class McpClientConnectRuleTests
+{
+    private const string Answer = "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    [Test]
+    public async Task A_loopback_address_connects()
+    {
+        await using var server = new RawLoopbackServer(Answer);
+        using var client = Client(_ => [IPAddress.Loopback]);
+
+        using var response = await client.GetAsync(server.Url());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Localhost_resolving_to_a_lan_address_is_refused_before_any_byte()
+    {
+        await using var server = new RawLoopbackServer(Answer);
+        using var client = Client(_ => [IPAddress.Parse("192.168.1.5")]);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync($"http://localhost:{server.Port}/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+        server.Requests.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_name_with_one_bad_address_among_good_ones_is_refused()
+    {
+        using var client = Client(_ => [IPAddress.Loopback, IPAddress.Parse("203.0.113.9")]);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("http://localhost:1/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+    }
+
+    [TestCase("127.0.0.1", false, true)]
+    [TestCase("::1", false, true)]
+    [TestCase("::ffff:127.0.0.1", false, true)]
+    [TestCase("192.168.1.5", false, false)]
+    [TestCase("192.168.1.5", true, true)]
+    [TestCase("10.1.2.3", true, true)]
+    [TestCase("172.16.0.1", true, true)]
+    [TestCase("172.32.0.1", true, false)]
+    [TestCase("100.64.0.1", true, true)]
+    [TestCase("fd00::5", true, true)]
+    [TestCase("fe80::1", true, true)]
+    [TestCase("203.0.113.9", true, false)]
+    [TestCase("8.8.8.8", true, false)]
+    [TestCase("2001:db8::1", true, false)]
+    public void The_address_table(string address, bool https, bool allowed) =>
+        McpClientConnectRule.IsAllowed(IPAddress.Parse(address), https).ShouldBe(allowed);
+
+    private static HttpClient Client(Func<string, IPAddress[]> resolve)
+    {
+        var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)));
+        return new HttpClient(McpClientPrimaryHandler.Create(rule.ConnectAsync));
+    }
+}
