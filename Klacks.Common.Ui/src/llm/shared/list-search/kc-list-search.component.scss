@@ -5,7 +5,5 @@
 }
 
 .list-search {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceXs);
+  min-width: 0;
 }

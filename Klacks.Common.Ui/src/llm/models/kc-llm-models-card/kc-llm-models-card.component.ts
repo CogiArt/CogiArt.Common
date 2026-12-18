@@ -15,7 +15,7 @@
  * Above the list a note says that the default model (the star) applies only to tasks without a model of their own and names the
  * declared tasks that fall back to it right now (no model chosen, or the chosen one cannot answer); a task that never falls back
  * (the speech tasks) is never named.
- * The header holds a search field ("Name eingeben" with a magnifier button, kc-list-search) that filters the list by model name in
+ * The header holds a search field ("Name eingeben" with an attached magnifier button, kc-list-search) that filters the list by model name in
  * this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked

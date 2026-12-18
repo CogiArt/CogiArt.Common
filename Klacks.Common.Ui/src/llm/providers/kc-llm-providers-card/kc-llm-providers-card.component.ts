@@ -20,7 +20,7 @@
  * the app offers one. Dialogs open through KC_DIALOG_OPENER.
  * While the provider settings are locked (KcLlmOptions.ProviderSettingsLocked on the server), the card shows only the list and a note: no plus, no magnifier,
  * no pencil and no trash, and no empty text that points to the hidden plus.
- * The header holds a search field ("Name eingeben" with a magnifier button, kc-list-search) that filters the list by provider name
+ * The header holds a search field ("Name eingeben" with an attached magnifier button, kc-list-search) that filters the list by provider name
  * in this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked

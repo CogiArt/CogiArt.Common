@@ -1,29 +1,48 @@
-@use "standard-controls.scss";
+/// Klacks Search Input Standard
+///
+/// One joined input group for a search field: the input with rounded corners on the start side and a filled button with the
+/// magnifier attached to its end, same height, no gap. Markup: a wrapper with the classes `container-search input-group`, a
+/// `form-control` input and a `button.container-search-button` holding the icon. Bootstrap's input-group joins the corners; this
+/// file gives the button its colour from the theme's primary action token and the states hover, focus and disabled.
 
 .container-search {
+  flex-wrap: nowrap;
   color: var(--colorLabel);
   font-size: var(--fontSizeLabel);
   font-weight: normal;
 }
 
 .container-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding-block: 0;
+  padding-inline: var(--spaceLg);
+  border: none;
+  border-radius: var(--radiusMd);
   background-color: var(--primaryActionColor);
   color: var(--onAccent);
   font-size: var(--fontSizeLabel);
   font-weight: normal;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--primaryActionHoverColor);
+  }
+
+  &:focus-visible {
+    position: relative;
+    z-index: 5;
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
 
   &:disabled {
-    opacity: 0.6;
+    background-color: var(--standartTextBackground);
+    color: var(--colorLabel);
     cursor: not-allowed;
   }
-}
-
-.container-search-button-disabled {
-  background-color: var(--standartTextBackground);
-  color: var(--colorLabel);
-  font-size: var(--fontSizeLabel);
-  font-weight: normal;
-  cursor: not-allowed;
 }
 
 .container-search ::placeholder {
