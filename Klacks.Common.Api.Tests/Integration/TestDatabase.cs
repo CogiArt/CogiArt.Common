@@ -6,7 +6,7 @@ namespace Klacks.Common.Api.Tests.Integration;
 
 /// <summary>
 /// The database of the integration tests: <c>klacks_common_test</c> only (any other name is refused, so a test never empties a real
-/// database). It is created from the full library model (<see cref="AuthTestDbContext"/>) once per run and emptied before each test.
+/// database). It is created from the full library model (<see cref="FullTestDbContext"/>) once per run and emptied before each test.
 /// </summary>
 internal static class TestDatabase
 {
@@ -44,9 +44,15 @@ internal static class TestDatabase
 
     internal static AuthTestDbContext CreateAuthContext() => new(AuthOptions());
 
+    internal static DbContextOptions<DevicesTestDbContext> DevicesOptions() =>
+        new DbContextOptionsBuilder<DevicesTestDbContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options;
+
+    internal static DevicesTestDbContext CreateDevicesContext() => new(DevicesOptions());
+
     internal static async Task ResetAsync()
     {
-        await using var context = CreateAuthContext();
+        await using var context = new FullTestDbContext(
+            new DbContextOptionsBuilder<FullTestDbContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options);
         await CreateLock.WaitAsync();
         try
         {
@@ -62,6 +68,6 @@ internal static class TestDatabase
             CreateLock.Release();
         }
 
-        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token, owner_account, owner_session, owner_recovery_code, auth_throttle, sign_in_event");
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token, owner_account, owner_session, owner_recovery_code, auth_throttle, sign_in_event, paired_device, device_event");
     }
 }

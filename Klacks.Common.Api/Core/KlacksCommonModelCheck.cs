@@ -11,12 +11,13 @@ using Klacks.Common.Api.Mcp.Tokens;
 using Klacks.Common.Api.Speech.Glossary;
 using Klacks.Common.Api.Speech.Settings;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Klacks.Common.Api.Devices.Store;
 
 namespace Klacks.Common.Api.Core;
 
 /// <summary>
 /// Compares the app's EF model with the area switches: with speech on the model must hold all speech tables, with speech off none of
-/// them; the same for the LLM, the MCP and the Auth area. Only the model is read, never the database. Each mismatch gives a message that names the switch
+/// them; the same for the LLM, the MCP, the Auth and the Devices area. Only the model is read, never the database. Each mismatch gives a message that names the switch
 /// and the fix (<see cref="KlacksCommonModelBuilderExtensions.ApplyKlacksCommonConfigurations"/> with the matching
 /// <see cref="KlacksCommonAreas"/>, or the switch in the <c>AddKlacksCommon</c> callback).
 /// </summary>
@@ -58,6 +59,17 @@ public static class KlacksCommonModelCheck
         "ApplyKlacksCommonConfigurations without KlacksCommonAreas.Auth, or switch the Auth area on with options.Auth.Enabled = true " +
         "in the AddKlacksCommon callback.";
 
+    public const string DevicesWithoutTablesMessage =
+        "The Devices area is on (KlacksCommonOptions.Devices.Enabled = true) but the app's model has no Devices tables: pass " +
+        "KlacksCommonAreas.Devices to ApplyKlacksCommonConfigurations, or leave the Devices area off.";
+
+    public const string DevicesTablesWithoutAreaMessage =
+        "The Devices area is off (KlacksCommonOptions.Devices.Enabled = false) but the app's model has the Devices tables: call " +
+        "ApplyKlacksCommonConfigurations without KlacksCommonAreas.Devices, or switch the Devices area on with options.Devices.Enabled = true " +
+        "in the AddKlacksCommon callback.";
+
+    private static readonly Type[] DevicesEntities = [typeof(PairedDevice), typeof(DeviceEvent)];
+
     private static readonly Type[] McpEntities = [typeof(McpAccessToken)];
 
     private static readonly Type[] AuthEntities =
@@ -73,14 +85,16 @@ public static class KlacksCommonModelCheck
     /// <param name="llmEnabled">The LLM switch</param>
     /// <param name="mcpEnabled">The MCP switch</param>
     /// <param name="authEnabled">The Auth switch</param>
+    /// <param name="devicesEnabled">The Devices switch</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
-    public static IReadOnlyList<string> Mismatches(IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false)
+    public static IReadOnlyList<string> Mismatches(IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, LlmEntities, llmEnabled, LlmWithoutTablesMessage, LlmTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, McpEntities, mcpEnabled, McpWithoutTablesMessage, McpTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, AuthEntities, authEnabled, AuthWithoutTablesMessage, AuthTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, DevicesEntities, devicesEnabled, DevicesWithoutTablesMessage, DevicesTablesWithoutAreaMessage);
         return mismatches;
     }
 

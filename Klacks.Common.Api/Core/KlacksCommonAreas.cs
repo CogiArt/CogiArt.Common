@@ -16,4 +16,5 @@ public enum KlacksCommonAreas
     WithoutSpeech = 2,
     Mcp = 4,
     Auth = 8,
+    Devices = 16,
 }

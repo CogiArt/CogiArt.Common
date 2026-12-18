@@ -13,6 +13,7 @@ using Klacks.Common.Api.Speech.Correction;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Klacks.Common.Api.Devices;
 
 namespace Klacks.Common.Api.Core;
 
@@ -37,7 +38,8 @@ namespace Klacks.Common.Api.Core;
 /// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. With the MCP area on and
 /// the library's default <see cref="ICurrentOwnerId"/> the start fails unless the app confirms one owner (<see cref="KcMcpOptions.SingleOwner"/>; the Auth area, which has exactly one owner, confirms it). The hosting mode
 /// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>. So does the
-/// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on).
+/// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on), and the Devices area (<see cref="KcDevicesOptions.Enabled"/>,
+/// only together with Auth, its tables exactly when on).
 /// </summary>
 public static class KlacksCommonServiceCollectionExtensions
 {
@@ -50,6 +52,7 @@ public static class KlacksCommonServiceCollectionExtensions
         var speechEnabled = probe.Speech.Enabled;
         var mcpEnabled = probe.Mcp.Enabled;
         var authEnabled = probe.Auth.Enabled;
+        var devicesEnabled = probe.Devices.Enabled;
         var hostingMode = probe.Hosting.Mode;
 
         var options = services.AddOptions<KlacksCommonOptions>();
@@ -95,6 +98,17 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupPagePathValid(), KcAuthOptions.InvalidSetupPagePathMessage)
             .Validate(value => !value.Auth.Enabled || value.Auth.AreNumbersValid(), KcAuthOptions.InvalidNumberMessage)
             .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupCodeFileValid(value.Hosting), KcAuthOptions.SetupCodeFileMessage)
+            .Validate(value => value.Devices.Enabled == devicesEnabled, KcDevicesOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Devices.Enabled || value.Auth.Enabled, KcDevicesOptions.WithoutAuthMessage)
+            .Validate(value => !value.Devices.Enabled || KcDevicesOptions.IsTokenPrefixValid(value.Devices.TokenPrefix), KcDevicesOptions.InvalidTokenPrefixMessage)
+            .Validate(
+                value => !value.Devices.Enabled || !value.Mcp.Enabled
+                    || !string.Equals(value.Devices.TokenPrefix, value.Mcp.TokenPrefix, StringComparison.Ordinal),
+                KcDevicesOptions.SamePrefixAsMcpMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreScopesValid(), KcDevicesOptions.InvalidScopeMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.IsLinkSchemeValid(), KcDevicesOptions.InvalidLinkSchemeMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreOriginsValid(), KcDevicesOptions.InvalidOriginMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreNumbersValid(), KcDevicesOptions.InvalidNumberMessage)
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -127,6 +141,11 @@ public static class KlacksCommonServiceCollectionExtensions
         if (authEnabled)
         {
             services.AddKlacksCommonAuth<TContext>(probe.Auth.SchemeName);
+        }
+
+        if (devicesEnabled)
+        {
+            services.AddKlacksCommonDevices<TContext>();
         }
 
         return services;
