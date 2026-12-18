@@ -47,6 +47,8 @@ internal static class McpServiceCollectionExtensions
         services.AddSingleton<McpCallLimiter>();
         services.AddSingleton<McpJobRegistry>();
         services.AddHostedService<McpJobStopService>();
+        services.AddSingleton<McpTokenCleanupService>();
+        services.AddHostedService(provider => provider.GetRequiredService<McpTokenCleanupService>());
         services.AddScoped<McpToolDispatcher>();
         services.AddHostedService<McpToolCheckService>();
         services.AddMcpServer()

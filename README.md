@@ -813,6 +813,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   `MaxActiveTokensPerOwner` (10) active per owner (checked under a table lock), revocation is idempotent, `last_used_utc` is written
   at most every `LastUsedWriteIntervalSeconds` (60). Which tokens an owner sees and revokes: `IMcpTokenVisibility` (default: the
   owner's own tokens, by `ICurrentOwnerId`); register your own before `AddKlacksCommon` to widen it (e.g. an admin).
+  **Retention:** a background service deletes tokens whose revocation or expiry lies more than `TokenRetentionDays` (30) back, at
+  the start and every 6 hours (a failing run logs its exception type and tries again; it never stops the host); until then they
+  stay in the list as revoked/expired. `IMcpTokenRepository` gained `DeleteEndedBeforeAsync`.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
   `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddKlacksCommon` (scoped; asked at every sign-in and by

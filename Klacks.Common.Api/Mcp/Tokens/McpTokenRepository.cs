@@ -61,5 +61,10 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
             .Where(token => token.OwnerId == ownerId && token.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedUtc, revokedUtc), cancellationToken);
 
+    public Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
+        context.Set<McpAccessToken>()
+            .Where(token => (token.RevokedUtc != null && token.RevokedUtc < cutoffUtc) || token.ExpiresUtc < cutoffUtc)
+            .ExecuteDeleteAsync(cancellationToken);
+
     private IQueryable<McpAccessToken> Tokens() => context.Set<McpAccessToken>().AsNoTracking();
 }

@@ -26,4 +26,7 @@ public interface IMcpTokenRepository
 
     /// <summary>Revokes every not yet revoked token of the owner (expired ones included) and returns how many it revoked.</summary>
     Task<int> RevokeAllForOwnerAsync(int ownerId, DateTime revokedUtc, CancellationToken cancellationToken);
+
+    /// <summary>Deletes every token revoked or expired before <paramref name="cutoffUtc"/> and returns how many it deleted.</summary>
+    Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken);
 }

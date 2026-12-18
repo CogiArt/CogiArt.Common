@@ -393,7 +393,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Tokens:** SHA-256 only, shown once, prefix + last four, 90 days, at most 10 active per owner (table lock), idempotent revoke,
   throttled last-used writes, visibility hook `IMcpTokenVisibility` (default own `owner_id`). Security review 2026-12-18: port
   `IMcpOwnerGate` (default every owner active) asked at sign-in and in `IsTokenActiveAsync`, and
-  `McpTokenService.RevokeAllForOwnerAsync` for an app that disables a user.
+  `McpTokenService.RevokeAllForOwnerAsync` for an app that disables a user; a background cleanup deletes tokens revoked or expired
+  more than `TokenRetentionDays` (30) ago.
 - **Sign-in:** own scheme `KlacksCommonMcpToken`, only on the endpoint with `McpEndpointMetadata`, never the default; the route
   requires only that policy. Owner routes are pinned to the app's scheme given to `MapKlacksCommonMcp(ownerScheme)`; the MCP scheme
   is refused there. General helper `RequireScheme(scheme)` for the app's own endpoints.

@@ -20,6 +20,7 @@ public sealed partial class KcMcpOptions
     public const int DefaultMaxActiveTokensPerOwner = 10;
     public const int DefaultLastUsedWriteIntervalSeconds = 60;
     public const int DefaultMaxRequestBodyBytes = 64 * 1024;
+    public const int DefaultTokenRetentionDays = 30;
 
     public const string AreaNotEnabledMessage =
         "The MCP area is not enabled: set options.Mcp.Enabled = true in the AddKlacksCommon callback before mapping it.";
@@ -37,7 +38,7 @@ public sealed partial class KcMcpOptions
         "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
 
     public const string InvalidNumberMessage =
-        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes and every limit must be greater than zero.";
+        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero.";
 
     public const string InvalidOriginMessage =
         "MCP AllowedOrigins must be origins like https://host or https://host:port (no path, no query, no trailing slash).";
@@ -81,6 +82,12 @@ public sealed partial class KcMcpOptions
 
     public int MaxRequestBodyBytes { get; set; } = DefaultMaxRequestBodyBytes;
 
+    /// <summary>
+    /// Days a revoked or expired token stays in the table (and in the owner's list) after its revocation or expiry; then a background
+    /// cleanup deletes it. Default 30.
+    /// </summary>
+    public int TokenRetentionDays { get; set; } = DefaultTokenRetentionDays;
+
     public McpOriginMode OriginMode { get; set; } = McpOriginMode.RefuseAny;
 
     public IReadOnlyList<string> AllowedOrigins { get; set; } = [];
@@ -98,7 +105,7 @@ public sealed partial class KcMcpOptions
     internal static bool IsRouteValid(string? route) => route is not null && RoutePattern().IsMatch(route);
 
     internal bool AreNumbersValid() =>
-        TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0
+        TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0 && TokenRetentionDays > 0
         && Limits is not null && Limits.AreValid();
 
     internal bool AreLimitsConsistent() => Limits is null || Limits.AreConsistent();
