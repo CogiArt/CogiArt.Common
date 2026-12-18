@@ -217,6 +217,41 @@ public class McpClientRunTests
     }
 
     [Test]
+    public async Task A_disguised_token_in_the_arguments_is_refused()
+    {
+        var disguised = string.Join("\u200B", OtherToken.ToUpperInvariant().ToCharArray());
+
+        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = disguised }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.SecretInArguments);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_result_carrying_a_stored_token_comes_back_redacted()
+    {
+        _peer.OnCall = _ => McpPeerHost.Text("leaked " + OtherToken + " and " + Token);
+
+        var result = await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        var text = result.Content!.ToJsonString();
+        text.ShouldNotContain(OtherToken);
+        text.ShouldNotContain(Token);
+        text.ShouldContain(McpClientSecretScan.Redacted);
+    }
+
+    [Test]
+    public async Task An_unknown_tool_key_is_audited_as_an_hmac_only()
+    {
+        (await Service.BeginRun().CallToolAsync("peer__" + OtherToken, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
+
+        var audit = await LastAuditAsync();
+        audit.ToolName!.ShouldNotContain(OtherToken);
+        audit.ToolName.ShouldStartWith(McpClientRun.HashedToolKeyPrefix);
+    }
+
+    [Test]
     public async Task Refusals_before_the_network()
     {
         var run = Service.BeginRun();

@@ -1925,7 +1925,9 @@ live text. When the server name seen at a check differs from the one the tools w
 (`serverChanged`) until the owner accepts again.
 
 **Runs and calls.** `CallToolAsync`: resolve the key → effective policy (off, unknown, changed, disabled refuse) → arguments (one JSON
-object, size) → secret scan (any stored token of the owner inside an argument string refuses the call) → budget → the same writing
+object, size) → secret scan (any stored token of the owner refuses the call: every key, string and number, each alone and joined,
+folded (control, format and white-space characters removed, lower case), percent-decoded, base64 runs (standard or URL-safe, any
+alignment) and hex runs decoded up to 8192 characters) → budget → the same writing
 call with the same arguments as the last write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
 any network (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
 the waiting call already stored, without a second audit row; at most `McpClientRun.MaxPendingPerRun` = 5 wait at a time, more answer
@@ -1933,7 +1935,8 @@ the waiting call already stored, without a second audit row; at most `McpClientR
 address, the token and the accepted server name are still those of the moment the call was stored, otherwise `ToolChanged`) → otherwise a slot, the call under its deadline, the frame. The frame:
 `{"untrustedExternalContent": true, "notice", "source": {"connection", "tool"}, "isError", "truncated", "data": [...]}` with the text
 blocks (control and format characters removed), the cleaned structured content and `{"omitted": "<type>"}` for image, audio and
-resource blocks (never fetched), cut at `MaxResultChars` without splitting a character. Every end writes one audit row (owner, kind,
+resource blocks (never fetched), cut at `MaxResultChars` without splitting a character; every stored token of the owner (and its other-case, percent-, hex- and
+base64 forms) is replaced by `[redacted]` in it. A key that names no tool is audited as `hmac:<HMAC of the key>`, never as text. Every end writes one audit row (owner, kind,
 outcome, policy, duration, sizes, keyed HMACs of arguments and result; never a token, argument or result text). Runs and waiting calls
 live in memory: a restart or a second API instance loses them (`PendingNotFound`). Calls on one run handle share the request's
 database context: await them one at a time. The SDK's log category is off, the named client logs nothing.

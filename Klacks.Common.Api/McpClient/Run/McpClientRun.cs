@@ -1,7 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.McpClient.Remote;
@@ -15,16 +14,20 @@ namespace Klacks.Common.Api.McpClient.Run;
 /// <summary>
 /// One owner request of the app (a "run"): its call budget, the memory of its last write and its calls waiting for the owner. The state
 /// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
-/// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner,
+/// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner
+/// (<see cref="McpClientSecretScan"/>),
 /// an identical waiting call is returned again, budget, repeated write, Confirm stores a waiting call without any network (it takes a slot of
 /// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
-/// untrusted frame. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
+/// untrusted frame with every stored token redacted. An unknown key is audited only as its HMAC. Every end writes one audit row with HMACs of arguments and result and no text. Calls on one handle share the
 /// request's database context: await them one at a time.
 /// </summary>
 public sealed class McpClientRun
 {
     /// <summary>The most calls one run keeps waiting for the owner at a time.</summary>
     public const int MaxPendingPerRun = 5;
+
+    /// <summary>The audit's tool name of a key that names no tool: this prefix and the key's HMAC, never the key itself.</summary>
+    public const string HashedToolKeyPrefix = "hmac:";
 
     private readonly McpClientRunState _state;
     private readonly McpClientRunContext _services;
@@ -56,7 +59,8 @@ public sealed class McpClientRun
         var (connection, tool) = await ResolveAsync(toolKey, cancellationToken);
         if (connection is null || tool is null)
         {
-            return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.Call, connection, tool?.Name ?? Clip(toolKey));
+            return await RefuseAsync(
+                McpClientCallOutcome.ToolUnknown, McpClientAuditKind.Call, connection, HashedToolKeyPrefix + await _services.Hmac.OfAsync(toolKey));
         }
 
         if (Refusal(connection, tool) is { } refused)
@@ -77,7 +81,8 @@ public sealed class McpClientRun
             return await RefuseAsync(McpClientCallOutcome.ArgumentsTooLarge, McpClientAuditKind.Call, connection, tool.Name, requestBytes);
         }
 
-        if (await CarriesSecretAsync(values, cancellationToken))
+        var tokens = await TokensAsync(cancellationToken);
+        if (McpClientSecretScan.Carries(values, tokens))
         {
             return await RefuseAsync(McpClientCallOutcome.SecretInArguments, McpClientAuditKind.Call, connection, tool.Name, requestBytes);
         }
@@ -140,7 +145,7 @@ public sealed class McpClientRun
             return new McpClientCallResult(McpClientCallOutcome.RequiresConfirmation, null, pending.Call, McpClientCallTexts.RequiresConfirmation);
         }
 
-        return await ExecuteAsync(McpClientAuditKind.Call, connection, tool, values, argumentsHmac, requestBytes, cancellationToken);
+        return await ExecuteAsync(McpClientAuditKind.Call, connection, tool, values, argumentsHmac, requestBytes, tokens, cancellationToken);
     }
 
     /// <summary>
@@ -179,7 +184,8 @@ public sealed class McpClientRun
         }
 
         return await ExecuteAsync(
-            McpClientAuditKind.ConfirmationGiven, connection, tool, pending.Arguments, pending.ArgumentsHmac, pending.RequestBytes, cancellationToken);
+            McpClientAuditKind.ConfirmationGiven, connection, tool, pending.Arguments, pending.ArgumentsHmac, pending.RequestBytes,
+            await TokensAsync(cancellationToken), cancellationToken);
     }
 
     /// <summary>The owner declined: the waiting call is dropped and audited.</summary>
@@ -254,50 +260,18 @@ public sealed class McpClientRun
     private async Task<McpClientConnection?> ConnectionOfToolAsync(Guid toolId, CancellationToken cancellationToken) =>
         (await _services.Repository.ResolveAsync(_state.OwnerId, toolId, cancellationToken)).Connection;
 
-    private async Task<bool> CarriesSecretAsync(JsonObject values, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<string>> TokensAsync(CancellationToken cancellationToken)
     {
-        var strings = new List<string>();
-        Collect(values, strings);
-        if (strings.Count == 0)
-        {
-            return false;
-        }
-
+        var tokens = new List<string>();
         foreach (var stored in await _services.Repository.ProtectedTokensAsync(_state.OwnerId, cancellationToken))
         {
-            var token = _services.Protector.TryUnprotect(stored);
-            if (token is not null && strings.Any(text => text.Contains(token, StringComparison.Ordinal)))
+            if (_services.Protector.TryUnprotect(stored) is { } token)
             {
-                return true;
+                tokens.Add(token);
             }
         }
 
-        return false;
-    }
-
-    private static void Collect(JsonNode? node, List<string> strings)
-    {
-        switch (node)
-        {
-            case JsonObject value:
-                foreach (var pair in value)
-                {
-                    strings.Add(pair.Key);
-                    Collect(pair.Value, strings);
-                }
-
-                break;
-            case JsonArray items:
-                foreach (var item in items)
-                {
-                    Collect(item, strings);
-                }
-
-                break;
-            case JsonValue leaf when leaf.GetValueKind() == JsonValueKind.String:
-                strings.Add(leaf.GetValue<string>());
-                break;
-        }
+        return tokens;
     }
 
     private McpClientPendingState Pending(McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes)
@@ -325,7 +299,7 @@ public sealed class McpClientRun
 
     private async Task<McpClientCallResult> ExecuteAsync(
         McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes,
-        CancellationToken cancellationToken)
+        IReadOnlyList<string> tokens, CancellationToken cancellationToken)
     {
         var token = _services.Protector.TryUnprotect(connection.TokenProtected);
         var result = token is null
@@ -338,14 +312,15 @@ public sealed class McpClientRun
             return new McpClientCallResult(failed, null, null, McpClientCallTexts.Of(failed));
         }
 
-        return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs);
+        return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
     }
 
     private async Task<McpClientCallResult> FramedAsync(
         McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, CallToolResult value, string argumentsHmac, int requestBytes,
-        int durationMs)
+        int durationMs, IReadOnlyList<string> tokens)
     {
-        var frame = McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars);
+        var frame = McpClientSecretScan.Redact(
+            McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
         var text = frame.ToJsonString();
         var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
         await AuditAsync(
