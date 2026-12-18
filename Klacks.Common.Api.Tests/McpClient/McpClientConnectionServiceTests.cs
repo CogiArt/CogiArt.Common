@@ -60,6 +60,7 @@ public class McpClientConnectionServiceTests
     [TestCase("peer", "Peer", "https://apps.lan/mcp", Token, McpClientConnectionOutcome.HostNotAllowed)]
     [TestCase("peer", "Peer", "http://u:p@127.0.0.1/mcp", Token, McpClientConnectionOutcome.InvalidBaseUrl)]
     [TestCase("peer", "Peer", Url, "short", McpClientConnectionOutcome.InvalidToken)]
+    [TestCase("peer", "Peer", Url, "fifteen_chars_1", McpClientConnectionOutcome.InvalidToken)]
     [TestCase("peer", "Peer", Url, "has space inside", McpClientConnectionOutcome.InvalidToken)]
     public async Task A_field_that_breaks_its_rule_is_refused(string key, string name, string url, string token, McpClientConnectionOutcome expected) =>
         (await Service().AddAsync(key, name, url, token)).Outcome.ShouldBe(expected);

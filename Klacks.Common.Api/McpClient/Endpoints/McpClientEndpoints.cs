@@ -28,6 +28,7 @@ namespace Klacks.Common.Api.McpClient.Endpoints;
 public static class McpClientEndpoints
 {
     internal const int MaxAuditPageSize = 100;
+    internal const int MaxAuditPage = 100_000;
 
     /// <param name="endpoints">The app's route builder</param>
     /// <param name="configure">Attaches the app's own conventions by <see cref="KcAuthEndpointKind"/></param>
@@ -81,7 +82,7 @@ public static class McpClientEndpoints
     {
         var number = page ?? 1;
         var size = pageSize ?? MaxAuditPageSize;
-        if (number < 1 || size < 1 || size > MaxAuditPageSize)
+        if (number < 1 || number > MaxAuditPage || size < 1 || size > MaxAuditPageSize)
         {
             return JsonRequestBody.Refused(McpClientEndpointTexts.PageKey, McpClientEndpointTexts.PageNotValid);
         }

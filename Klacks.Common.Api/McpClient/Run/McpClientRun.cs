@@ -153,7 +153,8 @@ public sealed class McpClientRun
     /// <summary>
     /// Runs exactly the stored call of a RequiresConfirmation result, once; its slot of the call budget was taken when it was stored. The
     /// call is bound to what the owner saw: the accepted tool, the address, the token and the accepted server name of that moment; when any
-    /// of them changed since, it answers ToolChanged.
+    /// of them changed since, it answers ToolChanged. Call it only from the owner's own gesture in the app's UI (a click on the waiting
+    /// call); never offer it to the model as a tool, or the confirmation would confirm nothing.
     /// </summary>
     /// <param name="pendingCallId">The waiting call's id</param>
     /// <param name="cancellationToken">Ends the call early</param>

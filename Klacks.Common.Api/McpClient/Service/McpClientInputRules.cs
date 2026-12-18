@@ -11,7 +11,7 @@ namespace Klacks.Common.Api.McpClient.Service;
 /// </summary>
 public static partial class McpClientInputRules
 {
-    public const int MinTokenLength = 8;
+    public const int MinTokenLength = 16;
     private const char FirstVisible = '!';
     private const char LastVisible = '~';
 

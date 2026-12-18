@@ -1912,7 +1912,8 @@ and only a checked address is dialled, so DNS rebinding cannot turn a saved host
 redirect could carry the token elsewhere), no proxy, no cookie.
 
 **Tokens.** The other app's token is stored only protected by the app's Data Protection under `SecretPurpose`; the API and the UI
-show only its last four characters. A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
+show only its last four characters (a token has 16–4096 visible ASCII characters, so the four shown are at most a quarter of it;
+the route inputs that carry it print only their type name). A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
 accepted server; a new token alone keeps them. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 
@@ -1939,7 +1940,8 @@ resource blocks (never fetched), cut at `MaxResultChars` without splitting a cha
 base64 forms) is replaced by `[redacted]` in it. A key that names no tool is audited as `hmac:<HMAC of the key>`, never as text. Every end writes one audit row (owner, kind,
 outcome, policy, duration, sizes, keyed HMACs of arguments and result; never a token, argument or result text). Runs and waiting calls
 live in memory: a restart or a second API instance loses them (`PendingNotFound`). Calls on one run handle share the request's
-database context: await them one at a time. The SDK's log category is off, the named client logs nothing.
+database context: await them one at a time. `ConfirmAsync` belongs to the owner's own gesture in the app's UI (a click on the
+waiting call); never offer it to the model as a tool, or the confirmation would confirm nothing. The SDK's log category is off, the named client logs nothing.
 
 **Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token;
 16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,

@@ -99,6 +99,7 @@ public class McpClientEndpointsTests
         kinds.ShouldContain(("ConnectionAdded", null));
         (await _host.GetAsync("/api/mcp-client/audit?page=0", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await _host.GetAsync("/api/mcp-client/audit?pageSize=101", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await _host.GetAsync("/api/mcp-client/audit?page=2147483647&pageSize=100", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Test]
@@ -115,9 +116,9 @@ public class McpClientEndpointsTests
 
         (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/endpoint", new { baseUrl = "http://127.0.0.1:5999/mcp" }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/endpoint", new { baseUrl = "http://127.0.0.1:5999/mcp", token = "new_token_1234" }, cookie))
+        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/endpoint", new { baseUrl = "http://127.0.0.1:5999/mcp", token = "new_token_long_1234" }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/token", new { token = "next_token_5678" }, cookie))
+        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/token", new { token = "next_token_long_5678" }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Renamed", enabled = false }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -138,7 +139,7 @@ public class McpClientEndpointsTests
         var stale = await Add(cookie, "two", Token);
         stale.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         stale.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
-        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/token", new { token = "next_token_5678" }, cookie))
+        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}/token", new { token = "next_token_long_5678" }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Still mine", enabled = true }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
