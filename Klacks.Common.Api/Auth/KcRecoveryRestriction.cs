@@ -10,8 +10,8 @@ namespace Klacks.Common.Api.Auth;
 
 /// <summary>
 /// The recovery restriction: a session opened with a recovery code (<c>owner_session.recovery_restricted</c>, fixed at the open) may read
-/// and do normal work, but is refused everything that would outlast the owner's return (password, removing the authenticator, new recovery
-/// codes, MCP tokens, keys, deletions). It fails closed: the gate (<see cref="RequireUnrestrictedOwnerSession"/>) refuses such a session on
+/// and do normal work, but is refused everything that would outlast the owner's return (password, setting up, replacing or removing the
+/// authenticator, new recovery codes, MCP tokens, keys, deletions). It fails closed: the gate (<see cref="RequireUnrestrictedOwnerSession"/>) refuses such a session on
 /// every endpoint that does not carry <see cref="AllowRecoveryRestrictedSession"/>, with 403, <see cref="HeaderName"/> =
 /// <see cref="HeaderValue"/> and no body; it runs before the freshness check, so a refused request never carries the fresh-sign-in mark (no
 /// step-up lifts the restriction). Every owner route of the library carries the gate; an app puts it on its own routes, best on the group

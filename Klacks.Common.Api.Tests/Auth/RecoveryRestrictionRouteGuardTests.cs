@@ -22,7 +22,7 @@ namespace Klacks.Common.Api.Tests.Auth;
 /// <summary>
 /// Every owner route of the library (preferences, speech, LLM, MCP, session) carries the recovery gate, and exactly the routes below let a
 /// session opened with a recovery code through, each with its reason and its source in the reference app's allow-list (owner decision
-/// 2026-12-18, a2). A new owner route is refused to such a session until it is listed here; a listed route that is gone, anonymous or
+/// 2026-12-18, a2; the authenticator set-up is refused until the owner decides, fail safe). A new owner route is refused to such a session until it is listed here; a listed route that is gone, anonymous or
 /// refused fails the second test. The routes are read from an application that maps every area and is built but never started.
 /// </summary>
 [TestFixture]
@@ -34,8 +34,6 @@ public class RecoveryRestrictionRouteGuardTests
     private const string DisplayPreference = "a display choice of the owner (its list: DisplayPreference)";
     private const string OpenPoint = "on the reference app's list as an open point of its owner (PUT api/speech/settings)";
     private const string StepUp = "confirms the own session only; the session stays restricted (its list: StepUp)";
-    private const string ReEnrolment =
-        "the guided re-enrolment of a new authenticator (its list: AnnounceGate); done at once here, the 48-hour wait is not ported";
 
     private static readonly Dictionary<string, string> AllowList = new(StringComparer.Ordinal)
     {
@@ -64,13 +62,13 @@ public class RecoveryRestrictionRouteGuardTests
         ["GET api/session/events"] = Read,
         ["GET api/session/second-factor"] = Read,
         ["POST api/session/step-up"] = StepUp,
-        ["POST api/session/totp/enrolment"] = ReEnrolment,
-        ["POST api/session/totp"] = ReEnrolment,
     };
 
     private static readonly string[] Refused =
     [
         "POST api/session/password",
+        "POST api/session/totp/enrolment",
+        "POST api/session/totp",
         "POST api/session/totp/disable",
         "POST api/session/recovery-codes",
         "POST api/mcp/tokens",

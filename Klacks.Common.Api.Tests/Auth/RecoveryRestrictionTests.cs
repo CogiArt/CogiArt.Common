@@ -22,10 +22,10 @@ namespace Klacks.Common.Api.Tests.Auth;
 
 /// <summary>
 /// The recovery restriction over a real host with the session, preferences, speech, LLM and MCP areas: a sign-in with a recovery code opens a
-/// restricted session, a sign-in with password and code or password alone does not; setting up a new authenticator in a restricted
-/// session keeps it restricted; such a session is refused (403 with the restricted mark, never the fresh-sign-in mark) the password change,
-/// removing the authenticator, new recovery codes, an MCP token, a provider with its key and every deletion, and may read, step up,
-/// choose a display preference and set up the new authenticator.
+/// restricted session, a sign-in with password and code or password alone does not; such a session is refused (403 with the restricted
+/// mark, never the fresh-sign-in mark) setting up, replacing or removing the authenticator (that the flag survives a set-up is proven at
+/// the repository level), the password change, new recovery codes, an MCP token, a provider with its key and every deletion, and may read, step up,
+/// and choose a display preference.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -72,19 +72,18 @@ public class RecoveryRestrictionTests
     }
 
     [Test]
-    public async Task Setting_up_a_new_authenticator_keeps_the_session_restricted()
+    public async Task A_restricted_session_cannot_start_or_confirm_an_authenticator_set_up()
     {
         var host = await StartAsync();
         var (restricted, _) = await RestrictedSessionAsync(host);
-        _time.Advance(TimeSpan.FromSeconds(30));
 
-        await EnrolAsync(host, restricted);
+        ShouldBeRestricted(await host.PostAsync("/api/session/totp/enrolment", new { }, restricted));
+        ShouldBeRestricted(await host.PostAsync("/api/session/totp", new { code = "000000" }, restricted));
 
         await using var context = TestDatabase.CreateAuthContext();
-        var row = await context.Set<OwnerSession>().AsNoTracking().SingleAsync(session => session.RevokedUtc == null);
-        row.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordTotp);
-        row.RecoveryRestricted.ShouldBeTrue();
-        ShouldBeRestricted(await host.PostAsync("/api/session/recovery-codes", new { }, restricted));
+        var row = await context.Set<OwnerSession>().AsNoTracking().SingleAsync(session => session.RecoveryRestricted);
+        row.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordRecoveryCode);
+        row.RevokedUtc.ShouldBeNull();
     }
 
     [Test]
