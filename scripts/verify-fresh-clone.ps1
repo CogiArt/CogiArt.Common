@@ -56,7 +56,7 @@ try {
     Assert-NoLibraryNodeModules $clone
 
     $demoUi = Join-Path $clone 'demo\Klacks.Common.Demo.Ui'
-    Invoke-Step 'dotnet test' $clone { dotnet test Klacks.Common.slnx }
+    Invoke-Step 'dotnet test' $clone { dotnet test Klacks.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none }
     Invoke-Step 'dotnet build demo API' $clone { dotnet build demo\Klacks.Common.Demo.Api }
     Invoke-Step 'npm ci (demo UI only)' $demoUi { npm ci --no-audit --no-fund }
     Invoke-Step 'ng build' $demoUi { npx ng build }

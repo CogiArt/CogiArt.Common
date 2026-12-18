@@ -1798,7 +1798,10 @@ The demo turns the area on (prefix `demo_dev_`, scope `demo`, link scheme `kc-de
 ## Development
 
 ```
-dotnet test Klacks.Common.slnx                       # needs PostgreSQL on localhost:5434 (env KLACKS_COMMON_TEST_DB overrides)
+dotnet test Klacks.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none
+                                                     # needs PostgreSQL on localhost:5434 (env KLACKS_COMMON_TEST_DB overrides);
+                                                     # the hang timeout aborts a stalled test host after 5 min and names the
+                                                     # running test (one silent 10-min stall was seen on 2026-12-18, cause unknown)
 cd demo/Klacks.Common.Demo.Ui && npm ci && npx ng serve    # http://localhost:4300, proxy to the demo API
 dotnet run --project demo/Klacks.Common.Demo.Api     # http://127.0.0.1:5180, database klacks_common_demo (migrated at start)
 pwsh scripts/verify-fresh-clone.ps1                  # fresh clone of origin/main must build and pass
