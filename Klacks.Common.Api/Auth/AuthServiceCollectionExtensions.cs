@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.Maintenance;
 using Klacks.Common.Api.Auth.Sessions;
 using Klacks.Common.Api.Auth.Setup;
 using Klacks.Common.Api.Auth.SignInLog;
@@ -21,7 +22,7 @@ namespace Klacks.Common.Api.Auth;
 /// scheme <see cref="KcAuthOptions.SchemeName"/> (the cookie named and flagged by <see cref="KcHostingCookies"/> for the hosting mode, a
 /// persistent cookie for the absolute session time, status codes instead of redirects, every request checked against the session rows),
 /// the repositories over the app's context, the hasher (the app may register its own <see cref="IOwnerPasswordHasher"/> first), the setup
-/// code gate with its start step and the flood limit. The library sets no default scheme, no fallback policy and no rate limiter of the
+/// code gate with its start step, the sweep, the owner reset and the flood limit. The library sets no default scheme, no fallback policy and no rate limiter of the
 /// app. The session cookie joins <see cref="KcHostingOptions.OriginRuleCookieNames"/> when the app declared that list; an empty list stays
 /// empty, so every cookie keeps counting (fail closed).
 /// </summary>
@@ -37,6 +38,8 @@ internal static class AuthServiceCollectionExtensions
         services.AddSingleton<ISetupCodeGate, SetupCodeGate>();
         services.AddSingleton<KcAuthFloodGate>();
         services.AddHostedService<SetupCodeStartupService>();
+        services.AddHostedService<AuthSweepService>();
+        services.AddScoped<IOwnerReset, OwnerReset<TContext>>();
         services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository<TContext>>();
         services.AddScoped<IOwnerSessionRepository, OwnerSessionRepository<TContext>>();
         services.AddScoped<ISignInEventRepository, SignInEventRepository<TContext>>();

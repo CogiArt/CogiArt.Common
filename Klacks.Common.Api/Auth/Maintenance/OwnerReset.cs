@@ -1,0 +1,72 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Auth.Accounts;
+using Klacks.Common.Api.Auth.Sessions;
+using Klacks.Common.Api.Auth.SignInLog;
+using Klacks.Common.Api.Auth.Throttle;
+using Klacks.Common.Api.Mcp.Tokens;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Common.Api.Auth.Maintenance;
+
+/// <summary>
+/// The reset of every way in (ported from the reference app), in one transaction: the owner row goes (with it the password hash and the
+/// authenticator, and by cascading foreign keys the recovery codes and the sessions), every MCP token goes when the app's model has the
+/// MCP table, every row of the brake goes (all locks lifted), and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
+/// the sign-in log and every other table of the app stay. The next start asks for the setup again (with a new setup code where one is
+/// required).
+/// </summary>
+/// <param name="context">The app's database context</param>
+public sealed class OwnerReset<TContext>(TContext context) : IOwnerReset
+    where TContext : DbContext
+{
+    private const string DatabaseNameFormat = "{0} on {1}";
+
+    public string DatabaseName
+    {
+        get
+        {
+            var connection = context.Database.GetDbConnection();
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, DatabaseNameFormat, connection.Database, connection.DataSource);
+        }
+    }
+
+    public Task<bool> OwnerExistsAsync(CancellationToken cancellationToken) => context.Set<OwnerAccount>().AnyAsync(cancellationToken);
+
+    public async Task<bool> ResetAsync(DateTime occurredUtc)
+    {
+        var none = CancellationToken.None;
+        await using var transaction = await context.Database.BeginTransactionAsync(none);
+        var existed = await OwnerExistsAsync(none);
+        if (context.Model.FindEntityType(typeof(McpAccessToken)) is not null)
+        {
+            await context.Set<McpAccessToken>().ExecuteDeleteAsync(none);
+        }
+
+        await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
+        await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
+        await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);
+        await context.Set<AuthThrottleEntry>().ExecuteDeleteAsync(none);
+        var entry = new SignInEvent
+        {
+            Id = Guid.NewGuid(),
+            OccurredUtc = occurredUtc,
+            Kind = SignInEventKind.SignInReset,
+            Outcome = SignInEventOutcome.Succeeded,
+            DevicePlatform = DevicePlatform.Unknown,
+            DeviceBrowser = DeviceBrowser.Other,
+        };
+        context.Set<SignInEvent>().Add(entry);
+        try
+        {
+            await context.SaveChangesAsync(none);
+            await transaction.CommitAsync(none);
+        }
+        finally
+        {
+            context.Entry(entry).State = EntityState.Detached;
+        }
+
+        return existed;
+    }
+}
