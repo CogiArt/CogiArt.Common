@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Klacks.Common.Api.Tests.Integration;
 
 /// <summary>
-/// Every table of the library (preferences, speech, LLM, MCP, Auth and Devices). The test database is created from it, so every narrower
+/// Every table of the library (preferences, speech, LLM, MCP, Auth, Devices and McpClient). The test database is created from it, so every narrower
 /// test context finds its tables in it.
 /// </summary>
 /// <param name="options">Npgsql with snake_case names</param>
@@ -14,5 +14,5 @@ public sealed class FullTestDbContext(DbContextOptions<FullTestDbContext> option
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyKlacksCommonConfigurations(
-            KlacksCommonAreas.Llm | KlacksCommonAreas.Mcp | KlacksCommonAreas.Auth | KlacksCommonAreas.Devices);
+            KlacksCommonAreas.Llm | KlacksCommonAreas.Mcp | KlacksCommonAreas.Auth | KlacksCommonAreas.Devices | KlacksCommonAreas.McpClient);
 }

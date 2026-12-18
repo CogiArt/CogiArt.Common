@@ -1,0 +1,21 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Common.Api.McpClient.Store;
+
+/// <summary>
+/// The result of the last check of a connection (test or tool refresh). Stored as a small integer: never renumber.
+/// </summary>
+public enum McpClientConnectionStatus : short
+{
+    NeverChecked = 0,
+    Ok = 1,
+    Unauthorized = 2,
+    Unreachable = 3,
+    AddressRefused = 4,
+    Redirected = 5,
+    Timeout = 6,
+    TooLarge = 7,
+    ProtocolError = 8,
+    TooManyTools = 9,
+    ServerError = 10,
+}
