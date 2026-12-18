@@ -515,3 +515,45 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **UI:** separate entry `@klacks/common/auth` (sign-in, setup, TOTP card with QR via `uqr`, recovery codes once, step-up, sign-in log),
   de/en/fr/it; core stays free of it (guard).
 - **6c passkeys:** deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+### 8.13 MCP round P1–P12 (2026-12-18)
+
+Findings of PC 1 from Pennino's switch to the library MCP area (`docs/backlog-pc1-2026-12-18.md`, section (b)); one commit each,
+README section 8 (and 10 for P3) updated in the same commit.
+
+- **P1 label:** a token label with a format character (Unicode Cf: bidi overrides such as U+202E, zero-width characters including
+  the joiner, BOM, tag characters) is refused like a control character (400 `Label`). Stricter than `TextSanitizer.CleanName`, which
+  keeps ZWJ/ZWNJ for names; a label needs neither. UI refusal text names invisible characters (de/en/fr/it).
+- **P2 loopback brake:** on 127.0.0.0/8 and `::1` (also IPv4-mapped) a well-formed token is its own brake client, key = address +
+  HMAC-SHA-256 of the token under a per-process random key (never the token, never its stored hash). Malformed and header-less
+  requests from loopback keep sharing the address's window, which does not block well-formed tokens. Unchanged: global malformed
+  window, lookup ceiling with delay, failure counted before the wait, header-less requests not counted, Origin refusal before
+  counting, full windows never evicted. Residual risk: a local guesser with ever new tokens is held only by the global lookup
+  ceiling (2000/min) and the delay; same for a local-mode app behind a same-machine proxy without forwarded headers.
+- **P3 Permissions-Policy in the local mode:** sent there too (same option, blank = none, app header wins). **BREAKING:** old: no
+  header in the local mode → new: `microphone=(), camera=(), geolocation=()` by default; a local app that serves its page from the
+  API and records speech sets `PermissionsPolicy = PermissionsPolicyWithMicrophone`. CSP, X-Frame-Options etc. stay server-only.
+- **P4 405 under a fallback policy:** documented, and the small fix taken: the 405 endpoint for other methods is anonymous, so an
+  app's `FallbackPolicy` no longer turns GET/DELETE into 401. A POST still signs in first, so a non-JSON or oversized POST without a
+  valid token gets 401, and 413/415 come only after the sign-in (documented, not changed).
+- **P5 scheme-pinned authorize entries:** `RequireScheme(scheme)` adds `[Authorize(AuthenticationSchemes = scheme)]` next to its
+  policy, and the MCP route carries `[Authorize(Policy = McpPolicy, AuthenticationSchemes = McpScheme)]`; before, the framework
+  added a bare `[Authorize]` (owner routes of every area, MCP route). Effective authorization unchanged (full suite green).
+- **P6 EventLog filter:** the SDK `None` and handler `Warning` filters are also registered for the provider alias `EventLog`,
+  whose default provider rule beat the generic filters. Other provider-specific app rules still win (`McpGuards.LogFilterViolations`).
+- **P7 TokenBusy job id:** `McpJobStart.JobId` carries the token's running job (the latest when `JobsPerToken` > 1) on
+  `TokenBusy`; no id on `OwnerBusy`/`ProcessBusy`/`StartLimitReached`.
+- **P8 token state as string:** `McpTokenSummary.State` has a property-level `JsonStringEnumConverter<McpTokenState>`, so it is
+  `"Active"`/`"Expired"`/`"Revoked"` with no converter and also with an app converter that would write camelCase.
+- **P9 token card:** optional app key `mcp-settings.scope-name.<scope>` per scope (fallback: the scope word); input
+  `[showSnippets]` (default true) hides the library's JSON/CLI examples, the plain-http warning stays (moved above the examples);
+  new key `mcp-settings.clipboard-history` (de/en/fr/it) under the shown token: a copied token may stay in the clipboard history.
+- **P10 untrusted-content notice:** `o.Mcp.UntrustedContentNotice` (default the former constant; not blank, at most 1000
+  characters, checked at start) is the frame's `notice`; key order of the frame unchanged.
+- **P11 job wait in ms:** **BREAKING:** old `Limits.JobWaitSeconds` (25) → new `Limits.JobWaitMilliseconds` (25 000); the old
+  configuration key is no longer read.
+- **P12 creation window: not changed.** The library has no label-uniqueness ("name") check, so there is no name-check-vs-insert
+  gap; count of active tokens and insert run in one transaction under `LOCK TABLE … SHARE ROW EXCLUSIVE` (self-conflicting, so
+  creations of one table serialise). The existing test `Parallel_creations_never_pass_the_limit` (8 parallel creations, limit 3)
+  fails when the lock statement is replaced by `SELECT 1` (checked 2026-12-18) and passes with it, so it proves the guard. The gap
+  Pennino saw belongs to its own former code. Not tested: a creation racing `RevokeAllForOwnerAsync` (by PostgreSQL's read-committed
+  rules the revoke's UPDATE waits for the lock and then sees the new row; `IMcpOwnerGate` covers it at sign-in anyway).
