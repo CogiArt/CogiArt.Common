@@ -1,0 +1,15 @@
+<span class="list-search" role="search">
+  <input
+    #field
+    type="search"
+    class="form-control form-control-sm"
+    [id]="inputId()"
+    [placeholder]="'ai-settings.search.placeholder' | translate"
+    [attr.aria-label]="'ai-settings.search.label' | translate"
+    (input)="apply(field)"
+    (keydown.enter)="apply(field)"
+  />
+  <button kcIconCommand type="button" [label]="'ai-settings.search.button' | translate" (click)="apply(field)">
+    <fa-icon [icon]="icon" aria-hidden="true" />
+  </button>
+</span>

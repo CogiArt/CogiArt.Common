@@ -20,6 +20,8 @@
  * the app offers one. Dialogs open through KC_DIALOG_OPENER.
  * While the provider settings are locked (KcLlmOptions.ProviderSettingsLocked on the server), the card shows only the list and a note: no plus, no magnifier,
  * no pencil and no trash, and no empty text that points to the hidden plus.
+ * The header holds a search field ("Name eingeben" with a magnifier button, kc-list-search) that filters the list by provider name
+ * in this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
  * @param defaultProviderIds - The ids of the providers that own the default model
@@ -35,6 +37,8 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { filterByName } from '../../shared/filter-by-name.helper';
+import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { KcLlmProviderAddDialogComponent } from '../provider-add-dialog/provider-add-dialog.component';
@@ -54,7 +58,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 
 @Component({
   selector: 'kc-llm-providers-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
   templateUrl: './kc-llm-providers-card.component.html',
   styleUrl: './kc-llm-providers-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,6 +74,8 @@ export class KcLlmProvidersCardComponent {
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
+  protected readonly term = signal('');
+  protected readonly shownProviders = computed(() => filterByName(this.page.providers(), this.term(), (entry) => entry.providerName));
   protected readonly addTone = computed<IconCommandTone>(() =>
     this.page.providers().length === 0 && !this.page.loading() && this.page.loadErrorKey() === null ? 'attention' : 'default',
   );

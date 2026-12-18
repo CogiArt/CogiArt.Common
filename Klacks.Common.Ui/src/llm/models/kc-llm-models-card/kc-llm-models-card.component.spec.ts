@@ -89,6 +89,31 @@ describe('KcLlmModelsCardComponent', () => {
 
   afterEach(() => http.verify());
 
+  describe('the search by name', () => {
+    const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
+
+    it('sits in the header beside the commands and filters the models by name', async () => {
+      await open();
+
+      expect(search().placeholder).toBe('Enter name');
+      expect(host.querySelector('.card-head .sync-models')).not.toBeNull();
+      typeInto(search(), 'llama');
+      await settle(fixture);
+
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['Llama 3']);
+    });
+
+    it('says when nothing matches', async () => {
+      await open();
+
+      typeInto(search(), 'gemini');
+      await settle(fixture);
+
+      expect(rows().length).toBe(0);
+      expect(textOf(host.querySelector('.no-match'))).toBe('No entry matches "gemini".');
+    });
+  });
+
   describe('the scope of the default model', () => {
     const scope = (): string => textOf(host.querySelector('.default-scope'));
     const WRITING = taskOf({ taskKey: 'writing', labelKey: 'app.task.writing' });

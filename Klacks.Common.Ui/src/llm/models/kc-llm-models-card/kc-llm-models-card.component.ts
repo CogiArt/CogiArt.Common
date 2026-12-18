@@ -15,6 +15,8 @@
  * Above the list a note says that the default model (the star) applies only to tasks without a model of their own and names the
  * declared tasks that fall back to it right now (no model chosen, or the chosen one cannot answer); a task that never falls back
  * (the speech tasks) is never named.
+ * The header holds a search field ("Name eingeben" with a magnifier button, kc-list-search) that filters the list by model name in
+ * this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
@@ -41,6 +43,8 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KcIconStarComponent } from '../../../core/icons';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { filterByName } from '../../shared/filter-by-name.helper';
+import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
@@ -62,7 +66,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 
 @Component({
   selector: 'kc-llm-models-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent],
+  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent],
   templateUrl: './kc-llm-models-card.component.html',
   styleUrl: './kc-llm-models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -79,6 +83,8 @@ export class KcLlmModelsCardComponent {
   protected readonly syncing = this.page.modelSyncRunning;
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
+  protected readonly term = signal('');
+  protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
   protected readonly defaultTasks = computed(() => this.page.tasks().filter((task) => task.fallbackToDefault !== false));
   protected readonly tasksWithoutOwnModel = computed(() =>

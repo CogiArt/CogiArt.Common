@@ -1,6 +1,7 @@
 <section class="card" aria-labelledby="kc-providers-title">
   <div class="card-head">
     <h3 class="container-header" id="kc-providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
+    <kc-list-search inputId="kc-providers-search" (termChange)="term.set($event)" />
     @if (!page.providerSettingsLocked()) {
       <span class="head-commands">
         <button kcIconCommand type="button" class="discover-providers" [label]="'ai-settings.provider.discover' | translate" (click)="discover()">
@@ -40,7 +41,7 @@
       }
     } @else {
       <ul class="rows">
-        @for (provider of page.providers(); track provider.providerId) {
+        @for (provider of shownProviders(); track provider.providerId) {
           <li class="row provider-row">
             <span class="row-text">
               <span class="name">{{ provider.providerName }}</span>
@@ -110,6 +111,9 @@
           </li>
         }
       </ul>
+      @if (shownProviders().length === 0) {
+        <p class="no-match" role="status">{{ 'ai-settings.search.no-match' | translate: { term: term() } }}</p>
+      }
     }
   </div>
 </section>

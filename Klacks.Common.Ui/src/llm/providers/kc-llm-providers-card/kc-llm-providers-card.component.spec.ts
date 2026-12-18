@@ -169,7 +169,7 @@ describe('KcLlmProvidersCardComponent', () => {
   it('never shows a key, only whether one is stored', async () => {
     await open([providerOf({ hasApiKey: true })]);
 
-    expect(host.querySelector('input')).toBeNull();
+    expect(host.querySelector('input:not([type="search"])')).toBeNull();
   });
 
   it('says so when TestApp knows no provider', async () => {
@@ -200,6 +200,60 @@ describe('KcLlmProvidersCardComponent', () => {
     expect(edit.getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
     expect(edit.getAttribute('title')).toBe('Edit provider "DeepSeek"');
     expect(textOf(edit)).toBe('');
+  });
+
+  describe('the search by name', () => {
+    const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
+    const names = (): string[] => rows().map((row) => textOf(row.querySelector('.name')));
+    const THREE = [
+      providerOf({ providerId: 'openai', providerName: 'OpenAI' }),
+      providerOf({ providerId: 'groq', providerName: 'Groq' }),
+      providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' }),
+    ];
+
+    it('sits in the header with the placeholder, a magnifier button and the discover command beside it', async () => {
+      await open(THREE);
+
+      expect(search().placeholder).toBe('Enter name');
+      expect(search().getAttribute('aria-label')).toBe('Filter the list by name');
+      const button = host.querySelector('.card-head .list-search button') as HTMLButtonElement;
+      expect(button.getAttribute('aria-label')).toBe('Search');
+      expect(button.querySelector('fa-icon')).not.toBeNull();
+      expect(host.querySelector('.card-head .discover-providers')).not.toBeNull();
+    });
+
+    it('filters the list by name as it is typed, ignoring letter case', async () => {
+      await open(THREE);
+
+      typeInto(search(), 'OL');
+      await settle(fixture);
+
+      expect(names()).toEqual(['Ollama (local)']);
+    });
+
+    it('the magnifier button applies the term as well', async () => {
+      await open(THREE);
+
+      search().value = 'groq';
+      (host.querySelector('.card-head .list-search button') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      expect(names()).toEqual(['Groq']);
+    });
+
+    it('says when nothing matches and shows all again when the term is cleared', async () => {
+      await open(THREE);
+
+      typeInto(search(), 'mistral');
+      await settle(fixture);
+      expect(rows().length).toBe(0);
+      expect(textOf(host.querySelector('.no-match'))).toBe('No entry matches "mistral".');
+
+      typeInto(search(), '');
+      await settle(fixture);
+      expect(rows().length).toBe(3);
+      expect(host.querySelector('.no-match')).toBeNull();
+    });
   });
 
   describe('the app hook after a saved key', () => {

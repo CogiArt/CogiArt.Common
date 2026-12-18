@@ -822,6 +822,13 @@ The second block comes from the looser pattern
   `ai-settings.model.sync-hint`, `ai-settings.sync-log.hint` (placeholders `{{shown}}`, `{{kept}}`),
   `ai-settings.sync.skipped.budget-exhausted`, `ai-settings.provider.discover-search-skipped-budget`. They name what the app sends
   where, so the library does not word them. The app also words the label key of each task it declares.
+- Search (owner decision O4, 2026-12-18): the providers card and the models card carry `kc-list-search` in their header, between the
+  title and the commands (on the providers card beside the discover command, the "refresh" of Klacks): a search input with the
+  placeholder "Name eingeben" (`ai-settings.search.placeholder`; en "Enter name", fr "Entrer le nom", it "Inserisci nome") and a
+  magnifier button. It filters the shown rows by name (provider name, model name; contains, letter case ignored) in the browser, as
+  it is typed, on Enter and on the button; it asks the server nothing. A filter that keeps no row says so
+  (`ai-settings.search.no-match`); the empty text, the no-default warning and the plus marking still follow the whole list. The
+  search stays while the provider settings are locked (it only reads).
 - Models card (owner decision O2, 2026-12-18): the star stays the mark of the default model; a note above the list says that it applies
   only to tasks without a model of their own and names, from `GET api/llm/tasks`, the declared tasks that fall back to it right now
   (`fallbackToDefault` and no own model, or an own model that cannot answer). Tasks that never fall back (`speech-correction`,

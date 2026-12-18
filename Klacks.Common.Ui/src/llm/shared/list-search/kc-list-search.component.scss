@@ -1,0 +1,11 @@
+:host {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.list-search {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}

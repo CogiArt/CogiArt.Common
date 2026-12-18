@@ -90,3 +90,7 @@
     animation: none;
   }
 }
+
+.no-match {
+  @include page.settings-card-note;
+}
