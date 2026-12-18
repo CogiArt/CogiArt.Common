@@ -476,6 +476,35 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('with the merged post-processing of the app', () => {
+    const MERGED: SpeechSettings = { ...LOCAL, postProcessMerged: true };
+
+    it('names one switch for smoothing and correction and says plainly that without a model the text stays as recognised', async () => {
+      await create(MERGED);
+
+      expect(textOf(host.querySelector('label[for="kc-speech-ai-correction"]'))).toBe('Smooth and correct with AI after the recording');
+      expect(field('kc-speech-ai-correction').getAttribute('aria-describedby')).toBe(
+        'kc-speech-post-process-note kc-speech-ai-correction-hint kc-speech-error',
+      );
+      expect(textOf(field('kc-speech-post-process-note'))).toBe(
+        'Without a model chosen for the task "Post-process speech input" in the AI settings, the text stays as recognised: no smoothing, no correction.',
+      );
+    });
+
+    it('shows no switch of the local smoothing', async () => {
+      await create(MERGED);
+
+      expect(field('kc-speech-cleanup')).toBeNull();
+    });
+
+    it('keeps the separate switches and no note without it', async () => {
+      await create();
+
+      expect(field('kc-speech-cleanup')).not.toBeNull();
+      expect(field('kc-speech-post-process-note')).toBeNull();
+    });
+  });
+
   describe('the switch of the local smoothing', () => {
     const cleanupSwitch = (): HTMLInputElement => field<HTMLInputElement>('kc-speech-cleanup');
     const cleanupState = (): string => textOf(field('kc-speech-cleanup-state'));

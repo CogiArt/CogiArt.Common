@@ -14,7 +14,9 @@
  * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
  * saved the same way; it is disabled with a note while no local cleanup service is configured (a switch left on stays
  * switchable off), says when the service does not answer
- * and shows a hint when recent smoothings were often too slow (the server never switches it off). The card provides the page service,
+ * and shows a hint when recent smoothings were often too slow (the server never switches it off). When the app post-processes in one
+ * merged call (postProcessMerged), the AI correction switch is named for smoothing and correcting, a note says plainly that without a
+ * model chosen for the task "speech-postprocess" the text stays as recognised, and the local smoothing switch is left out. The card provides the page service,
  * so the data ends with it.
  * @param busy - A save of the engine is running
  * @param errorKey - i18n key of the refusal of the last save; null when there is none

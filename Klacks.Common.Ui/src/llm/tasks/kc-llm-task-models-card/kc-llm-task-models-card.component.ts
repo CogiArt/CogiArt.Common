@@ -7,8 +7,9 @@
  * allowed by the API's rule with the app's switch for a key over plain http). A model whose
  * API id looks like a reasoning model carries "slow" in its option text, a task that waits on the answer says that a fast model is
  * recommended, and a stored model that no longer answers is named as switched off while the select shows the default; all three are
- * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction)
- * offers "No correction" (speech correction) or "No model" in place of the default; only while no usable model of its own answers
+ * hints, never a block. A task that does not fall back to the default model (fallbackToDefault false; always the speech correction and
+ * the speech post-processing) offers "No correction" (speech correction), "No post-processing" (speech post-processing: the text then
+ * stays as recognised, no smoothing and no correction) or "No model" in place of the default; only while no usable model of its own answers
  * (effectiveModelId null) does it say that it does not run without a model. When the API names a provider whose stored key it can no
  * longer read as the cause (keyUnreadableProviderId), the row says so instead, with the provider's name: that the default model
  * answers (effective model set) or that the task runs without a model; the stored model is then not called switched off. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice;
@@ -32,10 +33,9 @@ import { TaskKeyUnreadableHint } from './task-key-unreadable-hint.interface';
 import { TaskNoModelTexts } from './task-no-model-texts.interface';
 
 const DEFAULT_VALUE = '';
-const LLM_TASK_SPEECH_CORRECTION = 'speech-correction';
-const SPEECH_CORRECTION_NO_MODEL_TEXTS: TaskNoModelTexts = {
-  option: 'ai-settings.task.no-correction-option',
-  hint: 'ai-settings.task.no-correction-hint',
+const SPEECH_TASK_NO_MODEL_TEXTS: Readonly<Record<string, TaskNoModelTexts>> = {
+  'speech-correction': { option: 'ai-settings.task.no-correction-option', hint: 'ai-settings.task.no-correction-hint' },
+  'speech-postprocess': { option: 'ai-settings.task.no-postprocess-option', hint: 'ai-settings.task.no-postprocess-hint' },
 };
 const NO_MODEL_TEXTS: TaskNoModelTexts = { option: 'ai-settings.task.no-model-option', hint: 'ai-settings.task.no-model-hint' };
 const KEY_UNREADABLE_FALLBACK_KEY = 'ai-settings.task.key-unreadable-fallback';
@@ -80,7 +80,7 @@ export class KcLlmTaskModelsCardComponent {
 
   protected noModelTexts(task: LlmTask): TaskNoModelTexts | null {
     if (task.fallbackToDefault !== false) return null;
-    return task.taskKey === LLM_TASK_SPEECH_CORRECTION ? SPEECH_CORRECTION_NO_MODEL_TEXTS : NO_MODEL_TEXTS;
+    return SPEECH_TASK_NO_MODEL_TEXTS[task.taskKey] ?? NO_MODEL_TEXTS;
   }
 
   protected noModelHint(task: LlmTask): string | null {

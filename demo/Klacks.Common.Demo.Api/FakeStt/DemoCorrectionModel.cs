@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Klacks.Common.Api.Speech.Correction;
+using Klacks.Common.Api.Speech.PostProcess;
 
 namespace Klacks.Common.Demo.Api.FakeStt;
 
@@ -9,10 +10,12 @@ namespace Klacks.Common.Demo.Api.FakeStt;
 /// The demo's "AI correction": no model runs. It takes the transcript line of the request (the line after <c>transcript:</c>),
 /// writes its first letter in upper case and ends it with a full stop, which the correction guard accepts. It masks nothing, so the
 /// names of the name list go along as they are. In the slow mode it waits <see cref="DemoCorrectionMode.SlowAnswerSeconds"/> seconds
-/// first (and stops when the library's time limit cancels it).
+/// first (and stops when the library's time limit cancels it). As the model of the merged post-processing (<paramref name="smooth"/>)
+/// it also drops the filler words of the four languages (<see cref="SpeechFillerWords"/>).
 /// </summary>
 /// <param name="slow">True when the answer comes only after the wait</param>
-public sealed class DemoCorrectionModel(bool slow) : ISpeechCorrectionModel
+/// <param name="smooth">True when it also drops filler words (the merged post-processing)</param>
+public sealed class DemoCorrectionModel(bool slow, bool smooth = false) : ISpeechCorrectionModel
 {
     public const string Id = "demo-correction";
 
@@ -38,7 +41,8 @@ public sealed class DemoCorrectionModel(bool slow) : ISpeechCorrectionModel
             await Task.Delay(TimeSpan.FromSeconds(DemoCorrectionMode.SlowAnswerSeconds), cancellationToken);
         }
 
-        var corrected = Correct(Transcript(request.Message));
+        var transcript = Transcript(request.Message);
+        var corrected = Correct(smooth ? DemoFillers.Drop(transcript) : transcript);
         return new SpeechCorrectionAnswer(true, corrected, Truncated: false, ReasoningOnly: false, InputTokens: 0, OutputTokens: 0);
     }
 

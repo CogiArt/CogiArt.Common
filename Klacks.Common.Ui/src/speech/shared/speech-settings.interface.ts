@@ -15,4 +15,5 @@ export interface SpeechSettings {
   readonly recognitionModel: RecognitionModelId;
   readonly usableCloudModels: readonly RecognitionModelId[];
   readonly localModelsAvailable?: boolean;
+  readonly postProcessMerged?: boolean;
 }

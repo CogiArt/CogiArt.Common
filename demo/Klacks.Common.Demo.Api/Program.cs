@@ -16,6 +16,7 @@ using Klacks.Common.Api.Preferences;
 using Klacks.Common.Api.Speech;
 using Klacks.Common.Api.Speech.Cloud;
 using Klacks.Common.Api.Speech.Correction;
+using Klacks.Common.Api.Speech.PostProcess;
 using Klacks.Common.Demo.Api;
 using Klacks.Common.Demo.Api.DemoMcp;
 using Klacks.Common.Demo.Api.FakeLlm;
@@ -33,7 +34,9 @@ using Microsoft.EntityFrameworkCore;
 // protected with the demo's own Data Protection key ring (application name and purpose of DemoSettings). The LLM area is switched on
 // with the tasks writing and speech-correction; Demo:Llm is bound into its options (e.g. ProviderSettingsLocked,
 // AllowKeyOverPlainHttp), a fake OpenAI-compatible provider answers below /fake-llm/v1/, and every LLM client may only call this
-// machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. The MCP
+// machine. Demo:Speech:CorrectionMode=llm lets the library's bridge correct with the model of the task speech-correction. With
+// Demo:Speech:PostProcessing=Merged the demo declares the task speech-postprocess in place of speech-correction and post-processes in
+// one merged call (the demo's smoothing model, or with CorrectionMode=llm the model chosen for that task). The MCP
 // area is on (Demo:Mcp is bound into its options) with two demo tools on an in-memory note list, demo_list_notes (read-only) and
 // demo_delete_note (destructive). The Auth area is on (Demo:Auth is bound into its options): the owner sets up and signs in with the
 // library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
@@ -76,6 +79,7 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.C
 if (!string.Equals(builder.Configuration[DemoSettings.CorrectionModeKey], DemoCorrectionMode.Llm, StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddScoped<ISpeechCorrectionModelResolver, DemoCorrectionModelResolver>();
+    builder.Services.AddScoped<ISpeechPostProcessModelResolver, DemoPostProcessModelResolver>();
 }
 
 builder.Services.AddSingleton<ILlmHttpClientCustomizer, DemoLlmHttpClientCustomizer>();
@@ -96,7 +100,7 @@ builder.Services.AddKlacksCommon<DemoDbContext>(options =>
     builder.Configuration.GetSection(DemoSettings.SpeechSectionKey).Bind(options.Speech);
     builder.Configuration.GetSection(DemoSettings.LlmSectionKey).Bind(options.Llm);
     options.Llm.Enabled = true;
-    options.Llm.Tasks = DemoLlmTasks.All;
+    options.Llm.Tasks = DemoLlmTasks.For(options.Speech.PostProcessing);
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;
     builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Bind(options.Hosting);

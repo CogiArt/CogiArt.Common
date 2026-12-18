@@ -35,6 +35,15 @@ const CORRECTION = taskOf({
   effectiveModelName: null,
 });
 
+const POST_PROCESS = taskOf({
+  taskKey: 'speech-postprocess',
+  labelKey: 'ai-settings.task.label.speech-postprocess',
+  fastModelRecommended: true,
+  fallbackToDefault: false,
+  effectiveModelId: null,
+  effectiveModelName: null,
+});
+
 describe('KcLlmTaskModelsCardComponent', () => {
   let fixture: ComponentFixture<KcLlmTaskModelsCardComponent>;
   let host: HTMLElement;
@@ -193,6 +202,17 @@ describe('KcLlmTaskModelsCardComponent', () => {
     expect(textOf(rowAt(1).querySelector('.no-model-hint'))).toBe('No model, no correction');
     expect(textOf(rowAt(1).querySelector('.fast-hint'))).toBe('fast model recommended');
     expect(rowAt(0).querySelector('.no-model-hint')).toBeNull();
+  });
+
+  it('speech-postprocess without its own model offers "No post-processing" and says that the text then stays as recognised', async () => {
+    await open([WRITING, POST_PROCESS]);
+
+    expect(textOf(rowAt(1).querySelector('label'))).toBe('Post-process speech input (smooth and correct)');
+    expect(optionTexts(rowAt(1))[0]).toBe('No post-processing');
+    expect(textOf(rowAt(1).querySelector('.no-model-hint'))).toBe(
+      'No model: the text stays as recognised, no smoothing and no correction',
+    );
+    expect(textOf(rowAt(1).querySelector('.fast-hint'))).toBe('fast model recommended');
   });
 
   it('a switched-off model of speech-correction shows the disabled text and "No correction", never the default', async () => {

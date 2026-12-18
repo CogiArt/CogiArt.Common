@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Klacks.Common.Api.Llm.Sync;
+using Klacks.Common.Demo.Api.FakeStt;
 
 namespace Klacks.Common.Demo.Api.FakeLlm;
 
@@ -10,7 +11,8 @@ namespace Klacks.Common.Demo.Api.FakeLlm;
 /// A stand-in for an OpenAI-compatible language-model provider below <c>/fake-llm/v1/</c>, so the demo shows the AI settings without a
 /// key or an outside call: <c>GET models</c> lists <see cref="ModelIds"/> (one quick model and two that look like reasoning models), and
 /// <c>POST chat/completions</c> answers the test call of the model update with "ok" and any other text as a corrected sentence (capital
-/// letter and full stop), in the shape of an OpenAI completion. Every request must carry a bearer key; any key is accepted, and no
+/// letter and full stop; of a speech request only its transcript line, and without filler words when the system text asks to remove
+/// them), in the shape of an OpenAI completion. Every request must carry a bearer key; any key is accepted, and no
 /// key, prompt or answer is written to a log.
 /// </summary>
 public static class FakeLlmEndpoints
@@ -21,6 +23,10 @@ public static class FakeLlmEndpoints
     private const string BearerPrefix = "Bearer ";
     private const string TestAnswer = "ok";
     private const string UserRole = "user";
+    private const string SystemRole = "system";
+    private const string TranscriptLine = "transcript:";
+    private const string SmoothingMarker = "filler";
+    private const char LineBreak = '\n';
     private const string StopReason = "stop";
     private const string FullStop = ".";
     private const int CharsPerToken = 3;
@@ -48,7 +54,11 @@ public static class FakeLlmEndpoints
             .Where(message => message.GetProperty("role").GetString() == UserRole)
             .Select(message => message.GetProperty("content").GetString() ?? string.Empty)
             .LastOrDefault() ?? string.Empty;
-        var answer = user == LlmModelSyncLimits.TestPrompt ? TestAnswer : Corrected(user);
+        var system = body.RootElement.GetProperty("messages").EnumerateArray()
+            .Where(message => message.GetProperty("role").GetString() == SystemRole)
+            .Select(message => message.GetProperty("content").GetString() ?? string.Empty)
+            .FirstOrDefault() ?? string.Empty;
+        var answer = user == LlmModelSyncLimits.TestPrompt ? TestAnswer : Corrected(Transcript(user), Smooths(system));
         return Results.Json(new
         {
             id = "fake-completion",
@@ -64,9 +74,18 @@ public static class FakeLlmEndpoints
         && header.StartsWith(BearerPrefix, StringComparison.Ordinal)
         && header.Length > BearerPrefix.Length;
 
-    private static string Corrected(string text)
+    private static string Transcript(string message)
     {
-        var trimmed = text.Trim();
+        var lines = message.Split(LineBreak);
+        var marker = Array.LastIndexOf(lines, TranscriptLine);
+        return marker < 0 ? message : string.Join(LineBreak, lines.Skip(marker + 1));
+    }
+
+    private static bool Smooths(string system) => system.Contains(SmoothingMarker, StringComparison.OrdinalIgnoreCase);
+
+    private static string Corrected(string text, bool smooth)
+    {
+        var trimmed = (smooth ? DemoFillers.Drop(text) : text).Trim();
         if (trimmed.Length == 0)
         {
             return trimmed;
