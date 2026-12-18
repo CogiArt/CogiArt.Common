@@ -34,7 +34,8 @@ import { LlmLimits } from '../../shared/llm-limits.constants';
 import { parsePriority, providerAddErrorKey } from '../../shared/provider-entry.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent } from '../../../core';
+import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
 
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint-add';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain-http';

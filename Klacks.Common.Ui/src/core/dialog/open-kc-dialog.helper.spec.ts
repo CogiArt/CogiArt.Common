@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, inject, Injector, signal } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../testing/real-modal.testing';
-import { KC_DIALOG_OPENER } from '../kc-tokens';
+import { KC_DIALOG_OPENER } from './kc-dialog-opener.token';
 import { KcDialogOptions } from './kc-dialog-options.interface';
 import { openKcDialog } from './open-kc-dialog.helper';
 

@@ -18,17 +18,12 @@
  *   local speech service is not reachable offers it as a button only when the app provides it
  * KC_SPOKEN_TOKEN_PREFIXES - the prefixes of the app's tokens whose digits the voice must never speak apart from them (defaults to
  *   none)
- * KC_DIALOG_OPENER - opens the library's dialogs (defaults to openKcDialog over NgbModal: no dismiss while the dialog is busy, and
- *   the dialog ends with its opener); an app may wrap it, e.g. to let every dismiss through once its session has ended
  * KC_LLM_HOOKS - told after an AI setup step (defaults to doing nothing)
  * KC_LLM_WEB_SEARCH - the names of the providers whose web search the app uses for the provider discovery, shown in its texts;
  *   empty (the default) means the app offers no web search
  * KC_ERROR_HANDLED_BY_APP - optional (kc-error-handled-by-app.ts); errors the app handles itself get no library text or toast
  */
 import { inject, InjectionToken, Type } from '@angular/core';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { KcDialogOpener } from './dialog/kc-dialog-opener.interface';
-import { openKcDialog } from './dialog/open-kc-dialog.helper';
 import { KcLlmHooks } from './kc-llm-hooks.interface';
 import { KcLanguageHooks } from './kc-language-hooks.interface';
 import { KcSpeechInputHooks } from './kc-speech-input-hooks.interface';
@@ -61,13 +56,6 @@ export const KC_SPEECH_SETTINGS_OPENER = new InjectionToken<() => void>('KC_SPEE
 export const KC_SPOKEN_TOKEN_PREFIXES = new InjectionToken<readonly string[]>('KC_SPOKEN_TOKEN_PREFIXES', {
   providedIn: 'root',
   factory: () => [],
-});
-export const KC_DIALOG_OPENER = new InjectionToken<KcDialogOpener>('KC_DIALOG_OPENER', {
-  providedIn: 'root',
-  factory: (): KcDialogOpener => {
-    const modal = inject(NgbModal);
-    return { open: (component, options) => openKcDialog(modal, component, options) };
-  },
 });
 export const KC_LLM_HOOKS = new InjectionToken<KcLlmHooks>('KC_LLM_HOOKS', {
   providedIn: 'root',

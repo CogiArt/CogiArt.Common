@@ -1,20 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export * from './common-keys.constants';
-export * from './dialog/kc-confirm-dialog-options.interface';
-export * from './dialog/kc-confirm-dialog-title.constants';
-export * from './dialog/kc-confirm-dialog.component';
-export * from './dialog/kc-dialog-opener.interface';
-export * from './dialog/kc-dialog-options.interface';
-export * from './dialog/kc-dialog-sizes.constants';
-export * from './dialog/open-kc-dialog.helper';
 export * from './error-key.helper';
 export * from './explanation/explanation-state.service';
 export * from './explanation/kc-explanation-extras-inputs.interface';
 export * from './explanation/kc-explanation.component';
 export * from './format/kc-timestamp.pipe';
-export * from './forms/kc-password-input.component';
-export * from './forms/kc-username-hint.component';
 export * from './http-status.constants';
 export * from './http-status.helper';
 export * from './icon-command/command-icons.constants';

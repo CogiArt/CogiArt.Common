@@ -30,17 +30,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
-import {
-  IconCommandTone,
-  KC_CONFIRM_DIALOG_TITLE_ID,
-  KC_DIALOG_OPENER,
-  KC_LARGE_DIALOG,
-  KC_LLM_HOOKS,
-  KC_NOTIFIER,
-  KcConfirmDialogComponent,
-  KcExplanationComponent,
-  KcIconCommandDirective,
-} from '../../../core';
+import { IconCommandTone, KC_LLM_HOOKS, KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective } from '../../../core';
+import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmProvider } from '../../shared/llm-provider.interface';

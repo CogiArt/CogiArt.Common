@@ -27,15 +27,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
-import {
-  KC_CONFIRM_DIALOG_TITLE_ID,
-  KC_DIALOG_OPENER,
-  KC_NOTIFIER,
-  KcConfirmDialogComponent,
-  KcExplanationComponent,
-  KcIconCommandDirective,
-  KcTimestampPipe,
-} from '../../core';
+import { KC_NOTIFIER, KcExplanationComponent, KcIconCommandDirective, KcTimestampPipe } from '../../core';
+import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
 import { copyToClipboard } from '../shared/copy-to-clipboard.helper';
 import { CreatedMcpToken } from '../shared/created-mcp-token.interface';

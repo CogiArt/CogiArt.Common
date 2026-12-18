@@ -8,11 +8,13 @@ UI (`Klacks.Common.Ui`, path mapping `@klacks/common/<entry>`), dependency direc
 
 | Entry | Content | Depends on |
 |---|---|---|
-| `core` | style tokens + global partials (`standard-styles/*`, `color-themes.scss`), `_page.scss` mixins, settings shell (`kc-settings-page`, `kc-settings-section-header`), preference storage, ports (tokens below), shared helpers (`LoadedResource`, `WriteResult`, `statusOf`, error-key helpers), `kc-explanation` | – |
+| `core` | style tokens + global partials (`standard-styles/*`, `color-themes.scss`), `_page.scss` mixins, settings shell (`kc-settings-page`, `kc-settings-section-header`), preference storage, ports (tokens below), shared helpers (`LoadedResource`, `WriteResult`, `statusOf`, error-key helpers), `kc-explanation`; no `@angular/forms`, no ng-bootstrap (since 2026-12-18) | – |
+| `core/forms` (secondary, 2026-12-18) | `kc-password-input`, `kc-username-hint` (the only `@angular/forms` importer) | core |
+| `core/dialog` (secondary, 2026-12-18) | `KC_DIALOG_OPENER`, `openKcDialog`, dialog options/sizes, `kc-confirm-dialog` (ng-bootstrap) | core |
 | `theme` | `ThemeService`, theme options, theme select | core |
 | `language` | `LanguageService`, language select, translate loader merge helper | core |
 | `appearance` | `kc-appearance-card` (theme + language, the Distill profile card); the app places it (Distill: profile page) | theme, language |
-| `llm` | providers card + dialogs, models card + dialogs, sync-log card, page service, data service | core, language |
+| `llm` | providers card + dialogs, models card + dialogs, sync-log card, page service, data service | core, core/forms, core/dialog, language |
 | `speech` | speech settings card, glossary card, microphone test card, page services, media services | core, language, llm (cloud models need provider keys) |
 
 API (`Klacks.Common.Api`, one folder per area, same split; `Speech` references `Llm`, never the reverse).
@@ -22,7 +24,7 @@ API (`Klacks.Common.Api`, one folder per area, same split; `Speech` references `
 | Token | Distill fills with | Default |
 |---|---|---|
 | `KC_NOTIFIER` (success/error toast, translated text) | `ToastService` | none (required) |
-| `KC_DIALOG_OPENER` (open modal guarded) | `openGuardedDialog` | plain `NgbModal.open` |
+| `KC_DIALOG_OPENER` (open modal guarded; from `@klacks/common/core/dialog` since 2026-12-18) | `openGuardedDialog` | plain `NgbModal.open` |
 | `KC_EXPLANATION_EXTRAS` (optional read-aloud + explain button rendered in `kc-explanation`) | Dodi speech + explain | none (text only) |
 | `KC_STORAGE_PREFIX` | `'distill.'` (keeps `distill.theme`, `distill.language` …) | required |
 | `KC_LLM_HOOKS.afterAiStep()` | `ChannelSetupGuideService.offerAfterAiStep()` | no-op |

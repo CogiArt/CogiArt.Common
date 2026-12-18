@@ -58,8 +58,9 @@ app ends up with two copies.
 The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
 `@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome`, `@fortawesome/free-solid-svg-icons`, `@angular/forms` and
 `@ng-bootstrap/ng-bootstrap` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
-came with the speech area, `@angular/forms` and `@ng-bootstrap/ng-bootstrap` with the dialogs and inputs the LLM area needs (in
-`core`, so every app maps them); the app needs these packages in its own `package.json`, versions as in
+came with the speech area, `@angular/forms` and `@ng-bootstrap/ng-bootstrap` with the dialogs and inputs the LLM area needs (only
+through the secondary entries `@klacks/common/core/forms` and `@klacks/common/core/dialog`, which `llm` and `mcp` use; an app that
+imports none of these four may leave the two mappings out); the app needs these packages in its own `package.json`, versions as in
 `Klacks.Common.Ui/package.json`, and ng-bootstrap's `@popperjs/core` and the `@angular/localize/init` polyfill). They live outside the
 app folder, so the app must map these imports to **its own** `node_modules`. This is proven by the demo
 (`demo/Klacks.Common.Demo.Ui`) and the fresh-clone script:
@@ -92,6 +93,15 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
 - `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice. This only matters
   for an app that uses `ng serve`; an app without a serve target (e.g. one that builds its UI into the API) needs nothing there.
 - `importHelpers: false`, otherwise the library files look for `tslib` next to themselves.
+- **Entries:** `@klacks/common/<entry>` maps through the one wildcard line above, also the two secondary entries of `core` (no line
+  of their own): `@klacks/common/core/forms` (`KcPasswordInputComponent`, `KcUsernameHintComponent`; the only importer of
+  `@angular/forms`) and `@klacks/common/core/dialog` (`KC_DIALOG_OPENER`, `openKcDialog`, `KcDialogOpener`, `KcDialogOptions`,
+  `KC_LARGE_DIALOG`, `KcConfirmDialogComponent`, `KcConfirmDialogOptions`, `KC_CONFIRM_DIALOG_TITLE_ID`; ng-bootstrap). `core` re-exports
+  neither, so an app's first bundle holds no forms and no dialog code until a card that needs them is loaded (guard
+  `src/guards/core-entry-lean.guard.spec.ts`). **Breaking (2026-12-18):** these names were exported by `@klacks/common/core` before;
+  an app that provides its own `KC_DIALOG_OPENER` or uses the confirm dialog or password field imports them from the new entries.
+  Measured with a probe app that imports only `provideKlacksCommon` (production build): initial `main` 366.59 kB → 270.11 kB raw
+  (94.73 → 71.71 kB transfer).
 
 Limits: every new package the library imports needs a line in both tsconfig files, and the JS paths follow the package layout of
 Angular 22 and rxjs 7. An npm `file:` dependency with `preserveSymlinks` might be less fragile but has **not** been tried.
@@ -707,9 +717,9 @@ The second block comes from the looser pattern
 - The section holds the intro, the providers, models, model-per-task and sync-log cards, and their dialogs (opened through
   `KC_DIALOG_OPENER`). Config: `llmHooks` (`KC_LLM_HOOKS`, `afterAiStep()` after a setup step) and `llmWebSearch` (`KC_LLM_WEB_SEARCH`,
   the provider names shown for the web search; empty = no web search offered), see section 4.
-- `core` now imports `@ng-bootstrap/ng-bootstrap` and `@angular/forms` (dialogs, inputs), so **every** app maps both in its two
-  tsconfig files (section 2), adds `@popperjs/core` and the `@angular/localize/init` polyfill (ng-bootstrap needs `$localize`), also an
-  app that does not show the LLM section.
+- The LLM cards import `@ng-bootstrap/ng-bootstrap` and `@angular/forms` (dialogs, inputs, through `@klacks/common/core/dialog` and
+  `@klacks/common/core/forms`), so an app that shows them maps both in its two tsconfig files (section 2) and adds `@popperjs/core` and
+  the `@angular/localize/init` polyfill (ng-bootstrap needs `$localize`). `core` itself no longer imports either (since 2026-12-18).
 - Required app keys (`LLM_REQUIRED_APP_KEYS`, check with `missingRequiredAppKeys`): `ai-settings.intro`,
   `ai-settings.intro-details-title`, `ai-settings.intro-details`, `ai-settings.provider.privacy-title`, `ai-settings.provider.privacy`,
   `ai-settings.provider.empty`, `ai-settings.model.empty`, `ai-settings.model.no-default`, `ai-settings.readiness.lead`,

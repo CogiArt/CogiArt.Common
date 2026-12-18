@@ -45,7 +45,8 @@ import { apiKeyIdentity } from '../api-key-identity.helper';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ProviderForm } from '../../shared/provider-form.interface';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent, KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcExplanationComponent } from '../../../core';
+import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
 
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-plain-http';
