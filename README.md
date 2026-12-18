@@ -1800,8 +1800,10 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   not. The sweeper deletes ended devices after `RetentionDays` and audit rows after `EventRetentionDays`.
 - **Audit addresses:** `ip_hash` is an HMAC-SHA256 of the address key (IPv4, IPv6 /64) under a random key stored in `device_audit_key`,
   protected by the app's Data Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
-  never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open is replaced (older
-  values then no longer compare). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
+  never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open, or a stored value
+  that is not valid base64, is replaced and logged as an **error** (older values then no longer compare). **Without a key ring the app
+  persists (`PersistKeysTo…`), the audit addresses are not comparable across restarts**: the start logs a warning when the app set no
+  key repository or uses the ephemeral provider (the server mode already refuses to start then). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
   owner can spot a stranger on the card.
 - **CSRF / Origin on the owner routes is the app's duty**, exactly as for the Auth routes: pass your CSRF filter (e.g. a required header)
   in the `MapKlacksCommonDevices` callback for `OwnerWrite`; the anonymous pair route is meant for non-browser clients and keeps its

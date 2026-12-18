@@ -10,10 +10,15 @@ using Klacks.Common.Api.Devices;
 using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
+using Klacks.Common.Api.Tests.Auth;
 using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
@@ -24,7 +29,8 @@ namespace Klacks.Common.Api.Tests.Devices;
 /// Devices follow the owner's sign-in: a password change, a confirmed authenticator and a removed authenticator revoke every device
 /// (one audit row each, no address) and end every waiting pairing code at the same moment, even one made by the changing session (one
 /// burnt row each); an owner reset deletes the devices, keeps the audit, and a code made before the reset no longer
-/// pairs. Signing out the other sessions keeps the devices; a device ends a year after pairing by default. Without the Devices tables the same Auth steps work unchanged.
+/// pairs. Signing out the other sessions keeps the devices; a device ends a year after pairing by default. Without the Devices tables the same Auth steps work unchanged. The real container
+/// start of the Devices area warns once when the app's key ring is not persisted (audit addresses would not compare after a restart).
 /// </summary>
 [TestFixture]
 public class DevicesLifecycleTests
@@ -115,6 +121,36 @@ public class DevicesLifecycleTests
         (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.CodeBurnt)).ShouldBe(2);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_start_warns_when_the_key_ring_is_not_persisted(bool persisted)
+    {
+        var capture = new LogCapture();
+        var folder = Directory.CreateTempSubdirectory("kc-keyring-");
+        try
+        {
+            await using var provider = Container(devices: true, capture, persisted ? folder : null);
+
+            await ActivatorUtilities.CreateInstance<DevicesKeyRingStartWarning>(provider).StartAsync(CancellationToken.None);
+
+            capture.Messages.Count(message => message == DevicesKeyRingStartWarning.NotPersistedMessage).ShouldBe(persisted ? 0 : 1);
+            new ServiceCollection()
+                .AddKlacksCommon<DevicesTestDbContext>(options =>
+                {
+                    options.Auth.Enabled = true;
+                    KcAuthOptionsTests.Valid(options.Auth);
+                    options.Devices.Enabled = true;
+                    KcDevicesOptionsTests.Valid(options.Devices);
+                })
+                .Count(descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(DevicesKeyRingStartWarning))
+                .ShouldBe(1);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Test]
     public async Task Signing_out_the_other_sessions_keeps_the_devices()
     {
@@ -186,6 +222,41 @@ public class DevicesLifecycleTests
             new DevicePairingService(repository, codes, new AuthThrottleRepository<DevicesTestDbContext>(_context), Pseudonym(), Options.Create(options),
                 time, NullLogger<DevicePairingService>.Instance),
             codes);
+    }
+
+    private static ServiceProvider Container(bool devices, LogCapture? capture = null, DirectoryInfo? keyRing = null)
+    {
+        var services = new ServiceCollection()
+            .AddLogging(logging =>
+            {
+                if (capture is not null)
+                {
+                    logging.AddProvider(new CapturingLoggerProvider(capture));
+                }
+            })
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+            .AddScoped(_ => TestDatabase.CreateDevicesContext());
+        if (keyRing is null)
+        {
+            services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
+        }
+        else
+        {
+            services.AddDataProtection().PersistKeysToFileSystem(keyRing);
+        }
+
+        return services
+            .AddKlacksCommon<DevicesTestDbContext>(options =>
+            {
+                options.Auth.Enabled = true;
+                KcAuthOptionsTests.Valid(options.Auth);
+                options.Devices.Enabled = devices;
+                if (devices)
+                {
+                    KcDevicesOptionsTests.Valid(options.Devices);
+                }
+            })
+            .BuildServiceProvider();
     }
 
     private DeviceAddressPseudonym Pseudonym() =>

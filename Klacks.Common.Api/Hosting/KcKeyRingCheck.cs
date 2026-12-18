@@ -113,6 +113,15 @@ public static class KcKeyRingCheck
         }
     }
 
+    /// <summary>
+    /// True when the app persisted its key ring itself (a <c>PersistKeysTo…</c> repository) and does not use the ephemeral provider. Without
+    /// it the framework picks a fallback that may keep the keys in memory only, so values protected before a restart cannot be read after it.
+    /// </summary>
+    /// <param name="services">The app's services</param>
+    public static bool IsPersistedByApp(IServiceProvider services) =>
+        services.GetService<IDataProtectionProvider>() is not EphemeralDataProtectionProvider
+        && services.GetService<IOptions<KeyManagementOptions>>()?.Value.XmlRepository is not null;
+
     private static bool IsUnexpiredKey(XElement element, DateTimeOffset now) =>
         element.Name.LocalName == KeyElement
         && DateTimeOffset.TryParse(

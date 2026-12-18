@@ -6,6 +6,7 @@ using Klacks.Common.Api.Auth.Throttle;
 using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
 using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,7 +17,8 @@ namespace Klacks.Common.Api.Tests.Devices;
 /// <summary>
 /// The address value of the device audit: an HMAC-SHA256 of the address key under a key that is stored protected by the app's Data
 /// Protection (never a plain SHA-256, which anyone can reverse for IPv4 by trying all addresses); the same after a restart; one value per
-/// IPv6 /64; a key the key ring can no longer open is replaced without failing the audit; no address, no value.
+/// IPv6 /64; a key the key ring can no longer open, or a stored value that is not even base64, is replaced without failing the audit and
+/// logged as an error, once per process; no address, no value.
 /// </summary>
 [TestFixture]
 public class DeviceAddressPseudonymTests
@@ -63,10 +65,40 @@ public class DeviceAddressPseudonymTests
     }
 
     [Test]
+    public async Task A_replaced_key_is_logged_as_an_error()
+    {
+        await Pseudonym(new EphemeralDataProtectionProvider()).OfAsync(Ip);
+        var capture = new LogCapture();
+
+        (await Pseudonym(new EphemeralDataProtectionProvider(), capture: capture).OfAsync(Ip)).ShouldNotBeNull();
+
+        capture.ErrorCount.ShouldBe(1);
+        capture.Messages.Single().ShouldBe(DeviceAddressPseudonym.ReplacedMessage);
+    }
+
+    [Test]
+    public async Task A_stored_key_that_is_not_base64_is_replaced_once_and_the_audit_goes_on()
+    {
+        _context.Add(new DeviceAuditKey { ProtectedKey = "not base64 !", CreatedUtc = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
+        var protection = new EphemeralDataProtectionProvider();
+        var cache = new DeviceAuditKeyCache();
+        var capture = new LogCapture();
+
+        var first = (await Pseudonym(protection, cache, capture).OfAsync(Ip)).ShouldNotBeNull();
+
+        (await Pseudonym(protection, cache, capture).OfAsync(Ip)).ShouldBe(first);
+        capture.ErrorCount.ShouldBe(1);
+        var stored = await TestDatabase.CreateDevicesContext().Set<DeviceAuditKey>().AsNoTracking().SingleAsync();
+        protection.CreateProtector(DeviceAddressPseudonym.KeyPurpose).Unprotect(Convert.FromBase64String(stored.ProtectedKey)).Length.ShouldBe(32);
+    }
+
+    [Test]
     public async Task Without_an_address_there_is_no_value() =>
         (await Pseudonym(new EphemeralDataProtectionProvider()).OfAsync(null)).ShouldBeNull();
 
-    private DeviceAddressPseudonym Pseudonym(IDataProtectionProvider protection) =>
-        new(new DeviceAuditKeyRepository<DevicesTestDbContext>(TestDatabase.CreateDevicesContext()), protection, new DeviceAuditKeyCache(),
-            TimeProvider.System, NullLogger<DeviceAddressPseudonym>.Instance);
+    private static DeviceAddressPseudonym Pseudonym(IDataProtectionProvider protection, DeviceAuditKeyCache? cache = null, LogCapture? capture = null) =>
+        new(new DeviceAuditKeyRepository<DevicesTestDbContext>(TestDatabase.CreateDevicesContext()), protection, cache ?? new DeviceAuditKeyCache(),
+            TimeProvider.System,
+            capture is null ? NullLogger<DeviceAddressPseudonym>.Instance : new CapturingLogger<DeviceAddressPseudonym>(capture));
 }
