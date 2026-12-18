@@ -11,7 +11,7 @@ namespace Klacks.Common.Api.Tests.Integration;
 [NonParallelizable]
 public class LlmProviderPresetSeederTests
 {
-    private const int PresetCount = 7;
+    private const int PresetCount = 8;
     private const string ExistingProtectedKey = "protected-key-kept";
 
     [SetUp]
@@ -33,6 +33,8 @@ public class LlmProviderPresetSeederTests
         qwen.ProviderName.ShouldBe("Qwen Cloud");
         qwen.BaseUrl.ShouldBe("https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/");
         qwen.RequiresApiKey.ShouldBeTrue();
+        var groq = providers.Single(provider => provider.ProviderId == LlmProviderIds.Groq);
+        (groq.ProviderName, groq.BaseUrl, groq.RequiresApiKey).ShouldBe(("Groq", "https://api.groq.com/openai/v1/", true));
         providers.ShouldAllBe(provider => provider.Priority == LlmProviderRules.DefaultPriority);
         (await check.Set<LlmModelSetting>().CountAsync()).ShouldBe(0);
     }
@@ -76,7 +78,7 @@ public class LlmProviderPresetSeederTests
     }
 
     [Test]
-    public async Task All_seven_presets_pass_the_endpoint_rule_with_and_without_a_key()
+    public async Task All_eight_presets_pass_the_endpoint_rule_with_and_without_a_key()
     {
         await SeedAsync();
 

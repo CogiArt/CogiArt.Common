@@ -11,7 +11,7 @@ namespace Klacks.Common.Api.Llm.Settings;
 /// from the providers' official docs (not from the reference implementation); each answered 401 to a keyless models request. Qwen
 /// keys are issued by Qwen Cloud since 2026-12-09. Since 2026-12-18 its entry is the Token Plan address; a pay-as-you-go key needs the
 /// pay-as-you-go address, which the user enters. Qwen Cloud is also a preset since 2026-12-10, with the same address. A stored provider
-/// keeps its own stored address.
+/// keeps its own stored address. Groq is also a preset since 2026-12-18 (owner decision O3), with the address of its entry.
 /// </summary>
 public static class KnownLlmProviderCatalog
 {
@@ -21,6 +21,9 @@ public static class KnownLlmProviderCatalog
     /// <summary>The Token Plan endpoint of Qwen Cloud, shared with the preset of the same id.</summary>
     public const string QwenCloudEndpoint = "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/";
 
+    /// <summary>The OpenAI-compatible endpoint of Groq, shared with the preset of the same id.</summary>
+    public const string GroqEndpoint = "https://api.groq.com/openai/v1/";
+
     public static IReadOnlyList<KnownLlmProviderEntry> Entries { get; } =
     [
         new(LlmProviderIds.OpenAi, "OpenAI", "https://api.openai.com/v1/", true, "https://platform.openai.com/docs/api-reference", PresetApiVersion),
@@ -28,7 +31,7 @@ public static class KnownLlmProviderCatalog
         new(LlmProviderIds.Google, "Google Gemini", "https://generativelanguage.googleapis.com/v1/", true, "https://ai.google.dev/gemini-api/docs", PresetApiVersion),
         new(LlmProviderIds.Mistral, "Mistral AI", "https://api.mistral.ai/v1/", true, "https://docs.mistral.ai/api/", PresetApiVersion),
         new(LlmProviderIds.DeepSeek, "DeepSeek", "https://api.deepseek.com/v1/", true, "https://api-docs.deepseek.com/", PresetApiVersion),
-        new("groq", "Groq", "https://api.groq.com/openai/v1/", true, "https://console.groq.com/docs/openai"),
+        new(LlmProviderIds.Groq, "Groq", GroqEndpoint, true, "https://console.groq.com/docs/openai"),
         new("openrouter", "OpenRouter", "https://openrouter.ai/api/v1/", true, "https://openrouter.ai/docs"),
         new("together", "Together AI", "https://api.together.xyz/v1/", true, "https://docs.together.ai/docs/openai-api-compatibility"),
         new("fireworks", "Fireworks AI", "https://api.fireworks.ai/inference/v1/", true, "https://docs.fireworks.ai/"),

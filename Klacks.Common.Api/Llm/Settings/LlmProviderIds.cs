@@ -13,5 +13,6 @@ public static class LlmProviderIds
     public const string Mistral = "mistral";
     public const string DeepSeek = "deepseek";
     public const string Qwen = "qwen";
+    public const string Groq = "groq";
     public const string Ollama = "ollama";
 }

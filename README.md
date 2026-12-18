@@ -610,6 +610,10 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   (`AreaNotEnabledMessage`). Off, the app needs no Data Protection, no secret purpose and no LLM tables, and the speech area keeps
   `NoSpeechCorrectionModel`/`NoCloudSpeechProviders`. A speech-only app calls `ApplyKlacksCommonConfigurations()` without the area and
   gets no `llm_` table.
+- **Presets** (`LlmProviderPresets`, stored by `LlmProviderPresetSeeder` disabled and without key, only while no provider is stored):
+  OpenAI, Anthropic, Google Gemini, Mistral AI, DeepSeek, Qwen Cloud, Groq (since 2026-12-18, OpenAI-compatible,
+  `https://api.groq.com/openai/v1/`, the same id `groq` the cloud speech recognition uses) and Ollama. An installation that already
+  stores providers gets no new preset row; the owner adds Groq from the provider discovery (catalogue) or by hand.
 - **`SecretPurpose`**: the Data Protection purpose under which provider keys are stored (`DataProtectionSecretProtector`, port
   `ISecretProtector` with `Protect`/`Unprotect`). The app keeps its existing purpose, so stored keys still open. A key that no longer
   opens (other key ring or purpose) makes its provider unusable and is shown, never silently: `GET api/llm/providers` lists the

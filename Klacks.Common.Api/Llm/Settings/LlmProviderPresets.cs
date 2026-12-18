@@ -3,8 +3,9 @@
 namespace Klacks.Common.Api.Llm.Settings;
 
 /// <summary>
-/// The seven providers the first start stores. Qwen Cloud is preset with its Token Plan address; a pay-as-you-go key needs the
-/// pay-as-you-go address, entered by the user. Ollama runs on this machine and needs no key.
+/// The eight providers the first start stores. Qwen Cloud is preset with its Token Plan address; a pay-as-you-go key needs the
+/// pay-as-you-go address, entered by the user. Groq (OpenAI-compatible, since 2026-12-18) uses the address of its catalog entry.
+/// Ollama runs on this machine and needs no key.
 /// </summary>
 public static class LlmProviderPresets
 {
@@ -19,6 +20,7 @@ public static class LlmProviderPresets
         new(LlmProviderIds.Mistral, "Mistral AI", "https://api.mistral.ai/v1/", DefaultApiVersion, true),
         new(LlmProviderIds.DeepSeek, "DeepSeek", "https://api.deepseek.com/v1/", DefaultApiVersion, true),
         new(LlmProviderIds.Qwen, "Qwen Cloud", KnownLlmProviderCatalog.QwenCloudEndpoint, DefaultApiVersion, true),
+        new(LlmProviderIds.Groq, "Groq", KnownLlmProviderCatalog.GroqEndpoint, DefaultApiVersion, true),
         new(LlmProviderIds.Ollama, "Ollama (local)", "http://localhost:11434/v1/", DefaultApiVersion, false),
     ];
 
