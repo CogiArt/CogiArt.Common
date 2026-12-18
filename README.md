@@ -278,7 +278,7 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
 
 ### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output; S3: model installation)
 
-In the server mode (section 10) the default `Permissions-Policy` denies the microphone: an app that records speech in the browser sets
+In both modes (section 10; the local mode since 2026-12-18, P3) the default `Permissions-Policy` denies the microphone: an app that records speech in the browser sets
 `o.Hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone`, otherwise the recording and the microphone test fail.
 
 #### API
@@ -1062,7 +1062,15 @@ contain that area's library tables, even while the app's own older tables still 
 start). A failed check stops the host with one message that lists every problem (`The app does not start in the local mode: …` /
 `… in the server mode: …`). A headless host (no web server) gets only the environment, key-ring and data-path checks.
 
-**Local mode (the owner's own computer).** The library puts two steps in front of the app's pipeline, each with an opt-out:
+**Local mode (the owner's own computer).** The library puts three steps in front of the app's pipeline, each with an opt-out:
+
+- the **`Permissions-Policy` header** (since 2026-12-18, P3; before, only the server mode sent it) on every answer that passes the
+  library's steps, Origin refusals included, = `Hosting:PermissionsPolicy` (default `microphone=(), camera=(), geolocation=()`; a
+  blank option sends none; a header the app set itself wins). **BREAKING:** an app in the local mode that serves its page from the API
+  and records speech in the browser loses the microphone until it sets `PermissionsPolicy = PermissionsPolicyWithMicrophone`
+  (old: no header in the local mode → new: the option's header in both modes). The other server-mode headers (CSP, X-Frame-Options,
+  nosniff, Referrer-Policy, HSTS) stay server-mode only. A 400 from the framework's default host filter, which runs before the
+  library's steps, carries no header;
 
 - the **host filter** accepts only `localhost`, `127.0.0.1` and `[::1]` (any port), no empty host (`Hosting:LocalHostFilteringEnabled = false`
   switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about, once per start; an app that writes

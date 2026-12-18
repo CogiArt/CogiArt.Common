@@ -80,6 +80,52 @@ public class LocalModeTests
         (await SendAsync(app, HttpMethod.Post, host, origin, fetchSite)).StatusCode.ShouldBe(expected);
     }
 
+    [TestCase("POST", "127.0.0.1:5180", "http://127.0.0.1:5180", HttpStatusCode.OK)]
+    [TestCase("POST", "127.0.0.1:5180", "https://evil.example", HttpStatusCode.Forbidden)]
+    public async Task Answers_and_origin_refusals_carry_the_permissions_policy_but_no_other_server_header(
+        string method, string host, string? origin, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+
+        using var answer = await SendAsync(app, new HttpMethod(method), host, origin);
+
+        answer.StatusCode.ShouldBe(expected);
+        answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single().ShouldBe(KcHostingOptions.DefaultPermissionsPolicy);
+        answer.Headers.Contains("X-Frame-Options").ShouldBeFalse();
+        answer.Content.Headers.Contains("Content-Security-Policy").ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_permissions_policy_follows_the_option_and_a_blank_one_sends_none()
+    {
+        await using (var microphone = await StartAsync(hosting => hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone))
+        {
+            using var answer = await SendAsync(microphone, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+            answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single()
+                .ShouldBe(KcHostingOptions.PermissionsPolicyWithMicrophone);
+        }
+
+        await using var blank = await StartAsync(hosting => hosting.PermissionsPolicy = " ");
+        using var none = await SendAsync(blank, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+        none.Headers.Contains(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_permissions_policy_the_app_set_itself_is_kept()
+    {
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            _ => { },
+            pipeline: web => web.MapGet(WritePath, (Microsoft.AspNetCore.Http.HttpContext context) =>
+            {
+                context.Response.Headers[KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName] = "camera=()";
+                return "ok";
+            }));
+
+        using var answer = await SendAsync(app, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+
+        answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single().ShouldBe("camera=()");
+    }
+
     [TestCase(null, HttpStatusCode.Forbidden)]
     [TestCase("same-origin", HttpStatusCode.OK)]
     public async Task A_cookie_write_without_origin_needs_a_same_origin_fetch(string? fetchSite, HttpStatusCode expected)

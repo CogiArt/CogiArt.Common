@@ -40,7 +40,7 @@ public sealed class KcSecurityHeadersMiddleware(RequestDelegate next, IOptions<K
         return next(context);
     }
 
-    private static void SetUnlessPresent(IHeaderDictionary headers, string name, string? value)
+    internal static void SetUnlessPresent(IHeaderDictionary headers, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value) && !headers.ContainsKey(name))
         {
