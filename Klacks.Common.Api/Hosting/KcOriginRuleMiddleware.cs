@@ -8,7 +8,8 @@ using Microsoft.Net.Http.Headers;
 namespace Klacks.Common.Api.Hosting;
 
 /// <summary>
-/// The Origin rule of the server mode for every state-changing request (any method but GET, HEAD, OPTIONS and TRACE), answered 403 with an
+/// The Origin rule of the server mode for every state-changing request (any method but GET, HEAD, OPTIONS and TRACE) and every WebSocket
+/// upgrade (<c>Upgrade: websocket</c>, any method: a socket stays open for writes and the browser sends no preflight), answered 403 with an
 /// empty body: a <c>Sec-Fetch-Site</c> of <c>cross-site</c> or <c>same-site</c> (a sibling host under the same domain is another app); an
 /// <c>Origin</c> header that is not exactly one value equal to the public origin (case ignored; <c>null</c> too); and, without
 /// <c>Origin</c>, a request that carries one of the app's own cookies (<see cref="KcHostingOptions.OriginRuleCookieNames"/>; none
@@ -26,11 +27,12 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
     public const string SameOriginValue = "same-origin";
     public const string CrossSiteValue = "cross-site";
     public const string SameSiteValue = "same-site";
+    public const string WebSocketUpgradeValue = "websocket";
 
     public Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
-        if (IsSafe(request.Method) || ExemptPaths(options.Value).Contains(request.Path.Value ?? string.Empty))
+        if ((IsSafe(request.Method) && !IsWebSocketUpgrade(context)) || ExemptPaths(options.Value).Contains(request.Path.Value ?? string.Empty))
         {
             return next(context);
         }
@@ -92,6 +94,10 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<Klacks
         return CarriesAppCookie(request, hosting.OriginRuleCookieNames)
             && !(fetchSite.Count == 1 && IsOneOf(fetchSite[0], SameOriginValue));
     }
+
+    private static bool IsWebSocketUpgrade(HttpContext context) =>
+        context.WebSockets.IsWebSocketRequest
+        || context.Request.Headers[HeaderNames.Upgrade].Any(value => value?.Contains(WebSocketUpgradeValue, StringComparison.OrdinalIgnoreCase) == true);
 
     private static bool IsOneOf(string? value, params string[] candidates) =>
         candidates.Any(candidate => string.Equals(value?.Trim(), candidate, StringComparison.OrdinalIgnoreCase));

@@ -71,6 +71,30 @@ public class OriginRuleTests
         (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
     }
 
+    [TestCase("GET", "https://evil.example", null, HttpStatusCode.Forbidden)]
+    [TestCase("GET", null, "s=1", HttpStatusCode.Forbidden)]
+    [TestCase("GET", ServerModeHost.PublicOrigin, "s=1", HttpStatusCode.OK)]
+    [TestCase("OPTIONS", "https://evil.example", null, HttpStatusCode.Forbidden)]
+    [TestCase("GET", null, null, HttpStatusCode.OK)]
+    public async Task A_websocket_upgrade_is_checked_whatever_its_method(string method, string? origin, string? cookie, HttpStatusCode expected)
+    {
+        await using var host = await StartAsync();
+        var request = new HttpRequestMessage(new HttpMethod(method), WritePath);
+        request.Headers.TryAddWithoutValidation("Upgrade", "websocket");
+        request.Headers.TryAddWithoutValidation("Connection", "Upgrade");
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation(Origin, origin);
+        }
+
+        if (cookie is not null)
+        {
+            request.Headers.TryAddWithoutValidation(Cookie, cookie);
+        }
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
     [Test]
     public async Task Without_declared_cookie_names_every_cookie_counts()
     {
