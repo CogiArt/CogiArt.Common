@@ -12,6 +12,7 @@ describe('skippedTextKey', () => {
     ['ChangedDuringSync', 'ai-settings.sync.skipped.changed-during-sync'],
     ['KeyRejected', 'ai-settings.sync.skipped.key-rejected'],
     ['DestinationNotApproved', 'ai-settings.sync.skipped.destination-not-approved'],
+    ['AddressNotAllowed', 'ai-settings.sync.skipped.address-not-allowed'],
   ])('gives the key of %s', (skipped, key) => {
     expect(skippedTextKey(skipped)).toBe(key);
   });
@@ -29,6 +30,7 @@ describe('errorKindTextKey', () => {
     ['BadAnswer', 'ai-settings.sync-log.error-kind.bad-answer'],
     ['Unreachable', 'ai-settings.sync-log.error-kind.unreachable'],
     ['DestinationNotApproved', 'ai-settings.sync-log.error-kind.destination-not-approved'],
+    ['AddressNotAllowed', 'ai-settings.sync-log.error-kind.address-not-allowed'],
     ['Other', 'ai-settings.sync-log.error-kind.other'],
   ])('gives the key of %s', (kind, key) => {
     expect(errorKindTextKey(kind)).toBe(key);

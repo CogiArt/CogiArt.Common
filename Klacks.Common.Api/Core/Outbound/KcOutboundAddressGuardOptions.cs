@@ -21,7 +21,7 @@ public sealed class KcOutboundAddressGuardOptions
         "OutboundAddressGuard.AllowedPrivateEndpoints must contain host names, addresses (each with an optional port 1-65535, an IPv6 address with a port in brackets) or CIDR networks without a port.";
 
     public const string ForeignPrimaryHandlerMessage =
-        "The outbound address guard is on, but the app's ILlmHttpClientCustomizer gives a primary handler the guard cannot check (not a SocketsHttpHandler, or one with its own ConnectCallback). Return null, or a SocketsHttpHandler without a ConnectCallback.";
+        "The outbound address guard is on, but the app's ILlmHttpClientCustomizer gives a primary handler the guard cannot check (not a SocketsHttpHandler, one with its own ConnectCallback, or one that uses a proxy). Return null, or a SocketsHttpHandler with UseProxy = false and without a ConnectCallback.";
 
     public const string ServerModeUndecidedWarning =
         "The server mode runs without the outbound address guard: a model or speech address the owner enters may point at internal services (cloud metadata, the database). Set OutboundAddressGuard.Enabled to true (with AllowedPrivateEndpoints for local AI) or to false to confirm.";

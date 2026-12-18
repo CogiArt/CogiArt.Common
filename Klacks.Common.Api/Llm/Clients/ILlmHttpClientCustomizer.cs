@@ -6,7 +6,7 @@ namespace Klacks.Common.Api.Llm.Clients;
 /// Lets the app put its own rules on the four named clients of the LLM area (<see cref="LlmHttpClientNames"/>): its own primary
 /// handler (for example its own connect guard, approvals or a proxy) and extra handlers. By default the library refuses no destination;
 /// with the opt-in outbound address guard on (<c>OutboundAddressGuard.Enabled</c>) a primary handler given here must be a
-/// <see cref="SocketsHttpHandler"/> without a connect step (the guard adds its own), otherwise the client fails closed.
+/// <see cref="SocketsHttpHandler"/> without a connect step and without a proxy (the guard adds its own step), otherwise the client fails closed.
 /// <see cref="IsRefusedDestination"/> tells the model test which failure was the app's refusal (the guard's own refusal is recognised
 /// by the library).
 /// </summary>

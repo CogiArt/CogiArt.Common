@@ -19,6 +19,7 @@ const SKIPPED_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
   ['ChangedDuringSync', 'ai-settings.sync.skipped.changed-during-sync'],
   ['KeyRejected', 'ai-settings.sync.skipped.key-rejected'],
   ['DestinationNotApproved', 'ai-settings.sync.skipped.destination-not-approved'],
+  ['AddressNotAllowed', 'ai-settings.sync.skipped.address-not-allowed'],
 ]);
 
 const ERROR_KIND_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
@@ -28,6 +29,7 @@ const ERROR_KIND_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
   ['BadAnswer', 'ai-settings.sync-log.error-kind.bad-answer'],
   ['Unreachable', 'ai-settings.sync-log.error-kind.unreachable'],
   ['DestinationNotApproved', 'ai-settings.sync-log.error-kind.destination-not-approved'],
+  ['AddressNotAllowed', 'ai-settings.sync-log.error-kind.address-not-allowed'],
   ['Other', 'ai-settings.sync-log.error-kind.other'],
 ]);
 

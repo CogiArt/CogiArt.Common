@@ -363,6 +363,7 @@ public sealed class LlmModelSyncService(
         ModelListOutcome.Unreachable => ProviderSyncSkip.Unreachable,
         ModelListOutcome.KeyRejected => ProviderSyncSkip.KeyRejected,
         ModelListOutcome.DestinationNotApproved => ProviderSyncSkip.DestinationNotApproved,
+        ModelListOutcome.AddressNotAllowed => ProviderSyncSkip.AddressNotAllowed,
         _ => ProviderSyncSkip.ProviderError,
     };
 

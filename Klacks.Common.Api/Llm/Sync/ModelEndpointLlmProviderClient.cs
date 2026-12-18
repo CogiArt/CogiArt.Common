@@ -24,7 +24,8 @@ namespace Klacks.Common.Api.Llm.Sync;
 /// <c>has_more: true</c>, a non-empty <c>nextPageToken</c> or <c>next_page_token</c> is marked incomplete; read at most <see cref="LlmHttpClientLimits.SyncMaxAnswerBytes"/>; OpenAI and Anthropic shape
 /// (<c>data[].id</c> with <c>name</c> or <c>display_name</c>) and Gemini shape (<c>models[].name</c> without the "models/" prefix, with
 /// <c>displayName</c>). A key that cannot be decrypted is <see cref="ModelListOutcome.NoKey"/> and nothing is sent; no answer (refused,
-/// timed out) is Unreachable, and a destination the guard (<see cref="KcOutboundAddressRefusedException"/>) or the app's customizer refused (<see cref="ILlmHttpClientCustomizer.IsRefusedDestination"/>) is
+/// timed out) is Unreachable, an address the library's outbound address guard refused (<see cref="KcOutboundAddressRefusedException"/>) is
+/// <see cref="ModelListOutcome.AddressNotAllowed"/> (a test call <see cref="ModelTestErrorKind.AddressNotAllowed"/>), and a destination the app's customizer refused (<see cref="ILlmHttpClientCustomizer.IsRefusedDestination"/>) is
 /// <see cref="ModelListOutcome.DestinationNotApproved"/>; 401 and 403 are <see cref="ModelListOutcome.KeyRejected"/> (the provider refused the key); any other
 /// answer than a readable 2xx list is ProviderError.
 /// The test call: the fixed prompt "Reply with ok", no system prompt, no history, at most 5 output tokens, temperature 0, at most
@@ -92,11 +93,7 @@ public sealed class ModelEndpointLlmProviderClient(
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             logger.LogWarning("The model list of provider {ProviderId} could not be read ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
-            return new ModelList(
-                customizer.IsRefusedDestination(exception) || KcOutboundAddressRefusedException.IsIn(exception)
-                    ? ModelListOutcome.DestinationNotApproved
-                    : ModelListOutcome.Unreachable,
-                []);
+            return new ModelList(ListFailureOutcome(exception), []);
         }
     }
 
@@ -165,8 +162,14 @@ public sealed class ModelEndpointLlmProviderClient(
     private static ModelTestOutcome Estimated(ModelTestErrorKind kind, Stopwatch stopwatch) =>
         new(false, kind, Elapsed(stopwatch), LlmModelSyncLimits.EstimatedTestInputTokens, LlmModelSyncLimits.TestMaxOutputTokens);
 
+    private ModelListOutcome ListFailureOutcome(Exception exception) =>
+        KcOutboundAddressRefusedException.IsIn(exception) ? ModelListOutcome.AddressNotAllowed
+        : customizer.IsRefusedDestination(exception) ? ModelListOutcome.DestinationNotApproved
+        : ModelListOutcome.Unreachable;
+
     private static ModelTestErrorKind KindWithoutAnswer(ResponseObservation observation) => observation switch
     {
+        { AddressRefused: true } => ModelTestErrorKind.AddressNotAllowed,
         { Blocked: true } => ModelTestErrorKind.DestinationNotApproved,
         { Failed: true } => ModelTestErrorKind.Unreachable,
         _ => ModelTestErrorKind.Other,

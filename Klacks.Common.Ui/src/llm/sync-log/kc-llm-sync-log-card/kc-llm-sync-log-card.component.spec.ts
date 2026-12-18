@@ -268,6 +268,7 @@ describe('KcLlmSyncLogCardComponent', () => {
       ['BadAnswer', 'unreadable answer'],
       ['Unreachable', 'not reachable'],
       ['DestinationNotApproved', 'address not approved'],
+      ['AddressNotAllowed', 'address not allowed (private network)'],
       ['Other', 'other error'],
       ['SomethingNew', 'unknown error'],
       ['constructor', 'unknown error'],

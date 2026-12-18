@@ -210,12 +210,48 @@ public class KcOutboundAddressGuardTests
     [Test]
     public void With_the_guard_on_an_app_sockets_handler_without_a_connect_step_gets_the_guard()
     {
-        var own = new SocketsHttpHandler { AllowAutoRedirect = false };
+        var own = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
         using var services = Services(options => options.OutboundAddressGuard.Enabled = true, new PrimaryCustomizer(own));
 
         Build(services, LlmHttpClientNames.Llm).PrimaryHandler.ShouldBeSameAs(own);
         own.ConnectCallback.ShouldNotBeNull();
     }
+
+    [Test]
+    public void With_the_guard_on_an_app_sockets_handler_with_a_proxy_or_its_own_connect_step_fails_closed()
+    {
+        using var proxied = Services(
+            options => options.OutboundAddressGuard.Enabled = true, new PrimaryCustomizer(new SocketsHttpHandler { UseProxy = true }));
+        using var ownStep = Services(
+            options => options.OutboundAddressGuard.Enabled = true,
+            new PrimaryCustomizer(new SocketsHttpHandler { UseProxy = false, ConnectCallback = (_, _) => ValueTask.FromResult<Stream>(Stream.Null) }));
+
+        Should.Throw<InvalidOperationException>(() => Build(proxied, LlmHttpClientNames.Llm));
+        Should.Throw<InvalidOperationException>(() => Build(ownStep, LlmHttpClientNames.Llm));
+    }
+
+    [Test]
+    public async Task With_the_guard_on_an_unguardable_app_handler_stops_the_start()
+    {
+        using var services = Services(
+            options => options.OutboundAddressGuard.Enabled = true,
+            new FreshPrimaryCustomizer(() => new FuncHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage()))));
+        using var off = Services(
+            options => options.OutboundAddressGuard.Enabled = false,
+            new FreshPrimaryCustomizer(() => new FuncHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage()))));
+        using var fine = Services(
+            options => options.OutboundAddressGuard.Enabled = true, new FreshPrimaryCustomizer(() => new SocketsHttpHandler { UseProxy = false }));
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartCheck(services).StartAsync(CancellationToken.None));
+        await StartCheck(off).StartAsync(CancellationToken.None);
+        await StartCheck(fine).StartAsync(CancellationToken.None);
+
+        failure.Message.ShouldBe(KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage);
+    }
+
+    [Test]
+    public void The_library_default_handler_is_guardable() =>
+        KcOutboundAddressGuard.CanGuard(new SocketsHttpHandler { UseProxy = false }).ShouldBeTrue();
 
     [Test]
     public void With_the_guard_off_an_app_handler_is_used_unchanged()
@@ -286,6 +322,18 @@ public class KcOutboundAddressGuardTests
         }
 
         return builder;
+    }
+
+    private static OutboundAddressGuardStartCheck StartCheck(IServiceProvider services) =>
+        services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<OutboundAddressGuardStartCheck>().Single();
+
+    private sealed class FreshPrimaryCustomizer(Func<HttpMessageHandler> create) : ILlmHttpClientCustomizer
+    {
+        public HttpMessageHandler? CreatePrimaryHandler(string clientName, IServiceProvider services) => create();
+
+        public IReadOnlyList<DelegatingHandler> CreateHandlers(string clientName, IServiceProvider services) => [];
+
+        public bool IsRefusedDestination(Exception exception) => false;
     }
 
     private sealed class PrimaryCustomizer(HttpMessageHandler primary) : ILlmHttpClientCustomizer

@@ -22,7 +22,8 @@ public sealed class ResponseObservingHandler(ILlmHttpClientCustomizer customizer
             var response = await base.SendAsync(request, cancellationToken);
             if (observation is not null)
             {
-                (observation.StatusCode, observation.Failed, observation.Cancelled, observation.Blocked) = (response.StatusCode, false, false, false);
+                (observation.StatusCode, observation.Failed, observation.Cancelled, observation.Blocked, observation.AddressRefused) =
+                    (response.StatusCode, false, false, false, false);
             }
 
             return response;
@@ -30,7 +31,8 @@ public sealed class ResponseObservingHandler(ILlmHttpClientCustomizer customizer
         catch (Exception exception) when (observation is not null)
         {
             (observation.StatusCode, observation.Failed, observation.Cancelled) = (null, true, exception is OperationCanceledException);
-            observation.Blocked = customizer.IsRefusedDestination(exception) || KcOutboundAddressRefusedException.IsIn(exception);
+            observation.Blocked = customizer.IsRefusedDestination(exception);
+            observation.AddressRefused = KcOutboundAddressRefusedException.IsIn(exception);
             throw;
         }
     }

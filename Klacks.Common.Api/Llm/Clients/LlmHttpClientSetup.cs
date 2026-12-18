@@ -18,7 +18,8 @@ namespace Klacks.Common.Api.Llm.Clients;
 /// line, with <see cref="LlmProviderErrorTexts.ResponseTooLarge"/>. By default the library refuses no destination (a local Ollama must
 /// work). With the opt-in <see cref="KcOutboundAddressGuardOptions"/> (<c>OutboundAddressGuard.Enabled</c>) every one of the four
 /// clients gets the connect step of <see cref="KcOutboundAddressGuard"/>, which refuses private and internal addresses that are not on
-/// its allow-list; an app primary handler the guard cannot check then fails closed. An app that keeps other rules (approvals, a proxy)
+/// its allow-list; an app primary handler the guard cannot check then stops the start (<see cref="OutboundAddressGuardStartCheck"/>) and
+/// fails closed when a client is built. An app that keeps other rules (approvals, a proxy)
 /// puts them into its <see cref="ILlmHttpClientCustomizer"/>, which gives the primary handler and extra handlers of every client. The model
 /// update client also carries <see cref="ResponseObservingHandler"/>; the cloud speech client writes no log lines of its own.
 /// </summary>
@@ -29,6 +30,7 @@ public static class LlmHttpClientSetup
         services.TryAddSingleton<ILlmHttpClientCustomizer, NoLlmHttpClientCustomizer>();
         services.TryAddSingleton(provider => new KcOutboundAddressGuard(
             provider.GetService<IOptions<KlacksCommonOptions>>()?.Value.OutboundAddressGuard, provider.GetService<ILoggerFactory>()));
+        services.AddHostedService<OutboundAddressGuardStartCheck>();
 
         Customized(services.AddHttpClient(
                 LlmHttpClientNames.Llm,

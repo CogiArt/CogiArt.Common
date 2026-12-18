@@ -13,8 +13,9 @@ reference; this note records the decisions and what stays open for the owner.
   unspecified, multicast and reserved addresses (IPv4-mapped and NAT64 forms included) unless allow-listed, and dials only checked
   addresses (DNS-rebinding safe).
 - Refusal: `KcOutboundAddressRefusedException` with the fixed text "Address not allowed: private network; add it to the allowed
-  local endpoints."; model update shows `DestinationNotApproved` (existing UI texts, no UI change), chat and model test show the
-  fixed text; the log names client and category only.
+  local endpoints."; the model update has its own category `AddressNotAllowed` (list, test, skip) with new UI texts in de/en/fr/it,
+  so the card says why and what to do (the app's own `DestinationNotApproved` text stays for customizer refusals); chat and provider
+  model test show the fixed text; the log names client and category only.
 - Shared helpers in `Core/Outbound`: `KcAddressRanges` (ranges, normalisation) and `KcCheckedConnector` (dial loop). The McpClient
   area now uses them; its rule, constructor, `IsAllowed`, exception and tests are unchanged.
 
@@ -33,7 +34,8 @@ reference; this note records the decisions and what stays open for the owner.
      `KcOutboundAddressGuardOptions.IsOn` (null + server mode = on) plus passing the mode into the guard; the warning then turns into
      an info line. Safer against SSRF, but it bends the rule above for servers. Not done without the owner's word.
 3. **App primary handler.** With the guard on, a primary handler from `ILlmHttpClientCustomizer` must be a `SocketsHttpHandler`
-   without its own `ConnectCallback`; anything else fails closed when the client is built. Off: unchanged.
+   with `UseProxy = false` and without its own `ConnectCallback`; anything else stops the start and fails closed when a client is
+   built. Off: unchanged.
 4. **Redirects.** Already off on every primary handler of these clients (`AllowAutoRedirect = false`, pinned by tests); the connect
    step would check a redirect target too.
 5. **Host-name entries trust their resolution.** An entry like `ollama.lan:11434` trusts every address that name resolves to (the
@@ -44,4 +46,5 @@ reference; this note records the decisions and what stays open for the owner.
 - Not proven against a real Linux server with cloud metadata (tests use a resolver seam and loopback servers).
 - Discovery reports a refusal as `Unreachable` (its enum has no "not approved" value); a dedicated value would need UI texts.
 - Distill and Pennino do not switch it on yet; Distill keeps its own customizer rules (with the guard on, its own primary handler
-  would fail closed, see decision 3).
+  would stop the start, see decision 3).
+- A cloud speech client an app builds itself (`ICloudSpeechProviderSource`) is not guarded; only the library-built `cloud-stt` is.

@@ -848,7 +848,9 @@ o.OutboundAddressGuard.Enabled = true;                       // null (default) =
 o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.20:11434", "10.0.5.0/24"];
 ```
 
-- **Clients:** `llm`, `llm-sync`, `llm-discovery`, `cloud-stt` (the owner enters their addresses). **Not** `local-stt` and
+- **Clients:** `llm`, `llm-sync`, `llm-discovery`, `cloud-stt` (the owner enters their addresses). `cloud-stt` is guarded only
+  when the library builds it (`StoredKeyCloudSpeechProviderClient` through the LLM area); a client an app hands over through its own
+  `ICloudSpeechProviderSource` is the app's and is not guarded. **Not** `local-stt` and
   `local-cleanup`: their addresses are `LocalSttUrl`/`CleanupUrl` from the app's configuration, never from the owner or the database
   (`LocalSpeechTarget`); guarding them would only force every app to allow-list its own sidecar. Not the McpClient area either: it
   keeps its own, stricter rule (`McpClientConnectRule`, unchanged; section 13).
@@ -869,14 +871,18 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
   check; a redirect target would be checked by the same connect step anyway.
 - **Refusal:** `KcOutboundAddressRefusedException` (no `IOException`, so nothing retries it), wrapped by the handler in an
   `HttpRequestException`, with the fixed text `KcOutboundAddressRefusedException.RefusedMessage` ("Address not allowed: private
-  network; add it to the allowed local endpoints."). The model test and the chat error show it (`LlmProviderErrorTexts.ForException`);
-  the model update reports `DestinationNotApproved` for the list and the test (the existing UI texts "address not approved"); the
-  discovery probe reports `Unreachable`; cloud speech fails as `CloudFailed`. The log line names the client and the category
+  network; add it to the allowed local endpoints."). A chat or provider model-test error shows it (`LlmProviderErrorTexts.ForException`).
+  The model update reports its own category `AddressNotAllowed` (`ModelListOutcome`, `ModelTestErrorKind` = 7, `ProviderSyncSkip`),
+  never the app's `DestinationNotApproved`; the UI shows "Address not allowed: private network. … add the address to the allowed
+  local endpoints." for a skipped provider and "address not allowed (private network)" in the log (keys
+  `ai-settings.sync.skipped.address-not-allowed`, `ai-settings.sync-log.error-kind.address-not-allowed`, de/en/fr/it). The discovery
+  probe reports `Unreachable` (it has no such category); cloud speech fails as `CloudFailed`. The log line names the client and the category
   (`KcOutboundAddressCategory`), never the address, the host, the URL or a key.
 - **App primary handler:** with the guard on, a primary handler from `ILlmHttpClientCustomizer.CreatePrimaryHandler` must be a
-  `SocketsHttpHandler` without a `ConnectCallback` (the guard adds its own); any other handler fails closed when the client is built
-  (`KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage`), so the guard is never silently skipped. With the guard off the app's
-  handler is used unchanged.
+  `SocketsHttpHandler` with `UseProxy = false` (through a proxy the connect step would only see the proxy) and without a
+  `ConnectCallback` (the guard adds its own). Any other handler stops the start (`OutboundAddressGuardStartCheck`) and fails closed
+  when a client is built (`KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage`), so the guard is never silently skipped. With
+  the guard off the app's handler is used unchanged.
 - **Hosting modes:** the guard works the same in both modes. The local mode with the default is exactly as before (no connect step,
   `ConnectCallback` null, a local Ollama on `127.0.0.1` or `192.168.x` is reached). The server mode does **not** switch it on by
   itself; while the LLM area is on and `Enabled` is unset it writes the start warning

@@ -12,4 +12,5 @@ public enum ProviderSyncSkip
     ChangedDuringSync = 5,
     KeyRejected = 6,
     DestinationNotApproved = 7,
+    AddressNotAllowed = 8,
 }

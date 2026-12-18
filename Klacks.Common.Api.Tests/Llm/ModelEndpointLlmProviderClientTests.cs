@@ -164,7 +164,7 @@ public class ModelEndpointLlmProviderClientTests
     }
 
     [Test]
-    public async Task The_outbound_address_guard_refusal_is_destination_not_approved_without_a_customizer()
+    public async Task The_outbound_address_guard_refusal_is_its_own_category_not_the_app_refusal()
     {
         var blocked = new FuncHttpMessageHandler((_, _) =>
             throw new HttpRequestException("refused", new Klacks.Common.Api.Core.Outbound.KcOutboundAddressRefusedException()));
@@ -172,8 +172,8 @@ public class ModelEndpointLlmProviderClientTests
         var list = await ClientWith(blocked).ListModelsAsync(Provider("groq"), CancellationToken.None);
         var test = await ClientWith(blocked).TestModelAsync(Provider("groq"), "m", CancellationToken.None);
 
-        list.Outcome.ShouldBe(ModelListOutcome.DestinationNotApproved);
-        test.ErrorKind.ShouldBe(ModelTestErrorKind.DestinationNotApproved);
+        list.Outcome.ShouldBe(ModelListOutcome.AddressNotAllowed);
+        test.ErrorKind.ShouldBe(ModelTestErrorKind.AddressNotAllowed);
     }
 
     [Test]

@@ -11,4 +11,5 @@ public enum ModelTestErrorKind
     Unreachable = 4,
     Other = 5,
     DestinationNotApproved = 6,
+    AddressNotAllowed = 7,
 }

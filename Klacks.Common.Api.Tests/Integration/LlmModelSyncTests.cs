@@ -549,6 +549,17 @@ public class LlmModelSyncTests
     }
 
     [Test]
+    public async Task An_address_the_outbound_guard_refuses_is_reported_as_not_allowed_and_changes_nothing()
+    {
+        _endpoints.Lists[Groq] = new ModelList(ModelListOutcome.AddressNotAllowed, []);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, ProviderSyncSkip.AddressNotAllowed)]);
+        (await ModelsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Without_a_default_model_the_first_newly_enabled_model_in_list_order_becomes_the_default()
     {
         _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("broken", "llama", "mixtral");

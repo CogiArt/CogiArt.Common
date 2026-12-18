@@ -10,4 +10,5 @@ public enum ModelListOutcome
     ProviderError = 3,
     KeyRejected = 4,
     DestinationNotApproved = 5,
+    AddressNotAllowed = 6,
 }

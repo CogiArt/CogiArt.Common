@@ -8,8 +8,8 @@ namespace Klacks.Common.Api.Core.Outbound;
 /// <summary>
 /// Puts the outbound address rule (<see cref="KcOutboundAddressRule"/>) on the primary handler of a guarded client. With the guard off
 /// (the default) the handler is returned untouched, its <c>ConnectCallback</c> stays null and every connection is opened as before.
-/// With the guard on a <see cref="SocketsHttpHandler"/> without a connect step gets the rule; any other handler (an app's own handler
-/// the guard cannot check) fails closed with <see cref="KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage"/>, so the guard is
+/// With the guard on a <see cref="SocketsHttpHandler"/> without a connect step and without a proxy gets the rule (through a proxy the
+/// connect step would only see the proxy's address); any other handler (an app's own handler the guard cannot check) fails closed with <see cref="KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage"/>, so the guard is
 /// never silently skipped.
 /// </summary>
 /// <param name="options">The guard options; null keeps the guard off</param>
@@ -37,14 +37,19 @@ public sealed class KcOutboundAddressGuard(
             return handler;
         }
 
-        if (handler is not SocketsHttpHandler { ConnectCallback: null } sockets)
+        if (!CanGuard(handler))
         {
             throw new InvalidOperationException(KcOutboundAddressGuardOptions.ForeignPrimaryHandlerMessage);
         }
 
+        var sockets = (SocketsHttpHandler)handler;
         sockets.ConnectCallback = new KcOutboundAddressRule(_allowed, clientName, _logger, resolve).ConnectAsync;
         return sockets;
     }
+
+    /// <param name="handler">A primary handler</param>
+    /// <returns>True for a <see cref="SocketsHttpHandler"/> without a connect step of its own and without a proxy</returns>
+    public static bool CanGuard(HttpMessageHandler handler) => handler is SocketsHttpHandler { ConnectCallback: null, UseProxy: false };
 
     public override string ToString() => nameof(KcOutboundAddressGuard);
 }
