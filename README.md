@@ -1390,7 +1390,7 @@ A guard keeps storage and console out of the entry.
 
 - **Data take-over is proven** against Distill `29f480b2` (see "Proven against Distill's data" below): the stored TOTP secret, the
   recovery-code rows and the password hash work unchanged; the schema differs in three Distill-only columns and four check constraints,
-  which Distill handles in its own model at the switch.
+  which Distill handles in its own model at the switch; one item stays open (the recovery restriction of a new session).
 - Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
   kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
 - Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
@@ -1427,8 +1427,8 @@ differences, and what Distill does at the switch:
 | Table.column / constraint | Distill (snapshot line) | Library | Without action | Distill at the switch |
 | --- | --- | --- | --- | --- |
 | `owner_session.passkey_verified_utc` | `timestamp with time zone NULL` (1535) | not mapped | `DROP COLUMN` (passkey step-up state lost) | map as shadow property on the library's `OwnerSession` |
-| `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | not mapped | `DROP COLUMN` (the recovery restriction is lost) | map as shadow property; the library's issuer never sets it, so Distill must derive it from `auth_method = 2` (as its own migration did) or set it after a recovery-code sign-in, or a library-opened recovery session is **not** restricted |
-| `sign_in_event.effective_utc` | `timestamp with time zone NULL` (1584) | not mapped | `DROP COLUMN` (when announced changes take effect is lost) | map as shadow property on the library's `SignInEvent` |
+| `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | not mapped | `DROP COLUMN` (the recovery restriction is lost) | map as shadow property; **open switch item** (see below): the library's issuer never sets it, so a library-opened recovery session is **not** restricted |
+| `sign_in_event.effective_utc` | `timestamp with time zone NULL` (1799) | not mapped | `DROP COLUMN` (when announced changes take effect is lost) | map as shadow property on the library's `SignInEvent` |
 | `ck_owner_session_auth_method` | `auth_method IN (0, 1, 2, 3)` (1564) | `auth_method >= 0` (`Auth/AuthTables.cs:44`) | dropped and re-added looser | accept (or override with the same name) |
 | `ck_sign_in_event_kind` / `_method` / `_outcome` | `IN (0..25)` / `IN (0..3)` / `IN (0..3)` (1838, 1840, 1842) | `>= 0` (`Auth/AuthTables.cs:47-49`) | dropped and re-added looser | accept (open upwards for app kinds) |
 
@@ -1437,8 +1437,15 @@ With the three shadow properties (`Property<DateTime?>("PasskeyVerifiedUtc")`, `
 covered by this diff (outside the five tables): Distill's foreign keys **into** these tables, from `mcp_access_token`, `owner_passkey`,
 `owner_preference`, `pending_security_change` (to `owner_account`) and `sign_in_cancel_notice` (to `owner_session`) (snapshot 2375–2464),
 must be re-pointed to the library's `OwnerAccount`/`OwnerSession` types, or EF drops them; Distill then runs `dotnet ef migrations add`
-once and expects nothing beyond the four constraint swaps. No library model change is needed: no difference loses or corrupts data
-the library itself owns.
+once and expects nothing beyond the four constraint swaps. **Without the three mappings the generated migration drops Distill data**;
+that is avoidable on Distill's side, so the library model stays unchanged (the owner can decide otherwise).
+
+**Open switch item: the recovery restriction.** Distill sets `recovery_restricted` when a session is opened and never changes it
+(Distill `Domain/Models/OwnerSession.cs:17-19`, `:41`): true for a recovery-code sign-in and for a passkey sign-in still in its wait.
+Deriving it from `auth_method = 2` is **not** equivalent: setting up an authenticator turns the kept session into `PasswordTotp`
+(library `OwnerSecondFactorRepository.EnableTotpAsync`, as in Distill), which would silently end the restriction. The flag must be
+written when the session row is inserted, which needs either a session-open hook in the library or Distill-side code at that insert;
+like the passkey session port above, it is built only when Distill switches.
 
 #### Deviations from Distill
 
@@ -1454,7 +1461,9 @@ the library itself owns.
 
 - Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
 - Distill take-over: proven with data its code produced, not with a copy of a live Distill database; the DPAPI/certificate wrap of
-  its key files and the foreign keys of its own tables into the Auth tables were not run through the library.
+  its key files and the foreign keys of its own tables into the Auth tables were not run through the library; the session cookie and
+  token-hash format and the meaning of existing `auth_throttle` rows were not compared (at worst, open sessions end and counters
+  restart at the switch).
 - A real reverse proxy and Linux not run with Auth.
 - The setup-code block is one global window: a stranger who can reach the setup route can keep it blocked (not take it over).
 - Anonymous `GET api/session` tells whether the owner has an authenticator (needed by the sign-in form).
