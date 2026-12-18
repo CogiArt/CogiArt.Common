@@ -4,7 +4,8 @@
 # (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json, http://127.0.0.1:5181, key ring under C:\ProgramData\Klacks.Common.Demo\keyring
 # protected with DPAPI), proves the host filter (a request for 127.0.0.1 is 400, the public host passes), the security headers, the
 # Origin rule (a write with a foreign Origin is 403) and the leftover warning (a loopback caller's X-Forwarded-For is not applied and is
-# logged once), then stops the process it started. It does not touch the local demo on 5180. No reverse proxy and no Unix socket here:
+# logged once), then stops the process it started; a second start with a public origin outside example.org/example.com must be refused
+# (the demo's DemoOwner scheme signs in every request). It does not touch the local demo on 5180. No reverse proxy and no Unix socket here:
 # a real proxy sits in TrustedProxyNetwork or connects over Hosting.UnixSocketPath (Linux, README section 10).
 # Usage: pwsh scripts/demo-server-check.ps1
 $ErrorActionPreference = 'Stop'
@@ -62,6 +63,22 @@ try {
 finally {
     if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
     Remove-Item Env:ASPNETCORE_ENVIRONMENT
+}
+
+$env:ASPNETCORE_ENVIRONMENT = 'Server'
+$env:Demo__Hosting__PublicOrigin = 'https://notes.real-company.ch'
+$guardLog = Join-Path $root 'artifacts/demo-server-guard.log'
+$guarded = Start-Process dotnet -ArgumentList 'Klacks.Common.Demo.Api.dll' -WorkingDirectory $out -RedirectStandardOutput $guardLog -RedirectStandardError "$guardLog.err" -PassThru -NoNewWindow
+try {
+    $exited = $guarded.WaitForExit(30000)
+    $guardText = (Get-Content $guardLog -Raw -ErrorAction SilentlyContinue) + (Get-Content "$guardLog.err" -Raw -ErrorAction SilentlyContinue)
+    Test-Step 'the demo refuses the server mode for a public origin outside example.org/example.com' (
+        $exited -and $guarded.ExitCode -ne 0 -and $guardText -match 'DemoOwner') "exited=$exited"
+}
+finally {
+    if (-not $guarded.HasExited) { Stop-Process -Id $guarded.Id -Force }
+    Remove-Item Env:ASPNETCORE_ENVIRONMENT
+    Remove-Item Env:Demo__Hosting__PublicOrigin
 }
 
 if ($failures -gt 0) { Write-Host "$failures check(s) failed"; exit 1 }

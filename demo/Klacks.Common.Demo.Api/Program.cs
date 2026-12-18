@@ -37,7 +37,8 @@ using Microsoft.EntityFrameworkCore;
 // in an app). The demo runs on 127.0.0.1 without a proxy, so it needs no UseForwardedHeaders. Demo:Hosting is bound into the hosting
 // options; the server profile (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json) switches the server mode on, persists the key
 // ring to Hosting.KeyRingPath and protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a
-// certificate the start check refuses the start). The DemoOwner scheme signs in every request in that profile too: never expose it.
+// certificate the start check refuses the start). The DemoOwner scheme signs in every request in that profile too: never expose it; the
+// demo refuses the server mode unless the public origin lies below example.org or example.com (DemoOwnerGuard).
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
@@ -46,6 +47,7 @@ var supportedLanguages = (builder.Configuration[DemoSettings.SupportedUiLanguage
     .Split(DemoSettings.LanguageSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 var hosting = builder.Configuration.GetSection(DemoSettings.HostingSectionKey).Get<KcHostingOptions>() ?? new KcHostingOptions();
+DemoOwnerGuard.EnsureSafe(hosting);
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName(DemoSettings.DataProtectionApplicationName);
 if (hosting.IsServer && !string.IsNullOrWhiteSpace(hosting.KeyRingPath))
 {
