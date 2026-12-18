@@ -3,8 +3,30 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** PLAN, waiting for PC 1's review of the public interfaces (proposal `docs/proposals/2026-12-18-third-app-master-agent.md`
-section 5: "PC 2 builds S1 after PC 1 has reviewed its interfaces"). Nothing is built.
+**Status:** APPROVED by PC 1 on 2026-12-18 (all four deviations, Q1-Q14 as recommended, Q1 as its own slice after S1), with the
+additions A-D below; being built in task order.
+
+## PC 1 additions (2026-12-18, decided)
+
+- **A Port squatting** is a documented residual risk (README); the connections card shows the server name and version **seen at the
+  last check** next to the **accepted** ones (`accepted_server_name`, `accepted_server_version`), so a squatter shows up as "server
+  changed" (tools effective `Off` by Q7 when the name differs).
+- **B** `MaxToolCallsPerRun` is an app option, default 10 (as planned).
+- **C Regression test:** a tool call whose server sends the headers and then stalls the body ends at `CallDeadlineSeconds`.
+- **D** The token display is the **last 4 characters only** (`display_suffix`, varchar(4)); no leading characters are kept.
+
+## Build decisions (2026-12-18, while building)
+
+- The `-b` hardening (cookies off, body deadlines) is still uncommitted there; it switches cookies off in place per client and adds an
+  Llm-internal stream deadline, no shared factory. This area therefore builds its own primary handler (it needs its own
+  `ConnectCallback` anyway) with `UseCookies = false`, `AllowAutoRedirect = false`, `UseProxy = false`, and its own linked deadline
+  token per call; it reuses `ResponseSizeCapHandler` / `LlmResponseTooLargeException` unchanged (Q12 move left to the `-b` owner).
+- **Devices files are not touched** (clone `-c` works there): the audit keyring is built as `Core/Audit/KcAuditKeyring` for this area;
+  moving Devices onto it is a later, separate step (Q6 partly deferred).
+- One repository `IMcpClientRepository` for connections, tools and audit instead of three (simplest; an app replaces it as a whole).
+- The SDK-facts and service tests use a **peer host** built from the SDK alone (Kestrel on a loopback port, stateless `MapMcp`, list and
+  call handlers that the test can change), not the library's MCP server area, so the peer needs no database and can misbehave on
+  purpose; a raw loopback socket server covers stall, redirect and cookie cases.
 
 **Goal:** An opt-in area **McpClient** that lets an app (first consumer: the owner's orchestrator app, built by PC 1) connect as an MCP
 **client** to the MCP servers of other apps on the same computer: a connection store (base URL, token encrypted with the app's Data
@@ -153,11 +175,11 @@ A wrong option stops the start (`KcMcpClientOptions.*Message`).
 | `name` | varchar(60) | owner's label, Cc/Cf refused |
 | `base_url` | varchar(400) | normalised |
 | `token_protected` | text | Data Protection, purpose `McpClient.SecretPurpose` |
-| `token_display` | varchar(24) | first 8 chars … last 4 (proposal: prefix…last4) |
+| `display_suffix` | varchar(4) | last 4 characters only (addition D) |
 | `token_set_utc` | timestamptz | |
 | `enabled` | boolean | default true |
 | `server_name`, `server_version` | varchar(100) / varchar(50) null | from the last successful `initialize` |
-| `accepted_server_name` | varchar(100) null | server name when the owner last accepted a tool; a different name → all tools effective `Off` (Q7) |
+| `accepted_server_name`, `accepted_server_version` | varchar(100) / varchar(50) null | server name/version when the owner last accepted a tool; a different name → all tools effective `Off` (Q7); both shown next to the seen ones (addition A) |
 | `protocol_version` | varchar(20) null | negotiated |
 | `scopes_seen` | varchar(200) null | only when the server reports them (Q1) |
 | `last_checked_utc` | timestamptz null | |
@@ -301,7 +323,7 @@ All pinned to `Auth.SchemeName`, `KcOwnerEndpointMetadata`, recovery gate first,
 | Route | Kind | Gate | Answers |
 |---|---|---|---|
 | `GET api/mcp-client/settings` | OwnerRead | restricted allowed | `{ allowedHttpsHosts, callDeadlineSeconds, maxResponseBytes, maxToolCallsPerRun, maxConcurrentCalls, maxConnections }` |
-| `GET api/mcp-client/connections` | OwnerRead | restricted allowed | `[{ id, key, name, baseUrl, tokenDisplay, tokenSetUtc, enabled, serverName, serverVersion, serverNameChanged, protocolVersion, scopesSeen, lastCheckedUtc, lastStatus, toolCounts: { accepted, new, changed, gone } }]` |
+| `GET api/mcp-client/connections` | OwnerRead | restricted allowed | `[{ id, key, name, baseUrl, displaySuffix, tokenSetUtc, enabled, serverName, serverVersion, serverNameChanged, protocolVersion, scopesSeen, lastCheckedUtc, lastStatus, toolCounts: { accepted, new, changed, gone } }]` |
 | `POST api/mcp-client/connections` | OwnerWrite | unrestricted, **fresh** | `{ key, name, baseUrl, token }` → runs Test + Refresh at once → 201 summary (tools all `New`, `Off`); 400 `Key`/`KeyTaken`/`Name`/`BaseUrlInvalid`/`BaseUrlNotLoopback`/`HostNotAllowed`/`BaseUrlIsSelf`/`Token`; 409 `TooManyConnections`. Saved also when the check fails (status shows why) |
 | `PUT api/mcp-client/connections/{id}` | OwnerWrite | unrestricted | `{ name, enabled }` → 204; 400; 404 |
 | `PUT api/mcp-client/connections/{id}/endpoint` | OwnerWrite | unrestricted, **fresh** | `{ baseUrl, token }` (**token required**; old token dropped) → 204; every tool back to `New`/`Off`, `accepted_server_name` cleared |
@@ -344,7 +366,7 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 ### UI entry `@klacks/common/mcp-client`
 
 - `<kc-mcp-client-connections-card>`: intro (app key), the data-flow notice (app key, always visible above the list), list per connection
-  (name, key, address, `tokenDisplay`, server name/version, status with last check, counts with a **"new/changed tools" marker**), actions
+  (name, key, address, `displaySuffix`, server name/version, status with last check, counts with a **"new/changed tools" marker**), actions
   test, refresh tools, enable/disable, edit name, replace token, change address (+ token), delete with question. Add dialog: key (suggested
   from the name), name, address, token (`type=password`, `autocomplete=off`, cleared on submit and on close, never in a signal after
   submit). Tools panel per connection: name, title, hints as badges, state badge `New`/`Changed`/`Gone`/`Unusable`, the description and
