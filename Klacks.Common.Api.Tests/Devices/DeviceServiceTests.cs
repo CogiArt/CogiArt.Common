@@ -105,6 +105,22 @@ public class DeviceServiceTests
     }
 
     [Test]
+    public async Task The_events_say_same_or_other_address_than_the_device_and_never_the_value()
+    {
+        var code = await CodeAsync();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var paired = (await Pair(code, ip: "198.51.100.4")).Paired.ShouldNotBeNull();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        (await Owner().RenameAsync(paired.DeviceId, "Desk", "198.51.100.99")).ShouldBe(DeviceRenameOutcome.Renamed);
+
+        var events = await Owner().ListEventsAsync(1, 50, CancellationToken.None);
+
+        events.Select(row => row.Kind).ShouldBe([DeviceEventKind.Renamed, DeviceEventKind.Paired, DeviceEventKind.CodeCreated]);
+        events.Select(row => row.Address).ShouldBe([DeviceEventAddress.Other, DeviceEventAddress.Same, null]);
+        typeof(DeviceEventSummary).GetProperties().Select(property => property.Name).ShouldNotContain("IpHash");
+    }
+
+    [Test]
     public async Task The_link_carries_server_and_code_only_with_a_link_scheme()
     {
         (await Owner().CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created.ShouldNotBeNull().Link.ShouldBeNull();

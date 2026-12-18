@@ -2,12 +2,17 @@
 
 export * from './card/device-page.service';
 export * from './card/kc-device-card.component';
+export * from './events/kc-device-events-card.component';
 export * from './pairing/kc-pairing-dialog.component';
 export * from './pairing/remaining-time.helper';
 export * from './required-app-keys.constants';
 export * from './shared/create-pairing-code-request.interface';
 export * from './shared/created-pairing-code.interface';
 export * from './shared/data-devices.service';
+export * from './shared/device-event-address.type';
+export * from './shared/device-event-keys.constants';
+export * from './shared/device-event-kind.type';
+export * from './shared/device-event.interface';
 export * from './shared/device-state.type';
 export * from './shared/devices-error-keys.constants';
 export * from './shared/devices-limits.constants';

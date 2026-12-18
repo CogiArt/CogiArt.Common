@@ -11,7 +11,8 @@ namespace Klacks.Common.Api.Devices.Service;
 /// <summary>
 /// The owner's side of the Devices area: asks for a pairing code (bound to the owner session that asks, refused at the device limit),
 /// watches and cancels it, lists, renames and revokes devices, lets a device end itself and reads the device audit. Creating and
-/// cancelling a code, a rename and a revocation write an audit row with the audit value of the address (never the code). Works without HTTP; the endpoints decide who may call it.
+/// cancelling a code, a rename and a revocation write an audit row with the audit value of the address (never the code). The audit
+/// is read with "same address as the device's last one" or "another" per row, never the value itself. Works without HTTP; the endpoints decide who may call it.
 /// </summary>
 /// <param name="devices">The device store</param>
 /// <param name="codes">The waiting pairing codes</param>
@@ -133,7 +134,35 @@ public sealed class DeviceService(
         var size = Math.Clamp(pageSize, 1, MaxEventPageSize);
         var skip = (Math.Max(page, 1) - 1) * size;
         var rows = await devices.ListEventsAsync(skip, size, cancellationToken);
-        return rows.Select(row => new DeviceEventSummary(row.Id, row.OccurredUtc, row.Kind, row.DeviceId, row.DeviceName, row.IpHash)).ToList();
+        var lastAddresses = await LastAddressValuesAsync(rows, cancellationToken);
+        return rows.Select(row => new DeviceEventSummary(
+                row.Id, row.OccurredUtc, row.Kind, row.DeviceId, row.DeviceName, Compare(row, lastAddresses)))
+            .ToList();
+    }
+
+    private static DeviceEventAddress? Compare(DeviceEvent row, IReadOnlyDictionary<Guid, string> lastAddresses) =>
+        row.IpHash is null || row.DeviceId is not { } deviceId || !lastAddresses.TryGetValue(deviceId, out var last)
+            ? null
+            : string.Equals(row.IpHash, last, StringComparison.Ordinal) ? DeviceEventAddress.Same : DeviceEventAddress.Other;
+
+    private async Task<IReadOnlyDictionary<Guid, string>> LastAddressValuesAsync(IReadOnlyList<DeviceEvent> rows, CancellationToken cancellationToken)
+    {
+        var wanted = rows.Where(row => row.IpHash is not null).Select(row => row.DeviceId).OfType<Guid>().ToHashSet();
+        var values = new Dictionary<Guid, string>();
+        if (wanted.Count == 0)
+        {
+            return values;
+        }
+
+        foreach (var device in await devices.ListAsync(owner.Value, ListLimit, cancellationToken))
+        {
+            if (wanted.Contains(device.Id) && await addresses.OfAsync(device.LastSeenIp) is { } value)
+            {
+                values[device.Id] = value;
+            }
+        }
+
+        return values;
     }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;

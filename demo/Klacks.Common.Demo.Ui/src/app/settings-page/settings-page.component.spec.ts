@@ -131,6 +131,19 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
       },
     ],
   ],
+  [
+    '/api/devices/events?page=1&pageSize=20',
+    [
+      {
+        id: '5b7e0c1d-2f3a-4b5c-8d9e-0f1a2b3c4d5e',
+        occurredUtc: '2026-12-01T10:00:00Z',
+        kind: 'Paired',
+        deviceId: '0d3f1c2b-8e1d-4a2c-955a-7e0b1f2e3d4c',
+        deviceName: 'DEMO-PC',
+        address: 'Same',
+      },
+    ],
+  ],
   ['/api/session/second-factor', { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false }],
   ['/api/session/events?page=1&pageSize=20', { items: [], totalCount: 0, page: 1, pageSize: 20 }],
 ];
@@ -239,7 +252,7 @@ describe('SettingsPageComponent', () => {
     expect(card?.querySelector('#kc-mcp-snippet-cli code')?.textContent).toContain('klacks-common-demo');
   });
 
-  it('shows the section "Devices" with the device card and the paired demo client', async () => {
+  it('shows the section "Devices" with the device card, the paired demo client and its events', async () => {
     await render('en');
 
     expect(text('h2#demo-settings-devices-heading')).toBe('Devices');
@@ -247,6 +260,10 @@ describe('SettingsPageComponent', () => {
     expect(card).not.toBeNull();
     expect(card?.textContent).toContain('Demo client');
     expect(card?.textContent).toContain('Connect DemoClient');
+    const events = element().querySelector('#demo-settings-devices-row kc-device-events-card#demo-device-events-card');
+    expect(events?.textContent).toContain('Device paired');
+    expect(events?.textContent).toContain('DEMO-PC');
+    expect(events?.textContent).toContain("Same address as the device's last one");
   });
 
   it('offers all eight themes and the four languages of the demo', async () => {

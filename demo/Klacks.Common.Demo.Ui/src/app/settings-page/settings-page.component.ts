@@ -11,7 +11,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { AppearanceCardComponent } from '@klacks/common/appearance/card';
 import { KcSignInLogCardComponent, KcTotpCardComponent } from '@klacks/common/auth';
-import { KcDeviceCardComponent } from '@klacks/common/devices';
+import { KcDeviceCardComponent, KcDeviceEventsCardComponent } from '@klacks/common/devices';
 import { KcLlmSettingsSectionComponent } from '@klacks/common/llm';
 import { KcMcpTokenCardComponent } from '@klacks/common/mcp';
 import {
@@ -36,6 +36,7 @@ import { SpeechInputBarComponent } from '../speech-input-bar/speech-input-bar.co
     KcLlmSettingsSectionComponent,
     KcMcpTokenCardComponent,
     KcDeviceCardComponent,
+    KcDeviceEventsCardComponent,
     KcTotpCardComponent,
     KcSignInLogCardComponent,
   ],

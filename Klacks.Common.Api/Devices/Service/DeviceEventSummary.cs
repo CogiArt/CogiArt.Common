@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 namespace Klacks.Common.Api.Devices.Service;
 
 /// <summary>
-/// One row of the device audit as the owner reads it.
+/// One row of the device audit as the owner reads it: the address only as <see cref="DeviceEventAddress"/> against the device's last
+/// address (null without an address, without a device or when the device is gone), never the stored value.
 /// </summary>
-public sealed record DeviceEventSummary(Guid Id, DateTime OccurredUtc, [property: JsonConverter(typeof(JsonStringEnumConverter<DeviceEventKind>))] DeviceEventKind Kind, Guid? DeviceId, string? DeviceName, string? IpHash);
+public sealed record DeviceEventSummary(Guid Id, DateTime OccurredUtc, [property: JsonConverter(typeof(JsonStringEnumConverter<DeviceEventKind>))] DeviceEventKind Kind, Guid? DeviceId, string? DeviceName,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<DeviceEventAddress>))] DeviceEventAddress? Address);

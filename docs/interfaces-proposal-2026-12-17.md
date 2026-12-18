@@ -648,7 +648,7 @@ flow, Q2-Q10 as recommended, additions A1-A3); README section 12. Commits `bf3a9
 - New beyond the plan: `EventRetentionDays` (180), the column `display_suffix`, the event kinds `SelfRevoked`, `RevokedWithSessions`,
   `CodeBurnt` next to `Paired`/`Renamed`/`Revoked`, and the public code state `Reserved` (a right try is being written).
 - The pairing UI is an inline panel inside the card, not a modal (the card's own confirm dialog stays the only modal).
-- The audit route `GET api/devices/events` has no UI yet (the card shows last use, address and origin per device).
+- The audit route `GET api/devices/events` has its UI `kc-device-events-card` (2026-12-18); it answers the address only as `Same`/`Other` against the device's last address, never the stored HMAC.
 
 **BREAKING:** `IOwnerSessionRepository.IsActiveAsync`; `KlacksCommonModelCheck.Mismatches` got the optional parameter
 `devicesEnabled` (source-compatible); password change and authenticator set-up/removal revoke devices; `RequireFreshOwnerSignIn`

@@ -1,0 +1,57 @@
+<section class="card" aria-labelledby="kc-device-events-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-device-events-title">{{ 'devices.events.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <div class="card-body">
+    <p class="note" id="kc-device-events-intro">{{ 'devices.events.intro' | translate }}</p>
+    <div class="load-state" role="status" aria-live="polite">
+      @if (loading() && events() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+    @if (errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-device-events-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button kcIconCommand type="button" id="kc-device-events-reload" [label]="'devices.reload' | translate" (click)="reload()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
+    @if (events(); as current) {
+      @if (current.length === 0) {
+        <p class="empty" id="kc-device-events-empty">{{ (page() === 1 ? 'devices.events.empty' : 'devices.events.no-older') | translate }}</p>
+      } @else {
+        <ul class="event-list" id="kc-device-events-list" aria-labelledby="kc-device-events-title">
+          @for (event of current; track event.id) {
+            <li class="event-row">
+              <div class="event-text">
+                <span class="event-head">
+                  <strong>{{ kindKey(event) | translate }}</strong>
+                  @if (event.deviceName) {
+                    <span class="chip">{{ event.deviceName }}</span>
+                  }
+                </span>
+                <span class="event-meta">{{ event.occurredUtc | kcTimestamp: language() }}</span>
+                @if (addressKey(event); as address) {
+                  <span class="event-meta">{{ address | translate }}</span>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+      @if (current.length > 0 || page() > 1) {
+        <div class="paging">
+          <button type="button" class="btn btn-secondary" id="kc-device-events-newer" [disabled]="page() === 1 || loading()" (click)="go(-1)">
+            {{ 'devices.events.newer' | translate }}
+          </button>
+          <span class="event-meta">{{ 'devices.events.page' | translate: { page: page() } }}</span>
+          <button type="button" class="btn btn-secondary" id="kc-device-events-older" [disabled]="!hasNext() || loading()" (click)="go(1)">
+            {{ 'devices.events.older' | translate }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</section>

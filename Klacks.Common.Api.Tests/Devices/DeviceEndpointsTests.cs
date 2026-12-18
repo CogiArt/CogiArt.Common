@@ -72,8 +72,12 @@ public class DeviceEndpointsTests
         (await DevicesTestHost.CallAsync(_host, HttpMethod.Get, DevicesTestHost.FetchRoute, token)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await DevicesTestHost.CallAsync(_host, HttpMethod.Delete, "/api/devices/self", token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await DevicesTestHost.CallAsync(_host, HttpMethod.Get, "/api/devices/self", token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        var kinds = (await Json(await _host.GetAsync("/api/devices/events?page=1&pageSize=10", cookie))).EnumerateArray()
-            .Select(row => row.GetProperty("kind").GetString()).ToList();
+        var rows = (await Json(await _host.GetAsync("/api/devices/events?page=1&pageSize=10", cookie))).EnumerateArray().ToList();
+        rows.Count(row => row.TryGetProperty("ipHash", out var hidden)).ShouldBe(0);
+        string? AddressOf(string kind) => rows.Single(row => row.GetProperty("kind").GetString() == kind).GetProperty("address").GetString();
+        AddressOf("SelfRevoked").ShouldBe("Same");
+        AddressOf("Paired").ShouldBe("Other");
+        var kinds = rows.Select(row => row.GetProperty("kind").GetString()).ToList();
         kinds.ShouldBe(["SelfRevoked", "Paired", "CodeCreated"], ignoreOrder: true);
     }
 
