@@ -1,17 +1,19 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Common.Api.Devices.Auth;
 using Klacks.Common.Api.Devices.Pairing;
 using Klacks.Common.Api.Devices.Service;
 using Klacks.Common.Api.Devices.Store;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Klacks.Common.Api.Devices;
 
 /// <summary>
 /// Registers the Devices area when the app switched it on (together with the Auth area): the device store over the app's context, the
-/// in-memory pairing codes (one per process), the owner and pairing services and the sweep.
+/// in-memory pairing codes (one per process), the owner and pairing services, the sweep, the device token scheme with its brake (its handler logs nothing below Warning).
 /// </summary>
 internal static class DevicesServiceCollectionExtensions
 {
@@ -23,6 +25,10 @@ internal static class DevicesServiceCollectionExtensions
         services.TryAddScoped<DeviceService>();
         services.TryAddScoped<DevicePairingService>();
         services.AddHostedService<DevicesSweepService>();
+        services.TryAddSingleton<DevicesFailureBrake>();
+        services.AddLogging(logging => logging.AddFilter(typeof(DeviceTokenAuthenticationHandler).FullName, LogLevel.Warning));
+        services.AddAuthentication()
+            .AddScheme<DeviceTokenSchemeOptions, DeviceTokenAuthenticationHandler>(KcDevicesAuthentication.SchemeName, configureOptions: null);
         return services;
     }
 }

@@ -13,7 +13,7 @@ namespace Klacks.Common.Api.Auth;
 /// change, the second-factor routes and, with the MCP area, the token creation): the owner's session must have signed in or stepped up
 /// within <see cref="OwnerSessionDefaults.FreshMinutes"/> minutes, otherwise the answer is 403 with <see cref="HeaderName"/> =
 /// <see cref="HeaderValue"/>, so the UI can tell it from any other 403 and offer the step-up. Without a validated session the answer is
-/// 401. The route must be pinned to the Auth scheme (the library's owner routes are), so the session cookie was read.
+/// 401. The route must be pinned to the Auth scheme (the library's owner routes are), so the session cookie was read. The route carries <see cref="KcFreshSignInMetadata"/>.
 /// </summary>
 public static class KcFreshSignIn
 {
@@ -23,7 +23,7 @@ public static class KcFreshSignIn
     /// <param name="builder">The route (or group) that needs a fresh sign-in</param>
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (context, next) =>
+        builder.WithMetadata(KcFreshSignInMetadata.Instance).AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
             if (OwnerSessionFeature.Of(http) is not { } session)

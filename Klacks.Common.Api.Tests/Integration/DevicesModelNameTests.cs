@@ -71,8 +71,8 @@ public class DevicesModelNameTests
         using var without = new AuthOnlyTestDbContext(
             new DbContextOptionsBuilder<AuthOnlyTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
 
-        KlacksCommonModelCheck.Mismatches(withDevices.Model, false, false, true, true, devicesEnabled: true).ShouldBeEmpty();
-        KlacksCommonModelCheck.Mismatches(withDevices.Model, false, false, true, true, devicesEnabled: false)
+        KlacksCommonModelCheck.Mismatches(withDevices.Model, false, false, false, true, devicesEnabled: true).ShouldBeEmpty();
+        KlacksCommonModelCheck.Mismatches(withDevices.Model, false, false, false, true, devicesEnabled: false)
             .ShouldBe([KlacksCommonModelCheck.DevicesTablesWithoutAreaMessage]);
         KlacksCommonModelCheck.Mismatches(without.Model, false, false, false, true, devicesEnabled: true)
             .ShouldBe([KlacksCommonModelCheck.DevicesWithoutTablesMessage]);
