@@ -667,7 +667,8 @@ What else changes for Distill when it switches to the library:
 ```csharp
 builder.Services.AddDataProtection()                       // the app's job; the library never calls AddDataProtection,
     .SetApplicationName("Klacks.Pennino")                  // SetApplicationName or PersistKeysTo… and never touches the key ring
-    .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+    .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath))
+    .ProtectKeysWithDpapi();                               // Windows; other systems need a certificate: .ProtectKeysWithCertificate(certificate)
 builder.Services.AddSingleton<ILlmHttpClientCustomizer, AppLlmHttpClientCustomizer>(); // optional, before AddKlacksCommon
 builder.Services.AddKlacksCommon<AppDbContext>(o =>
 {
@@ -1450,7 +1451,9 @@ connects to `unix//run/myapp/api.sock` and sets `header_up X-Forwarded-For {remo
 Linux by this repository:** the tests run on Windows (socket rules with a fake file system; the real socket test uses Windows
 AF_UNIX, where file modes do not exist; links are tested with junctions).
 
-**Demo:** the local demo (`http://127.0.0.1:5180`) runs in the local mode; the dev server on `http://localhost:4300` proxies `/api`
+**Demo:** the local demo (`http://127.0.0.1:5180`) runs in the local mode with the framework's default key ring (no
+`PersistKeysTo…`): on Windows that is the profile folder with DPAPI and the start is quiet; off Windows the keys sit unencrypted in
+`~/.aspnet/DataProtection-Keys` and the Devices area honestly logs `UnprotectedAtRestMessage` (a demo, not a recommended setup). The dev server on `http://localhost:4300` proxies `/api`
 with `changeOrigin: false`, so its writes carry the API's own origin. `ASPNETCORE_ENVIRONMENT=Server` loads `appsettings.Server.json`
 (TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`, public origin `https://demo.klacks-common.example.org`, key ring under
 `C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI, microphone allowed; off Windows set `Demo:KeyRingCertificate`).
