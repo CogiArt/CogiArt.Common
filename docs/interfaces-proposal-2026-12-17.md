@@ -743,3 +743,37 @@ Side finding of the MCP client spike (`docs/proposals/2026-12-18-third-app-maste
 - **BREAKING:** a streamed model call that sends nothing for the idle limit (the client's `Timeout`, 5 minutes on `llm`) now ends as a
   provider error; before, it hung. An app that sets an infinite `Timeout` keeps only its own token. No library code read or set a cookie (grepped `Llm`, `LlmSpeech`, `Speech`), so no
   library provider relied on one; a provider behind a cookie-based load balancer or session (sticky routing) loses that affinity.
+
+### 8.19 McpClient as built (2026-12-18)
+
+Plan `docs/superpowers/plans/2026-12-18-mcp-client-area.md` (approved by PC 1 with additions A-D), README section 13. The app becomes
+an MCP client of other apps' MCP servers on the same computer (proposal section 2, owner decisions 4a). Built in 14 tasks, one commit
+each (plus one follow-up commit for task 9).
+
+- **Area switch** `KlacksCommonAreas.McpClient = 32`, needs Auth, own `SecretPurpose` (not the LLM or Auth one), https hosts listed
+  explicitly; options with ranges (README table); `MaxToolCallsPerRun` default 10 (addition B). Tables `mcp_client_connection`,
+  `mcp_client_tool`, `mcp_client_call` (audit, with `owner_id`), `mcp_client_audit_key`; the model check runs both ways.
+- **Addresses:** http loopback only, https only listed hosts, the app's own addresses refused; the connect rule re-checks every resolved
+  address at connect (DNS rebinding). No redirects, proxy or cookies; one named client `KlacksCommon.McpClient.Remote` (joined
+  `OutboundPrimaryHandlerGuardTests`, `OutboundCookieTests` and `OutboundHttpGuardTests`), `ResponseSizeCapHandler` outermost, no
+  client timeout, its own total deadline per operation (body included; the stall regression test of addition C runs a real
+  `tools/call` that stalls after its headers and ends at `CallDeadlineSeconds`), process-wide slots.
+- **Tokens:** Data Protection at rest, only the last four characters shown (addition D); a new address needs a new token and forgets
+  every acceptance; an unreadable token is the status `TokenUnreadable`; the owner reset deletes connections, the audit stays.
+- **Tools:** fingerprint over the canonical JSON of name, title, description, schemas and all hints (null differs from false); new
+  and changed tools off until accepted; acceptance only of the fingerprint the owner saw (409); `Allowed` only for read-only, not
+  destructive tools; the catalogue serves the accepted snapshot; a different server name switches all tools off and the card shows
+  the seen name next to the accepted one (addition A, port squatting documented as a residual).
+- **Service API** `IKcMcpClientService` (catalogue, `BeginRun`, `FindRun`) and `McpClientRun` (call, confirm, decline) with budget,
+  repeated-write refusal, secret scan, the untrusted frame (`source`, `isError`, `truncated`, cleaned text and structured content,
+  non-text blocks omitted), one HMAC audit row per end, an audit sweep. Runs live in memory (one instance).
+- **Owner routes** under `api/mcp-client/` (recovery gate first, fresh sign-in for add, address and token); **UI entry**
+  `@klacks/common/mcp-client` with the connections card and the audit card; required app keys `mcp-client.app.data-flow`,
+  `mcp-client.app.intro`.
+- **Demo:** a separate peer MCP server on its own loopback port (Q14), `scripts/demo-mcp-client-check.ps1`.
+- **Deviations from the plan text** are listed in the plan's "Build decisions" (JsonNode arguments, `Declined`/`TokenUnreadable`
+  outcomes, extra state fields, owner on audit rows, catalogue stores drift one after the other, one repository).
+- **BREAKING:** `KlacksCommonModelCheck.Mismatches` has a new optional parameter (`mcpClientEnabled`); the owner reset now also deletes
+  the McpClient connections when the tables are in the model.
+- **Not verified:** no real other app (Distill, Pennino) connected; no stateful MCP server (session id); a real reverse proxy and
+  several API instances not run; the app's orchestration loop (S2) and its prompt about the frame are not built.

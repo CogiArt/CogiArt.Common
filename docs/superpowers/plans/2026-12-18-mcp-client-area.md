@@ -4,7 +4,7 @@
 > checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** APPROVED by PC 1 on 2026-12-18 (all four deviations, Q1-Q14 as recommended, Q1 as its own slice after S1), with the
-additions A-D below; being built in task order.
+additions A-D below; **BUILT** 2026-12-18 (tasks 1-14, commits listed in the final report; README section 13, proposal 8.19).
 
 ## PC 1 additions (2026-12-18, decided)
 
@@ -24,6 +24,25 @@ additions A-D below; being built in task order.
 - **Devices files are not touched** (clone `-c` works there): the audit keyring is built as `Core/Audit/KcAuditKeyring` for this area;
   moving Devices onto it is a later, separate step (Q6 partly deferred).
 - One repository `IMcpClientRepository` for connections, tools and audit instead of three (simplest; an app replaces it as a whole).
+- **`-b` landed during the build** (`079fd10`, `fc286cd`, `abbf730`): its `OutboundPrimaryHandlerGuardTests` pins every named client
+  and the files that call `AddHttpClient(`. The area's primary handler moved into `McpClientHttpClientSetup.PrimaryHandler` (the file
+  that registers the client, as the guard wants) and the client `KlacksCommon.McpClient.Remote` joined both pinned lists and the cookie
+  wire test. The area keeps its **own** deadline (`McpClientCallDeadline`: one total limit per operation, body included), because
+  `-b`'s `LlmStreamDeadline` is an idle limit for LLM streams and Llm-internal.
+- **Interface changes against the plan text above:** `CallToolAsync` takes `JsonNode?` (so a non-object is `ArgumentsInvalid` instead
+  of a compile-time impossibility); `McpClientCallOutcome` gained `Declined = 22` (audit of a declined call) and `TokenUnreadable = 23`,
+  `McpClientConnectionStatus` gained `TokenUnreadable = 11` (a token the key ring can no longer open is a status, nothing is sent);
+  `McpClientConnectionState` carries `Enabled` and `ServerChanged` too; the connection summary carries `acceptedServerName`,
+  `acceptedServerVersion` and `serverChanged` (addition A); the audit row carries `owner_id` (a row of a deleted connection must stay
+  invisible to another owner; index `ix_mcp_client_call_owner_id_occurred_utc`); the audit route names the outcome by the row's kind.
+- **Catalogue refresh** lists all enabled connections at the same time and stores the drift one after the other (one database
+  context per request), instead of fully in parallel.
+- **A run handle** reads its tools untracked (`IMcpClientRepository.ResolveAsync`), so a policy or tool change made by another request
+  is seen by a running run; calls on one handle are awaited one at a time (shared request context).
+- **Unrecorded SDK facts** (pinned in `McpClientSdkFactsTests`): against a 2.4.0 server the client connects with `server/discover`
+  alone (no `initialize`); a tool called by name copies no argument into `Mcp-Param-*` headers; a redirect is an
+  `HttpRequestException` and the target gets nothing; a cookie is not sent back; the over-cap answer surfaces as
+  `LlmResponseTooLargeException` unchanged; a stalled body ends only by the caller's token.
 - The SDK-facts and service tests use a **peer host** built from the SDK alone (Kestrel on a loopback port, stateless `MapMcp`, list and
   call handlers that the test can change), not the library's MCP server area, so the peer needs no database and can misbehave on
   purpose; a raw loopback socket server covers stall, redirect and cookie cases.

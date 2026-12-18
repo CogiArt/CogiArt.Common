@@ -29,6 +29,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real proxy not yet run (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys not built (next) |
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
+| McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); no real other app (Distill, Pennino) connected yet; the app's own orchestration loop (S2) not built |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -495,7 +496,7 @@ check, on `local-stt`). The two named clients follow no redirect, use no proxy, 
 call has its own limit, the answer body included) and no own log lines.
 
 **Outbound cookies and body deadlines (2026-12-18).** Every primary handler the library registers (`llm`, `llm-sync`,
-`llm-discovery`, `cloud-stt`, `local-stt`, `local-cleanup`) is a `SocketsHttpHandler` with `AllowAutoRedirect = false`,
+`llm-discovery`, `cloud-stt`, `local-stt`, `local-cleanup`, and since the McpClient area `KlacksCommon.McpClient.Remote`, section 13) is a `SocketsHttpHandler` with `AllowAutoRedirect = false`,
 `UseProxy = false` and `UseCookies = false`: a `Set-Cookie` of a provider or service never comes back on a later request (pinned by
 `OutboundPrimaryHandlerGuardTests`, on the wire by `OutboundCookieTests`). Two handlers are the app's and the library cannot switch
 them: a primary handler an app returns from `ILlmHttpClientCustomizer.CreatePrimaryHandler`, and the client an app hands over through
@@ -778,7 +779,7 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
 `OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
 `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-18 with `grep -rlE` over
-`Klacks.Common.Api/`, 18 files; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
+`Klacks.Common.Api/`, 19 files since the McpClient area; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
 **Every new caller is added to that test list on purpose**, and to the app's list with it.
 
 ```
@@ -797,6 +798,7 @@ Llm/Discovery/ConnectivityProbeLlmProviderClient.cs
 Llm/Providers/LlmProviderFactory.cs              # creates the named clients, sends nothing itself
 Llm/Sync/ModelEndpointLlmProviderClient.cs
 LlmSpeech/StoredKeyCloudSpeechProviderClient.cs  # builds the cloud-stt client for the speech area
+McpClient/Remote/RemoteMcpServerClient.cs        # the McpClient area's one sender (MCP SDK transport over the named client)
 Speech/Cleanup/LocalCleanupClient.cs
 Speech/Cloud/CloudSttClient.cs
 Speech/Stt/LocalSttApiKeyHandler.cs              # DelegatingHandler of local-stt: adds the bearer key, passes the request on
@@ -813,6 +815,9 @@ Llm/Clients/LlmStreamDeadline.cs
 Llm/Clients/NoLlmHttpClientCustomizer.cs
 Llm/Clients/SizeCappedContent.cs
 Llm/LlmServiceCollectionExtensions.cs
+McpClient/McpClientServiceCollectionExtensions.cs
+McpClient/Remote/McpClientHttpClientNames.cs
+McpClient/Remote/McpClientHttpClientSetup.cs
 Speech/Cleanup/LocalCleanupContract.cs
 Speech/Cleanup/LocalCleanupHttpClientSetup.cs
 Speech/Cloud/ICloudSpeechProviderSource.cs
@@ -1851,6 +1856,124 @@ The demo turns the area on (prefix `demo_dev_`, scope `demo`, link scheme `kc-de
 - **Flood (accepted rest of M1):** a sustained flood of wrong tries from many addresses still blocks pairing while it lasts (a right try
   is refused like any other within the second after a wrong one; refused tries learn nothing) and burns a waiting code after about 50
   seconds (one counted wrong try per second, budget 50). Before the review fix, five tries burnt every code at once.
+
+### 13. McpClient (this app calls other apps' MCP tools, opt-in)
+
+The app becomes an MCP **client**: the owner connects other apps that run an MCP server (the library's own MCP area, section 8, or
+any Streamable HTTP MCP server) and the app's own assistant may call their tools. The library keeps the connections, the tool lists and
+the owner's decisions, makes every call and frames every answer as untrusted; the app's chat loop (which model, which prompt, how the
+confirmation card looks) stays the app's (`IKcMcpClientService`). Plan: `docs/superpowers/plans/2026-12-18-mcp-client-area.md`.
+
+#### API
+
+```csharp
+builder.Services.AddKlacksCommon<AppDbContext>(o =>
+{
+    o.Auth.Enabled = true;                              // required: only the signed-in owner manages connections
+    o.McpClient.Enabled = true;                         // default off
+    o.McpClient.SecretPurpose = "MyApp.McpClient.Tokens.v1"; // required, not the LLM or Auth purpose
+    // o.McpClient.AllowedHttpsHosts = ["apps.lan"];    // default: https refused, only http on loopback
+    // o.McpClient.MaxToolCallsPerRun = 10;             // calls per owner request (default 10)
+});
+modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.McpClient);
+// mcp_client_connection, mcp_client_tool, mcp_client_call (audit), mcp_client_audit_key
+app.MapKlacksCommonAuth(...);
+app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind OwnerRead/OwnerWrite: your CSRF filter */ });
+
+// in the app's chat route (one owner request):
+var run = mcp.BeginRun();
+var catalog = await mcp.GetCatalogAsync(McpClientCatalogMode.Refresh, ct); // offer catalog.Tools to the model (ToolKey = "<key>__<tool>")
+var result = await run.CallToolAsync(toolKey, argumentsFromTheModel, ct);   // Ok/ToolError: result.Content is the untrusted frame
+// RequiresConfirmation: show result.Pending (app, tool, the exact arguments) to the owner; on "yes" in a later request:
+await mcp.FindRun(run.Id)!.ConfirmAsync(result.Pending!.Id, ct);            // runs exactly the stored arguments, once
+```
+
+| Option | Default | Range |
+| --- | --- | --- |
+| `CallDeadlineSeconds` (one tool call, the answer body included) | 30 | 1–300 |
+| `CheckDeadlineSeconds` (test and tool list) | 15 | 1–120 |
+| `MaxResponseBytes` (one HTTP answer) | 1 MB | 16 KB–16 MB |
+| `MaxResultChars` (framed data per call) | 32000 | 1000–1000000 |
+| `MaxArgumentBytes` | 64 KB | 1 KB–1 MB |
+| `MaxToolCallsPerRun` | 10 | 1–100 |
+| `MaxConcurrentCalls` (process-wide; a call waits for a slot only within its deadline, then `Busy`) | 2 | 1–16 |
+| `MaxConnections` (per owner) | 10 | 1–50 |
+| `MaxToolsPerConnection` (more: nothing is stored, status `TooManyTools`) | 64 | 1–256 |
+| `MaxToolDescriptionChars` / `MaxToolSchemaBytes` (longer: the tool is `Unusable`) | 2000 / 32 KB | 100–10000 / 1 KB–256 KB |
+| `PendingConfirmationMinutes` | 10 | 1–60 |
+| `RunLifetimeMinutes` | 30 | 5–240 |
+| `AuditRetentionDays` | 180 | 1–3650 |
+| `UntrustedContentNotice` (the frame's notice, ≤ 500 chars) | library text | |
+
+**Addresses.** `http` only to `localhost` or a loopback address, `https` only to a host in `AllowedHttpsHosts`; no user info, query or
+fragment, at most 400 characters; the app's own addresses (its loopback ports and its public origin) are refused. The same rule runs
+again at every connect (`ConnectCallback`): each resolved address is checked (http: loopback only; https: loopback or private ranges)
+and only a checked address is dialled, so DNS rebinding cannot turn a saved host into another target. No redirect is followed (a
+redirect could carry the token elsewhere), no proxy, no cookie.
+
+**Tokens.** The other app's token is stored only protected by the app's Data Protection under `SecretPurpose`; the API and the UI
+show only its last four characters. A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
+accepted server; a new token alone keeps them. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
+sent; enter the token again). The owner reset deletes every connection; the audit stays.
+
+**Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its
+fingerprint (SHA-256 over the canonical JSON of name, title, description, input and output schema and all four hints; a hint not sent
+differs from `false`) is unchanged, otherwise it is `Changed` and runs no more; a tool no longer listed is `Gone`. Setting `Confirm`
+or `Allowed` accepts exactly the fingerprint the owner looked at (409 `ToolChangedMeanwhile` otherwise); `Allowed` (runs without a
+question) only for a tool whose hints say it only reads and destroys nothing. The catalogue serves the **accepted** snapshot, never the
+live text. When the server name seen at a check differs from the one the tools were accepted under, every tool is off
+(`serverChanged`) until the owner accepts again.
+
+**Runs and calls.** `CallToolAsync`: resolve the key → effective policy (off, unknown, changed, disabled refuse) → arguments (one JSON
+object, size) → secret scan (any stored token of the owner inside an argument string refuses the call) → budget → the same writing
+call with the same arguments as the last write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
+any network → otherwise a slot, the call under its deadline, the frame. The frame:
+`{"untrustedExternalContent": true, "notice", "source": {"connection", "tool"}, "isError", "truncated", "data": [...]}` with the text
+blocks (control and format characters removed), the cleaned structured content and `{"omitted": "<type>"}` for image, audio and
+resource blocks (never fetched), cut at `MaxResultChars` without splitting a character. Every end writes one audit row (owner, kind,
+outcome, policy, duration, sizes, keyed HMACs of arguments and result; never a token, argument or result text). Runs and waiting calls
+live in memory: a restart or a second API instance loses them (`PendingNotFound`). Calls on one run handle share the request's
+database context: await them one at a time. The SDK's log category is off, the named client logs nothing.
+
+**Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token;
+16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,
+`PUT connections/{id}/endpoint`, `PUT connections/{id}/token`, `POST connections/{id}/test`, `POST connections/{id}/tools/refresh`,
+`GET connections/{id}/tools`, `PUT tools/{toolId}/policy` (`{ policy, fingerprint }`), `GET audit?page=&pageSize=&connectionId=`
+(page ≥ 1, page size 1–100; the outcome is named by the row's kind), all under `api/mcp-client/`. There is no library route that runs
+or confirms a tool: that is the app's chat route.
+
+#### UI (`@klacks/common/mcp-client`, separate entry)
+
+`<kc-mcp-client-connections-card />`: intro (app key `mcp-client.app.intro`), the data-flow notice (app key `mcp-client.app.data-flow`:
+where the results of the other apps go, e.g. "through your AI provider"; always visible), the add form (key suggested from the name,
+token as a password field, cleared on submit and close, never kept in a signal), the list (address, token as `…` + last four, status
+with last check, the server seen at the last check **next to** the accepted one, tool counts with a marker for new or changed tools),
+test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a
+changed tool and the choice Off/Confirm/Allowed (Allowed only for read-only tools). `<kc-mcp-client-audit-card />`: the audit, paged,
+filter by connection. The app brings `MCP_CLIENT_REQUIRED_APP_KEYS`; optional `mcp-client.app.connection-hint`.
+
+The demo turns the area on and starts a second, separate web host in its process that plays another app's MCP server on its own
+loopback port (`Demo:McpClient:PeerUrl`, default `http://127.0.0.1:5182/mcp`; token `Demo:McpClient:PeerToken`, a demo value) with
+`peer_list_items` (read-only) and `peer_create_draft` (writes) (Q14); `api/demo/mcp-client/{catalog,call,confirm}` stand in for an
+app's chat route. `pwsh scripts/demo-mcp-client-check.ps1 [-BaseUrl …] [-PeerUrl …]` runs the round: the demo's own address refused,
+add (tools New and Off, token only as last four), Allowed refused for the writing tool, accept, catalogue, read call framed as
+untrusted, write call waiting, confirmed once, second confirmation not found, repeated write, secret scan, unknown tool, audit without
+secrets, delete (all 19 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
+
+#### Not verified / residual risks
+
+- **Loopback port squatting.** Over plain http on loopback, another local program that listens on the other app's port while that app
+  is down receives the token with the first request, before anything can be checked. What the library does: the server name seen at
+  every check is compared with the accepted one, so a squatter shows up on the card as "server changed" with its name next to the
+  accepted one, and every tool is off until the owner accepts again; the real app's later 401 shows too. Recommendation: let the other
+  apps bind a fixed port, and rotate the token after a suspicious status.
+- **Prompt injection.** The frame says the content is untrusted and writing tools always need the owner's click on the exact stored
+  arguments, but the model may still be misled into proposing a harmful yet plausible call; the owner's reading is the last line. The
+  app's prompt must state the frame (S2).
+- **A server that lies `readOnlyHint: true`** on a writing tool gets `Allowed` if the owner accepts it; the other app's token scope is
+  the real limit.
+- No real other app (Distill, Pennino) connected yet; not run against a stateful MCP server (session id); one API instance only
+  (runs in memory).
 
 ## Development
 
