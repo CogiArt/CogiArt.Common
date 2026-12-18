@@ -529,9 +529,13 @@ README section 8 (and 10 for P3) updated in the same commit.
   window, lookup ceiling with delay, failure counted before the wait, header-less requests not counted, Origin refusal before
   counting, full windows never evicted. Residual risk: a local guesser with ever new tokens is held only by the global lookup
   ceiling (2000/min) and the delay; same for a local-mode app behind a same-machine proxy without forwarded headers.
-- **P3 Permissions-Policy in the local mode:** sent there too (same option, blank = none, app header wins). **BREAKING:** old: no
-  header in the local mode → new: `microphone=(), camera=(), geolocation=()` by default; a local app that serves its page from the
-  API and records speech sets `PermissionsPolicy = PermissionsPolicyWithMicrophone`. CSP, X-Frame-Options etc. stay server-only.
+- **P3 Permissions-Policy in the local mode:** sent there too. **Corrected the same day (PC 1), replacing the earlier BREAKING
+  note:** a fixed `microphone=()` default would have silently broken dictation in every speech app (Pennino records in its WebView,
+  Distill in the browser). Now `Hosting.PermissionsPolicy` is `string?`, null = automatic: `microphone=(self), …` with the speech area
+  on, `microphone=(), …` without; blank = none; an explicit value wins. A `Permissions-Policy` the app sets itself is never doubled
+  (decided at `OnStarting`, after the app's own callbacks; tested for a handler, app middleware before `next` and app `OnStarting`, in
+  both modes). One Information line at the start names the active policy and its source. Remaining change: a local app **without**
+  speech that serves its page from the API gets `microphone=()` (before: no header). CSP, X-Frame-Options etc. stay server-only.
 - **P4 answers under a fallback policy:** documented, and a small fix taken. Routing gives the SDK's POST endpoint only JSON bodies;
   everything else on the route lands on the library's catch-all endpoint, which is now anonymous (an app's `FallbackPolicy` turned it
   into 401) and answers a POST with 415 (before: 405 `Allow: POST`, wrong for a POST), other methods 405 `Allow: POST`. A JSON POST

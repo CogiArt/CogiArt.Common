@@ -278,8 +278,10 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
 
 ### 6. Speech (S1: recognition, name list, AI correction, local cleanup, mic test; S2: voice output; S3: model installation)
 
-In both modes (section 10; the local mode since 2026-12-18, P3) the default `Permissions-Policy` denies the microphone: an app that records speech in the browser sets
-`o.Hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone`, otherwise the recording and the microphone test fail.
+In both modes (section 10) the library sends a `Permissions-Policy`. With the speech area on its automatic value allows the app's own
+page the microphone (`microphone=(self), camera=(), geolocation=()`, since the P3 correction of 2026-12-18), so recording and the
+microphone test work without any option; an explicit `o.Hosting.PermissionsPolicy` wins, and a `Permissions-Policy` the app sets on
+the answer itself is never doubled.
 
 #### API
 
@@ -1164,13 +1166,18 @@ start). A failed check stops the host with one message that lists every problem 
 
 **Local mode (the owner's own computer).** The library puts three steps in front of the app's pipeline, each with an opt-out:
 
-- the **`Permissions-Policy` header** (since 2026-12-18, P3; before, only the server mode sent it) on every answer that passes the
-  library's steps, Origin refusals included, = `Hosting:PermissionsPolicy` (default `microphone=(), camera=(), geolocation=()`; a
-  blank option sends none; a header the app set itself wins). **BREAKING:** an app in the local mode that serves its page from the API
-  and records speech in the browser loses the microphone until it sets `PermissionsPolicy = PermissionsPolicyWithMicrophone`
-  (old: no header in the local mode → new: the option's header in both modes). The other server-mode headers (CSP, X-Frame-Options,
-  nosniff, Referrer-Policy, HSTS) stay server-mode only. A 400 from the framework's default host filter, which runs before the
-  library's steps, carries no header;
+- the **`Permissions-Policy` header** (since 2026-12-18, P3, corrected the same day) on every answer that passes the library's
+  steps, Origin refusals included. `Hosting:PermissionsPolicy` null (default) = automatic: `microphone=(self), camera=(),
+  geolocation=()` (`PermissionsPolicyWithMicrophone`) when the speech area is on, `microphone=(), camera=(), geolocation=()`
+  (`DefaultPermissionsPolicy`) when it is off; blank sends none; any other value is sent as it is. A `Permissions-Policy` the app sets
+  itself (in a handler, in its middleware before `next`, or in its own `OnStarting`) wins and is never doubled: the library decides
+  when the answer starts, after the app's callbacks. The start logs one Information line naming the policy and where it comes from.
+  **This replaces the earlier BREAKING note of P3** (a fixed `microphone=()` default would have silently broken dictation in every
+  speech app): old (before P3) no header in the local mode → new: the automatic policy above, which keeps the microphone for speech
+  apps. Still a change for an app **without** speech that serves its page from the API in the local mode: its page now gets
+  `microphone=()`. The `PermissionsPolicy` property is now `string?` (it was `string` with the fixed default). The other server-mode
+  headers (CSP, X-Frame-Options, nosniff, Referrer-Policy, HSTS) stay server-mode only. A 400 from the framework's default host
+  filter, which runs before the library's steps, carries no header;
 
 - the **host filter** accepts only `localhost`, `127.0.0.1` and `[::1]` (any port), no empty host (`Hosting:LocalHostFilteringEnabled = false`
   switches it off for an app with its own filter; then a `*` in `AllowedHosts` is only warned about, once per start; an app that writes
@@ -1239,7 +1246,7 @@ builder.Services.AddKlacksCommon<MyDbContext>(o =>
     o.Hosting.RequiredDataPaths = ["helpers"];
     o.Hosting.OriginRuleExemptPaths = ["/api/tokens/exchange"]; // exact paths that take a bearer token only
     o.Hosting.OriginRuleCookieNames = ["session"];            // the app's own sign-in cookies (base names), see item 6
-    o.Hosting.PermissionsPolicy = KcHostingOptions.PermissionsPolicyWithMicrophone;   // only if the app records speech
+    // o.Hosting.PermissionsPolicy = "...";   // optional: automatic (microphone for the speech area) when unset
 });
 builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forwarded-headers");   // optional
 // in the server mode do NOT call app.UseForwardedHeaders() or app.UseHsts(): the library puts its steps in front of the pipeline
@@ -1300,9 +1307,8 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
    an installation switches it off), `preload` only with `HstsPreload = true` (default off; preload is hard to undo).
 5. Security headers on every answer, refusals included (a header the app already set on the answer wins): `X-Content-Type-Options:
    nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` = `ContentSecurityPolicy`,
-   `Permissions-Policy` = `PermissionsPolicy` (a blank option sends none). The default denies the **microphone** too
-   (`microphone=(), camera=(), geolocation=()`); an app that records speech in the browser (section 6) sets
-   `PermissionsPolicyWithMicrophone` (`microphone=(self), …`). `Cache-Control` for the app's API stays the app's.
+   `Permissions-Policy` = the automatic or explicit policy of the local-mode item above (speech area on: `microphone=(self), …`;
+   off: `microphone=(), …`; blank option: none; the app's own header wins, never doubled). `Cache-Control` for the app's API stays the app's.
 6. Origin rule (also in the local mode, see above) for writes (every method but GET, HEAD, OPTIONS, TRACE) and for every WebSocket
    upgrade (`Upgrade: websocket`, any method), 403 with an empty body. An `Origin` that is exactly one value and one of the extra
    origins passes whatever `Sec-Fetch-Site` says (`AllowedOrigins` only without an app cookie; `AllowedCookieOrigins` and Tauri also
@@ -1347,7 +1353,7 @@ Against Distill `3e584f76` (read-only clone; Distill does not use the hosting ar
 `UseDistillForwardedHeaders` and `Presentation/Hosting/DeploymentSetup.cs:63-73` (behind the socket both lists stay cleared, which the new
 check refuses) and `:129-146`; `Program.cs:472` `UseDistillHsts` with `DeploymentSetup.cs:83-88` (`AddHsts`) and `:190` (`UseHsts`);
 `Program.cs:473` `SecurityHeadersMiddleware` with `Presentation/Constants/SecurityHeaderValues.cs:12-20` (keep the `/api`
-`Cache-Control: no-store` of line 21; its `microphone=(self)` becomes `PermissionsPolicyWithMicrophone`); `DeploymentSetup.cs:58-62`
+`Cache-Control: no-store` of line 21; its `microphone=(self)` is the automatic policy with the speech area on); `DeploymentSetup.cs:58-62`
 (`HostFilteringOptions` of the internet mode; `appsettings.json:9` `AllowedHosts` `localhost;127.0.0.1` may stay); the cross-site and
 foreign-Origin rules of `Presentation/Middleware/RequestGuardMiddleware.cs:46` and `:51` (lines 75-83) — the `X-Distill-Request`
 header rule (`:61`) and the device-route header rule (`:41-44`) stay, and its device-route exemption becomes
@@ -1368,7 +1374,7 @@ checks origins and refuses a binding beyond this computer instead of only warnin
 `ForwardedHeaders_Enabled`, trust-all app forwarded-headers options and a listener added in code that does not fit the trust are
 refused; a socket folder open to others or writable by its group and a failed or wrong socket mode stop the host (the reference only
 logs a failed mode change); the Origin rule also refuses an app-cookie write without Origin, a same-site fetch and a foreign WebSocket
-upgrade; CSP and Permissions-Policy are options (microphone off by default).
+upgrade; CSP and Permissions-Policy are options (Permissions-Policy automatic: microphone only for the app's own page and only with the speech area).
 
 **Linux (reference deployment):** systemd unit with `User=myapp`, `Group=myapp-proxy` (shared only with the proxy user),
 `RuntimeDirectory=myapp`, `RuntimeDirectoryMode=0750`, `UMask=0077`, `Environment=ASPNETCORE_ENVIRONMENT=Production`; the proxy

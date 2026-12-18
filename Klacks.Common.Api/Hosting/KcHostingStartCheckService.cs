@@ -39,6 +39,13 @@ public sealed class KcHostingStartCheckService(
     IOptions<KlacksCommonOptions> options,
     ILoggerFactory loggers) : IHostedLifecycleService
 {
+    internal const string PermissionsPolicyMessage =
+        "Permissions-Policy sent by the library: {PermissionsPolicy} ({Source}); a Permissions-Policy the app sets on an answer itself wins.";
+
+    private const string NoPermissionsPolicy = "none";
+    private const string AutomaticSource = "automatic by the speech area";
+    private const string OptionSource = "Hosting.PermissionsPolicy";
+
     public Task StartingAsync(CancellationToken cancellationToken)
     {
         var hosting = options.Value.Hosting;
@@ -79,6 +86,14 @@ public sealed class KcHostingStartCheckService(
         foreach (var warning in KcHostingWarnings.Find(hosting, allowedHosts))
         {
             logger.LogWarning("{HostingWarning}", warning);
+        }
+
+        if (HasWebServer())
+        {
+            logger.LogInformation(
+                PermissionsPolicyMessage,
+                hosting.EffectivePermissionsPolicy(options.Value.Speech.Enabled) ?? NoPermissionsPolicy,
+                hosting.PermissionsPolicy is null ? AutomaticSource : OptionSource);
         }
 
         return Task.CompletedTask;

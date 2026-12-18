@@ -3,7 +3,9 @@
 using System.Net;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +110,78 @@ public class LocalModeTests
         await using var blank = await StartAsync(hosting => hosting.PermissionsPolicy = " ");
         using var none = await SendAsync(blank, HttpMethod.Get, "127.0.0.1:5180", origin: null);
         none.Headers.Contains(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_speech_app_without_an_option_allows_its_own_microphone_and_says_so_at_the_start()
+    {
+        var logs = new LogCapture();
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            _ => { }, logs: logs, pipeline: web => web.MapGet(WritePath, () => "ok"), speech: true);
+
+        using var answer = await SendAsync(app, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+
+        answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single().ShouldBe(KcHostingOptions.PermissionsPolicyWithMicrophone);
+        logs.Messages.ShouldContain(message =>
+            message.Contains("Permissions-Policy", StringComparison.Ordinal)
+            && message.Contains(KcHostingOptions.PermissionsPolicyWithMicrophone, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task An_explicit_option_wins_over_the_speech_default()
+    {
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            hosting => hosting.PermissionsPolicy = KcHostingOptions.DefaultPermissionsPolicy,
+            pipeline: web => web.MapGet(WritePath, () => "ok"),
+            speech: true);
+
+        using var answer = await SendAsync(app, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+
+        answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).Single().ShouldBe(KcHostingOptions.DefaultPermissionsPolicy);
+    }
+
+    [Test]
+    public async Task An_app_without_speech_logs_the_policy_that_denies_the_microphone()
+    {
+        var logs = new LogCapture();
+        await using var app = await HostingStartCheckTests.StartWebAsync(_ => { }, logs: logs);
+
+        logs.Messages.ShouldContain(message =>
+            message.Contains("Permissions-Policy", StringComparison.Ordinal)
+            && message.Contains(KcHostingOptions.DefaultPermissionsPolicy, StringComparison.Ordinal));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_permissions_policy_the_app_sets_in_its_own_middleware_is_the_only_one(bool atStarting)
+    {
+        await using var app = await HostingStartCheckTests.StartWebAsync(
+            _ => { },
+            pipeline: web =>
+            {
+                web.Use((context, next) =>
+                {
+                    if (atStarting)
+                    {
+                        context.Response.OnStarting(() =>
+                        {
+                            context.Response.Headers.Append(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName, "camera=()");
+                            return Task.CompletedTask;
+                        });
+                    }
+                    else
+                    {
+                        context.Response.Headers.Append(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName, "camera=()");
+                    }
+
+                    return next(context);
+                });
+                web.MapGet(WritePath, () => "ok");
+            });
+
+        using var answer = await SendAsync(app, HttpMethod.Get, "127.0.0.1:5180", origin: null);
+
+        answer.Headers.GetValues(KcSecurityHeadersMiddleware.PermissionsPolicyHeaderName).ShouldBe(["camera=()"]);
     }
 
     [Test]

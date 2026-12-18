@@ -53,7 +53,8 @@ internal sealed class ServerModeHost : IAsyncDisposable
         Action<IWebHostBuilder>? webHost = null,
         Action<WebApplication>? beforeStart = null,
         bool mcp = false,
-        bool keyRingWithoutPrivateKey = false)
+        bool keyRingWithoutPrivateKey = false,
+        bool speech = false)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
         var ring = Path.Combine(folder, "keyring");
@@ -81,7 +82,7 @@ internal sealed class ServerModeHost : IAsyncDisposable
         services?.Invoke(builder.Services);
         void Configure(KlacksCommonOptions options)
         {
-            options.Speech.Enabled = false;
+            options.Speech.Enabled = speech;
             options.Hosting.Mode = KcHostingMode.Server;
             options.Hosting.PublicOrigin = PublicOrigin;
             options.Hosting.KeyRingPath = ring;
@@ -102,6 +103,12 @@ internal sealed class ServerModeHost : IAsyncDisposable
                 options.Mcp.SingleOwner = true;
                 KcMcpOptionsTests.Valid(options.Mcp);
             });
+        }
+        else if (speech)
+        {
+            builder.Services.AddDbContext<SpeechOnlyTestDbContext>(
+                options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
+            builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(Configure);
         }
         else
         {

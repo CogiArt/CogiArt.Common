@@ -22,10 +22,10 @@ public sealed class KcHostingOptions
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
         "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
-    /// <summary>The default denies the microphone too: an app that records speech in the browser opts in with <see cref="PermissionsPolicyWithMicrophone"/>.</summary>
+    /// <summary>The automatic policy of an app without the speech area: it denies the microphone too.</summary>
     public const string DefaultPermissionsPolicy = "microphone=(), camera=(), geolocation=()";
 
-    /// <summary>The policy for an app that records speech in the browser (its own page may use the microphone); set it as <see cref="PermissionsPolicy"/>.</summary>
+    /// <summary>The automatic policy of an app with the speech area on: its own page may use the microphone.</summary>
     public const string PermissionsPolicyWithMicrophone = "microphone=(self), camera=(), geolocation=()";
 
     public const string ModeOutsideCallbackMessage =
@@ -117,7 +117,21 @@ public sealed class KcHostingOptions
 
     public string ContentSecurityPolicy { get; set; } = DefaultContentSecurityPolicy;
 
-    public string PermissionsPolicy { get; set; } = DefaultPermissionsPolicy;
+    /// <summary>
+    /// The <c>Permissions-Policy</c> header of both modes. Null (default) = automatic: <see cref="PermissionsPolicyWithMicrophone"/> when
+    /// the speech area is on, else <see cref="DefaultPermissionsPolicy"/>; blank sends none; any other value is sent as it is. A
+    /// <c>Permissions-Policy</c> the app sets on the answer itself always wins (never a second header).
+    /// </summary>
+    public string? PermissionsPolicy { get; set; }
+
+    /// <summary>The policy the library sends; null when it sends none.</summary>
+    /// <param name="speechEnabled">True when the app has the speech area on</param>
+    public string? EffectivePermissionsPolicy(bool speechEnabled) => PermissionsPolicy switch
+    {
+        null => speechEnabled ? PermissionsPolicyWithMicrophone : DefaultPermissionsPolicy,
+        var value when string.IsNullOrWhiteSpace(value) => null,
+        var value => value,
+    };
 
     public bool IsServer => Mode == KcHostingMode.Server;
 

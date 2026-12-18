@@ -105,7 +105,8 @@ public class HostingStartCheckTests
         Dictionary<string, string?>? configuration = null,
         LogCapture? logs = null,
         Action<IServiceCollection>? services = null,
-        Action<WebApplication>? pipeline = null)
+        Action<WebApplication>? pipeline = null,
+        bool speech = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseTestServer();
@@ -120,12 +121,21 @@ public class HostingStartCheckTests
             builder.Configuration.AddInMemoryCollection(configuration);
         }
 
-        builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(options => options.UseNpgsql(ClosedDatabase).UseSnakeCaseNamingConvention());
-        builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(options =>
+        if (speech)
         {
-            options.Speech.Enabled = false;
-            configure(options.Hosting);
-        });
+            builder.Services.AddDbContext<SpeechOnlyTestDbContext>(options => options.UseNpgsql(ClosedDatabase).UseSnakeCaseNamingConvention());
+            builder.Services.AddKlacksCommon<SpeechOnlyTestDbContext>(options => configure(options.Hosting));
+        }
+        else
+        {
+            builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(options => options.UseNpgsql(ClosedDatabase).UseSnakeCaseNamingConvention());
+            builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(options =>
+            {
+                options.Speech.Enabled = false;
+                configure(options.Hosting);
+            });
+        }
+
         services?.Invoke(builder.Services);
         var app = builder.Build();
         pipeline?.Invoke(app);

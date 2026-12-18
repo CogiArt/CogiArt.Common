@@ -177,6 +177,42 @@ public class ServerPipelineTests
     }
 
     [Test]
+    public async Task A_speech_app_without_an_option_allows_its_own_microphone()
+    {
+        await using var host = await ServerModeHost.StartAsync(map: MapEcho, speech: true);
+
+        (await PublicClient(host).GetAsync(EchoPath)).Headers.GetValues("Permissions-Policy").Single()
+            .ShouldBe(KcHostingOptions.PermissionsPolicyWithMicrophone);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_permissions_policy_the_app_sets_in_its_own_middleware_is_the_only_one(bool atStarting)
+    {
+        await using var host = await StartAsync(map: app => app.Use((context, next) =>
+        {
+            if (atStarting)
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.Append("Permissions-Policy", "camera=()");
+                    return Task.CompletedTask;
+                });
+            }
+            else
+            {
+                context.Response.Headers.Append("Permissions-Policy", "camera=()");
+            }
+
+            return next(context);
+        }));
+
+        var answer = await PublicClient(host).GetAsync(EchoPath);
+
+        answer.Headers.GetValues("Permissions-Policy").ShouldBe(["camera=()"]);
+    }
+
+    [Test]
     public async Task The_local_mode_adds_no_step()
     {
         await using var app = await HostingStartCheckTests.StartWebAsync(
