@@ -8,6 +8,7 @@ using Klacks.Common.Api.Core.Text;
 using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.McpClient.Service;
 using Klacks.Common.Api.McpClient.Store;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 
@@ -20,7 +21,9 @@ namespace Klacks.Common.Api.McpClient.Tools;
 /// <c>McpClient.MaxToolsPerConnection</c> store nothing (TooManyTools). A tool whose key would not be a usable tool name, whose description
 /// or schema is too long is Unusable. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
 /// meanwhile), Allowed only for a tool whose hints say it only reads and destroys nothing; accepting under a new server name first
-/// forgets every other acceptance of the connection. Every step writes an audit row without any secret.
+/// forgets every other acceptance of the connection. Every step writes an audit row without any secret. When the connection's address or
+/// token changed while a test, refresh or acceptance ran (its <c>EndpointVersion</c> moved), nothing of it is stored and the connection
+/// is reloaded as stored; an acceptance then answers ToolChangedMeanwhile.
 /// </summary>
 /// <param name="repository">The area's store</param>
 /// <param name="owner">The current owner</param>
@@ -48,7 +51,11 @@ public sealed partial class McpClientToolService(
             : await remote.TestAsync(connection.BaseUrl, token, Settings.CheckDeadlineSeconds, cancellationToken);
         var status = Store(connection, result.Value, result.Failure);
         repository.AddAudit(Audit(McpClientAuditKind.Test, connection, status, result.DurationMs));
-        await repository.SaveAsync();
+        if (!await SavedAsync(connection))
+        {
+            status = connection.LastStatus;
+        }
+
         return new McpClientCheckResult(status, connection.ServerName, connection.ServerVersion, connection.ProtocolVersion, result.DurationMs);
     }
 
@@ -95,8 +102,7 @@ public sealed partial class McpClientToolService(
         }
 
         repository.AddAudit(Audit(McpClientAuditKind.RefreshTools, connection, status, result.DurationMs));
-        await repository.SaveAsync();
-        return (status, result.DurationMs);
+        return await SavedAsync(connection) ? (status, result.DurationMs) : (connection.LastStatus, result.DurationMs);
     }
 
     public async Task<IReadOnlyList<McpClientToolSummary>?> ToolsAsync(Guid connectionId, CancellationToken cancellationToken)
@@ -144,8 +150,7 @@ public sealed partial class McpClientToolService(
             OwnerId = connection.OwnerId, OccurredUtc = Now(), Kind = McpClientAuditKind.PolicyChanged, ConnectionId = connection.Id, ConnectionName = connection.Name,
             ToolName = tool.Name, Policy = policy,
         });
-        await repository.SaveAsync();
-        return McpClientPolicyOutcome.Saved;
+        return await SavedAsync(connection) ? McpClientPolicyOutcome.Saved : McpClientPolicyOutcome.ToolChangedMeanwhile;
     }
 
     public override string ToString() => nameof(McpClientToolService);
@@ -181,6 +186,20 @@ public sealed partial class McpClientToolService(
     };
 
     private KcMcpClientOptions Settings => options.Value.McpClient;
+
+    private async Task<bool> SavedAsync(McpClientConnection connection)
+    {
+        try
+        {
+            await repository.SaveAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await repository.DiscardAsync(connection);
+            return false;
+        }
+    }
 
     private static McpClientRemoteResult<T> Unreadable<T>()
         where T : class => new(null, McpClientRemoteFailure.TokenUnreadable, 0);

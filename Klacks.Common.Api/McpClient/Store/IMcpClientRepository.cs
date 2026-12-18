@@ -36,6 +36,12 @@ public interface IMcpClientRepository
 
     Task SaveAsync();
 
+    /// <summary>
+    /// After a save failed because the connection's address or token changed meanwhile: drops the unsaved changes of this connection, its
+    /// tools and the new audit rows, and reloads the connection as stored.
+    /// </summary>
+    Task DiscardAsync(McpClientConnection connection);
+
     Task<IReadOnlyList<McpClientCall>> AuditAsync(int ownerId, Guid? connectionId, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<int> CountAuditAsync(int ownerId, Guid? connectionId, CancellationToken cancellationToken);

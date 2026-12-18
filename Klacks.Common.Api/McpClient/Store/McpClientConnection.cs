@@ -31,6 +31,9 @@ public class McpClientConnection
 
     public DateTime TokenSetUtc { get; set; }
 
+    /// <summary>Counts address and token changes; a concurrency token, so a refresh begun before a change stores nothing.</summary>
+    public int EndpointVersion { get; set; }
+
     public bool Enabled { get; set; } = true;
 
     [MaxLength(McpClientFieldLimits.ServerNameLength)]

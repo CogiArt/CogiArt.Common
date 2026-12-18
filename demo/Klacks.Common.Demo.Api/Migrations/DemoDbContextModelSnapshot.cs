@@ -835,6 +835,11 @@ namespace Klacks.Common.Demo.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<int>("EndpointVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("endpoint_version");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(12)

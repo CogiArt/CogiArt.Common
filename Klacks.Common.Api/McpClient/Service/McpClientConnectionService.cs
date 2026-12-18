@@ -208,6 +208,7 @@ public sealed class McpClientConnectionService(
         connection.DisplaySuffix = McpClientInputRules.DisplaySuffix(token);
         connection.TokenSetUtc = now;
         connection.UpdatedUtc = now;
+        connection.EndpointVersion++;
     }
 
     private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection) =>

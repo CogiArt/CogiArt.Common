@@ -22,6 +22,7 @@ internal static class McpClientModelConfiguration
         {
             entity.ToTable(McpClientTables.Connection, table => table.HasCheckConstraint(McpClientTables.KeyCheckName, McpClientTables.KeyCheck));
             entity.HasIndex(connection => new { connection.OwnerId, connection.Key }).IsUnique().HasDatabaseName(McpClientTables.OwnerKeyIndex);
+            entity.Property(connection => connection.EndpointVersion).IsConcurrencyToken();
         });
         modelBuilder.Entity<McpClientTool>(entity =>
         {

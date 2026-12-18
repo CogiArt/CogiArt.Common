@@ -98,6 +98,34 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
 
     public Task SaveAsync() => context.SaveChangesAsync(CancellationToken.None);
 
+    public async Task DiscardAsync(McpClientConnection connection)
+    {
+        foreach (var entry in context.ChangeTracker.Entries().ToList())
+        {
+            var mine = entry.Entity switch
+            {
+                McpClientTool tool => tool.ConnectionId == connection.Id,
+                McpClientCall => entry.State == EntityState.Added,
+                _ => false,
+            };
+            if (!mine)
+            {
+                continue;
+            }
+
+            if (entry.State == EntityState.Added)
+            {
+                entry.State = EntityState.Detached;
+            }
+            else
+            {
+                await entry.ReloadAsync();
+            }
+        }
+
+        await context.Entry(connection).ReloadAsync();
+    }
+
     public async Task<IReadOnlyList<McpClientCall>> AuditAsync(
         int ownerId, Guid? connectionId, int page, int pageSize, CancellationToken cancellationToken) =>
         await Owned(ownerId, connectionId).OrderByDescending(row => row.OccurredUtc).ThenByDescending(row => row.Id)

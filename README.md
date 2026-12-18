@@ -1963,6 +1963,11 @@ add (tools New and Off, token only as last four), Allowed refused for the writin
 untrusted, write call waiting, confirmed once, second confirmation not found, repeated write, secret scan, unknown tool, audit without
 secrets, delete (all 18 steps passed on 2026-12-18, demo on its own port and database next to another running demo).
 
+**Overlapping changes.** `mcp_client_connection.endpoint_version` counts address and token changes and is a concurrency token: a test,
+refresh or acceptance that began before such a change stores nothing of the old server (the connection is reloaded as stored; an
+acceptance answers 409 like a tool changed meanwhile). A rename or switch-off that collides with an address change in the same instant
+still ends in a 500 (owner retries).
+
 #### Not verified / residual risks
 
 - **Loopback port squatting.** Over plain http on loopback, another local program that listens on the other app's port while that app

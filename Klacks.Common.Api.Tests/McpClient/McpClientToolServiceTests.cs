@@ -7,6 +7,8 @@ using Klacks.Common.Api.Tests.Integration;
 using Klacks.Common.Api.Tests.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
+using Klacks.Common.Api.Core;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
 namespace Klacks.Common.Api.Tests.McpClient;
@@ -164,6 +166,28 @@ public class McpClientToolServiceTests
         var after = (await Tools.ToolsAsync(_connectionId, CancellationToken.None))!;
         after.Single(tool => tool.Name == McpPeerHost.WriteToolName).State.ShouldBe(McpClientToolState.New);
         after.Single(tool => tool.Name == McpPeerHost.ReadToolName).EffectivePolicy.ShouldBe(McpClientToolPolicy.Allowed);
+    }
+
+    [Test]
+    public async Task A_refresh_that_overlaps_an_address_change_stores_nothing_of_the_old_server()
+    {
+        var scope = _services.CreateScope().ServiceProvider;
+        var tools = scope.GetRequiredService<McpClientToolService>();
+        var connection = (await scope.GetRequiredService<IMcpClientRepository>().FindAsync(
+            scope.GetRequiredService<ICurrentOwnerId>().Value, _connectionId, CancellationToken.None))!;
+        var listing = await tools.FetchAsync(connection, CancellationToken.None);
+        await using var moved = await McpPeerHost.StartAsync("moved_token_tools_1", "moved-server");
+        (await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, moved.BaseUrl, "moved_token_tools_1")).Outcome
+            .ShouldBe(McpClientConnectionOutcome.Saved);
+
+        await tools.ApplyAsync(connection, listing, CancellationToken.None);
+
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var stored = await context.Set<McpClientConnection>().AsNoTracking().SingleAsync(row => row.Id == _connectionId);
+        stored.BaseUrl.ShouldBe(moved.BaseUrl);
+        stored.ServerName.ShouldBeNull();
+        stored.LastStatus.ShouldBe(McpClientConnectionStatus.NeverChecked);
+        (await context.Set<McpClientTool>().CountAsync(row => row.ConnectionId == _connectionId)).ShouldBe(0);
     }
 
     private async Task AcceptReadToolAsync()
