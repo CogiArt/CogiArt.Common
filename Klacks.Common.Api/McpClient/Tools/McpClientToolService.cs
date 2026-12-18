@@ -1,0 +1,271 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Core.Text;
+using Klacks.Common.Api.McpClient.Remote;
+using Klacks.Common.Api.McpClient.Service;
+using Klacks.Common.Api.McpClient.Store;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
+
+namespace Klacks.Common.Api.McpClient.Tools;
+
+/// <summary>
+/// The owner's test, tool refresh and tool policies. A test opens the connection and stores what the server said about itself; a refresh
+/// also stores the listed tools: a new name is a new tool (state New, policy Off), a known tool keeps its acceptance only while its
+/// fingerprint is unchanged (otherwise it is Changed and runs no more), a tool the server no longer lists is Gone; more tools than
+/// <c>McpClient.MaxToolsPerConnection</c> store nothing (TooManyTools). A tool whose key would not be a usable tool name, whose description
+/// or schema is too long is Unusable. Setting Confirm or Allowed accepts exactly the fingerprint the owner looked at (409 when it changed
+/// meanwhile), Allowed only for a tool whose hints say it only reads and destroys nothing; accepting under a new server name first
+/// forgets every other acceptance of the connection. Every step writes an audit row without any secret.
+/// </summary>
+/// <param name="repository">The area's store</param>
+/// <param name="owner">The current owner</param>
+/// <param name="protector">Opens the stored token</param>
+/// <param name="remote">The remote client</param>
+/// <param name="options">The library options</param>
+/// <param name="time">The clock</param>
+public sealed partial class McpClientToolService(
+    IMcpClientRepository repository, ICurrentOwnerId owner, McpClientTokenProtector protector, RemoteMcpServerClient remote,
+    IOptions<KlacksCommonOptions> options, TimeProvider time)
+{
+    public const string KeySeparator = "__";
+    private const int MaxToolKeyLength = 64;
+
+    public async Task<McpClientCheckResult?> TestAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await repository.FindAsync(owner.Value, connectionId, cancellationToken) is not { } connection)
+        {
+            return null;
+        }
+
+        var result = await remote.TestAsync(connection.BaseUrl, protector.Unprotect(connection.TokenProtected), Settings.CheckDeadlineSeconds, cancellationToken);
+        var status = Store(connection, result.Value, result.Failure);
+        repository.AddAudit(Audit(McpClientAuditKind.Test, connection, status, result.DurationMs));
+        await repository.SaveAsync();
+        return new McpClientCheckResult(status, connection.ServerName, connection.ServerVersion, connection.ProtocolVersion, result.DurationMs);
+    }
+
+    public async Task<McpClientCheckResult?> RefreshAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await repository.FindAsync(owner.Value, connectionId, cancellationToken) is not { } connection)
+        {
+            return null;
+        }
+
+        var (status, durationMs) = await RefreshAsync(connection, cancellationToken);
+        var tools = await repository.ToolsAsync(connection.Id, cancellationToken);
+        return new McpClientCheckResult(
+            status, connection.ServerName, connection.ServerVersion, connection.ProtocolVersion, durationMs,
+            tools.Select(tool => Summary(tool, connection)).ToList());
+    }
+
+    /// <summary>Refreshes one connection's tools (also used by the catalogue) and writes its audit row.</summary>
+    public async Task<(McpClientConnectionStatus Status, int DurationMs)> RefreshAsync(McpClientConnection connection, CancellationToken cancellationToken)
+    {
+        var settings = Settings;
+        var result = await remote.ListAsync(
+            connection.BaseUrl, protector.Unprotect(connection.TokenProtected), settings.MaxToolsPerConnection, settings.CheckDeadlineSeconds, cancellationToken);
+        var status = Store(connection, result.Value?.Server, result.Failure);
+        if (result.Value is { } listing && status == McpClientConnectionStatus.Ok)
+        {
+            if (listing.Tools.Count > settings.MaxToolsPerConnection)
+            {
+                status = McpClientConnectionStatus.TooManyTools;
+                connection.LastStatus = status;
+            }
+            else
+            {
+                await StoreToolsAsync(connection, listing.Tools, cancellationToken);
+            }
+        }
+
+        repository.AddAudit(Audit(McpClientAuditKind.RefreshTools, connection, status, result.DurationMs));
+        await repository.SaveAsync();
+        return (status, result.DurationMs);
+    }
+
+    public async Task<IReadOnlyList<McpClientToolSummary>?> ToolsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await repository.FindAsync(owner.Value, connectionId, cancellationToken) is not { } connection)
+        {
+            return null;
+        }
+
+        return (await repository.ToolsAsync(connection.Id, cancellationToken)).Select(tool => Summary(tool, connection)).ToList();
+    }
+
+    public async Task<McpClientPolicyOutcome> SetPolicyAsync(Guid toolId, McpClientToolPolicy policy, string? fingerprint)
+    {
+        var none = CancellationToken.None;
+        if (await repository.FindToolAsync(owner.Value, toolId, none) is not { } tool
+            || await repository.FindAsync(owner.Value, tool.ConnectionId, none) is not { } connection)
+        {
+            return McpClientPolicyOutcome.NotFound;
+        }
+
+        if (policy != McpClientToolPolicy.Off)
+        {
+            if (McpClientToolStates.Of(tool) is McpClientToolState.Gone or McpClientToolState.Unusable)
+            {
+                return McpClientPolicyOutcome.ToolNotAcceptable;
+            }
+
+            if (!string.Equals(fingerprint, tool.SeenFingerprint, StringComparison.Ordinal))
+            {
+                return McpClientPolicyOutcome.ToolChangedMeanwhile;
+            }
+
+            if (policy == McpClientToolPolicy.Allowed && !McpClientToolStates.MayBeAllowed(tool))
+            {
+                return McpClientPolicyOutcome.PolicyNotAllowed;
+            }
+
+            await AcceptAsync(tool, connection);
+        }
+
+        tool.Policy = policy;
+        repository.AddAudit(new McpClientCall
+        {
+            OccurredUtc = Now(), Kind = McpClientAuditKind.PolicyChanged, ConnectionId = connection.Id, ConnectionName = connection.Name,
+            ToolName = tool.Name, Policy = policy,
+        });
+        await repository.SaveAsync();
+        return McpClientPolicyOutcome.Saved;
+    }
+
+    public override string ToString() => nameof(McpClientToolService);
+
+    internal static McpClientToolSummary Summary(McpClientTool tool, McpClientConnection connection)
+    {
+        var accepted = tool.AcceptedFingerprint is null
+            ? null
+            : new McpClientAcceptedTool(tool.AcceptedTitle, tool.AcceptedDescription ?? string.Empty, Schema(tool.AcceptedInputSchema));
+        var mayBeAllowed = McpClientToolStates.MayBeAllowed(tool);
+        return new McpClientToolSummary(
+            tool.Id, tool.Name, tool.Title, tool.Description, Schema(tool.InputSchema),
+            new McpClientToolHints(tool.ReadOnlyHint, tool.DestructiveHint, tool.IdempotentHint, tool.OpenWorldHint), McpClientToolStates.Of(tool),
+            tool.Policy, McpClientToolStates.Effective(tool, connection), mayBeAllowed ? McpClientToolPolicy.Allowed : McpClientToolPolicy.Confirm,
+            mayBeAllowed, tool.SeenFingerprint, accepted, tool.UnusableReason, tool.FirstSeenUtc, tool.LastSeenUtc, tool.AcceptedUtc, tool.GoneUtc);
+    }
+
+    internal static JsonElement Schema(string? json) =>
+        string.IsNullOrEmpty(json) ? default : JsonDocument.Parse(json).RootElement.Clone();
+
+    internal static McpClientConnectionStatus StatusOf(McpClientRemoteFailure? failure) => failure switch
+    {
+        null => McpClientConnectionStatus.Ok,
+        McpClientRemoteFailure.Unauthorized => McpClientConnectionStatus.Unauthorized,
+        McpClientRemoteFailure.AddressRefused => McpClientConnectionStatus.AddressRefused,
+        McpClientRemoteFailure.Redirected => McpClientConnectionStatus.Redirected,
+        McpClientRemoteFailure.Timeout or McpClientRemoteFailure.Busy => McpClientConnectionStatus.Timeout,
+        McpClientRemoteFailure.TooLarge => McpClientConnectionStatus.TooLarge,
+        McpClientRemoteFailure.ServerError => McpClientConnectionStatus.ServerError,
+        McpClientRemoteFailure.ProtocolError => McpClientConnectionStatus.ProtocolError,
+        _ => McpClientConnectionStatus.Unreachable,
+    };
+
+    private KcMcpClientOptions Settings => options.Value.McpClient;
+
+    private async Task AcceptAsync(McpClientTool tool, McpClientConnection connection)
+    {
+        if (McpClientToolStates.ServerChanged(connection))
+        {
+            foreach (var other in await repository.ToolsAsync(connection.Id, CancellationToken.None))
+            {
+                if (other.Id != tool.Id)
+                {
+                    McpClientConnectionService.Forget(other);
+                }
+            }
+        }
+
+        tool.AcceptedFingerprint = tool.SeenFingerprint;
+        tool.AcceptedTitle = tool.Title;
+        tool.AcceptedDescription = tool.Description;
+        tool.AcceptedInputSchema = tool.InputSchema;
+        tool.AcceptedReadOnlyHint = McpClientToolStates.MayBeAllowed(tool);
+        tool.AcceptedUtc = Now();
+        connection.AcceptedServerName = connection.ServerName;
+        connection.AcceptedServerVersion = connection.ServerVersion;
+    }
+
+    private McpClientConnectionStatus Store(McpClientConnection connection, McpClientServerInfo? server, McpClientRemoteFailure? failure)
+    {
+        var status = StatusOf(failure);
+        connection.LastStatus = status;
+        connection.LastCheckedUtc = Now();
+        if (server is not null)
+        {
+            connection.ServerName = Clip(server.Name, McpClientFieldLimits.ServerNameLength);
+            connection.ServerVersion = Clip(server.Version, McpClientFieldLimits.ServerVersionLength);
+            connection.ProtocolVersion = Clip(server.ProtocolVersion, McpClientFieldLimits.ProtocolVersionLength);
+        }
+
+        return status;
+    }
+
+    private async Task StoreToolsAsync(McpClientConnection connection, IReadOnlyList<Tool> listed, CancellationToken cancellationToken)
+    {
+        var now = Now();
+        var known = (await repository.ToolsAsync(connection.Id, cancellationToken)).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tool in listed.Where(tool => tool.Name is { Length: > 0 and <= McpClientFieldLimits.ToolNameLength }))
+        {
+            if (!seen.Add(tool.Name))
+            {
+                continue;
+            }
+
+            if (!known.TryGetValue(tool.Name, out var row))
+            {
+                row = new McpClientTool { Id = Guid.NewGuid(), ConnectionId = connection.Id, Name = tool.Name, FirstSeenUtc = now, Policy = McpClientToolPolicy.Off };
+                repository.AddTool(row);
+            }
+
+            Seen(row, tool, connection.Key, now);
+        }
+
+        foreach (var gone in known.Values.Where(tool => !seen.Contains(tool.Name) && tool.GoneUtc is null))
+        {
+            gone.GoneUtc = now;
+        }
+    }
+
+    private void Seen(McpClientTool row, Tool tool, string connectionKey, DateTime now)
+    {
+        var schema = tool.InputSchema.ValueKind == JsonValueKind.Undefined ? "{}" : tool.InputSchema.GetRawText();
+        var description = tool.Description ?? string.Empty;
+        row.Title = Clean(tool.Title, McpClientFieldLimits.ToolTitleLength, allowLineBreaks: false);
+        row.Description = Clean(description, Settings.MaxToolDescriptionChars, allowLineBreaks: true) ?? string.Empty;
+        row.InputSchema = Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? "{}" : schema;
+        row.ReadOnlyHint = tool.Annotations?.ReadOnlyHint;
+        row.DestructiveHint = tool.Annotations?.DestructiveHint;
+        row.IdempotentHint = tool.Annotations?.IdempotentHint;
+        row.OpenWorldHint = tool.Annotations?.OpenWorldHint;
+        row.SeenFingerprint = McpClientToolFingerprint.Of(tool);
+        row.LastSeenUtc = now;
+        row.GoneUtc = null;
+        row.UnusableReason = !ToolKeyPattern().IsMatch(connectionKey + KeySeparator + tool.Name) || connectionKey.Length + KeySeparator.Length + tool.Name.Length > MaxToolKeyLength
+            ? McpClientToolUnusableReason.NameNotUsable
+            : description.Length > Settings.MaxToolDescriptionChars
+                ? McpClientToolUnusableReason.DescriptionTooLong
+                : Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? McpClientToolUnusableReason.SchemaTooLarge : null;
+    }
+
+    private static string? Clean(string? text, int maxLength, bool allowLineBreaks) =>
+        text is null ? null : TextSanitizer.Clean(TextSanitizer.RemoveFormatCharacters(text), maxLength, allowLineBreaks);
+
+    private static string? Clip(string? text, int maxLength) => text is null ? null : TextSanitizer.CleanName(text, maxLength);
+
+    private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection, McpClientConnectionStatus status, int durationMs) =>
+        new() { OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name, Outcome = (short)status, DurationMs = durationMs };
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+
+    [GeneratedRegex(@"^[a-zA-Z0-9_-]{1,64}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ToolKeyPattern();
+}

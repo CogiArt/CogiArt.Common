@@ -4,6 +4,7 @@ using Klacks.Common.Api.McpClient.Address;
 using Klacks.Common.Api.McpClient.Remote;
 using Klacks.Common.Api.McpClient.Service;
 using Klacks.Common.Api.McpClient.Store;
+using Klacks.Common.Api.McpClient.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +29,7 @@ internal static class McpClientServiceCollectionExtensions
         services.TryAddSingleton<McpClientTokenProtector>();
         services.TryAddSingleton<McpClientSelfAddressReader>();
         services.TryAddScoped<McpClientConnectionService>();
+        services.TryAddScoped<McpClientToolService>();
         services.TryAddSingleton<McpClientConcurrencyGate>();
         services.TryAddSingleton<RemoteMcpServerClient>();
         services.AddMcpClientHttpClient();

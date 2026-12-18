@@ -1,0 +1,17 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Klacks.Common.Api.McpClient.Store;
+
+namespace Klacks.Common.Api.McpClient.Tools;
+
+/// <summary>
+/// A tool as the owner's tool list shows it: what the server lists now (title, description, schema, hints, fingerprint), its state,
+/// the stored and the effective policy, the policy suggested for accepting it (Allowed only for a tool that says it only reads and
+/// destroys nothing), the accepted snapshot (null before the first acceptance) and the times.
+/// </summary>
+public sealed record McpClientToolSummary(
+    Guid Id, string Name, string? Title, string Description, JsonElement InputSchema, McpClientToolHints Hints, McpClientToolState State,
+    McpClientToolPolicy Policy, McpClientToolPolicy EffectivePolicy, McpClientToolPolicy SuggestedPolicy, bool MayBeAllowed,
+    string SeenFingerprint, McpClientAcceptedTool? Accepted, McpClientToolUnusableReason? UnusableReason, DateTime FirstSeenUtc,
+    DateTime LastSeenUtc, DateTime? AcceptedUtc, DateTime? GoneUtc);
