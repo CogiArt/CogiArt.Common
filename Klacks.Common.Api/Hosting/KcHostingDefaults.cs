@@ -23,6 +23,7 @@ public static class KcHostingDefaults
     public const string LocalhostName = "localhost";
     public const string SchemeDelimiter = "://";
     public const string UnixSocketHostPrefix = "unix:/";
+    public const string UnixSocketAddressPrefix = "unix:";
     public const string NamedPipeHostPrefix = "pipe:/";
     public const char UnixSocketPathEnd = ':';
     public const int ForwardLimit = 1;

@@ -1,0 +1,115 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Common.Api.Core;
+using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Klacks.Common.Api.Tests.Hosting;
+
+/// <summary>
+/// A web host in the server mode with everything the start check needs: public origin <see cref="PublicOrigin"/>, a key ring in its own
+/// temporary folder protected by a test certificate, the Production environment, speech off, the database port closed (only the model
+/// is read). By default it runs on the test server (whose connections have no client address, like the Unix socket) with the socket URL
+/// in <c>urls</c>, so the socket is the trusted proxy; <c>kestrel</c> runs it on real Kestrel instead. The test maps its routes and may
+/// add middleware in front of them; a configuration and hosting changes are applied last.
+/// </summary>
+internal sealed class ServerModeHost : IAsyncDisposable
+{
+    internal const string PublicOrigin = "https://app.example.org";
+    internal const string PublicHost = "app.example.org";
+    internal const string SocketUrl = "http://unix:/run/app/api.sock";
+
+    private readonly string _folder;
+
+    private ServerModeHost(WebApplication app, string folder)
+    {
+        App = app;
+        _folder = folder;
+    }
+
+    internal WebApplication App { get; }
+
+    internal static async Task<ServerModeHost> StartAsync(
+        Action<WebApplication>? map = null,
+        Action<KcHostingOptions>? hosting = null,
+        Dictionary<string, string?>? configuration = null,
+        bool kestrel = false,
+        LogCapture? logs = null,
+        Action<IServiceCollection>? services = null,
+        Action<IWebHostBuilder>? webHost = null)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
+        var ring = Path.Combine(folder, "keyring");
+        var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(folder, "cert")));
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        if (!kestrel)
+        {
+            builder.WebHost.UseTestServer();
+            builder.Configuration["urls"] = SocketUrl;
+        }
+
+        webHost?.Invoke(builder.WebHost);
+        builder.Logging.ClearProviders();
+        if (logs is not null)
+        {
+            builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
+        }
+
+        if (configuration is not null)
+        {
+            builder.Configuration.AddInMemoryCollection(configuration);
+        }
+
+        builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(ring)).ProtectKeysWithCertificate(certificate);
+        builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(
+            options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
+        services?.Invoke(builder.Services);
+        builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(options =>
+        {
+            options.Speech.Enabled = false;
+            options.Hosting.Mode = KcHostingMode.Server;
+            options.Hosting.PublicOrigin = PublicOrigin;
+            options.Hosting.KeyRingPath = ring;
+            hosting?.Invoke(options.Hosting);
+        });
+        var app = builder.Build();
+        map?.Invoke(app);
+        try
+        {
+            await app.StartAsync();
+            return new ServerModeHost(app, folder);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            DeleteFolder(folder);
+            throw;
+        }
+    }
+
+    internal HttpClient Client() => App.GetTestClient();
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        DeleteFolder(_folder);
+    }
+
+    private static void DeleteFolder(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}

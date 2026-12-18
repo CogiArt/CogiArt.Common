@@ -78,6 +78,11 @@ public sealed record KcListeners(
     /// <param name="url">A binding URL</param>
     public static bool IsNamedPipeUrl(string url) => HostPart(url)?.StartsWith(KcHostingDefaults.NamedPipeHostPrefix, StringComparison.Ordinal) == true;
 
+    /// <summary>True when a bound address (as Kestrel reports it, <c>http://unix:/path</c> or <c>http://unix:C:\path</c>) is a Unix domain socket.</summary>
+    /// <param name="address">A bound address</param>
+    public static bool IsUnixSocketAddress(string address) =>
+        HostPart(address)?.StartsWith(KcHostingDefaults.UnixSocketAddressPrefix, StringComparison.Ordinal) == true;
+
     /// <summary>The socket file of a Unix domain socket URL (Kestrel ends the path at the next colon); null otherwise.</summary>
     /// <param name="url">A binding URL</param>
     public static string? UnixSocketPathOf(string url)

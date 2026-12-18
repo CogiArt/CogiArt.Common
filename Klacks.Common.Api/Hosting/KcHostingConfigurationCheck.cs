@@ -41,6 +41,8 @@ public static class KcHostingConfigurationCheck
         "The API must not listen on a named pipe in the server mode: a pipe connection has no client address and would be trusted as the proxy.";
     public const string AllowedHostsProblem =
         "AllowedHosts must be empty, loopback names only, or exactly the host of Hosting.PublicOrigin in the server mode; the library sets it to that host.";
+    public const string CodeListenerProblem =
+        "The API listens on an address that is not a Unix domain socket (a listener added in code) while the socket is trusted as the proxy; remove it or use Hosting.TrustedProxyNetwork.";
     public const string DevelopmentProblem =
         "The server mode does not start in the Development environment (it shows detailed error pages).";
 
