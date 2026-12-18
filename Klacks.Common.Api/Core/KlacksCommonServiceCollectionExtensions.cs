@@ -91,6 +91,7 @@ public static class KlacksCommonServiceCollectionExtensions
             .Validate(value => !value.Auth.Enabled || KcAuthOptions.IsIssuerValid(value.Auth.TotpIssuer), KcAuthOptions.InvalidIssuerMessage)
             .Validate(value => !value.Auth.Enabled || value.Auth.AreNamesValid(), KcAuthOptions.InvalidNameMessage)
             .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupPagePathValid(), KcAuthOptions.InvalidSetupPagePathMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.AreNumbersValid(), KcAuthOptions.InvalidNumberMessage)
             .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupCodeFileValid(value.Hosting), KcAuthOptions.SetupCodeFileMessage)
             .ValidateOnStart();
 

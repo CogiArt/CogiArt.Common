@@ -21,6 +21,8 @@ public sealed class KcAuthOptions
     public const string DefaultSessionClaimType = "kc:sid";
     public const string DefaultSetupPagePath = "/setup";
     public const int MaxIssuerLength = 60;
+    public const int DefaultStrikeBudgetPerLock = 10;
+    public const int DefaultKnownAddressDays = 30;
     private const char IssuerSeparator = ':';
     private const char PathRoot = '/';
 
@@ -38,6 +40,8 @@ public sealed class KcAuthOptions
 
     public const string InvalidNameMessage =
         "Auth SchemeName and SessionClaimType must not be blank, and CookieName must be letters, digits, '-', '_' or '.' without a __Host- or __Secure- prefix.";
+
+    public const string InvalidNumberMessage = "Auth StrikeBudgetPerLock and KnownAddressDays must be greater than zero.";
 
     public const string InvalidSetupPagePathMessage = "Auth SetupPagePath must be an absolute path like /setup.";
 
@@ -71,6 +75,15 @@ public sealed class KcAuthOptions
     /// </summary>
     public bool AllowPasswordOnlyInServerMode { get; set; }
 
+    /// <summary>
+    /// While the whole password way is locked (a spray), at most this many addresses get their one strike per lock; after that only
+    /// addresses the owner signed in from within <see cref="KnownAddressDays"/> days may still strike. Default 10.
+    /// </summary>
+    public int StrikeBudgetPerLock { get; set; } = DefaultStrikeBudgetPerLock;
+
+    /// <summary>How long the address of a successful sign-in is remembered (as a keyed hash) as the owner's. Default 30.</summary>
+    public int KnownAddressDays { get; set; } = DefaultKnownAddressDays;
+
     /// <summary>With the MCP area on, creating an access token needs a fresh sign-in or step-up (default on).</summary>
     public bool FreshSignInForMcpTokens { get; set; } = true;
 
@@ -79,6 +92,8 @@ public sealed class KcAuthOptions
 
     internal bool AreNamesValid() =>
         !string.IsNullOrWhiteSpace(SchemeName) && !string.IsNullOrWhiteSpace(SessionClaimType) && IsCookieNameValid(CookieName);
+
+    internal bool AreNumbersValid() => StrikeBudgetPerLock > 0 && KnownAddressDays > 0;
 
     internal bool IsSetupPagePathValid() => SetupPagePath is { Length: > 0 } path && path[0] == PathRoot;
 

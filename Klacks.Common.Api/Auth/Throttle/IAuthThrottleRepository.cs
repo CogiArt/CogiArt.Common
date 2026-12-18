@@ -10,7 +10,12 @@ namespace Klacks.Common.Api.Auth.Throttle;
 public interface IAuthThrottleRepository
 {
     /// <summary>Reserves one attempt on the password way (whole way first, then the address) with the strike rule.</summary>
-    Task<AuthThrottleReservation> ReservePasswordAsync(IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc);
+    /// <param name="strikeBudget">How many strikes one lock of the whole way gives out to addresses the owner was not seen at</param>
+    Task<AuthThrottleReservation> ReservePasswordAsync(IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, int strikeBudget);
+
+    /// <summary>Remembers the address of a successful sign-in (as a keyed hash) for <paramref name="keep"/>; it may strike beyond the budget.</summary>
+    /// <param name="addressKey">The address counter key of the sign-in</param>
+    Task RememberGoodAddressAsync(string addressKey, DateTime nowUtc, TimeSpan keep);
 
     /// <summary>
     /// Reserves one attempt on every counter of a way: refused while any of <paramref name="counters"/> or <paramref name="checkedOnly"/>

@@ -38,6 +38,15 @@ public class KcAuthOptionsTests
         options.FreshSignInForMcpTokens.ShouldBeTrue();
         options.SecretPurpose.ShouldBeEmpty();
         options.TotpIssuer.ShouldBeEmpty();
+        options.StrikeBudgetPerLock.ShouldBe(10);
+        options.KnownAddressDays.ShouldBe(30);
+    }
+
+    [Test]
+    public void A_zero_strike_budget_or_known_address_time_stops_the_start()
+    {
+        StartFails(options => options.StrikeBudgetPerLock = 0).ShouldContain(KcAuthOptions.InvalidNumberMessage);
+        StartFails(options => options.KnownAddressDays = 0).ShouldContain(KcAuthOptions.InvalidNumberMessage);
     }
 
     [Test]

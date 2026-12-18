@@ -13,7 +13,8 @@ namespace Klacks.Common.Api.Auth.Throttle;
 /// <c>rc:shadow</c>, which never locks, so both do the same work), refused while <c>pw:global</c> is locked; the password change of a
 /// session on <c>pwchange:session:&lt;id&gt;</c>; the step-up of a session on <c>stepup:session:&lt;id&gt;</c>. The whole password way
 /// escalates only in the server mode. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its
-/// /64 network; an unknown or unreadable address counts in one shared bucket, never in none.
+/// /64 network (also for the strike markers and the remembered addresses); an unknown or unreadable address counts in one shared bucket,
+/// never in none.
 /// </summary>
 public static class AuthThrottleCounters
 {
@@ -25,6 +26,9 @@ public static class AuthThrottleCounters
     public const string RecoveryPathShadowKey = "rc:shadow";
     public const string RecoveryAddressKeyPrefix = "rc:ip:";
     public const string StepUpKeyPrefix = "stepup:session:";
+    public const string StrikeMarkerKeyPrefix = "pw:strike:";
+    public const string StrikeBudgetKey = "pw:strikes";
+    public const string GoodAddressKeyPrefix = "pw:good:";
 
     /// <summary>The key prefixes of the address counters; the sweep removes their rows after the address window.</summary>
     public static IReadOnlyList<string> AddressKeyPrefixes { get; } = [AddressKeyPrefix, RecoveryAddressKeyPrefix];
@@ -132,6 +136,10 @@ public static class AuthThrottleCounters
         Array.Clear(bytes, kept, bytes.Length - kept);
         return prefix + new IPAddress(bytes) + PrefixLengthSeparator + AuthThrottleDefaults.Ipv6PrefixBits.ToString(CultureInfo.InvariantCulture);
     }
+
+    /// <summary>The marker that an address has used its strike in the running lock of the whole password way.</summary>
+    /// <param name="addressKey">The address counter key (<c>pw:ip:&lt;prefix&gt;</c>)</param>
+    public static string StrikeMarkerKey(string addressKey) => StrikeMarkerKeyPrefix + addressKey[AddressKeyPrefix.Length..];
 
     private static AuthThrottleCounter PasswordPath(bool serverMode) =>
         new(PasswordPathKey, serverMode ? PasswordPathPolicy : LocalPasswordPathPolicy, AuthThrottleScope.PasswordPath);
