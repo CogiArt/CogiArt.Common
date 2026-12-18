@@ -147,6 +147,10 @@ namespace Klacks.Common.Demo.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("owner_id");
 
+                    b.Property<bool>("RecoveryRestricted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recovery_restricted");
+
                     b.Property<DateTime?>("RevokedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_utc");
