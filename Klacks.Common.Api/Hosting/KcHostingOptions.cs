@@ -50,6 +50,14 @@ public sealed class KcHostingOptions
     /// <summary>Exact paths (ordinal) the Origin rule of the server mode does not check: routes that accept a bearer token only.</summary>
     public IReadOnlyList<string> OriginRuleExemptPaths { get; set; } = [];
 
+    /// <summary>
+    /// The app's own cookies that may sign a request in (session, sign-in, antiforgery): base names as given to
+    /// <see cref="KcHostingCookies"/> (<c>session</c> matches <c>session</c> and <c>__Host-session</c>) or fixed full names (e.g.
+    /// <c>__Host-app_webauthn</c>), matched exactly. Only these make a write without <c>Origin</c> "cookie-signed"; any other cookie
+    /// (a CDN or cookie-jar cookie) is ignored. Empty: every cookie counts (fail closed).
+    /// </summary>
+    public IReadOnlyList<string> OriginRuleCookieNames { get; set; } = [];
+
     public int HstsMaxAgeDays { get; set; } = DefaultHstsMaxAgeDays;
 
     public bool HstsIncludeSubDomains { get; set; } = true;

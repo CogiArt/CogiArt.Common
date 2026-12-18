@@ -54,6 +54,31 @@ public class OriginRuleTests
         }
     }
 
+    [TestCase("__cf_bm=abc", HttpStatusCode.OK)]
+    [TestCase("__cf_bm=abc; theme=dark", HttpStatusCode.OK)]
+    [TestCase("__Host-session=1", HttpStatusCode.Forbidden)]
+    [TestCase("session=1", HttpStatusCode.Forbidden)]
+    [TestCase("__cf_bm=abc; __Host-session=1", HttpStatusCode.Forbidden)]
+    [TestCase("__Host-app_webauthn=1", HttpStatusCode.Forbidden)]
+    [TestCase("__Host-sessionx=1", HttpStatusCode.OK)]
+    public async Task Without_origin_only_the_apps_own_cookies_count(string cookie, HttpStatusCode expected)
+    {
+        await using var host = await StartAsync(["session", "__Host-app_webauthn"]);
+        var request = new HttpRequestMessage(HttpMethod.Post, WritePath);
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer probe-token");
+        request.Headers.TryAddWithoutValidation(Cookie, cookie);
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task Without_declared_cookie_names_every_cookie_counts()
+    {
+        await using var host = await StartAsync();
+
+        (await SendAsync(host, "POST", WritePath, null, null, "__cf_bm=abc")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     [Test]
     public async Task A_repeated_origin_header_is_refused()
     {
@@ -98,14 +123,18 @@ public class OriginRuleTests
         (await app.GetTestClient().SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    private static Task<ServerModeHost> StartAsync() =>
+    private static Task<ServerModeHost> StartAsync(IReadOnlyList<string>? cookieNames = null) =>
         ServerModeHost.StartAsync(
             map: app =>
             {
                 app.MapMethods(WritePath, ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], () => "ok");
                 app.MapPost(BearerPath, () => "ok");
             },
-            hosting: hosting => hosting.OriginRuleExemptPaths = [BearerPath]);
+            hosting: hosting =>
+            {
+                hosting.OriginRuleExemptPaths = [BearerPath];
+                hosting.OriginRuleCookieNames = cookieNames ?? [];
+            });
 
     private static Task<HttpResponseMessage> SendAsync(
         ServerModeHost host, string method, string path, string? origin, string? fetchSite, string? cookie)

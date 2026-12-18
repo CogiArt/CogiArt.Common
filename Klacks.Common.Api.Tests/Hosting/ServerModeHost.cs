@@ -2,8 +2,11 @@
 
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Hosting;
+using Klacks.Common.Api.Mcp.Endpoints;
 using Klacks.Common.Api.Tests.Integration;
+using Klacks.Common.Api.Tests.Mcp;
 using Klacks.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -21,7 +24,8 @@ namespace Klacks.Common.Api.Tests.Hosting;
 /// temporary folder protected by a test certificate, the Production environment, speech off, the database port closed (only the model
 /// is read). By default it runs on the test server (whose connections have no client address, like the Unix socket) with the socket URL
 /// in <c>urls</c>, so the socket is the trusted proxy; <c>kestrel</c> runs it on real Kestrel instead. The test maps its routes and may
-/// add middleware in front of them; a configuration and hosting changes are applied last.
+/// add middleware in front of them; a configuration and hosting changes are applied last. With <c>mcp</c> the MCP area is on over the real test
+/// database (one owner, the test owner scheme for the owner routes).
 /// </summary>
 internal sealed class ServerModeHost : IAsyncDisposable
 {
@@ -47,7 +51,8 @@ internal sealed class ServerModeHost : IAsyncDisposable
         LogCapture? logs = null,
         Action<IServiceCollection>? services = null,
         Action<IWebHostBuilder>? webHost = null,
-        Action<WebApplication>? beforeStart = null)
+        Action<WebApplication>? beforeStart = null,
+        bool mcp = false)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
         var ring = Path.Combine(folder, "keyring");
@@ -72,18 +77,46 @@ internal sealed class ServerModeHost : IAsyncDisposable
         }
 
         builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(ring)).ProtectKeysWithCertificate(certificate);
-        builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(
-            options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
         services?.Invoke(builder.Services);
-        builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(options =>
+        void Configure(KlacksCommonOptions options)
         {
             options.Speech.Enabled = false;
             options.Hosting.Mode = KcHostingMode.Server;
             options.Hosting.PublicOrigin = PublicOrigin;
             options.Hosting.KeyRingPath = ring;
             hosting?.Invoke(options.Hosting);
-        });
+        }
+
+        if (mcp)
+        {
+            builder.Services.AddDbContext<McpOnlyTestDbContext>(
+                options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
+            builder.Services.AddAuthorization();
+            builder.Services.AddAuthentication()
+                .AddScheme<AuthenticationSchemeOptions, TestOwnerAuthenticationHandler>(TestOwnerAuthenticationHandler.SchemeName, configureOptions: null);
+            builder.Services.AddKlacksCommon<McpOnlyTestDbContext>(options =>
+            {
+                Configure(options);
+                options.Mcp.Enabled = true;
+                options.Mcp.SingleOwner = true;
+                KcMcpOptionsTests.Valid(options.Mcp);
+            });
+        }
+        else
+        {
+            builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(
+                options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
+            builder.Services.AddKlacksCommon<PreferencesOnlyTestDbContext>(Configure);
+        }
+
         var app = builder.Build();
+        if (mcp)
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName);
+        }
+
         map?.Invoke(app);
         beforeStart?.Invoke(app);
         try
