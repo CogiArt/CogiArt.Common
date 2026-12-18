@@ -136,7 +136,7 @@ public sealed partial class KcSpeechOptions
     /// True unless a key (<see cref="ApiKey"/> or <see cref="InstallKey"/>) would go over plain http to another machine without
     /// <see cref="AllowKeyOverPlainHttp"/>: https, this machine (loopback, <c>localhost</c>) and no key at all are always fine, and so
     /// is the declared <see cref="InternalServiceHost"/> while an <see cref="ApiKey"/> is set (the app named that one container host as
-    /// part of this server; the rule of the reference app Distill).
+    /// part of this server).
     /// </summary>
     public bool IsKeyTransportAllowed() =>
         (!HasApiKey && !HasInstallKey)
