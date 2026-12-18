@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace Klacks.Common.Api.Mcp.Tokens;
 
 /// <summary>
@@ -10,7 +12,8 @@ namespace Klacks.Common.Api.Mcp.Tokens;
 /// <param name="Prefix">The app's token prefix</param>
 /// <param name="DisplaySuffix">The last four characters</param>
 /// <param name="Scope">The app-defined scope or null</param>
-/// <param name="State">Active, expired or revoked at the moment of the list</param>
+/// <param name="State">Active, expired or revoked at the moment of the list; always written as the name (<c>"Active"</c>), whatever the
+/// app's JSON options say, because the token card reads it as a string</param>
 /// <param name="CreatedUtc">When it was created</param>
 /// <param name="ExpiresUtc">When it stops (or stopped) working</param>
 /// <param name="LastUsedUtc">Its last use, written at most once per interval; null when never used</param>
@@ -21,7 +24,7 @@ public sealed record McpTokenSummary(
     string Prefix,
     string DisplaySuffix,
     string? Scope,
-    McpTokenState State,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<McpTokenState>))] McpTokenState State,
     DateTime CreatedUtc,
     DateTime ExpiresUtc,
     DateTime? LastUsedUtc,

@@ -982,7 +982,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 |---|---|---|
 | `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
 | `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner }` |
-| `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc }`, never the token |
+| `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc }`, never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
 | `POST api/mcp/tokens` | SecretWrite | `{ label, scope? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`; 409 too many active tokens |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
 

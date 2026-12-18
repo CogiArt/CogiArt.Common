@@ -306,6 +306,26 @@ public class McpEndpointsTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_token_state_is_a_string_whatever_the_app_json_options_say(bool camelCaseEnums)
+    {
+        await StartAsync(services: services =>
+        {
+            if (camelCaseEnums)
+            {
+                services.ConfigureHttpJsonOptions(json =>
+                    json.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
+            }
+        });
+        await CreateAsync(Owner);
+
+        using var response = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        using var list = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        list.RootElement[0].GetProperty("state").GetString().ShouldBe("Active");
+    }
+
     [Test]
     public async Task Every_authorize_entry_of_the_area_names_its_scheme()
     {
