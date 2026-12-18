@@ -905,8 +905,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 
 - Not run against a real MCP client (Claude Code, Claude Desktop); the demo check script uses raw HTTP. French and Italian card texts
   are not reviewed by a native speaker.
-- A job that ignores its cancellation keeps one of the `JobsPerProcess` slots until it ends; the host does not wait for jobs at
-  shutdown (they are cancelled, not awaited).
+- A job that ignores its cancellation keeps one of the `JobsPerProcess` slots until it ends; at shutdown the host waits for
+  cancelled jobs at most `JobStopWaitSeconds` (10; 0 = no wait, keep it below the host's `ShutdownTimeout`), then stops without them
+  (one Warning with their count).
 - `McpGuards.LogFilterViolations` sees nothing on a host without any log provider (then nothing is logged anyway).
 - A valid token from a blocked address is refused until its window ends; a guesser with more than `MaxTrackedAddresses` addresses
   can still push out below-limit windows; a well-formed guess still costs one indexed lookup (and its delay).

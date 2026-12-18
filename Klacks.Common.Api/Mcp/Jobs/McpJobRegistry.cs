@@ -22,7 +22,8 @@ namespace Klacks.Common.Api.Mcp.Jobs;
 /// running per token, <see cref="KcMcpLimits.JobsPerOwner"/> per owner, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
 /// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
 /// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
-/// singleton; a restart drops every job. Per process: with several app instances (scale-out) every instance has its own jobs and
+/// singleton; a restart drops every job; the host's stop waits for cancelled jobs at most <see cref="KcMcpLimits.JobStopWaitSeconds"/>.
+/// Per process: with several app instances (scale-out) every instance has its own jobs and
 /// limits (the limits multiply by the number of instances) and a revocation cancels only the jobs of the instance that handled it;
 /// jobs on other instances stop at their next <see cref="McpJobContext.IsTokenActiveAsync"/>.
 /// </summary>
@@ -39,6 +40,7 @@ public sealed class McpJobRegistry(
     IHostApplicationLifetime? lifetime = null)
 {
     private const string JobFailedMessage = "An MCP job failed ({ExceptionType})";
+    private const string JobsOutlivedStopMessage = "{Count} MCP job(s) did not end within {Seconds} s of the stop; the host stops without them.";
     private static readonly TimeSpan StartWindow = TimeSpan.FromHours(1);
 
     private readonly Lock _gate = new();
@@ -132,6 +134,36 @@ public sealed class McpJobRegistry(
     /// <summary>Cancels every running job of the owner's tokens (called after all its tokens were revoked).</summary>
     /// <param name="ownerId">The owner whose tokens were revoked</param>
     public void CancelForOwner(int ownerId) => Cancel(job => job.Caller.OwnerId == ownerId);
+
+    /// <summary>
+    /// Cancels every running job and waits until they ended, at most <see cref="KcMcpLimits.JobStopWaitSeconds"/> on the real clock
+    /// (or until <paramref name="cancellationToken"/>, the host's shutdown timeout); jobs still running then are logged by count only.
+    /// </summary>
+    /// <param name="cancellationToken">The host's stop token</param>
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        Cancel(_ => true);
+        List<Task> running;
+        lock (_gate)
+        {
+            running = _jobs.Values.Where(job => job.State == McpJobState.Running).Select(job => job.Run).ToList();
+        }
+
+        var seconds = options.Value.Mcp.Limits.JobStopWaitSeconds;
+        if (running.Count == 0 || seconds <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAll(running).WaitAsync(TimeSpan.FromSeconds(seconds), TimeProvider.System, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
+        {
+            logger.LogWarning(JobsOutlivedStopMessage, running.Count(task => !task.IsCompleted), seconds);
+        }
+    }
 
     private void Cancel(Func<Job, bool> matches)
     {

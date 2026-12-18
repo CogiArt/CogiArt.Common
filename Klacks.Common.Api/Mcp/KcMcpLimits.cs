@@ -39,6 +39,7 @@ public sealed class KcMcpLimits
     public const int DefaultJobWaitSeconds = 25;
     public const int DefaultJobRetentionMinutes = 30;
     public const int DefaultMaxRetainedJobs = 256;
+    public const int DefaultJobStopWaitSeconds = 10;
 
     public int FailedSignInsPerAddress { get; set; } = DefaultFailedSignInsPerAddress;
 
@@ -74,13 +75,16 @@ public sealed class KcMcpLimits
 
     public int MaxRetainedJobs { get; set; } = DefaultMaxRetainedJobs;
 
+    /// <summary>How long the host's stop waits for cancelled jobs to end (0 = not at all); keep it below the host's shutdown timeout.</summary>
+    public int JobStopWaitSeconds { get; set; } = DefaultJobStopWaitSeconds;
+
     /// <summary>True when every number is greater than zero.</summary>
     public bool AreValid() =>
         new[]
         {
             FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken,
             CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitSeconds, JobRetentionMinutes, MaxRetainedJobs,
-        }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0;
+        }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0;
 
     /// <summary>True when the call and job limits nest: per token &lt;= per owner &lt; global (calls) and per process (jobs).</summary>
     public bool AreConsistent() =>

@@ -411,7 +411,8 @@ Built after the first integrations (Pennino, Distill, and a possible headless ag
 - **Jobs:** `McpJobRegistry` with per-job cancellation linked to app stopping; revoke writes first, then `CancelFor(tokenId)`;
   `IsTokenActiveAsync` before persisting; limits per token, process and hour; retention. Security review 2026-12-18: the token
   and owner are read again right before the work starts (closes the revoke-between-sign-in-and-start gap); registry, brake and
-  limits are per process (scale-out multiplies them, a revoke cancels local jobs only).
+  limits are per process (scale-out multiplies them, a revoke cancels local jobs only); the host's stop waits for cancelled jobs at
+  most `JobStopWaitSeconds` (10).
 - **Logs:** `ModelContextProtocol` at `None`, the token handler at `Warning`; the app's configuration can override both
   (`McpGuards.LogFilterViolations`).
 - **Guards for apps:** `McpGuards.EndpointViolations`, `ToolViolations`, `LogFilterViolations`.

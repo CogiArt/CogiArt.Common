@@ -46,6 +46,7 @@ internal static class McpServiceCollectionExtensions
         services.AddSingleton<McpFailureBrake>();
         services.AddSingleton<McpCallLimiter>();
         services.AddSingleton<McpJobRegistry>();
+        services.AddHostedService<McpJobStopService>();
         services.AddScoped<McpToolDispatcher>();
         services.AddHostedService<McpToolCheckService>();
         services.AddMcpServer()

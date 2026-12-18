@@ -79,8 +79,10 @@ public class McpJobRegistryTests
         await StartAsync();
         var caller = await CallerAsync();
         var activeWhenCancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var start = Registry.TryStart(caller, async (context, cancellationToken) =>
         {
+            working.SetResult();
             try
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -94,6 +96,7 @@ public class McpJobRegistryTests
             return null;
         });
 
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
         using var revoke = await OwnerAsync(HttpMethod.Delete, $"{McpRoutes.Tokens}/{caller.TokenId}");
 
         (await activeWhenCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeFalse();
@@ -211,6 +214,59 @@ public class McpJobRegistryTests
         var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
         ran.ShouldBeFalse();
         status.State.ShouldBe(McpJobState.Cancelled);
+    }
+
+    [Test]
+    public async Task Stopping_the_app_waits_for_a_cancelled_job_to_end()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var ended = false;
+        var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = Registry.TryStart(caller, async (_, cancellationToken) =>
+        {
+            working.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None);
+                ended = true;
+                throw;
+            }
+
+            return null;
+        });
+        start.Outcome.ShouldBe(McpJobStartOutcome.Started);
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await _app!.StopAsync();
+
+        ended.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Stopping_the_app_waits_at_most_the_stop_wait_for_a_job_that_ignores_its_cancellation()
+    {
+        await StartAsync(limits => limits.JobStopWaitSeconds = 1);
+        var caller = await CallerAsync();
+        var release = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Registry.TryStart(caller, (_, _) =>
+        {
+            working.SetResult();
+            return release.Task;
+        });
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        await _app!.StopAsync();
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(8));
+        _logs.Messages.ShouldContain(message => message.Contains("did not end", StringComparison.Ordinal));
+        release.SetResult(null);
     }
 
     [Test]
