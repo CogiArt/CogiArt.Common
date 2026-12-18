@@ -115,7 +115,8 @@ public sealed class McpJobRegistry(
         return Find(jobId, tokenId);
     }
 
-    /// <summary>Cancels every running job of the token (called after its revocation is written).</summary>
+    /// <summary>Cancels every running job of the token (called after its revocation is written); a job that ended meanwhile is
+    /// skipped, the others are still cancelled.</summary>
     /// <param name="tokenId">The revoked token</param>
     public void CancelFor(Guid tokenId)
     {
@@ -127,7 +128,13 @@ public sealed class McpJobRegistry(
 
         foreach (var job in running)
         {
-            job.Cancellation.Cancel();
+            try
+            {
+                job.Cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 
