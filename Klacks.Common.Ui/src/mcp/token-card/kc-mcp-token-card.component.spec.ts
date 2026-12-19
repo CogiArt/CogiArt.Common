@@ -30,6 +30,7 @@ const SETTINGS: McpSettings = {
   maxActiveTokensPerOwner: 5,
 };
 const NO_SCOPES: McpSettings = { ...SETTINGS, scopes: [], defaultScope: null };
+const CONFIRM_WRITE: McpSettings = { ...SETTINGS, confirmScopes: ['write'], callCountWindowDays: 30 };
 const ACTIVE: McpToken = {
   id: ID,
   label: 'Laptop',
@@ -140,6 +141,49 @@ describe('KcMcpTokenCardComponent', () => {
       await click(field('kc-mcp-create-button'));
 
       expect(http.expectOne((request) => request.method === 'POST').request.body).toEqual({ label: 'Phone', scope: 'write' });
+    });
+
+    it('asks for the confirmation of a confirm scope, refuses the create without it and sends confirmed true with it', async () => {
+      await create(CONFIRM_WRITE);
+      await typeLabel('Phone');
+      expect(field('kc-mcp-confirm-scope')).toBeNull();
+      const select = field<HTMLSelectElement>('kc-mcp-scope');
+      select.value = 'write';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+
+      expect(textOf(field('kc-mcp-confirm-scope-warning'))).toContain('write');
+      await click(field('kc-mcp-create-button'));
+      http.expectNone((request) => request.method === 'POST');
+      expect(textOf(field('kc-mcp-error'))).toBe('First confirm that you want a token with this scope.');
+
+      await click(field('kc-mcp-confirm-scope-check'));
+      await click(field('kc-mcp-create-button'));
+
+      expect(http.expectOne((request) => request.method === 'POST').request.body).toEqual({ label: 'Phone', scope: 'write', confirmed: true });
+    });
+
+    it('forgets the confirmation when another scope is chosen and sends no confirmed field for a plain scope', async () => {
+      await create(CONFIRM_WRITE);
+      await typeLabel('Phone');
+      const select = field<HTMLSelectElement>('kc-mcp-scope');
+      select.value = 'write';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+      await click(field('kc-mcp-confirm-scope-check'));
+      select.value = 'read';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+      select.value = 'write';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+
+      expect(field<HTMLInputElement>('kc-mcp-confirm-scope-check').checked).toBe(false);
+      select.value = 'read';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+      await click(field('kc-mcp-create-button'));
+      expect(http.expectOne((request) => request.method === 'POST').request.body).toEqual({ label: 'Phone', scope: 'read' });
     });
 
     it('copies the token to the clipboard and shows the copied state', async () => {
@@ -285,6 +329,22 @@ describe('KcMcpTokenCardComponent', () => {
         ['read', 'Read only'],
         ['write', 'write'],
       ]);
+    });
+
+    it('marks a token of a confirm scope with a warning icon and shows the calls of the window when the app counts them', async () => {
+      await create(CONFIRM_WRITE, [ACTIVE, { ...ACTIVE, id: 'w', scope: 'write', callCount: 7 }]);
+
+      expect(rows()[0].querySelector('.token-scope-warning')).toBeNull();
+      expect(rows()[1].querySelector('.token-scope-warning')).not.toBeNull();
+      expect(textOf(rows()[0].querySelector('.token-calls'))).toContain('30');
+      expect(textOf(rows()[1].querySelector('.token-calls'))).toContain('7');
+    });
+
+    it('shows no calls line and no warning icon when the app has neither', async () => {
+      await create();
+
+      expect(host.querySelector('.token-calls')).toBeNull();
+      expect(host.querySelector('.token-scope-warning')).toBeNull();
     });
 
     it('shows no scope column without scopes', async () => {

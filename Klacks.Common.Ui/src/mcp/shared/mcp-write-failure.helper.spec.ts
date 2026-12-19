@@ -10,6 +10,10 @@ describe('mcpWriteFailure', () => {
     expect(mcpWriteFailure(400, problem('Scope'))).toMatchObject({ labelErrorKey: null, scopeErrorKey: 'mcp-settings.error.scope', errorKey: null });
   });
 
+  it('asks for the confirmation for a 400 about Confirmation', () => {
+    expect(mcpWriteFailure(400, problem('Confirmation'))).toMatchObject({ labelErrorKey: null, scopeErrorKey: null, errorKey: 'mcp-settings.error.confirmation' });
+  });
+
   it('gives the generic text for a 400 that names neither field', () => {
     expect(mcpWriteFailure(400, problem('Other'))).toMatchObject({ labelErrorKey: null, scopeErrorKey: null, errorKey: 'errors.generic' });
   });

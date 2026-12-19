@@ -3,4 +3,5 @@
 export interface CreateMcpTokenRequest {
   readonly label: string;
   readonly scope?: string | null;
+  readonly confirmed?: boolean;
 }

@@ -13,7 +13,9 @@
  * machine a warning says that the token would travel unencrypted (insecureAddress). A refusal is shown at its field or above the
  * list; a success of a revoke goes to KC_NOTIFIER.success when the app offers one. There is no form: Enter in the label field creates.
  * The card provides the page service. A scope is shown by the app's word for it (key mcp-settings.scope-name.<scope>, optional; without it
- * the scope itself). Under the shown token a hint says that a copied token may stay in the clipboard history of the system.
+ * the scope itself). Under the shown token a hint says that a copied token may stay in the clipboard history of the system. A scope the
+ * API lists in confirmScopes shows a warning and a checkbox that must be ticked before the token is created (the API refuses it
+ * otherwise); such tokens carry a warning icon in the list. When the API counts calls (callCountWindowDays), each token shows its count.
  * @param showSnippets - False leaves out the library's connection examples (for an app with its own guide); the plain-http warning stays
  * @param label - The text of the field "Name"
  * @param scopeChoice - The scope the owner picked; null while the default is still in force
@@ -22,6 +24,8 @@
  * @param busy - A write is running or its question is open
  * @param labelErrorKey - i18n key of the refusal of the label; null when there is none
  * @param scopeErrorKey - i18n key of the refusal of the scope; null when there is none
+ * @param scopeConfirmed - The owner ticked the confirmation of the chosen scope (only asked for a scope of confirmScopes, reset when
+ * the scope changes or a token was created)
  * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal } from '@angular/core';
@@ -92,6 +96,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected readonly busy = signal(false);
   protected readonly labelErrorKey = signal<string | null>(null);
   protected readonly scopeErrorKey = signal<string | null>(null);
+  protected readonly scopeConfirmed = signal(false);
   protected readonly errorKey = signal<string | null>(null);
 
   protected readonly scopes = computed(() => this.page.settings()?.scopes ?? []);
@@ -99,6 +104,12 @@ export class KcMcpTokenCardComponent implements OnInit {
     if (this.scopes().length === 0) return null;
     return this.scopeChoice() ?? this.page.settings()?.defaultScope ?? this.scopes()[0];
   });
+  protected readonly confirmScopes = computed(() => this.page.settings()?.confirmScopes ?? []);
+  protected readonly needsConfirmation = computed(() => {
+    const scope = this.scope();
+    return scope !== null && this.confirmScopes().includes(scope);
+  });
+  protected readonly callCountWindowDays = computed(() => this.page.settings()?.callCountWindowDays ?? null);
   protected readonly jsonSnippet = computed(() => {
     const settings = this.page.settings();
     return settings === null ? null : mcpJsonSnippet(this.publicBaseUrl, settings);
@@ -126,13 +137,27 @@ export class KcMcpTokenCardComponent implements OnInit {
       this.labelErrorKey.set(McpErrorKeys.LABEL_MISSING);
       return;
     }
-    this.send(this.page.createToken(label, this.scope()), (result) => {
+    if (this.needsConfirmation() && !this.scopeConfirmed()) {
+      this.errorKey.set(McpErrorKeys.CONFIRMATION);
+      return;
+    }
+    this.send(this.page.createToken(label, this.scope(), this.needsConfirmation() && this.scopeConfirmed()), (result) => {
       if (result.created === null) return;
       this.createdToken.set(result.created);
       this.copied.set(null);
       this.label.set('');
+      this.scopeConfirmed.set(false);
       this.notifier.success?.(CREATED_KEY);
     });
+  }
+
+  protected chooseScope(scope: string): void {
+    this.scopeChoice.set(scope);
+    this.scopeConfirmed.set(false);
+  }
+
+  protected isConfirmScope(scope: string | null): boolean {
+    return scope !== null && this.confirmScopes().includes(scope);
   }
 
   protected scopeNameKey(scope: string): string {

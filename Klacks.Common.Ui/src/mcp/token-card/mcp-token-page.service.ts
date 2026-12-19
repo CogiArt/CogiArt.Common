@@ -12,6 +12,7 @@
  * @param errorKey - i18n key of the first read that failed; null when none failed
  * @param label - The label of the new token
  * @param scope - The chosen scope, null for none
+ * @param confirmed - The owner ticked the confirmation a scope of confirmScopes needs; sent only when true
  * @param tokenId - The id of the token to revoke
  */
 import { HttpErrorResponse } from '@angular/common/http';
@@ -44,8 +45,9 @@ export class McpTokenPageService {
     this.tokenResource.load();
   }
 
-  createToken(label: string, scope: string | null): Observable<McpWriteResult> {
-    const body = scope === null ? { label } : { label, scope };
+  createToken(label: string, scope: string | null, confirmed = false): Observable<McpWriteResult> {
+    const named = scope === null ? { label } : { label, scope };
+    const body = confirmed ? { ...named, confirmed } : named;
     return this.write(this.api.createToken(body).pipe(map((created): McpWriteResult => ({ ...MCP_WRITE_OK, created }))));
   }
 

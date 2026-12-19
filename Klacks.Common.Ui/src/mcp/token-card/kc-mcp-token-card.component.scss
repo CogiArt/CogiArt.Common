@@ -32,6 +32,22 @@
   margin-bottom: var(--spaceMd);
 }
 
+.confirm-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.confirm-scope-warning {
+  margin: 0;
+  font-weight: 600;
+}
+
+.token-scope-warning {
+  margin-inline-start: var(--spaceXs);
+  color: var(--alertWarningText);
+}
+
 .created {
   display: flex;
   flex-direction: column;

@@ -76,7 +76,7 @@
               [disabled]="busy()"
               [attr.aria-invalid]="scopeErrorKey() !== null"
               aria-describedby="kc-mcp-scope-error"
-              (change)="scopeChoice.set(scopeSelect.value)"
+              (change)="chooseScope(scopeSelect.value)"
             >
               @for (option of scopes(); track option) {
                 @let optionName = scopeNameKey(option) | translate;
@@ -87,6 +87,33 @@
               @if (scopeErrorKey(); as key) {
                 <p class="error-text">{{ key | translate }}</p>
               }
+            </div>
+          </div>
+        }
+
+        @if (needsConfirmation() ? scope() : null; as confirmScope) {
+          @let confirmName = scopeNameKey(confirmScope) | translate;
+          @let confirmLabel = confirmName === scopeNameKey(confirmScope) ? confirmScope : confirmName;
+          <div class="alert alert-warning confirm-scope" id="kc-mcp-confirm-scope" role="group">
+            <p class="confirm-scope-warning" id="kc-mcp-confirm-scope-warning">
+              <fa-icon [icon]="icons.warning" aria-hidden="true" />
+              {{ 'mcp-settings.confirm-scope-warning' | translate: { scope: confirmLabel } }}
+            </p>
+            <div class="form-check">
+              <input
+                #confirmInput
+                class="form-check-input"
+                type="checkbox"
+                id="kc-mcp-confirm-scope-check"
+                name="mcp-confirm-scope"
+                [checked]="scopeConfirmed()"
+                [disabled]="busy()"
+                aria-describedby="kc-mcp-confirm-scope-warning"
+                (change)="scopeConfirmed.set(confirmInput.checked)"
+              />
+              <label class="form-check-label" for="kc-mcp-confirm-scope-check">
+                {{ 'mcp-settings.confirm-scope' | translate: { scope: confirmLabel } }}
+              </label>
             </div>
           </div>
         }
@@ -154,7 +181,14 @@
                 <code class="token-key">{{ token.prefix }}…{{ token.displaySuffix }}</code>
                 @if (scopes().length > 0) {
                   @let scopeName = scopeNameKey(token.scope ?? '') | translate;
-                  <span class="token-meta token-scope">{{ 'mcp-settings.column.scope' | translate }}: {{ token.scope === null ? '–' : scopeName === scopeNameKey(token.scope) ? token.scope : scopeName }}</span>
+                  @let tokenScopeLabel = token.scope === null ? '–' : scopeName === scopeNameKey(token.scope) ? token.scope : scopeName;
+                  <span class="token-meta token-scope">
+                    {{ 'mcp-settings.column.scope' | translate }}: {{ tokenScopeLabel }}
+                    @if (isConfirmScope(token.scope)) {
+                      @let warning = 'mcp-settings.confirm-scope-warning' | translate: { scope: tokenScopeLabel };
+                      <fa-icon class="token-scope-warning" [icon]="icons.warning" role="img" [attr.aria-label]="warning" [attr.title]="warning" />
+                    }
+                  </span>
                 }
                 <span class="token-meta token-created">{{ 'mcp-settings.column.created' | translate }}: {{ token.createdUtc | kcTimestamp: language() }}</span>
                 <span class="token-meta token-expires">{{ 'mcp-settings.column.expires' | translate }}: {{ token.expiresUtc | kcTimestamp: language() }}</span>
@@ -166,6 +200,11 @@
                     {{ 'mcp-settings.never-used' | translate }}
                   }
                 </span>
+                @if (callCountWindowDays(); as days) {
+                  <span class="token-meta token-calls">
+                    {{ 'mcp-settings.column.calls' | translate: { days: days } }}: {{ token.callCount ?? 0 }}
+                  </span>
+                }
               </div>
               @if (token.state === 'Active') {
                 <button

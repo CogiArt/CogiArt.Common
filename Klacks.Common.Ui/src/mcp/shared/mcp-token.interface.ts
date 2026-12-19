@@ -4,6 +4,7 @@
  * One access token as the list shows it; the token itself is never part of it.
  * @param prefix - The fixed start of the token
  * @param displaySuffix - The last four characters of the token
+ * @param callCount - Its calls in the app's count window; missing or null when the app counts no calls
  */
 import { McpTokenState } from './mcp-token-state.type';
 
@@ -18,4 +19,5 @@ export interface McpToken {
   readonly expiresUtc: string;
   readonly lastUsedUtc: string | null;
   readonly revokedUtc: string | null;
+  readonly callCount?: number | null;
 }
