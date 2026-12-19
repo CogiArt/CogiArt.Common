@@ -25,7 +25,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
-| MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card | `Mcp` | `mcp` | done, demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); run against Claude Code 2.1.352 as a real MCP client (section 8) |
+| MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card; app extensions result limit, tool source, confirm scopes, call counter (2026-12-19) | `Mcp` | `mcp` | done (extensions: API and UI tests, used by Distill), demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); run against Claude Code 2.1.352 as a real MCP client (section 8) |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real nginx proven by `deploy/linux-check/` on Ubuntu 24.04 (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys deferred (6c, until Distill switches) |
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
@@ -1186,14 +1186,34 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **Guard helpers for the app's tests** (`McpGuards`, no test framework, each returns violation lines): `EndpointViolations(services,
   ownerScheme)` (the MCP route is mapped and requires the MCP policy; no other endpoint names the MCP policy or scheme; every owner
   route below `api/mcp/` is pinned to the owner scheme alone), `ToolViolations(services)`, `LogFilterViolations(services)`.
+- **App extensions (since 2026-12-19, for Distill; additive, every default keeps the earlier behaviour):**
+  - **Result limit** `o.Mcp.Limits.MaxResultChars` (default and upper bound `McpResultCap.MaxResultChars`, 60 000; 0 or more stops
+    the start): the dispatcher cuts the text of a successful result at this many characters (surrogate-safe, then
+    `McpToolTexts.Truncated`). An app whose own chat cuts tool results shorter sets the same number, so a tool never gets more over MCP
+    than in the app.
+  - **Tool source** `IKcMcpToolSource` (`AddKlacksCommonMcpToolSource<T>()`, scoped): a list of `IKcMcpTool` the app builds at run
+    time, e.g. one tool per skill of its catalogue. Its tools are listed, checked at the start (`McpToolCheckService`, the same rules:
+    name, hints, scopes, no duplicate name across registered and source tools) and called exactly like registered ones; a broken
+    source tool stops the start. `McpGuards.ToolViolations` sees them too.
+  - **Confirm scopes** `o.Mcp.ConfirmScopes` (default empty): scopes that are declared, not the default and distinct. Creating a token
+    with such a scope needs `confirmed: true` in the body, else 400 key `Confirmation` (outcome `ConfirmationMissing`); other scopes
+    ignore the field. The settings route names them (`confirmScopes`); the card shows a warning and a checkbox for such a scope, sends
+    `confirmed` only when ticked (choosing another scope clears it) and marks such tokens in the list with a warning icon. Wording:
+    `mcp-settings.confirm-scope-warning`, `mcp-settings.confirm-scope` (`{{scope}}` = the app's word), error
+    `mcp-settings.error.confirmation`; an app words them for its scope in its own catalogue.
+  - **Call counter** `IMcpTokenCallCounter` (optional, the app registers it; none by default): `WindowDays` and the number of calls per
+    token in that window from the app's own call log. With one, the list carries `callCount` per token (0 for a token without calls) and
+    the settings `callCountWindowDays`; the card shows the line `mcp-settings.column.calls`. Without one both are `null`/absent and the
+    card shows no such line. The library keeps no call log itself.
+
 - **Outbound HTTP:** the area sends nothing; the outbound list above is unchanged.
 
 | Route | Kind | Notes |
 |---|---|---|
 | `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
-| `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner }` |
-| `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc }`, never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
-| `POST api/mcp/tokens` | SecretWrite | `{ label, scope? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`; 409 too many active tokens |
+| `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner, confirmScopes, callCountWindowDays }` (the last two `null` without confirm scopes / call counter) |
+| `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc, callCount }` (`callCount` `null` without a call counter), never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
+| `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
 
 #### UI (`@klacks/common/mcp`)
