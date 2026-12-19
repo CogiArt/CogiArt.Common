@@ -189,6 +189,30 @@ public class McpEndpointsTests
     }
 
     [Test]
+    public async Task A_failing_call_counter_leaves_the_list_without_counts()
+    {
+        await StartAsync(services: services => services.AddSingleton<IMcpTokenCallCounter>(new FailingCallCounter()));
+        await CreateAsync(Owner);
+
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+
+        list.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await list.Content.ReadFromJsonAsync<List<McpTokenSummary>>()).ShouldNotBeNull().Single().CallCount.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_call_counter_without_a_positive_window_reports_no_window_and_no_counts()
+    {
+        await StartAsync(services: services => services.AddSingleton<IMcpTokenCallCounter>(new FailingCallCounter(windowDays: 0)));
+        await CreateAsync(Owner);
+
+        using var settings = await OwnerAsync(HttpMethod.Get, McpRoutes.Settings, Owner);
+        (await settings.Content.ReadFromJsonAsync<McpSettingsSummary>()).ShouldNotBeNull().CallCountWindowDays.ShouldBeNull();
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        (await list.Content.ReadFromJsonAsync<List<McpTokenSummary>>()).ShouldNotBeNull().Single().CallCount.ShouldBeNull();
+    }
+
+    [Test]
     public async Task An_mcp_token_opens_no_owner_route()
     {
         await StartAsync();
@@ -680,6 +704,14 @@ public class McpEndpointsTests
             Asked.AddRange(tokenIds);
             return Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>(Counts));
         }
+    }
+
+    private sealed class FailingCallCounter(int windowDays = FixedCallCounter.Days) : IMcpTokenCallCounter
+    {
+        public int WindowDays => windowDays;
+
+        public Task<IReadOnlyDictionary<Guid, int>> CountAsync(IReadOnlyCollection<Guid> tokenIds, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("counter down");
     }
 
     private sealed class RouteHandlerBuilderStub : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder

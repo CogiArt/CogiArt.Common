@@ -44,6 +44,13 @@ public sealed class KcMcpLimits
     public const int DefaultJobStopWaitSeconds = 10;
     public const int DefaultMaxResultChars = Tools.McpResultCap.MaxResultChars;
 
+    /// <summary>
+    /// The lowest result limit: room for the untrusted-content frame before the data (a notice of up to
+    /// <see cref="KcMcpOptions.MaxUntrustedContentNoticeLength"/> characters grows up to six times when JSON escapes it), so a cut
+    /// never reaches the frame.
+    /// </summary>
+    public const int MinResultChars = 8_000;
+
     public const string JobWaitSecondsRemovedMessage =
         "MCP Limits.JobWaitSeconds was removed: set Limits.JobWaitMilliseconds (configuration key Mcp:Limits:JobWaitMilliseconds; 25 s = 25000) instead.";
 
@@ -99,12 +106,13 @@ public sealed class KcMcpLimits
     public int JobStopWaitSeconds { get; set; } = DefaultJobStopWaitSeconds;
 
     /// <summary>
-    /// The longest text of one tool answer, frame included; a longer one is cut with a fixed notice (<see cref="Tools.McpResultCap"/>).
-    /// Default and upper bound <see cref="Tools.McpResultCap.MaxResultChars"/>; an app lowers it to keep answers short for the client.
+    /// A tool answer (frame included) longer than this is cut after this many characters, then the fixed notice is appended
+    /// (<see cref="Tools.McpResultCap"/>). Default and upper bound <see cref="Tools.McpResultCap.MaxResultChars"/>, lower bound
+    /// <see cref="MinResultChars"/>; an app lowers it to keep answers short for the client.
     /// </summary>
     public int MaxResultChars { get; set; } = DefaultMaxResultChars;
 
-    /// <summary>True when every number is greater than zero and <see cref="MaxResultChars"/> is at most the library's cap.</summary>
+    /// <summary>True when every number is greater than zero and <see cref="MaxResultChars"/> lies between <see cref="MinResultChars"/> and the library's cap.</summary>
     public bool AreValid() =>
         new[]
         {
@@ -112,7 +120,7 @@ public sealed class KcMcpLimits
             CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitMilliseconds, JobRetentionMinutes, MaxRetainedJobs,
             MaxResultChars,
         }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0
-        && MaxResultChars <= Tools.McpResultCap.MaxResultChars;
+        && MaxResultChars is >= MinResultChars and <= Tools.McpResultCap.MaxResultChars;
 
     internal bool UsesRemovedJobWaitSeconds() => _removedJobWaitSeconds is not null;
 

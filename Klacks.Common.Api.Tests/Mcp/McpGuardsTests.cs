@@ -116,6 +116,17 @@ public class McpGuardsTests
     }
 
     [Test]
+    public async Task A_broken_tool_of_a_source_is_named_without_starting()
+    {
+        _app = await McpTestHost.StartAsync(
+            app => app.MapKlacksCommonMcp(TestOwnerAuthenticationHandler.SchemeName),
+            services: services => services.AddKlacksCommonMcpToolSource<ProbeTools.BrokenSource>(),
+            replace: services => services.RemoveAll<Microsoft.Extensions.Hosting.IHostedService>());
+
+        McpGuards.ToolViolations(_app.Services).ShouldNotBeEmpty();
+    }
+
+    [Test]
     public async Task A_logging_configuration_that_lets_the_handler_or_the_sdk_through_is_named()
     {
         _app = await McpTestHost.StartAsync(

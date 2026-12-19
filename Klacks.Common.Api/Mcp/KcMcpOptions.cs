@@ -46,7 +46,7 @@ public sealed partial class KcMcpOptions
         "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
 
     public const string InvalidNumberMessage =
-        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero, and Limits.MaxResultChars at most 60000.";
+        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero, and Limits.MaxResultChars between 8000 and 60000.";
 
     public const string InvalidOriginMessage =
         "MCP AllowedOrigins must be origins like https://host or https://host:port (no path, no query, no trailing slash).";

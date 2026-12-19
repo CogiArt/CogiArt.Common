@@ -12,8 +12,8 @@ library never names an app. Klacks itself does not use Klacks.Common. The README
 - Each table lives in the app's own database (Preferences included); there is no per-machine store in Klacks.Common.
 - McpClient S1 is proven against real Pennino (`92d975e`) and Distill (`29f480b2`) MCP servers, a stateful server and Claude Code
   2.1.352 as an MCP client. Regista (third app, master agent) builds on it.
-- MCP server app extensions (2026-12-19, added by PC 1 for Distill's switch to the library; additive, defaults unchanged for Pennino):
-  result limit `Limits.MaxResultChars` (default 60 000), tool source `IKcMcpToolSource` (tools built at run time, same start check),
+- MCP server app extensions (2026-12-19, first used by Distill; additive, defaults unchanged for Pennino):
+  result limit `Limits.MaxResultChars` (default 60 000, at least 8 000 so the untrusted frame is never cut), tool source `IKcMcpToolSource` (tools built at run time, same start check, checked again per request, fail-closed),
   confirm scopes `ConfirmScopes` (create needs `confirmed: true`, else 400 `Confirmation`; card warning + checkbox + list icon) and
   the optional call counter `IMcpTokenCallCounter` (calls per token in the app's window, shown in the list). Details: README
   section 8, "App extensions".

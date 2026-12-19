@@ -5,6 +5,7 @@ using System.Text;
 using Klacks.Common.Api.Core;
 using Klacks.Common.Api.Core.Text;
 using Klacks.Common.Api.Mcp.Jobs;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Common.Api.Mcp.Tokens;
@@ -26,6 +27,7 @@ namespace Klacks.Common.Api.Mcp.Tokens;
 /// library; null only when a test builds the service by hand)</param>
 /// <param name="callCounter">The app's call count per token (<see cref="IMcpTokenCallCounter"/>); null when the app registered none, then
 /// the list carries no count</param>
+/// <param name="logger">Receives the type of an exception of the call counter (the list is then answered without counts)</param>
 public sealed class McpTokenService(
     IMcpTokenRepository tokens,
     IMcpTokenVisibility visibility,
@@ -33,13 +35,21 @@ public sealed class McpTokenService(
     IOptions<KlacksCommonOptions> options,
     TimeProvider time,
     McpJobRegistry? jobs = null,
-    IMcpTokenCallCounter? callCounter = null)
+    IMcpTokenCallCounter? callCounter = null,
+    ILogger<McpTokenService>? logger = null)
 {
     public const int ListLimit = 200;
+
+    private const string CountFailedMessage = "The MCP call counter failed ({ExceptionType}); the token list carries no counts";
+
+    /// <summary>The days the call count covers, or null without a call counter (or with one whose window is not positive).</summary>
+    public int? CallCountWindowDays => callCounter is { WindowDays: > 0 } counter ? counter.WindowDays : null;
 
     /// <param name="label">The owner's name for the token</param>
     /// <param name="scope">One of the declared scopes; null takes the default</param>
     /// <param name="cancellationToken">Ends the write early</param>
+    /// <remarks>Without a confirmation: a scope of <see cref="KcMcpOptions.ConfirmScopes"/> is refused with
+    /// <see cref="McpTokenCreateOutcome.ConfirmationMissing"/>.</remarks>
     public Task<McpTokenCreateResult> CreateAsync(string? label, string? scope, CancellationToken cancellationToken) =>
         CreateAsync(label, scope, confirmed: false, cancellationToken);
 
@@ -98,12 +108,10 @@ public sealed class McpTokenService(
         var now = time.GetUtcNow().UtcDateTime;
         var prefix = options.Value.Mcp.TokenPrefix;
         var stored = await tokens.ListAsync(visibility.Visible(), ListLimit, cancellationToken);
-        var counts = callCounter is null || stored.Count == 0
-            ? null
-            : await callCounter.CountAsync(stored.Select(token => token.Id).ToList(), cancellationToken);
+        var counts = await CountsAsync(stored.Select(token => token.Id).ToList(), cancellationToken);
         return stored.Select(token => new McpTokenSummary(
                 token.Id, token.Label, prefix, token.DisplaySuffix, token.Scope, token.StateAt(now), token.CreatedUtc, token.ExpiresUtc,
-                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, callCounter, token.Id)))
+                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, token.Id)))
             .ToList();
     }
 
@@ -132,8 +140,26 @@ public sealed class McpTokenService(
         return revoked;
     }
 
-    private static int? CountOf(IReadOnlyDictionary<Guid, int>? counts, IMcpTokenCallCounter? counter, Guid tokenId) =>
-        counter is null ? null : counts is not null && counts.TryGetValue(tokenId, out var count) ? Math.Max(count, 0) : 0;
+    private async Task<IReadOnlyDictionary<Guid, int>?> CountsAsync(IReadOnlyList<Guid> tokenIds, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (CallCountWindowDays is null)
+            {
+                return null;
+            }
+
+            return tokenIds.Count == 0 ? new Dictionary<Guid, int>() : await callCounter!.CountAsync(tokenIds, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger?.LogWarning(CountFailedMessage, exception.GetType().Name);
+            return null;
+        }
+    }
+
+    private static int? CountOf(IReadOnlyDictionary<Guid, int>? counts, Guid tokenId) =>
+        counts is null ? null : Math.Max(counts.GetValueOrDefault(tokenId), 0);
 
     private static bool HasFormatCharacter(string label) =>
         label.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format);

@@ -95,12 +95,12 @@ public static class McpEndpoints
         configure?.Invoke(builder, kind);
     }
 
-    private static McpSettingsSummary Settings(IOptions<KlacksCommonOptions> options, HttpContext context)
+    private static McpSettingsSummary Settings(IOptions<KlacksCommonOptions> options, McpTokenService service)
     {
         var mcp = options.Value.Mcp;
         return new McpSettingsSummary(
             mcp.Route, mcp.ServerName, mcp.TokenPrefix, mcp.Scopes, mcp.DefaultScope, mcp.TokenLifetimeDays, mcp.MaxActiveTokensPerOwner,
-            mcp.ConfirmScopes, context.RequestServices.GetService<IMcpTokenCallCounter>()?.WindowDays);
+            mcp.ConfirmScopes, service.CallCountWindowDays);
     }
 
     private static async Task<IResult> CreateAsync(

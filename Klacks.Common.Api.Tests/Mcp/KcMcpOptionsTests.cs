@@ -97,8 +97,9 @@ public class KcMcpOptionsTests
         }).ShouldContain(KcMcpOptions.InvalidScopeMessage);
 
     [TestCase(0)]
+    [TestCase(KcMcpLimits.MinResultChars - 1)]
     [TestCase(Klacks.Common.Api.Mcp.Tools.McpResultCap.MaxResultChars + 1)]
-    public void A_result_limit_outside_one_to_the_cap_stops_the_start(int maxResultChars) =>
+    public void A_result_limit_outside_the_floor_and_the_cap_stops_the_start(int maxResultChars) =>
         StartFails(options => options.Limits.MaxResultChars = maxResultChars).ShouldContain(KcMcpOptions.InvalidNumberMessage);
 
     [Test]

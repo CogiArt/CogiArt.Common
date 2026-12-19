@@ -119,13 +119,50 @@ public class McpToolsTests
     [Test]
     public async Task The_app_can_lower_the_result_limit()
     {
-        await StartAsync(configure: options => options.Limits.MaxResultChars = 1000);
+        await StartAsync(configure: options => options.Limits.MaxResultChars = KcMcpLimits.MinResultChars);
 
         var call = (await CallAsync("tools/call", new { name = "probe_huge" })).GetProperty("result");
 
         var text = call.GetProperty("content")[0].GetProperty("text").GetString()!;
-        text.Length.ShouldBe(1000 + McpToolTexts.Truncated.Length);
+        text.Length.ShouldBe(KcMcpLimits.MinResultChars + McpToolTexts.Truncated.Length);
         text.ShouldEndWith(McpToolTexts.Truncated);
+        text.ShouldStartWith("{\"untrustedExternalContent\":true,\"notice\":");
+    }
+
+    [Test]
+    public async Task The_floor_keeps_the_frame_whole_even_for_the_longest_notice_the_serializer_escapes()
+    {
+        await StartAsync(configure: options =>
+        {
+            options.UntrustedContentNotice = new string('<', KcMcpOptions.MaxUntrustedContentNoticeLength);
+            options.Limits.MaxResultChars = KcMcpLimits.MinResultChars;
+        });
+
+        var text = (await CallAsync("tools/call", new { name = "probe_huge" })).GetProperty("result")
+            .GetProperty("content")[0].GetProperty("text").GetString()!;
+
+        text.ShouldEndWith(McpToolTexts.Truncated);
+        var frameEnd = text.IndexOf("\",\"data\":", StringComparison.Ordinal);
+        frameEnd.ShouldBeGreaterThan(KcMcpOptions.MaxUntrustedContentNoticeLength);
+        frameEnd.ShouldBeLessThan(KcMcpLimits.MinResultChars);
+    }
+
+    [Test]
+    public async Task A_source_that_breaks_the_rules_after_the_start_offers_no_tool_at_all()
+    {
+        var toggle = new SourceToggle();
+        await StartAsync(more: services =>
+        {
+            services.AddSingleton(toggle);
+            services.AddKlacksCommonMcpToolSource<ToggledSource>();
+        });
+        Names(await CallAsync("tools/list", null)).ShouldContain("probe_source_ok");
+
+        toggle.Broken = true;
+
+        Names(await CallAsync("tools/list", null)).ShouldBeEmpty();
+        (await CallAsync("tools/call", new { name = "probe_echo" })).GetProperty("error").GetProperty("code").GetInt32().ShouldBe(-32602);
+        _logs.Messages.ShouldContain(message => message.Contains("break the tool rules", StringComparison.Ordinal));
     }
 
     [Test]
@@ -313,6 +350,17 @@ public class McpToolsTests
     private sealed class FixedSource(IKcMcpTool tool) : IKcMcpToolSource
     {
         public IReadOnlyList<IKcMcpTool> Tools { get; } = [tool];
+    }
+
+    private sealed class SourceToggle
+    {
+        public bool Broken { get; set; }
+    }
+
+    private sealed class ToggledSource(SourceToggle toggle) : IKcMcpToolSource
+    {
+        public IReadOnlyList<IKcMcpTool> Tools =>
+            toggle.Broken ? [new ProbeTools.Named("Probe-Bad")] : [new ProbeTools.Named("probe_source_ok")];
     }
 
     private static (bool, bool, bool, bool) Hints(JsonElement tool)

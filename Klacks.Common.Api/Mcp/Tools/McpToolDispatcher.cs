@@ -20,18 +20,20 @@ namespace Klacks.Common.Api.Mcp.Tools;
 /// repeats the tool name or the exception text, and the log names the exception type only.
 /// </summary>
 /// <param name="registered">The app's tools of this request scope, registered one by one</param>
-/// <param name="sources">The app's tool sources of this request scope (<see cref="IKcMcpToolSource"/>)</param>
-/// <param name="logger">Receives the type of an unexpected exception</param>
+/// <param name="logger">Receives the type of an unexpected exception, and a warning when the tools of a source break the tool rules</param>
 /// <param name="options">The declared scopes and the result limit</param>
+/// <param name="sources">The app's tool sources of this request scope (<see cref="IKcMcpToolSource"/>); their tools are checked against
+/// <see cref="McpToolRules"/> on every request, and when the set breaks them no tool is offered (fail-closed)</param>
 public sealed class McpToolDispatcher(
     IEnumerable<IKcMcpTool> registered,
-    IEnumerable<IKcMcpToolSource> sources,
     ILogger<McpToolDispatcher> logger,
-    IOptions<KlacksCommonOptions> options)
+    IOptions<KlacksCommonOptions> options,
+    IEnumerable<IKcMcpToolSource>? sources = null)
 {
-    private readonly IReadOnlyList<IKcMcpTool> _tools = McpToolSet.Of(registered, sources);
-
     private const string ToolFailedMessage = "An MCP tool call failed ({ExceptionType})";
+    private const string SourceToolsInvalidMessage = "The MCP tools of a tool source break the tool rules; no tool is offered";
+
+    private readonly IReadOnlyList<IKcMcpTool> _tools = Checked(registered, sources?.ToList() ?? [], options.Value.Mcp.Scopes, logger);
 
     public ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> request, CancellationToken cancellationToken)
     {
@@ -75,6 +77,31 @@ public sealed class McpToolDispatcher(
         var body = result.IsError ? result.Data : McpUntrustedFrame.Wrap(result.Data, options.Value.Mcp.UntrustedContentNotice);
         var text = McpResultCap.Cut(body?.ToJsonString() ?? string.Empty, options.Value.Mcp.Limits.MaxResultChars);
         return new CallToolResult { IsError = result.IsError, Content = [new TextContentBlock { Text = text }] };
+    }
+
+    private static IReadOnlyList<IKcMcpTool> Checked(
+        IEnumerable<IKcMcpTool> registered, IReadOnlyList<IKcMcpToolSource> sources, IReadOnlyList<string> scopes, ILogger logger)
+    {
+        if (sources.Count == 0)
+        {
+            return McpToolSet.Of(registered, sources);
+        }
+
+        try
+        {
+            var tools = McpToolSet.Of(registered, sources);
+            var descriptors = tools.Select(tool => tool.Descriptor).ToList();
+            if (McpToolRules.AreValid(descriptors) && McpToolRules.HaveValidScopes(descriptors, scopes))
+            {
+                return tools;
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+        }
+
+        logger.LogWarning(SourceToolsInvalidMessage);
+        return [];
     }
 
     private static McpCaller CallerOf<TParams>(RequestContext<TParams> request) =>

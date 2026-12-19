@@ -1186,15 +1186,18 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - **Guard helpers for the app's tests** (`McpGuards`, no test framework, each returns violation lines): `EndpointViolations(services,
   ownerScheme)` (the MCP route is mapped and requires the MCP policy; no other endpoint names the MCP policy or scheme; every owner
   route below `api/mcp/` is pinned to the owner scheme alone), `ToolViolations(services)`, `LogFilterViolations(services)`.
-- **App extensions (since 2026-12-19, for Distill; additive, every default keeps the earlier behaviour):**
-  - **Result limit** `o.Mcp.Limits.MaxResultChars` (default and upper bound `McpResultCap.MaxResultChars`, 60 000; 0 or more stops
-    the start): the dispatcher cuts the text of a successful result at this many characters (surrogate-safe, then
-    `McpToolTexts.Truncated`). An app whose own chat cuts tool results shorter sets the same number, so a tool never gets more over MCP
+- **App extensions (since 2026-12-19; additive, every default keeps the earlier behaviour):**
+  - **Result limit** `o.Mcp.Limits.MaxResultChars` (default and upper bound `McpResultCap.MaxResultChars`, 60 000; lower bound
+    `KcMcpLimits.MinResultChars`, 8 000, so a cut never reaches the untrusted frame and its notice; a value outside stops the start):
+    the dispatcher cuts the text of a result (frame included) after this many characters (surrogate-safe) and appends
+    `McpToolTexts.Truncated`. An app whose own chat cuts tool results shorter sets the same number, so a tool never gets more over MCP
     than in the app.
   - **Tool source** `IKcMcpToolSource` (`AddKlacksCommonMcpToolSource<T>()`, scoped): a list of `IKcMcpTool` the app builds at run
     time, e.g. one tool per skill of its catalogue. Its tools are listed, checked at the start (`McpToolCheckService`, the same rules:
     name, hints, scopes, no duplicate name across registered and source tools) and called exactly like registered ones; a broken
-    source tool stops the start. `McpGuards.ToolViolations` sees them too.
+    source tool stops the start. `McpGuards.ToolViolations` sees them too. The list should not change at run time; the dispatcher
+    checks the whole set again on every request (only when a source is registered) and offers no tool at all when it breaks the rules
+    (fail-closed, a warning in the log on each such request). `Tools` is read once per MCP request, so the app keeps the list instead of building it anew.
   - **Confirm scopes** `o.Mcp.ConfirmScopes` (default empty): scopes that are declared, not the default and distinct. Creating a token
     with such a scope needs `confirmed: true` in the body, else 400 key `Confirmation` (outcome `ConfirmationMissing`); other scopes
     ignore the field. The settings route names them (`confirmScopes`); the card shows a warning and a checkbox for such a scope, sends
@@ -1203,15 +1206,16 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
     `mcp-settings.error.confirmation`; an app words them for its scope in its own catalogue.
   - **Call counter** `IMcpTokenCallCounter` (optional, the app registers it; none by default): `WindowDays` and the number of calls per
     token in that window from the app's own call log. With one, the list carries `callCount` per token (0 for a token without calls) and
-    the settings `callCountWindowDays`; the card shows the line `mcp-settings.column.calls`. Without one both are `null`/absent and the
-    card shows no such line. The library keeps no call log itself.
+    the settings `callCountWindowDays`; the card shows the line `mcp-settings.column.calls`. Without one (or with a `WindowDays` that is
+    not positive) both are `null` and the card shows no such line. When the counter throws, the list is still answered, without counts
+    (the log names the exception type only), so the owner can always see and revoke tokens. The library keeps no call log itself.
 
 - **Outbound HTTP:** the area sends nothing; the outbound list above is unchanged.
 
 | Route | Kind | Notes |
 |---|---|---|
 | `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
-| `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner, confirmScopes, callCountWindowDays }` (the last two `null` without confirm scopes / call counter) |
+| `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner, confirmScopes, callCountWindowDays }` (`confirmScopes` is `[]` without confirm scopes, `callCountWindowDays` `null` without a call counter) |
 | `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc, callCount }` (`callCount` `null` without a call counter), never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
 | `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
