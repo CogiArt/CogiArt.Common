@@ -117,6 +117,42 @@ public class McpToolsTests
     }
 
     [Test]
+    public async Task The_app_can_lower_the_result_limit()
+    {
+        await StartAsync(configure: options => options.Limits.MaxResultChars = 1000);
+
+        var call = (await CallAsync("tools/call", new { name = "probe_huge" })).GetProperty("result");
+
+        var text = call.GetProperty("content")[0].GetProperty("text").GetString()!;
+        text.Length.ShouldBe(1000 + McpToolTexts.Truncated.Length);
+        text.ShouldEndWith(McpToolTexts.Truncated);
+    }
+
+    [Test]
+    public async Task The_tools_of_a_source_are_listed_and_called_like_registered_ones()
+    {
+        await StartAsync(more: services => services.AddKlacksCommonMcpToolSource<ProbeTools.Source>());
+
+        Names(await CallAsync("tools/list", null)).ShouldBe(["probe_echo", "probe_delete", "probe_throw", "probe_huge", "probe_source_a", "probe_source_b"]);
+        var call = (await CallAsync("tools/call", new { name = "probe_source_b" })).GetProperty("result");
+        call.GetProperty("isError").GetBoolean().ShouldBeFalse();
+        call.GetProperty("content")[0].GetProperty("text").GetString().ShouldContain("\"tool\":\"probe_source_b\"");
+    }
+
+    [Test]
+    public async Task A_broken_tool_of_a_source_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(services => services.AddKlacksCommonMcpToolSource<ProbeTools.BrokenSource>())))
+            .Message.ShouldBe(McpToolTexts.InvalidToolsMessage);
+
+    [Test]
+    public async Task A_source_tool_whose_name_is_taken_stops_the_start() =>
+        (await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(tools: services =>
+        {
+            services.AddKlacksCommonMcpTool<ProbeTools.Echo>();
+            services.AddScoped<IKcMcpToolSource>(_ => new FixedSource(new ProbeTools.Named("probe_echo")));
+        }))).Message.ShouldBe(McpToolTexts.InvalidToolsMessage);
+
+    [Test]
     public async Task An_unknown_tool_is_a_protocol_error_without_its_name()
     {
         await StartAsync();
@@ -272,6 +308,11 @@ public class McpToolsTests
             services.Configure<McpServerOptions>(options => (options.ToolCollection ??= []).Add(tool))));
 
         failure.Message.ShouldBe(McpToolTexts.SdkToolWithoutHintsMessage);
+    }
+
+    private sealed class FixedSource(IKcMcpTool tool) : IKcMcpToolSource
+    {
+        public IReadOnlyList<IKcMcpTool> Tools { get; } = [tool];
     }
 
     private static (bool, bool, bool, bool) Hints(JsonElement tool)

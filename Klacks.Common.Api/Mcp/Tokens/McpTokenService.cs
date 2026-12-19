@@ -10,7 +10,8 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Common.Api.Mcp.Tokens;
 
 /// <summary>
-/// Creates, lists and revokes MCP tokens for the current owner. A label is refused when it holds a control character (Unicode Cc) or a
+/// Creates, lists and revokes MCP tokens for the current owner. A scope of <see cref="KcMcpOptions.ConfirmScopes"/> needs the owner's
+/// explicit confirmation; the list carries the app's call count per token when it registered an <see cref="IMcpTokenCallCounter"/>. A label is refused when it holds a control character (Unicode Cc) or a
 /// format character (Unicode Cf: bidirectional overrides, zero-width characters, the byte order mark, tag characters, also the
 /// zero-width joiner), so the list cannot show a name that reads differently from what it is. A revocation is written first and then cancels the token's running
 /// jobs. <see cref="RevokeAllForOwnerAsync"/> is for the app when it disables a user. Works without HTTP, so a headless host can manage
@@ -23,17 +24,30 @@ namespace Klacks.Common.Api.Mcp.Tokens;
 /// <param name="time">The clock</param>
 /// <param name="jobs">The job registry; a revocation cancels the token's running jobs after it is written (always registered by the
 /// library; null only when a test builds the service by hand)</param>
+/// <param name="callCounter">The app's call count per token (<see cref="IMcpTokenCallCounter"/>); null when the app registered none, then
+/// the list carries no count</param>
 public sealed class McpTokenService(
     IMcpTokenRepository tokens,
     IMcpTokenVisibility visibility,
     ICurrentOwnerId owner,
     IOptions<KlacksCommonOptions> options,
     TimeProvider time,
-    McpJobRegistry? jobs = null)
+    McpJobRegistry? jobs = null,
+    IMcpTokenCallCounter? callCounter = null)
 {
     public const int ListLimit = 200;
 
-    public async Task<McpTokenCreateResult> CreateAsync(string? label, string? scope, CancellationToken cancellationToken)
+    /// <param name="label">The owner's name for the token</param>
+    /// <param name="scope">One of the declared scopes; null takes the default</param>
+    /// <param name="cancellationToken">Ends the write early</param>
+    public Task<McpTokenCreateResult> CreateAsync(string? label, string? scope, CancellationToken cancellationToken) =>
+        CreateAsync(label, scope, confirmed: false, cancellationToken);
+
+    /// <param name="label">The owner's name for the token</param>
+    /// <param name="scope">One of the declared scopes; null takes the default</param>
+    /// <param name="confirmed">The owner confirmed a scope of <see cref="KcMcpOptions.ConfirmScopes"/> explicitly</param>
+    /// <param name="cancellationToken">Ends the write early</param>
+    public async Task<McpTokenCreateResult> CreateAsync(string? label, string? scope, bool confirmed, CancellationToken cancellationToken)
     {
         var mcp = options.Value.Mcp;
         var trimmed = label?.Trim() ?? string.Empty;
@@ -48,6 +62,11 @@ public sealed class McpTokenService(
         if (effectiveScope is not null && !mcp.Scopes.Contains(effectiveScope, StringComparer.Ordinal))
         {
             return new McpTokenCreateResult(McpTokenCreateOutcome.InvalidScope, null);
+        }
+
+        if (mcp.NeedsConfirmation(effectiveScope) && !confirmed)
+        {
+            return new McpTokenCreateResult(McpTokenCreateOutcome.ConfirmationMissing, null);
         }
 
         var now = time.GetUtcNow().UtcDateTime;
@@ -79,9 +98,12 @@ public sealed class McpTokenService(
         var now = time.GetUtcNow().UtcDateTime;
         var prefix = options.Value.Mcp.TokenPrefix;
         var stored = await tokens.ListAsync(visibility.Visible(), ListLimit, cancellationToken);
+        var counts = callCounter is null || stored.Count == 0
+            ? null
+            : await callCounter.CountAsync(stored.Select(token => token.Id).ToList(), cancellationToken);
         return stored.Select(token => new McpTokenSummary(
                 token.Id, token.Label, prefix, token.DisplaySuffix, token.Scope, token.StateAt(now), token.CreatedUtc, token.ExpiresUtc,
-                token.LastUsedUtc, token.RevokedUtc))
+                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, callCounter, token.Id)))
             .ToList();
     }
 
@@ -109,6 +131,9 @@ public sealed class McpTokenService(
         jobs?.CancelForOwner(ownerId);
         return revoked;
     }
+
+    private static int? CountOf(IReadOnlyDictionary<Guid, int>? counts, IMcpTokenCallCounter? counter, Guid tokenId) =>
+        counter is null ? null : counts is not null && counts.TryGetValue(tokenId, out var count) ? Math.Max(count, 0) : 0;
 
     private static bool HasFormatCharacter(string label) =>
         label.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format);

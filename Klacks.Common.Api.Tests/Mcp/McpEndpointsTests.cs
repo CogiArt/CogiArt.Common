@@ -136,6 +136,59 @@ public class McpEndpointsTests
     }
 
     [Test]
+    public async Task Without_confirm_scopes_and_counter_the_settings_carry_none_and_the_list_no_count()
+    {
+        await StartAsync();
+        await CreateAsync(Owner);
+
+        using var settings = await OwnerAsync(HttpMethod.Get, McpRoutes.Settings, Owner);
+        var summary = (await settings.Content.ReadFromJsonAsync<McpSettingsSummary>()).ShouldNotBeNull();
+        summary.ConfirmScopes.ShouldBeEmpty();
+        summary.CallCountWindowDays.ShouldBeNull();
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        (await list.Content.ReadFromJsonAsync<List<McpTokenSummary>>()).ShouldNotBeNull().Single().CallCount.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_confirm_scope_needs_confirmed_true_and_other_scopes_do_not()
+    {
+        await StartAsync(options => options.ConfirmScopes = ["all"]);
+
+        using var settings = await OwnerAsync(HttpMethod.Get, McpRoutes.Settings, Owner);
+        (await settings.Content.ReadFromJsonAsync<McpSettingsSummary>()).ShouldNotBeNull().ConfirmScopes.ShouldBe(["all"]);
+        using var unconfirmed = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "Laptop", scope = "all" });
+        unconfirmed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await unconfirmed.Content.ReadAsStringAsync()).ShouldContain(McpEndpointTexts.ConfirmationKey);
+        using var falsy = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "Laptop", scope = "all", confirmed = false });
+        falsy.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        (await list.Content.ReadFromJsonAsync<List<McpTokenSummary>>()).ShouldNotBeNull().ShouldBeEmpty();
+        using var confirmed = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "Laptop", scope = "all", confirmed = true });
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await confirmed.Content.ReadFromJsonAsync<McpTokenCreated>()).ShouldNotBeNull().Scope.ShouldBe("all");
+        using var plain = await OwnerAsync(HttpMethod.Post, McpRoutes.Tokens, Owner, new { label = "Phone" });
+        plain.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task An_app_call_counter_fills_the_window_and_each_count()
+    {
+        var counter = new FixedCallCounter();
+        await StartAsync(services: services => services.AddSingleton<IMcpTokenCallCounter>(counter));
+        var counted = await CreateAsync(Owner);
+        await CreateAsync(Owner);
+        counter.Counts[counted.Id] = 12;
+
+        using var settings = await OwnerAsync(HttpMethod.Get, McpRoutes.Settings, Owner);
+        (await settings.Content.ReadFromJsonAsync<McpSettingsSummary>()).ShouldNotBeNull().CallCountWindowDays.ShouldBe(FixedCallCounter.Days);
+        using var list = await OwnerAsync(HttpMethod.Get, McpRoutes.Tokens, Owner);
+        var tokens = (await list.Content.ReadFromJsonAsync<List<McpTokenSummary>>()).ShouldNotBeNull();
+        tokens.Single(token => token.Id == counted.Id).CallCount.ShouldBe(12);
+        tokens.Single(token => token.Id != counted.Id).CallCount.ShouldBe(0);
+        counter.Asked.ShouldBe(tokens.Select(token => token.Id).ToList(), ignoreOrder: true);
+    }
+
+    [Test]
     public async Task An_mcp_token_opens_no_owner_route()
     {
         await StartAsync();
@@ -609,6 +662,24 @@ public class McpEndpointsTests
         }
 
         return request;
+    }
+
+    private sealed class FixedCallCounter : IMcpTokenCallCounter
+    {
+        public const int Days = 30;
+
+        public Dictionary<Guid, int> Counts { get; } = [];
+
+        public List<Guid> Asked { get; } = [];
+
+        public int WindowDays => Days;
+
+        public Task<IReadOnlyDictionary<Guid, int>> CountAsync(IReadOnlyCollection<Guid> tokenIds, CancellationToken cancellationToken)
+        {
+            Asked.Clear();
+            Asked.AddRange(tokenIds);
+            return Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>(Counts));
+        }
     }
 
     private sealed class RouteHandlerBuilderStub : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder

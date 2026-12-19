@@ -20,7 +20,8 @@ namespace Klacks.Common.Api.Mcp.Endpoints;
 /// with <see cref="KcEndpointAuthorization.RequireScheme"/> (an MCP token never opens them; the MCP scheme itself is refused as owner
 /// scheme), carry the recovery gate (<see cref="KcRecoveryRestriction"/>: a session opened with a recovery code may only read them), answer with <c>Cache-Control: no-store</c> and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is
 /// <see cref="KcEndpointKind.SecretWrite"/>, revoke <see cref="KcEndpointKind.Destructive"/>). Create answers 201 with the token (the only
-/// time it leaves the server), 400 with the key <c>Label</c> or <c>Scope</c>, 409 over the active limit; revoke answers 204 (also again)
+/// time it leaves the server), 400 with the key <c>Label</c>, <c>Scope</c> or
+/// <c>Confirmation</c> (a scope of <see cref="KcMcpOptions.ConfirmScopes"/> without <c>confirmed: true</c>), 409 over the active limit; revoke answers 204 (also again)
 /// or 404 for an unknown or invisible token. The MCP route (<see cref="KcMcpOptions.Route"/>) is the SDK's endpoint with
 /// <see cref="McpEndpointMetadata"/>, the policy <see cref="KcMcpAuthentication.PolicyName"/> and the gate <see cref="McpRouteGate"/>;
 /// every other method there is 405, anonymous, so an app's fallback policy cannot turn it into 401 (it answers nothing but 405). With the Auth area on and the owner scheme being its cookie scheme, creating a token needs a fresh
@@ -94,11 +95,12 @@ public static class McpEndpoints
         configure?.Invoke(builder, kind);
     }
 
-    private static McpSettingsSummary Settings(IOptions<KlacksCommonOptions> options)
+    private static McpSettingsSummary Settings(IOptions<KlacksCommonOptions> options, HttpContext context)
     {
         var mcp = options.Value.Mcp;
         return new McpSettingsSummary(
-            mcp.Route, mcp.ServerName, mcp.TokenPrefix, mcp.Scopes, mcp.DefaultScope, mcp.TokenLifetimeDays, mcp.MaxActiveTokensPerOwner);
+            mcp.Route, mcp.ServerName, mcp.TokenPrefix, mcp.Scopes, mcp.DefaultScope, mcp.TokenLifetimeDays, mcp.MaxActiveTokensPerOwner,
+            mcp.ConfirmScopes, context.RequestServices.GetService<IMcpTokenCallCounter>()?.WindowDays);
     }
 
     private static async Task<IResult> CreateAsync(
@@ -112,12 +114,14 @@ public static class McpEndpoints
             return refusal;
         }
 
-        var result = await service.CreateAsync(input!.Label, input.Scope, cancellationToken);
+        var result = await service.CreateAsync(input!.Label, input.Scope, input.Confirmed == true, cancellationToken);
         return result.Outcome switch
         {
             McpTokenCreateOutcome.Created => Results.Json(result.Token, json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created),
             McpTokenCreateOutcome.InvalidLabel => JsonRequestBody.Refused(McpEndpointTexts.LabelKey, McpEndpointTexts.LabelNotValid),
             McpTokenCreateOutcome.InvalidScope => JsonRequestBody.Refused(McpEndpointTexts.ScopeKey, McpEndpointTexts.ScopeNotValid),
+            McpTokenCreateOutcome.ConfirmationMissing =>
+                JsonRequestBody.Refused(McpEndpointTexts.ConfirmationKey, McpEndpointTexts.ConfirmationMissing),
             _ => Results.Problem(statusCode: StatusCodes.Status409Conflict),
         };
     }

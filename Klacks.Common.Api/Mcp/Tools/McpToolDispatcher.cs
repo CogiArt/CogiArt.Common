@@ -16,14 +16,21 @@ namespace Klacks.Common.Api.Mcp.Tools;
 /// The list shows each tool the token's scope may use (<see cref="McpToolRules.MayUse"/>) with exactly the four hints it states; a call
 /// of a tool the scope may not use is refused with the code <see cref="McpToolTexts.ScopeNotAllowedCode"/> before the tool runs. A call runs the tool with the caller and the arguments; a result is
 /// wrapped in <see cref="McpUntrustedFrame"/>, a refusal goes back unframed as an error, and the text is capped
-/// (<see cref="McpResultCap"/>). An unknown tool is the protocol error InvalidParams and any failure of a tool InternalError; neither
+/// (<see cref="McpResultCap"/>, at <see cref="KcMcpLimits.MaxResultChars"/>). An unknown tool is the protocol error InvalidParams and any failure of a tool InternalError; neither
 /// repeats the tool name or the exception text, and the log names the exception type only.
 /// </summary>
-/// <param name="tools">The app's tools of this request scope</param>
+/// <param name="registered">The app's tools of this request scope, registered one by one</param>
+/// <param name="sources">The app's tool sources of this request scope (<see cref="IKcMcpToolSource"/>)</param>
 /// <param name="logger">Receives the type of an unexpected exception</param>
-/// <param name="options">The declared scopes</param>
-public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<McpToolDispatcher> logger, IOptions<KlacksCommonOptions> options)
+/// <param name="options">The declared scopes and the result limit</param>
+public sealed class McpToolDispatcher(
+    IEnumerable<IKcMcpTool> registered,
+    IEnumerable<IKcMcpToolSource> sources,
+    ILogger<McpToolDispatcher> logger,
+    IOptions<KlacksCommonOptions> options)
 {
+    private readonly IReadOnlyList<IKcMcpTool> _tools = McpToolSet.Of(registered, sources);
+
     private const string ToolFailedMessage = "An MCP tool call failed ({ExceptionType})";
 
     public ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> request, CancellationToken cancellationToken)
@@ -32,7 +39,7 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
         var scopes = options.Value.Mcp.Scopes;
         return ValueTask.FromResult(new ListToolsResult
         {
-            Tools = tools.Where(tool => McpToolRules.MayUse(tool.Descriptor, caller.Scope, scopes)).Select(tool => ToTool(tool.Descriptor)).ToList(),
+            Tools = _tools.Where(tool => McpToolRules.MayUse(tool.Descriptor, caller.Scope, scopes)).Select(tool => ToTool(tool.Descriptor)).ToList(),
         });
     }
 
@@ -40,7 +47,7 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
     {
         var caller = CallerOf(request);
         var name = request.Params?.Name;
-        var tool = tools.FirstOrDefault(candidate => string.Equals(candidate.Descriptor.Name, name, StringComparison.Ordinal))
+        var tool = _tools.FirstOrDefault(candidate => string.Equals(candidate.Descriptor.Name, name, StringComparison.Ordinal))
             ?? throw new McpProtocolException(McpToolTexts.UnknownTool, McpErrorCode.InvalidParams);
         if (!McpToolRules.MayUse(tool.Descriptor, caller.Scope, options.Value.Mcp.Scopes))
         {
@@ -66,7 +73,7 @@ public sealed class McpToolDispatcher(IEnumerable<IKcMcpTool> tools, ILogger<Mcp
     private CallToolResult Answer(McpToolResult result)
     {
         var body = result.IsError ? result.Data : McpUntrustedFrame.Wrap(result.Data, options.Value.Mcp.UntrustedContentNotice);
-        var text = McpResultCap.Cut(body?.ToJsonString() ?? string.Empty);
+        var text = McpResultCap.Cut(body?.ToJsonString() ?? string.Empty, options.Value.Mcp.Limits.MaxResultChars);
         return new CallToolResult { IsError = result.IsError, Content = [new TextContentBlock { Text = text }] };
     }
 

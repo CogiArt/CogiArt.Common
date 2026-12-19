@@ -11,4 +11,5 @@ public enum McpTokenCreateOutcome
     InvalidLabel = 1,
     InvalidScope = 2,
     TooManyTokens = 3,
+    ConfirmationMissing = 4,
 }

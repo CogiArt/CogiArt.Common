@@ -46,13 +46,14 @@ public sealed partial class KcMcpOptions
         "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
 
     public const string InvalidNumberMessage =
-        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero.";
+        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero, and Limits.MaxResultChars at most 60000.";
 
     public const string InvalidOriginMessage =
         "MCP AllowedOrigins must be origins like https://host or https://host:port (no path, no query, no trailing slash).";
 
     public const string InvalidScopeMessage =
-        "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters) and DefaultScope must be null or one of them.";
+        "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters), DefaultScope must be null or one of " +
+        "them, and ConfirmScopes must be distinct declared scopes other than DefaultScope.";
 
     public const string InconsistentLimitsMessage =
         "MCP limits must nest: CallsPerToken <= CallsPerOwner < CallsGlobal and JobsPerToken <= JobsPerOwner < JobsPerProcess, so one " +
@@ -122,6 +123,14 @@ public sealed partial class KcMcpOptions
 
     public string? DefaultScope { get; set; }
 
+    /// <summary>
+    /// Scopes a token gets only with the owner's explicit confirmation (for example a scope that lets the tool see real names): creating
+    /// such a token needs <c>confirmed: true</c> in the request (else 400 with the key <c>Confirmation</c>), and the token card asks for
+    /// it with a checkbox and marks such tokens in its list. Each must be one of <see cref="Scopes"/> and not <see cref="DefaultScope"/>.
+    /// Empty (default): no scope needs a confirmation.
+    /// </summary>
+    public IReadOnlyList<string> ConfirmScopes { get; set; } = [];
+
     public KcMcpLimits Limits { get; set; } = new();
 
     internal static bool IsTokenPrefixValid(string? prefix) => prefix is not null && TokenPrefixPattern().IsMatch(prefix);
@@ -152,7 +161,13 @@ public sealed partial class KcMcpOptions
         Scopes is not null
         && Scopes.All(scope => scope is not null && ScopePattern().IsMatch(scope))
         && Scopes.Distinct(StringComparer.Ordinal).Count() == Scopes.Count
-        && (DefaultScope is null || Scopes.Contains(DefaultScope, StringComparer.Ordinal));
+        && (DefaultScope is null || Scopes.Contains(DefaultScope, StringComparer.Ordinal))
+        && ConfirmScopes is not null
+        && ConfirmScopes.All(scope => scope is not null && Scopes.Contains(scope, StringComparer.Ordinal)
+            && !string.Equals(scope, DefaultScope, StringComparison.Ordinal))
+        && ConfirmScopes.Distinct(StringComparer.Ordinal).Count() == ConfirmScopes.Count;
+
+    internal bool NeedsConfirmation(string? scope) => scope is not null && ConfirmScopes.Contains(scope, StringComparer.Ordinal);
 
     [GeneratedRegex(@"^[a-z][a-z0-9_]{1,30}_\z", RegexOptions.CultureInvariant)]
     private static partial Regex TokenPrefixPattern();

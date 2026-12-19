@@ -8,7 +8,7 @@ namespace Klacks.Common.Api.Tests.Mcp;
 
 /// <summary>
 /// The tools of the MCP tool tests: a read-only one that answers with the caller and an argument, a destructive one that refuses, one
-/// that throws, one with a huge answer, and broken ones for the start check.
+/// that throws, one with a huge answer, a source of two tools and a source of a broken one, and broken ones for the start check.
 /// </summary>
 internal static class ProbeTools
 {
@@ -54,6 +54,25 @@ internal static class ProbeTools
 
         public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
             Task.FromResult(McpToolResult.Ok(JsonValue.Create(new string('x', 70_000))));
+    }
+
+    internal sealed class Source : IKcMcpToolSource
+    {
+        public IReadOnlyList<IKcMcpTool> Tools { get; } = [new Named("probe_source_a"), new Named("probe_source_b")];
+    }
+
+    internal sealed class BrokenSource : IKcMcpToolSource
+    {
+        public IReadOnlyList<IKcMcpTool> Tools { get; } = [new Named("Probe-Bad")];
+    }
+
+    internal sealed class Named(string name) : IKcMcpTool
+    {
+        public McpToolDescriptor Descriptor { get; } =
+            new(name, "A tool of a source.", ObjectSchema, new McpToolHints(ReadOnly: true, Destructive: false, Idempotent: true, OpenWorld: false));
+
+        public Task<McpToolResult> CallAsync(McpToolCall call, CancellationToken cancellationToken) =>
+            Task.FromResult(McpToolResult.Ok(new JsonObject { ["tool"] = Descriptor.Name }));
     }
 
     internal sealed class ReadOnlyAndDestructive : IKcMcpTool

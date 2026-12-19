@@ -18,6 +18,7 @@ namespace Klacks.Common.Api.Mcp.Tokens;
 /// <param name="ExpiresUtc">When it stops (or stopped) working</param>
 /// <param name="LastUsedUtc">Its last use, written at most once per interval; null when never used</param>
 /// <param name="RevokedUtc">When it was revoked; null when not</param>
+/// <param name="CallCount">Its calls in the app's count window (<see cref="IMcpTokenCallCounter"/>); null when the app counts none</param>
 public sealed record McpTokenSummary(
     Guid Id,
     string Label,
@@ -28,4 +29,5 @@ public sealed record McpTokenSummary(
     DateTime CreatedUtc,
     DateTime ExpiresUtc,
     DateTime? LastUsedUtc,
-    DateTime? RevokedUtc);
+    DateTime? RevokedUtc,
+    int? CallCount = null);

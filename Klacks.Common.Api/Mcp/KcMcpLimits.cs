@@ -42,6 +42,7 @@ public sealed class KcMcpLimits
     public const int DefaultJobRetentionMinutes = 30;
     public const int DefaultMaxRetainedJobs = 256;
     public const int DefaultJobStopWaitSeconds = 10;
+    public const int DefaultMaxResultChars = Tools.McpResultCap.MaxResultChars;
 
     public const string JobWaitSecondsRemovedMessage =
         "MCP Limits.JobWaitSeconds was removed: set Limits.JobWaitMilliseconds (configuration key Mcp:Limits:JobWaitMilliseconds; 25 s = 25000) instead.";
@@ -97,13 +98,21 @@ public sealed class KcMcpLimits
     /// <summary>How long the host's stop waits for cancelled jobs to end (0 = not at all); keep it below the host's shutdown timeout.</summary>
     public int JobStopWaitSeconds { get; set; } = DefaultJobStopWaitSeconds;
 
-    /// <summary>True when every number is greater than zero.</summary>
+    /// <summary>
+    /// The longest text of one tool answer, frame included; a longer one is cut with a fixed notice (<see cref="Tools.McpResultCap"/>).
+    /// Default and upper bound <see cref="Tools.McpResultCap.MaxResultChars"/>; an app lowers it to keep answers short for the client.
+    /// </summary>
+    public int MaxResultChars { get; set; } = DefaultMaxResultChars;
+
+    /// <summary>True when every number is greater than zero and <see cref="MaxResultChars"/> is at most the library's cap.</summary>
     public bool AreValid() =>
         new[]
         {
             FailedSignInsPerAddress, FailedSignInsGlobal, FailedLookupsGlobal, FailureWindowSeconds, MaxTrackedAddresses, CallsPerToken,
             CallsPerOwner, CallsGlobal, CallWindowSeconds, JobsPerToken, JobsPerOwner, JobsPerProcess, JobStartsPerTokenPerHour, JobWaitMilliseconds, JobRetentionMinutes, MaxRetainedJobs,
-        }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0;
+            MaxResultChars,
+        }.All(value => value > 0) && FailedLookupDelayMilliseconds >= 0 && JobStopWaitSeconds >= 0
+        && MaxResultChars <= Tools.McpResultCap.MaxResultChars;
 
     internal bool UsesRemovedJobWaitSeconds() => _removedJobWaitSeconds is not null;
 

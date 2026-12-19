@@ -13,4 +13,6 @@ public static class McpEndpointTexts
     public const string LabelNotValid = "The field Label must be 1 to 60 characters without control characters.";
     public const string ScopeKey = "Scope";
     public const string ScopeNotValid = "The field Scope must be one of the scopes the app declares.";
+    public const string ConfirmationKey = "Confirmation";
+    public const string ConfirmationMissing = "This scope needs the owner's explicit confirmation (confirmed: true).";
 }

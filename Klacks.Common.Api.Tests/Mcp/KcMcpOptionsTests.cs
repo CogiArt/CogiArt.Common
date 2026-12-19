@@ -64,6 +64,44 @@ public class KcMcpOptionsTests
         }).ShouldContain(KcMcpOptions.InconsistentLimitsMessage);
 
     [Test]
+    public void Confirm_scopes_and_the_result_limit_default_to_none_and_the_cap() =>
+        Value(_ => { }).Mcp.ShouldSatisfyAllConditions(
+            options => options.ConfirmScopes.ShouldBeEmpty(),
+            options => options.Limits.MaxResultChars.ShouldBe(Klacks.Common.Api.Mcp.Tools.McpResultCap.MaxResultChars));
+
+    [Test]
+    public void A_declared_confirm_scope_other_than_the_default_starts() =>
+        Value(options =>
+        {
+            options.Scopes = ["masked", "real"];
+            options.DefaultScope = "masked";
+            options.ConfirmScopes = ["real"];
+        }).Mcp.ConfirmScopes.ShouldBe(["real"]);
+
+    [TestCase("other")]
+    [TestCase("masked")]
+    public void A_confirm_scope_that_is_undeclared_or_the_default_stops_the_start(string confirmScope) =>
+        StartFails(options =>
+        {
+            options.Scopes = ["masked", "real"];
+            options.DefaultScope = "masked";
+            options.ConfirmScopes = [confirmScope];
+        }).ShouldContain(KcMcpOptions.InvalidScopeMessage);
+
+    [Test]
+    public void A_duplicate_confirm_scope_stops_the_start() =>
+        StartFails(options =>
+        {
+            options.Scopes = ["masked", "real"];
+            options.ConfirmScopes = ["real", "real"];
+        }).ShouldContain(KcMcpOptions.InvalidScopeMessage);
+
+    [TestCase(0)]
+    [TestCase(Klacks.Common.Api.Mcp.Tools.McpResultCap.MaxResultChars + 1)]
+    public void A_result_limit_outside_one_to_the_cap_stops_the_start(int maxResultChars) =>
+        StartFails(options => options.Limits.MaxResultChars = maxResultChars).ShouldContain(KcMcpOptions.InvalidNumberMessage);
+
+    [Test]
     public void Off_with_nothing_named_starts() => Value(_ => { }, enabled: false).Mcp.Enabled.ShouldBeFalse();
 
     [Test]

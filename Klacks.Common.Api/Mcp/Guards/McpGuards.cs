@@ -68,11 +68,12 @@ public static class McpGuards
     public static IReadOnlyList<string> ToolViolations(IServiceProvider services)
     {
         using var scope = services.CreateScope();
-        var violations = scope.ServiceProvider.GetServices<IKcMcpTool>()
+        var tools = McpToolSet.Of(scope.ServiceProvider);
+        var violations = tools
             .Where(tool => !McpToolRules.AreValid([tool.Descriptor]))
             .Select(tool => InvalidTool + (tool.Descriptor?.Name ?? tool.GetType().Name))
             .ToList();
-        var descriptors = scope.ServiceProvider.GetServices<IKcMcpTool>().Select(tool => tool.Descriptor).ToList();
+        var descriptors = tools.Select(tool => tool.Descriptor).ToList();
         if (violations.Count == 0 && !McpToolRules.AreValid(descriptors))
         {
             violations.Add(InvalidTool + string.Join(", ", descriptors.Select(descriptor => descriptor.Name)));
