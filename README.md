@@ -72,7 +72,11 @@ the app handles.
   with the real field value, and whatever the field shows beyond the runs counts as `Foreign`, so `submitted` always describes what the person sees.
 - **`keep` / `divert`.** `[kcBarForeign]` is `'keep'` (default: foreign text stays in the field, tagged Foreign) or `'divert'` (foreign
   text is cancelled, the field is rewritten to the text without it and `foreignDiverted` hands out the words before, the inserted text
-  and the words after).
+  and the words after). The payload is `KcBarForeignInsertion` = `{ before, inserted, after, beforeRuns, afterRuns }`: `beforeRuns` and
+  `afterRuns` are `KcBarRun[]` with the origins the field held for those words at that moment (a prefill written by the app is `Foreign`, typed
+  words `Typed`, adopted dictation `Dictated`; the runs of `before` concatenate exactly to `before`, those of `after` to `after`). A write
+  of the app that no event announced is counted `Foreign` before the divert is computed; a part the runs cannot reproduce exactly is one
+  `Foreign` run of its text (fail closed). Apps use these runs and need no work-around of their own to learn the origin of the words around a paste.
 - **Restore.** Taking back the space of a hold-to-talk emits `textRestored`. `[kcBarRestore]` is `'exact'` (default: restore only a
   field that still holds exactly the typed space) or `'always'` (restore the text from before the space whatever the field holds).
 - **Escape.** `[escapeScope]` of `kc-bar` is `'bar'` (default: only an Escape from inside the bar counts) or `'document'` (from anywhere

@@ -11,6 +11,7 @@
 import { KcBarOrigin } from './kc-bar-origin.type';
 import { KcBarRun } from './kc-bar-run.interface';
 import { KC_BAR_ORIGIN_TRUST } from './kc-bar-origin-trust.constants';
+import { sliceRuns } from './kc-bar-run-text.helper';
 import { splitInsertion } from './typed-input.helper';
 
 function copyRuns(runs: readonly KcBarRun[]): readonly KcBarRun[] {
@@ -38,22 +39,6 @@ function clampPosition(position: number, length: number): number {
     return 0;
   }
   return Math.min(Math.max(Math.trunc(position), 0), length);
-}
-
-function sliceRuns(runs: readonly KcBarRun[], from: number, to: number): KcBarRun[] {
-  const result: KcBarRun[] = [];
-  let offset = 0;
-  for (const run of runs) {
-    const runStart = offset;
-    const runEnd = offset + run.text.length;
-    offset = runEnd;
-    const start = Math.max(from, runStart);
-    const end = Math.min(to, runEnd);
-    if (start < end) {
-      result.push({ origin: run.origin, text: run.text.slice(start - runStart, end - runStart) });
-    }
-  }
-  return result;
 }
 
 function commonSuffixLength(first: string, second: string): number {

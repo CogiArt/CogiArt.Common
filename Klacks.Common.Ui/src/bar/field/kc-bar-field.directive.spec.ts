@@ -11,6 +11,8 @@ import {
   pasteEvent,
 } from '../testing/input-events.testing';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
+import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
+import { KcBarRun } from '../provenance/kc-bar-run.interface';
 import { TalkKey } from '../../speech/shared/speech-input.constants';
 import { KcBarFieldDirective } from './kc-bar-field.directive';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
@@ -92,6 +94,20 @@ class DivertHostComponent {
     this.diverted.push(insertion);
     target.set(insertion.after);
   }
+}
+
+function run(origin: KcBarOriginType, text: string): KcBarRun {
+  return { origin, text };
+}
+
+function insertion(
+  before: string,
+  inserted: string,
+  after: string,
+  beforeRuns: KcBarRun[] = [],
+  afterRuns: KcBarRun[] = [],
+): KcBarForeignInsertion {
+  return { before, inserted, after, beforeRuns, afterRuns };
 }
 
 function summary(directive: KcBarFieldDirective): string[] {
@@ -569,7 +585,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
 
       expect(paste.defaultPrevented).toBe(true);
       expect(field.value).toBe('');
-      expectDiverted({ before: 'Summarise this: ', inserted: 'Quarterly figures', after: '' });
+      expectDiverted(insertion('Summarise this: ', 'Quarterly figures', '', [run(KcBarOrigin.TYPED, 'Summarise this: ')]));
       expect(directive.runs()).toEqual([]);
     });
 
@@ -578,7 +594,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.setSelectionRange(7, 7);
       field.dispatchEvent(pasteEvent('PASTE'));
 
-      expectDiverted({ before: 'Before ', inserted: 'PASTE', after: 'after' });
+      expectDiverted(insertion('Before ', 'PASTE', 'after', [run(KcBarOrigin.TYPED, 'Before ')], [run(KcBarOrigin.TYPED, 'after')]));
       expect(field.value).toBe('after');
       expect(summary(directive)).toEqual(['Typed:after']);
     });
@@ -593,7 +609,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.dispatchEvent(event);
 
       expect(event.defaultPrevented).toBe(true);
-      expectDiverted({ before: 'Before ', inserted: 'BLOCK', after: 'MARKED after' });
+      expectDiverted(insertion('Before ', 'BLOCK', 'MARKED after', [run(KcBarOrigin.TYPED, 'Before ')], [run(KcBarOrigin.TYPED, 'MARKED after')]));
       expect(field.value).toBe('MARKED after');
     });
 
@@ -602,7 +618,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.dispatchEvent(drop);
 
       expect(drop.defaultPrevented).toBe(true);
-      expectDiverted({ before: '', inserted: 'Dragged text', after: '' });
+      expectDiverted(insertion('', 'Dragged text', ''));
     });
 
     it.each([
@@ -628,7 +644,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.dispatchEvent(replacement);
 
       expect(replacement.defaultPrevented).toBe(true);
-      expectDiverted({ before: '', inserted: 'the', after: '' });
+      expectDiverted(insertion('', 'the', ''));
     });
 
     it('diverts an untyped input', () => {
@@ -636,7 +652,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.value = 'My words Autofilled';
       field.dispatchEvent(new Event('input'));
 
-      expectDiverted({ before: 'My words ', inserted: 'Autofilled', after: '' });
+      expectDiverted(insertion('My words ', 'Autofilled', '', [run(KcBarOrigin.TYPED, 'My words ')]));
       expect(field.value).toBe('');
       expect(directive.runs()).toEqual([]);
     });
@@ -646,7 +662,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.value = 'Autofilled';
       field.dispatchEvent(new Event('input'));
 
-      expectDiverted({ before: '', inserted: 'Autofilled', after: '' });
+      expectDiverted(insertion('', 'Autofilled', ''));
       expect(field.value).toBe('');
     });
 
@@ -655,7 +671,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       field.value = 'abFOREIGN';
       typeOn(field, INSERT_TEXT, 'abFOREIGNc', 'c');
 
-      expectDiverted({ before: 'ab', inserted: 'FOREIGNc', after: '' });
+      expectDiverted(insertion('ab', 'FOREIGNc', '', [run(KcBarOrigin.TYPED, 'ab')]));
       expect(field.value).toBe('');
       expect(directive.runs()).toEqual([]);
     });
@@ -663,20 +679,20 @@ describe('KcBarFieldDirective (diverting mode)', () => {
     it('diverts an insertText whose inserted part differs from its data', () => {
       typeOn(field, INSERT_TEXT, 'Hello', 'H');
 
-      expectDiverted({ before: '', inserted: 'Hello', after: '' });
+      expectDiverted(insertion('', 'Hello', ''));
     });
 
     it('diverts an insertText without data', () => {
       typeOn(field, INSERT_TEXT, 'x', null, 'x');
 
-      expectDiverted({ before: '', inserted: 'x', after: '' });
+      expectDiverted(insertion('', 'x', ''));
     });
 
     it('diverts the insertion of a deletion that comes with an insertion', () => {
       typeText('abc');
       typeOn(field, DELETE_BACKWARD, 'abXY', null);
 
-      expectDiverted({ before: 'ab', inserted: 'XY', after: '' });
+      expectDiverted(insertion('ab', 'XY', '', [run(KcBarOrigin.TYPED, 'ab')]));
       expect(field.value).toBe('');
     });
 
@@ -708,7 +724,7 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       typeOn(field, INSERT_COMPOSITION, 'k', 'k');
       typeOn(field, INSERT_COMPOSITION, 'kaFOREIGN', 'ka');
 
-      expectDiverted({ before: 'ka', inserted: 'FOREIGN', after: '' });
+      expectDiverted(insertion('ka', 'FOREIGN', '', [run(KcBarOrigin.TYPED, 'ka')]));
       expect(field.value).toBe('');
     });
 
@@ -717,6 +733,129 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       typeText('x');
 
       expect(summary(directive)).toEqual(['Typed:x']);
+    });
+
+    describe('origin runs of the text around the insertion', () => {
+      const typed = (text: string): KcBarRun => run(KcBarOrigin.TYPED, text);
+      const foreign = (text: string): KcBarRun => run(KcBarOrigin.FOREIGN, text);
+      const dictated = (text: string): KcBarRun => run(KcBarOrigin.DICTATED, text);
+      const textOf = (): { set(value: string): void } => (id === 'line' ? host.text : host.areaText);
+
+      function prefill(text: string): void {
+        textOf().set(text);
+        fixture.detectChanges();
+      }
+
+      function dictate(text: string): void {
+        directive.adopt(text, KcBarOrigin.DICTATED);
+        textOf().set(text);
+        fixture.detectChanges();
+      }
+
+      it('keeps a programmatic prefill Foreign in the words before a paste at the end', () => {
+        prefill('Words PREFILL');
+        field.setSelectionRange(13, 13);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('Words PREFILL', 'PASTED', '', [foreign('Words PREFILL')]));
+      });
+
+      it('keeps a programmatic prefill Foreign in the words before a paste in the middle', () => {
+        prefill('Words PREFILL');
+        field.setSelectionRange(6, 6);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('Words ', 'PASTED', 'PREFILL', [foreign('Words ')], [foreign('PREFILL')]));
+      });
+
+      it('counts a write without any event as Foreign before the divert is computed', () => {
+        field.value = 'Words PREFILL';
+        field.setSelectionRange(13, 13);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('Words PREFILL', 'PASTED', '', [foreign('Words PREFILL')]));
+      });
+
+      it('gives Typed for typed parts and Foreign for the prefill around a paste', () => {
+        typeText('ab');
+        prefill('abPREFILL');
+        field.setSelectionRange(2, 2);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('ab', 'PASTED', 'PREFILL', [typed('ab')], [foreign('PREFILL')]));
+        expect(summary(directive)).toEqual(['Foreign:PREFILL']);
+      });
+
+      it('splits a run in the middle: both halves keep its origin', () => {
+        typeText('abcd');
+        field.setSelectionRange(2, 2);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('ab', 'PASTED', 'cd', [typed('ab')], [typed('cd')]));
+      });
+
+      it('keeps the Dictated origin of adopted text on both sides of a drop', () => {
+        typeText('ab');
+        dictate('abcd');
+        field.setSelectionRange(3, 3);
+        field.dispatchEvent(dropEvent('DROPPED'));
+
+        expectDiverted(insertion('abc', 'DROPPED', 'd', [typed('ab'), dictated('c')], [dictated('d')]));
+      });
+
+      it('spans several runs for a paste over a selection that crosses their borders', () => {
+        typeText('ab');
+        dictate('abcd');
+        prefill('abcdef');
+        field.setSelectionRange(1, 5);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('a', 'PASTED', 'bcdef', [typed('a')], [typed('b'), dictated('cd'), foreign('ef')]));
+      });
+
+      it('keeps the exact origins of an untyped input that is diverted', () => {
+        typeText('ab');
+        prefill('abPRE');
+        field.value = 'abPREAutofilled';
+        field.dispatchEvent(new Event('input'));
+
+        expectDiverted(insertion('abPRE', 'Autofilled', '', [typed('ab'), foreign('PRE')]));
+      });
+
+      it('keeps the origins exact for equal characters of different origins', () => {
+        typeText('a');
+        prefill('aa');
+        field.setSelectionRange(1, 1);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('a', 'PASTED', 'a', [typed('a')], [foreign('a')]));
+      });
+
+      it('keeps the origins exact for equal characters when the paste lands before them', () => {
+        typeText('a');
+        prefill('aa');
+        field.setSelectionRange(0, 0);
+        field.dispatchEvent(pasteEvent('PASTED'));
+
+        expectDiverted(insertion('', 'PASTED', 'aa', [], [typed('a'), foreign('a')]));
+      });
+
+      it.each([0, 1, 2, 3, 4, 5, 6])('lets the runs of before and after spell exactly their texts at caret %i', (caret) => {
+        typeText('ab');
+        dictate('abcd');
+        prefill('abcdef');
+        field.setSelectionRange(caret, caret);
+        field.dispatchEvent(pasteEvent('PASTED'));
+        fixture.detectChanges();
+
+        const emitted = host.diverted[0];
+        const origins = ['Typed', 'Typed', 'Dictated', 'Dictated', 'Foreign', 'Foreign'];
+        const perCharacter = (runs: readonly KcBarRun[]): string[] => runs.flatMap((part) => Array.from(part.text, () => part.origin));
+        expect(emitted.beforeRuns.map((part) => part.text).join('')).toBe(emitted.before);
+        expect(emitted.afterRuns.map((part) => part.text).join('')).toBe(emitted.after);
+        expect(perCharacter(emitted.beforeRuns)).toEqual(origins.slice(0, caret));
+        expect(perCharacter(emitted.afterRuns)).toEqual(origins.slice(caret));
+      });
     });
 
     it('leaves a write of the app as it is: Foreign, not diverted', () => {

@@ -8,7 +8,7 @@
  * @param kcBarField - The app's current text of the field; a change no event explains is a programmatic write
  * @param kcBarForeign - What happens to foreign text: 'keep' leaves it in the field, 'divert' cancels it
  * @param typedChange - The field text after a change the person really typed
- * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted
+ * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted, with the origin runs of the words before and after (a pending programmatic write counts as Foreign first; a part the runs cannot reproduce is one Foreign run)
  * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
@@ -27,12 +27,15 @@ import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
 import { KcBarRun } from '../provenance/kc-bar-run.interface';
 import { KcBarRunTracker } from '../provenance/kc-bar-run-tracker';
+import { runsText } from '../provenance/kc-bar-run-text.helper';
 import { CompositionState } from '../provenance/composition-state.interface';
 import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '../provenance/typed-input.helper';
 import { CapturedSelection } from '../provenance/captured-selection.interface';
 import { editFromSelection } from '../provenance/selection-edit.helper';
 import { COMPOSITION_EVENT_INPUT_TYPES } from '../provenance/typed-input.constants';
 import { isCompositionKey } from '../kc-bar-composition-key.helper';
+import { divertRuns } from '../provenance/kc-bar-divert-runs.helper';
+import { TextInsertion } from '../provenance/text-insertion.interface';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
 import { KcBarRestore } from './kc-bar-restore.constants';
@@ -302,6 +305,7 @@ export class KcBarFieldDirective implements OnDestroy {
 
     this.pendingInputType = null;
     this.composition = null;
+    this.reconcileWithField();
     const current = this.tracker.text();
     const start = this.field.selectionStart ?? current.length;
     this.divert({ before: current.slice(0, start), inserted: text, after: current.slice(start) });
@@ -318,11 +322,12 @@ export class KcBarFieldDirective implements OnDestroy {
     return true;
   }
 
-  private divert(insertion: KcBarForeignInsertion): void {
+  private divert(insertion: TextInsertion): void {
     this.clearAnnouncements();
+    const parts = divertRuns(this.tracker.runs(), insertion.before, insertion.after);
     this.tracker.replace(0, this.tracker.text().length - insertion.after.length, '', KcBarOrigin.FOREIGN);
     this.field.value = insertion.after;
-    this.foreignDiverted.emit(insertion);
+    this.foreignDiverted.emit({ ...insertion, ...parts });
   }
 
   protected clearAnnouncements(): void {
@@ -340,8 +345,4 @@ export class KcBarFieldDirective implements OnDestroy {
     this.clearAnnouncements();
     this.tracker.replaceByComparison(next, origin);
   }
-}
-
-function runsText(runs: readonly KcBarRun[]): string {
-  return runs.map((run) => run.text).join('');
 }
