@@ -1,0 +1,19 @@
+{
+  "bar.conversation-hide": "Gespräch ausblenden",
+  "bar.conversation-show": "Gespräch einblenden",
+  "bar.fold": "Leiste einklappen",
+  "bar.grip": "Leiste verschieben",
+  "bar.grip-hint": "Ziehe, um die Leiste zu verschieben",
+  "bar.label": "Eingabeleiste",
+  "bar.level": "Mikrofonpegel",
+  "bar.microphone": "Sprechen",
+  "bar.microphone-stop": "Aufnahme beenden",
+  "bar.microphone-talk-mode-off": "Sprechmodus aus",
+  "bar.microphone-talk-mode-on": "Sprechmodus ein",
+  "bar.panel-close": "Schliessen",
+  "bar.panel-new": "Neu",
+  "bar.role-label": "{{role}}: {{bar}}",
+  "bar.send": "Senden",
+  "bar.stop": "Stopp",
+  "bar.uncorrected": "Nicht korrigiert"
+}

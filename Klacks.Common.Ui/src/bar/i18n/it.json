@@ -1,0 +1,19 @@
+{
+  "bar.conversation-hide": "Nascondi la conversazione",
+  "bar.conversation-show": "Mostra la conversazione",
+  "bar.fold": "Richiudi la barra",
+  "bar.grip": "Sposta la barra",
+  "bar.grip-hint": "Trascina per spostare la barra",
+  "bar.label": "Barra di inserimento",
+  "bar.level": "Livello del microfono",
+  "bar.microphone": "Parla",
+  "bar.microphone-stop": "Interrompi la registrazione",
+  "bar.microphone-talk-mode-off": "Modalità parlato disattivata",
+  "bar.microphone-talk-mode-on": "Modalità parlato attivata",
+  "bar.panel-close": "Chiudi",
+  "bar.panel-new": "Nuovo",
+  "bar.role-label": "{{role}}: {{bar}}",
+  "bar.send": "Invia",
+  "bar.stop": "Ferma",
+  "bar.uncorrected": "Non corretto"
+}

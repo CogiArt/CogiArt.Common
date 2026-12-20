@@ -1,0 +1,19 @@
+{
+  "bar.conversation-hide": "Hide conversation",
+  "bar.conversation-show": "Show conversation",
+  "bar.fold": "Fold the bar away",
+  "bar.grip": "Move the bar",
+  "bar.grip-hint": "Drag to move the bar",
+  "bar.label": "Input bar",
+  "bar.level": "Microphone level",
+  "bar.microphone": "Speak",
+  "bar.microphone-stop": "Stop recording",
+  "bar.microphone-talk-mode-off": "Talk mode off",
+  "bar.microphone-talk-mode-on": "Talk mode on",
+  "bar.panel-close": "Close",
+  "bar.panel-new": "New",
+  "bar.role-label": "{{role}}: {{bar}}",
+  "bar.send": "Send",
+  "bar.stop": "Stop",
+  "bar.uncorrected": "Not corrected"
+}
