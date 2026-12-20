@@ -103,8 +103,9 @@ export class KcBarRunTracker {
   private leastTrustedStart(previous: string, next: string, removed: number, prefixLength: number): number {
     const before: number[] = [0];
     for (const run of this.current) {
-      for (let index = 0; index < run.text.length; index++) {
-        before.push(before[before.length - 1] + KC_BAR_ORIGIN_TRUST[run.origin]);
+      const base = before[before.length - 1];
+      for (let step = 1; step <= run.text.length; step++) {
+        before.push(base + KC_BAR_ORIGIN_TRUST[run.origin] * step);
       }
     }
 
