@@ -4,6 +4,7 @@
   class="kc-bar-row"
   role="group"
   [class]="roleStyle().stripeClass"
+  [class.kc-bar-row-multiline]="multiline()"
   [attr.aria-label]="'bar.role-label' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
 >
   <span class="kc-bar-role-icon" role="img" [attr.title]="roleName()" [attr.aria-label]="roleName()">

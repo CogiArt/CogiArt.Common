@@ -25,6 +25,7 @@
  *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
  * @param microphone - While the speech controller starts (the permission is asked) or sends (the recording is recognised), the microphone symbol is a spinning spinner with aria-busy and its own label; while it listens for an interruption (speech interruption, listening()) it has its own label and the active tone; a recording wins over both
  * @param microphoneLocked - True while an answer runs and the app wants no recording: the microphone icon is aria-disabled, a click, Enter or Space presses nothing and the space bar talks nothing; busy keeps its own meaning (default false)
+ * @param multiline - True when the app projects a textarea (Shift+Enter inserts a line break, Enter sends): the row then aligns the icons and buttons to the bottom edge of the field instead of centring them (default false). The field's own growth (rows, maximum height) stays the app's styling
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
  *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
@@ -92,6 +93,7 @@ export class KcBarComponent {
   readonly canSend = input(true);
   readonly busy = input(false);
   readonly microphoneLocked = input(false);
+  readonly multiline = input(false);
 
   readonly foldRequested = output<void>();
   readonly moveStarted = output<void>();

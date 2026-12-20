@@ -939,6 +939,7 @@ describe('KcBarComponent microphone', () => {
       [speech]="speech()"
       [canSend]="canSend()"
       [busy]="busy()"
+      [multiline]="multiline()"
       (submitted)="submitted.push($event)"
       (stopRequested)="stopped()"
       (escaped)="escaped()"
@@ -1100,6 +1101,52 @@ describe('KcBarComponent send and stop', () => {
 
     expect(event.defaultPrevented).toBe(false);
     expect(host.submitted).toEqual([{ text: 'a\n', runs: [{ origin: 'Typed', text: 'a\n' }] }]);
+  });
+
+  describe('multiline', () => {
+    const ROW = '.kc-bar-row';
+
+    it('is off by default: the row has no multiline class and the field row stays centred', () => {
+      const { part } = setup();
+
+      expect(part(ROW)!.classList.contains('kc-bar-row-multiline')).toBe(false);
+      expect(getComputedStyle(part(ROW)!).alignItems).toBe('center');
+    });
+
+    it('marks the row and aligns the icons to the bottom edge next to a projected textarea', () => {
+      const { part } = setup(true);
+
+      expect(part(ROW)!.classList.contains('kc-bar-row-multiline')).toBe(true);
+      expect(part(ROW + ' textarea#field')).not.toBeNull();
+      expect(getComputedStyle(part(ROW)!).alignItems).toBe('flex-end');
+    });
+
+    it('keeps the microphone, the send button and the stop button in the same row as the textarea', () => {
+      const { host, part, settle } = setup(true);
+      const row = part(ROW)!;
+
+      expect(row.contains(part('.kc-bar-microphone'))).toBe(true);
+      expect(row.contains(part(SEND))).toBe(true);
+
+      host.busy.set(true);
+      settle();
+
+      expect(row.contains(part(STOP))).toBe(true);
+      expect(part(SEND)).toBeNull();
+    });
+
+    it('sends on Enter and inserts a Typed line break on Shift+Enter in the multiline frame', () => {
+      const { host, type, key } = setup(true);
+      type('a', 'a');
+
+      const shifted = key({ shiftKey: true });
+      type('a\n', null as unknown as string, 'insertLineBreak');
+      const sent = key({});
+
+      expect(shifted.defaultPrevented).toBe(false);
+      expect(sent.defaultPrevented).toBe(true);
+      expect(host.submitted).toEqual([{ text: 'a\n', runs: [{ origin: 'Typed', text: 'a\n' }] }]);
+    });
   });
 
   it('disables the send button with canSend', () => {

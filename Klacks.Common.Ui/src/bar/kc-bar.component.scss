@@ -13,6 +13,10 @@
   box-shadow: var(--shadowRaised);
 }
 
+.kc-bar-row-multiline {
+  align-items: flex-end;
+}
+
 .kc-bar-role-listen {
   border-inline-start-color: var(--kcRoleStripeListen);
 }
