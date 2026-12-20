@@ -1,11 +1,18 @@
 :host {
   display: inline-flex;
   align-items: center;
-  color: var(--colorHeadline);
 }
 
-:host(.kc-icon-selected) {
-  color: var(--colorFocus);
+:host(.kc-icon-listen) {
+  color: var(--kcRoleStripeListen);
+}
+
+:host(.kc-icon-write) {
+  color: var(--kcRoleStripeWrite);
+}
+
+:host(.kc-icon-conduct) {
+  color: var(--kcRoleStripeConduct);
 }
 
 svg {

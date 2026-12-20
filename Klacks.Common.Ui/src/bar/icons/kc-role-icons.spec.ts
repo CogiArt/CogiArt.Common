@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Component, Type } from '@angular/core';
+import { readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { KcIconBrainComponent } from './kc-icon-brain.component';
 import { KcIconEarComponent } from './kc-icon-ear.component';
@@ -29,8 +32,13 @@ const EXPECTED_PATHS: readonly (readonly [string, Type<unknown>, readonly string
   ]],
 ];
 
-@Component({ imports: [KcIconEarComponent], template: `<kc-icon-ear [selected]="true" />` })
-class SelectedHostComponent {}
+const ROLE_COLOURS: readonly (readonly [string, Type<unknown>, string, string])[] = [
+  ['ear', KcIconEarComponent, 'kc-icon-listen', '--kcRoleStripeListen'],
+  ['mouth', KcIconMouthComponent, 'kc-icon-write', '--kcRoleStripeWrite'],
+  ['brain', KcIconBrainComponent, 'kc-icon-conduct', '--kcRoleStripeConduct'],
+];
+
+const ICON_STYLES = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kc-icon.scss'), 'utf8');
 
 const render = (type: Type<unknown>): HTMLElement => {
   const fixture = TestBed.createComponent(type);
@@ -58,11 +66,18 @@ describe('the three role icons', () => {
     expect(new Set(drawings).size).toBe(EXPECTED_PATHS.length);
   });
 
-  it('are not selected by default and take the selected look through the selected input', () => {
-    const host = render(KcIconEarComponent);
-    expect(host.classList).not.toContain('kc-icon-selected');
-    const fixture = TestBed.createComponent(SelectedHostComponent);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('kc-icon-ear').classList).toContain('kc-icon-selected');
+  it.each(ROLE_COLOURS)('%s: carries the class of its role and the stylesheet colours that class from the role token', (_name, type, roleClass, token) => {
+    expect(render(type).classList).toContain(roleClass);
+    const rule = new RegExp(`:host\\(\\.${roleClass}\\)\\s*\\{[^}]*color:\\s*var\\(${token}\\)`);
+    expect(ICON_STYLES).toMatch(rule);
+  });
+
+  it('have no selected input and no headline or focus colour', () => {
+    for (const [, type] of ROLE_COLOURS) {
+      const host = render(type);
+      expect(host.classList).not.toContain('kc-icon-selected');
+      expect((TestBed.createComponent(type).componentInstance as Record<string, unknown>)['selected']).toBeUndefined();
+    }
+    expect(ICON_STYLES).not.toMatch(/colorHeadline|colorFocus|kc-icon-selected/);
   });
 });

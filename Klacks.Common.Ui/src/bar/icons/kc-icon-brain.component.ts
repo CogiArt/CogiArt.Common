@@ -2,7 +2,7 @@
 
 /**
  * The role icon kc-icon-brain (a brain, the role that conducts): the owner's own template, created with Gemini; licensed AGPL-3.0-only with the repository. Stroke icon, the paths are unchanged.
- * @param selected - Draws the icon in the selection colour instead of the standard colour
+ * Its colour is fixed: the stripe token of its role.
  */
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { KcIconBaseDirective } from './kc-icon-base.directive';
@@ -10,6 +10,7 @@ import { KcIconBaseDirective } from './kc-icon-base.directive';
 @Component({
   selector: 'kc-icon-brain',
   styleUrl: './kc-icon.scss',
+  host: { class: 'kc-icon-conduct' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<svg
     xmlns="http://www.w3.org/2000/svg"
