@@ -65,7 +65,9 @@ the app handles.
   (`KcBarRun`: origin and text); `submitted` carries the runs and the plain text at the moment of sending.
 - **`adopt` rule.** When the app writes into its own field (for example the dictated text from `dictated`), it announces the write with
   `adopt(expectedText, origin)` on the directive (the app reads it with `viewChild(KcBarFieldDirective)`). A write that matches the announced text takes the announced origin; a mismatching
-  write is `Foreign`. `adopt` itself never writes any text.
+  write is `Foreign`. `adopt` itself never writes any text. An announcement (and a restore) is valid for one pass only: the next pass of
+  the field's `kcBarField` binding, a focus, a blur or a submission expires it. Before a submission or a restore the runs are compared
+  with the real field value, and whatever the field shows beyond the runs counts as `Foreign`, so `submitted` always describes what the person sees.
 - **`keep` / `divert`.** `[kcBarForeign]` is `'keep'` (default: foreign text stays in the field, tagged Foreign) or `'divert'` (foreign
   text is cancelled, the field is rewritten to the text without it and `foreignDiverted` hands out the words before, the inserted text
   and the words after).
@@ -88,6 +90,11 @@ the app handles.
 - **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),
   the optional new-conversation command (`showNew`, output `cleared`) and the close cross (output `closed`, also on Escape inside the
   panel), and a scroll area that follows new content until the person scrolls up by more than `KC_PANEL_FOLLOW_THRESHOLD` pixels.
+- **What the bar cannot attribute.** Typed means "arrived as a typing event", not "proven by a keyboard".
+  - Operating-system dictation and input-method voice input arrive as `insertText` or composition events and count as `Typed`.
+  - Events dispatched by scripts or browser extensions are not distinguished from the person's own (there is no `isTrusted` check, because the library's own tests dispatch synthetic events).
+  - In `divert` mode undo, redo and format commands are dropped (their input types are not typing and are cancelled).
+  - `adopt(..., Typed)` is allowed by the design; the app that announces a write as `Typed` takes the responsibility for it.
 - **Origins are mapped by the app.** The library only tags text as Typed, Dictated or Foreign. What an app does with that is its own
   choice; Regista, for example, maps Dictated to speech and Foreign to pasted.
 - **Kept internal** (not exported): the typed-input helpers and constants, `CompositionState`, `TextInsertion`, and the other constants
