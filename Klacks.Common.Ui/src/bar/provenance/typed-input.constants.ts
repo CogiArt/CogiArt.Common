@@ -21,4 +21,6 @@ export const COMPOSITION_EVENT_INPUT_TYPES: ReadonlySet<string> = new Set([
   'deleteCompositionText',
   'deleteByComposition',
 ]);
+export const BACKWARD_SUFFIX = 'Backward';
+export const FORWARD_SUFFIX = 'Forward';
 export const LINE_BREAK = '\n';

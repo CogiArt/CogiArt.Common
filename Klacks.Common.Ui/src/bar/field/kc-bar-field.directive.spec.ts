@@ -194,6 +194,145 @@ describe('KcBarFieldDirective (keeping mode)', () => {
       expect(summary(directive)).toEqual(['Foreign:Dropped']);
     });
 
+    describe('attributes an edit by the selection', () => {
+      const DELETE_FORWARD = 'deleteContentForward';
+      const DELETE_CONTENT = 'deleteContent';
+
+      function paste(text: string, value: string): void {
+        field.dispatchEvent(pasteEvent(text));
+        field.dispatchEvent(beforeInput(INSERT_FROM_PASTE, null));
+        field.value = value;
+        field.dispatchEvent(inputEvent(INSERT_FROM_PASTE, null));
+      }
+
+      function caret(start: number, end = start): void {
+        field.setSelectionRange(start, end);
+      }
+
+      function typedThenForeignA(): void {
+        typeOn(field, INSERT_TEXT, 'a', 'a');
+        paste('a', 'aa');
+        settle();
+        expect(summary(directive)).toEqual(['Typed:a', 'Foreign:a']);
+      }
+
+      it('keeps the Foreign character when backspace deletes the first of two equal characters', () => {
+        typedThenForeignA();
+        caret(1);
+        typeOn(field, DELETE_BACKWARD, 'a', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Foreign:a']);
+      });
+
+      it('keeps the Typed character when backspace deletes the Foreign one of two equal characters', () => {
+        typedThenForeignA();
+        caret(2);
+        typeOn(field, DELETE_BACKWARD, 'a', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:a']);
+      });
+
+      it('keeps the Typed character when forward delete removes the Foreign one', () => {
+        typedThenForeignA();
+        caret(1);
+        typeOn(field, DELETE_FORWARD, 'a', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:a']);
+      });
+
+      it('keeps the Foreign character when forward delete removes the Typed one', () => {
+        typedThenForeignA();
+        caret(0);
+        typeOn(field, DELETE_FORWARD, 'a', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Foreign:a']);
+      });
+
+      it('deletes a selection that spans runs and keeps the origin of what remains', () => {
+        typeOn(field, INSERT_TEXT, 'ab', 'ab');
+        paste('cd', 'abcd');
+        typeOn(field, INSERT_TEXT, 'abcdef', 'ef');
+        caret(1, 5);
+        typeOn(field, DELETE_CONTENT, 'af', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:af']);
+      });
+
+      it('deletes a selection across the border of two runs with equal characters', () => {
+        typeOn(field, INSERT_TEXT, 'ab', 'ab');
+        paste('ab', 'abab');
+        settle();
+        caret(1, 3);
+        typeOn(field, DELETE_CONTENT, 'ab', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:a', 'Foreign:b']);
+      });
+
+      it('replaces a selection with typing and tags the inserted text Typed at the selection', () => {
+        typedThenForeignA();
+        caret(0, 1);
+        typeOn(field, INSERT_TEXT, 'ba', 'b');
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:b', 'Foreign:a']);
+      });
+
+      it('replaces a selected character with the same character and keeps the Typed origin', () => {
+        typedThenForeignA();
+        caret(1, 2);
+        typeOn(field, INSERT_TEXT, 'aa', 'a');
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:aa']);
+      });
+
+      it('types a character equal to its neighbours at the caret, not at the first equal position', () => {
+        typedThenForeignA();
+        caret(1);
+        typeOn(field, INSERT_TEXT, 'aaa', 'a');
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:aa', 'Foreign:a']);
+      });
+
+      it('separates equal characters across a Dictated and Typed boundary', () => {
+        directive.adopt('ab', KcBarOrigin.DICTATED);
+        (id === 'line' ? host.text : host.areaText).set('ab');
+        settle();
+        caret(2);
+        typeOn(field, INSERT_TEXT, 'abb', 'b');
+        caret(2);
+        typeOn(field, DELETE_BACKWARD, 'ab', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Dictated:a', 'Typed:b']);
+      });
+
+      it('lets a deletion without any hint about its range leave the least trusted character', () => {
+        typedThenForeignA();
+        caret(1);
+        typeOn(field, DELETE_CONTENT, 'a', null);
+        settle();
+
+        expect(summary(directive)).toEqual(['Foreign:a']);
+      });
+
+      it('marks the inserted part Foreign when the selection does not explain the new value', () => {
+        typeOn(field, INSERT_TEXT, 'abc', 'abc');
+        caret(0);
+        typeOn(field, INSERT_TEXT, 'abXc', 'X');
+        settle();
+
+        expect(summary(directive)).toEqual(['Typed:ab', 'Foreign:X', 'Typed:c']);
+      });
+    });
+
     describe('fails closed', () => {
       it('for an input without a typed beforeinput before it', () => {
         typeOn(field, INSERT_TEXT, 'My words ', 'My words ');

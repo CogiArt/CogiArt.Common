@@ -27,6 +27,8 @@ import { KcBarRun } from '../provenance/kc-bar-run.interface';
 import { KcBarRunTracker } from '../provenance/kc-bar-run-tracker';
 import { CompositionState } from '../provenance/composition-state.interface';
 import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '../provenance/typed-input.helper';
+import { CapturedSelection } from '../provenance/captured-selection.interface';
+import { editFromSelection } from '../provenance/selection-edit.helper';
 import { COMPOSITION_EVENT_INPUT_TYPES } from '../provenance/typed-input.constants';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
@@ -77,6 +79,7 @@ export class KcBarFieldDirective implements OnDestroy {
     () => this.kcBarRestore() === KcBarRestore.ALWAYS,
   );
   private pendingInputType: string | null = null;
+  private pendingSelection: CapturedSelection = { start: null, end: null };
   private composition: CompositionState | null = null;
   private announced: { expected: string; origin: KcBarOriginType } | null = null;
   private spaceSnapshot: readonly KcBarRun[] | null = null;
@@ -126,6 +129,7 @@ export class KcBarFieldDirective implements OnDestroy {
     const inputType = inputEvent.inputType ?? '';
     if (isTypedInput(inputType)) {
       this.pendingInputType = inputType;
+      this.pendingSelection = { start: this.field.selectionStart, end: this.field.selectionEnd };
       return;
     }
 
@@ -187,9 +191,8 @@ export class KcBarFieldDirective implements OnDestroy {
     }
 
     const previous = this.tracker.text();
-    const inserted = splitInsertion(previous, this.field.value).inserted;
-    if (typedEvent && isTypedChange(inputType, inputEvent.data ?? null, inserted)) {
-      this.applyChange(previous, this.field.value, KcBarOrigin.TYPED);
+    const next = this.field.value;
+    if (typedEvent && this.applyTypedEdit(inputType, inputEvent.data ?? null, previous, next)) {
       this.typedChange.emit(this.tracker.text());
       return;
     }
@@ -197,9 +200,35 @@ export class KcBarFieldDirective implements OnDestroy {
     this.takeForeign(previous);
   }
 
+  private applyTypedEdit(inputType: string, data: string | null, previous: string, next: string): boolean {
+    const selection = this.pendingSelection;
+    if (selection.start === null || selection.end === null) {
+      const inserted = splitInsertion(previous, next).inserted;
+      if (!isTypedChange(inputType, data, inserted)) {
+        return false;
+      }
+      this.applyChange(next, KcBarOrigin.TYPED);
+      return true;
+    }
+
+    const edit = editFromSelection(previous, next, selection, inputType);
+    if (edit !== null && isTypedChange(inputType, data, edit.inserted)) {
+      this.clearAnnouncements();
+      this.tracker.replace(edit.start, edit.end, edit.inserted, KcBarOrigin.TYPED);
+      return true;
+    }
+
+    if (edit === null && splitInsertion(previous, next).inserted.length === 0 && isTypedChange(inputType, data, '')) {
+      this.applyChange(next, KcBarOrigin.FOREIGN);
+      return true;
+    }
+
+    return false;
+  }
+
   private applyComposition(composition: CompositionState, compositionText: string): void {
     const expected = compositionValue(composition, compositionText);
-    this.applyChange(this.tracker.text(), expected, KcBarOrigin.TYPED);
+    this.applyChange(expected, KcBarOrigin.TYPED);
     if (this.field.value === expected) {
       this.typedChange.emit(this.tracker.text());
       return;
@@ -226,7 +255,7 @@ export class KcBarFieldDirective implements OnDestroy {
     }
 
     const matches = announced !== null && announced.expected === text;
-    this.applyChange(previous, text, matches ? announced.origin : KcBarOrigin.FOREIGN);
+    this.applyChange(text, matches ? announced.origin : KcBarOrigin.FOREIGN);
   }
 
   private diverting(): boolean {
@@ -259,7 +288,7 @@ export class KcBarFieldDirective implements OnDestroy {
   private takeForeign(known: string): boolean {
     const change = splitInsertion(known, this.field.value);
     if (!this.diverting() || change.inserted.length === 0) {
-      this.applyChange(known, this.field.value, KcBarOrigin.FOREIGN);
+      this.applyChange(this.field.value, KcBarOrigin.FOREIGN);
       return false;
     }
 
@@ -279,10 +308,9 @@ export class KcBarFieldDirective implements OnDestroy {
     this.restoring = null;
   }
 
-  private applyChange(previous: string, next: string, origin: KcBarOriginType): void {
+  private applyChange(next: string, origin: KcBarOriginType): void {
     this.clearAnnouncements();
-    const change = splitInsertion(previous, next);
-    this.tracker.replace(change.before.length, previous.length - change.after.length, change.inserted, origin);
+    this.tracker.replaceByComparison(next, origin);
   }
 }
 
