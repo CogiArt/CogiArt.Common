@@ -11,6 +11,7 @@
  * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
+ * @param kcBarRestore - What a taken-back space restores: 'exact' (default) only a field still holding exactly the typed space, 'always' the text from before the space whatever the field holds now
  * @param talkStart - Holding the key began to talk
  * @param talkEnd - The key was let go or the window lost the focus
  * @param talkCancel - Esc was pressed while talking
@@ -28,6 +29,8 @@ import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '.
 import { COMPOSITION_EVENT_INPUT_TYPES } from '../provenance/typed-input.constants';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
+import { KcBarRestore } from './kc-bar-restore.constants';
+import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
 import { DIVERT_MODE, TEXT_PLAIN } from './kc-bar-field.constants';
 
 @Directive({
@@ -50,6 +53,7 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly typedChange = output<string>();
   readonly foreignDiverted = output<KcBarForeignInsertion>();
   readonly kcBarTalk = input<boolean>(false);
+  readonly kcBarRestore = input<KcBarRestoreMode>(KcBarRestore.EXACT);
   readonly talkStart = output<void>();
   readonly talkEnd = output<void>();
   readonly talkCancel = output<void>();
@@ -67,6 +71,7 @@ export class KcBarFieldDirective implements OnDestroy {
       beforeSpace: () => this.snapshotBeforeSpace(),
     },
     () => this.kcBarTalk(),
+    () => this.kcBarRestore() === KcBarRestore.ALWAYS,
   );
   private pendingInputType: string | null = null;
   private composition: CompositionState | null = null;

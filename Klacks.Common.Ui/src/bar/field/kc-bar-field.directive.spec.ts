@@ -14,6 +14,8 @@ import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { TalkKey } from '../../speech/shared/speech-input.constants';
 import { KcBarFieldDirective } from './kc-bar-field.directive';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
+import { KcBarRestore } from './kc-bar-restore.constants';
+import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
 
 const INSERT_TEXT = 'insertText';
 const INSERT_COMPOSITION = 'insertCompositionText';
@@ -673,6 +675,10 @@ describe('KcBarFieldDirective (writes of the app)', () => {
     expect(directive.runs()).toEqual([]);
   });
 
+  it('restores exactly by default when the app binds no restore mode', () => {
+    expect(directive.kcBarRestore()).toBe(KcBarRestore.EXACT);
+  });
+
   describe('restore', () => {
     function textWithRuns(): void {
       directive.adopt('ab', KcBarOrigin.DICTATED);
@@ -744,6 +750,7 @@ describe('KcBarFieldDirective (writes of the app)', () => {
       [kcBarField]="text()"
       [value]="text()"
       [kcBarTalk]="talk()"
+      [kcBarRestore]="restore()"
       (typedChange)="text.set($event)"
       (textRestored)="text.set($event)"
       (talkStart)="log.push('start')"
@@ -755,6 +762,7 @@ describe('KcBarFieldDirective (writes of the app)', () => {
 class TalkHostComponent {
   readonly text = signal('');
   readonly talk = signal(true);
+  readonly restore = signal<KcBarRestoreMode>(KcBarRestore.EXACT);
   readonly log: string[] = [];
 }
 
@@ -810,6 +818,50 @@ describe('KcBarFieldDirective (hold-to-talk)', () => {
     expect(host.text()).toBe('ab');
     expect(summary(directive)).toEqual(['Dictated:ab']);
     expect(host.log).toEqual(['start']);
+  });
+
+  describe('restore mode', () => {
+    function holdAfterDictation(): void {
+      directive.adopt('ab', KcBarOrigin.DICTATED);
+      host.text.set('ab');
+      fixture.detectChanges();
+      press('keydown');
+      typeOn(field, INSERT_TEXT, 'ab ', ' ');
+      fixture.detectChanges();
+      typeOn(field, INSERT_TEXT, 'ab x', 'x');
+      fixture.detectChanges();
+      vi.advanceTimersByTime(TalkKey.HOLD_MS);
+      fixture.detectChanges();
+    }
+
+    it('leaves a field the person changed during the hold alone by default (exact)', () => {
+      holdAfterDictation();
+
+      expect(field.value).toBe('ab x');
+      expect(summary(directive)).toEqual(['Dictated:ab', 'Typed: x']);
+      expect(host.log).toEqual(['start']);
+    });
+
+    it('restores the pre-space text and the runs of the snapshot even after a change, when always', () => {
+      host.restore.set(KcBarRestore.ALWAYS);
+      fixture.detectChanges();
+      holdAfterDictation();
+
+      expect(field.value).toBe('ab');
+      expect(host.text()).toBe('ab');
+      expect(summary(directive)).toEqual(['Dictated:ab']);
+      expect(host.log).toEqual(['start']);
+    });
+
+    it('tags the restored text Foreign when the app writes something else than the snapshot text, when always', () => {
+      host.restore.set(KcBarRestore.ALWAYS);
+      fixture.detectChanges();
+      holdAfterDictation();
+      host.text.set('other');
+      fixture.detectChanges();
+
+      expect(summary(directive)).toEqual(['Foreign:other']);
+    });
   });
 
   it('keeps the typed space and its run when the key is only tapped', () => {

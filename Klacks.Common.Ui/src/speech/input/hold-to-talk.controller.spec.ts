@@ -12,7 +12,7 @@ describe('HoldToTalkController', () => {
   let log: string[];
   let controller: HoldToTalkController;
 
-  const build = (target: HTMLInputElement | HTMLTextAreaElement): HoldToTalkController =>
+  const build = (target: HTMLInputElement | HTMLTextAreaElement, restoreAlways?: () => boolean): HoldToTalkController =>
     new HoldToTalkController(
       target,
       {
@@ -23,6 +23,7 @@ describe('HoldToTalkController', () => {
         beforeSpace: () => log.push('before'),
       },
       () => enabled,
+      restoreAlways,
     );
   const key = (type: 'keydown' | 'keyup', target: Element = field, init: KeyboardEventInit = {}): KeyboardEvent => {
     const event = new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true, ...init });
@@ -107,6 +108,41 @@ describe('HoldToTalkController', () => {
 
     expect(field.value).toBe('Hallo Welt');
     expect(log).toEqual(['before', 'start']);
+  });
+
+  it('leaves a changed field alone by default and says so explicitly', () => {
+    field.value = 'Hallo';
+    key('keydown');
+    field.value = 'Hallo Welt';
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('Hallo Welt');
+    expect(log).not.toContain('restored:Hallo');
+  });
+
+  it('restores the text from before the space even when the field changed, when it always restores', () => {
+    controller = build(field, () => true);
+    field.value = 'Hallo';
+    field.setSelectionRange(1, 3);
+    key('keydown');
+    field.value = 'Hallo Welt';
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('Hallo');
+    expect([field.selectionStart, field.selectionEnd]).toEqual([1, 3]);
+    expect(log).toEqual(['before', 'restored:Hallo', 'start']);
+  });
+
+  it('does not restore when always is chosen but talking is disabled at the end of the hold', () => {
+    controller = build(field, () => true);
+    field.value = 'Hallo';
+    key('keydown');
+    field.value = 'Hallo Welt';
+    enabled = false;
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('Hallo Welt');
+    expect(log).toEqual(['before']);
   });
 
   it('counts as typing when another key follows before the hold is long enough', () => {

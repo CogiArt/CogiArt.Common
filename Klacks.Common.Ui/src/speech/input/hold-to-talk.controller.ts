@@ -10,6 +10,8 @@
  * @param callbacks - start (talking began), end (key let go), cancel (Esc), restored (text without the taken-back space) and the
  * optional beforeSpace (called on the press in a field with text, before its space is typed)
  * @param enabled - Whether holding the key talks at the moment
+ * @param restoreAlways - Whether the text from before the space comes back even when the field no longer holds exactly what the typed
+ * space produced; by default only that exact state is restored and any other field is left alone
  */
 import { HoldToTalkCallbacks } from './hold-to-talk-callbacks.interface';
 import { TalkKey } from '../shared/speech-input.constants';
@@ -22,6 +24,7 @@ export class HoldToTalkController {
     private readonly field: HTMLInputElement | HTMLTextAreaElement,
     private readonly callbacks: HoldToTalkCallbacks,
     private readonly enabled: () => boolean,
+    private readonly restoreAlways: () => boolean = () => false,
   ) {}
 
   active(): boolean {
@@ -78,6 +81,10 @@ export class HoldToTalkController {
       if (!this.enabled()) return;
       if (this.field.value === typed) {
         this.field.setRangeText(value.slice(start, end), start, start + TalkKey.KEY.length);
+        this.field.setSelectionRange(start, end);
+        this.callbacks.restored(value);
+      } else if (this.restoreAlways()) {
+        this.field.value = value;
         this.field.setSelectionRange(start, end);
         this.callbacks.restored(value);
       }
