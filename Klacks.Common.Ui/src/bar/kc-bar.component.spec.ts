@@ -49,6 +49,9 @@ import { KcBarComponent } from './kc-bar.component';
       roleName="Listener"
       [canFold]="canFold()"
       [conversationShown]="shown()"
+      [showGrip]="gripShown()"
+      [showFold]="foldShown()"
+      [showConversation]="conversationOffered()"
       [escapeScope]="scope()"
       (foldRequested)="fold()"
       (moveStarted)="started()"
@@ -75,6 +78,9 @@ class HostComponent {
   readonly role = signal<KcBarRoleName>(KcBarRole.LISTEN);
   readonly canFold = signal(true);
   readonly shown = signal(false);
+  readonly gripShown = signal(true);
+  readonly foldShown = signal(true);
+  readonly conversationOffered = signal(true);
   readonly fold = vi.fn();
   readonly started = vi.fn();
   readonly moved = vi.fn<(move: KcBarMove) => void>();
@@ -206,6 +212,71 @@ describe('KcBarComponent', () => {
       expect(hint.textContent?.trim()).toBe('Drag to move the bar');
       expect(grip.getAttribute('aria-describedby')).toBe(hint.id);
       expect(hint.id).not.toBe('');
+    });
+  });
+
+  describe('hidden controls', () => {
+    it('shows the grip, the fold button and the conversation toggle by default', () => {
+      const { part } = setup();
+
+      expect(part('.kc-bar-grip')).not.toBeNull();
+      expect(part('.kc-bar-fold')).not.toBeNull();
+      expect(part('.kc-bar-conversation')).not.toBeNull();
+    });
+
+    it('does not render the grip, its hint and its handlers when showGrip is false', () => {
+      const { part, host, fixture, root } = setup();
+      const grip = part<HTMLElement>('.kc-bar-grip');
+      host.gripShown.set(false);
+      fixture.detectChanges();
+
+      grip.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+
+      expect(part('.kc-bar-grip')).toBeNull();
+      expect(root.querySelector('.sr-only')).toBeNull();
+      expect(host.started).not.toHaveBeenCalled();
+      expect(host.moved).not.toHaveBeenCalled();
+      expect(host.reset).not.toHaveBeenCalled();
+    });
+
+    it('does not render the fold button when showFold is false and keeps the rest', () => {
+      const { part, host, fixture } = setup();
+      host.foldShown.set(false);
+      fixture.detectChanges();
+
+      expect(part('.kc-bar-fold')).toBeNull();
+      expect(part('.kc-bar-grip')).not.toBeNull();
+      expect(part('.kc-bar-conversation')).not.toBeNull();
+    });
+
+    it('does not render the conversation toggle when showConversation is false and keeps the rest', () => {
+      const { part, host, fixture } = setup();
+      host.conversationOffered.set(false);
+      fixture.detectChanges();
+
+      expect(part('.kc-bar-conversation')).toBeNull();
+      expect(part('.kc-bar-grip')).not.toBeNull();
+      expect(part('.kc-bar-fold')).not.toBeNull();
+    });
+
+    it('renders the controls again when they are switched back on', () => {
+      const { part, host, fixture } = setup();
+      host.gripShown.set(false);
+      host.foldShown.set(false);
+      host.conversationOffered.set(false);
+      fixture.detectChanges();
+      host.gripShown.set(true);
+      host.foldShown.set(true);
+      host.conversationOffered.set(true);
+      fixture.detectChanges();
+
+      part<HTMLElement>('.kc-bar-grip').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      expect(host.reset).toHaveBeenCalledTimes(1);
+      expect(part('.kc-bar-fold')).not.toBeNull();
+      expect(part('.kc-bar-conversation')).not.toBeNull();
     });
   });
 
@@ -432,7 +503,7 @@ function fakeSpeech() {
   selector: 'kc-bar-speech-host',
   imports: [KcBarComponent, KcBarFieldDirective, KcBarStatusDirective],
   template: `
-    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" (dictated)="dictated.push($event)" (escaped)="escaped()">
+    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" [ownSpeechMessage]="ownMessage()" (dictated)="dictated.push($event)" (escaped)="escaped()">
       @if (ownStatus()) {
         <p kcBarStatus id="own-status">own</p>
       }
@@ -444,6 +515,7 @@ class SpeechHostComponent {
   readonly fake = fakeSpeech();
   readonly speech = signal<SpeechInputController | null>(this.fake as unknown as SpeechInputController);
   readonly ownStatus = signal(false);
+  readonly ownMessage = signal(true);
   readonly text = signal('');
   readonly dictated: KcBarDictation[] = [];
   readonly escaped = vi.fn();
@@ -531,7 +603,7 @@ describe('KcBarComponent microphone', () => {
     expect(part('.kc-bar-uncorrected')).toBeNull();
   });
 
-  it('draws its own message only when the app projected nothing into the status slot', () => {
+  it('keeps its own message and hint next to status lines the app projects', () => {
     const { part, fake, host, settle } = setup();
     fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
     fake.localUnreachable.set(true);
@@ -542,8 +614,37 @@ describe('KcBarComponent microphone', () => {
     settle();
 
     expect(part('#own-status')).not.toBeNull();
+    expect(part(OWN_MESSAGE)).not.toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).not.toBeNull();
+  });
+
+  it('draws no own message and no hint when ownSpeechMessage is false, projected or not', () => {
+    const { part, fake, host, settle } = setup();
+    fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+    fake.localUnreachable.set(true);
+    host.ownMessage.set(false);
+    settle();
+
     expect(part(OWN_MESSAGE)).toBeNull();
     expect(part('kc-speech-local-unreachable-hint')).toBeNull();
+
+    host.ownStatus.set(true);
+    settle();
+
+    expect(part('#own-status')).not.toBeNull();
+    expect(part(OWN_MESSAGE)).toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).toBeNull();
+  });
+
+  it('draws the own message again when ownSpeechMessage is switched back on', () => {
+    const { part, fake, host, settle } = setup();
+    fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+    host.ownMessage.set(false);
+    settle();
+    host.ownMessage.set(true);
+    settle();
+
+    expect(part(OWN_MESSAGE)).not.toBeNull();
   });
 
   it('draws no microphone while the recognition is not available', () => {

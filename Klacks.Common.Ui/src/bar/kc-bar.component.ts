@@ -8,6 +8,10 @@
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
  * @param conversationShown - Whether the conversation is shown (aria-pressed of the toggle)
+ * @param showGrip - False does not render the grip (and its hint), so no move output fires; an app without a shell has nothing to move (default true)
+ * @param showFold - False does not render the fold button (default true)
+ * @param showConversation - False does not render the conversation toggle (default true)
+ * @param ownSpeechMessage - False keeps the frame from drawing its own speech message and unreachable hint, for an app that draws its own microphone hint (default true; status lines the app projects into kcBarStatus no longer suppress it)
  * @param escapeScope - bar: Escape counts only when it comes from inside the bar; document: from anywhere on the page
  * @param foldRequested - The fold command was used
  * @param moveStarted - A press on the grip began (primary mouse button, or any primary pointer)
@@ -27,7 +31,7 @@
  * @param submitted - The send button or Enter (without Shift, outside an input-method composition) was used while canSend; carries the text and the origin runs of the field at that moment
  * @param stopRequested - The stop button was used while busy
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
- * The speech message and the unreachable hint are drawn by the frame itself only when the app projected nothing into the kcBarStatus slot
+ * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot
  */
 import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
@@ -41,7 +45,6 @@ import { KcBarFieldDirective } from './field/kc-bar-field.directive';
 import { isCompositionKey } from './kc-bar-composition-key.helper';
 import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
-import { KcBarStatusDirective } from './kc-bar-status.directive';
 import { dictationOrigin } from './provenance/dictation-origin.helper';
 import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarMove } from './kc-bar-move.interface';
@@ -74,6 +77,10 @@ export class KcBarComponent {
   readonly roleName = input.required<string>();
   readonly canFold = input(true);
   readonly conversationShown = input(false);
+  readonly showGrip = input(true);
+  readonly showFold = input(true);
+  readonly showConversation = input(true);
+  readonly ownSpeechMessage = input(true);
   readonly escapeScope = input<KcBarEscapeScopeName>(KcBarEscapeScope.BAR);
   readonly speech = input<SpeechInputController | null>(null);
   readonly canSend = input(true);
@@ -92,9 +99,8 @@ export class KcBarComponent {
   readonly stopRequested = output<void>();
 
   private readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
-  private readonly gripRef = viewChild.required<ElementRef<HTMLElement>>('grip');
+  private readonly gripRef = viewChild<ElementRef<HTMLElement>>('grip');
   readonly rowElement = computed(() => this.rowRef().nativeElement);
-  private readonly statusProjected = contentChild(KcBarStatusDirective);
   private readonly fieldDirective = contentChild(KcBarFieldDirective);
 
   readonly holdToTalk = computed(() => {
@@ -103,7 +109,7 @@ export class KcBarComponent {
   });
   protected readonly microphoneShown = computed(() => this.speech()?.available() === true);
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
-  protected readonly ownStatusShown = computed(() => this.speech() !== null && this.statusProjected() === undefined);
+  protected readonly ownStatusShown = computed(() => this.speech() !== null && this.ownSpeechMessage());
   protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);
   protected readonly levelMax = SpeechLimits.LEVEL_BAR_COUNT;
   protected readonly microphoneTone = computed(() => {
@@ -133,6 +139,11 @@ export class KcBarComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
+    effect(() => {
+      if (!this.showGrip()) {
+        this.activePointerId = null;
+      }
+    });
     effect((onCleanup) => {
       const speech = this.speech();
       if (speech === null) {
@@ -252,7 +263,7 @@ export class KcBarComponent {
 
   private capturePointer(pointerId: number): void {
     try {
-      this.gripRef().nativeElement.setPointerCapture(pointerId);
+      this.gripRef()?.nativeElement.setPointerCapture(pointerId);
     } catch {
       return;
     }

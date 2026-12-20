@@ -85,8 +85,12 @@ the app handles.
   `talkStart`, `talkEnd` and `talkCancel` into the speech controller's `talk()`, `endTalk()` and `cancel()`. Enter sends (outside an
   input-method composition), Shift+Enter is a new line.
 - **Slots.** Directives for projected content: `kcBarAbove`, `kcBarStatus`, `kcBarSegments`, `kcBarReplace`, `kcBarFieldActions`,
-  `kcBarTrailing`, `kcBarBelow`, `kcBarTranscript`; the field itself goes into the default slot. Without a `kcBarStatus` content the
-  frame draws the speech message and the unreachable hint itself.
+  `kcBarTrailing`, `kcBarBelow`, `kcBarTranscript`; the field itself goes into the default slot. The frame draws the speech message and
+  the unreachable hint itself, next to whatever the app projects into `kcBarStatus`; an app that draws its own microphone hint sets
+  `[ownSpeechMessage]="false"` (default `true`).
+- **Hiding controls.** An app without a shell has nothing to move, fold or toggle: `[showGrip]`, `[showFold]` and `[showConversation]`
+  (all default `true`, so nothing changes for existing users) set to `false` do not render the grip with its hint (no `moveStarted`,
+  `pointerMoved`, `movedBy` or `moveReset` can fire), the fold button or the conversation toggle; they are not merely hidden by CSS.
 - **Roles, tokens and icons.** `role` is `listen`, `write` or `conduct` (`KcBarRole`; `KC_BAR_ROLE_STYLES` holds token, class and icon of
   each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons
   (brain, ear, feather) are drafts the owner confirms.
