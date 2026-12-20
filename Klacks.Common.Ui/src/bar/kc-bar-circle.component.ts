@@ -10,8 +10,8 @@
  * @param dragMoved - The captured pointer moved while dragging
  * @param dragEnded - The drag ended (release, cancel, lost capture or no button pressed); cancelled tells which
  */
+import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KC_BAR_CIRCLE_DRAG_THRESHOLD, KC_BAR_CIRCLE_PRIMARY_BUTTON } from './kc-bar-circle.constants';
 import { KcBarPointer } from './kc-bar-pointer.interface';
@@ -20,7 +20,7 @@ import { kcBarRoleStyle } from './kc-bar-role-style.helper';
 
 @Component({
   selector: 'kc-bar-circle',
-  imports: [TranslateModule, FaIconComponent],
+  imports: [TranslateModule, NgComponentOutlet],
   templateUrl: './kc-bar-circle.component.html',
   styleUrl: './kc-bar-circle.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

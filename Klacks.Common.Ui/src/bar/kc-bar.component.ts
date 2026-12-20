@@ -33,6 +33,7 @@
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot
  */
+import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -66,7 +67,7 @@ let nextGripHintId = 0;
 
 @Component({
   selector: 'kc-bar',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcSpeechLocalUnreachableHintComponent],
+  imports: [TranslateModule, NgComponentOutlet, FaIconComponent, KcIconCommandDirective, KcSpeechLocalUnreachableHintComponent],
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -62,10 +62,12 @@ describe('KcBarCircleComponent', () => {
 
     expect(button.type).toBe('button');
     expect(button.classList).toContain('kc-bar-role-conduct');
-    expect(button.querySelector('fa-icon')).not.toBeNull();
+    expect(button.querySelector('kc-icon-brain svg')).not.toBeNull();
 
     host.role.set(KcBarRole.LISTEN);
     fixture.detectChanges();
+    expect(button.querySelector('kc-icon-ear svg')).not.toBeNull();
+    expect(button.querySelector('kc-icon-brain')).toBeNull();
 
     expect(button.classList).toContain('kc-bar-role-listen');
     expect(button.classList).not.toContain('kc-bar-role-conduct');

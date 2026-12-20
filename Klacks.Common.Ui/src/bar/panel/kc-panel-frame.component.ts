@@ -11,6 +11,7 @@
  * The scroll area follows new content to its end as long as the person has not scrolled up by more than KC_PANEL_FOLLOW_THRESHOLD pixels; scrolling back near the end follows again.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, input, output, viewChild } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { COMMAND_ICONS, KcIconCommandDirective } from '../../core';
@@ -21,7 +22,7 @@ import { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './kc-panel-frame
 
 @Component({
   selector: 'kc-panel-frame',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
+  imports: [TranslateModule, NgComponentOutlet, FaIconComponent, KcIconCommandDirective],
   templateUrl: './kc-panel-frame.component.html',
   styleUrl: './kc-panel-frame.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

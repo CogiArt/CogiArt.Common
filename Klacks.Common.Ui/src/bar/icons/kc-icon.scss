@@ -1,0 +1,14 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  color: var(--colorHeadline);
+}
+
+:host(.kc-icon-selected) {
+  color: var(--colorFocus);
+}
+
+svg {
+  width: 1.25em;
+  height: 1.25em;
+}

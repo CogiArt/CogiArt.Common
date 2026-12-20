@@ -11,5 +11,5 @@
   (lostpointercapture)="onPointerEnd($event, true)"
   (click)="onClick()"
 >
-  <fa-icon [icon]="roleStyle().icon" aria-hidden="true" />
+  <ng-container *ngComponentOutlet="roleStyle().icon" />
 </button>

@@ -37,6 +37,9 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcBarStatusDirective',
   'KcBarTrailingDirective',
   'KcBarTranscriptDirective',
+  'KcIconBrainComponent',
+  'KcIconEarComponent',
+  'KcIconMouthComponent',
   'KcPanelFrameComponent',
   'dictationOrigin',
 ];

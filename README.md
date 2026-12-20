@@ -31,7 +31,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 | McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); run against real Pennino and Distill MCP servers and a stateful server (section 13); OutcomeUnknown for writes whose result is unknown; the app's own orchestration loop (S2) not built |
 | Atrium client (prep, not integrated): read the shared PostgreSQL/speech discovery file `atrium.json`, app notices (no recovery key, stale nightly backup, postponed PostgreSQL major), speech settings from the registry | `Atrium` | – | read-only reader with golden vectors from Klacks.Atrium; no endpoints, no tables; not wired into the speech area yet |
-| Bar: field with text origins (Typed, Dictated, Foreign), bar frame (role stripe, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; the three role icons are own drawings (kc-ear, kc-brain, kc-mouth) |
+| Bar: field with text origins (Typed, Dictated, Foreign), bar frame (role stripe, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; the three role icons are the owner's own stroke templates (`kc-icon-ear`, `kc-icon-brain`, `kc-icon-mouth`) |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -49,7 +49,7 @@ typed or dictated in the field cannot be promoted to Dictated. Apps map the orig
 
 ### Bar: field, frame and panel
 
-The three role icons of the bar (kc-ear, kc-brain, kc-mouth) are own drawings of the library, licensed AGPL-3.0-only with the repo, not Font Awesome symbols.
+The three role icons of the bar are the owner's own templates, created with Gemini, licensed AGPL-3.0-only with the repo; the pattern (one standalone OnPush component per icon with the SVG inline, colour from tokens) follows the owner's Klacks.Ui. They are the components `KcIconEarComponent` (`kc-icon-ear`, listen), `KcIconMouthComponent` (`kc-icon-mouth`, write) and `KcIconBrainComponent` (`kc-icon-brain`, conduct), exported from `@klacks/common/bar`. They are stroke icons (24 box, stroke width 1.75, round caps and joins, `currentColor`); the colour is the token `--colorHeadline`, or `--colorFocus` with `[selected]="true"`. `kc-bar`, `kc-bar-circle` and `kc-panel-frame` render the component of the role; an app uses them as `<kc-icon-ear [selected]="active()" />` and sizes them with `font-size`. They are no Font Awesome definitions and not part of `COMMAND_ICONS`.
 
 Giano is the shared input bar of the apps; its accessible name reads "<role name>: Giano" (the app passes its own name as `roleName`). Import everything from `@klacks/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
 frame `kc-panel-frame`. The library never writes the text of the app's field and never calls a server; every decision is an output
@@ -92,8 +92,7 @@ the app handles.
   (all default `true`, so nothing changes for existing users) set to `false` do not render the grip with its hint (no `moveStarted`,
   `pointerMoved`, `movedBy` or `moveReset` can fire), the fold button or the conversation toggle; they are not merely hidden by CSS.
 - **Roles, tokens and icons.** `role` is `listen`, `write` or `conduct` (`KcBarRole`; `KC_BAR_ROLE_STYLES` holds token, class and icon of
-  each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons
-  (brain, ear, feather) are drafts the owner confirms.
+  each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons are the three components above (`KC_BAR_ROLE_STYLES` holds the component class per role).
 - **Moving the bar.** The frame moves nothing itself. The grip emits `moveStarted`, `pointerMoved` and `pointerEnded` (pointer id,
   client position, `cancelled`), `movedBy` for the arrow keys (`KC_BAR_GRIP_STEP` per press) and `moveReset` for Home or a double
   click. The row is exposed as `rowElement` so the app can measure and place it.

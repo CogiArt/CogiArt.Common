@@ -136,11 +136,13 @@ describe('KcBarComponent', () => {
 
     expect(icon.getAttribute('title')).toBe('Listener');
     expect(icon.getAttribute('aria-label')).toBe('Listener');
+    expect(icon.querySelector('kc-icon-ear svg')).not.toBeNull();
     expect(part('[role="group"]').classList).toContain('kc-bar-role-listen');
 
     host.role.set(KcBarRole.CONDUCT);
     fixture.detectChanges();
 
+    expect(icon.querySelector('kc-icon-brain svg')).not.toBeNull();
     expect(part('[role="group"]').classList).toContain('kc-bar-role-conduct');
     expect(part('[role="group"]').classList).not.toContain('kc-bar-role-listen');
   });

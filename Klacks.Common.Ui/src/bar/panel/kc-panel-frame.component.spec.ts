@@ -66,17 +66,17 @@ describe('KcPanelFrameComponent', () => {
   });
 
   it.each([
-    [KcBarRole.LISTEN, 'kc-bar-role-listen'],
-    [KcBarRole.WRITE, 'kc-bar-role-write'],
-    [KcBarRole.CONDUCT, 'kc-bar-role-conduct'],
-  ])('shows the stripe, icon and name of the %s role in the head', (role, stripe) => {
+    [KcBarRole.LISTEN, 'kc-bar-role-listen', 'kc-icon-ear'],
+    [KcBarRole.WRITE, 'kc-bar-role-write', 'kc-icon-mouth'],
+    [KcBarRole.CONDUCT, 'kc-bar-role-conduct', 'kc-icon-brain'],
+  ])('shows the stripe, icon and name of the %s role in the head', (role, stripe, iconTag) => {
     const { host, fixture, part } = setup();
     host.role.set(role);
     fixture.detectChanges();
     const head = part<HTMLElement>('.kc-panel-head');
 
     expect(head.classList).toContain(stripe);
-    expect(head.querySelector('.kc-panel-role-icon svg')).not.toBeNull();
+    expect(head.querySelector(`.kc-panel-role-icon ${iconTag} svg`)).not.toBeNull();
     expect(head.querySelector('.kc-panel-role-name')!.textContent).toBe('Listener');
     expect(head.querySelector('.kc-panel-role-icon')!.getAttribute('title')).toBe('Listener');
   });

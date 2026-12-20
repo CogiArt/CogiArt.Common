@@ -1,6 +1,6 @@
 <header class="kc-panel-head" [class]="roleStyle().stripeClass">
   <span class="kc-panel-role-icon" aria-hidden="true" [attr.title]="roleName()">
-    <fa-icon [icon]="roleStyle().icon" />
+    <ng-container *ngComponentOutlet="roleStyle().icon" />
   </span>
   <span class="kc-panel-role-name">{{ roleName() }}</span>
   @if (showNew()) {

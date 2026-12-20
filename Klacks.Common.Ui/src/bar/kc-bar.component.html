@@ -7,7 +7,7 @@
   [attr.aria-label]="'bar.role-label' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
 >
   <span class="kc-bar-role-icon" role="img" [attr.title]="roleName()" [attr.aria-label]="roleName()">
-    <fa-icon [icon]="roleStyle().icon" aria-hidden="true" />
+    <ng-container *ngComponentOutlet="roleStyle().icon" />
   </span>
   @if (showGrip()) {
     <button

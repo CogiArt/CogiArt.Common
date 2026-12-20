@@ -1,0 +1,68 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { KcIconBrainComponent } from './kc-icon-brain.component';
+import { KcIconEarComponent } from './kc-icon-ear.component';
+import { KcIconMouthComponent } from './kc-icon-mouth.component';
+
+const PATH_DATA = /^(?:[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+|[\s,-])+$/;
+
+const EXPECTED_PATHS: readonly (readonly [string, Type<unknown>, readonly string[]])[] = [
+  ['ear', KcIconEarComponent, [
+    'M6.5 9.5a5.5 5.5 0 0 1 11 0c0 2.5-1.5 3.9-2.6 5.2-.9 1.1-1.3 2.1-1.5 3.2a2.1 2.1 0 0 1-4.1.1',
+    'M10 9.5a2.3 2.3 0 0 1 4.4 1c0 1.3-.9 2.1-1.6 3-.5.7-.8 1.3-.8 2',
+  ]],
+  ['mouth', KcIconMouthComponent, [
+    'M3.5 12.2c2.2-1.8 4.2-3.1 6.1-2.5.8.2 1.6.7 2.4.7s1.6-.5 2.4-.7c1.9-.6 3.9.7 6.1 2.5',
+    'M3.5 12.2c2.6 3.3 5.4 5 8.5 5s5.9-1.7 8.5-5',
+    'M5.5 12.3c2.2.8 4.3 1.1 6.5 1.1s4.3-.3 6.5-1.1',
+  ]],
+  ['brain', KcIconBrainComponent, [
+    'M12 5.5a3.5 3.5 0 0 0-6.5 1.8A3.3 3.3 0 0 0 4 12.5a3.4 3.4 0 0 0 1.4 5.6A3.5 3.5 0 0 0 12 19.5',
+    'M12 5.5a3.5 3.5 0 0 1 6.5 1.8 3.3 3.3 0 0 1 1.5 5.2 3.4 3.4 0 0 1-1.4 5.6A3.5 3.5 0 0 1 12 19.5',
+    'M12 5.5v14',
+    'M8.5 9.5c1 0 1.8.6 2.2 1.4',
+    'M15.5 9.5c-1 0-1.8.6-2.2 1.4',
+    'M7.5 14.5h2.7',
+    'M13.8 14.5h2.7',
+  ]],
+];
+
+@Component({ imports: [KcIconEarComponent], template: `<kc-icon-ear [selected]="true" />` })
+class SelectedHostComponent {}
+
+const render = (type: Type<unknown>): HTMLElement => {
+  const fixture = TestBed.createComponent(type);
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+};
+
+describe('the three role icons', () => {
+  it.each(EXPECTED_PATHS)('%s: draws exactly the owner paths as strokes in a 24 box', (_name, type, paths) => {
+    const svg = render(type).querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('fill')).toBe('none');
+    expect(svg.getAttribute('stroke')).toBe('currentColor');
+    expect(svg.getAttribute('stroke-width')).toBe('1.75');
+    expect(svg.getAttribute('stroke-linecap')).toBe('round');
+    expect(svg.getAttribute('stroke-linejoin')).toBe('round');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.hasAttribute('style')).toBe(false);
+    expect(Array.from(svg.querySelectorAll('path')).map((path) => path.getAttribute('d'))).toEqual([...paths]);
+    for (const path of paths) expect(path).toMatch(PATH_DATA);
+  });
+
+  it('are distinct in their drawing', () => {
+    const drawings = EXPECTED_PATHS.map(([, , paths]) => paths.join('|'));
+    expect(new Set(drawings).size).toBe(EXPECTED_PATHS.length);
+  });
+
+  it('are not selected by default and take the selected look through the selected input', () => {
+    const host = render(KcIconEarComponent);
+    expect(host.classList).not.toContain('kc-icon-selected');
+    const fixture = TestBed.createComponent(SelectedHostComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('kc-icon-ear').classList).toContain('kc-icon-selected');
+  });
+});
