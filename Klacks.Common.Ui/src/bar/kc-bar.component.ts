@@ -177,7 +177,7 @@ export class KcBarComponent {
     if (field === undefined || !this.canSend() || this.busy()) {
       return;
     }
-    const runs = field.runs();
+    const runs = field.takeSubmission();
     this.submitted.emit({ runs, text: runs.map((run) => run.text).join('') });
     field.focus();
   }

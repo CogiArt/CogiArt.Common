@@ -18,8 +18,10 @@
  * @param talkCancel - Esc was pressed while talking
  * Hold-to-talk runs through a HoldToTalkController the directive owns; a taken-back space restores the text through textRestored and the
  * runs from the snapshot taken before that space was typed, so dictated or foreign text never turns into Typed.
+ * An adopt() or a restore is valid for one pass only: the next pass of the field's binding, a focus, a blur or a submission expires it. Before a submission
+ * or a restore the runs are reconciled with the real field value; whatever the field shows beyond the runs counts as Foreign.
  */
-import { Directive, effect, ElementRef, inject, input, OnDestroy, output } from '@angular/core';
+import { Directive, effect, ElementRef, inject, input, OnDestroy, output, signal, untracked } from '@angular/core';
 import { HoldToTalkController } from '../../speech/input/hold-to-talk.controller';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
@@ -41,6 +43,8 @@ import { COMPOSITION_KEY_CODE, DIVERT_MODE, SEND_KEY, TEXT_PLAIN } from './kc-ba
   host: {
     '(beforeinput)': 'onBeforeInput($event)',
     '(input)': 'onInput($event)',
+    '(focus)': 'clearAnnouncements()',
+    '(blur)': 'clearAnnouncements()',
     '(compositionstart)': 'onCompositionStart()',
     '(compositionend)': 'onCompositionEnd($event)',
     '(paste)': 'onPaste($event)',
@@ -84,9 +88,17 @@ export class KcBarFieldDirective implements OnDestroy {
   private announced: { expected: string; origin: KcBarOriginType } | null = null;
   private spaceSnapshot: readonly KcBarRun[] | null = null;
   private restoring: readonly KcBarRun[] | null = null;
+  private readonly announcementEpoch = signal(0);
 
   constructor() {
-    effect(() => this.syncProgrammatic(this.kcBarField()));
+    effect(() => {
+      const text = this.kcBarField();
+      this.announcementEpoch();
+      untracked(() => {
+        this.syncProgrammatic(text);
+        this.clearAnnouncements();
+      });
+    });
   }
 
   ngOnDestroy(): void {
@@ -103,6 +115,13 @@ export class KcBarFieldDirective implements OnDestroy {
 
   adopt(expectedText: string, origin: KcBarOriginType): void {
     this.announced = { expected: expectedText, origin };
+    this.announcementEpoch.update((epoch) => epoch + 1);
+  }
+
+  takeSubmission(): readonly KcBarRun[] {
+    this.reconcileWithField();
+    this.clearAnnouncements();
+    return this.tracker.runs();
   }
 
   snapshotBeforeSpace(): void {
@@ -115,11 +134,13 @@ export class KcBarFieldDirective implements OnDestroy {
       return;
     }
 
+    this.reconcileWithField();
     const text = runsText(snapshot);
     if (text === this.tracker.text()) {
       this.tracker.restore(snapshot);
     } else {
       this.restoring = snapshot;
+      this.announcementEpoch.update((epoch) => epoch + 1);
     }
     this.textRestored.emit(text);
   }
@@ -303,9 +324,15 @@ export class KcBarFieldDirective implements OnDestroy {
     this.foreignDiverted.emit(insertion);
   }
 
-  private clearAnnouncements(): void {
+  protected clearAnnouncements(): void {
     this.announced = null;
     this.restoring = null;
+  }
+
+  private reconcileWithField(): void {
+    if (this.field.value !== this.tracker.text()) {
+      this.applyChange(this.field.value, KcBarOrigin.FOREIGN);
+    }
   }
 
   private applyChange(next: string, origin: KcBarOriginType): void {

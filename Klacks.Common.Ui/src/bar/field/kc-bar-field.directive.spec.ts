@@ -797,6 +797,22 @@ describe('KcBarFieldDirective (writes of the app)', () => {
     expect(summary(directive)).toEqual(['Foreign:Hello']);
   });
 
+  it('expires an announcement at the next pass even when no write and no change followed', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    fixture.detectChanges();
+    write('Hello');
+
+    expect(summary(directive)).toEqual(['Foreign:Hello']);
+  });
+
+  it.each(['focus', 'blur'])('expires an announcement on %s', (eventName) => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    field.dispatchEvent(new Event(eventName));
+    write('Hello');
+
+    expect(summary(directive)).toEqual(['Foreign:Hello']);
+  });
+
   it('tags only the changed part of an announced write', () => {
     typeOn(field, INSERT_TEXT, 'Hi ', 'Hi ');
     fixture.detectChanges();
@@ -868,6 +884,43 @@ describe('KcBarFieldDirective (writes of the app)', () => {
       write('ab again');
 
       expect(summary(directive)).toEqual(['Dictated:ab', 'Foreign: again']);
+    });
+
+    function armRestoreOfTypedA(): void {
+      typeOn(field, INSERT_TEXT, 'a', 'a');
+      directive.snapshotBeforeSpace();
+      field.dispatchEvent(pasteEvent('a'));
+      field.dispatchEvent(beforeInput(INSERT_FROM_PASTE, null));
+      field.value = 'aa';
+      field.dispatchEvent(inputEvent(INSERT_FROM_PASTE, null));
+      fixture.detectChanges();
+      directive.restoreBeforeSpace();
+      host.text.set('aa');
+    }
+
+    it('expires a restore at the next pass even when no write followed', () => {
+      armRestoreOfTypedA();
+      fixture.detectChanges();
+      write('a');
+
+      expect(summary(directive)).toEqual(['Foreign:a']);
+    });
+
+    it.each(['focus', 'blur'])('expires a restore on %s', (eventName) => {
+      armRestoreOfTypedA();
+      field.dispatchEvent(new Event(eventName));
+      write('a');
+
+      expect(summary(directive)).toEqual(['Foreign:a']);
+    });
+
+    it('reconciles the runs with the field before restoring', () => {
+      textWithRuns();
+      directive.snapshotBeforeSpace();
+      field.value = 'xy';
+      directive.restoreBeforeSpace();
+
+      expect(summary(directive)).toEqual(['Foreign:xy']);
     });
 
     it('does nothing without a snapshot', () => {

@@ -700,6 +700,34 @@ describe('KcBarComponent send and stop', () => {
       expect(host.submitted).toEqual([{ text: 'hi', runs: [{ origin: 'Typed', text: 'hi' }] }]);
     });
 
+    it('treats text the tracker did not see as Foreign so the submission describes what the field shows', () => {
+      const { host, field, type, key } = setup(multiline);
+      type('hi', 'hi');
+      field.value = 'hi there';
+
+      key({});
+
+      expect(host.submitted).toEqual([
+        {
+          text: 'hi there',
+          runs: [
+            { origin: 'Typed', text: 'hi' },
+            { origin: 'Foreign', text: ' there' },
+          ],
+        },
+      ]);
+    });
+
+    it('describes a field that shrank without an event', () => {
+      const { host, field, type, key } = setup(multiline);
+      type('ab', 'ab');
+      field.value = 'a';
+
+      key({});
+
+      expect(host.submitted).toEqual([{ text: 'a', runs: [{ origin: 'Typed', text: 'a' }] }]);
+    });
+
     it('sends nothing while canSend is false', () => {
       const { host, type, key, settle } = setup(multiline);
       type('hi', 'hi');
