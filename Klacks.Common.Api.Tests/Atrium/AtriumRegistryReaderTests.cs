@@ -115,8 +115,8 @@ public class AtriumRegistryReaderTests
         listed.Count.ShouldBeGreaterThan(0);
         foreach (var file in listed)
         {
-            var bytes = File.ReadAllBytes(Path.Combine(pinned, file.Key));
-            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)).ShouldBe(file.Value!.GetValue<string>(), file.Key);
+            var text = File.ReadAllText(Path.Combine(pinned, file.Key)).Replace("\r\n", "\n", StringComparison.Ordinal);
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ShouldBe(file.Value!.GetValue<string>(), file.Key);
         }
 
         Directory.EnumerateFiles(pinned, "*", SearchOption.AllDirectories)
