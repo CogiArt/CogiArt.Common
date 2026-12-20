@@ -3,6 +3,8 @@
 export const KC_BAR_GRIP_STEP = 10;
 export const KC_BAR_PRIMARY_BUTTON = 0;
 export const KC_BAR_GRIP_HINT_ID_PREFIX = 'kc-bar-grip-hint-';
+export const KC_BAR_ROW_ID_PREFIX = 'kc-bar-row-';
+export const KC_BAR_TRANSCRIPT_ID_PREFIX = 'kc-bar-transcript-';
 
 export const KcBarGripKey = {
   LEFT: 'ArrowLeft',

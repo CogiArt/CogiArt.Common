@@ -407,6 +407,21 @@ describe('KcBarComponent', () => {
       expect(mirrored[0].selectorText).toContain('fa-icon');
     });
 
+    it('is expanded and controls the row of its own bar, with an id that is unique per bar', () => {
+      const first = setup();
+      const other = TestBed.createComponent(HostComponent);
+      other.detectChanges();
+      const otherRoot = other.nativeElement as HTMLElement;
+      const row = first.part<HTMLElement>('[role="group"]');
+      const fold = first.part<HTMLElement>('.kc-bar-fold');
+
+      expect(fold.getAttribute('aria-expanded')).toBe('true');
+      expect(row.id).not.toBe('');
+      expect(fold.getAttribute('aria-controls')).toBe(row.id);
+      expect(otherRoot.querySelector('[role="group"]')?.id).not.toBe(row.id);
+      expect(otherRoot.querySelector('.kc-bar-fold')?.getAttribute('aria-controls')).toBe(otherRoot.querySelector('[role="group"]')?.id);
+    });
+
     it('is disabled when the bar cannot fold', () => {
       const { part, host, fixture } = setup();
       host.canFold.set(false);
@@ -426,15 +441,57 @@ describe('KcBarComponent', () => {
       const toggle = part<HTMLButtonElement>('.kc-bar-conversation');
 
       expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
       expect(toggle.getAttribute('aria-label')).toBe('Show conversation');
-
       host.shown.set(true);
       fixture.detectChanges();
       expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
       expect(toggle.getAttribute('aria-label')).toBe('Hide conversation');
-
       toggle.click();
       expect(host.toggled).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('conversation toggle controls', () => {
+    it('controls the transcript element the app projected, keeping the id the app gave it', () => {
+      const { part } = setup();
+
+      expect(part('.kc-bar-conversation').getAttribute('aria-controls')).toBe('transcript');
+    });
+
+    it('gives a transcript without an id a generated one and controls it', () => {
+      @Component({
+        selector: 'kc-bar-no-id-host',
+        imports: [KcBarComponent, KcBarTranscriptDirective],
+        template: `
+          <kc-bar role="listen" roleName="Listener"><div kcBarTranscript></div></kc-bar>
+          <kc-bar role="listen" roleName="Listener"><div kcBarTranscript></div></kc-bar>
+        `,
+      })
+      class NoIdHostComponent {}
+      TestBed.configureTestingModule({ imports: [NoIdHostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+      useEnglish();
+      const fixture = TestBed.createComponent(NoIdHostComponent);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const transcripts = Array.from(root.querySelectorAll<HTMLElement>('[kcBarTranscript]'));
+      const toggles = Array.from(root.querySelectorAll('.kc-bar-conversation'));
+
+      expect(transcripts[0].id).not.toBe('');
+      expect(transcripts[1].id).not.toBe(transcripts[0].id);
+      expect(toggles.map((toggle) => toggle.getAttribute('aria-controls'))).toEqual(transcripts.map((element) => element.id));
+    });
+
+    it('sets no aria-controls when the app projects no transcript', () => {
+      TestBed.configureTestingModule({ imports: [KcBarComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+      useEnglish();
+      const fixture = TestBed.createComponent(KcBarComponent);
+      fixture.componentRef.setInput('role', KcBarRole.WRITE);
+      fixture.componentRef.setInput('roleName', 'Writer');
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('.kc-bar-conversation')?.hasAttribute('aria-controls')).toBe(false);
     });
   });
 

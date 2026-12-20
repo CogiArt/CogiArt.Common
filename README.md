@@ -104,6 +104,7 @@ the app handles.
   - An arrow key or Home with Alt, Ctrl or Meta is not handled and not swallowed, so browser and system shortcuts keep working; Shift does not matter.
   - The grip carries `aria-keyshortcuts` for the arrow keys and Home, and its hint `bar.grip-hint` names them in the four languages.
   - The fold angle mirrors under right-to-left (`:dir(rtl)`).
+  - The fold button has `aria-expanded="true"` (it exists only while the bar is open) and `aria-controls` pointing to the row (generated unique id per bar); the conversation toggle has `aria-expanded` (= `conversationShown`, next to the existing `aria-pressed`) and `aria-controls` pointing to the projected `kcBarTranscript` element (the app's own id is kept, a generated one is set when there is none; no `aria-controls` without a transcript).
 - **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),
   the optional new-conversation command (`showNew`, output `cleared`) and the close cross (output `closed`, also on Escape inside the
   panel), and a scroll area that follows new content until the person scrolls up by more than `KC_PANEL_FOLLOW_THRESHOLD` pixels.

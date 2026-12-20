@@ -1,6 +1,7 @@
 <ng-content select="[kcBarAbove]" />
 <div
   #row
+  [id]="rowId"
   class="kc-bar-row"
   role="group"
   [class]="roleStyle().stripeClass"
@@ -38,6 +39,8 @@
       class="kc-bar-fold"
       kcIconCommand
       [label]="'bar.fold' | translate"
+      aria-expanded="true"
+      [attr.aria-controls]="rowId"
       [disabled]="!canFold()"
       (click)="foldRequested.emit()"
     >
@@ -116,6 +119,8 @@
       [tone]="conversationShown() ? 'active' : 'default'"
       [label]="(conversationShown() ? 'bar.conversation-hide' : 'bar.conversation-show') | translate"
       [attr.aria-pressed]="conversationShown()"
+      [attr.aria-expanded]="conversationShown()"
+      [attr.aria-controls]="transcriptId()"
       (click)="conversationToggled.emit()"
     >
       <fa-icon [icon]="icons.conversation" aria-hidden="true" />

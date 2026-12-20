@@ -7,7 +7,7 @@
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
- * @param conversationShown - Whether the conversation is shown (aria-pressed of the toggle)
+ * @param conversationShown - Whether the conversation is shown (aria-pressed and aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
  * @param showGrip - False does not render the grip (and its hint), so no move output fires; an app without a shell has nothing to move (default true)
  * @param showFold - False does not render the fold button (default true)
  * @param showConversation - False does not render the conversation toggle (default true)
@@ -50,6 +50,7 @@ import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech
 import { SpeechLimits } from '../speech/shared/speech.constants';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
 import { isCompositionKey } from './kc-bar-composition-key.helper';
+import { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
 import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
 import { dictationOrigin } from './provenance/dictation-origin.helper';
@@ -69,11 +70,12 @@ import {
   KC_BAR_PHASE_SENDING,
   KC_BAR_PHASE_STARTING,
   KC_BAR_PRIMARY_BUTTON,
+  KC_BAR_ROW_ID_PREFIX,
   KcBarEscapeScope,
   KcBarGripKey,
 } from './kc-bar.constants';
 
-let nextGripHintId = 0;
+let nextBarInstance = 0;
 
 @Component({
   selector: 'kc-bar',
@@ -118,6 +120,7 @@ export class KcBarComponent {
   private readonly gripRef = viewChild<ElementRef<HTMLElement>>('grip');
   readonly rowElement = computed(() => this.rowRef().nativeElement);
   private readonly fieldDirective = contentChild(KcBarFieldDirective);
+  private readonly transcriptDirective = contentChild(KcBarTranscriptDirective);
 
   readonly holdToTalk = computed(() => {
     const speech = this.speech();
@@ -162,7 +165,9 @@ export class KcBarComponent {
 
   protected readonly icons = COMMAND_ICONS;
   protected readonly gripKeyShortcuts = KC_BAR_GRIP_KEYSHORTCUTS;
-  protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + nextGripHintId++;
+  private readonly instance = nextBarInstance++;
+  protected readonly rowId = KC_BAR_ROW_ID_PREFIX + this.instance;
+  protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + this.instance;
   protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
 
   private activePointerId: number | null = null;
@@ -206,6 +211,10 @@ export class KcBarComponent {
       const subscription = outputToObservable(field.sendRequested).subscribe(() => this.send());
       onCleanup(() => subscription.unsubscribe());
     });
+  }
+
+  protected transcriptId(): string | null {
+    return this.transcriptDirective()?.elementId ?? null;
   }
 
   protected send(): void {
