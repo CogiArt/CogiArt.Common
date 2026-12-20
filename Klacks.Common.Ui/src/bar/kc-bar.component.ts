@@ -32,6 +32,7 @@
  * @param busy - True swaps the send button for the stop button and keeps Enter from sending
  * @param submitted - The send button or Enter (without Shift, outside an input-method composition) was used while canSend; carries the text and the origin runs of the field at that moment
  * @param stopRequested - The stop button was used while busy
+ * @param microphonePressed - The microphone button was used (click, Enter or Space), emitted after the speech controller was pressed and never while microphoneLocked; the app can react, for example by focusing its field (the class kc-bar-microphone stays, but the app needs no DOM lookup any more)
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot
  */
@@ -103,6 +104,7 @@ export class KcBarComponent {
   readonly dictated = output<KcBarDictation>();
   readonly submitted = output<KcBarSubmission>();
   readonly stopRequested = output<void>();
+  readonly microphonePressed = output<void>();
 
   private readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
   private readonly gripRef = viewChild<ElementRef<HTMLElement>>('grip');
@@ -129,7 +131,7 @@ export class KcBarComponent {
     }
     return this.speech()?.talkMode() === true ? 'attention' : 'default';
   });
-  protected readonly microphonePressed = computed(() => this.recording() || this.speech()?.talkMode() === true);
+  protected readonly microphoneOn = computed(() => this.recording() || this.speech()?.talkMode() === true);
   protected readonly microphoneLabel = computed(() => {
     const speech = this.speech();
     if (this.recording()) {
@@ -217,6 +219,7 @@ export class KcBarComponent {
       return;
     }
     this.speech()?.press();
+    this.microphonePressed.emit();
   }
 
   protected onGripMouseDown(event: MouseEvent): void {

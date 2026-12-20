@@ -520,7 +520,7 @@ function fakeSpeech() {
   selector: 'kc-bar-speech-host',
   imports: [KcBarComponent, KcBarFieldDirective, KcBarStatusDirective],
   template: `
-    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" [ownSpeechMessage]="ownMessage()" [microphoneLocked]="locked()" (dictated)="dictated.push($event)" (escaped)="escaped()">
+    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" [ownSpeechMessage]="ownMessage()" [microphoneLocked]="locked()" (microphonePressed)="micPressed()" (dictated)="dictated.push($event)" (escaped)="escaped()">
       @if (ownStatus()) {
         <p kcBarStatus id="own-status">own</p>
       }
@@ -534,6 +534,7 @@ class SpeechHostComponent {
   readonly ownStatus = signal(false);
   readonly ownMessage = signal(true);
   readonly locked = signal(false);
+  readonly micPressed = vi.fn();
   readonly text = signal('');
   readonly dictated: KcBarDictation[] = [];
   readonly escaped = vi.fn();
@@ -567,6 +568,50 @@ describe('KcBarComponent microphone', () => {
     mic.click();
 
     expect(fake.press).toHaveBeenCalledTimes(1);
+  });
+
+  describe('microphonePressed', () => {
+    it('emits on every click of the microphone button, which is also what Enter and Space on the button do, and keeps the class', () => {
+      const { part, host } = setup();
+      const mic = part<HTMLButtonElement>('button.kc-bar-microphone')!;
+
+      mic.click();
+      mic.click();
+
+      expect(host.micPressed).toHaveBeenCalledTimes(2);
+    });
+
+    it('emits after the speech controller was pressed', () => {
+      const { part, host, fake } = setup();
+      const order: string[] = [];
+      fake.press.mockImplementation(() => order.push('press'));
+      host.micPressed.mockImplementation(() => order.push('output'));
+
+      part<HTMLButtonElement>(MIC)!.click();
+
+      expect(order).toEqual(['press', 'output']);
+    });
+
+    it('does not emit while the microphone is locked', () => {
+      const { part, host, settle } = setup();
+      host.locked.set(true);
+      settle();
+
+      part<HTMLButtonElement>(MIC)!.click();
+
+      expect(host.micPressed).not.toHaveBeenCalled();
+    });
+
+    it('does not emit for the space bar hold-to-talk or a click elsewhere in the bar', () => {
+      const { part, host, fake, settle } = setup();
+      fake.talkMode.set(true);
+      settle();
+
+      document.getElementById('field')!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+      part<HTMLButtonElement>('.kc-bar-send')!.click();
+
+      expect(host.micPressed).not.toHaveBeenCalled();
+    });
   });
 
   describe('microphoneLocked', () => {

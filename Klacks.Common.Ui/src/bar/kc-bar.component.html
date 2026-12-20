@@ -64,7 +64,7 @@
       kcIconCommand
       [tone]="microphoneTone()"
       [label]="microphoneLabel() | translate"
-      [attr.aria-pressed]="microphonePressed()"
+      [attr.aria-pressed]="microphoneOn()"
       [attr.aria-busy]="microphoneWorking()"
       [attr.aria-disabled]="microphoneLocked() ? 'true' : null"
       (click)="onMicrophoneClick()"
