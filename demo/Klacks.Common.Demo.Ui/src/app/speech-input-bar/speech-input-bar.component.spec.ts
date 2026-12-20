@@ -124,8 +124,8 @@ describe('SpeechInputBarComponent', () => {
     await render();
     const field = element().querySelector<HTMLTextAreaElement>('textarea#demo-speech-input');
     field?.focus();
-    field!.value = 'hello';
     field?.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'hello', bubbles: true, cancelable: true }));
+    field!.value = 'hello';
     field?.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'hello', bubbles: true }));
     fixture.detectChanges();
 
