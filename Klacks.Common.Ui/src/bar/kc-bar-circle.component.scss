@@ -1,0 +1,40 @@
+:host {
+  display: inline-block;
+}
+
+.kc-bar-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space6xl);
+  height: var(--space6xl);
+  padding: 0;
+  border: var(--borderWidthHeavy) solid var(--cardBorderColor);
+  border-radius: 50%;
+  background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowRaised);
+  color: var(--colorHeadline);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kc-bar-circle:hover {
+  background-color: var(--backgroundColorHover);
+}
+
+.kc-bar-circle:focus-visible {
+  outline: var(--focusRingWidth) solid var(--colorFocus);
+  outline-offset: var(--focusRingOffset);
+}
+
+.kc-bar-role-listen {
+  border-color: var(--kcRoleStripeListen);
+}
+
+.kc-bar-role-write {
+  border-color: var(--kcRoleStripeWrite);
+}
+
+.kc-bar-role-conduct {
+  border-color: var(--kcRoleStripeConduct);
+}

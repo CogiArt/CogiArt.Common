@@ -1,4 +1,5 @@
 {
+  "bar.circle-open": "{{bar}}, role {{role}}, open the bar",
   "bar.conversation-hide": "Hide conversation",
   "bar.conversation-show": "Show conversation",
   "bar.fold": "Fold the bar away",

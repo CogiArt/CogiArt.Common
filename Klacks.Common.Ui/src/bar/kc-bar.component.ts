@@ -46,8 +46,8 @@ import { dictationOrigin } from './provenance/dictation-origin.helper';
 import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarMove } from './kc-bar-move.interface';
 import { KcBarPointer } from './kc-bar-pointer.interface';
-import { KC_BAR_ROLE_STYLES } from './kc-bar-role.constants';
 import { KcBarRoleName } from './kc-bar-role.type';
+import { kcBarRoleStyle } from './kc-bar-role-style.helper';
 import {
   KC_BAR_ESCAPE_KEY,
   KC_BAR_GRIP_HINT_ID_PREFIX,
@@ -126,13 +126,7 @@ export class KcBarComponent {
 
   protected readonly icons = COMMAND_ICONS;
   protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + nextGripHintId++;
-  protected readonly roleStyle = computed(() => {
-    const style = (KC_BAR_ROLE_STYLES as Record<string, (typeof KC_BAR_ROLE_STYLES)[KcBarRoleName] | undefined>)[this.role()];
-    if (style === undefined) {
-      throw new Error(`Unknown bar role "${this.role()}"; expected one of: ${Object.keys(KC_BAR_ROLE_STYLES).join(', ')}`);
-    }
-    return style;
-  });
+  protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
 
   private activePointerId: number | null = null;
   private pointerEventsSeen = false;

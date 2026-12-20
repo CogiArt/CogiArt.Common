@@ -1,4 +1,5 @@
 {
+  "bar.circle-open": "{{bar}}, Rolle {{role}}, Leiste öffnen",
   "bar.conversation-hide": "Gespräch ausblenden",
   "bar.conversation-show": "Gespräch einblenden",
   "bar.fold": "Leiste einklappen",

@@ -101,6 +101,7 @@ the app handles.
   choice; Regista, for example, maps Dictated to speech and Foreign to pasted.
 - **Kept internal** (not exported): the typed-input helpers and constants, `CompositionState`, `TextInsertion`, and the other constants
   of the frame (key names, phases, ids).
+- **Folded circle.** `kc-bar-circle` is the round button the bar unfolds from: the icon of the active role inside, a ring in the stripe colour of the role, inputs `role` and `roleName` (the app's own name; the accessible name comes from `bar.circle-open`, for example "Giano, role Regista, open the bar"). It is a real button: a click or Enter/Space emits `opened`; a press that moves more than `KC_BAR_CIRCLE_DRAG_THRESHOLD` (4 px, exactly 4 px is still a click) emits `dragStarted`, `dragMoved` and `dragEnded` (same pointer shape as the grip) and never `opened`. The circle does no window logic and holds no position; shell or app places and unfolds.
 
 ## Integration into an app
 

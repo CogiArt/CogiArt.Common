@@ -1,0 +1,15 @@
+<button
+  type="button"
+  class="kc-bar-circle"
+  [class]="roleStyle().stripeClass"
+  [attr.aria-label]="'bar.circle-open' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
+  [attr.title]="'bar.circle-open' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerEnd($event, false)"
+  (pointercancel)="onPointerEnd($event, true)"
+  (lostpointercapture)="onPointerEnd($event, true)"
+  (click)="onClick()"
+>
+  <fa-icon [icon]="roleStyle().icon" aria-hidden="true" />
+</button>

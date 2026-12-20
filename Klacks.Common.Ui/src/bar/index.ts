@@ -17,6 +17,8 @@ export { KcBarRestore } from './field/kc-bar-restore.constants';
 export type { KcBarRestoreMode } from './field/kc-bar-restore-mode.type';
 
 export { KcBarComponent } from './kc-bar.component';
+export { KcBarCircleComponent } from './kc-bar-circle.component';
+export { KC_BAR_CIRCLE_DRAG_THRESHOLD } from './kc-bar-circle.constants';
 export { KC_BAR_GRIP_STEP, KcBarEscapeScope } from './kc-bar.constants';
 export type { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 export { KC_BAR_ROLE_STYLES, KcBarRole } from './kc-bar-role.constants';

@@ -16,12 +16,14 @@ import type {
 } from './index';
 
 const INTENDED_RUNTIME_EXPORTS = [
+  'KC_BAR_CIRCLE_DRAG_THRESHOLD',
   'KC_BAR_GRIP_STEP',
   'KC_BAR_ROLE_STYLES',
   'KC_PANEL_ESCAPE_KEY',
   'KC_PANEL_FOLLOW_THRESHOLD',
   'KcBarAboveDirective',
   'KcBarBelowDirective',
+  'KcBarCircleComponent',
   'KcBarComponent',
   'KcBarEscapeScope',
   'KcBarFieldActionsDirective',
