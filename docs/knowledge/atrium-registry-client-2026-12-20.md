@@ -1,6 +1,6 @@
 # Atrium registry client in Klacks.Common (prep, 2026-12-20)
 
-DRAFT for DevKnowledge, product `common`, SourcePath `common/atrium-registry-client-2026-12-20.md`. Not uploaded; local commit in a separate clone only, not pushed.
+Pushed to Klacks.Common main 2026-12-20 (owner go "Bibliothek hochladen"); product `common`. Known: test `An_expired_key_still_opens_it_and_no_new_key_is_made` fails on origin/main independent of this change (pre-existing).
 
 `Klacks.Common.Api/Atrium/` is a read-only client for Klacks.Atrium's discovery file `atrium.json` (shared PostgreSQL and speech service per machine).
 
