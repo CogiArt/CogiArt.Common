@@ -10,7 +10,7 @@
  * - updateList: a cloud with an arrow down; fetches a current list from a provider
  * - undo: an arrow turning left; puts an earlier or original value back
  * - roleListen: an ear; the role that listens (shown at the start of the bar)
- * - roleWrite: a feather; the role that writes
+ * - roleWrite: a pair of lips; the role that writes
  * - roleConduct: a brain; the role that conducts the other roles
  * - grip: a vertical grip; the handle for moving the bar
  * - fold: an angle pointing right; folds the bar away
@@ -20,16 +20,14 @@
  * - microphone: a microphone; starts or stops speaking
  * - close: a cross; closes the panel
  * - clear: a bin; clears the conversation of the panel to begin a new one
+ * The three role symbols are own drawings of the library (see own-icons), not Font Awesome symbols.
  */
 import {
   faAngleRight,
   faBackwardStep,
-  faBrain,
   faCloudArrowDown,
   faComments,
   faCompass,
-  faEarListen,
-  faFeatherPointed,
   faGripVertical,
   faMagnifyingGlass,
   faMicrophone,
@@ -39,6 +37,9 @@ import {
   faTrash,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
+import { KC_BRAIN_ICON } from './own-icons/kc-brain.icon';
+import { KC_EAR_ICON } from './own-icons/kc-ear.icon';
+import { KC_MOUTH_ICON } from './own-icons/kc-mouth.icon';
 
 export const COMMAND_ICONS = {
   lookUp: faMagnifyingGlass,
@@ -46,9 +47,9 @@ export const COMMAND_ICONS = {
   restart: faBackwardStep,
   updateList: faCloudArrowDown,
   undo: faRotateLeft,
-  roleListen: faEarListen,
-  roleWrite: faFeatherPointed,
-  roleConduct: faBrain,
+  roleListen: KC_EAR_ICON,
+  roleWrite: KC_MOUTH_ICON,
+  roleConduct: KC_BRAIN_ICON,
   grip: faGripVertical,
   fold: faAngleRight,
   send: faPaperPlane,
