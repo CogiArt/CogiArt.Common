@@ -28,21 +28,23 @@
   margin-block: var(--spaceMd);
 }
 
-.demo-speech-row .form-control {
+kc-bar .form-control {
   flex: 1 1 auto;
 }
 
-.demo-speech-level {
-  margin-inline-start: var(--spaceSm);
-}
-
-.demo-speech-transcript {
+.demo-speech-sent {
   margin: var(--spaceSm) 0;
-  padding: var(--spaceXs) var(--spaceSm);
-  border-radius: var(--radiusXs);
 }
 
-.demo-speech-uncorrected {
+.demo-speech-run {
+  padding: var(--spaceXs) 0;
+}
+
+.demo-speech-run[data-origin="Dictated"] {
+  font-style: italic;
+}
+
+.demo-speech-run[data-origin="Foreign"] {
   outline: var(--borderWidthThin) solid var(--colorWarning);
 }
 

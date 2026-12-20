@@ -31,6 +31,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 | McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); run against real Pennino and Distill MCP servers and a stateful server (section 13); OutcomeUnknown for writes whose result is unknown; the app's own orchestration loop (S2) not built |
 | Atrium client (prep, not integrated): read the shared PostgreSQL/speech discovery file `atrium.json`, app notices (no recovery key, stale nightly backup, postponed PostgreSQL major), speech settings from the registry | `Atrium` | – | read-only reader with golden vectors from Klacks.Atrium; no endpoints, no tables; not wired into the speech area yet |
+| Bar: field with text origins (Typed, Dictated, Foreign), bar frame (role stripe, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; role icons (brain, ear, feather) are drafts the owner confirms |
 
 **Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
 same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
@@ -45,6 +46,52 @@ The bar tags the text of its field with three origins: Typed, Dictated, Foreign.
 Dictated, whatever the correction outcome (skipped, uncorrected or smoothed by the AI), because the person sees and corrects the text
 before sending it. Pasted text, dropped text and text inserted by code are Foreign. Foreign never becomes Speech: text that was not
 typed or dictated in the field cannot be promoted to Dictated. Apps map the origins themselves.
+
+### Bar: field, frame and panel
+
+Import everything from `@klacks/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
+frame `kc-panel-frame`. The library never writes the text of the app's field and never calls a server; every decision is an output
+the app handles.
+
+```html
+<kc-bar #bar role="write" [roleName]="'Write' | translate" [speech]="speech" [canSend]="text() !== ''"
+        (dictated)="onDictated($event)" (submitted)="onSubmitted($event)">
+  <textarea [kcBarField]="text()" [kcBarTalk]="bar.holdToTalk()" (typedChange)="text.set($event)"></textarea>
+</kc-bar>
+```
+
+- **Three origins.** `KcBarOrigin` is `Typed`, `Dictated` or `Foreign` (owner decision 2026-12-20). Every dictation from the library
+  microphone is `Dictated`, whatever the correction outcome; `dictationOrigin(speech)` returns it. The field keeps ordered runs
+  (`KcBarRun`: origin and text); `submitted` carries the runs and the plain text at the moment of sending.
+- **`adopt` rule.** When the app writes into its own field (for example the dictated text from `dictated`), it announces the write with
+  `adopt(expectedText, origin)` on the directive (the app reads it with `viewChild(KcBarFieldDirective)`). A write that matches the announced text takes the announced origin; a mismatching
+  write is `Foreign`. `adopt` itself never writes any text.
+- **`keep` / `divert`.** `[kcBarForeign]` is `'keep'` (default: foreign text stays in the field, tagged Foreign) or `'divert'` (foreign
+  text is cancelled, the field is rewritten to the text without it and `foreignDiverted` hands out the words before, the inserted text
+  and the words after).
+- **Restore.** Taking back the space of a hold-to-talk emits `textRestored`. `[kcBarRestore]` is `'exact'` (default: restore only a
+  field that still holds exactly the typed space) or `'always'` (restore the text from before the space whatever the field holds).
+- **Escape.** `[escapeScope]` of `kc-bar` is `'bar'` (default: only an Escape from inside the bar counts) or `'document'` (from anywhere
+  on the page). Escape during a recording only cancels the recording.
+- **Hold to talk.** The app binds `[kcBarTalk]="bar.holdToTalk()"` on its field. The frame finds the field in its content and turns
+  `talkStart`, `talkEnd` and `talkCancel` into the speech controller's `talk()`, `endTalk()` and `cancel()`. Enter sends (outside an
+  input-method composition), Shift+Enter is a new line.
+- **Slots.** Directives for projected content: `kcBarAbove`, `kcBarStatus`, `kcBarSegments`, `kcBarReplace`, `kcBarFieldActions`,
+  `kcBarTrailing`, `kcBarBelow`, `kcBarTranscript`; the field itself goes into the default slot. Without a `kcBarStatus` content the
+  frame draws the speech message and the unreachable hint itself.
+- **Roles, tokens and icons.** `role` is `listen`, `write` or `conduct` (`KcBarRole`; `KC_BAR_ROLE_STYLES` holds token, class and icon of
+  each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons
+  (brain, ear, feather) are drafts the owner confirms.
+- **Moving the bar.** The frame moves nothing itself. The grip emits `moveStarted`, `pointerMoved` and `pointerEnded` (pointer id,
+  client position, `cancelled`), `movedBy` for the arrow keys (`KC_BAR_GRIP_STEP` per press) and `moveReset` for Home or a double
+  click. The row is exposed as `rowElement` so the app can measure and place it.
+- **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),
+  the optional new-conversation command (`showNew`, output `cleared`) and the close cross (output `closed`, also on Escape inside the
+  panel), and a scroll area that follows new content until the person scrolls up by more than `KC_PANEL_FOLLOW_THRESHOLD` pixels.
+- **Origins are mapped by the app.** The library only tags text as Typed, Dictated or Foreign. What an app does with that is its own
+  choice; Regista, for example, maps Dictated to speech and Foreign to pasted.
+- **Kept internal** (not exported): the typed-input helpers and constants, `CompositionState`, `TextInsertion`, and the other constants
+  of the frame (key names, phases, ids).
 
 ## Integration into an app
 

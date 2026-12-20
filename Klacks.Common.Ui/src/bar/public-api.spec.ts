@@ -1,0 +1,62 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import * as barApi from './index';
+import type {
+  KcBarDictation,
+  KcBarEscapeScopeName,
+  KcBarForeignInsertion,
+  KcBarForeignMode,
+  KcBarMove,
+  KcBarOrigin,
+  KcBarPointer,
+  KcBarRestoreMode,
+  KcBarRoleName,
+  KcBarRun,
+  KcBarSubmission,
+} from './index';
+
+const INTENDED_RUNTIME_EXPORTS = [
+  'KC_BAR_GRIP_STEP',
+  'KC_BAR_ROLE_STYLES',
+  'KC_PANEL_ESCAPE_KEY',
+  'KC_PANEL_FOLLOW_THRESHOLD',
+  'KcBarAboveDirective',
+  'KcBarBelowDirective',
+  'KcBarComponent',
+  'KcBarEscapeScope',
+  'KcBarFieldActionsDirective',
+  'KcBarFieldDirective',
+  'KcBarOrigin',
+  'KcBarReplaceDirective',
+  'KcBarRestore',
+  'KcBarRole',
+  'KcBarRunTracker',
+  'KcBarSegmentsDirective',
+  'KcBarStatusDirective',
+  'KcBarTrailingDirective',
+  'KcBarTranscriptDirective',
+  'KcPanelFrameComponent',
+  'dictationOrigin',
+];
+
+describe('bar public api', () => {
+  it('exports_exactly_the_intended_runtime_names', () => {
+    expect(Object.keys(barApi).sort()).toEqual([...INTENDED_RUNTIME_EXPORTS].sort());
+  });
+
+  it('exports_the_types_apps_need', () => {
+    const origin: KcBarOrigin = barApi.KcBarOrigin.DICTATED;
+    const run: KcBarRun = { origin, text: 'a' };
+    const dictation: KcBarDictation = { text: 'a', origin, beforeCleanup: null };
+    const submission: KcBarSubmission = { runs: [run], text: 'a' };
+    const move: KcBarMove = { dx: 0, dy: 0 };
+    const pointer: KcBarPointer = { pointerId: 1, clientX: 0, clientY: 0, cancelled: false };
+    const insertion: KcBarForeignInsertion = { before: '', inserted: '', after: '' };
+    const foreign: KcBarForeignMode = 'divert';
+    const restore: KcBarRestoreMode = barApi.KcBarRestore.ALWAYS;
+    const role: KcBarRoleName = barApi.KcBarRole.LISTEN;
+    const scope: KcBarEscapeScopeName = barApi.KcBarEscapeScope.DOCUMENT;
+
+    expect([dictation, submission, move, pointer, insertion, foreign, restore, role, scope]).toHaveLength(9);
+  });
+});

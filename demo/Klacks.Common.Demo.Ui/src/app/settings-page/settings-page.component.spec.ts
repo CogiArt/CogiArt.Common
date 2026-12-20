@@ -266,8 +266,7 @@ describe('SettingsPageComponent', () => {
     expect(section?.querySelector('kc-speech-microphone-test-card')).not.toBeNull();
     expect(section?.querySelector('kc-speech-voice-card#demo-speech-voice-card')).not.toBeNull();
     expect(section?.querySelector('demo-speech-input-bar button#demo-voice-answer')).not.toBeNull();
-    expect(section?.querySelector('demo-speech-input-bar textarea#demo-speech-input')).not.toBeNull();
-    expect(text('#demo-speech-phase')).toBe('Bereit');
+    expect(section?.querySelector('demo-speech-input-bar kc-bar textarea#demo-speech-input')).not.toBeNull();
   });
 
   it('shows the section "AI" with the library section, its cards and the demo task "writing"', async () => {

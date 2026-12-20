@@ -1,6 +1,39 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export * from './provenance/dictation-origin.helper';
-export * from './provenance/kc-bar-origin.constants';
-export * from './provenance/kc-bar-origin.type';
-export * from './provenance/kc-bar-run.interface';
+import { KcBarOrigin as KcBarOriginValues } from './provenance/kc-bar-origin.constants';
+import type { KcBarOrigin as KcBarOriginUnion } from './provenance/kc-bar-origin.type';
+
+export const KcBarOrigin = KcBarOriginValues;
+export type KcBarOrigin = KcBarOriginUnion;
+
+export { dictationOrigin } from './provenance/dictation-origin.helper';
+export type { KcBarRun } from './provenance/kc-bar-run.interface';
+export { KcBarRunTracker } from './provenance/kc-bar-run-tracker';
+
+export { KcBarFieldDirective } from './field/kc-bar-field.directive';
+export type { KcBarForeignInsertion } from './field/kc-bar-foreign-insertion.interface';
+export type { KcBarForeignMode } from './field/kc-bar-foreign-mode.type';
+export { KcBarRestore } from './field/kc-bar-restore.constants';
+export type { KcBarRestoreMode } from './field/kc-bar-restore-mode.type';
+
+export { KcBarComponent } from './kc-bar.component';
+export { KC_BAR_GRIP_STEP, KcBarEscapeScope } from './kc-bar.constants';
+export type { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
+export { KC_BAR_ROLE_STYLES, KcBarRole } from './kc-bar-role.constants';
+export type { KcBarRoleName } from './kc-bar-role.type';
+export type { KcBarDictation } from './kc-bar-dictation.interface';
+export type { KcBarMove } from './kc-bar-move.interface';
+export type { KcBarPointer } from './kc-bar-pointer.interface';
+export type { KcBarSubmission } from './kc-bar-submission.interface';
+
+export { KcBarAboveDirective } from './kc-bar-above.directive';
+export { KcBarBelowDirective } from './kc-bar-below.directive';
+export { KcBarFieldActionsDirective } from './kc-bar-field-actions.directive';
+export { KcBarReplaceDirective } from './kc-bar-replace.directive';
+export { KcBarSegmentsDirective } from './kc-bar-segments.directive';
+export { KcBarStatusDirective } from './kc-bar-status.directive';
+export { KcBarTrailingDirective } from './kc-bar-trailing.directive';
+export { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
+
+export { KcPanelFrameComponent } from './panel/kc-panel-frame.component';
+export { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './panel/kc-panel-frame.constants';

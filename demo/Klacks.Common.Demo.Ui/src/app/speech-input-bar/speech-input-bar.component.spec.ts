@@ -104,23 +104,40 @@ describe('SpeechInputBarComponent', () => {
     expect(button('demo-voice-stop')).toBeNull();
   });
 
-  it('field_is_a_multi_line_textarea_where_holding_space_talks_and_enter_stays_a_new_line', async () => {
+  it('field_is_the_library_bar_field_where_holding_space_talks_and_enter_sends', async () => {
     localStorage.setItem(`${DEMO_STORAGE_PREFIX}talk-mode`, 'on');
     await render();
     const controller = fixture.debugElement.injector.get(SpeechInputController);
     const talk = vi.spyOn(controller, 'talk').mockImplementation(() => undefined);
-    const field = element().querySelector<HTMLTextAreaElement>('textarea#demo-speech-input');
+    const field = element().querySelector<HTMLTextAreaElement>('kc-bar textarea#demo-speech-input');
     expect(field).not.toBeNull();
     field?.focus();
 
-    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-    field?.dispatchEvent(enter);
     const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
     field?.dispatchEvent(space);
 
-    expect(enter.defaultPrevented).toBe(false);
     expect(space.defaultPrevented).toBe(true);
     expect(talk).toHaveBeenCalledTimes(1);
+  });
+
+  it('enter_sends_the_text_and_the_sent_line_shows_it_with_its_origin', async () => {
+    await render();
+    const field = element().querySelector<HTMLTextAreaElement>('textarea#demo-speech-input');
+    field?.focus();
+    field!.value = 'hello';
+    field?.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'hello', bubbles: true, cancelable: true }));
+    field?.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'hello', bubbles: true }));
+    fixture.detectChanges();
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    field?.dispatchEvent(enter);
+    fixture.detectChanges();
+
+    expect(enter.defaultPrevented).toBe(true);
+    const sent = element().querySelector('#demo-speech-sent .demo-speech-run');
+    expect(sent?.textContent).toBe('hello');
+    expect(sent?.getAttribute('data-origin')).toBe('Typed');
+    expect(field?.value).toBe('');
   });
 
   it('local_speech_service_not_reachable_shows_the_library_hint_with_the_model_choice', async () => {
