@@ -130,6 +130,8 @@ app ends up with two copies.
 
 ### 2. Angular: path mapping (the library uses the app's packages)
 
+`Klacks.Common.Ui/package.json` declares `"sideEffects": false` (no library file runs code at import time), so the bundler drops what an app does not use from the barrels.
+
 The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
 `@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome`, `@fortawesome/free-solid-svg-icons`, `@angular/forms` and
 `@ng-bootstrap/ng-bootstrap` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
