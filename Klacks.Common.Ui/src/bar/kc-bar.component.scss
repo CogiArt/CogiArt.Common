@@ -34,6 +34,10 @@
   cursor: grab;
 }
 
+.kc-bar-fold fa-icon:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .kc-bar-role-icon {
   display: inline-flex;
   align-items: center;

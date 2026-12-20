@@ -398,6 +398,15 @@ describe('KcBarComponent', () => {
       expect(part('.kc-bar-fold').getAttribute('aria-label')).toBe('Fold the bar away');
     });
 
+    it('mirrors its angle icon under right-to-left and leaves the other icons alone', () => {
+      setup();
+      const rules = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules)) as CSSStyleRule[];
+      const mirrored = rules.filter((rule) => rule.selectorText?.includes(':dir(rtl)') && rule.style.transform === 'scaleX(-1)');
+
+      expect(mirrored.map((rule) => rule.selectorText)).toEqual([expect.stringContaining('.kc-bar-fold')]);
+      expect(mirrored[0].selectorText).toContain('fa-icon');
+    });
+
     it('is disabled when the bar cannot fold', () => {
       const { part, host, fixture } = setup();
       host.canFold.set(false);
