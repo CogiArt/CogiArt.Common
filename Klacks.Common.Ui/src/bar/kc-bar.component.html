@@ -18,6 +18,7 @@
       kcIconCommand
       [label]="'bar.grip' | translate"
       [attr.aria-describedby]="gripHintId"
+      [attr.aria-keyshortcuts]="gripKeyShortcuts"
       (mousedown)="onGripMouseDown($event)"
       (pointerdown)="onGripPointerDown($event)"
       (pointermove)="onGripPointerMove($event)"

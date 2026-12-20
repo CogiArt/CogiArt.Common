@@ -12,6 +12,8 @@ export const KcBarGripKey = {
   HOME: 'Home',
 } as const;
 
+export const KC_BAR_GRIP_KEYSHORTCUTS = [KcBarGripKey.LEFT, KcBarGripKey.RIGHT, KcBarGripKey.UP, KcBarGripKey.DOWN, KcBarGripKey.HOME].join(' ');
+
 export const KC_BAR_ESCAPE_KEY = 'Escape';
 
 export const KcBarEscapeScope = { BAR: 'bar', DOCUMENT: 'document' } as const;

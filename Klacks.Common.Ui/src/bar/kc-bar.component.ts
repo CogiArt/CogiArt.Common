@@ -62,6 +62,7 @@ import { kcBarRoleStyle } from './kc-bar-role-style.helper';
 import {
   KC_BAR_ESCAPE_KEY,
   KC_BAR_GRIP_HINT_ID_PREFIX,
+  KC_BAR_GRIP_KEYSHORTCUTS,
   KC_BAR_GRIP_STEP,
   KC_BAR_PHASE_IDLE,
   KC_BAR_PHASE_RECORDING,
@@ -160,6 +161,7 @@ export class KcBarComponent {
   });
 
   protected readonly icons = COMMAND_ICONS;
+  protected readonly gripKeyShortcuts = KC_BAR_GRIP_KEYSHORTCUTS;
   protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + nextGripHintId++;
   protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
 

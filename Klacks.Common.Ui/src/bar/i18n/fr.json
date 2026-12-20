@@ -4,7 +4,7 @@
   "bar.conversation-show": "Afficher la conversation",
   "bar.fold": "Replier la barre",
   "bar.grip": "Déplacer la barre",
-  "bar.grip-hint": "Faites glisser pour déplacer la barre",
+  "bar.grip-hint": "Faites glisser pour déplacer la barre. Les flèches la déplacent, Début rétablit sa position",
   "bar.label": "Giano",
   "bar.level": "Niveau du microphone",
   "bar.microphone": "Parler",

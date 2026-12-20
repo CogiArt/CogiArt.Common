@@ -4,7 +4,7 @@
   "bar.conversation-show": "Mostra la conversazione",
   "bar.fold": "Richiudi la barra",
   "bar.grip": "Sposta la barra",
-  "bar.grip-hint": "Trascina per spostare la barra",
+  "bar.grip-hint": "Trascina per spostare la barra. Le frecce la spostano, Home ripristina la posizione",
   "bar.label": "Giano",
   "bar.level": "Livello del microfono",
   "bar.microphone": "Parla",

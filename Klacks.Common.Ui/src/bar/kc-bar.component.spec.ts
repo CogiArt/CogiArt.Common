@@ -289,13 +289,35 @@ describe('KcBarComponent', () => {
       expect(host.reset).toHaveBeenCalledTimes(host.home.mock.calls.length + host.doubleClicked.mock.calls.length);
       expect(host.reset).toHaveBeenCalledTimes(2);
     });
+    it('announces its keys to assistive technology with aria-keyshortcuts', () => {
+      const { part } = setup();
+
+      expect(part<HTMLElement>('.kc-bar-grip').getAttribute('aria-keyshortcuts')).toBe('ArrowLeft ArrowRight ArrowUp ArrowDown Home');
+    });
+
+    it.each([
+      ['en', 'Arrow keys', 'Home'],
+      ['de', 'Pfeiltasten', 'Pos1'],
+      ['fr', 'flèches', 'Début'],
+      ['it', 'frecce', 'Home'],
+    ])('names the arrow keys and the reset key in the hint in %s', (language, arrows, home) => {
+      const { part, fixture } = setup();
+      TestBed.inject(TranslateService).use(language);
+      fixture.detectChanges();
+
+      const text = part<HTMLElement>('.sr-only').textContent ?? '';
+
+      expect(text).toContain(arrows);
+      expect(text).toContain(home);
+    });
+
     it('has a label and a visually hidden hint it is described by', () => {
       const { part } = setup();
       const grip = part<HTMLElement>('.kc-bar-grip');
       const hint = part<HTMLElement>('.sr-only');
 
       expect(grip.getAttribute('aria-label')).toBe('Move the bar');
-      expect(hint.textContent?.trim()).toBe('Drag to move the bar');
+      expect(hint.textContent?.trim()).toBe('Drag to move the bar. Arrow keys move it, Home resets its position');
       expect(grip.getAttribute('aria-describedby')).toBe(hint.id);
       expect(hint.id).not.toBe('');
     });

@@ -4,7 +4,7 @@
   "bar.conversation-show": "Gespräch einblenden",
   "bar.fold": "Leiste einklappen",
   "bar.grip": "Leiste verschieben",
-  "bar.grip-hint": "Ziehe, um die Leiste zu verschieben",
+  "bar.grip-hint": "Ziehe, um die Leiste zu verschieben. Pfeiltasten verschieben sie, Pos1 setzt die Position zurück",
   "bar.label": "Giano",
   "bar.level": "Mikrofonpegel",
   "bar.microphone": "Sprechen",
