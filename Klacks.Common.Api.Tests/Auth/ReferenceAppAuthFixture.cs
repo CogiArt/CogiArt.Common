@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement.Internal;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Klacks.Common.Api.Tests.Auth;
@@ -10,7 +11,8 @@ namespace Klacks.Common.Api.Tests.Auth;
 /// The auth data the reference app (Distill) produced once with its own code (<c>ReferenceAppFixtures/</c>): a TOTP secret protected
 /// with a throwaway test key ring, the codes of five steps around a fixed moment, ten recovery codes with their stored rows and one
 /// password hash. <see cref="OpenKeyRing"/> copies the test key ring into a temporary folder (so a test never changes the committed one)
-/// and builds a Data Protection provider over it with automatic key generation off.
+/// and builds a Data Protection provider over it with automatic key generation off and the default key chosen at <see cref="InstantUtc"/>
+/// instead of the wall clock.
 /// </summary>
 /// <param name="ApplicationName">The reference app's Data Protection application name</param>
 /// <param name="Purpose">The reference app's purpose of the stored secret</param>
@@ -66,6 +68,16 @@ public sealed record ReferenceAppAuthFixture(
             .SetApplicationName(applicationName)
             .PersistKeysToFileSystem(new DirectoryInfo(folder))
             .DisableAutomaticKeyGeneration();
+        PinDefaultKeyResolution(services, Load().InstantUtc);
         return services.BuildServiceProvider();
+    }
+
+    private static void PinDefaultKeyResolution(ServiceCollection services, DateTime instantUtc)
+    {
+        var frameworkResolver = services.Single(descriptor => descriptor.ServiceType == typeof(IDefaultKeyResolver));
+        services.Remove(frameworkResolver);
+        services.AddSingleton<IDefaultKeyResolver>(provider => new FixedInstantKeyResolver(
+            (IDefaultKeyResolver)ActivatorUtilities.CreateInstance(provider, frameworkResolver.ImplementationType!),
+            new DateTimeOffset(instantUtc, TimeSpan.Zero)));
     }
 }
