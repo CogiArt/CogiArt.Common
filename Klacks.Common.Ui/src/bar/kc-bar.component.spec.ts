@@ -941,6 +941,7 @@ describe('KcBarComponent microphone', () => {
       [busy]="busy()"
       (submitted)="submitted.push($event)"
       (stopRequested)="stopped()"
+      (escaped)="escaped()"
     >
       @if (multiline()) {
         <textarea id="field" [kcBarField]="text()" [value]="text()" [kcBarTalk]="bar.holdToTalk()" (typedChange)="text.set($event)"></textarea>
@@ -959,6 +960,7 @@ class SendHostComponent {
   readonly multiline = signal(false);
   readonly submitted: KcBarSubmission[] = [];
   readonly stopped = vi.fn();
+  readonly escaped = vi.fn();
 }
 
 describe('KcBarComponent send and stop', () => {
@@ -1151,6 +1153,25 @@ describe('KcBarComponent send and stop', () => {
 
       expect(host.stopped).toHaveBeenCalledTimes(1);
       expect(host.submitted).toEqual([]);
+    });
+
+    it('never cancels a send on Escape while busy: it only folds (escaped), the stop button stops', () => {
+      const { host, type, settle } = setup();
+      type('hi', 'hi');
+      host.busy.set(true);
+      settle();
+      const field = document.getElementById('field') as HTMLInputElement;
+
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+      expect(host.escaped).toHaveBeenCalledTimes(1);
+      expect(host.stopped).not.toHaveBeenCalled();
+      expect(host.submitted).toEqual([]);
+      expect(host.fake.cancel).not.toHaveBeenCalled();
+      expect(field.value).toBe('hi');
+
+      document.querySelector<HTMLButtonElement>(STOP)!.click();
+      expect(host.stopped).toHaveBeenCalledTimes(1);
     });
 
     it('does not send with Enter while busy', () => {

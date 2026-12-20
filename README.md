@@ -80,7 +80,7 @@ the app handles.
 - **Restore.** Taking back the space of a hold-to-talk emits `textRestored`. `[kcBarRestore]` is `'exact'` (default: restore only a
   field that still holds exactly the typed space) or `'always'` (restore the text from before the space whatever the field holds).
 - **Escape.** `[escapeScope]` of `kc-bar` is `'bar'` (default: only an Escape from inside the bar counts) or `'document'` (from anywhere
-  on the page). Escape during a recording only cancels the recording.
+  on the page). Escape during a recording only cancels the recording. While the bar is `busy` (an answer runs) Escape never cancels the send: it only emits `escaped` (fold); stopping a running send is the stop button (`stopRequested`) alone.
 - **Hold to talk.** The app binds `[kcBarTalk]="bar.holdToTalk()"` on its field. The frame finds the field in its content and turns
   `talkStart`, `talkEnd` and `talkCancel` into the speech controller's `talk()`, `endTalk()` and `cancel()`. Enter sends (outside an
   input-method composition), Shift+Enter is a new line.
