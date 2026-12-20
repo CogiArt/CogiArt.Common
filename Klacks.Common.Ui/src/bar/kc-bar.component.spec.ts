@@ -3,6 +3,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import { KcBarDictation } from './kc-bar-dictation.interface';
@@ -127,7 +128,20 @@ describe('KcBarComponent', () => {
   it('is a group labelled with the role name and the product name of the bar', () => {
     const { part } = setup();
 
-    expect(part('[role="group"]').getAttribute('aria-label')).toBe('Listener: Giano');
+    expect(part('[role="group"]').getAttribute('aria-label')).toBe('Giano, role Listener');
+  });
+
+  it.each([
+    ['en', 'Giano, role Listener'],
+    ['de', 'Giano, Rolle Listener'],
+    ['fr', 'Giano, rôle Listener'],
+    ['it', 'Giano, ruolo Listener'],
+  ])('names the group in %s with the same pattern as the circle', (language, expected) => {
+    const { part, fixture } = setup();
+    TestBed.inject(TranslateService).use(language);
+    fixture.detectChanges();
+
+    expect(part('[role="group"]').getAttribute('aria-label')).toBe(expected);
   });
 
   it('shows the role icon with the role name and the stripe class of the role', () => {

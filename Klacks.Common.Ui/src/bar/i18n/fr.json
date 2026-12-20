@@ -13,7 +13,7 @@
   "bar.microphone-talk-mode-on": "Mode parole activé",
   "bar.panel-close": "Fermer",
   "bar.panel-new": "Nouveau",
-  "bar.role-label": "{{role}}: {{bar}}",
+  "bar.role-label": "{{bar}}, rôle {{role}}",
   "bar.send": "Envoyer",
   "bar.stop": "Arrêter",
   "bar.uncorrected": "Non corrigé"
