@@ -16,12 +16,27 @@
  * @param pointerMoved - The captured pointer moved while dragging the grip
  * @param pointerEnded - The drag ended (release, cancel, lost capture or no button pressed); cancelled tells which
  * @param conversationToggled - The conversation toggle was used
- * @param escaped - Escape was pressed within the escape scope
+ * @param speech - The app's SpeechInputController (provided where the bar lives); null or missing draws no microphone, so an app without speech stays usable
+ * @param dictated - A recognised text, announced with its origin (Dictated, whatever the correction outcome) and the text before the model step; the frame never writes
+ *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
+ * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
+ *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
+ *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
+ * @param escaped - Escape was pressed within the escape scope while no recording ran; Escape during a recording only cancels it
+ * The speech message and the unreachable hint are drawn by the frame itself only when the app projected nothing into the kcBarStatus slot
  */
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { COMMAND_ICONS, KcIconCommandDirective } from '../core';
+import { SpeechInputController } from '../speech/input/speech-input.controller';
+import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
+import { SpeechLimits } from '../speech/shared/speech.constants';
+import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { KcBarDictation } from './kc-bar-dictation.interface';
+import { KcBarStatusDirective } from './kc-bar-status.directive';
+import { dictationOrigin } from './provenance/dictation-origin.helper';
 import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarMove } from './kc-bar-move.interface';
 import { KcBarPointer } from './kc-bar-pointer.interface';
@@ -31,6 +46,8 @@ import {
   KC_BAR_ESCAPE_KEY,
   KC_BAR_GRIP_HINT_ID_PREFIX,
   KC_BAR_GRIP_STEP,
+  KC_BAR_PHASE_IDLE,
+  KC_BAR_PHASE_RECORDING,
   KC_BAR_PRIMARY_BUTTON,
   KcBarEscapeScope,
   KcBarGripKey,
@@ -40,7 +57,7 @@ let nextGripHintId = 0;
 
 @Component({
   selector: 'kc-bar',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcSpeechLocalUnreachableHintComponent],
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +69,7 @@ export class KcBarComponent {
   readonly canFold = input(true);
   readonly conversationShown = input(false);
   readonly escapeScope = input<KcBarEscapeScopeName>(KcBarEscapeScope.BAR);
+  readonly speech = input<SpeechInputController | null>(null);
 
   readonly foldRequested = output<void>();
   readonly moveStarted = output<void>();
@@ -61,10 +79,40 @@ export class KcBarComponent {
   readonly pointerEnded = output<KcBarPointer>();
   readonly conversationToggled = output<void>();
   readonly escaped = output<void>();
+  readonly dictated = output<KcBarDictation>();
 
   private readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
   private readonly gripRef = viewChild.required<ElementRef<HTMLElement>>('grip');
   readonly rowElement = computed(() => this.rowRef().nativeElement);
+  private readonly statusProjected = contentChild(KcBarStatusDirective);
+  private readonly fieldDirective = contentChild(KcBarFieldDirective);
+
+  readonly holdToTalk = computed(() => {
+    const speech = this.speech();
+    return speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
+  });
+  protected readonly microphoneShown = computed(() => this.speech()?.available() === true);
+  protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
+  protected readonly ownStatusShown = computed(() => this.speech() !== null && this.statusProjected() === undefined);
+  protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);
+  protected readonly levelMax = SpeechLimits.LEVEL_BAR_COUNT;
+  protected readonly microphoneTone = computed(() => {
+    if (this.recording()) {
+      return 'active';
+    }
+    return this.speech()?.talkMode() === true ? 'attention' : 'default';
+  });
+  protected readonly microphonePressed = computed(() => this.recording() || this.speech()?.talkMode() === true);
+  protected readonly microphoneLabel = computed(() => {
+    const speech = this.speech();
+    if (this.recording()) {
+      return 'bar.microphone-stop';
+    }
+    if (speech?.talkModeOffered !== true) {
+      return 'bar.microphone';
+    }
+    return speech.talkMode() ? 'bar.microphone-talk-mode-on' : 'bar.microphone-talk-mode-off';
+  });
 
   protected readonly icons = COMMAND_ICONS;
   protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + nextGripHintId++;
@@ -80,6 +128,36 @@ export class KcBarComponent {
   private pointerEventsSeen = false;
   private captureFailed = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    effect((onCleanup) => {
+      const speech = this.speech();
+      if (speech === null) {
+        return;
+      }
+      const subscription = speech.transcripts.subscribe((recognised) =>
+        this.dictated.emit({ text: recognised.text, origin: dictationOrigin(recognised), beforeCleanup: recognised.beforeCleanup }),
+      );
+      onCleanup(() => subscription.unsubscribe());
+    });
+    effect((onCleanup) => {
+      const speech = this.speech();
+      const field = this.fieldDirective();
+      if (speech === null || field === undefined) {
+        return;
+      }
+      const subscriptions = [
+        outputToObservable(field.talkStart).subscribe(() => speech.talk()),
+        outputToObservable(field.talkEnd).subscribe(() => speech.endTalk()),
+        outputToObservable(field.talkCancel).subscribe(() => speech.cancel()),
+      ];
+      onCleanup(() => subscriptions.forEach((subscription) => subscription.unsubscribe()));
+    });
+  }
+
+  protected onMicrophoneClick(): void {
+    this.speech()?.press();
+  }
 
   protected onGripMouseDown(event: MouseEvent): void {
     if (!this.pointerEventsSeen && event.button === KC_BAR_PRIMARY_BUTTON) {
@@ -136,9 +214,15 @@ export class KcBarComponent {
       return;
     }
     const inside = event.target instanceof Node && this.host.contains(event.target);
-    if (this.escapeScope() === KcBarEscapeScope.DOCUMENT || inside) {
-      this.escaped.emit();
+    if (this.escapeScope() !== KcBarEscapeScope.DOCUMENT && !inside) {
+      return;
     }
+    const speech = this.speech();
+    if (speech !== null && speech.phase() !== KC_BAR_PHASE_IDLE) {
+      speech.cancel();
+      return;
+    }
+    this.escaped.emit();
   }
 
   private pointerOf(event: PointerEvent, cancelled: boolean): KcBarPointer {

@@ -39,10 +39,50 @@
     <fa-icon [icon]="icons.fold" aria-hidden="true" />
   </button>
   <ng-content select="[kcBarStatus]" />
+  @if (ownStatusShown()) {
+    @if (speech(); as speech) {
+      @if (speech.messageKey(); as key) {
+        <span class="kc-bar-speech-message" role="status">{{ key | translate: speech.messageParams() }}</span>
+      }
+      @if (speech.localUnreachable()) {
+        <kc-speech-local-unreachable-hint />
+      }
+    }
+  }
   <ng-content select="[kcBarSegments]" />
   <ng-content />
   <ng-content select="[kcBarReplace]" />
   <ng-content select="[kcBarFieldActions]" />
+  @if (microphoneShown()) {
+    <button
+      type="button"
+      class="kc-bar-microphone"
+      kcIconCommand
+      [tone]="microphoneTone()"
+      [label]="microphoneLabel() | translate"
+      [attr.aria-pressed]="microphonePressed()"
+      (click)="onMicrophoneClick()"
+    >
+      <fa-icon [icon]="icons.microphone" aria-hidden="true" />
+    </button>
+    @if (recording()) {
+      <div
+        class="kc-bar-level"
+        role="meter"
+        aria-valuemin="0"
+        [attr.aria-valuemax]="levelMax"
+        [attr.aria-valuenow]="speech()?.level()"
+        [attr.aria-label]="'bar.level' | translate"
+      >
+        @for (bar of levelBars; track bar) {
+          <span class="kc-bar-level-bar" [class.lit]="bar < (speech()?.level() ?? 0)"></span>
+        }
+      </div>
+    }
+    @if (speech()?.uncorrected()) {
+      <span class="kc-bar-uncorrected" role="status">{{ 'bar.uncorrected' | translate }}</span>
+    }
+  }
   <ng-content select="[kcBarTrailing]" />
   <button
     type="button"

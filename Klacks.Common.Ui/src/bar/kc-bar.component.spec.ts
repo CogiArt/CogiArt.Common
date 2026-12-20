@@ -1,9 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { Component, signal, viewChild } from '@angular/core';
+import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
+import { KcBarDictation } from './kc-bar-dictation.interface';
+import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { KcBarOrigin } from './provenance/kc-bar-origin.constants';
+import { LocalUnreachableKeys } from '../speech/shared/speech-error-keys.constants';
+import { SpeechInputController } from '../speech/input/speech-input.controller';
+import { RecognisedSpeech } from '../speech/shared/recognised-speech.interface';
+import { TestPhase } from '../speech/shared/test-phase.type';
 import { KcBarAboveDirective } from './kc-bar-above.directive';
 import { KcBarBelowDirective } from './kc-bar-below.directive';
 import { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
@@ -355,9 +363,256 @@ describe('KcBarComponent', () => {
     expect(host.bar().rowElement()).toBe(part('[role="group"]'));
   });
 
-  it('draws no microphone and no send command yet', () => {
+  it('draws no microphone without a speech controller', () => {
     const { root } = setup();
 
-    expect(root.querySelector('.kc-bar-microphone, .kc-bar-send')).toBeNull();
+    expect(root.querySelector('.kc-bar-microphone')).toBeNull();
+  });
+});
+
+const MIC = '.kc-bar-microphone';
+const METER = '[role="meter"]';
+const OWN_MESSAGE = '.kc-bar-speech-message';
+const LEVEL = 4;
+
+function fakeSpeech() {
+  const phase = signal<TestPhase>('idle');
+  const state = {
+    available: signal(true),
+    phase,
+    level: signal(0),
+    talkMode: signal(false),
+    talkModeOffered: true,
+    messageKey: signal<string | null>(null),
+    messageParams: signal<Readonly<Record<string, string>>>({}),
+    localUnreachable: signal(false),
+    uncorrected: signal(false),
+    transcripts: new Subject<RecognisedSpeech>(),
+    press: vi.fn(),
+    talk: vi.fn(),
+    endTalk: vi.fn(),
+    cancel: vi.fn(),
+  };
+  return state;
+}
+
+@Component({
+  selector: 'kc-bar-speech-host',
+  imports: [KcBarComponent, KcBarFieldDirective, KcBarStatusDirective],
+  template: `
+    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" (dictated)="dictated.push($event)" (escaped)="escaped()">
+      @if (ownStatus()) {
+        <p kcBarStatus id="own-status">own</p>
+      }
+      <input id="field" [kcBarField]="text()" [value]="text()" [kcBarTalk]="bar.holdToTalk()" (typedChange)="text.set($event)" />
+    </kc-bar>
+  `,
+})
+class SpeechHostComponent {
+  readonly fake = fakeSpeech();
+  readonly speech = signal<SpeechInputController | null>(this.fake as unknown as SpeechInputController);
+  readonly ownStatus = signal(false);
+  readonly text = signal('');
+  readonly dictated: KcBarDictation[] = [];
+  readonly escaped = vi.fn();
+}
+
+describe('KcBarComponent microphone', () => {
+  const setup = () => {
+    TestBed.configureTestingModule({ imports: [SpeechHostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+    useEnglish();
+    const fixture = TestBed.createComponent(SpeechHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const host = fixture.componentInstance;
+    const settle = () => fixture.detectChanges();
+    return { fixture, host, fake: host.fake, root, settle, part: <T extends Element>(selector: string) => root.querySelector(selector) as T | null };
+  };
+
+  const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    TestBed.resetTestingModule();
+  });
+
+  it('presses the speech controller when the icon is clicked and names it', () => {
+    const { part, fake } = setup();
+    const mic = part<HTMLButtonElement>(MIC)!;
+
+    expect(mic.getAttribute('aria-label')).toBe('Talk mode off');
+    mic.click();
+
+    expect(fake.press).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the pressed state and the stop label while recording and while the talk mode is on', () => {
+    const { part, fake, settle } = setup();
+
+    fake.talkMode.set(true);
+    settle();
+    expect(part(MIC)!.getAttribute('aria-pressed')).toBe('true');
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Talk mode on');
+
+    fake.phase.set('recording');
+    settle();
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Stop recording');
+  });
+
+  it('draws the level meter only while recording and takes the value from the speech level', () => {
+    const { part, fake, settle } = setup();
+    expect(part(METER)).toBeNull();
+
+    fake.phase.set('recording');
+    fake.level.set(LEVEL);
+    settle();
+    const meter = part(METER)!;
+
+    expect(meter.getAttribute('aria-valuenow')).toBe(String(LEVEL));
+    expect(meter.getAttribute('aria-valuemin')).toBe('0');
+    expect(meter.getAttribute('aria-valuemax')).not.toBeNull();
+    expect(meter.getAttribute('aria-label')).toBe('Microphone level');
+
+    fake.phase.set('idle');
+    settle();
+    expect(part(METER)).toBeNull();
+  });
+
+  it('draws the speech message, the unreachable hint and the uncorrected mark', () => {
+    const { part, fake, settle, root } = setup();
+    fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+    fake.localUnreachable.set(true);
+    fake.uncorrected.set(true);
+    settle();
+
+    expect(part(OWN_MESSAGE)).not.toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).not.toBeNull();
+    expect(root.textContent).toContain('Not corrected');
+  });
+
+  it('draws no message and no hint when there is nothing to say', () => {
+    const { part } = setup();
+
+    expect(part(OWN_MESSAGE)).toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).toBeNull();
+    expect(part('.kc-bar-uncorrected')).toBeNull();
+  });
+
+  it('draws its own message only when the app projected nothing into the status slot', () => {
+    const { part, fake, host, settle } = setup();
+    fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+    fake.localUnreachable.set(true);
+    settle();
+    expect(part(OWN_MESSAGE)).not.toBeNull();
+
+    host.ownStatus.set(true);
+    settle();
+
+    expect(part('#own-status')).not.toBeNull();
+    expect(part(OWN_MESSAGE)).toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).toBeNull();
+  });
+
+  it('draws no microphone while the recognition is not available', () => {
+    const { part, fake, settle } = setup();
+    fake.available.set(false);
+    settle();
+
+    expect(part(MIC)).toBeNull();
+  });
+
+  it('draws no microphone without a speech controller', () => {
+    const { part, host, settle } = setup();
+    host.speech.set(null);
+    settle();
+
+    expect(part(MIC)).toBeNull();
+  });
+
+  it.each(['skipped', 'corrected'] as const)('announces a transcript with correction %s as Dictated and never writes the field', (correction) => {
+    const { host, fake, part, settle } = setup();
+    fake.transcripts.next({ text: 'hello', beforeCleanup: correction === 'corrected' ? 'helo' : null, correction });
+    settle();
+
+    expect(host.dictated).toEqual([
+      { text: 'hello', origin: KcBarOrigin.DICTATED, beforeCleanup: correction === 'corrected' ? 'helo' : null },
+    ]);
+    expect(part<HTMLInputElement>('#field')!.value).toBe('');
+    expect(host.text()).toBe('');
+  });
+
+  it('cancels a recording on Escape and emits nothing else', () => {
+    const { host, fake } = setup();
+    fake.phase.set('recording');
+
+    document.getElementById('field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(fake.cancel).toHaveBeenCalled();
+    expect(host.escaped).not.toHaveBeenCalled();
+  });
+
+  it('emits escaped on Escape when idle and does not cancel', () => {
+    const { host, fake } = setup();
+
+    document.getElementById('field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(host.escaped).toHaveBeenCalledTimes(1);
+    expect(fake.cancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps Escape from outside the bar out of the bar scope', () => {
+    const { host, fake } = setup();
+    fake.phase.set('recording');
+
+    escape();
+
+    expect(fake.cancel).not.toHaveBeenCalled();
+    expect(host.escaped).not.toHaveBeenCalled();
+  });
+
+  describe('hold-to-talk', () => {
+    const key = (field: Element, type: 'keydown' | 'keyup') =>
+      field.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true }));
+
+    it('is on only while available, in talk mode, idle', () => {
+      const { host, fake, settle, fixture } = setup();
+      const bar = fixture.debugElement.query((node) => node.componentInstance instanceof KcBarComponent).componentInstance as KcBarComponent;
+      expect(bar.holdToTalk()).toBe(false);
+
+      fake.talkMode.set(true);
+      expect(bar.holdToTalk()).toBe(true);
+
+      fake.phase.set('recording');
+      expect(bar.holdToTalk()).toBe(false);
+      fake.phase.set('idle');
+
+      fake.available.set(false);
+      expect(bar.holdToTalk()).toBe(false);
+      host.speech.set(null);
+      settle();
+      expect(bar.holdToTalk()).toBe(false);
+    });
+
+    it('calls talk on the space bar in the empty field and endTalk on release', () => {
+      const { fake, settle } = setup();
+      fake.talkMode.set(true);
+      settle();
+      const field = document.getElementById('field')!;
+
+      key(field, 'keydown');
+      expect(fake.talk).toHaveBeenCalledTimes(1);
+
+      key(field, 'keyup');
+      expect(fake.endTalk).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not talk while the talk mode is off', () => {
+      const { fake } = setup();
+
+      key(document.getElementById('field')!, 'keydown');
+
+      expect(fake.talk).not.toHaveBeenCalled();
+    });
   });
 });

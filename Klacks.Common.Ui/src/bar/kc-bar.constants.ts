@@ -15,3 +15,6 @@ export const KcBarGripKey = {
 export const KC_BAR_ESCAPE_KEY = 'Escape';
 
 export const KcBarEscapeScope = { BAR: 'bar', DOCUMENT: 'document' } as const;
+
+export const KC_BAR_PHASE_IDLE = 'idle';
+export const KC_BAR_PHASE_RECORDING = 'recording';

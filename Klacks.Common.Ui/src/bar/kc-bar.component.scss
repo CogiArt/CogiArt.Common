@@ -34,3 +34,25 @@
   display: inline-flex;
   align-items: center;
 }
+
+.kc-bar-level {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spaceXs);
+  height: 24px;
+}
+
+.kc-bar-level-bar {
+  width: 8px;
+  height: 100%;
+  border-radius: var(--radiusXs);
+  background-color: var(--cardBorderColor);
+}
+
+.kc-bar-level-bar.lit {
+  background-color: var(--accentColor);
+}
+
+.kc-bar-uncorrected {
+  color: var(--colorInactive);
+}
