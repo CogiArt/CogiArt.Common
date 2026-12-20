@@ -2,6 +2,8 @@
 
 export * from './glossary/speech-glossary-card.component';
 export * from './glossary/speech-glossary-page.service';
+export * from './input/hold-to-talk-callbacks.interface';
+export * from './input/hold-to-talk.controller';
 export * from './input/kc-hold-to-talk.directive';
 export * from './input/kc-speech-local-unreachable-hint.component';
 export * from './input/speech-input.controller';

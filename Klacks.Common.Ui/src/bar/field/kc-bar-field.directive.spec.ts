@@ -11,6 +11,7 @@ import {
   pasteEvent,
 } from '../testing/input-events.testing';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
+import { TalkKey } from '../../speech/shared/speech-input.constants';
 import { KcBarFieldDirective } from './kc-bar-field.directive';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 
@@ -714,5 +715,106 @@ describe('KcBarFieldDirective (writes of the app)', () => {
 
       expect(restored).toEqual([]);
     });
+  });
+});
+
+@Component({
+  selector: 'kc-talk-host',
+  imports: [KcBarFieldDirective],
+  template: `
+    <input
+      id="line"
+      [kcBarField]="text()"
+      [value]="text()"
+      [kcBarTalk]="talk()"
+      (typedChange)="text.set($event)"
+      (textRestored)="text.set($event)"
+      (talkStart)="log.push('start')"
+      (talkEnd)="log.push('end')"
+      (talkCancel)="log.push('cancel')"
+    />
+  `,
+})
+class TalkHostComponent {
+  readonly text = signal('');
+  readonly talk = signal(true);
+  readonly log: string[] = [];
+}
+
+describe('KcBarFieldDirective (hold-to-talk)', () => {
+  let fixture: ComponentFixture<TalkHostComponent>;
+  let host: TalkHostComponent;
+  let field: Field;
+  let directive: KcBarFieldDirective;
+
+  const press = (type: 'keydown' | 'keyup', init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true, ...init });
+    field.dispatchEvent(event);
+    return event;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({ imports: [TalkHostComponent] });
+    fixture = TestBed.createComponent(TalkHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+    field = fixture.nativeElement.querySelector('#line') as Field;
+    directive = fixture.debugElement.query((node) => node.nativeElement === field).injector.get(KcBarFieldDirective);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('talks at once in the empty field without the app binding the hold-to-talk directive', () => {
+    expect(press('keydown').defaultPrevented).toBe(true);
+    press('keyup');
+
+    expect(host.log).toEqual(['start', 'end']);
+  });
+
+  it('restores the text and the runs when the held key takes its space back, so dictated text never becomes Typed', () => {
+    directive.adopt('ab', KcBarOrigin.DICTATED);
+    host.text.set('ab');
+    fixture.detectChanges();
+
+    press('keydown');
+    typeOn(field, INSERT_TEXT, 'ab ', ' ');
+    fixture.detectChanges();
+    expect(summary(directive)).toEqual(['Dictated:ab', 'Typed: ']);
+
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    fixture.detectChanges();
+
+    expect(field.value).toBe('ab');
+    expect(host.text()).toBe('ab');
+    expect(summary(directive)).toEqual(['Dictated:ab']);
+    expect(host.log).toEqual(['start']);
+  });
+
+  it('keeps the typed space and its run when the key is only tapped', () => {
+    directive.adopt('ab', KcBarOrigin.DICTATED);
+    host.text.set('ab');
+    fixture.detectChanges();
+
+    press('keydown');
+    typeOn(field, INSERT_TEXT, 'ab ', ' ');
+    press('keyup');
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+    fixture.detectChanges();
+
+    expect(summary(directive)).toEqual(['Dictated:ab', 'Typed: ']);
+    expect(host.log).toEqual([]);
+  });
+
+  it('does not talk while kcBarTalk is off', () => {
+    host.talk.set(false);
+    fixture.detectChanges();
+
+    expect(press('keydown').defaultPrevented).toBe(false);
+    expect(host.log).toEqual([]);
   });
 });

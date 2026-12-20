@@ -10,8 +10,15 @@
  * @param typedChange - The field text after a change the person really typed
  * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
+ * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
+ * @param talkStart - Holding the key began to talk
+ * @param talkEnd - The key was let go or the window lost the focus
+ * @param talkCancel - Esc was pressed while talking
+ * Hold-to-talk runs through a HoldToTalkController the directive owns; a taken-back space restores the text through textRestored and the
+ * runs from the snapshot taken before that space was typed, so dictated or foreign text never turns into Typed.
  */
-import { Directive, effect, ElementRef, inject, input, output } from '@angular/core';
+import { Directive, effect, ElementRef, inject, input, OnDestroy, output } from '@angular/core';
+import { HoldToTalkController } from '../../speech/input/hold-to-talk.controller';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
 import { KcBarRun } from '../provenance/kc-bar-run.interface';
@@ -32,17 +39,35 @@ import { DIVERT_MODE, TEXT_PLAIN } from './kc-bar-field.constants';
     '(compositionend)': 'onCompositionEnd($event)',
     '(paste)': 'onPaste($event)',
     '(drop)': 'onDrop($event)',
+    '(document:keydown)': 'talk.onKeyDown($event)',
+    '(document:keyup)': 'talk.onKeyUp($event)',
+    '(window:blur)': 'talk.release()',
   },
 })
-export class KcBarFieldDirective {
+export class KcBarFieldDirective implements OnDestroy {
   readonly kcBarField = input.required<string>();
   readonly kcBarForeign = input<KcBarForeignMode>('keep');
   readonly typedChange = output<string>();
   readonly foreignDiverted = output<KcBarForeignInsertion>();
+  readonly kcBarTalk = input<boolean>(false);
+  readonly talkStart = output<void>();
+  readonly talkEnd = output<void>();
+  readonly talkCancel = output<void>();
   readonly textRestored = output<string>();
 
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly tracker = new KcBarRunTracker();
+  protected readonly talk = new HoldToTalkController(
+    this.field,
+    {
+      start: () => this.talkStart.emit(),
+      end: () => this.talkEnd.emit(),
+      cancel: () => this.talkCancel.emit(),
+      restored: () => this.restoreBeforeSpace(),
+      beforeSpace: () => this.snapshotBeforeSpace(),
+    },
+    () => this.kcBarTalk(),
+  );
   private pendingInputType: string | null = null;
   private composition: CompositionState | null = null;
   private announced: { expected: string; origin: KcBarOriginType } | null = null;
@@ -51,6 +76,10 @@ export class KcBarFieldDirective {
 
   constructor() {
     effect(() => this.syncProgrammatic(this.kcBarField()));
+  }
+
+  ngOnDestroy(): void {
+    this.talk.destroy();
   }
 
   runs(): readonly KcBarRun[] {

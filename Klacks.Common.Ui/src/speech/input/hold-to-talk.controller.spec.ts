@@ -1,0 +1,167 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { TalkKey } from '../shared/speech-input.constants';
+import { HoldToTalkController } from './hold-to-talk.controller';
+
+describe('HoldToTalkController', () => {
+  let field: HTMLInputElement;
+  let area: HTMLTextAreaElement;
+  let page: HTMLParagraphElement;
+  let other: HTMLButtonElement;
+  let enabled: boolean;
+  let log: string[];
+  let controller: HoldToTalkController;
+
+  const build = (target: HTMLInputElement | HTMLTextAreaElement): HoldToTalkController =>
+    new HoldToTalkController(
+      target,
+      {
+        start: () => log.push('start'),
+        end: () => log.push('end'),
+        cancel: () => log.push('cancel'),
+        restored: (text) => log.push('restored:' + text),
+        beforeSpace: () => log.push('before'),
+      },
+      () => enabled,
+    );
+  const key = (type: 'keydown' | 'keyup', target: Element = field, init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true, ...init });
+    Object.defineProperty(event, 'target', { value: target });
+    if (type === 'keydown') controller.onKeyDown(event);
+    else controller.onKeyUp(event);
+    return event;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    field = document.createElement('input');
+    area = document.createElement('textarea');
+    page = document.createElement('p');
+    other = document.createElement('button');
+    document.body.append(field, area, page, other);
+    enabled = true;
+    log = [];
+    controller = build(field);
+  });
+
+  afterEach(() => {
+    controller.destroy();
+    document.body.replaceChildren();
+    document.body.classList.remove('modal-open');
+    vi.useRealTimers();
+  });
+
+  it('talks at once in the empty field, without typing, and ends when the key is let go', () => {
+    expect(key('keydown').defaultPrevented).toBe(true);
+    expect(controller.active()).toBe(true);
+    expect(key('keydown', field, { repeat: true }).defaultPrevented).toBe(true);
+    expect(log).toEqual(['start']);
+
+    key('keyup');
+    key('keyup');
+    expect(controller.active()).toBe(false);
+    expect(log).toEqual(['start', 'end']);
+  });
+
+  it('types a space in a field with text when the key is only tapped', () => {
+    field.value = 'Hallo';
+
+    expect(key('keydown').defaultPrevented).toBe(false);
+    key('keyup');
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(log).toEqual(['before']);
+  });
+
+  it('takes the typed space back and talks only when the key is held in a field with text', () => {
+    field.value = 'Hallo';
+    key('keydown');
+    field.value = 'Hallo ';
+    expect(key('keydown', field, { repeat: true }).defaultPrevented).toBe(true);
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('Hallo');
+    expect(log).toEqual(['before', 'restored:Hallo', 'start']);
+  });
+
+  it('gives back a replaced selection, selected, in a textarea', () => {
+    controller = build(area);
+    area.value = 'Hallo Welt\nnoch was';
+    area.focus();
+    area.setSelectionRange(6, 10);
+
+    key('keydown', area);
+    area.setRangeText(' ', 6, 10, 'end');
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(area.value).toBe('Hallo Welt\nnoch was');
+    expect([area.selectionStart, area.selectionEnd]).toEqual([6, 10]);
+    expect(log).toEqual(['before', 'restored:Hallo Welt\nnoch was', 'start']);
+  });
+
+  it('leaves text that changed otherwise during the hold as it is, and still talks', () => {
+    field.value = 'Hallo';
+    key('keydown');
+    field.value = 'Hallo Welt';
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('Hallo Welt');
+    expect(log).toEqual(['before', 'start']);
+  });
+
+  it('counts as typing when another key follows before the hold is long enough', () => {
+    field.value = 'Hallo';
+    key('keydown');
+    key('keydown', field, { key: 'w' });
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(log).toEqual(['before']);
+  });
+
+  it('talks from anywhere on the page, but leaves the key to a button and to an open dialog', () => {
+    expect(key('keydown', other).defaultPrevented).toBe(false);
+    document.body.classList.add('modal-open');
+    expect(key('keydown', page).defaultPrevented).toBe(false);
+    document.body.classList.remove('modal-open');
+    expect(log).toEqual([]);
+
+    expect(key('keydown', page).defaultPrevented).toBe(true);
+    expect(log).toEqual(['start']);
+  });
+
+  it('ends when the window loses the focus', () => {
+    key('keydown');
+    controller.release();
+
+    expect(log).toEqual(['start', 'end']);
+  });
+
+  it('cancels with Esc while talking, still swallows the held key, and ignores Esc otherwise', () => {
+    key('keydown', page, { key: 'Escape' });
+    key('keydown', page);
+    key('keydown', page, { key: 'Escape' });
+
+    expect(key('keydown', page, { repeat: true }).defaultPrevented).toBe(true);
+    expect(log).toEqual(['start', 'cancel']);
+  });
+
+  it('ignores a key pressed during an IME composition', () => {
+    const composing = key('keydown', field, { isComposing: true });
+    expect(composing.defaultPrevented).toBe(false);
+
+    field.value = 'かな';
+    key('keydown', field, { isComposing: true });
+    vi.advanceTimersByTime(TalkKey.HOLD_MS);
+
+    expect(field.value).toBe('かな');
+    expect(log).toEqual([]);
+  });
+
+  it('does nothing while it is disabled or with a modifier key', () => {
+    expect(key('keydown', field, { ctrlKey: true }).defaultPrevented).toBe(false);
+    enabled = false;
+    expect(key('keydown').defaultPrevented).toBe(false);
+
+    expect(log).toEqual([]);
+  });
+});

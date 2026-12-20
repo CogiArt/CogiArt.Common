@@ -16,14 +16,14 @@
  * @param textRestored - The text of the field without the space the first press typed
  */
 import { Directive, ElementRef, inject, input, OnDestroy, output } from '@angular/core';
-import { TalkKey } from '../shared/speech-input.constants';
+import { HoldToTalkController } from './hold-to-talk.controller';
 
 @Directive({
   selector: 'input[kcHoldToTalk], textarea[kcHoldToTalk]',
   host: {
-    '(document:keydown)': 'onKeyDown($event)',
-    '(document:keyup)': 'onKeyUp($event)',
-    '(window:blur)': 'release()',
+    '(document:keydown)': 'controller.onKeyDown($event)',
+    '(document:keyup)': 'controller.onKeyUp($event)',
+    '(window:blur)': 'controller.release()',
   },
 })
 export class KcHoldToTalkDirective implements OnDestroy {
@@ -33,81 +33,18 @@ export class KcHoldToTalkDirective implements OnDestroy {
   readonly talkCancel = output<void>();
   readonly textRestored = output<string>();
 
-  private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private talking = false;
+  protected readonly controller = new HoldToTalkController(
+    inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement,
+    {
+      start: () => this.talkStart.emit(),
+      end: () => this.talkEnd.emit(),
+      cancel: () => this.talkCancel.emit(),
+      restored: (text) => this.textRestored.emit(text),
+    },
+    () => this.kcHoldToTalk(),
+  );
 
   ngOnDestroy(): void {
-    this.clearTimer();
-  }
-
-  protected onKeyDown(event: KeyboardEvent): void {
-    if (event.key !== TalkKey.KEY) {
-      this.clearTimer();
-      if (this.talking && event.key === TalkKey.CANCEL_KEY) this.talkCancel.emit();
-      return;
-    }
-    if (this.talking || (event.repeat && this.timer !== null)) {
-      event.preventDefault();
-      return;
-    }
-    if (!this.kcHoldToTalk() || event.repeat || event.defaultPrevented || event.isComposing || this.hasModifier(event)) return;
-    if (event.target !== this.field) {
-      if (this.usesKeyItself(event.target)) return;
-      event.preventDefault();
-      this.start();
-    } else if (this.field.value === '') {
-      event.preventDefault();
-      this.start();
-    } else {
-      this.startWhenHeld();
-    }
-  }
-
-  protected onKeyUp(event: KeyboardEvent): void {
-    if (event.key === TalkKey.KEY) this.release();
-  }
-
-  protected release(): void {
-    this.clearTimer();
-    if (!this.talking) return;
-    this.talking = false;
-    this.talkEnd.emit();
-  }
-
-  private startWhenHeld(): void {
-    const { value, selectionStart, selectionEnd } = this.field;
-    const start = selectionStart ?? value.length;
-    const end = selectionEnd ?? start;
-    const typed = value.slice(0, start) + TalkKey.KEY + value.slice(end);
-    this.clearTimer();
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      if (!this.kcHoldToTalk()) return;
-      if (this.field.value === typed) {
-        this.field.setRangeText(value.slice(start, end), start, start + TalkKey.KEY.length);
-        this.field.setSelectionRange(start, end);
-        this.textRestored.emit(value);
-      }
-      this.start();
-    }, TalkKey.HOLD_MS);
-  }
-
-  private start(): void {
-    this.talking = true;
-    this.talkStart.emit();
-  }
-
-  private hasModifier(event: KeyboardEvent): boolean {
-    return event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
-  }
-
-  private usesKeyItself(target: EventTarget | null): boolean {
-    return !(target instanceof Element) || target.closest(TalkKey.OWN_USE_SELECTOR) !== null;
-  }
-
-  private clearTimer(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
+    this.controller.destroy();
   }
 }
