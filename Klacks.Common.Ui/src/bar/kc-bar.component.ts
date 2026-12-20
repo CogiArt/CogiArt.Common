@@ -23,6 +23,7 @@
  * @param speech - The app's SpeechInputController (provided where the bar lives); null or missing draws no microphone, so an app without speech stays usable
  * @param dictated - A recognised text, announced with its origin (Dictated, whatever the correction outcome) and the text before the model step; the frame never writes
  *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
+ * @param microphone - While the speech controller starts (the permission is asked) or sends (the recording is recognised), the microphone symbol is a spinning spinner with aria-busy and its own label; while it listens for an interruption (speech interruption, listening()) it has its own label and the active tone; a recording wins over both
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
  *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
@@ -58,6 +59,8 @@ import {
   KC_BAR_GRIP_STEP,
   KC_BAR_PHASE_IDLE,
   KC_BAR_PHASE_RECORDING,
+  KC_BAR_PHASE_SENDING,
+  KC_BAR_PHASE_STARTING,
   KC_BAR_PRIMARY_BUTTON,
   KcBarEscapeScope,
   KcBarGripKey,
@@ -113,8 +116,13 @@ export class KcBarComponent {
   protected readonly ownStatusShown = computed(() => this.speech() !== null && this.ownSpeechMessage());
   protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);
   protected readonly levelMax = SpeechLimits.LEVEL_BAR_COUNT;
+  protected readonly microphoneWorking = computed(() => {
+    const phase = this.speech()?.phase();
+    return phase === KC_BAR_PHASE_STARTING || phase === KC_BAR_PHASE_SENDING;
+  });
+  protected readonly microphoneListening = computed(() => this.speech()?.listening() === true);
   protected readonly microphoneTone = computed(() => {
-    if (this.recording()) {
+    if (this.recording() || (!this.microphoneWorking() && this.microphoneListening())) {
       return 'active';
     }
     return this.speech()?.talkMode() === true ? 'attention' : 'default';
@@ -124,6 +132,15 @@ export class KcBarComponent {
     const speech = this.speech();
     if (this.recording()) {
       return 'bar.microphone-stop';
+    }
+    if (speech?.phase() === KC_BAR_PHASE_STARTING) {
+      return 'bar.microphone-starting';
+    }
+    if (speech?.phase() === KC_BAR_PHASE_SENDING) {
+      return 'bar.microphone-sending';
+    }
+    if (this.microphoneListening()) {
+      return 'bar.microphone-listening';
     }
     if (speech?.talkModeOffered !== true) {
       return 'bar.microphone';

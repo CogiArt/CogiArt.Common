@@ -505,6 +505,7 @@ function fakeSpeech() {
     messageKey: signal<string | null>(null),
     messageParams: signal<Readonly<Record<string, string>>>({}),
     localUnreachable: signal(false),
+    listening: signal(false),
     uncorrected: signal(false),
     transcripts: new Subject<RecognisedSpeech>(),
     press: vi.fn(),
@@ -578,6 +579,58 @@ describe('KcBarComponent microphone', () => {
     fake.phase.set('recording');
     settle();
     expect(part(MIC)!.getAttribute('aria-label')).toBe('Stop recording');
+  });
+
+  it.each([
+    ['starting', 'Starting the microphone'],
+    ['sending', 'Recognising speech'],
+  ] as const)('shows a spinner, aria-busy and a label while the phase is %s (label: %s)', (phase, label) => {
+    const { part, fake, settle } = setup();
+    expect(part(MIC)!.getAttribute('aria-busy')).not.toBe('true');
+    expect(part(MIC + ' .fa-spin')).toBeNull();
+
+    fake.phase.set(phase);
+    settle();
+
+    expect(part(MIC)!.getAttribute('aria-busy')).toBe('true');
+    expect(part(MIC)!.getAttribute('aria-label')).toBe(label);
+    expect(part(MIC + ' .fa-spin')).not.toBeNull();
+    expect(part(METER)).toBeNull();
+
+    fake.phase.set('idle');
+    settle();
+    expect(part(MIC)!.getAttribute('aria-busy')).not.toBe('true');
+    expect(part(MIC + ' .fa-spin')).toBeNull();
+  });
+
+  it('shows the listening state of the barge-in with its own label and the active tone, without a spinner', () => {
+    const { part, fake, settle } = setup();
+
+    fake.listening.set(true);
+    settle();
+
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Listening for an interruption');
+    expect(part(MIC)!.classList.contains('tone-active')).toBe(true);
+    expect(part(MIC)!.getAttribute('aria-busy')).not.toBe('true');
+    expect(part(MIC + ' .fa-spin')).toBeNull();
+
+    fake.listening.set(false);
+    settle();
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Talk mode off');
+    expect(part(MIC)!.classList.contains('tone-active')).toBe(false);
+  });
+
+  it('lets a recording win over the listening mark and a spinner win over it too', () => {
+    const { part, fake, settle } = setup();
+    fake.listening.set(true);
+
+    fake.phase.set('recording');
+    settle();
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Stop recording');
+
+    fake.phase.set('sending');
+    settle();
+    expect(part(MIC)!.getAttribute('aria-label')).toBe('Recognising speech');
   });
 
   it('draws the level meter only while recording and takes the value from the speech level', () => {

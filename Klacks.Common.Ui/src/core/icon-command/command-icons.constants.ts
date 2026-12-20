@@ -15,6 +15,7 @@
  * - stop: a square; stops a running answer or recording
  * - conversation: speech bubbles; shows or hides the conversation
  * - microphone: a microphone; starts or stops speaking
+ * - spinner: a spinner (turns while shown); something is starting or being sent and nothing can be done yet
  * - close: a cross; closes the panel
  * - clear: a bin; clears the conversation of the panel to begin a new one
  */
@@ -29,6 +30,7 @@ import {
   faMicrophone,
   faPaperPlane,
   faRotateLeft,
+  faSpinner,
   faStop,
   faTrash,
   faXmark,
@@ -46,6 +48,7 @@ export const COMMAND_ICONS = {
   stop: faStop,
   conversation: faComments,
   microphone: faMicrophone,
+  spinner: faSpinner,
   close: faXmark,
   clear: faTrash,
 } as const;

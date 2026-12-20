@@ -65,9 +65,10 @@
       [tone]="microphoneTone()"
       [label]="microphoneLabel() | translate"
       [attr.aria-pressed]="microphonePressed()"
+      [attr.aria-busy]="microphoneWorking()"
       (click)="onMicrophoneClick()"
     >
-      <fa-icon [icon]="icons.microphone" aria-hidden="true" />
+      <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
     </button>
     @if (recording()) {
       <div
