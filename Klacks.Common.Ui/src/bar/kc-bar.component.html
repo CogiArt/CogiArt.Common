@@ -25,7 +25,7 @@
       (pointercancel)="onGripPointerEnd($event, true)"
       (lostpointercapture)="onGripPointerEnd($event, true)"
       (keydown)="onGripKeyDown($event)"
-      (dblclick)="moveReset.emit()"
+      (dblclick)="onGripDoubleClick()"
     >
       <fa-icon [icon]="icons.grip" aria-hidden="true" />
     </button>

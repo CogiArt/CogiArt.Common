@@ -59,6 +59,8 @@ import { KcBarComponent } from './kc-bar.component';
       (moveStarted)="started($event)"
       (movedBy)="moved($event)"
       (moveReset)="reset()"
+      (moveHomeRequested)="home()"
+      (moveResetRequested)="doubleClicked()"
       (conversationToggled)="toggled()"
       (escaped)="escaped()"
       (pointerMoved)="pointerMoved($event)"
@@ -87,6 +89,8 @@ class HostComponent {
   readonly started = vi.fn<(start: KcBarMoveStart) => void>();
   readonly moved = vi.fn<(move: KcBarMove) => void>();
   readonly reset = vi.fn();
+  readonly home = vi.fn();
+  readonly doubleClicked = vi.fn();
   readonly toggled = vi.fn();
   readonly escaped = vi.fn();
   readonly scope = signal<KcBarEscapeScopeName>('bar');
@@ -221,6 +225,29 @@ describe('KcBarComponent', () => {
       expect(host.reset).toHaveBeenCalledTimes(2);
     });
 
+    it('tells Home and a double click apart: each has its own output', () => {
+      const { part, host } = setup();
+      const grip = part<HTMLElement>('.kc-bar-grip');
+
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      expect(host.home).toHaveBeenCalledTimes(1);
+      expect(host.doubleClicked).not.toHaveBeenCalled();
+
+      grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(host.home).toHaveBeenCalledTimes(1);
+      expect(host.doubleClicked).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the deprecated moveReset firing for both, in step with the distinct outputs', () => {
+      const { part, host } = setup();
+      const grip = part<HTMLElement>('.kc-bar-grip');
+
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+
+      expect(host.reset).toHaveBeenCalledTimes(host.home.mock.calls.length + host.doubleClicked.mock.calls.length);
+      expect(host.reset).toHaveBeenCalledTimes(2);
+    });
     it('has a label and a visually hidden hint it is described by', () => {
       const { part } = setup();
       const grip = part<HTMLElement>('.kc-bar-grip');

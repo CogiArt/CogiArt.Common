@@ -99,8 +99,8 @@ the app handles.
 - **Roles, tokens and icons.** `role` is `listen`, `write` or `conduct` (`KcBarRole`; `KC_BAR_ROLE_STYLES` holds token, class and icon of
   each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons are the three components above (`KC_BAR_ROLE_STYLES` holds the component class per role).
 - **Moving the bar.** The frame moves nothing itself. The grip emits `moveStarted` (`KcBarMoveStart`: `clientX`, `clientY` of the press; it used to carry nothing, so an app that ignores the argument keeps working; there is no keyboard start, the arrow keys only emit `movedBy`), `pointerMoved` and `pointerEnded` (pointer id,
-  client position, `cancelled`), `movedBy` for the arrow keys (`KC_BAR_GRIP_STEP` per press) and `moveReset` for Home or a double
-  click. The row is exposed as `rowElement` so the app can measure and place it.
+  client position, `cancelled`), `movedBy` for the arrow keys (`KC_BAR_GRIP_STEP` per press) `moveHomeRequested` for Home and `moveResetRequested` for a double
+  click. `moveReset` is **deprecated**: it still emits for both (together with the distinct output), so an existing app keeps working; new code listens to the two distinct outputs. The row is exposed as `rowElement` so the app can measure and place it.
 - **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),
   the optional new-conversation command (`showNew`, output `cleared`) and the close cross (output `closed`, also on Escape inside the
   panel), and a scroll area that follows new content until the person scrolls up by more than `KC_PANEL_FOLLOW_THRESHOLD` pixels.

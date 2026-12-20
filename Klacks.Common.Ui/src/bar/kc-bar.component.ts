@@ -16,7 +16,9 @@
  * @param foldRequested - The fold command was used
  * @param moveStarted - A press on the grip began (primary mouse button, or any primary pointer); carries the client position of that press (clientX, clientY). A keyboard never starts a move, the arrow keys only emit movedBy, so there is no keyboard start position
  * @param movedBy - An arrow key on the grip asks to move by a fixed step
- * @param moveReset - Home or a double click on the grip asks for the default position
+ * @param moveHomeRequested - Home on the grip asks for the default position
+ * @param moveResetRequested - A double click on the grip asks for the default position
+ * @param moveReset - Deprecated: emits for Home AND for a double click, in step with moveHomeRequested and moveResetRequested, so an app written before the two distinct outputs keeps working; new code listens to the distinct outputs
  * @param pointerMoved - The captured pointer moved while dragging the grip
  * @param pointerEnded - The drag ended (release, cancel, lost capture or no button pressed); cancelled tells which
  * @param conversationToggled - The conversation toggle was used
@@ -99,6 +101,8 @@ export class KcBarComponent {
   readonly foldRequested = output<void>();
   readonly moveStarted = output<KcBarMoveStart>();
   readonly movedBy = output<KcBarMove>();
+  readonly moveHomeRequested = output<void>();
+  readonly moveResetRequested = output<void>();
   readonly moveReset = output<void>();
   readonly pointerMoved = output<KcBarPointer>();
   readonly pointerEnded = output<KcBarPointer>();
@@ -270,8 +274,14 @@ export class KcBarComponent {
       this.movedBy.emit(move);
     } else if (event.key === KcBarGripKey.HOME) {
       event.preventDefault();
+      this.moveHomeRequested.emit();
       this.moveReset.emit();
     }
+  }
+
+  protected onGripDoubleClick(): void {
+    this.moveResetRequested.emit();
+    this.moveReset.emit();
   }
 
   protected onDocumentKeyDown(event: KeyboardEvent): void {
