@@ -206,6 +206,47 @@ describe('KcBarComponent', () => {
       ]);
     });
 
+    it.each([{ altKey: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true, ctrlKey: true }])(
+      'neither moves nor swallows an arrow key with %o',
+      (modifiers) => {
+        const { part, host } = setup();
+        const grip = part<HTMLElement>('.kc-bar-grip');
+
+        for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+          const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
+          grip.dispatchEvent(event);
+          expect(event.defaultPrevented).toBe(false);
+        }
+
+        expect(host.moved).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([{ altKey: true }, { metaKey: true }, { ctrlKey: true }])('neither resets nor swallows Home with %o', (modifiers) => {
+      const { part, host } = setup();
+      const event = new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true, ...modifiers });
+
+      part<HTMLElement>('.kc-bar-grip').dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(host.home).not.toHaveBeenCalled();
+      expect(host.reset).not.toHaveBeenCalled();
+    });
+
+    it('still moves and swallows a plain arrow key, with Shift too', () => {
+      const { part, host } = setup();
+      const grip = part<HTMLElement>('.kc-bar-grip');
+      const plain = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+      const shifted = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true, shiftKey: true });
+
+      grip.dispatchEvent(plain);
+      grip.dispatchEvent(shifted);
+
+      expect(plain.defaultPrevented).toBe(true);
+      expect(shifted.defaultPrevented).toBe(true);
+      expect(host.moved).toHaveBeenCalledTimes(2);
+    });
+
     it('ignores other keys', () => {
       const { part, host } = setup();
 

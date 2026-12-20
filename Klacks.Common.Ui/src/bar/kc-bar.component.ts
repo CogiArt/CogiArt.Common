@@ -15,8 +15,8 @@
  * @param escapeScope - bar: Escape counts only when it comes from inside the bar; document: from anywhere on the page
  * @param foldRequested - The fold command was used
  * @param moveStarted - A press on the grip began (primary mouse button, or any primary pointer); carries the client position of that press (clientX, clientY). A keyboard never starts a move, the arrow keys only emit movedBy, so there is no keyboard start position
- * @param movedBy - An arrow key on the grip asks to move by a fixed step
- * @param moveHomeRequested - Home on the grip asks for the default position
+ * @param movedBy - A plain arrow key on the grip (Shift allowed; with Alt, Ctrl or Meta it is left to the browser and the system, neither moving nor swallowed) asks to move by a fixed step
+ * @param moveHomeRequested - Home (without Alt, Ctrl or Meta) on the grip asks for the default position
  * @param moveResetRequested - A double click on the grip asks for the default position
  * @param moveReset - Deprecated: emits for Home AND for a double click, in step with moveHomeRequested and moveResetRequested, so an app written before the two distinct outputs keeps working; new code listens to the distinct outputs
  * @param pointerMoved - The captured pointer moved while dragging the grip
@@ -268,6 +268,9 @@ export class KcBarComponent {
   }
 
   protected onGripKeyDown(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
     const move = this.moveOf(event.key);
     if (move !== null) {
       event.preventDefault();
