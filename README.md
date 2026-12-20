@@ -98,7 +98,7 @@ the app handles.
   `pointerMoved`, `movedBy` or `moveReset` can fire), the fold button or the conversation toggle; they are not merely hidden by CSS.
 - **Roles, tokens and icons.** `role` is `listen`, `write` or `conduct` (`KcBarRole`; `KC_BAR_ROLE_STYLES` holds token, class and icon of
   each). The stripe colours are the tokens `--kcRoleStripeListen`, `--kcRoleStripeWrite` and `--kcRoleStripeConduct`. The role icons are the three components above (`KC_BAR_ROLE_STYLES` holds the component class per role).
-- **Moving the bar.** The frame moves nothing itself. The grip emits `moveStarted`, `pointerMoved` and `pointerEnded` (pointer id,
+- **Moving the bar.** The frame moves nothing itself. The grip emits `moveStarted` (`KcBarMoveStart`: `clientX`, `clientY` of the press; it used to carry nothing, so an app that ignores the argument keeps working; there is no keyboard start, the arrow keys only emit `movedBy`), `pointerMoved` and `pointerEnded` (pointer id,
   client position, `cancelled`), `movedBy` for the arrow keys (`KC_BAR_GRIP_STEP` per press) and `moveReset` for Home or a double
   click. The row is exposed as `rowElement` so the app can measure and place it.
 - **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),

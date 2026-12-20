@@ -7,6 +7,7 @@ import type {
   KcBarForeignInsertion,
   KcBarForeignMode,
   KcBarMove,
+  KcBarMoveStart,
   KcBarOrigin,
   KcBarPointer,
   KcBarRestoreMode,
@@ -56,6 +57,7 @@ describe('bar public api', () => {
     const dictation: KcBarDictation = { text: 'a', origin, beforeCleanup: null };
     const submission: KcBarSubmission = { runs: [run], text: 'a' };
     const move: KcBarMove = { dx: 0, dy: 0 };
+    const moveStart: KcBarMoveStart = { clientX: 0, clientY: 0 };
     const pointer: KcBarPointer = { pointerId: 1, clientX: 0, clientY: 0, cancelled: false };
     const insertion: KcBarForeignInsertion = { before: '', inserted: '', after: '', beforeRuns: [run], afterRuns: [] };
     const textChange: KcBarTextChange = { text: 'a', runs: [run] };
@@ -64,6 +66,6 @@ describe('bar public api', () => {
     const role: KcBarRoleName = barApi.KcBarRole.LISTEN;
     const scope: KcBarEscapeScopeName = barApi.KcBarEscapeScope.DOCUMENT;
 
-    expect([dictation, submission, move, pointer, insertion, textChange, foreign, restore, role, scope]).toHaveLength(10);
+    expect([dictation, submission, move, moveStart, pointer, insertion, textChange, foreign, restore, role, scope]).toHaveLength(11);
   });
 });

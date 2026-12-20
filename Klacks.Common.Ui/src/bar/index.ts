@@ -29,6 +29,7 @@ export { KcIconMouthComponent } from './icons/kc-icon-mouth.component';
 export type { KcBarRoleName } from './kc-bar-role.type';
 export type { KcBarDictation } from './kc-bar-dictation.interface';
 export type { KcBarMove } from './kc-bar-move.interface';
+export type { KcBarMoveStart } from './kc-bar-move-start.interface';
 export type { KcBarPointer } from './kc-bar-pointer.interface';
 export type { KcBarSubmission } from './kc-bar-submission.interface';
 

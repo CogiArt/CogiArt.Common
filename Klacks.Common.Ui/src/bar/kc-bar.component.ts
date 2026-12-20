@@ -14,7 +14,7 @@
  * @param ownSpeechMessage - False keeps the frame from drawing its own speech message and unreachable hint, for an app that draws its own microphone hint (default true; status lines the app projects into kcBarStatus no longer suppress it)
  * @param escapeScope - bar: Escape counts only when it comes from inside the bar; document: from anywhere on the page
  * @param foldRequested - The fold command was used
- * @param moveStarted - A press on the grip began (primary mouse button, or any primary pointer)
+ * @param moveStarted - A press on the grip began (primary mouse button, or any primary pointer); carries the client position of that press (clientX, clientY). A keyboard never starts a move, the arrow keys only emit movedBy, so there is no keyboard start position
  * @param movedBy - An arrow key on the grip asks to move by a fixed step
  * @param moveReset - Home or a double click on the grip asks for the default position
  * @param pointerMoved - The captured pointer moved while dragging the grip
@@ -53,6 +53,7 @@ import { KcBarDictation } from './kc-bar-dictation.interface';
 import { dictationOrigin } from './provenance/dictation-origin.helper';
 import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarMove } from './kc-bar-move.interface';
+import { KcBarMoveStart } from './kc-bar-move-start.interface';
 import { KcBarPointer } from './kc-bar-pointer.interface';
 import { KcBarRoleName } from './kc-bar-role.type';
 import { kcBarRoleStyle } from './kc-bar-role-style.helper';
@@ -96,7 +97,7 @@ export class KcBarComponent {
   readonly multiline = input(false);
 
   readonly foldRequested = output<void>();
-  readonly moveStarted = output<void>();
+  readonly moveStarted = output<KcBarMoveStart>();
   readonly movedBy = output<KcBarMove>();
   readonly moveReset = output<void>();
   readonly pointerMoved = output<KcBarPointer>();
@@ -226,7 +227,7 @@ export class KcBarComponent {
 
   protected onGripMouseDown(event: MouseEvent): void {
     if (!this.pointerEventsSeen && event.button === KC_BAR_PRIMARY_BUTTON) {
-      this.moveStarted.emit();
+      this.moveStarted.emit({ clientX: event.clientX, clientY: event.clientY });
     }
   }
 
@@ -240,7 +241,7 @@ export class KcBarComponent {
     }
     this.activePointerId = event.pointerId;
     this.capturePointer(event.pointerId);
-    this.moveStarted.emit();
+    this.moveStarted.emit({ clientX: event.clientX, clientY: event.clientY });
   }
 
   protected onGripPointerMove(event: PointerEvent): void {

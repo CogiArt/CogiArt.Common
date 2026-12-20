@@ -22,6 +22,7 @@ import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarPointer } from './kc-bar-pointer.interface';
 import { KcBarFieldActionsDirective } from './kc-bar-field-actions.directive';
 import { KcBarMove } from './kc-bar-move.interface';
+import { KcBarMoveStart } from './kc-bar-move-start.interface';
 import { KcBarReplaceDirective } from './kc-bar-replace.directive';
 import { KcBarRole } from './kc-bar-role.constants';
 import { KcBarRoleName } from './kc-bar-role.type';
@@ -55,7 +56,7 @@ import { KcBarComponent } from './kc-bar.component';
       [showConversation]="conversationOffered()"
       [escapeScope]="scope()"
       (foldRequested)="fold()"
-      (moveStarted)="started()"
+      (moveStarted)="started($event)"
       (movedBy)="moved($event)"
       (moveReset)="reset()"
       (conversationToggled)="toggled()"
@@ -83,7 +84,7 @@ class HostComponent {
   readonly foldShown = signal(true);
   readonly conversationOffered = signal(true);
   readonly fold = vi.fn();
-  readonly started = vi.fn();
+  readonly started = vi.fn<(start: KcBarMoveStart) => void>();
   readonly moved = vi.fn<(move: KcBarMove) => void>();
   readonly reset = vi.fn();
   readonly toggled = vi.fn();
@@ -178,8 +179,9 @@ describe('KcBarComponent', () => {
       grip.dispatchEvent(new MouseEvent('mousedown', { button: 1, bubbles: true }));
       expect(host.started).not.toHaveBeenCalled();
 
-      grip.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+      grip.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 31, clientY: 47 }));
       expect(host.started).toHaveBeenCalledTimes(1);
+      expect(host.started).toHaveBeenCalledWith({ clientX: 31, clientY: 47 });
     });
 
     it('moves by the fixed step with the arrow keys', () => {
@@ -394,15 +396,37 @@ describe('KcBarComponent', () => {
       const { part, host } = setup();
       const { grip, capture } = gripWithCapture(part);
 
-      grip.dispatchEvent(pointer('pointerdown', { pointerId: 7 }));
-      grip.dispatchEvent(pointer('mousedown', { pointerId: 7 }));
+      grip.dispatchEvent(pointer('pointerdown', { pointerId: 7, clientX: 12, clientY: 13 }));
+      grip.dispatchEvent(pointer('mousedown', { pointerId: 7, clientX: 99, clientY: 99 }));
       grip.dispatchEvent(pointer('pointermove', { pointerId: 7, clientX: 5, clientY: 6 }));
       grip.dispatchEvent(pointer('pointerup', { pointerId: 7, buttons: 0, clientX: 8, clientY: 9 }));
 
       expect(capture).toHaveBeenCalledWith(7);
       expect(host.started).toHaveBeenCalledTimes(1);
+      expect(host.started).toHaveBeenCalledWith({ clientX: 12, clientY: 13 });
       expect(host.pointerMoved).toHaveBeenCalledWith({ pointerId: 7, clientX: 5, clientY: 6, cancelled: false });
       expect(host.pointerEnded).toHaveBeenCalledWith({ pointerId: 7, clientX: 8, clientY: 9, cancelled: false });
+    });
+
+    it('reports the start position of the pointerdown that began the move, with a failing capture too', () => {
+      const { part, host } = setup();
+      const { grip } = gripWithCapture(part);
+      grip.setPointerCapture = () => {
+        throw new Error('no capture');
+      };
+
+      grip.dispatchEvent(pointer('pointerdown', { pointerId: 3, clientX: 70, clientY: 80 }));
+
+      expect(host.started).toHaveBeenCalledWith({ clientX: 70, clientY: 80 });
+    });
+
+    it('emits no start for an arrow key: the keyboard moves through movedBy only', () => {
+      const { part, host } = setup();
+
+      part<HTMLElement>('.kc-bar-grip').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+
+      expect(host.started).not.toHaveBeenCalled();
+      expect(host.moved).toHaveBeenCalledTimes(1);
     });
 
     it('lets a second pointer neither take over the drag nor start the move again', () => {
