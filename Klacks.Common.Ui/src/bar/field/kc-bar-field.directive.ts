@@ -2,10 +2,14 @@
 
 /**
  * Tags every change of the app's text field with an origin: only text that arrives through a matching typed input event is Typed,
- * everything else (paste, drop, unknown or mismatching input, programmatic writes) is Foreign and stays in the field (keeping mode).
+ * everything else (paste, drop, unknown or mismatching input, programmatic writes) is Foreign. In keeping mode foreign text stays in the
+ * field; in diverting mode it is cancelled, the field is rewritten to the text after it and the insertion is handed out. The directive
+ * never writes the app's text: an app write is announced with adopt() and only tagged, a restore is announced with textRestored.
  * @param kcBarField - The app's current text of the field; a change no event explains is a programmatic write
- * @param kcBarForeign - What happens to foreign text; only 'keep' is built, the text stays in the field
+ * @param kcBarForeign - What happens to foreign text: 'keep' leaves it in the field, 'divert' cancels it
  * @param typedChange - The field text after a change the person really typed
+ * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted
+ * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  */
 import { Directive, effect, ElementRef, inject, input, output } from '@angular/core';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
@@ -15,7 +19,9 @@ import { KcBarRunTracker } from '../provenance/kc-bar-run-tracker';
 import { CompositionState } from '../provenance/composition-state.interface';
 import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '../provenance/typed-input.helper';
 import { COMPOSITION_EVENT_INPUT_TYPES } from '../provenance/typed-input.constants';
+import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
+import { DIVERT_MODE, TEXT_PLAIN } from './kc-bar-field.constants';
 
 @Directive({
   selector: 'input[kcBarField], textarea[kcBarField]',
@@ -24,19 +30,24 @@ import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
     '(input)': 'onInput($event)',
     '(compositionstart)': 'onCompositionStart()',
     '(compositionend)': 'onCompositionEnd($event)',
-    '(paste)': 'onForeignEvent()',
-    '(drop)': 'onForeignEvent()',
+    '(paste)': 'onPaste($event)',
+    '(drop)': 'onDrop($event)',
   },
 })
 export class KcBarFieldDirective {
   readonly kcBarField = input.required<string>();
   readonly kcBarForeign = input<KcBarForeignMode>('keep');
   readonly typedChange = output<string>();
+  readonly foreignDiverted = output<KcBarForeignInsertion>();
+  readonly textRestored = output<string>();
 
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly tracker = new KcBarRunTracker();
   private pendingInputType: string | null = null;
   private composition: CompositionState | null = null;
+  private announced: { expected: string; origin: KcBarOriginType } | null = null;
+  private spaceSnapshot: readonly KcBarRun[] | null = null;
+  private restoring: readonly KcBarRun[] | null = null;
 
   constructor() {
     effect(() => this.syncProgrammatic(this.kcBarField()));
@@ -46,14 +57,49 @@ export class KcBarFieldDirective {
     return this.tracker.runs();
   }
 
-  protected onBeforeInput(event: Event): void {
-    const inputType = (event as InputEvent).inputType ?? '';
-    this.pendingInputType = isTypedInput(inputType) ? inputType : null;
+  adopt(expectedText: string, origin: KcBarOriginType): void {
+    this.announced = { expected: expectedText, origin };
   }
 
-  protected onForeignEvent(): void {
+  snapshotBeforeSpace(): void {
+    this.spaceSnapshot = this.tracker.snapshot();
+  }
+
+  restoreBeforeSpace(): void {
+    const snapshot = this.spaceSnapshot;
+    if (snapshot === null) {
+      return;
+    }
+
+    const text = runsText(snapshot);
+    if (text === this.tracker.text()) {
+      this.tracker.restore(snapshot);
+    } else {
+      this.restoring = snapshot;
+    }
+    this.textRestored.emit(text);
+  }
+
+  protected onBeforeInput(event: Event): void {
+    const inputEvent = event as InputEvent;
+    const inputType = inputEvent.inputType ?? '';
+    if (isTypedInput(inputType)) {
+      this.pendingInputType = inputType;
+      return;
+    }
+
     this.pendingInputType = null;
-    this.composition = null;
+    if (this.diverting()) {
+      this.divertEvent(event, inputEvent.data ?? inputEvent.dataTransfer?.getData(TEXT_PLAIN) ?? '');
+    }
+  }
+
+  protected onPaste(event: Event): void {
+    this.takeForeignEvent(event, (event as ClipboardEvent).clipboardData?.getData(TEXT_PLAIN) ?? '');
+  }
+
+  protected onDrop(event: Event): void {
+    this.takeForeignEvent(event, (event as DragEvent).dataTransfer?.getData(TEXT_PLAIN) ?? '');
   }
 
   protected onCompositionStart(): void {
@@ -87,32 +133,104 @@ export class KcBarFieldDirective {
 
     const previous = this.tracker.text();
     const inserted = splitInsertion(previous, this.field.value).inserted;
-    const typed = typedEvent && isTypedChange(inputType, inputEvent.data ?? null, inserted);
-    this.applyChange(previous, this.field.value, typed ? KcBarOrigin.TYPED : KcBarOrigin.FOREIGN);
-    if (typed) {
+    if (typedEvent && isTypedChange(inputType, inputEvent.data ?? null, inserted)) {
+      this.applyChange(previous, this.field.value, KcBarOrigin.TYPED);
       this.typedChange.emit(this.tracker.text());
+      return;
     }
+
+    this.takeForeign(previous);
   }
 
   private applyComposition(composition: CompositionState, compositionText: string): void {
     const expected = compositionValue(composition, compositionText);
     this.applyChange(this.tracker.text(), expected, KcBarOrigin.TYPED);
-    if (this.field.value !== expected) {
-      this.composition = null;
-      this.applyChange(expected, this.field.value, KcBarOrigin.FOREIGN);
+    if (this.field.value === expected) {
+      this.typedChange.emit(this.tracker.text());
+      return;
     }
-    this.typedChange.emit(this.tracker.text());
+
+    this.composition = null;
+    if (!this.takeForeign(expected)) {
+      this.typedChange.emit(this.tracker.text());
+    }
   }
 
   private syncProgrammatic(text: string): void {
     const previous = this.tracker.text();
-    if (text !== previous) {
-      this.applyChange(previous, text, KcBarOrigin.FOREIGN);
+    if (text === previous) {
+      return;
     }
+
+    const announced = this.announced;
+    const restoring = this.restoring;
+    if (restoring !== null && text === runsText(restoring)) {
+      this.clearAnnouncements();
+      this.tracker.restore(restoring);
+      return;
+    }
+
+    const matches = announced !== null && announced.expected === text;
+    this.applyChange(previous, text, matches ? announced.origin : KcBarOrigin.FOREIGN);
+  }
+
+  private diverting(): boolean {
+    return this.kcBarForeign() === DIVERT_MODE;
+  }
+
+  private takeForeignEvent(event: Event, text: string): void {
+    if (this.diverting()) {
+      this.divertEvent(event, text);
+      return;
+    }
+
+    this.pendingInputType = null;
+    this.composition = null;
+  }
+
+  private divertEvent(event: Event, text: string): void {
+    event.preventDefault();
+    if (text.trim().length === 0) {
+      return;
+    }
+
+    this.pendingInputType = null;
+    this.composition = null;
+    const current = this.tracker.text();
+    const start = this.field.selectionStart ?? current.length;
+    this.divert({ before: current.slice(0, start), inserted: text, after: current.slice(start) });
+  }
+
+  private takeForeign(known: string): boolean {
+    const change = splitInsertion(known, this.field.value);
+    if (!this.diverting() || change.inserted.length === 0) {
+      this.applyChange(known, this.field.value, KcBarOrigin.FOREIGN);
+      return false;
+    }
+
+    this.divert(change);
+    return true;
+  }
+
+  private divert(insertion: KcBarForeignInsertion): void {
+    this.clearAnnouncements();
+    this.tracker.replace(0, this.tracker.text().length - insertion.after.length, '', KcBarOrigin.FOREIGN);
+    this.field.value = insertion.after;
+    this.foreignDiverted.emit(insertion);
+  }
+
+  private clearAnnouncements(): void {
+    this.announced = null;
+    this.restoring = null;
   }
 
   private applyChange(previous: string, next: string, origin: KcBarOriginType): void {
+    this.clearAnnouncements();
     const change = splitInsertion(previous, next);
     this.tracker.replace(change.before.length, previous.length - change.after.length, change.inserted, origin);
   }
+}
+
+function runsText(runs: readonly KcBarRun[]): string {
+  return runs.map((run) => run.text).join('');
 }

@@ -10,7 +10,9 @@ import {
   inputEvent,
   pasteEvent,
 } from '../testing/input-events.testing';
+import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarFieldDirective } from './kc-bar-field.directive';
+import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 
 const INSERT_TEXT = 'insertText';
 const INSERT_COMPOSITION = 'insertCompositionText';
@@ -31,6 +33,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
       [value]="text()"
       (input)="mirror($event)"
       (typedChange)="typed.push($event)"
+      (textRestored)="text.set($event)"
     />
     <textarea
       id="area"
@@ -52,6 +55,39 @@ class HostComponent {
 
   mirrorArea(event: Event): void {
     this.areaText.set((event.target as Field).value);
+  }
+}
+
+@Component({
+  selector: 'kc-divert-host',
+  imports: [KcBarFieldDirective],
+  template: `
+    <input
+      id="line"
+      kcBarForeign="divert"
+      [kcBarField]="text()"
+      [value]="text()"
+      (typedChange)="text.set($event)"
+      (foreignDiverted)="take($event, text)"
+    />
+    <textarea
+      id="area"
+      kcBarForeign="divert"
+      [kcBarField]="areaText()"
+      [value]="areaText()"
+      (typedChange)="areaText.set($event)"
+      (foreignDiverted)="take($event, areaText)"
+    ></textarea>
+  `,
+})
+class DivertHostComponent {
+  readonly text = signal('');
+  readonly areaText = signal('');
+  readonly diverted: KcBarForeignInsertion[] = [];
+
+  take(insertion: KcBarForeignInsertion, target: { set(value: string): void }): void {
+    this.diverted.push(insertion);
+    target.set(insertion.after);
   }
 }
 
@@ -345,6 +381,338 @@ describe('KcBarFieldDirective (keeping mode)', () => {
       fixture.detectChanges();
 
       expect(directive.runs()).toEqual([]);
+    });
+  });
+});
+
+describe('KcBarFieldDirective (diverting mode)', () => {
+  let fixture: ComponentFixture<DivertHostComponent>;
+  let host: DivertHostComponent;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [DivertHostComponent] });
+    fixture = TestBed.createComponent(DivertHostComponent);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  describe.each([
+    ['one-line input', 'line'],
+    ['textarea', 'area'],
+  ])('on a %s', (_label, id) => {
+    let field: Field;
+    let directive: KcBarFieldDirective;
+
+    beforeEach(() => {
+      field = fixture.nativeElement.querySelector(`#${id}`) as Field;
+      const debug = fixture.debugElement.query((node) => node.nativeElement === field);
+      directive = debug.injector.get(KcBarFieldDirective);
+    });
+
+    function typeText(text: string): void {
+      typeOn(field, INSERT_TEXT, text, text);
+      fixture.detectChanges();
+    }
+
+    function expectDiverted(...insertions: KcBarForeignInsertion[]): void {
+      fixture.detectChanges();
+      expect(host.diverted).toEqual(insertions);
+    }
+
+    it('cancels a paste, rewrites the field to the text after the caret and hands out the insertion', () => {
+      typeText('Summarise this: ');
+      field.setSelectionRange(16, 16);
+      const paste = pasteEvent('Quarterly figures');
+      field.dispatchEvent(paste);
+
+      expect(paste.defaultPrevented).toBe(true);
+      expect(field.value).toBe('');
+      expectDiverted({ before: 'Summarise this: ', inserted: 'Quarterly figures', after: '' });
+      expect(directive.runs()).toEqual([]);
+    });
+
+    it('keeps the text after the caret in the field when pasting in the middle', () => {
+      typeText('Before after');
+      field.setSelectionRange(7, 7);
+      field.dispatchEvent(pasteEvent('PASTE'));
+
+      expectDiverted({ before: 'Before ', inserted: 'PASTE', after: 'after' });
+      expect(field.value).toBe('after');
+      expect(summary(directive)).toEqual(['Typed:after']);
+    });
+
+    it.each([
+      ['a drop', dropEvent],
+      ['a paste', pasteEvent],
+    ])('never deletes text when %s lands on a selection: the block goes to the selection start', (_name, make) => {
+      typeText('Before MARKED after');
+      field.setSelectionRange(7, 13);
+      const event = make('BLOCK');
+      field.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+      expectDiverted({ before: 'Before ', inserted: 'BLOCK', after: 'MARKED after' });
+      expect(field.value).toBe('MARKED after');
+    });
+
+    it('cancels and diverts a drop with text', () => {
+      const drop = dropEvent('Dragged text');
+      field.dispatchEvent(drop);
+
+      expect(drop.defaultPrevented).toBe(true);
+      expectDiverted({ before: '', inserted: 'Dragged text', after: '' });
+    });
+
+    it.each([
+      ['a drop without text', dropEvent, ''],
+      ['a drop of spaces', dropEvent, '   '],
+      ['a paste of line breaks', pasteEvent, '\n\n'],
+    ])('only cancels %s: the draft and the selection stay', (_name, make, text) => {
+      typeText('My words here');
+      field.setSelectionRange(3, 8);
+      const event = make(text);
+      field.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+      expectDiverted();
+      expect(field.value).toBe('My words here');
+      expect(field.selectionStart).toBe(3);
+      expect(field.selectionEnd).toBe(8);
+      expect(summary(directive)).toEqual(['Typed:My words here']);
+    });
+
+    it('diverts an input type outside the allow-list', () => {
+      const replacement = beforeInput('insertReplacementText', 'the');
+      field.dispatchEvent(replacement);
+
+      expect(replacement.defaultPrevented).toBe(true);
+      expectDiverted({ before: '', inserted: 'the', after: '' });
+    });
+
+    it('diverts an untyped input', () => {
+      typeText('My words ');
+      field.value = 'My words Autofilled';
+      field.dispatchEvent(new Event('input'));
+
+      expectDiverted({ before: 'My words ', inserted: 'Autofilled', after: '' });
+      expect(field.value).toBe('');
+      expect(directive.runs()).toEqual([]);
+    });
+
+    it('fails closed after a typed beforeinput that brought no input', () => {
+      field.dispatchEvent(beforeInput(DELETE_BACKWARD));
+      field.value = 'Autofilled';
+      field.dispatchEvent(new Event('input'));
+
+      expectDiverted({ before: '', inserted: 'Autofilled', after: '' });
+      expect(field.value).toBe('');
+    });
+
+    it('diverts text that changed the value without any event once the next typed input comes', () => {
+      typeText('ab');
+      field.value = 'abFOREIGN';
+      typeOn(field, INSERT_TEXT, 'abFOREIGNc', 'c');
+
+      expectDiverted({ before: 'ab', inserted: 'FOREIGNc', after: '' });
+      expect(field.value).toBe('');
+      expect(directive.runs()).toEqual([]);
+    });
+
+    it('diverts an insertText whose inserted part differs from its data', () => {
+      typeOn(field, INSERT_TEXT, 'Hello', 'H');
+
+      expectDiverted({ before: '', inserted: 'Hello', after: '' });
+    });
+
+    it('diverts an insertText without data', () => {
+      typeOn(field, INSERT_TEXT, 'x', null, 'x');
+
+      expectDiverted({ before: '', inserted: 'x', after: '' });
+    });
+
+    it('diverts the insertion of a deletion that comes with an insertion', () => {
+      typeText('abc');
+      typeOn(field, DELETE_BACKWARD, 'abXY', null);
+
+      expectDiverted({ before: 'ab', inserted: 'XY', after: '' });
+      expect(field.value).toBe('');
+    });
+
+    it('emits typedChange for a typed change and does not divert it', () => {
+      typeText('a');
+      typeOn(field, INSERT_TEXT, 'ab', 'b');
+      typeOn(field, DELETE_BACKWARD, 'a', null);
+      fixture.detectChanges();
+
+      expectDiverted();
+      expect(field.value).toBe('a');
+      expect(summary(directive)).toEqual(['Typed:a']);
+    });
+
+    it('never diverts a multi-step composition', () => {
+      field.dispatchEvent(compositionStart());
+      for (const data of ['k', 'ka', 'か']) {
+        typeOn(field, INSERT_COMPOSITION, data, data);
+      }
+      field.dispatchEvent(compositionEnd('か'));
+
+      expectDiverted();
+      expect(field.value).toBe('か');
+      expect(summary(directive)).toEqual(['Typed:か']);
+    });
+
+    it('diverts foreign text added in a composition step and keeps the typed words', () => {
+      field.dispatchEvent(compositionStart());
+      typeOn(field, INSERT_COMPOSITION, 'k', 'k');
+      typeOn(field, INSERT_COMPOSITION, 'kaFOREIGN', 'ka');
+
+      expectDiverted({ before: 'ka', inserted: 'FOREIGN', after: '' });
+      expect(field.value).toBe('');
+    });
+
+    it('keeps tracking typed text after a diversion', () => {
+      field.dispatchEvent(pasteEvent('Pasted'));
+      typeText('x');
+
+      expect(summary(directive)).toEqual(['Typed:x']);
+    });
+
+    it('leaves a write of the app as it is: Foreign, not diverted', () => {
+      (id === 'line' ? host.text : host.areaText).set('Prefilled');
+      fixture.detectChanges();
+
+      expectDiverted();
+      expect(summary(directive)).toEqual(['Foreign:Prefilled']);
+    });
+  });
+});
+
+describe('KcBarFieldDirective (writes of the app)', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HostComponent;
+  let field: Field;
+  let directive: KcBarFieldDirective;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [HostComponent] });
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+    field = fixture.nativeElement.querySelector('#line') as Field;
+    directive = fixture.debugElement.query((node) => node.nativeElement === field).injector.get(KcBarFieldDirective);
+  });
+
+  function write(text: string): void {
+    host.text.set(text);
+    fixture.detectChanges();
+  }
+
+  it('tags the next write with the announced origin when it matches the announced text', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    write('Hello');
+
+    expect(summary(directive)).toEqual(['Dictated:Hello']);
+  });
+
+  it('tags a write that differs from the announced text as Foreign', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    write('Hallo');
+
+    expect(summary(directive)).toEqual(['Foreign:Hallo']);
+  });
+
+  it('announces one write only', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    write('Hello');
+    write('Hello again');
+
+    expect(summary(directive)).toEqual(['Dictated:Hello', 'Foreign: again']);
+  });
+
+  it('expires an announcement that no write follows at the next change', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    typeOn(field, INSERT_TEXT, 'x', 'x');
+    fixture.detectChanges();
+    write('Hello');
+
+    expect(summary(directive)).toEqual(['Foreign:Hello']);
+  });
+
+  it('tags only the changed part of an announced write', () => {
+    typeOn(field, INSERT_TEXT, 'Hi ', 'Hi ');
+    fixture.detectChanges();
+    directive.adopt('Hi there', KcBarOrigin.SMOOTHED);
+    write('Hi there');
+
+    expect(summary(directive)).toEqual(['Typed:Hi ', 'Smoothed:there']);
+  });
+
+  it('writes no text itself when something is announced', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    fixture.detectChanges();
+
+    expect(field.value).toBe('');
+    expect(directive.runs()).toEqual([]);
+  });
+
+  describe('restore', () => {
+    function textWithRuns(): void {
+      directive.adopt('ab', KcBarOrigin.DICTATED);
+      write('ab');
+    }
+
+    it('gives back the runs of the snapshot taken before the typed space', () => {
+      textWithRuns();
+      directive.snapshotBeforeSpace();
+      typeOn(field, INSERT_TEXT, 'abc', 'c');
+      typeOn(field, DELETE_BACKWARD, 'bc', null);
+      fixture.detectChanges();
+      directive.restoreBeforeSpace();
+      fixture.detectChanges();
+
+      expect(field.value).toBe('ab');
+      expect(summary(directive)).toEqual(['Dictated:ab']);
+    });
+
+    it('announces the text through textRestored and leaves the writing to the app', () => {
+      textWithRuns();
+      directive.snapshotBeforeSpace();
+      typeOn(field, INSERT_TEXT, 'ab ', ' ');
+      fixture.detectChanges();
+      const restored: string[] = [];
+      directive.textRestored.subscribe((text) => restored.push(text));
+      directive.restoreBeforeSpace();
+
+      expect(restored).toEqual(['ab']);
+      expect(field.value).toBe('ab ');
+    });
+
+    it('tags a restore write that does not equal the snapshot text as Foreign', () => {
+      textWithRuns();
+      directive.snapshotBeforeSpace();
+      typeOn(field, INSERT_TEXT, 'ab ', ' ');
+      fixture.detectChanges();
+      directive.restoreBeforeSpace();
+      write('other');
+
+      expect(summary(directive)).toEqual(['Foreign:other']);
+    });
+
+    it('restores the runs at once when the text already equals the snapshot text', () => {
+      textWithRuns();
+      directive.snapshotBeforeSpace();
+      directive.restoreBeforeSpace();
+      write('ab again');
+
+      expect(summary(directive)).toEqual(['Dictated:ab', 'Foreign: again']);
+    });
+
+    it('does nothing without a snapshot', () => {
+      const restored: string[] = [];
+      directive.textRestored.subscribe((text) => restored.push(text));
+      directive.restoreBeforeSpace();
+
+      expect(restored).toEqual([]);
     });
   });
 });
