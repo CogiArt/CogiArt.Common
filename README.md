@@ -85,6 +85,7 @@ the app handles.
   `talkStart`, `talkEnd` and `talkCancel` into the speech controller's `talk()`, `endTalk()` and `cancel()`. Enter sends (outside an
   input-method composition), Shift+Enter is a new line.
 - **Microphone states.** The microphone symbol follows the speech controller: while its phase is `starting` (the permission is asked) or `sending` (the recording is recognised) it is a spinning spinner with `aria-busy="true"` and the label `bar.microphone-starting` / `bar.microphone-sending`; while it only listens for an interruption (`listening()`, speech interruption on) it keeps the microphone symbol with the active tone and the label `bar.microphone-listening`; a recording (stop label) wins over both.
+- **Locking the microphone.** `[microphoneLocked]` (default `false`) of `kc-bar`: while `true` the microphone icon is `aria-disabled`, a click, Enter or Space presses nothing and `holdToTalk` is `false`, so the space bar talks nothing; a recording that already runs can still be cancelled with Escape. `[busy]` keeps its meaning (stop button instead of send, Enter does not send, no hold-to-talk) and does not lock the icon on its own.
 - **Slots.** Directives for projected content: `kcBarAbove`, `kcBarStatus`, `kcBarSegments`, `kcBarReplace`, `kcBarFieldActions`,
   `kcBarTrailing`, `kcBarBelow`, `kcBarTranscript`; the field itself goes into the default slot. The frame draws the speech message and
   the unreachable hint itself, next to whatever the app projects into `kcBarStatus`; an app that draws its own microphone hint sets

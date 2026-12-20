@@ -66,6 +66,7 @@
       [label]="microphoneLabel() | translate"
       [attr.aria-pressed]="microphonePressed()"
       [attr.aria-busy]="microphoneWorking()"
+      [attr.aria-disabled]="microphoneLocked() ? 'true' : null"
       (click)="onMicrophoneClick()"
     >
       <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />

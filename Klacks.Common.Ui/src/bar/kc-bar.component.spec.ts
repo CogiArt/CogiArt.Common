@@ -520,7 +520,7 @@ function fakeSpeech() {
   selector: 'kc-bar-speech-host',
   imports: [KcBarComponent, KcBarFieldDirective, KcBarStatusDirective],
   template: `
-    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" [ownSpeechMessage]="ownMessage()" (dictated)="dictated.push($event)" (escaped)="escaped()">
+    <kc-bar #bar role="write" roleName="Writer" [speech]="speech()" [ownSpeechMessage]="ownMessage()" [microphoneLocked]="locked()" (dictated)="dictated.push($event)" (escaped)="escaped()">
       @if (ownStatus()) {
         <p kcBarStatus id="own-status">own</p>
       }
@@ -533,6 +533,7 @@ class SpeechHostComponent {
   readonly speech = signal<SpeechInputController | null>(this.fake as unknown as SpeechInputController);
   readonly ownStatus = signal(false);
   readonly ownMessage = signal(true);
+  readonly locked = signal(false);
   readonly text = signal('');
   readonly dictated: KcBarDictation[] = [];
   readonly escaped = vi.fn();
@@ -566,6 +567,55 @@ describe('KcBarComponent microphone', () => {
     mic.click();
 
     expect(fake.press).toHaveBeenCalledTimes(1);
+  });
+
+  describe('microphoneLocked', () => {
+    it('is unlocked by default: the icon is not marked disabled and a click presses', () => {
+      const { part, fake } = setup();
+
+      expect(part(MIC)!.getAttribute('aria-disabled')).not.toBe('true');
+      part<HTMLButtonElement>(MIC)!.click();
+
+      expect(fake.press).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the icon aria-disabled and never presses on a click, Enter or Space while locked', () => {
+      const { part, host, fake, settle } = setup();
+      host.locked.set(true);
+      settle();
+      const mic = part<HTMLButtonElement>(MIC)!;
+
+      mic.click();
+      mic.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      mic.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+
+      expect(mic.getAttribute('aria-disabled')).toBe('true');
+      expect(fake.press).not.toHaveBeenCalled();
+    });
+
+    it('presses again once unlocked', () => {
+      const { part, host, fake, settle } = setup();
+      host.locked.set(true);
+      settle();
+      host.locked.set(false);
+      settle();
+
+      part<HTMLButtonElement>(MIC)!.click();
+
+      expect(fake.press).toHaveBeenCalledTimes(1);
+      expect(part(MIC)!.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    it('keeps a recording stoppable by Escape while locked', () => {
+      const { host, fake, settle } = setup();
+      fake.phase.set('recording');
+      host.locked.set(true);
+      settle();
+
+      document.getElementById('field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      expect(fake.cancel).toHaveBeenCalled();
+    });
   });
 
   it('shows the pressed state and the stop label while recording and while the talk mode is on', () => {
@@ -807,6 +857,20 @@ describe('KcBarComponent microphone', () => {
 
       key(field, 'keyup');
       expect(fake.endTalk).toHaveBeenCalledTimes(1);
+    });
+
+    it('is off while the microphone is locked, the space bar then talks nothing', () => {
+      const { host, fake, settle, fixture } = setup();
+      const bar = fixture.debugElement.query((node) => node.componentInstance instanceof KcBarComponent).componentInstance as KcBarComponent;
+      fake.talkMode.set(true);
+      expect(bar.holdToTalk()).toBe(true);
+
+      host.locked.set(true);
+      settle();
+      key(document.getElementById('field')!, 'keydown');
+
+      expect(bar.holdToTalk()).toBe(false);
+      expect(fake.talk).not.toHaveBeenCalled();
     });
 
     it('does not talk while the talk mode is off', () => {

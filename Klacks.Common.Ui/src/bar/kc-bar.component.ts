@@ -24,6 +24,7 @@
  * @param dictated - A recognised text, announced with its origin (Dictated, whatever the correction outcome) and the text before the model step; the frame never writes
  *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
  * @param microphone - While the speech controller starts (the permission is asked) or sends (the recording is recognised), the microphone symbol is a spinning spinner with aria-busy and its own label; while it listens for an interruption (speech interruption, listening()) it has its own label and the active tone; a recording wins over both
+ * @param microphoneLocked - True while an answer runs and the app wants no recording: the microphone icon is aria-disabled, a click, Enter or Space presses nothing and the space bar talks nothing; busy keeps its own meaning (default false)
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
  *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
@@ -89,6 +90,7 @@ export class KcBarComponent {
   readonly speech = input<SpeechInputController | null>(null);
   readonly canSend = input(true);
   readonly busy = input(false);
+  readonly microphoneLocked = input(false);
 
   readonly foldRequested = output<void>();
   readonly moveStarted = output<void>();
@@ -109,7 +111,7 @@ export class KcBarComponent {
 
   readonly holdToTalk = computed(() => {
     const speech = this.speech();
-    return !this.busy() && speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
+    return !this.busy() && !this.microphoneLocked() && speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
   });
   protected readonly microphoneShown = computed(() => this.speech()?.available() === true);
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
@@ -211,6 +213,9 @@ export class KcBarComponent {
   }
 
   protected onMicrophoneClick(): void {
+    if (this.microphoneLocked()) {
+      return;
+    }
     this.speech()?.press();
   }
 
