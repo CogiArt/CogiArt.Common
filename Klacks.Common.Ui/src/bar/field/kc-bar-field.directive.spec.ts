@@ -16,6 +16,7 @@ import { KcBarRun } from '../provenance/kc-bar-run.interface';
 import { TalkKey } from '../../speech/shared/speech-input.constants';
 import { KcBarFieldDirective } from './kc-bar-field.directive';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
+import { KcBarTextChange } from './kc-bar-text-change.interface';
 import { KcBarRestore } from './kc-bar-restore.constants';
 import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
 
@@ -38,6 +39,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
       [value]="text()"
       (input)="mirror($event)"
       (typedChange)="typed.push($event)"
+      (textChange)="changes.push($event)"
       (textRestored)="text.set($event)"
     />
     <textarea
@@ -46,6 +48,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
       [value]="areaText()"
       (input)="mirrorArea($event)"
       (typedChange)="typed.push($event)"
+      (textChange)="changes.push($event)"
     ></textarea>
   `,
 })
@@ -53,6 +56,7 @@ class HostComponent {
   readonly text = signal('');
   readonly areaText = signal('');
   readonly typed: string[] = [];
+  readonly changes: KcBarTextChange[] = [];
 
   mirror(event: Event): void {
     this.text.set((event.target as Field).value);
@@ -73,6 +77,7 @@ class HostComponent {
       [kcBarField]="text()"
       [value]="text()"
       (typedChange)="text.set($event)"
+      (textChange)="changes.push($event)"
       (foreignDiverted)="take($event, text)"
     />
     <textarea
@@ -81,6 +86,7 @@ class HostComponent {
       [kcBarField]="areaText()"
       [value]="areaText()"
       (typedChange)="areaText.set($event)"
+      (textChange)="changes.push($event)"
       (foreignDiverted)="take($event, areaText)"
     ></textarea>
   `,
@@ -89,6 +95,7 @@ class DivertHostComponent {
   readonly text = signal('');
   readonly areaText = signal('');
   readonly diverted: KcBarForeignInsertion[] = [];
+  readonly changes: KcBarTextChange[] = [];
 
   take(insertion: KcBarForeignInsertion, target: { set(value: string): void }): void {
     this.diverted.push(insertion);
@@ -185,6 +192,63 @@ describe('KcBarFieldDirective (keeping mode)', () => {
       expect(paste.defaultPrevented).toBe(false);
       expect(field.value).toBe('Hi Quarterly!');
       expect(summary(directive)).toEqual(['Typed:Hi ', 'Foreign:Quarterly', 'Typed:!']);
+    });
+
+    describe('textChange', () => {
+      const changed = (): string[] => host.changes.map((change) => `${change.text}|${change.runs.map((part) => `${part.origin}:${part.text}`).join(',')}`);
+
+      it('emits the whole text and its runs after a paste in keep mode while typedChange stays silent for it', () => {
+        typeOn(field, INSERT_TEXT, 'Hi ', 'Hi ');
+        field.dispatchEvent(pasteEvent('Quarterly'));
+        field.dispatchEvent(beforeInput(INSERT_FROM_PASTE, null));
+        field.value = 'Hi Quarterly';
+        field.dispatchEvent(inputEvent(INSERT_FROM_PASTE, null));
+        settle();
+
+        expect(host.typed).toEqual(['Hi ']);
+        expect(changed()).toEqual(['Hi |Typed:Hi ', 'Hi Quarterly|Typed:Hi ,Foreign:Quarterly']);
+      });
+
+      it('emits for a drop as Foreign and not as typed', () => {
+        field.dispatchEvent(dropEvent('Dropped'));
+        field.dispatchEvent(beforeInput(INSERT_FROM_DROP, null));
+        field.value = 'Dropped';
+        field.dispatchEvent(inputEvent(INSERT_FROM_DROP, null));
+        settle();
+
+        expect(host.typed).toEqual([]);
+        expect(changed()).toEqual(['Dropped|Foreign:Dropped']);
+      });
+
+      it('emits next to typedChange for typing and for a typed delete', () => {
+        typeOn(field, INSERT_TEXT, 'a', 'a');
+        typeOn(field, INSERT_TEXT, 'ab', 'b');
+        typeOn(field, DELETE_BACKWARD, 'a', null);
+        settle();
+
+        expect(host.typed).toEqual(['a', 'ab', 'a']);
+        expect(changed()).toEqual(['a|Typed:a', 'ab|Typed:ab', 'a|Typed:a']);
+      });
+
+      it('emits once for a finished composition', () => {
+        field.dispatchEvent(compositionStart());
+        typeOn(field, INSERT_COMPOSITION, 'k', 'k');
+        typeOn(field, INSERT_COMPOSITION, 'か', 'か');
+        field.dispatchEvent(compositionEnd('か'));
+        settle();
+
+        expect(changed()[changed().length - 1]).toBe('か|Typed:か');
+        expect(host.typed[host.typed.length - 1]).toBe('か');
+      });
+
+      it('does not emit for a write of the app: the app already holds that text', () => {
+        host.text.set('Prefilled');
+        host.areaText.set('Prefilled');
+        settle();
+
+        expect(host.changes).toEqual([]);
+        expect(host.typed).toEqual([]);
+      });
     });
 
     it('does not let a paste pose as typed even when an insertText input follows it directly', () => {
@@ -587,6 +651,17 @@ describe('KcBarFieldDirective (diverting mode)', () => {
       expect(field.value).toBe('');
       expectDiverted(insertion('Summarise this: ', 'Quarterly figures', '', [run(KcBarOrigin.TYPED, 'Summarise this: ')]));
       expect(directive.runs()).toEqual([]);
+    });
+
+    it('emits textChange with the field text after a divert, typedChange stays silent for the paste', () => {
+      typeText('Before after');
+      field.setSelectionRange(7, 7);
+      field.dispatchEvent(pasteEvent('PASTE'));
+      fixture.detectChanges();
+
+      const last = host.changes[host.changes.length - 1];
+      expect(last).toEqual({ text: 'after', runs: [run(KcBarOrigin.TYPED, 'after')] });
+      expect(host.changes.map((change) => change.text)).toEqual(['Before after', 'after']);
     });
 
     it('keeps the text after the caret in the field when pasting in the middle', () => {

@@ -13,6 +13,7 @@ import type {
   KcBarRoleName,
   KcBarRun,
   KcBarSubmission,
+  KcBarTextChange,
 } from './index';
 
 const INTENDED_RUNTIME_EXPORTS = [
@@ -57,11 +58,12 @@ describe('bar public api', () => {
     const move: KcBarMove = { dx: 0, dy: 0 };
     const pointer: KcBarPointer = { pointerId: 1, clientX: 0, clientY: 0, cancelled: false };
     const insertion: KcBarForeignInsertion = { before: '', inserted: '', after: '', beforeRuns: [run], afterRuns: [] };
+    const textChange: KcBarTextChange = { text: 'a', runs: [run] };
     const foreign: KcBarForeignMode = 'divert';
     const restore: KcBarRestoreMode = barApi.KcBarRestore.ALWAYS;
     const role: KcBarRoleName = barApi.KcBarRole.LISTEN;
     const scope: KcBarEscapeScopeName = barApi.KcBarEscapeScope.DOCUMENT;
 
-    expect([dictation, submission, move, pointer, insertion, foreign, restore, role, scope]).toHaveLength(9);
+    expect([dictation, submission, move, pointer, insertion, textChange, foreign, restore, role, scope]).toHaveLength(10);
   });
 });

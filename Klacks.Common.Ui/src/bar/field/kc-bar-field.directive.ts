@@ -8,6 +8,7 @@
  * @param kcBarField - The app's current text of the field; a change no event explains is a programmatic write
  * @param kcBarForeign - What happens to foreign text: 'keep' leaves it in the field, 'divert' cancels it
  * @param typedChange - The field text after a change the person really typed
+ * @param textChange - The whole field text and its origin runs after every change that arose in the field (typed, paste, drop, divert, any input event), Foreign ones included; never for a write of the app, which already holds that text. It lets an app keep its text signal in sync without treating foreign text as typed; typedChange stays typed-only
  * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted, with the origin runs of the words before and after (a pending programmatic write counts as Foreign first; a part the runs cannot reproduce is one Foreign run)
  * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
@@ -37,6 +38,7 @@ import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { divertRuns } from '../provenance/kc-bar-divert-runs.helper';
 import { TextInsertion } from '../provenance/text-insertion.interface';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
+import { KcBarTextChange } from './kc-bar-text-change.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
 import { KcBarRestore } from './kc-bar-restore.constants';
 import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
@@ -63,6 +65,7 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly kcBarField = input.required<string>();
   readonly kcBarForeign = input<KcBarForeignMode>('keep');
   readonly typedChange = output<string>();
+  readonly textChange = output<KcBarTextChange>();
   readonly foreignDiverted = output<KcBarForeignInsertion>();
   readonly kcBarTalk = input<boolean>(false);
   readonly kcBarRestore = input<KcBarRestoreMode>(KcBarRestore.EXACT);
@@ -218,7 +221,7 @@ export class KcBarFieldDirective implements OnDestroy {
     const previous = this.tracker.text();
     const next = this.field.value;
     if (typedEvent && this.applyTypedEdit(inputType, inputEvent.data ?? null, previous, next)) {
-      this.typedChange.emit(this.tracker.text());
+      this.emitTyped();
       return;
     }
 
@@ -255,7 +258,7 @@ export class KcBarFieldDirective implements OnDestroy {
     const expected = compositionValue(composition, compositionText);
     this.applyChange(expected, KcBarOrigin.TYPED);
     if (this.field.value === expected) {
-      this.typedChange.emit(this.tracker.text());
+      this.emitTyped();
       return;
     }
 
@@ -315,6 +318,7 @@ export class KcBarFieldDirective implements OnDestroy {
     const change = splitInsertion(known, this.field.value);
     if (!this.diverting() || change.inserted.length === 0) {
       this.applyChange(this.field.value, KcBarOrigin.FOREIGN);
+      this.emitTextChange();
       return false;
     }
 
@@ -327,7 +331,17 @@ export class KcBarFieldDirective implements OnDestroy {
     const parts = divertRuns(this.tracker.runs(), insertion.before, insertion.after);
     this.tracker.replace(0, this.tracker.text().length - insertion.after.length, '', KcBarOrigin.FOREIGN);
     this.field.value = insertion.after;
+    this.emitTextChange();
     this.foreignDiverted.emit({ ...insertion, ...parts });
+  }
+
+  private emitTyped(): void {
+    this.typedChange.emit(this.tracker.text());
+    this.emitTextChange();
+  }
+
+  private emitTextChange(): void {
+    this.textChange.emit({ text: this.tracker.text(), runs: this.tracker.runs() });
   }
 
   protected clearAnnouncements(): void {

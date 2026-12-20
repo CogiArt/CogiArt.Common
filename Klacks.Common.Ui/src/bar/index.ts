@@ -12,6 +12,7 @@ export { KcBarRunTracker } from './provenance/kc-bar-run-tracker';
 
 export { KcBarFieldDirective } from './field/kc-bar-field.directive';
 export type { KcBarForeignInsertion } from './field/kc-bar-foreign-insertion.interface';
+export type { KcBarTextChange } from './field/kc-bar-text-change.interface';
 export type { KcBarForeignMode } from './field/kc-bar-foreign-mode.type';
 export { KcBarRestore } from './field/kc-bar-restore.constants';
 export type { KcBarRestoreMode } from './field/kc-bar-restore-mode.type';
