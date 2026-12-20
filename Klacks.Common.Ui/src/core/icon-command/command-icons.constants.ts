@@ -9,8 +9,32 @@
  * - restart: a step back to the start; begins a thing again from the beginning
  * - updateList: a cloud with an arrow down; fetches a current list from a provider
  * - undo: an arrow turning left; puts an earlier or original value back
+ * - roleListen: an ear; the role that listens (shown at the start of the bar)
+ * - roleWrite: a feather; the role that writes
+ * - roleConduct: a diagram of linked nodes; the role that conducts the other roles
+ * - grip: a vertical grip; the handle for moving the bar
+ * - fold: an angle pointing right; folds the bar away
+ * - send: a paper plane; sends the text of the bar
+ * - stop: a square; stops a running answer or recording
+ * - conversation: speech bubbles; shows or hides the conversation
+ * - microphone: a microphone; starts or stops speaking
  */
-import { faBackwardStep, faCloudArrowDown, faCompass, faMagnifyingGlass, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
+import {
+  faAngleRight,
+  faBackwardStep,
+  faCloudArrowDown,
+  faComments,
+  faCompass,
+  faDiagramProject,
+  faEarListen,
+  faFeatherPointed,
+  faGripVertical,
+  faMagnifyingGlass,
+  faMicrophone,
+  faPaperPlane,
+  faRotateLeft,
+  faStop,
+} from '@fortawesome/free-solid-svg-icons';
 
 export const COMMAND_ICONS = {
   lookUp: faMagnifyingGlass,
@@ -18,4 +42,13 @@ export const COMMAND_ICONS = {
   restart: faBackwardStep,
   updateList: faCloudArrowDown,
   undo: faRotateLeft,
+  roleListen: faEarListen,
+  roleWrite: faFeatherPointed,
+  roleConduct: faDiagramProject,
+  grip: faGripVertical,
+  fold: faAngleRight,
+  send: faPaperPlane,
+  stop: faStop,
+  conversation: faComments,
+  microphone: faMicrophone,
 } as const;

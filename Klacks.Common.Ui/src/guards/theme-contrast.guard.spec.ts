@@ -23,6 +23,7 @@ const CARD_BACKGROUND = '--backgroundColorCard';
 const FIELD_BORDER = '--inputBorderColor';
 const SELECT_ARROW = '--controlArrowColor';
 const SELECT_ARROW_IMAGE = '--selectArrowImage';
+const ROLE_STRIPES: readonly string[] = ['--kcRoleStripeListen', '--kcRoleStripeWrite', '--kcRoleStripeConduct'];
 const NAMED_COLOURS: ReadonlyMap<string, string> = new Map([
   ['white', '#ffffff'],
   ['black', '#000000'],
@@ -161,4 +162,26 @@ describe('the form fields stay visible in every theme (WCAG 1.4.11, 3:1 for non-
     );
     expect(failures).toEqual([]);
   });
+});
+
+describe('the role stripes of the bar stay visible in every theme (WCAG 1.4.11, 3:1 against the card)', () => {
+  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
+  const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
+  const root = new Map([...tokens, ...(blocks.get(ROOT_THEME) ?? new Map<string, string>())]);
+
+  it('declares the three stripe tokens as aliases in the root tokens', () => {
+    expect(ROLE_STRIPES.filter((name) => !tokens.has(name))).toEqual([]);
+  });
+
+  for (const { value: theme } of THEME_OPTIONS) {
+    it(`keeps every stripe at 3:1 against the card in the ${theme} theme`, () => {
+      const declarations = blocks.get(theme) ?? new Map<string, string>();
+      const card = resolveColour(CARD_BACKGROUND, declarations, root, variables);
+      const failures = ROLE_STRIPES.map((name) => ({ name, ratio: contrast(resolveColour(name, declarations, root, variables), card) }))
+        .filter(({ ratio }) => ratio < NON_TEXT_MINIMUM_RATIO)
+        .map(({ name, ratio }) => `${theme}: ${name} on ${CARD_BACKGROUND} is ${ratio.toFixed(2)}:1, needs ${NON_TEXT_MINIMUM_RATIO}:1`);
+      expect(failures).toEqual([]);
+    });
+  }
 });
