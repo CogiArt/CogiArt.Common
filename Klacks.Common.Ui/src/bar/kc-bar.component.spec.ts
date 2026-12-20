@@ -7,6 +7,8 @@ import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import { KcBarDictation } from './kc-bar-dictation.interface';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { KcBarSubmission } from './kc-bar-submission.interface';
+import { beforeInput, inputEvent } from './testing/input-events.testing';
 import { KcBarOrigin } from './provenance/kc-bar-origin.constants';
 import { LocalUnreachableKeys } from '../speech/shared/speech-error-keys.constants';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
@@ -613,6 +615,228 @@ describe('KcBarComponent microphone', () => {
       key(document.getElementById('field')!, 'keydown');
 
       expect(fake.talk).not.toHaveBeenCalled();
+    });
+  });
+});
+
+@Component({
+  selector: 'kc-bar-send-host',
+  imports: [KcBarComponent, KcBarFieldDirective],
+  template: `
+    <kc-bar
+      #bar
+      role="write"
+      roleName="Writer"
+      [speech]="speech()"
+      [canSend]="canSend()"
+      [busy]="busy()"
+      (submitted)="submitted.push($event)"
+      (stopRequested)="stopped()"
+    >
+      @if (multiline()) {
+        <textarea id="field" [kcBarField]="text()" [value]="text()" [kcBarTalk]="bar.holdToTalk()" (typedChange)="text.set($event)"></textarea>
+      } @else {
+        <input id="field" [kcBarField]="text()" [value]="text()" [kcBarTalk]="bar.holdToTalk()" (typedChange)="text.set($event)" />
+      }
+    </kc-bar>
+  `,
+})
+class SendHostComponent {
+  readonly fake = fakeSpeech();
+  readonly speech = signal<SpeechInputController | null>(this.fake as unknown as SpeechInputController);
+  readonly text = signal('');
+  readonly canSend = signal(true);
+  readonly busy = signal(false);
+  readonly multiline = signal(false);
+  readonly submitted: KcBarSubmission[] = [];
+  readonly stopped = vi.fn();
+}
+
+describe('KcBarComponent send and stop', () => {
+  const SEND = '.kc-bar-send';
+  const STOP = '.kc-bar-stop';
+
+  const setup = (multiline = false) => {
+    TestBed.configureTestingModule({ imports: [SendHostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+    useEnglish();
+    const fixture = TestBed.createComponent(SendHostComponent);
+    fixture.componentInstance.multiline.set(multiline);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const host = fixture.componentInstance;
+    const field = document.getElementById('field') as HTMLInputElement | HTMLTextAreaElement;
+    const settle = () => fixture.detectChanges();
+    const type = (value: string, data: string, inputType = 'insertText') => {
+      field.dispatchEvent(beforeInput(inputType, data));
+      field.value = value;
+      field.dispatchEvent(inputEvent(inputType, data));
+      settle();
+    };
+    const key = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+      field.dispatchEvent(event);
+      settle();
+      return event;
+    };
+    return { fixture, host, field, settle, type, key, part: <T extends Element>(selector: string) => fixture.nativeElement.querySelector(selector) as T | null };
+  };
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    TestBed.resetTestingModule();
+  });
+
+  describe.each([
+    ['one-line input', false],
+    ['textarea', true],
+  ])('Enter in a %s', (_label, multiline) => {
+    it('sends the text and the runs and prevents the default', () => {
+      const { host, type, key } = setup(multiline);
+      type('hi', 'hi');
+
+      const event = key({});
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(host.submitted).toEqual([{ text: 'hi', runs: [{ origin: 'Typed', text: 'hi' }] }]);
+    });
+
+    it('sends nothing while canSend is false', () => {
+      const { host, type, key, settle } = setup(multiline);
+      type('hi', 'hi');
+      host.canSend.set(false);
+      settle();
+
+      key({});
+
+      expect(host.submitted).toEqual([]);
+    });
+
+    it('never sends during an input-method composition', () => {
+      const { host, type, key } = setup(multiline);
+      type('hi', 'hi');
+
+      key({ isComposing: true });
+      key({ keyCode: 229 });
+
+      expect(host.submitted).toEqual([]);
+    });
+
+    it('does not send on Ctrl+Enter or Shift+Enter', () => {
+      const { host, type, key } = setup(multiline);
+      type('hi', 'hi');
+
+      key({ ctrlKey: true });
+      key({ shiftKey: true });
+
+      expect(host.submitted).toEqual([]);
+    });
+  });
+
+  it('carries the origins of the runs exactly as the tracker holds them', () => {
+    const { host, type, key, settle } = setup();
+    host.text.set('pasted ');
+    settle();
+    type('pasted typed', 'typed');
+
+    key({});
+
+    expect(host.submitted).toEqual([
+      {
+        text: 'pasted typed',
+        runs: [
+          { origin: 'Foreign', text: 'pasted ' },
+          { origin: 'Typed', text: 'typed' },
+        ],
+      },
+    ]);
+  });
+
+  it('makes Shift+Enter a Typed line break in a textarea and sends nothing', () => {
+    const { host, type, key } = setup(true);
+    type('a', 'a');
+
+    const event = key({ shiftKey: true });
+    type('a\n', null as unknown as string, 'insertLineBreak');
+    key({});
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(host.submitted).toEqual([{ text: 'a\n', runs: [{ origin: 'Typed', text: 'a\n' }] }]);
+  });
+
+  it('disables the send button with canSend', () => {
+    const { host, part, settle } = setup();
+
+    expect(part<HTMLButtonElement>(SEND)!.disabled).toBe(false);
+    host.canSend.set(false);
+    settle();
+
+    expect(part<HTMLButtonElement>(SEND)!.disabled).toBe(true);
+  });
+
+  it('sends with the button and gives the focus back to the field', () => {
+    const { host, part, field, type } = setup();
+    type('hi', 'hi');
+
+    part<HTMLButtonElement>(SEND)!.click();
+
+    expect(host.submitted.length).toBe(1);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('gives the focus back to the field after Enter', () => {
+    const { type, key, field } = setup();
+    type('hi', 'hi');
+    (document.body as HTMLElement).focus();
+
+    key({});
+
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('does not send with a disabled button', () => {
+    const { host, part, settle } = setup();
+    host.canSend.set(false);
+    settle();
+
+    part<HTMLButtonElement>(SEND)!.click();
+
+    expect(host.submitted).toEqual([]);
+  });
+
+  describe('busy', () => {
+    it('swaps send for stop and emits stopRequested', () => {
+      const { host, part, settle } = setup();
+      host.busy.set(true);
+      settle();
+
+      expect(part(SEND)).toBeNull();
+      part<HTMLButtonElement>(STOP)!.click();
+
+      expect(host.stopped).toHaveBeenCalledTimes(1);
+      expect(host.submitted).toEqual([]);
+    });
+
+    it('does not send with Enter while busy', () => {
+      const { host, type, key, settle } = setup();
+      type('hi', 'hi');
+      host.busy.set(true);
+      settle();
+
+      key({});
+
+      expect(host.submitted).toEqual([]);
+    });
+
+    it('turns holdToTalk off', () => {
+      const { host, fixture, settle } = setup();
+      const bar = fixture.debugElement.query((node) => node.componentInstance instanceof KcBarComponent).componentInstance as KcBarComponent;
+      host.fake.talkMode.set(true);
+      expect(bar.holdToTalk()).toBe(true);
+
+      host.busy.set(true);
+      settle();
+
+      expect(bar.holdToTalk()).toBe(false);
     });
   });
 });

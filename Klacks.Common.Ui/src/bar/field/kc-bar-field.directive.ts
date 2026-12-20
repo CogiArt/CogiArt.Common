@@ -9,6 +9,7 @@
  * @param kcBarForeign - What happens to foreign text: 'keep' leaves it in the field, 'divert' cancels it
  * @param typedChange - The field text after a change the person really typed
  * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted
+ * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
  * @param kcBarRestore - What a taken-back space restores: 'exact' (default) only a field still holding exactly the typed space, 'always' the text from before the space whatever the field holds now
@@ -31,7 +32,7 @@ import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
 import { KcBarRestore } from './kc-bar-restore.constants';
 import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
-import { DIVERT_MODE, TEXT_PLAIN } from './kc-bar-field.constants';
+import { COMPOSITION_KEY_CODE, DIVERT_MODE, SEND_KEY, TEXT_PLAIN } from './kc-bar-field.constants';
 
 @Directive({
   selector: 'input[kcBarField], textarea[kcBarField]',
@@ -42,6 +43,7 @@ import { DIVERT_MODE, TEXT_PLAIN } from './kc-bar-field.constants';
     '(compositionend)': 'onCompositionEnd($event)',
     '(paste)': 'onPaste($event)',
     '(drop)': 'onDrop($event)',
+    '(keydown)': 'onKeyDown($event)',
     '(document:keydown)': 'talk.onKeyDown($event)',
     '(document:keyup)': 'talk.onKeyUp($event)',
     '(window:blur)': 'talk.release()',
@@ -58,6 +60,7 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly talkEnd = output<void>();
   readonly talkCancel = output<void>();
   readonly textRestored = output<string>();
+  readonly sendRequested = output<void>();
 
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
   private readonly tracker = new KcBarRunTracker();
@@ -89,6 +92,10 @@ export class KcBarFieldDirective implements OnDestroy {
 
   runs(): readonly KcBarRun[] {
     return this.tracker.runs();
+  }
+
+  focus(): void {
+    this.field.focus();
   }
 
   adopt(expectedText: string, origin: KcBarOriginType): void {
@@ -126,6 +133,20 @@ export class KcBarFieldDirective implements OnDestroy {
     if (this.diverting()) {
       this.divertEvent(event, inputEvent.data ?? inputEvent.dataTransfer?.getData(TEXT_PLAIN) ?? '');
     }
+  }
+
+  protected onKeyDown(keyEvent: Event): void {
+    const event = keyEvent as KeyboardEvent;
+    if (event.key !== SEND_KEY || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+
+    if (event.isComposing || event.keyCode === COMPOSITION_KEY_CODE) {
+      return;
+    }
+
+    event.preventDefault();
+    this.sendRequested.emit();
   }
 
   protected onPaste(event: Event): void {

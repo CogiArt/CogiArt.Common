@@ -22,6 +22,10 @@
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
  *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
+ * @param canSend - False disables the send button and keeps Enter from emitting submitted
+ * @param busy - True swaps the send button for the stop button and keeps Enter from sending
+ * @param submitted - The send button or Enter (without Shift, outside an input-method composition) was used while canSend; carries the text and the origin runs of the field at that moment
+ * @param stopRequested - The stop button was used while busy
  * @param escaped - Escape was pressed within the escape scope while no recording ran; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself only when the app projected nothing into the kcBarStatus slot
  */
@@ -34,6 +38,7 @@ import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
 import { KcBarStatusDirective } from './kc-bar-status.directive';
 import { dictationOrigin } from './provenance/dictation-origin.helper';
@@ -70,6 +75,8 @@ export class KcBarComponent {
   readonly conversationShown = input(false);
   readonly escapeScope = input<KcBarEscapeScopeName>(KcBarEscapeScope.BAR);
   readonly speech = input<SpeechInputController | null>(null);
+  readonly canSend = input(true);
+  readonly busy = input(false);
 
   readonly foldRequested = output<void>();
   readonly moveStarted = output<void>();
@@ -80,6 +87,8 @@ export class KcBarComponent {
   readonly conversationToggled = output<void>();
   readonly escaped = output<void>();
   readonly dictated = output<KcBarDictation>();
+  readonly submitted = output<KcBarSubmission>();
+  readonly stopRequested = output<void>();
 
   private readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
   private readonly gripRef = viewChild.required<ElementRef<HTMLElement>>('grip');
@@ -89,7 +98,7 @@ export class KcBarComponent {
 
   readonly holdToTalk = computed(() => {
     const speech = this.speech();
-    return speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
+    return !this.busy() && speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
   });
   protected readonly microphoneShown = computed(() => this.speech()?.available() === true);
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
@@ -153,6 +162,29 @@ export class KcBarComponent {
       ];
       onCleanup(() => subscriptions.forEach((subscription) => subscription.unsubscribe()));
     });
+    effect((onCleanup) => {
+      const field = this.fieldDirective();
+      if (field === undefined) {
+        return;
+      }
+      const subscription = outputToObservable(field.sendRequested).subscribe(() => this.send());
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
+
+  protected send(): void {
+    const field = this.fieldDirective();
+    if (field === undefined || !this.canSend() || this.busy()) {
+      return;
+    }
+    const runs = field.runs();
+    this.submitted.emit({ runs, text: runs.map((run) => run.text).join('') });
+    field.focus();
+  }
+
+  protected stop(): void {
+    this.stopRequested.emit();
+    this.fieldDirective()?.focus();
   }
 
   protected onMicrophoneClick(): void {

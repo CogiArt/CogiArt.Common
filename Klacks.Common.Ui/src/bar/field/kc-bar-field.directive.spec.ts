@@ -887,3 +887,58 @@ describe('KcBarFieldDirective (hold-to-talk)', () => {
     expect(host.log).toEqual([]);
   });
 });
+
+@Component({
+  selector: 'kc-send-host',
+  imports: [KcBarFieldDirective],
+  template: `
+    <input id="line" [kcBarField]="''" (sendRequested)="sends.push('line')" />
+    <textarea id="area" [kcBarField]="''" (sendRequested)="sends.push('area')"></textarea>
+  `,
+})
+class SendHostComponent {
+  readonly sends: string[] = [];
+}
+
+describe('KcBarFieldDirective (send request)', () => {
+  let fixture: ComponentFixture<SendHostComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [SendHostComponent] });
+    fixture = TestBed.createComponent(SendHostComponent);
+    fixture.detectChanges();
+  });
+
+  const press = (id: string, init: KeyboardEventInit): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+    (fixture.nativeElement.querySelector(`#${id}`) as Field).dispatchEvent(event);
+    return event;
+  };
+
+  it.each(['line', 'area'])('asks to send on a plain Enter in %s and prevents the default', (id) => {
+    const event = press(id, {});
+
+    expect(fixture.componentInstance.sends).toEqual([id]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ['Shift', { shiftKey: true }],
+    ['Ctrl', { ctrlKey: true }],
+    ['Alt', { altKey: true }],
+    ['Meta', { metaKey: true }],
+    ['composition', { isComposing: true }],
+    ['key code 229', { keyCode: 229 }],
+  ])('does not ask to send with %s', (_label, init) => {
+    const event = press('area', init);
+
+    expect(fixture.componentInstance.sends).toEqual([]);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('ignores other keys', () => {
+    fixture.nativeElement.querySelector('#line').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
+
+    expect(fixture.componentInstance.sends).toEqual([]);
+  });
+});

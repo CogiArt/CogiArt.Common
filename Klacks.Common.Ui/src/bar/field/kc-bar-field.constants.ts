@@ -2,3 +2,5 @@
 
 export const TEXT_PLAIN = 'text/plain';
 export const DIVERT_MODE = 'divert';
+export const SEND_KEY = 'Enter';
+export const COMPOSITION_KEY_CODE = 229;

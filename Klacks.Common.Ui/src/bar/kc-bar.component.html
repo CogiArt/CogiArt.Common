@@ -83,6 +83,22 @@
       <span class="kc-bar-uncorrected" role="status">{{ 'bar.uncorrected' | translate }}</span>
     }
   }
+  @if (busy()) {
+    <button type="button" class="kc-bar-stop" kcIconCommand [label]="'bar.stop' | translate" (click)="stop()">
+      <fa-icon [icon]="icons.stop" aria-hidden="true" />
+    </button>
+  } @else {
+    <button
+      type="button"
+      class="kc-bar-send"
+      kcIconCommand
+      [label]="'bar.send' | translate"
+      [disabled]="!canSend()"
+      (click)="send()"
+    >
+      <fa-icon [icon]="icons.send" aria-hidden="true" />
+    </button>
+  }
   <ng-content select="[kcBarTrailing]" />
   <button
     type="button"
