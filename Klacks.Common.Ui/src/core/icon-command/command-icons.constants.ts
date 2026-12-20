@@ -18,6 +18,8 @@
  * - stop: a square; stops a running answer or recording
  * - conversation: speech bubbles; shows or hides the conversation
  * - microphone: a microphone; starts or stops speaking
+ * - close: a cross; closes the panel
+ * - clear: a bin; clears the conversation of the panel to begin a new one
  */
 import {
   faAngleRight,
@@ -34,6 +36,8 @@ import {
   faPaperPlane,
   faRotateLeft,
   faStop,
+  faTrash,
+  faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 
 export const COMMAND_ICONS = {
@@ -51,4 +55,6 @@ export const COMMAND_ICONS = {
   stop: faStop,
   conversation: faComments,
   microphone: faMicrophone,
+  close: faXmark,
+  clear: faTrash,
 } as const;

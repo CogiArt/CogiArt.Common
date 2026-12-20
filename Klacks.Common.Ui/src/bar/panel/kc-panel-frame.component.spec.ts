@@ -1,0 +1,185 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KcBarRole } from '../kc-bar-role.constants';
+import { KcBarRoleName } from '../kc-bar-role.type';
+import { KC_PANEL_FOLLOW_THRESHOLD } from './kc-panel-frame.constants';
+import { KcPanelFrameComponent } from './kc-panel-frame.component';
+
+@Component({
+  selector: 'kc-panel-test-host',
+  imports: [KcPanelFrameComponent],
+  template: `
+    <kc-panel-frame [role]="role()" roleName="Listener" [showNew]="showNew()" (cleared)="cleared()" (closed)="closed()">
+      <div id="content"><p>first</p></div>
+    </kc-panel-frame>
+  `,
+})
+class HostComponent {
+  readonly role = signal<KcBarRoleName>(KcBarRole.LISTEN);
+  readonly showNew = signal(true);
+  readonly cleared = vi.fn();
+  readonly closed = vi.fn();
+}
+
+const HEIGHT = 1000;
+const VIEW = 200;
+
+describe('KcPanelFrameComponent', () => {
+  const setup = () => {
+    TestBed.configureTestingModule({ imports: [HostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+    useEnglish();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const part = <T extends Element>(selector: string) => root.querySelector(selector) as T;
+    const scroll = part<HTMLElement>('.kc-panel-scroll');
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: HEIGHT });
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: VIEW });
+    const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
+    const add = async () => {
+      part('#content').appendChild(document.createElement('p'));
+      await settle();
+    };
+    const scrollTo = (top: number) => {
+      scroll.scrollTop = top;
+      scroll.dispatchEvent(new Event('scroll'));
+    };
+    return { fixture, host: fixture.componentInstance, root, part, scroll, add, scrollTo };
+  };
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is a region named by the role name and carries the card class and no inline style', () => {
+    const { part, root } = setup();
+    const frame = part<HTMLElement>('kc-panel-frame');
+
+    expect(frame.getAttribute('role')).toBe('region');
+    expect(frame.getAttribute('aria-label')).toBe('Listener');
+    expect(frame.classList).toContain('card-outline');
+    expect(root.querySelectorAll('[style]').length).toBe(0);
+  });
+
+  it.each([
+    [KcBarRole.LISTEN, 'kc-bar-role-listen'],
+    [KcBarRole.WRITE, 'kc-bar-role-write'],
+    [KcBarRole.CONDUCT, 'kc-bar-role-conduct'],
+  ])('shows the stripe, icon and name of the %s role in the head', (role, stripe) => {
+    const { host, fixture, part } = setup();
+    host.role.set(role);
+    fixture.detectChanges();
+    const head = part<HTMLElement>('.kc-panel-head');
+
+    expect(head.classList).toContain(stripe);
+    expect(head.querySelector('.kc-panel-role-icon svg')).not.toBeNull();
+    expect(head.querySelector('.kc-panel-role-name')!.textContent).toBe('Listener');
+    expect(head.querySelector('.kc-panel-role-icon')!.getAttribute('title')).toBe('Listener');
+  });
+
+  it('throws a clear error for an unknown role', () => {
+    TestBed.configureTestingModule({ imports: [HostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.role.set('pilot' as KcBarRoleName);
+
+    expect(() => fixture.detectChanges()).toThrow(/Unknown bar role "pilot"/);
+  });
+
+  it('closes with the cross and names it', () => {
+    const { part, host } = setup();
+    const close = part<HTMLButtonElement>('.kc-panel-close');
+
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    close.click();
+
+    expect(host.closed).toHaveBeenCalledTimes(1);
+    expect(host.cleared).not.toHaveBeenCalled();
+  });
+
+  it('clears with the new command and draws it only with showNew', () => {
+    const { part, host, fixture } = setup();
+    const clear = part<HTMLButtonElement>('.kc-panel-new');
+
+    expect(clear.getAttribute('aria-label')).toBe('New');
+    clear.click();
+    expect(host.cleared).toHaveBeenCalledTimes(1);
+    expect(host.closed).not.toHaveBeenCalled();
+
+    host.showNew.set(false);
+    fixture.detectChanges();
+    expect(part('.kc-panel-new')).toBeNull();
+  });
+
+  it('closes on Escape inside the panel and ignores other keys', () => {
+    const { part, host } = setup();
+    const content = part<HTMLElement>('#content');
+
+    content.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(host.closed).not.toHaveBeenCalled();
+
+    content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(host.closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close on Escape outside the panel', () => {
+    const { host } = setup();
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(host.closed).not.toHaveBeenCalled();
+  });
+
+  describe('scroll area', () => {
+    it('follows new content to the end', async () => {
+      const { scroll, add } = setup();
+
+      await add();
+
+      expect(scroll.scrollTop).toBe(HEIGHT);
+    });
+
+    it('stops following when scrolled up beyond the threshold', async () => {
+      const { scroll, add, scrollTo } = setup();
+      scrollTo(HEIGHT - VIEW - KC_PANEL_FOLLOW_THRESHOLD - 1);
+      const kept = scroll.scrollTop;
+
+      await add();
+
+      expect(scroll.scrollTop).toBe(kept);
+    });
+
+    it('still follows when scrolled up by no more than the threshold', async () => {
+      const { scroll, add, scrollTo } = setup();
+      scrollTo(HEIGHT - VIEW - KC_PANEL_FOLLOW_THRESHOLD);
+
+      await add();
+
+      expect(scroll.scrollTop).toBe(HEIGHT);
+    });
+
+    it('follows again after the person scrolled back to the end', async () => {
+      const { scroll, add, scrollTo } = setup();
+      scrollTo(0);
+      await add();
+      expect(scroll.scrollTop).toBe(0);
+
+      scrollTo(HEIGHT - VIEW);
+      await add();
+
+      expect(scroll.scrollTop).toBe(HEIGHT);
+    });
+  });
+
+  it('has no inline style in its component sources', () => {
+    const dir = join(process.cwd(), 'src', 'bar', 'panel');
+    const html = readFileSync(join(dir, 'kc-panel-frame.component.html'), 'utf8');
+    const ts = readFileSync(join(dir, 'kc-panel-frame.component.ts'), 'utf8');
+
+    expect(html).not.toMatch(/\bstyle\s*=|\[style|ngStyle/);
+    expect(ts).not.toMatch(/\bstyles\s*:/);
+  });
+});
