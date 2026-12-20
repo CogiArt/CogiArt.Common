@@ -39,11 +39,11 @@
   display: flex;
   align-items: flex-end;
   gap: var(--spaceXs);
-  height: 24px;
+  height: var(--space3xl);
 }
 
 .kc-bar-level-bar {
-  width: 8px;
+  width: var(--spaceMd);
   height: 100%;
   border-radius: var(--radiusXs);
   background-color: var(--cardBorderColor);

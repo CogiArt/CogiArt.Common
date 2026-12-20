@@ -7,13 +7,14 @@
  * @param roleName - The app's own text for the role: shown in the head, tooltip of the role icon and accessible name of the panel
  * @param showNew - True shows the bin command that asks for a new conversation
  * @param cleared - The new-conversation command was used
- * @param closed - The close cross was used, or Escape was pressed inside the panel
+ * @param closed - The close cross was used, or Escape was pressed inside the panel outside an input-method composition
  * The scroll area follows new content to its end as long as the person has not scrolled up by more than KC_PANEL_FOLLOW_THRESHOLD pixels; scrolling back near the end follows again.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, input, output, viewChild } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { COMMAND_ICONS, KcIconCommandDirective } from '../../core';
+import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { KC_BAR_ROLE_STYLES } from '../kc-bar-role.constants';
 import { KcBarRoleName } from '../kc-bar-role.type';
 import { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './kc-panel-frame.constants';
@@ -66,7 +67,8 @@ export class KcPanelFrameComponent {
   }
 
   protected onKeyDown(event: Event): void {
-    if ((event as KeyboardEvent).key === KC_PANEL_ESCAPE_KEY) {
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key === KC_PANEL_ESCAPE_KEY && !isCompositionKey(keyEvent)) {
       this.closed.emit();
     }
   }

@@ -125,6 +125,17 @@ describe('KcPanelFrameComponent', () => {
     expect(host.closed).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['isComposing', { isComposing: true }],
+    ['key code 229', { keyCode: 229 }],
+  ])('does not close on Escape during an input-method composition (%s)', (_name, init) => {
+    const { part, host } = setup();
+
+    part<HTMLElement>('#content').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...init }));
+
+    expect(host.closed).not.toHaveBeenCalled();
+  });
+
   it('does not close on Escape outside the panel', () => {
     const { host } = setup();
 

@@ -32,11 +32,12 @@ import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '.
 import { CapturedSelection } from '../provenance/captured-selection.interface';
 import { editFromSelection } from '../provenance/selection-edit.helper';
 import { COMPOSITION_EVENT_INPUT_TYPES } from '../provenance/typed-input.constants';
+import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { KcBarForeignInsertion } from './kc-bar-foreign-insertion.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
 import { KcBarRestore } from './kc-bar-restore.constants';
 import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
-import { COMPOSITION_KEY_CODE, DIVERT_MODE, SEND_KEY, TEXT_PLAIN } from './kc-bar-field.constants';
+import { DIVERT_MODE, SEND_KEY, TEXT_PLAIN } from './kc-bar-field.constants';
 
 @Directive({
   selector: 'input[kcBarField], textarea[kcBarField]',
@@ -166,7 +167,7 @@ export class KcBarFieldDirective implements OnDestroy {
       return;
     }
 
-    if (event.isComposing || event.keyCode === COMPOSITION_KEY_CODE) {
+    if (isCompositionKey(event)) {
       return;
     }
 

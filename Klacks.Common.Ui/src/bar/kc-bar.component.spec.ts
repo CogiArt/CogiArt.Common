@@ -266,6 +266,17 @@ describe('KcBarComponent', () => {
       expect(host.escaped).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['isComposing', { isComposing: true }],
+      ['key code 229', { keyCode: 229 }],
+    ])('ignores Escape during an input-method composition (%s)', (_name, init) => {
+      const { host, part } = setup();
+
+      part<HTMLElement>('#field').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...init }));
+
+      expect(host.escaped).not.toHaveBeenCalled();
+    });
+
     it('listens on the whole document with the document scope', () => {
       const { host, fixture } = setup();
       host.scope.set('document');
@@ -305,6 +316,25 @@ describe('KcBarComponent', () => {
       expect(host.started).toHaveBeenCalledTimes(1);
       expect(host.pointerMoved).toHaveBeenCalledWith({ pointerId: 7, clientX: 5, clientY: 6, cancelled: false });
       expect(host.pointerEnded).toHaveBeenCalledWith({ pointerId: 7, clientX: 8, clientY: 9, cancelled: false });
+    });
+
+    it('lets a second pointer neither take over the drag nor start the move again', () => {
+      const { part, host } = setup();
+      const { grip, capture } = gripWithCapture(part);
+
+      grip.dispatchEvent(pointer('pointerdown', { pointerId: 1 }));
+      grip.dispatchEvent(pointer('pointerdown', { pointerId: 2 }));
+      grip.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 3 }));
+      grip.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 4 }));
+      grip.dispatchEvent(pointer('pointerup', { pointerId: 2, buttons: 0 }));
+      grip.dispatchEvent(pointer('pointerup', { pointerId: 1, buttons: 0 }));
+
+      expect(host.started).toHaveBeenCalledTimes(1);
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(host.pointerMoved).toHaveBeenCalledTimes(1);
+      expect(host.pointerMoved.mock.calls[0][0].pointerId).toBe(1);
+      expect(host.pointerEnded).toHaveBeenCalledTimes(1);
+      expect(host.pointerEnded.mock.calls[0][0].pointerId).toBe(1);
     });
 
     it('never throws when the capture fails and still drags', () => {

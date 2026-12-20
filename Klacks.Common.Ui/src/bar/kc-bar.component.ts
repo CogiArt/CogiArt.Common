@@ -26,7 +26,7 @@
  * @param busy - True swaps the send button for the stop button and keeps Enter from sending
  * @param submitted - The send button or Enter (without Shift, outside an input-method composition) was used while canSend; carries the text and the origin runs of the field at that moment
  * @param stopRequested - The stop button was used while busy
- * @param escaped - Escape was pressed within the escape scope while no recording ran; Escape during a recording only cancels it
+ * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself only when the app projected nothing into the kcBarStatus slot
  */
 import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
@@ -38,6 +38,7 @@ import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { isCompositionKey } from './kc-bar-composition-key.helper';
 import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
 import { KcBarStatusDirective } from './kc-bar-status.directive';
@@ -135,7 +136,6 @@ export class KcBarComponent {
 
   private activePointerId: number | null = null;
   private pointerEventsSeen = false;
-  private captureFailed = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
@@ -202,12 +202,11 @@ export class KcBarComponent {
     if (event.button !== KC_BAR_PRIMARY_BUTTON) {
       return;
     }
-    this.activePointerId = event.pointerId;
-    try {
-      this.gripRef().nativeElement.setPointerCapture(event.pointerId);
-    } catch {
-      this.captureFailed = true;
+    if (this.activePointerId !== null && this.activePointerId !== event.pointerId) {
+      return;
     }
+    this.activePointerId = event.pointerId;
+    this.capturePointer(event.pointerId);
     this.moveStarted.emit();
   }
 
@@ -242,7 +241,7 @@ export class KcBarComponent {
   }
 
   protected onDocumentKeyDown(event: KeyboardEvent): void {
-    if (event.key !== KC_BAR_ESCAPE_KEY) {
+    if (event.key !== KC_BAR_ESCAPE_KEY || isCompositionKey(event)) {
       return;
     }
     const inside = event.target instanceof Node && this.host.contains(event.target);
@@ -255,6 +254,14 @@ export class KcBarComponent {
       return;
     }
     this.escaped.emit();
+  }
+
+  private capturePointer(pointerId: number): void {
+    try {
+      this.gripRef().nativeElement.setPointerCapture(pointerId);
+    } catch {
+      return;
+    }
   }
 
   private pointerOf(event: PointerEvent, cancelled: boolean): KcBarPointer {
