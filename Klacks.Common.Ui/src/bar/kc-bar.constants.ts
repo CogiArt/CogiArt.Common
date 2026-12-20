@@ -1,0 +1,17 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const KC_BAR_GRIP_STEP = 10;
+export const KC_BAR_PRIMARY_BUTTON = 0;
+export const KC_BAR_GRIP_HINT_ID_PREFIX = 'kc-bar-grip-hint-';
+
+export const KcBarGripKey = {
+  LEFT: 'ArrowLeft',
+  RIGHT: 'ArrowRight',
+  UP: 'ArrowUp',
+  DOWN: 'ArrowDown',
+  HOME: 'Home',
+} as const;
+
+export const KC_BAR_ESCAPE_KEY = 'Escape';
+
+export const KcBarEscapeScope = { BAR: 'bar', DOCUMENT: 'document' } as const;

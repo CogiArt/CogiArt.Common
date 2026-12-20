@@ -1,0 +1,36 @@
+:host {
+  display: block;
+}
+
+.kc-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd);
+  border-inline-start: var(--borderWidthHeavy) solid var(--cardBorderColor);
+  border-radius: var(--radiusLg);
+  background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowRaised);
+}
+
+.kc-bar-role-listen {
+  border-inline-start-color: var(--kcRoleStripeListen);
+}
+
+.kc-bar-role-write {
+  border-inline-start-color: var(--kcRoleStripeWrite);
+}
+
+.kc-bar-role-conduct {
+  border-inline-start-color: var(--kcRoleStripeConduct);
+}
+
+.kc-bar-grip {
+  touch-action: none;
+  cursor: grab;
+}
+
+.kc-bar-role-icon {
+  display: inline-flex;
+  align-items: center;
+}

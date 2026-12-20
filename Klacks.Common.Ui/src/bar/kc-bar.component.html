@@ -1,0 +1,60 @@
+<ng-content select="[kcBarAbove]" />
+<div
+  #row
+  class="kc-bar-row"
+  role="group"
+  [class]="roleStyle().stripeClass"
+  [attr.aria-label]="'bar.role-label' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
+>
+  <span class="kc-bar-role-icon" role="img" [attr.title]="roleName()" [attr.aria-label]="roleName()">
+    <fa-icon [icon]="roleStyle().icon" aria-hidden="true" />
+  </span>
+  <button
+    #grip
+    type="button"
+    class="kc-bar-grip"
+    kcIconCommand
+    [label]="'bar.grip' | translate"
+    [attr.aria-describedby]="gripHintId"
+    (mousedown)="onGripMouseDown($event)"
+    (pointerdown)="onGripPointerDown($event)"
+    (pointermove)="onGripPointerMove($event)"
+    (pointerup)="onGripPointerEnd($event, false)"
+    (pointercancel)="onGripPointerEnd($event, true)"
+    (lostpointercapture)="onGripPointerEnd($event, true)"
+    (keydown)="onGripKeyDown($event)"
+    (dblclick)="moveReset.emit()"
+  >
+    <fa-icon [icon]="icons.grip" aria-hidden="true" />
+  </button>
+  <span class="sr-only" [id]="gripHintId">{{ 'bar.grip-hint' | translate }}</span>
+  <button
+    type="button"
+    class="kc-bar-fold"
+    kcIconCommand
+    [label]="'bar.fold' | translate"
+    [disabled]="!canFold()"
+    (click)="foldRequested.emit()"
+  >
+    <fa-icon [icon]="icons.fold" aria-hidden="true" />
+  </button>
+  <ng-content select="[kcBarStatus]" />
+  <ng-content select="[kcBarSegments]" />
+  <ng-content />
+  <ng-content select="[kcBarReplace]" />
+  <ng-content select="[kcBarFieldActions]" />
+  <ng-content select="[kcBarTrailing]" />
+  <button
+    type="button"
+    class="kc-bar-conversation"
+    kcIconCommand
+    [tone]="conversationShown() ? 'active' : 'default'"
+    [label]="(conversationShown() ? 'bar.conversation-hide' : 'bar.conversation-show') | translate"
+    [attr.aria-pressed]="conversationShown()"
+    (click)="conversationToggled.emit()"
+  >
+    <fa-icon [icon]="icons.conversation" aria-hidden="true" />
+  </button>
+</div>
+<ng-content select="[kcBarBelow]" />
+<ng-content select="[kcBarTranscript]" />

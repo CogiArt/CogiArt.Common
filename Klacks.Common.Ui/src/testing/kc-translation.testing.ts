@@ -9,6 +9,10 @@ import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
+import barDe from '../bar/i18n/de.json';
+import barEn from '../bar/i18n/en.json';
+import barFr from '../bar/i18n/fr.json';
+import barIt from '../bar/i18n/it.json';
 import appearanceDe from '../appearance/i18n/de.json';
 import appearanceEn from '../appearance/i18n/en.json';
 import appearanceFr from '../appearance/i18n/fr.json';
@@ -182,10 +186,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe, mcpClientDe],
-  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn, mcpClientEn],
-  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr, mcpClientFr],
-  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt, mcpClientIt],
+  de: [coreDe, themeDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe, mcpClientDe, barDe],
+  en: [coreEn, themeEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn, mcpClientEn, barEn],
+  fr: [coreFr, themeFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr, mcpClientFr, barFr],
+  it: [coreIt, themeIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt, mcpClientIt, barIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {
