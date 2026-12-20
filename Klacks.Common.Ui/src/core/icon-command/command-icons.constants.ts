@@ -11,7 +11,7 @@
  * - undo: an arrow turning left; puts an earlier or original value back
  * - roleListen: an ear; the role that listens (shown at the start of the bar)
  * - roleWrite: a feather; the role that writes
- * - roleConduct: a diagram of linked nodes; the role that conducts the other roles
+ * - roleConduct: a brain; the role that conducts the other roles
  * - grip: a vertical grip; the handle for moving the bar
  * - fold: an angle pointing right; folds the bar away
  * - send: a paper plane; sends the text of the bar
@@ -22,10 +22,10 @@
 import {
   faAngleRight,
   faBackwardStep,
+  faBrain,
   faCloudArrowDown,
   faComments,
   faCompass,
-  faDiagramProject,
   faEarListen,
   faFeatherPointed,
   faGripVertical,
@@ -44,7 +44,7 @@ export const COMMAND_ICONS = {
   undo: faRotateLeft,
   roleListen: faEarListen,
   roleWrite: faFeatherPointed,
-  roleConduct: faDiagramProject,
+  roleConduct: faBrain,
   grip: faGripVertical,
   fold: faAngleRight,
   send: faPaperPlane,

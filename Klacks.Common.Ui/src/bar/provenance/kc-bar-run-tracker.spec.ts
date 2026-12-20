@@ -5,11 +5,10 @@ import { KcBarOrigin as KcBarOriginType } from './kc-bar-origin.type';
 import { KcBarRunTracker } from './kc-bar-run-tracker';
 
 const TYPED = KcBarOrigin.TYPED;
-const SMOOTHED = KcBarOrigin.SMOOTHED;
 const DICTATED = KcBarOrigin.DICTATED;
 const FOREIGN = KcBarOrigin.FOREIGN;
 
-function trackerWith(text: string, origin: KcBarOriginType = SMOOTHED): KcBarRunTracker {
+function trackerWith(text: string, origin: KcBarOriginType = DICTATED): KcBarRunTracker {
   const tracker = new KcBarRunTracker();
   tracker.reset(text, origin);
   return tracker;
@@ -46,10 +45,10 @@ describe('KcBarRunTracker', () => {
     expect(summary(tracker)).toEqual(['Typed:oh ', 'Dictated:hello']);
   });
 
-  it('typed text inside a Smoothed run splits it into Smoothed, Typed, Smoothed', () => {
+  it('typed text inside a Dictated run splits it into Dictated, Typed, Dictated', () => {
     const tracker = trackerWith('abcdef');
     tracker.replace(3, 3, 'XY', TYPED);
-    expect(summary(tracker)).toEqual(['Smoothed:abc', 'Typed:XY', 'Smoothed:def']);
+    expect(summary(tracker)).toEqual(['Dictated:abc', 'Typed:XY', 'Dictated:def']);
     expect(tracker.text()).toBe('abcXYdef');
   });
 
@@ -60,18 +59,18 @@ describe('KcBarRunTracker', () => {
   });
 
   it('a deletion over two runs shrinks both', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', DICTATED);
     tracker.replace(4, 4, 'efgh', TYPED);
     tracker.replace(2, 6, '', TYPED);
-    expect(summary(tracker)).toEqual(['Smoothed:ab', 'Typed:gh']);
+    expect(summary(tracker)).toEqual(['Dictated:ab', 'Typed:gh']);
   });
 
   it('a deletion drops an emptied run and merges the neighbours of the same origin', () => {
-    const tracker = trackerWith('ab', SMOOTHED);
+    const tracker = trackerWith('ab', DICTATED);
     tracker.replace(2, 2, 'cd', TYPED);
-    tracker.replace(4, 4, 'ef', SMOOTHED);
+    tracker.replace(4, 4, 'ef', DICTATED);
     tracker.replace(2, 4, '', TYPED);
-    expect(summary(tracker)).toEqual(['Smoothed:abef']);
+    expect(summary(tracker)).toEqual(['Dictated:abef']);
   });
 
   it('a deletion of everything leaves no runs', () => {
@@ -82,15 +81,15 @@ describe('KcBarRunTracker', () => {
   });
 
   it('replacing a selection that spans runs', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', FOREIGN);
     tracker.replace(4, 4, 'efgh', DICTATED);
     tracker.replace(2, 6, 'XY', TYPED);
-    expect(summary(tracker)).toEqual(['Smoothed:ab', 'Typed:XY', 'Dictated:gh']);
+    expect(summary(tracker)).toEqual(['Foreign:ab', 'Typed:XY', 'Dictated:gh']);
     expect(tracker.text()).toBe('abXYgh');
   });
 
   it('inserting nothing and deleting nothing change nothing', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', DICTATED);
     tracker.replace(4, 4, 'ef', TYPED);
     const before = summary(tracker);
     tracker.replace(2, 2, '', TYPED);
@@ -107,39 +106,39 @@ describe('KcBarRunTracker', () => {
   });
 
   it('inserting the same origin inside a run keeps one run', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
-    tracker.replace(2, 2, 'XX', SMOOTHED);
-    expect(summary(tracker)).toEqual(['Smoothed:abXXcd']);
+    const tracker = trackerWith('abcd', DICTATED);
+    tracker.replace(2, 2, 'XX', DICTATED);
+    expect(summary(tracker)).toEqual(['Dictated:abXXcd']);
   });
 
   it('clamps out-of-range positions', () => {
-    const tracker = trackerWith('abc', SMOOTHED);
+    const tracker = trackerWith('abc', DICTATED);
     tracker.replace(99, 120, 'd', TYPED);
     tracker.replace(-5, -1, 'z', FOREIGN);
-    expect(summary(tracker)).toEqual(['Foreign:z', 'Smoothed:abc', 'Typed:d']);
+    expect(summary(tracker)).toEqual(['Foreign:z', 'Dictated:abc', 'Typed:d']);
   });
 
   it('clamps a range reaching beyond both ends', () => {
-    const tracker = trackerWith('abc', SMOOTHED);
+    const tracker = trackerWith('abc', DICTATED);
     tracker.replace(-4, 50, 'q', TYPED);
     expect(summary(tracker)).toEqual(['Typed:q']);
   });
 
   it('swaps a reversed range', () => {
-    const tracker = trackerWith('abcdef', SMOOTHED);
+    const tracker = trackerWith('abcdef', DICTATED);
     tracker.replace(4, 2, 'X', TYPED);
-    expect(summary(tracker)).toEqual(['Smoothed:ab', 'Typed:X', 'Smoothed:ef']);
+    expect(summary(tracker)).toEqual(['Dictated:ab', 'Typed:X', 'Dictated:ef']);
   });
 
   it('treats non-integer or NaN positions defensively', () => {
-    const tracker = trackerWith('abc', SMOOTHED);
+    const tracker = trackerWith('abc', DICTATED);
     tracker.replace(Number.NaN, Number.NaN, 'x', TYPED);
     expect(tracker.text().length).toBe(4);
     expect(tracker.text().includes('x')).toBe(true);
   });
 
   it('restore returns exactly the earlier runs', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', DICTATED);
     tracker.replace(2, 2, 'XY', TYPED);
     const snapshot = tracker.snapshot();
     const expected = summary(tracker);
@@ -150,31 +149,31 @@ describe('KcBarRunTracker', () => {
   });
 
   it('a later change does not alter an earlier snapshot', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', DICTATED);
     const snapshot = tracker.snapshot();
     tracker.replace(4, 4, 'ef', TYPED);
     tracker.replace(0, 1, '', TYPED);
-    expect(snapshot).toEqual([{ origin: SMOOTHED, text: 'abcd' }]);
+    expect(snapshot).toEqual([{ origin: DICTATED, text: 'abcd' }]);
   });
 
   it('changing the tracker after restore does not alter the restored snapshot', () => {
-    const tracker = trackerWith('abcd', SMOOTHED);
+    const tracker = trackerWith('abcd', DICTATED);
     const snapshot = tracker.snapshot();
     tracker.restore(snapshot);
     tracker.replace(4, 4, 'ef', TYPED);
-    expect(snapshot).toEqual([{ origin: SMOOTHED, text: 'abcd' }]);
+    expect(snapshot).toEqual([{ origin: DICTATED, text: 'abcd' }]);
   });
 
   it('the returned runs are not a live view', () => {
-    const tracker = trackerWith('ab', SMOOTHED);
+    const tracker = trackerWith('ab', DICTATED);
     const runs = tracker.runs();
     tracker.replace(2, 2, 'c', TYPED);
-    expect(runs).toEqual([{ origin: SMOOTHED, text: 'ab' }]);
+    expect(runs).toEqual([{ origin: DICTATED, text: 'ab' }]);
   });
 
   it('text always equals the concatenation of the run texts, never with an empty run', () => {
-    const tracker = trackerWith('hello world', SMOOTHED);
-    const origins = [TYPED, DICTATED, FOREIGN, SMOOTHED];
+    const tracker = trackerWith('hello world', DICTATED);
+    const origins = [TYPED, DICTATED, FOREIGN];
     const steps: [number, number, string][] = [
       [5, 5, ' big'],
       [0, 3, ''],

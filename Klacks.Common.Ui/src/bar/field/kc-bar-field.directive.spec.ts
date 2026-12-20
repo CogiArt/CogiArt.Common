@@ -622,6 +622,23 @@ describe('KcBarFieldDirective (writes of the app)', () => {
     expect(summary(directive)).toEqual(['Foreign:Hallo']);
   });
 
+  it('never lets a different write carry the announced Dictated origin', () => {
+    directive.adopt('Hello', KcBarOrigin.DICTATED);
+    write('Hello world');
+
+    expect(summary(directive)).toEqual(['Foreign:Hello world']);
+  });
+
+  it('keeps a paste Foreign even right after an announcement', () => {
+    directive.adopt('Pasted', KcBarOrigin.DICTATED);
+    field.dispatchEvent(pasteEvent('Pasted'));
+    field.value = 'Pasted';
+    field.dispatchEvent(inputEvent(INSERT_FROM_PASTE, null));
+    fixture.detectChanges();
+
+    expect(summary(directive)).toEqual(['Foreign:Pasted']);
+  });
+
   it('announces one write only', () => {
     directive.adopt('Hello', KcBarOrigin.DICTATED);
     write('Hello');
@@ -642,10 +659,10 @@ describe('KcBarFieldDirective (writes of the app)', () => {
   it('tags only the changed part of an announced write', () => {
     typeOn(field, INSERT_TEXT, 'Hi ', 'Hi ');
     fixture.detectChanges();
-    directive.adopt('Hi there', KcBarOrigin.SMOOTHED);
+    directive.adopt('Hi there', KcBarOrigin.DICTATED);
     write('Hi there');
 
-    expect(summary(directive)).toEqual(['Typed:Hi ', 'Smoothed:there']);
+    expect(summary(directive)).toEqual(['Typed:Hi ', 'Dictated:there']);
   });
 
   it('writes no text itself when something is announced', () => {

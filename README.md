@@ -39,6 +39,13 @@ Kopie". The integrator diffs against them.
 
 Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
+### Bar origins (decision 2026-12-20)
+
+The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
+Dictated, whatever the correction outcome (skipped, uncorrected or smoothed by the AI), because the person sees and corrects the text
+before sending it. Pasted text, dropped text and text inserted by code are Foreign. Foreign never becomes Speech: text that was not
+typed or dictated in the field cannot be promoted to Dictated. Apps map the origins themselves.
+
 ## Integration into an app
 
 The layout below assumes the app repo holds the Angular project and the API project as subfolders, with this repo as a git
