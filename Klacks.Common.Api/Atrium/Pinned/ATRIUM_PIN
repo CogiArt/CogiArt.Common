@@ -1,0 +1,9 @@
+{
+  "origin": "Files copied from Klacks.Atrium schema/ at this commit. Update the copy and this file together; the guard test refuses a copy that differs from the hashes.",
+  "atriumCommit": "baab9af787fba432fd69a9def41d800d5e557875",
+  "files": {
+    "atrium.registry.v1.json": "1b199be624420faf74ab6454f2d9928ee7612336e3f8015515849403350fb171",
+    "samples/registry-empty.json": "0b7031fe495bcbc551d054bfff57725f233c5b1ef02369381eb7aa228d8924c2",
+    "samples/registry-full.json": "2de516fa195116e363c6be6d92789223cec525f6aeaff2f2f8287cb3c328987b"
+  }
+}
