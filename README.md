@@ -42,14 +42,14 @@ Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
 ### Bar origins (decision 2026-12-20)
 
-The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
+The shared input bar is called Giano (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
 Dictated, whatever the correction outcome (skipped, uncorrected or smoothed by the AI), because the person sees and corrects the text
 before sending it. Pasted text, dropped text and text inserted by code are Foreign. Foreign never becomes Speech: text that was not
 typed or dictated in the field cannot be promoted to Dictated. Apps map the origins themselves.
 
 ### Bar: field, frame and panel
 
-Import everything from `@klacks/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
+Giano is the shared input bar of the apps; its accessible name reads "<role name>: Giano" (the app passes its own name as `roleName`). Import everything from `@klacks/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
 frame `kc-panel-frame`. The library never writes the text of the app's field and never calls a server; every decision is an output
 the app handles.
 

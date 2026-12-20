@@ -10,6 +10,8 @@ const PRODUCT_NAMES: readonly string[] = ['distill', 'pennino', 'dodi', 'klacksy
 const SCANNED_EXTENSIONS: readonly string[] = ['.ts', '.html', '.scss', '.json'];
 const EXEMPT_SUFFIXES: readonly string[] = ['.spec.ts', '.testing.ts'];
 const SKIPPED: readonly string[] = [...BUILD_OUTPUT_FOLDERS, 'testing', 'guards'];
+const BAR_PRODUCT_NAME = 'giano';
+const BAR_NAME_FILES: readonly string[] = ['src/bar/i18n/de.json', 'src/bar/i18n/en.json', 'src/bar/i18n/fr.json', 'src/bar/i18n/it.json'];
 const toPosix = (value: string): string => value.split('\\').join('/');
 
 describe('product names', () => {
@@ -23,5 +25,19 @@ describe('product names', () => {
       .map((path) => toPosix(relative(UI_ROOT, path)));
 
     expect(offenders).toEqual([]);
+  });
+
+  it('allows the bar name only in the texts of the bar', () => {
+    const sourceFiles = collectFiles(
+      join(UI_ROOT, 'src'),
+      (path) => SCANNED_EXTENSIONS.some((ext) => path.endsWith(ext)) && !EXEMPT_SUFFIXES.some((suffix) => path.endsWith(suffix)),
+      SKIPPED,
+    );
+    const namingFiles = sourceFiles
+      .filter((path) => readFileSync(path, 'utf8').toLowerCase().includes(BAR_PRODUCT_NAME))
+      .map((path) => toPosix(relative(UI_ROOT, path)))
+      .sort();
+
+    expect(namingFiles).toEqual([...BAR_NAME_FILES]);
   });
 });

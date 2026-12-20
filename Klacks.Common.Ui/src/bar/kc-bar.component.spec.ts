@@ -118,10 +118,10 @@ describe('KcBarComponent', () => {
     expect(row.contains(part('#trailing'))).toBe(true);
   });
 
-  it('is a group labelled with the role name and the bar label', () => {
+  it('is a group labelled with the role name and the product name of the bar', () => {
     const { part } = setup();
 
-    expect(part('[role="group"]').getAttribute('aria-label')).toBe('Listener: Input bar');
+    expect(part('[role="group"]').getAttribute('aria-label')).toBe('Listener: Giano');
   });
 
   it('shows the role icon with the role name and the stripe class of the role', () => {
