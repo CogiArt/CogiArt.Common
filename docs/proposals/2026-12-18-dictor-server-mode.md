@@ -282,8 +282,7 @@ block (or a Caddy site on the Auditus host, Q1); apt LibreOffice; Stt native.
 - **Q1 Where and how?** Auditus host (Caddy + native, shared Stt, [P-plan]) **or** a VM of its own (nginx + Compose + own Stt, this
   brief). Recommendation: **a VM of its own** (about 8 GB). The proven nginx kit applies 1:1, nothing on the Auditus host changes, and
   the "no Docker" rule was about the Auditus host. Cost: one more server to run and its Stt RAM.
-- **Q2 Host name:** `dictor.klacks-software.ch` needs explicit A/AAAA records (the wildcard points to Klacks production, [P-plan]
-  6). That is the owner's step at Hostpoint.
+- **Q2 Host name:** `dictor.example.org` needs explicit A/AAAA records ([P-plan] 6). That is the owner's step at the DNS provider.
 - **Q3 What is the phone?** Recommendation: the phone browser with the owner sign-in first (no Devices code). Device pairing (P7/P8)
   only once a native client is decided. If a device is built: scopes as section 4, and the preview only with `all-orders`.
 - **Q4 MCP in server mode:** recommendation as risk 4 (on, allow-list). Alternative: off (404) like Auditus until OAuth.
