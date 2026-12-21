@@ -40,6 +40,8 @@ const ROLE_COLOURS: readonly (readonly [string, Type<unknown>, string, string])[
 
 const ICON_STYLES = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kc-icon.scss'), 'utf8');
 
+const TOKENS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'core', 'styles', 'standard-styles', 'standard-tokens.scss'), 'utf8');
+
 const render = (type: Type<unknown>): HTMLElement => {
   const fixture = TestBed.createComponent(type);
   fixture.detectChanges();
@@ -79,5 +81,29 @@ describe('the three role icons', () => {
       expect((TestBed.createComponent(type).componentInstance as Record<string, unknown>)['selected']).toBeUndefined();
     }
     expect(ICON_STYLES).not.toMatch(/colorHeadline|colorFocus|kc-icon-selected/);
+  });
+});
+describe('the role icon size and stroke', () => {
+  it('are tokens in the standard tokens, the icon at least 24px and the stroke at least 2', () => {
+    const size = TOKENS.match(/--kcRoleIconSize:\s*(\d+)px;/);
+    const stroke = TOKENS.match(/--kcRoleIconStroke:\s*(\d+(?:\.\d+)?);/);
+    expect(size).not.toBeNull();
+    expect(stroke).not.toBeNull();
+    expect(Number(size![1])).toBeGreaterThanOrEqual(24);
+    expect(Number(stroke![1])).toBeGreaterThanOrEqual(2);
+  });
+
+  it('are taken from the tokens by the shared icon stylesheet, with no fixed size left', () => {
+    expect(ICON_STYLES).toMatch(/svg\s*\{[^}]*width:\s*var\(--kcRoleIconSize\)/);
+    expect(ICON_STYLES).toMatch(/svg\s*\{[^}]*height:\s*var\(--kcRoleIconSize\)/);
+    expect(ICON_STYLES).toMatch(/path\s*\{[^}]*stroke-width:\s*var\(--kcRoleIconStroke\)/);
+    expect(ICON_STYLES).not.toMatch(/\d+(?:\.\d+)?em/);
+  });
+
+  it('are shared: no icon component brings its own size or stroke override', () => {
+    for (const [, type] of ROLE_COLOURS) {
+      const host = render(type);
+      expect(host.querySelector('svg')!.hasAttribute('style')).toBe(false);
+    }
   });
 });
