@@ -1029,6 +1029,16 @@ describe('KcBarComponent microphone', () => {
     expect(host.escaped).not.toHaveBeenCalled();
   });
 
+  it.each(['starting', 'sending'] as const)('cancels the clip on Escape in the %s phase and emits nothing else', (phase) => {
+    const { host, fake } = setup();
+    fake.phase.set(phase);
+
+    document.getElementById('field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(fake.cancel).toHaveBeenCalledTimes(1);
+    expect(host.escaped).not.toHaveBeenCalled();
+  });
+
   it('emits escaped on Escape when idle and does not cancel', () => {
     const { host, fake } = setup();
 
