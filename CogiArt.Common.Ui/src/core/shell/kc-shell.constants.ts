@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Contract of the client-detection marker: the host (the client shell) injects the global KC_SHELL_MARKER, a frozen object
+ * carrying the integer contract version, before the page scripts run. This is the only file that spells the marker name.
+ * @param KC_SHELL_MARKER - Name of the global property on the page's window
+ * @param KC_SHELL_CONTRACT_PROPERTY - Name of the property of the marker object that carries the contract version
+ * @param KC_SHELL_MIN_CONTRACT - Lowest contract version a page accepts as a valid marker
+ */
+export const KC_SHELL_MARKER = '__KC_SHELL__';
+export const KC_SHELL_CONTRACT_PROPERTY = 'contract';
+export const KC_SHELL_MIN_CONTRACT = 1;

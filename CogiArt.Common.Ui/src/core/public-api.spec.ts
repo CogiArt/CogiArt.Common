@@ -23,6 +23,12 @@ describe('public API of @cogiart/common/core', () => {
     expect(exported['ExplanationStateService']).toBeDefined();
   });
 
+  it('exports the shell detection, so an app page knows it is hosted inside the client shell', () => {
+    expect(exported['KcShellHostService']).toBeDefined();
+    expect(exported['kcShellContract']).toBeDefined();
+    expect(exported['KC_SHELL_MARKER']).toBeDefined();
+  });
+
   it('re-exports nothing of its secondary entries forms, dialog, explanation and icons (tree-shaking of the first bundle)', () => {
     expect(MOVED_TO_SECONDARY_ENTRIES.filter((name) => name in exported)).toEqual([]);
   });
