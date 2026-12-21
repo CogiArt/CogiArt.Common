@@ -1444,6 +1444,20 @@ describe('KcBarComponent send and stop', () => {
       expect(getComputedStyle(part(ROW)!).alignItems).toBe('flex-end');
     });
 
+    it('gives the icon and the buttons the height of one field line, so they sit on the first line of a field that starts as one line', () => {
+      const { part } = setup(true);
+
+      expect(getComputedStyle(part('.kc-bar-role-icon')!).minHeight).toBe('var(--controlHeight)');
+      expect(getComputedStyle(part(SEND)!).minHeight).toBe('var(--controlHeight)');
+      expect(getComputedStyle(part('.kc-bar-microphone-wrap')!).minHeight).toBe('var(--controlHeight)');
+    });
+
+    it('does not touch the height of the icon and the buttons in the single-line frame', () => {
+      const { part } = setup();
+
+      expect(getComputedStyle(part('.kc-bar-role-icon')!).minHeight).toBe('');
+    });
+
     it('keeps the microphone, the send button and the stop button in the same row as the textarea', () => {
       const { host, part, settle } = setup(true);
       const row = part(ROW)!;

@@ -17,6 +17,16 @@
   align-items: flex-end;
 }
 
+.kc-bar-row-multiline > .kc-bar-role-icon,
+.kc-bar-row-multiline > .kc-bar-microphone-wrap,
+.kc-bar-row-multiline > button {
+  min-height: var(--controlHeight);
+}
+
+.kc-bar-row-multiline > .kc-bar-microphone-wrap {
+  align-items: center;
+}
+
 .kc-bar-role-listen {
   border-inline-start-color: var(--kcRoleStripeListen);
 }
