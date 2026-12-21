@@ -43,6 +43,31 @@
   align-items: center;
 }
 
+.kc-bar-microphone-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.kc-bar-speech-hint {
+  display: none;
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-end: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 80vw;
+  margin-block-end: var(--spaceXs);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusLg);
+  background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowFloating);
+}
+
+.kc-bar-speech-hint-open {
+  display: block;
+}
+
 .kc-bar-level {
   display: flex;
   align-items: flex-end;

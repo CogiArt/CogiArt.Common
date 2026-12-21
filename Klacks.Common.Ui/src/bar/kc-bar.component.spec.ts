@@ -709,6 +709,7 @@ function fakeSpeech() {
   `,
 })
 class SpeechHostComponent {
+  readonly bar = viewChild.required<KcBarComponent>('bar');
   readonly fake = fakeSpeech();
   readonly speech = signal<SpeechInputController | null>(this.fake as unknown as SpeechInputController);
   readonly ownStatus = signal(false);
@@ -927,16 +928,133 @@ describe('KcBarComponent microphone', () => {
     expect(part(METER)).toBeNull();
   });
 
-  it('draws the speech message, the unreachable hint and the uncorrected mark', () => {
+  it('draws the speech message and the uncorrected mark in the row', () => {
     const { part, fake, settle, root } = setup();
-    fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
-    fake.localUnreachable.set(true);
+    fake.messageKey.set('bar.microphone-stop');
     fake.uncorrected.set(true);
     settle();
 
     expect(part(OWN_MESSAGE)).not.toBeNull();
-    expect(part('kc-speech-local-unreachable-hint')).not.toBeNull();
     expect(root.textContent).toContain('Not corrected');
+  });
+
+  describe('unreachable local speech service', () => {
+    const HINT = '.kc-bar-speech-hint';
+    const OPEN = 'kc-bar-speech-hint-open';
+    const unreachable = () => {
+      const context = setup();
+      context.fake.available.set(false);
+      context.fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+      context.fake.localUnreachable.set(true);
+      context.settle();
+      return context;
+    };
+    const fire = (element: Element, type: string) => element.dispatchEvent(new Event(type, { bubbles: type !== 'mouseenter' && type !== 'mouseleave' }));
+
+    it('keeps the long text out of the row: no inline message, the hint sits in a closed popover', () => {
+      const { part } = unreachable();
+
+      expect(part(OWN_MESSAGE)).toBeNull();
+      expect(part(HINT)).not.toBeNull();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+      expect(part(HINT + ' kc-speech-local-unreachable-hint')).not.toBeNull();
+    });
+
+    it('describes the microphone by the hint', () => {
+      const { part } = unreachable();
+
+      expect(part(HINT)!.id).not.toBe('');
+      expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(HINT)!.id);
+    });
+
+    it('opens on hover and closes when the pointer leaves', () => {
+      const { part, settle } = unreachable();
+      const wrap = part('.kc-bar-microphone-wrap')!;
+
+      fire(wrap, 'mouseenter');
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
+
+      fire(wrap, 'mouseleave');
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+    });
+
+    it('opens on keyboard focus and closes when the focus leaves', () => {
+      const { part, settle } = unreachable();
+      const wrap = part('.kc-bar-microphone-wrap')!;
+
+      fire(part(MIC)!, 'focusin');
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
+
+      fire(part(MIC)!, 'focusout');
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+      expect(wrap).not.toBeNull();
+    });
+
+    it('opens on a click of the disabled microphone, closes on a second click, and never presses the speech controller', () => {
+      const { part, fake, host, settle } = unreachable();
+
+      part<HTMLButtonElement>(MIC)!.click();
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
+
+      part<HTMLButtonElement>(MIC)!.click();
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+      expect(fake.press).not.toHaveBeenCalled();
+      expect(host.micPressed).not.toHaveBeenCalled();
+    });
+
+    it('closes on Escape without leaving the field', () => {
+      const { part, settle } = unreachable();
+      fire(part('.kc-bar-microphone-wrap')!, 'mouseenter');
+      settle();
+
+      part(MIC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      settle();
+
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+    });
+
+    it('locks the microphone like microphoneLocked even when the status still says ready: no press, no hold-to-talk', () => {
+      const { part, fake, host, settle } = unreachable();
+      fake.available.set(true);
+      fake.talkMode.set(true);
+      settle();
+
+      part<HTMLButtonElement>(MIC)!.click();
+
+      expect(part(MIC)!.getAttribute('aria-disabled')).toBe('true');
+      expect(fake.press).not.toHaveBeenCalled();
+      expect(host.bar().holdToTalk()).toBe(false);
+    });
+
+    it('closes a clicked-open popover on a click outside the microphone', () => {
+      const { part, settle } = unreachable();
+      part<HTMLButtonElement>(MIC)!.click();
+      settle();
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
+
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      settle();
+
+      expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
+    });
+
+    it('draws no hint once the service answers again', () => {
+      const { part, fake, settle } = unreachable();
+
+      fake.localUnreachable.set(false);
+      fake.available.set(true);
+      fake.messageKey.set(null);
+      settle();
+
+      expect(part(HINT)).toBeNull();
+      expect(part(MIC)!.getAttribute('aria-describedby')).toBeNull();
+    });
   });
 
   it('draws no message and no hint when there is nothing to say', () => {
@@ -947,18 +1065,18 @@ describe('KcBarComponent microphone', () => {
     expect(part('.kc-bar-uncorrected')).toBeNull();
   });
 
-  it('keeps its own message and hint next to status lines the app projects', () => {
+  it('keeps its own hint next to status lines the app projects', () => {
     const { part, fake, host, settle } = setup();
     fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
     fake.localUnreachable.set(true);
     settle();
-    expect(part(OWN_MESSAGE)).not.toBeNull();
+    expect(part('kc-speech-local-unreachable-hint')).not.toBeNull();
 
     host.ownStatus.set(true);
     settle();
 
     expect(part('#own-status')).not.toBeNull();
-    expect(part(OWN_MESSAGE)).not.toBeNull();
+    expect(part(OWN_MESSAGE)).toBeNull();
     expect(part('kc-speech-local-unreachable-hint')).not.toBeNull();
   });
 
@@ -991,12 +1109,27 @@ describe('KcBarComponent microphone', () => {
     expect(part(OWN_MESSAGE)).not.toBeNull();
   });
 
-  it('draws no microphone while the recognition is not available', () => {
+  it('draws the microphone while the recognition is not available, disabled and focusable', () => {
     const { part, fake, settle } = setup();
     fake.available.set(false);
     settle();
 
-    expect(part(MIC)).toBeNull();
+    const mic = part<HTMLButtonElement>(MIC)!;
+    expect(mic).not.toBeNull();
+    expect(mic.getAttribute('aria-disabled')).toBe('true');
+    expect(mic.disabled).toBe(false);
+    expect(mic.getAttribute('aria-label')).toBe('Speech input is not available');
+  });
+
+  it('presses nothing and emits nothing when the unavailable microphone is clicked', () => {
+    const { part, fake, host, settle } = setup();
+    fake.available.set(false);
+    settle();
+
+    part<HTMLButtonElement>(MIC)!.click();
+
+    expect(fake.press).not.toHaveBeenCalled();
+    expect(host.micPressed).not.toHaveBeenCalled();
   });
 
   it('draws no microphone without a speech controller', () => {

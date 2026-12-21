@@ -27,7 +27,7 @@
  *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
  * @param microphone - While the speech controller starts (the permission is asked) or sends (the recording is recognised), the microphone symbol is a spinning spinner with aria-busy and its own label; while it listens for an interruption (speech interruption, listening()) it has its own label and the active tone; a recording wins over both
  * @param microphoneLocked - True while an answer runs and the app wants no recording: the microphone icon is aria-disabled, a click, Enter or Space presses nothing and the space bar talks nothing; busy keeps its own meaning (default false)
- * @param multiline - True when the app projects a textarea (Shift+Enter inserts a line break, Enter sends): the row then aligns the icons and buttons to the bottom edge of the field instead of centring them (default false). The field's own growth (rows, maximum height) stays the app's styling
+ * @param multiline - True when the app projects a textarea (Shift+Enter inserts a line break, Enter sends): the row then aligns the icons and buttons to the bottom edge of the field instead of centring them (default false). The field grows with its text when the app puts kcBarGrow on it (see KcBarFieldDirective)
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
  *   talkStart, talkEnd and talkCancel into speech.talk(), speech.endTalk() and speech.cancel(), so the app wires nothing else
@@ -37,10 +37,11 @@
  * @param stopRequested - The stop button was used while busy
  * @param microphonePressed - The microphone button was used (click, Enter or Space), emitted after the speech controller was pressed and never while microphoneLocked; the app can react, for example by focusing its field (the class kc-bar-microphone stays, but the app needs no DOM lookup any more)
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
- * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot
+ * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot.
+ * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row
  */
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -63,6 +64,7 @@ import { kcBarRoleStyle } from './kc-bar-role-style.helper';
 import {
   KC_BAR_ESCAPE_KEY,
   KC_BAR_GRIP_HINT_ID_PREFIX,
+  KC_BAR_SPEECH_HINT_ID_PREFIX,
   KC_BAR_GRIP_KEYSHORTCUTS,
   KC_BAR_GRIP_STEP,
   KC_BAR_PHASE_IDLE,
@@ -83,7 +85,7 @@ let nextBarInstance = 0;
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onDocumentKeyDown($event)' },
+  host: { '(document:keydown)': 'onDocumentKeyDown($event)', '(document:click)': 'onDocumentClick($event)' },
 })
 export class KcBarComponent {
   readonly role = input.required<KcBarRoleName>();
@@ -124,9 +126,16 @@ export class KcBarComponent {
 
   readonly holdToTalk = computed(() => {
     const speech = this.speech();
-    return !this.busy() && !this.microphoneLocked() && speech !== null && speech.available() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
+    return !this.busy() && !this.microphoneLocked() && speech !== null && speech.available() && !speech.localUnreachable() && speech.talkMode() && speech.phase() === KC_BAR_PHASE_IDLE;
   });
-  protected readonly microphoneShown = computed(() => this.speech()?.available() === true);
+  protected readonly microphoneShown = computed(() => this.speech() !== null);
+  protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
+  protected readonly hintShown = computed(() => this.ownSpeechMessage() && this.speech()?.localUnreachable() === true);
+  private readonly hintHover = signal(false);
+  private readonly hintFocus = signal(false);
+  private readonly hintPinned = signal(false);
+  private readonly hintDismissed = signal(false);
+  protected readonly hintOpen = computed(() => !this.hintDismissed() && (this.hintHover() || this.hintFocus() || this.hintPinned()));
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
   protected readonly ownStatusShown = computed(() => this.speech() !== null && this.ownSpeechMessage());
   protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);
@@ -157,6 +166,9 @@ export class KcBarComponent {
     if (this.microphoneListening()) {
       return 'bar.microphone-listening';
     }
+    if (speech !== null && !this.microphoneAvailable()) {
+      return 'bar.microphone-unavailable';
+    }
     if (speech?.talkModeOffered !== true) {
       return 'bar.microphone';
     }
@@ -168,6 +180,7 @@ export class KcBarComponent {
   private readonly instance = nextBarInstance++;
   protected readonly rowId = KC_BAR_ROW_ID_PREFIX + this.instance;
   protected readonly gripHintId = KC_BAR_GRIP_HINT_ID_PREFIX + this.instance;
+  protected readonly hintId = KC_BAR_SPEECH_HINT_ID_PREFIX + this.instance;
   protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
 
   private activePointerId: number | null = null;
@@ -236,8 +249,47 @@ export class KcBarComponent {
     if (this.microphoneLocked()) {
       return;
     }
+    if (!this.microphoneAvailable()) {
+      this.toggleHint();
+      return;
+    }
     this.speech()?.press();
     this.microphonePressed.emit();
+  }
+
+  protected onHintHover(inside: boolean): void {
+    this.hintHover.set(inside);
+    this.hintDismissed.set(false);
+  }
+
+  protected onHintFocus(inside: boolean, event: Event): void {
+    const next = (event as FocusEvent).relatedTarget;
+    const wrap = (event.currentTarget as HTMLElement | null) ?? null;
+    if (!inside && next instanceof Node && wrap?.contains(next)) {
+      return;
+    }
+    this.hintFocus.set(inside);
+    this.hintDismissed.set(false);
+    if (!inside) {
+      this.hintPinned.set(false);
+    }
+  }
+
+  protected onDocumentClick(event: MouseEvent): void {
+    const target = event.target;
+    if (target instanceof Node && this.host.querySelector('.kc-bar-microphone-wrap')?.contains(target)) {
+      return;
+    }
+    this.hintPinned.set(false);
+  }
+
+  protected onHintEscape(event: Event): void {
+    if (!this.hintOpen()) {
+      return;
+    }
+    event.stopPropagation();
+    this.hintDismissed.set(true);
+    this.hintPinned.set(false);
   }
 
   protected onGripMouseDown(event: MouseEvent): void {
@@ -312,6 +364,16 @@ export class KcBarComponent {
       return;
     }
     this.escaped.emit();
+  }
+
+  private toggleHint(): void {
+    if (this.hintOpen()) {
+      this.hintDismissed.set(true);
+      this.hintPinned.set(false);
+    } else {
+      this.hintDismissed.set(false);
+      this.hintPinned.set(true);
+    }
   }
 
   private capturePointer(pointerId: number): void {

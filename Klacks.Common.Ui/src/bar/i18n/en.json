@@ -14,6 +14,7 @@
   "bar.microphone-stop": "Stop recording",
   "bar.microphone-talk-mode-off": "Talk mode off",
   "bar.microphone-talk-mode-on": "Talk mode on",
+  "bar.microphone-unavailable": "Speech input is not available",
   "bar.panel-close": "Close",
   "bar.panel-new": "New",
   "bar.role-label": "{{bar}}, role {{role}}",

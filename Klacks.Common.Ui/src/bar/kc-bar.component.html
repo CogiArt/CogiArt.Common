@@ -51,10 +51,9 @@
   @if (ownStatusShown()) {
     @if (speech(); as speech) {
       @if (speech.messageKey(); as key) {
-        <span class="kc-bar-speech-message" role="status">{{ key | translate: speech.messageParams() }}</span>
-      }
-      @if (speech.localUnreachable()) {
-        <kc-speech-local-unreachable-hint />
+        @if (!speech.localUnreachable()) {
+          <span class="kc-bar-speech-message" role="status">{{ key | translate: speech.messageParams() }}</span>
+        }
       }
     }
   }
@@ -63,19 +62,35 @@
   <ng-content select="[kcBarReplace]" />
   <ng-content select="[kcBarFieldActions]" />
   @if (microphoneShown()) {
-    <button
-      type="button"
-      class="kc-bar-microphone"
-      kcIconCommand
-      [tone]="microphoneTone()"
-      [label]="microphoneLabel() | translate"
-      [attr.aria-pressed]="microphoneOn()"
-      [attr.aria-busy]="microphoneWorking()"
-      [attr.aria-disabled]="microphoneLocked() ? 'true' : null"
-      (click)="onMicrophoneClick()"
+    <span
+      class="kc-bar-microphone-wrap"
+      role="presentation"
+      (mouseenter)="onHintHover(true)"
+      (mouseleave)="onHintHover(false)"
+      (focusin)="onHintFocus(true, $event)"
+      (focusout)="onHintFocus(false, $event)"
+      (keydown.escape)="onHintEscape($event)"
     >
-      <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
-    </button>
+      <button
+        type="button"
+        class="kc-bar-microphone"
+        kcIconCommand
+        [tone]="microphoneTone()"
+        [label]="microphoneLabel() | translate"
+        [attr.aria-pressed]="microphoneOn()"
+        [attr.aria-busy]="microphoneWorking()"
+        [attr.aria-disabled]="microphoneLocked() || !microphoneAvailable() ? 'true' : null"
+        [attr.aria-describedby]="hintShown() ? hintId : null"
+        (click)="onMicrophoneClick()"
+      >
+        <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
+      </button>
+      @if (hintShown()) {
+        <div class="kc-bar-speech-hint" [class.kc-bar-speech-hint-open]="hintOpen()" [id]="hintId">
+          <kc-speech-local-unreachable-hint />
+        </div>
+      }
+    </span>
     @if (recording()) {
       <div
         class="kc-bar-level"

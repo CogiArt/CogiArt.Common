@@ -14,6 +14,7 @@
   "bar.microphone-stop": "Aufnahme beenden",
   "bar.microphone-talk-mode-off": "Sprechmodus aus",
   "bar.microphone-talk-mode-on": "Sprechmodus ein",
+  "bar.microphone-unavailable": "Spracheingabe ist nicht verfügbar",
   "bar.panel-close": "Schliessen",
   "bar.panel-new": "Neu",
   "bar.role-label": "{{bar}}, Rolle {{role}}",
