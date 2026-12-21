@@ -1,11 +1,11 @@
 {
-  "testOnly": "Generated once by the reference app's own code for tests; the key ring next to this file is a throwaway TEST key that protects nothing else.",
+  "testOnly": "protectedTotpSecret re-protected on 2026-12-21 with the same test key ring under the renamed application name and purpose (rename step 1). Generated once by the reference app's own code for tests; the key ring next to this file is a throwaway TEST key that protects nothing else.",
   "source": "CogiArt.Auditus 29f480b2 (origin/main), real code compiled from the read-only clone",
   "generatedWith": "A scratch console project that compiled these reference-app files unchanged: Infrastructure/Security/DataProtectionSecretProtector.cs, Infrastructure/Security/AspNetOwnerPasswordHasher.cs, Application/Services/OwnerSecondFactor.cs (Protect, NewRecoveryCodes), Domain/Services/Base32.cs, Domain/Services/Totp.cs, Domain/Services/RecoveryCodes.cs and their constants; key ring: AddDataProtection().SetApplicationName(\"CogiArt.Auditus\").PersistKeysToFileSystem(folder), keys not encrypted at rest (the app encrypts them with DPAPI or a certificate, which does not change the payload).",
   "applicationName": "CogiArt.Auditus",
   "purpose": "CogiArt.Auditus.Secrets.v1",
   "base32Secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
-  "protectedTotpSecret": "CfDJ8PXkM3RFuGhOoexzEPi91Rage7GdDDU_Yo4O8YO0SsLQy5konkX8wl1eZSnRk7BzV8tcrA6jC8e632ROBXZ-G8XP85XTtg-CbSVHS_MA5ZXwAAMfuFZ0r9x4UM3YoSaDN1HcMmn2qV9NqK2-smk6SeoIJD_Ru2C5bQoWS7uxR5Xz",
+  "protectedTotpSecret": "CfDJ8PXkM3RFuGhOoexzEPi91RaVdh_sSH4i_nghhNa3ZEzmtSKrQ0BtAaP39X978vQYt5UapWXzl5U1u3caNurtKCx_ckZnKIxCHOoK6cml4ccT2BbPm903HO_9KMT0pyxsTKSZ_2kErNtl6W9f0LhtaBEgR7EBaGm1W--lB5OluH7c",
   "instantUtc": "2026-12-18T08:00:00Z",
   "step": 59919360,
   "codesByStep": {

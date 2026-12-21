@@ -100,7 +100,7 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-cogiart-common-shared-setting
   - `@cogiart/common/theme`: `ThemeService { theme: Signal<ThemeMode>; start(): void; setTheme(mode: ThemeMode): void }`, `THEME_OPTIONS`.
   - `@cogiart/common/language`: `LanguageService { language: Signal<UiLanguage>; start(): Observable<unknown>; setLanguage(l: UiLanguage): void }` (falls back to the first supported language when stored/browser language is not supported; `en` if supported, else first).
   - `@cogiart/common/appearance`: `PreferenceSyncService { failures: Observable<string>; load(): void; changeTheme(t): void; changeLanguage(l): void }`, `<kc-appearance-card>` (Auditus markup/classes/ids with `kc-` prefix instead of `profile-custom-setting-`, language list = supported languages, calls `languageHooks.changed(lang)` if given).
-- Storage keys: `${storagePrefix}theme`, `${storagePrefix}language` (Auditus passes `'distill.'`).
+- Storage keys: `${storagePrefix}theme`, `${storagePrefix}language` (Auditus passes `'auditus.'`).
 
 - [x] Step 1: Copy and adapt specs first: theme (stored known, stored unknown → system preference), language (`fr` stored with supported `['de','en']` → falls back, no write), sync (Auditus' reconcile cases), card (renders 8 themes, only supported languages, change calls sync + optional hook, renders without hook/extras), loader (library keys present, app key overrides library key), `required app keys missing → spec lists them` helper `missingAppKeys(appTranslations): string[]`.
 - [x] Step 2: `npx ng test --watch=false` → FAIL.

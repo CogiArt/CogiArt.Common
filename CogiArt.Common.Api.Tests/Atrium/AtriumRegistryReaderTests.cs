@@ -20,9 +20,9 @@ public class AtriumRegistryReaderTests
         var registry = result.Document!;
         registry.Postgres.Port.ShouldBe(5580);
         registry.Postgres.Major.ShouldBe(19);
-        registry.Postgres.PendingMajor!.AppsBelow.ShouldBe(["auditus"]);
+        registry.Postgres.PendingMajor!.AppsBelow.ShouldBe(["distill"]);
         registry.Stt!.Url.ShouldBe("http://127.0.0.1:5575/");
-        registry.Apps.Select(app => app.Id).ShouldBe(["dictor", "auditus"]);
+        registry.Apps.Select(app => app.Id).ShouldBe(["pennino", "distill"]);
         registry.Apps[0].Models.ShouldBe(["parakeet-tdt-0.6b-v3-int8", "ribbon-1-int8"]);
         registry.Backup.RecoveryKey.State.ShouldBe(AtriumRecoveryKeyState.Confirmed);
         registry.Backup.LastNightlySuccess.ShouldNotBeNull();
@@ -83,11 +83,11 @@ public class AtriumRegistryReaderTests
     {
         var registry = AtriumRegistryReader.Parse(Golden("registry-full.json")).Document!;
 
-        AtriumNotices.From(registry, "dictor", Now).ShouldBeEmpty();
-        AtriumNotices.From(registry, "auditus", Now).Select(notice => notice.Kind).ShouldBe([AtriumNoticeKind.PostgresMajorPending]);
-        AtriumNotices.From(registry, "dictor", Now.AddDays(3)).Select(notice => notice.Kind).ShouldBe([AtriumNoticeKind.NightlyBackupStale]);
+        AtriumNotices.From(registry, "pennino", Now).ShouldBeEmpty();
+        AtriumNotices.From(registry, "distill", Now).Select(notice => notice.Kind).ShouldBe([AtriumNoticeKind.PostgresMajorPending]);
+        AtriumNotices.From(registry, "pennino", Now.AddDays(3)).Select(notice => notice.Kind).ShouldBe([AtriumNoticeKind.NightlyBackupStale]);
         var noKey = AtriumRegistryReader.Parse(Golden("registry-empty.json")).Document!;
-        AtriumNotices.From(noKey, "dictor", Now).Select(notice => notice.Kind)
+        AtriumNotices.From(noKey, "pennino", Now).Select(notice => notice.Kind)
             .ShouldBe([AtriumNoticeKind.RecoveryKeyMissing, AtriumNoticeKind.NightlyBackupStale]);
     }
 
@@ -96,12 +96,12 @@ public class AtriumRegistryReaderTests
     {
         var registry = AtriumRegistryReader.Parse(Golden("registry-full.json")).Document!;
 
-        var settings = AtriumSpeechSettings.For(registry, "dictor")!;
+        var settings = AtriumSpeechSettings.For(registry, "pennino")!;
 
         settings.LocalSttUrl.ShouldBe("http://127.0.0.1:5575/");
         settings.Models.ShouldBe(["parakeet-tdt-0.6b-v3-int8", "ribbon-1-int8"]);
         AtriumSpeechSettings.For(registry, "unknown").ShouldBeNull();
-        AtriumSpeechSettings.For(AtriumRegistryReader.Parse(Golden("registry-empty.json")).Document!, "dictor").ShouldBeNull();
+        AtriumSpeechSettings.For(AtriumRegistryReader.Parse(Golden("registry-empty.json")).Document!, "pennino").ShouldBeNull();
     }
 
     [Test]

@@ -33,7 +33,7 @@ Date: 2026-12-18. Written on PC 2 for PC 1 and the owner. **Analysis only: nothi
    byte-identical (`D:Application/Services/OwnerSessionTokens.cs:17-24`, `L:Auth/Sessions/OwnerSessionTokens.cs`). The cookie itself is an
    ASP.NET cookie-auth ticket encrypted by Data Protection with the **scheme name** in its purpose chain. Survival needs
    `Auth.SchemeName = "Cookies"` (Auditus uses `CookieAuthenticationDefaults.AuthenticationScheme`,
-   `D:Presentation/Security/SessionAuthenticationSetup.cs:32`), `Auth.SessionClaimType = "distill:sid"`, `Auth.CookieName =
+   `D:Presentation/Security/SessionAuthenticationSetup.cs:32`), `Auth.SessionClaimType = "auditus:sid"`, `Auth.CookieName =
    "auditus_session"` (`D:Presentation/Constants/SessionCookie.cs:13-16`) and the same key ring/application name. A forced sign-out is an
    acceptable fallback (section 3).
 5. **Passkeys need a library port that does not exist** [read]. `OwnerSessionIssuer.OpenAsync` requires a `verifiedPasswordHash`
@@ -101,13 +101,13 @@ The library ships **no** migrations for apps (only its demo has some); each app 
 |---|---|---|
 | Scheme | `Cookies` (`SessionAuthenticationSetup.cs:32`), default scheme + fallback policy (:48-49) | `CogiArtCommonOwner` default, settable `Auth.SchemeName`; registered with `AddCookie(schemeName)`, no default scheme set (`L:Auth/AuthServiceCollectionExtensions.cs:61`) |
 | Cookie | `auditus_session` / internet `__Host-auditus_session`, HttpOnly, SameSite Strict, `SameAsRequest`, 7 d, not sliding | `owner_session` default, settable base name; `KcHostingCookies.Apply` gives `__Host-<name>` + Secure in server mode, plain name locally; 7 d, not sliding |
-| Claim | `distill:sid`, name `owner` | `kc:sid` default, settable; name `owner` |
+| Claim | `auditus:sid`, name `owner` | `kc:sid` default, settable; name `owner` |
 | Token / hash | 32 bytes Base64url; lower-hex SHA-256, `char(64)`, check `^[0-9a-f]{64}$` | identical |
 | Lifetimes | idle 48 h, absolute 7 d, fresh 15 min, touch 60 s, max 10, retention 30 d | identical (`L:Auth/Sessions/OwnerSessionDefaults.cs`) |
 | CSRF | `X-Auditus-Request: 1` on every write (`RequestGuardMiddleware.cs:61-64`), `Sec-Fetch-Site: cross-site` 403, internet-mode foreign Origin 403 | Hosting Origin rule (writes + WebSocket upgrades); the app's own header rule stays (README 10 item 6) |
 | Passkey cookie | `__Host-auditus_webauthn`, 5 min (`PasskeyCookie.cs:12`) | none; must stay in `OriginRuleCookieNames` |
 
-Change in Auditus: `Auth.SchemeName = "Cookies"`, `Auth.SessionClaimType = "distill:sid"`, `Auth.CookieName = "auditus_session"`;
+Change in Auditus: `Auth.SchemeName = "Cookies"`, `Auth.SessionClaimType = "auditus:sid"`, `Auth.CookieName = "auditus_session"`;
 remove `AddAuditusSession`'s `AddCookie` (a second `Cookies` registration throws) and keep its policies re-pointed to that scheme
 (`AuditusFreshSignIn` → the library's `RequireFreshOwnerSignIn()` where equivalent; headers change from `X-Auditus-Fresh-Sign-In` /
 `X-Auditus-Restricted` to `X-Kc-Fresh-Sign-In` / `X-Kc-Restricted` → **UI change**, see section 6). Keep `X-Auditus-Request`.

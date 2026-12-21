@@ -29,7 +29,7 @@ API (`CogiArt.Common.Api`, one folder per area, same split; `Speech` references 
 | `KC_NOTIFIER` (success/error toast, translated text) | `ToastService` | none (required) |
 | `KC_DIALOG_OPENER` (open modal guarded; from `@cogiart/common/core/dialog` since 2026-12-18) | `openGuardedDialog` | plain `NgbModal.open` |
 | `KC_EXPLANATION_EXTRAS` (optional read-aloud + explain button rendered in `kc-explanation`) | Dodi speech + explain | none (text only) |
-| `KC_STORAGE_PREFIX` | `'distill.'` (keeps `auditus.theme`, `auditus.language` …) | required |
+| `KC_STORAGE_PREFIX` | `'auditus.'` (keeps `auditus.theme`, `auditus.language` …) | required |
 | `KC_LLM_HOOKS.afterAiStep()` | `ChannelSetupGuideService.offerAfterAiStep()` | no-op |
 | `KC_LANGUAGE_HOOKS.changed(lang)` | owner-notification language sync | no-op |
 | `KC_APP_TEXT_KEYS` (privacy, intro, readiness, empty-model texts per area) | Auditus keys with mail wording | library neutral keys |

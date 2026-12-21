@@ -1,6 +1,6 @@
 # CogiArt.Common
 
-Shared settings building block for the Klacks apps: **four settings areas plus the speech runtime**. The areas are colour scheme,
+Shared settings building block for the CogiArt apps: **four settings areas plus the speech runtime**. The areas are colour scheme,
 UI language, language model (LLM) and speech, and each one uses the settings tiles of Auditus. Every app compiles the shared parts
 into itself, so each app stays buildable and shippable on its own. App names and app-specific texts always come from the including
 app; the library never names an app.
@@ -229,7 +229,7 @@ Angular 22 and rxjs 7. An npm `file:` dependency with `preserveSymlinks` might b
 
 ```ts
 provideCogiArtCommon({
-  storagePrefix: 'distill.',          // keeps existing keys auditus.theme / auditus.language
+  storagePrefix: 'auditus.',          // keeps existing keys auditus.theme / auditus.language
   appName: 'CogiArt Auditus',          // used in texts such as "{{appName}} could not save …"
   supportedLanguages: ['de', 'en', 'fr', 'it'],   // Dictor: ['de', 'en']
   fallbackLanguage: 'de',             // optional, see below
@@ -709,7 +709,7 @@ What else changes for Auditus when it switches to the library:
 - After the app has sent the text, call `resetCorrection()`: it clears `lastCorrection()` and `uncorrected()`, so the mark does not
   stay on an empty field (it is also cleared when the next recording begins).
 - Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`, `barge-in`
-  (`on`/`off`, default off), `expandedExplanations` (Auditus' existing keys with `storagePrefix: 'distill.'`).
+  (`on`/`off`, default off), `expandedExplanations` (Auditus' existing keys with `storagePrefix: 'auditus.'`).
 
 #### UI voice output (`@cogiart/common/speech`, S2)
 

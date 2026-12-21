@@ -49,9 +49,9 @@ describe('PreferenceStorageService', () => {
     expect(storage.read('theme')).toBeNull();
   });
 
-  it('storage_keys_with_prefix_auditus_dot_equal_distills_keys', () => {
+  it('storage_keys_with_prefix_auditus_dot_equal_auditus_keys', () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [kcTestConfig({ storagePrefix: 'distill.' })] });
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ storagePrefix: 'auditus.' })] });
     const prefixed = TestBed.inject(PreferenceStorageService);
 
     for (const key of ['speech-pause-ms', 'talk-mode', 'audio-input-device', 'audio-input-label', 'expandedExplanations'] as const) {

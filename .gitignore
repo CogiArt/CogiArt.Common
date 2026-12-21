@@ -485,9 +485,6 @@ $RECYCLE.BIN/
 keyring/
 
 # Angular UI
-CogiArt.Auditus.Ui/dist/
-CogiArt.Auditus.Ui/.angular/
-CogiArt.Auditus.Ui/out-tsc/
 
 # CogiArt.Common
 node_modules/

@@ -14,6 +14,7 @@
  * provider.key-hint-add, provider.key-switches-on. readiness.short and readiness.link are used only by app pages and are not in the
  * library; the general, polling and briefing cards stay in the app.
  */
+import { namesAProduct } from '../testing/product-names.testing';
 import { missingRequiredAppKeys } from '../core';
 import { TEST_APP_CATALOGUES } from '../testing/kc-translation.testing';
 import { LLM_REQUIRED_APP_KEYS } from './required-app-keys.constants';
@@ -22,7 +23,6 @@ import llmEn from './i18n/en.json';
 import llmFr from './i18n/fr.json';
 import llmIt from './i18n/it.json';
 
-const PRODUCT_NAMES: readonly string[] = ['auditus', 'dictor', 'dodi', 'klacksy'];
 
 describe('LLM_REQUIRED_APP_KEYS', () => {
   it('lists the thirteen texts every app words itself', () => {
@@ -55,6 +55,6 @@ describe('LLM_REQUIRED_APP_KEYS', () => {
   ] as const)('the library catalogues hold no required app key and no product name (%s)', (_language, catalogue) => {
     const texts = catalogue as Readonly<Record<string, string>>;
     expect(LLM_REQUIRED_APP_KEYS.filter((key) => key in texts)).toEqual([]);
-    expect(Object.entries(texts).filter(([, text]) => PRODUCT_NAMES.some((name) => text.toLowerCase().includes(name)))).toEqual([]);
+    expect(Object.entries(texts).filter(([, text]) => namesAProduct(text))).toEqual([]);
   });
 });

@@ -89,7 +89,7 @@ the server profile in a container as in the kit.
 
 **What Dictor has** [read]: `owner_account` (id = 1, password_hash, created_utc, password_changed_utc), `owner_session` (hash of a
 32-byte token, idle 48 h, absolute 7 d, at most 10; `P:Domain/Constants/OwnerSessionDefaults.cs:13-17`, the library's numbers), cookie
-`dictor_session`, scheme `Cookies`, claim `pennino:sid` (`P:Presentation/Constants/SessionCookie.cs:12-15`,
+`dictor_session`, scheme `Cookies`, claim `dictor:sid` (`P:Presentation/Constants/SessionCookie.cs:12-15`,
 `P:Presentation/Security/SessionAuthenticationSetup.cs:25-43`, fallback policy = owner session). In-memory `LoginBrake`
 (`P:Application/Services/LoginBrake.cs:13`). Anonymous setup while no owner exists
 (`P:Application/Handlers/SetupOwnerCommandHandler.cs:29-52`). There is no TOTP, recovery code, sign-in log or persistent brake.
@@ -116,7 +116,7 @@ the server profile in a container as in the kit.
 - Order: (1) back up the database; (2) apply `LibraryAuth` in local mode on a copy of the owner's database; (3) sign in with the old
   password; (4) only then delete the old code paths in the same release. Rows of `owner_session` survive, but the cookie changes
   scheme, name and claim, so **every open session ends once** (one sign-in again in the shell). Keeping the cookie (`Auth.SchemeName =
-  "Cookies"`, `CookieName = "dictor_session"`, `SessionClaimType = "pennino:sid"`) is possible but unproven and only buys one
+  "Cookies"`, `CookieName = "dictor_session"`, `SessionClaimType = "dictor:sid"`) is possible but unproven and only buys one
   sign-in. Recommendation: accept the one sign-in.
 
 **Owner carry-over (recommendation):** local mode keeps the existing password (same hash format, no action). **A new server starts
@@ -174,7 +174,7 @@ endpoint convention, `L:Devices/Auth/KcDeviceEndpoints.cs:20`), calling the exis
   plus 60 s of preview). A phone on mobile data should rather get 202 + polling. **This needs a decision**: [not verified] whether
   the order command can run as a job like the MCP jobs.
 - The phone client must send `X-Dictor-Request: 1` (Dictor's write rule, `P:Presentation/Middleware/RequestGuardMiddleware.cs:36`)
-  and no `Origin` (`RefuseAny`). It stores the token in the OS keystore. The deep link `pennino://pair?server=..&code=..` works only
+  and no `Origin` (`RefuseAny`). It stores the token in the OS keystore. The deep link `dictor://pair?server=..&code=..` works only
   once a client registers the scheme; until then the owner types the code.
 - **Not allowed from a device:** every owner route (the library guard `DevicesGuards.EndpointViolations` enforces this; add it as a
   Dictor test), `/mcp` (the device token is not an MCP token), and pairing another device.
@@ -191,7 +191,7 @@ buffering off both ways and 75 s. Dictor deltas, **all unproven** (the kit prove
 
 ```nginx
 upstream dictor_api { server unix:/run/dictor/api.sock; keepalive 16; }
-# server block as kit, server_name pennino.<domain>; client_max_body_size 1m; default timeouts as kit
+# server block as kit, server_name dictor.<domain>; client_max_body_size 1m; default timeouts as kit
 location ~ ^/api/orders(/[0-9a-f-]{36}/messages)?$ {        # multipart: 5 x 10 MB + 1 MB framing (AttachmentRequestLimits.cs:15)
     client_max_body_size 52m;  client_body_timeout 60s;
     proxy_read_timeout 240s;   proxy_send_timeout 240s;      # 120 s planning + render + 60 s preview (api.md:109)
@@ -246,7 +246,7 @@ no separate UI container. TLS: certbot on the host or an ACME container writes i
 `setup-code.txt` excluded; the key ring certificate and its password live in the password manager (without both, the LLM keys and the
 TOTP secret are lost). **Updates:** pinned image tags; before each update a backup is mandatory; `docker compose pull && up -d`. The
 migrations run at API start (`P:Program.cs:65`): a failing migration stops the API, the fix is the previous tag plus a restore.
-**Native mapping:** systemd unit as R:1465-1468 (`RuntimeDirectory=pennino`, `UMask=0077`, `Group=dictor-proxy`); the same nginx
+**Native mapping:** systemd unit as R:1465-1468 (`RuntimeDirectory=dictor`, `UMask=0077`, `Group=dictor-proxy`); the same nginx
 block (or a Caddy site on the Auditus host, Q1); apt LibreOffice; Stt native.
 
 ## 8. Packages, risks, owner questions
@@ -282,7 +282,7 @@ block (or a Caddy site on the Auditus host, Q1); apt LibreOffice; Stt native.
 - **Q1 Where and how?** Auditus host (Caddy + native, shared Stt, [P-plan]) **or** a VM of its own (nginx + Compose + own Stt, this
   brief). Recommendation: **a VM of its own** (about 8 GB). The proven nginx kit applies 1:1, nothing on the Auditus host changes, and
   the "no Docker" rule was about the Auditus host. Cost: one more server to run and its Stt RAM.
-- **Q2 Host name:** `pennino.klacks-software.ch` needs explicit A/AAAA records (the wildcard points to Klacks production, [P-plan]
+- **Q2 Host name:** `dictor.klacks-software.ch` needs explicit A/AAAA records (the wildcard points to Klacks production, [P-plan]
   6). That is the owner's step at Hostpoint.
 - **Q3 What is the phone?** Recommendation: the phone browser with the owner sign-in first (no Devices code). Device pairing (P7/P8)
   only once a native client is decided. If a device is built: scopes as section 4, and the preview only with `all-orders`.

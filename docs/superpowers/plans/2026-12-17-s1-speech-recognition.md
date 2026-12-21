@@ -346,7 +346,7 @@ UI (`CogiArt.Common.Ui/src/`, new entry `@cogiart/common/speech` → `speech/ind
   - `kc_explanation_renders_without_extras_and_passes_topic_and_text_to_extras`.
   - `missingAppKeys_lists_the_six_speech_keys_for_an_empty_app_file`.
   - Copy Auditus' `speech-cards-no-address.guard.spec.ts` as `src/guards/speech-cards-no-address.guard.spec.ts` (no card shows an address or key field), and the specs of `error-key.helper`, `load-answer.helper`, `microphone-access.service`, `microphone-failure.helper`.
-  - `storage_keys_with_prefix_auditus_dot_equal_distills_keys` (`auditus.speech-pause-ms`, `auditus.talk-mode`, `auditus.audio-input-device`, `auditus.audio-input-label`, `auditus.expandedExplanations`).
+  - `storage_keys_with_prefix_auditus_dot_equal_auditus_keys` (`auditus.speech-pause-ms`, `auditus.talk-mode`, `auditus.audio-input-device`, `auditus.audio-input-label`, `auditus.expandedExplanations`).
 - [x] **Step 2: Run** `cd CogiArt.Common.Ui && npx ng test --watch=false` → FAIL.
 - [x] **Step 3: Implement** by copying the Auditus files; `ToastService` → `KC_NOTIFIER`, `ExplanationComponent` → `kc-explanation`, `StorageKeys` → prefixed `KcStorageKey`, `ApiRoutes` → `KC_API_BASE` + `speech-routes.constants.ts`.
 - [x] **Step 4: Run** `npx ng test --watch=false` and `npx ng lint` → PASS (guards: product name, style tokens, i18n catalogue, one type per file).

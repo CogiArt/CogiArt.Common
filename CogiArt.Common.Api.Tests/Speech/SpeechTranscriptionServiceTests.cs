@@ -145,7 +145,7 @@ public class SpeechTranscriptionServiceTests
 
         var result = await _handler.TranscribeAsync(_wav, Language, correct, CancellationToken.None);
 
-        result.Text.ShouldBe("Distillheard again");
+        result.Text.ShouldBe("Auditusheard again");
         await _refiner.Received(1).RefineAsync(Heard, Language, correct, false, Arg.Any<CancellationToken>());
     }
 

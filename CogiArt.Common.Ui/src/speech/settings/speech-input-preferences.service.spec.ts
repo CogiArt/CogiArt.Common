@@ -93,7 +93,7 @@ describe('SpeechInputPreferencesService', () => {
 
   it('storage_key_with_prefix_auditus_dot_is_auditus_barge_in', async () => {
     globalThis.localStorage.setItem('auditus.barge-in', 'on');
-    configure('distill.');
+    configure('auditus.');
     const preferences = TestBed.inject(SpeechInputPreferencesService);
 
     expect(preferences.bargeIn()).toBe(true);
@@ -152,9 +152,9 @@ describe('SpeechInputPreferencesService', () => {
     expect(globalThis.localStorage.getItem(TALK_MODE_KEY)).toBe('off');
   });
 
-  it('reads and writes the keys an app with the prefix "distill." already has', async () => {
+  it('reads and writes the keys an app with the prefix "auditus." already has', async () => {
     globalThis.localStorage.setItem('auditus.speech-pause-ms', '1800');
-    configure('distill.');
+    configure('auditus.');
     const preferences = TestBed.inject(SpeechInputPreferencesService);
 
     expect(preferences.pauseMs()).toBe(1800);

@@ -66,7 +66,7 @@ public class KcLlmOptionsTests
         StartFails(options => options.MaxResponseBytes = maxBytes).ShouldContain(KcLlmOptions.InvalidMaxResponseBytesMessage);
 
     [Test]
-    public void The_defaults_are_distills_behaviour()
+    public void The_defaults_are_auditus_behaviour()
     {
         var options = new KcLlmOptions();
 
