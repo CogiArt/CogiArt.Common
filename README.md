@@ -131,7 +131,7 @@ submodule at `<app repo>/common/`, with this repo's content directly inside `com
 ### 1. Submodule
 
 ```
-git submodule add https://github.com/HeribertG/CogiArt.Common.git common
+git submodule add https://github.com/CogiArt/CogiArt.Common.git common
 git -C common checkout <commit>      # pin a reviewed commit
 git add common && git commit
 ```

@@ -1,6 +1,6 @@
 # CogiArt.Common: shared building block of Auditus, Dictor and Ratio (overview, state 2026-12-18)
 
-Repository `HeribertG/CogiArt.Common` (public, AGPL-3.0-only), worked on by PC 2 (OLDHOERBI) directly on `main`. Apps include it as a
+Repository `CogiArt/CogiArt.Common` (public, AGPL-3.0-only), worked on by PC 2 (OLDHOERBI) directly on `main`. Apps include it as a
 submodule and compile the sources themselves (.NET 10 library `CogiArt.Common.Api`, Angular sources `@cogiart/common/<entry>`); the
 library never names an app. Klacks itself does not use CogiArt.Common. The README is the reference; this entry is the map.
 
@@ -51,5 +51,5 @@ internal networks only, no published ports, `down -v` and image removal always.
 - `docs/proposals/2026-12-18-dictor-windows-installer-gaps.md`: Dictor installer vs. Auditus. Its recommendations on an own
   PostgreSQL and an own Stt per app are superseded by Atrium.
 - `docs/proposals/2026-12-18-auditus-auth-hosting-switch.md`: Auditus onto lib Auth/Hosting (deferred).
-- Atrium (shared PostgreSQL + Stt per machine for Auditus, Dictor, Ratio) has its own repo `HeribertG/CogiArt.Atrium` and its own
+- Atrium (shared PostgreSQL + Stt per machine for Auditus, Dictor, Ratio) has its own repo `CogiArt/CogiArt.Atrium` and its own
   knowledge entry; CogiArt.Common will only hold the app-side runtime client for it.

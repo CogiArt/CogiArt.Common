@@ -19,7 +19,7 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-cogiart-common-shared-setting
 
 ## Global Constraints
 
-- Repo `C:\Repos\CogiArt.Common`, GitHub `HeribertG/CogiArt.Common`, public, AGPL-3.0-only (LICENSE = Auditus' unchanged GNU text). Push only `main`, no tags, no deploys.
+- Repo `C:\Repos\CogiArt.Common`, GitHub `CogiArt/CogiArt.Common`, public, AGPL-3.0-only (LICENSE = Auditus' unchanged GNU text). Push only `main`, no tags, no deploys.
 - Never commit to CogiArt.Auditus, CogiArt.Dictor or the super-repo (except the hand-off's "Ergebnis" at the very end).
 - First line of every `.cs`/`.ts`: `// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only`, no BOM, then an English summary doc comment (exempt: specs, interfaces/models with only members, barrels).
 - One top-level type per file, file name = type name; English comments only; no magic strings/numbers (constants); no text names "Auditus" or "Dictor" inside `CogiArt.Common.Api/` or `CogiArt.Common.Ui/src/`.
@@ -54,7 +54,7 @@ the hand-off `docs/superpowers/handoffs/2026-12-17-cogiart-common-shared-setting
 - [x] Step 1: Copy Auditus' `CopyrightHeaderGuardTests` and the one-type rule from `AssistantCodeShapeRules`, re-anchored to `CogiArt.Common.Api/`; ProductNameGuard asserts no file under `CogiArt.Common.Api/` or `CogiArt.Common.Ui/src/` contains `Auditus` or `Dictor` (case-insensitive) outside specs/testing.
 - [x] Step 2: Copy Auditus Ui guards `copyright-header.guard.spec.ts` and `one-class-interface-per-file.guard.spec.ts` (+ testing helpers), re-anchored; add `product-name.guard.spec.ts`.
 - [x] Step 3: Run `dotnet test CogiArt.Common.slnx` → guards PASS (0 product files). Run `npm ci && npx ng test --watch=false` in `CogiArt.Common.Ui` → PASS.
-- [x] Step 4: Create the GitHub repo (`gh repo create HeribertG/CogiArt.Common --public`), commit "chore: scaffold CogiArt.Common with guards", push `main`.
+- [x] Step 4: Create the GitHub repo (`gh repo create CogiArt/CogiArt.Common --public`), commit "chore: scaffold CogiArt.Common with guards", push `main`.
 
 ### Task 2: API area "Preferences" (theme + UI language)
 

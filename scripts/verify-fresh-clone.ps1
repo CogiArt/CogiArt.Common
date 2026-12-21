@@ -11,7 +11,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Source = 'https://github.com/HeribertG/CogiArt.Common.git',
+    [string]$Source = 'https://github.com/CogiArt/CogiArt.Common.git',
     [string]$Ref = 'origin/main',
     [string]$VerifyRoot = 'C:\Repos\_verify'
 )
