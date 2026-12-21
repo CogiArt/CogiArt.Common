@@ -7,7 +7,7 @@
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
- * @param conversationShown - Whether the conversation is shown (aria-pressed and aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
+ * @param conversationShown - Whether the conversation is shown (aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
  * @param showGrip - False does not render the grip (and its hint), so no move output fires; an app without a shell has nothing to move (default true)
  * @param showFold - False does not render the fold button (default true)
  * @param showConversation - False does not render the conversation toggle (default true)

@@ -118,7 +118,6 @@
       kcIconCommand
       [tone]="conversationShown() ? 'active' : 'default'"
       [label]="(conversationShown() ? 'bar.conversation-hide' : 'bar.conversation-show') | translate"
-      [attr.aria-pressed]="conversationShown()"
       [attr.aria-expanded]="conversationShown()"
       [attr.aria-controls]="transcriptId()"
       (click)="conversationToggled.emit()"

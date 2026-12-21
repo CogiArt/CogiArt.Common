@@ -436,16 +436,16 @@ describe('KcBarComponent', () => {
   });
 
   describe('conversation toggle', () => {
-    it('reflects conversationShown in aria-pressed and the label, and emits conversationToggled', () => {
+    it('reflects conversationShown in aria-expanded and the label, without aria-pressed, and emits conversationToggled', () => {
       const { part, host, fixture } = setup();
       const toggle = part<HTMLButtonElement>('.kc-bar-conversation');
 
-      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.hasAttribute('aria-pressed')).toBe(false);
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
       expect(toggle.getAttribute('aria-label')).toBe('Show conversation');
       host.shown.set(true);
       fixture.detectChanges();
-      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(toggle.hasAttribute('aria-pressed')).toBe(false);
       expect(toggle.getAttribute('aria-expanded')).toBe('true');
       expect(toggle.getAttribute('aria-label')).toBe('Hide conversation');
       toggle.click();
