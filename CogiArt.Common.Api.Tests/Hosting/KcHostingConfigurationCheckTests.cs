@@ -77,7 +77,7 @@ public class KcHostingConfigurationCheckTests
     [TestCase("https://app.example.org/?x=1")]
     [TestCase("https://app.example.org/#top")]
     [TestCase("https://user:pw@app.example.org")]
-    [TestCase("https://5.222.34.170")]
+    [TestCase("https://203.0.113.10")]
     [TestCase("https://[2a01:4f9::1]")]
     [TestCase("app.example.org")]
     [TestCase("ftp://app.example.org")]
