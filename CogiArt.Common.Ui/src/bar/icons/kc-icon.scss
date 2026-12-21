@@ -23,3 +23,7 @@ svg {
 path {
   stroke-width: var(--kcRoleIconStroke);
 }
+
+:host(.kc-icon-listen) path {
+  stroke-width: calc(var(--kcRoleIconStroke) / var(--kcRoleIconEarScale));
+}

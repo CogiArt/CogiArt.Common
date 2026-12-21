@@ -5,6 +5,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { KC_ICON_EAR_SCALE, KC_ICON_VIEW_BOX } from './kc-icon.constants';
 import { KcIconBrainComponent } from './kc-icon-brain.component';
 import { KcIconEarComponent } from './kc-icon-ear.component';
 import { KcIconMouthComponent } from './kc-icon-mouth.component';
@@ -105,5 +106,37 @@ describe('the role icon size and stroke', () => {
       const host = render(type);
       expect(host.querySelector('svg')!.hasAttribute('style')).toBe(false);
     }
+  });
+});
+
+const BOX_CENTRE = 12;
+const OWNER_BOXES = { ear: { width: 11, height: 16.05 }, mouth: { width: 17 }, brain: { width: 16 } };
+const MIN_WIDTH_RATIO = 0.85;
+const STROKE_UNITS = 2;
+const BOX_EDGE = 24;
+
+describe('the ear icon fills its box like mouth and brain', () => {
+  it('wraps the two owner paths in one group scaled about the centre by the named constant', () => {
+    const svg = render(KcIconEarComponent).querySelector('svg')!;
+    const group = svg.querySelector(':scope > g')!;
+    expect(group.getAttribute('transform')).toBe(`translate(${BOX_CENTRE} ${BOX_CENTRE}) scale(${KC_ICON_EAR_SCALE}) translate(-${BOX_CENTRE} -${BOX_CENTRE})`);
+    expect(group.querySelectorAll(':scope > path')).toHaveLength(2);
+    expect(svg.querySelectorAll(':scope > path')).toHaveLength(0);
+    expect(KC_ICON_VIEW_BOX).toBe('0 0 24 24');
+  });
+
+  it('keeps the visual stroke equal to the siblings: the ear stroke is the stroke token divided by the scale token, which equals the constant', () => {
+    const token = TOKENS.match(/--kcRoleIconEarScale:\s*(\d+(?:\.\d+)?);/);
+    expect(token).not.toBeNull();
+    expect(Number(token![1])).toBe(KC_ICON_EAR_SCALE);
+    expect(ICON_STYLES).toMatch(/:host\(\.kc-icon-listen\)\s+path\s*\{[^}]*stroke-width:\s*calc\(var\(--kcRoleIconStroke\)\s*\/\s*var\(--kcRoleIconEarScale\)\)/);
+    expect(render(KcIconEarComponent).hasAttribute('style')).toBe(false);
+  });
+
+  it('has a drawn width of at least 0.85 of mouth and brain, and stays inside the 24 box with its stroke', () => {
+    const earWidth = OWNER_BOXES.ear.width * KC_ICON_EAR_SCALE + STROKE_UNITS;
+    expect(earWidth / (OWNER_BOXES.mouth.width + STROKE_UNITS)).toBeGreaterThanOrEqual(MIN_WIDTH_RATIO);
+    expect(earWidth / (OWNER_BOXES.brain.width + STROKE_UNITS)).toBeGreaterThanOrEqual(MIN_WIDTH_RATIO);
+    expect(OWNER_BOXES.ear.height * KC_ICON_EAR_SCALE + STROKE_UNITS).toBeLessThanOrEqual(BOX_EDGE);
   });
 });
