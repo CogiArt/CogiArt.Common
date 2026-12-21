@@ -17,6 +17,8 @@ const SECONDARY_ENTRIES = [
   join(SOURCE_ROOT, 'mcp-client'),
   join(SOURCE_ROOT, 'bar'),
 ];
+const SHELL_FOLDER = join(SOURCE_ROOT, 'core', 'shell');
+const SHELL_ALLOWED_PACKAGES = ['@angular/core', '@angular/common'];
 const FORBIDDEN_PACKAGES = ['@angular/forms', '@ng-bootstrap/ng-bootstrap', 'uqr'];
 const IMPORT_PATTERN = /(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const RULE =
@@ -55,8 +57,20 @@ describe('the core and appearance entries stay free of forms, dialogs and lazily
 
   it('walks the files behind core/index.ts', () => {
     expect([...reachable.keys()].map((file) => basename(file))).toEqual(
-      expect.arrayContaining(['index.ts', 'kc-tokens.ts', 'provide-cogiart-common.ts', 'preference-sync.service.ts']),
+      expect.arrayContaining(['index.ts', 'kc-tokens.ts', 'provide-cogiart-common.ts', 'preference-sync.service.ts', 'kc-shell-host.service.ts', 'kc-shell-host.helper.ts', 'kc-shell.constants.ts']),
     );
+  });
+
+  it('lets the shell detection import only angular core, angular common and its own folder', () => {
+    const shellImports = [...reachable.entries()].filter(([file]) => file.startsWith(SHELL_FOLDER + sep));
+    const offenders = shellImports.flatMap(([file, specifiers]) =>
+      specifiers
+        .filter((specifier) => !specifier.startsWith('./') && !SHELL_ALLOWED_PACKAGES.includes(specifier))
+        .map((specifier) => `${name(file)} -> ${specifier}`),
+    );
+
+    expect(shellImports.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
   });
 
   it('reaches no forbidden package', () => {
