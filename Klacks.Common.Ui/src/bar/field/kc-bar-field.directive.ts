@@ -13,6 +13,8 @@
  * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
+ * @param kcBarGrow - True lets the field grow with its content up to kcBarMaxRows lines and then scroll, without a resize handle (default false, the field is left as it is); it only sets height and overflow, never the text
+ * @param kcBarMaxRows - The number of lines at which a growing field stops growing (default 6)
  * @param kcBarRestore - What a taken-back space restores: 'exact' (default) only a field still holding exactly the typed space, 'always' the text from before the space whatever the field holds now
  * @param talkStart - Holding the key began to talk
  * @param talkEnd - The key was let go or the window lost the focus
@@ -22,7 +24,7 @@
  * An adopt() or a restore is valid for one pass only: the next pass of the field's binding, a focus, a blur or a submission expires it. Before a submission
  * or a restore the runs are reconciled with the real field value; whatever the field shows beyond the runs counts as Foreign.
  */
-import { Directive, effect, ElementRef, inject, input, OnDestroy, output, signal, untracked } from '@angular/core';
+import { afterRenderEffect, booleanAttribute, Directive, effect, ElementRef, inject, input, OnDestroy, output, signal, untracked } from '@angular/core';
 import { HoldToTalkController } from '../../speech/input/hold-to-talk.controller';
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
@@ -42,7 +44,8 @@ import { KcBarTextChange } from './kc-bar-text-change.interface';
 import { KcBarForeignMode } from './kc-bar-foreign-mode.type';
 import { KcBarRestore } from './kc-bar-restore.constants';
 import { KcBarRestoreMode } from './kc-bar-restore-mode.type';
-import { DIVERT_MODE, SEND_KEY, TEXT_PLAIN } from './kc-bar-field.constants';
+import { DIVERT_MODE, GROW_MAX_ROWS, SEND_KEY, TEXT_PLAIN } from './kc-bar-field.constants';
+import { KcBarFieldGrowth } from './kc-bar-field-growth';
 
 @Directive({
   selector: 'input[kcBarField], textarea[kcBarField]',
@@ -69,6 +72,8 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly foreignDiverted = output<KcBarForeignInsertion>();
   readonly kcBarTalk = input<boolean>(false);
   readonly kcBarRestore = input<KcBarRestoreMode>(KcBarRestore.EXACT);
+  readonly kcBarGrow = input(false, { transform: booleanAttribute });
+  readonly kcBarMaxRows = input(GROW_MAX_ROWS);
   readonly talkStart = output<void>();
   readonly talkEnd = output<void>();
   readonly talkCancel = output<void>();
@@ -89,6 +94,7 @@ export class KcBarFieldDirective implements OnDestroy {
     () => this.kcBarTalk(),
     () => this.kcBarRestore() === KcBarRestore.ALWAYS,
   );
+  private readonly growth = new KcBarFieldGrowth(this.field, () => this.kcBarGrow(), () => this.kcBarMaxRows());
   private pendingInputType: string | null = null;
   private pendingSelection: CapturedSelection = { start: null, end: null };
   private composition: CompositionState | null = null;
@@ -98,6 +104,12 @@ export class KcBarFieldDirective implements OnDestroy {
   private readonly announcementEpoch = signal(0);
 
   constructor() {
+    afterRenderEffect(() => {
+      this.kcBarField();
+      this.kcBarGrow();
+      this.kcBarMaxRows();
+      this.growth.resize();
+    });
     effect(() => {
       const text = this.kcBarField();
       this.announcementEpoch();
@@ -208,6 +220,7 @@ export class KcBarFieldDirective implements OnDestroy {
   }
 
   protected onInput(event: Event): void {
+    this.growth.resize();
     const inputEvent = event as InputEvent;
     const inputType = inputEvent.inputType ?? '';
     const typedEvent = this.pendingInputType !== null && this.pendingInputType === inputType && isTypedInput(inputType);
