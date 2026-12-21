@@ -1,9 +1,9 @@
 {
-  "origin": "Files copied from Klacks.Atrium schema/ at this commit. Update the copy and this file together; the guard test refuses a copy that differs from the hashes. Hashes are over the file with line endings normalised to LF.",
-  "atriumCommit": "baab9af787fba432fd69a9def41d800d5e557875",
+  "origin": "Files copied from CogiArt.Atrium schema/ at this commit. Update the copy and this file together; the guard test refuses a copy that differs from the hashes. Hashes are over the file with line endings normalised to LF.",
+  "atriumCommit": "c95407669e1efb3b5898a5ebc25638087b3763ae",
   "files": {
     "atrium.registry.v1.json": "1b199be624420faf74ab6454f2d9928ee7612336e3f8015515849403350fb171",
     "samples/registry-empty.json": "0b7031fe495bcbc551d054bfff57725f233c5b1ef02369381eb7aa228d8924c2",
-    "samples/registry-full.json": "2de516fa195116e363c6be6d92789223cec525f6aeaff2f2f8287cb3c328987b"
+    "samples/registry-full.json": "6d9e06e489ecb22b7f8adfbccbd6db6186c54578277ecbbfaa84a3b8f950d01c"
   }
 }

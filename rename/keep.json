@@ -1,6 +1,4 @@
 { "schema": 1, "keep": [
- { "id": "atrium-pin", "reason": "kept until Step 2b, SHA-256 pinned", "paths": ["**/Atrium/Pinned/**", "**/ATRIUM_PIN", "ATRIUM_PIN"] },
- { "id": "atrium-pin-consumer", "reason": "ids of the pinned registry sample; follows the pin in Step 2b", "paths": ["**/AtriumRegistryReaderTests.cs"], "lineRegex": "\"(distill|pennino)\"" },
  { "id": "knowledge-handoff", "reason": "corrected knowledge entries of other products and their old names, waiting for hand-over to PC 1 (folder is deleted there)", "paths": ["docs/rename-knowledge-handoff/**"] },
  { "id": "golden-replay", "reason": "golden file", "paths": ["**/speech-cleanup-replay.json"] }
 ] }
