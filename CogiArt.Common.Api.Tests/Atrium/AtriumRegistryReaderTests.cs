@@ -39,6 +39,17 @@ public class AtriumRegistryReaderTests
     }
 
     [Test]
+    public void App_entries_with_a_shell_object_are_read_and_the_shell_is_ignored()
+    {
+        var json = Golden("registry-full.json");
+        json.ShouldContain("\"shell\"");
+
+        var result = AtriumRegistryReader.Parse(json);
+
+        result.IsUsable.ShouldBeTrue(result.Problem);
+        result.Document!.Apps.Select(app => app.Id).ShouldBe(["dictor", "auditus"]);
+    }
+    [Test]
     public void A_newer_schema_version_is_refused_not_guessed()
     {
         var json = Golden("registry-full.json").Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2", StringComparison.Ordinal);

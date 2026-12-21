@@ -1,9 +1,9 @@
 {
   "origin": "Files copied from CogiArt.Atrium schema/ at this commit. Update the copy and this file together; the guard test refuses a copy that differs from the hashes. Hashes are over the file with line endings normalised to LF.",
-  "atriumCommit": "c95407669e1efb3b5898a5ebc25638087b3763ae",
+  "atriumCommit": "063e6d2f4777fda515d3a065c2950c1b98b3ea04",
   "files": {
-    "atrium.registry.v1.json": "1b199be624420faf74ab6454f2d9928ee7612336e3f8015515849403350fb171",
+    "atrium.registry.v1.json": "57507d307c9fdc61d995552f08d8bd2f3ce48f3c0de6013c26f8a0227cc40031",
     "samples/registry-empty.json": "0b7031fe495bcbc551d054bfff57725f233c5b1ef02369381eb7aa228d8924c2",
-    "samples/registry-full.json": "6d9e06e489ecb22b7f8adfbccbd6db6186c54578277ecbbfaa84a3b8f950d01c"
+    "samples/registry-full.json": "c7ade86b915d341fb9b4aa34b8988a84f40f4fe831f3ffd362564f33981a3d13"
   }
 }
