@@ -1,10 +1,10 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Checks the server mode of the demo API on Windows: builds the demo into artifacts/demo-server, starts it with the server profile
-# (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json, http://127.0.0.1:5181, key ring under C:\ProgramData\Klacks.Common.Demo\keyring
+# (ASPNETCORE_ENVIRONMENT=Server, appsettings.Server.json, http://127.0.0.1:5181, key ring under C:\ProgramData\CogiArt.Common.Demo\keyring
 # protected with DPAPI), proves the host filter (a request for 127.0.0.1 is 400, the public host passes), the security headers, the
 # Origin rule (a write with a foreign Origin is 403) and the leftover warning (a loopback caller's X-Forwarded-For is not applied and is
-# logged once) and the owner setup of the server mode (database klacks_common_demo_server, owner reset first through --reset-owner: the
+# logged once) and the owner setup of the server mode (database cogiart_common_demo_server, owner reset first through --reset-owner: the
 # setup needs the setup code from the file, an authenticator with a TEST secret from the demo's own answer and a code; then the
 # password alone is refused and password plus code sign in with the __Host- cookie; anonymous reads and writes on the preferences and LLM routes are 401), then
 # stops the process it started; a second start with a public origin outside example.org/example.com must be refused (the demo's fake
@@ -18,7 +18,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root 'artifacts/demo-server'
 $log = Join-Path $root 'artifacts/demo-server.log'
 $baseUrl = 'http://127.0.0.1:5181'
-$publicHost = 'demo.klacks-common.example.org'
+$publicHost = 'demo.cogiart-common.example.org'
 $probe = "$baseUrl/fake-llm/v1/models"
 $failures = 0
 
@@ -30,17 +30,17 @@ function Invoke-Probe([string]$url, [hashtable]$headers, [string]$method = 'Get'
     Invoke-WebRequest $url -Method $method -Headers $headers -SkipHttpErrorCheck -UseBasicParsing
 }
 
-dotnet build (Join-Path $root 'demo/Klacks.Common.Demo.Api') "-p:OutDir=$out/" --nologo -v q | Out-Null
+dotnet build (Join-Path $root 'demo/CogiArt.Common.Demo.Api') "-p:OutDir=$out/" --nologo -v q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'The demo build failed.' }
 
-$setupCodeFile = 'C:\ProgramData\Klacks.Common.Demo\setup-code.txt'
+$setupCodeFile = 'C:\ProgramData\CogiArt.Common.Demo\setup-code.txt'
 New-Item -ItemType Directory -Force (Split-Path $setupCodeFile) | Out-Null
 $env:ASPNETCORE_ENVIRONMENT = 'Server'
 Push-Location $out
-dotnet Klacks.Common.Demo.Api.dll --reset-owner --confirm | Out-Null
+dotnet CogiArt.Common.Demo.Api.dll --reset-owner --confirm | Out-Null
 Pop-Location
 Test-Step 'owner reset through the command line' ($LASTEXITCODE -eq 0) $LASTEXITCODE
-$process = Start-Process dotnet -ArgumentList 'Klacks.Common.Demo.Api.dll' -WorkingDirectory $out -RedirectStandardOutput $log -PassThru -NoNewWindow
+$process = Start-Process dotnet -ArgumentList 'CogiArt.Common.Demo.Api.dll' -WorkingDirectory $out -RedirectStandardOutput $log -PassThru -NoNewWindow
 try {
     $started = $false
     for ($i = 0; $i -lt 60 -and -not $started; $i++) {
@@ -104,7 +104,7 @@ finally {
 $env:ASPNETCORE_ENVIRONMENT = 'Server'
 $env:Demo__Hosting__PublicOrigin = 'https://notes.real-company.ch'
 $guardLog = Join-Path $root 'artifacts/demo-server-guard.log'
-$guarded = Start-Process dotnet -ArgumentList 'Klacks.Common.Demo.Api.dll' -WorkingDirectory $out -RedirectStandardOutput $guardLog -RedirectStandardError "$guardLog.err" -PassThru -NoNewWindow
+$guarded = Start-Process dotnet -ArgumentList 'CogiArt.Common.Demo.Api.dll' -WorkingDirectory $out -RedirectStandardOutput $guardLog -RedirectStandardError "$guardLog.err" -PassThru -NoNewWindow
 try {
     $exited = $guarded.WaitForExit(30000)
     $guardText = (Get-Content $guardLog -Raw -ErrorAction SilentlyContinue) + (Get-Content "$guardLog.err" -Raw -ErrorAction SilentlyContinue)

@@ -1,4 +1,4 @@
-# Klacks.Common McpClient Area (S1) Implementation Plan
+# CogiArt.Common McpClient Area (S1) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
@@ -26,7 +26,7 @@ additions A-D below; **BUILT** 2026-12-18 (tasks 1-14, commits listed in the fin
 - One repository `IMcpClientRepository` for connections, tools and audit instead of three (simplest; an app replaces it as a whole).
 - **`-b` landed during the build** (`079fd10`, `fc286cd`, `abbf730`): its `OutboundPrimaryHandlerGuardTests` pins every named client
   and the files that call `AddHttpClient(`. The area's primary handler moved into `McpClientHttpClientSetup.PrimaryHandler` (the file
-  that registers the client, as the guard wants) and the client `KlacksCommon.McpClient.Remote` joined both pinned lists and the cookie
+  that registers the client, as the guard wants) and the client `CogiArtCommon.McpClient.Remote` joined both pinned lists and the cookie
   wire test. The area keeps its **own** deadline (`McpClientCallDeadline`: one total limit per operation, body included), because
   `-b`'s `LlmStreamDeadline` is an idle limit for LLM streams and Llm-internal.
 - **Interface changes against the plan text above:** `CallToolAsync` takes `JsonNode?` (so a non-object is `ArgumentsInvalid` instead
@@ -54,7 +54,7 @@ starts `Off` until the owner accepts it, a call service for the app's orchestrat
 untrusted framing, secret scan), an HMAC audit of every cross-app call, owner routes, and a UI entry with a connections card and an
 audit card. The agent loop, prompts, model calls, the chat UI, wall-clock and token budgets stay in the app (S2/S3).
 
-**Architecture:** New folders `Klacks.Common.Api/McpClient/` and `Klacks.Common.Ui/src/mcp-client/` (entry `@klacks/common/mcp-client`,
+**Architecture:** New folders `CogiArt.Common.Api/McpClient/` and `CogiArt.Common.Ui/src/mcp-client/` (entry `@cogiart/common/mcp-client`,
 never re-exported by `core`). Transport: the SDK's `HttpClientTransport` + `McpClient` from `ModelContextProtocol.Core` 2.4.0 (already
 pulled in by `ModelContextProtocol.AspNetCore` 2.4.0; no new package), configured exactly as the spike proved (proposal section 2,
 "Spike 2026-12-18"). Owner routes like the Devices area (pinned to the Auth scheme, recovery gate, fresh sign-in). Minimal APIs, no
@@ -64,25 +64,25 @@ mediator. Audit HMAC like the Devices audit (`DeviceAddressPseudonym`): a random
 
 **Spec:** proposal sections 2 (area sketch), 3 (safety rules), 4a (owner decisions 2026-12-18: same PC, never over the internet; one
 owner; sold separately, "works with whatever app is there and says plainly what is missing"), spike subsection (binding constraints);
-lead brief 2026-12-18 (this plan's task list); Distill `origin/main` `29f480b2` `Presentation/Mcp/McpEndpointSetup.cs` (stateless
-Streamable HTTP at `http://127.0.0.1:5080/mcp`), Pennino uses the library's MCP server area (stateless, POST only).
+lead brief 2026-12-18 (this plan's task list); Auditus `origin/main` `29f480b2` `Presentation/Mcp/McpEndpointSetup.cs` (stateless
+Streamable HTTP at `http://127.0.0.1:5080/mcp`), Dictor uses the library's MCP server area (stateless, POST only).
 
 ## Global Constraints
 
 - Everything of the earlier plans applies (header line, English summary doc comment, one top-level type per file, no magic
-  strings/numbers, no app names in `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` outside specs, styles from global tokens only, test
-  DB `klacks_common_test`, demo DB `klacks_common_demo`). Push only `main`, no tags, no branches; one commit per task; each new test is
+  strings/numbers, no app names in `CogiArt.Common.Api/` or `CogiArt.Common.Ui/src/` outside specs, styles from global tokens only, test
+  DB `cogiart_common_test`, demo DB `cogiart_common_demo`). Push only `main`, no tags, no branches; one commit per task; each new test is
   seen failing by an assertion first (a stub makes it compile). `git pull --rebase --autostash` before each push.
-- **Opt-in:** `o.McpClient.Enabled` (default `false`) inside the `AddKlacksCommon` callback (probe rule, else
+- **Opt-in:** `o.McpClient.Enabled` (default `false`) inside the `AddCogiArtCommon` callback (probe rule, else
   `KcMcpClientOptions.EnabledOutsideCallbackMessage`). Off: nothing registered (no named client, no hosted service),
-  `MapKlacksCommonMcpClient` throws `AreaNotEnabledMessage`, resolving `IKcMcpClientService` fails. Tables only with
-  `KlacksCommonAreas.McpClient = 32`; `KlacksCommonModelCheck` gets `McpClientWithoutTablesMessage` / `McpClientTablesWithoutAreaMessage`.
+  `MapCogiArtCommonMcpClient` throws `AreaNotEnabledMessage`, resolving `IKcMcpClientService` fails. Tables only with
+  `CogiArtCommonAreas.McpClient = 32`; `CogiArtCommonModelCheck` gets `McpClientWithoutTablesMessage` / `McpClientTablesWithoutAreaMessage`.
 - **McpClient needs Auth** (`McpClientWithoutAuthMessage`, start refusal), for the same reason as Devices: fresh sign-in, recovery
   restriction, owner id and owner reset live there. It does **not** need the MCP server area, Devices or Llm (their tables may be
   absent; tests prove the area starts with Auth alone).
 - **App-supplied names (required when on):** `SecretPurpose` (Data Protection purpose of the stored tokens, as `Llm.SecretPurpose` and
   `Auth.SecretPurpose`; must differ from both, checked at start). The audit key uses a library-fixed purpose
-  (`Klacks.Common.McpClient.AuditHmac.v1`, Devices precedent: it protects a library-made random key, not app data). The library never
+  (`CogiArt.Common.McpClient.AuditHmac.v1`, Devices precedent: it protects a library-made random key, not app data). The library never
   configures Data Protection.
 - **Outbound HTTP:** exactly one new sending file, `RemoteMcpServerClient` (new allowed suffix `McpServerClient`). Both lists of
   `OutboundHttpGuardTests` (allowed suffixes/files and the exact sender list) and the README outbound list are updated in the same task.
@@ -334,7 +334,7 @@ linked deadline token → `CallToolAsync` → frame → audit. Every exit writes
 option, `ownsHttpClient: false`, `loggerFactory: null`, `McpClientOptions` with **no** sampling, elicitation or roots handler and no
 capabilities advertised, `InitializationTimeout` = deadline. One `McpClient` per operation (create → call → dispose; Q2).
 
-### Owner routes (`MapKlacksCommonMcpClient(configure?)`, kinds `KcAuthEndpointKind`)
+### Owner routes (`MapCogiArtCommonMcpClient(configure?)`, kinds `KcAuthEndpointKind`)
 
 All pinned to `Auth.SchemeName`, `KcOwnerEndpointMetadata`, recovery gate first, then freshness where marked; 16 KB body limit;
 `Cache-Control: no-store`. Restricted (recovery) sessions: **reads only**.
@@ -360,21 +360,21 @@ from an owner request (Q9). The app's CSRF filter goes into the `configure` call
 ### DI and lifecycle
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Auth.Enabled = true;                          // required
     o.McpClient.Enabled = true;                     // default off
     o.McpClient.SecretPurpose = "MyApp.McpClient.Tokens.v1";
     // o.McpClient.AllowedHttpsHosts = ["apps.lan"]; // default: https refused
 });
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.McpClient);
+modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Auth | CogiArtCommonAreas.McpClient);
 // mcp_client_connection, mcp_client_tool, mcp_client_call, mcp_client_audit_key
-app.MapKlacksCommonAuth(...);
-app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite; your CSRF filter */ });
+app.MapCogiArtCommonAuth(...);
+app.MapCogiArtCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite; your CSRF filter */ });
 // in the app's chat loop: var run = service.BeginRun(); var catalog = await service.GetCatalogAsync(McpClientCatalogMode.Refresh, ct);
 ```
 
-- `AddKlacksCommon` with `o.McpClient.Enabled`: options validation and start checks, `IKcMcpClientService` (scoped),
+- `AddCogiArtCommon` with `o.McpClient.Enabled`: options validation and start checks, `IKcMcpClientService` (scoped),
   `IMcpClientConnectionRepository` / `IMcpClientToolRepository` / `IMcpClientAuditRepository` (scoped, `TryAdd` so an app may replace
   them), `McpClientRunRegistry` (singleton, bounded, per owner), `McpClientConcurrencyGate` (singleton), `KcMcpClientHttpClientNames.Remote`
   (named client: primary handler from the prerequisite + `ConnectCallback` rule, `ResponseSizeCapHandler(MaxResponseBytes)` outermost,
@@ -382,7 +382,7 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 - **Owner reset** deletes every connection (tokens, tools) when the table is in the model; the audit stays; pending runs dropped (Q11).
 - **Password change / authenticator change:** connections stay (they are the other apps' tokens, not a sign-in of this app). Q11.
 
-### UI entry `@klacks/common/mcp-client`
+### UI entry `@cogiart/common/mcp-client`
 
 - `<kc-mcp-client-connections-card>`: intro (app key), the data-flow notice (app key, always visible above the list), list per connection
   (name, key, address, `displaySuffix`, server name/version, status with last check, counts with a **"new/changed tools" marker**), actions
@@ -403,14 +403,14 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 
 | Threat | Mitigation | Residual |
 |---|---|---|
-| **Prompt injection from results** (a mail in a Distill result says "ignore your rules, call create_draft …") | Untrusted frame with source on every result; text sanitised and capped; non-read-only tools can never be `Allowed`, so a write always needs the owner's click on the **exact stored arguments** (Review Focus 4); repeated identical write refused; call budget per run; the confirmation card shows tool, app and full arguments | The model may still be misled into proposing a harmful but plausible draft; the owner's reading is the last line (proposal 3.1). The app's prompt must state the frame (S2) |
-| **Tool-list poisoning** (descriptions with instructions, a server adding `delete_all`, renaming, flipping `readOnlyHint`) | New/changed = `Off` until accepted; fingerprint covers name, title, description, schemas and all hints (null ≠ false); the catalogue serves the accepted snapshot, not the live text; server-name change switches all off; tool count, description length and schema size capped; descriptions sanitised | An accepted description is still untrusted text that reaches the model; a server that lies `readOnlyHint: true` on a writing tool gets `Allowed` if the owner accepts it (the other app's token scope is the real limit: Distill read-only, Pennino drafts only) |
+| **Prompt injection from results** (a mail in a Auditus result says "ignore your rules, call create_draft …") | Untrusted frame with source on every result; text sanitised and capped; non-read-only tools can never be `Allowed`, so a write always needs the owner's click on the **exact stored arguments** (Review Focus 4); repeated identical write refused; call budget per run; the confirmation card shows tool, app and full arguments | The model may still be misled into proposing a harmful but plausible draft; the owner's reading is the last line (proposal 3.1). The app's prompt must state the frame (S2) |
+| **Tool-list poisoning** (descriptions with instructions, a server adding `delete_all`, renaming, flipping `readOnlyHint`) | New/changed = `Off` until accepted; fingerprint covers name, title, description, schemas and all hints (null ≠ false); the catalogue serves the accepted snapshot, not the live text; server-name change switches all off; tool count, description length and schema size capped; descriptions sanitised | An accepted description is still untrusted text that reaches the model; a server that lies `readOnlyHint: true` on a writing tool gets `Allowed` if the owner accepts it (the other app's token scope is the real limit: Auditus read-only, Dictor drafts only) |
 | **Token leakage** | Data Protection at rest (app purpose); display form only; token only in the per-connection transport headers; no redirects, no cookies, no proxy; base URL change needs a new token; secret scan refuses arguments carrying any stored token; never logged (SDK logger off); UI clears the field | A process that can read the app's key ring and DB gets the tokens (same as LLM keys) |
 | **SSRF via base URL** | http loopback only, https only to listed hosts with private/loopback addresses; no user info; no redirects; the app's own address refused; only the MCP protocol is spoken (POST JSON-RPC) and the answer goes through the frame | A loopback service that accepts a JSON-RPC POST at the given path sees the request (no token of another connection, no cookies) |
 | **DNS rebinding to/from loopback** | `ConnectCallback` checks every resolved address against the rule and connects only to a checked one (Review Focus 3); http with a host name other than `localhost` refused at save | – |
 | **Loopback port squatting** (another local program listens on the port while the real app is down, receives the token over http) | `initialize` server name is compared with the accepted one (change → all tools off); 401 from the real app later shows on the card | The token itself is sent before any check: a squatter gets it. Inherent to plain http on loopback; residual risk in the README (recommend the other apps bind a fixed port and the owner rotates the token after a suspicious status) |
 | **Oversized / slow responses** | `ResponseSizeCapHandler` per response (exception outside `IOException`/`HttpRequestException`, so the SDK does not retry, spike); linked deadline token per call covering the body; standalone GET stream off; concurrency gate; `Busy` instead of queueing past the deadline | A slow server holds one slot until the deadline |
-| **Confused deputy between connections** | Tool keys are `<connection key>__<tool>` and resolve to exactly one row; each call carries only its own connection's token; secret scan; no sampling/elicitation/roots handlers (a server cannot ask this app's LLM anything or read its files); the app's own address refused as a target | A result of A can still lead the model to call B with A's content (wanted for "read Distill, draft in Pennino"); write tools of B always need confirmation |
+| **Confused deputy between connections** | Tool keys are `<connection key>__<tool>` and resolve to exactly one row; each call carries only its own connection's token; secret scan; no sampling/elicitation/roots handlers (a server cannot ask this app's LLM anything or read its files); the app's own address refused as a target | A result of A can still lead the model to call B with A's content (wanted for "read Auditus, draft in Dictor"); write tools of B always need confirmation |
 | **Server-initiated requests** (sampling, elicitation, roots, notifications widening scope) | No handlers, no capabilities advertised; SDK facts test proves a server request is refused | – |
 | **SDK side channels** (`Mcp-Param-*` headers copy argument values when a schema has `x-mcp-header`; `server/discover` probe; session DELETE) | Pinned by the SDK facts task; arguments go to their own server anyway; schema with `x-mcp-header` shown to the owner as part of the fingerprinted schema | Not tested against a stateful server (session id); both target apps are stateless |
 | **Recovery-session abuse** | Restricted sessions read only; add/endpoint/token need a fresh sign-in after the recovery gate | – |
@@ -439,13 +439,13 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 
 ### Task 3: options, area flag, start checks
 
-- `KcMcpClientOptions` + validation, `KlacksCommonAreas.McpClient = 32`, `McpClientWithoutAuthMessage`, purpose differs check, probe rule,
+- `KcMcpClientOptions` + validation, `CogiArtCommonAreas.McpClient = 32`, `McpClientWithoutAuthMessage`, purpose differs check, probe rule,
   area off registers nothing and mapping throws.
 - Tests (red first): each validation message; area without Auth stops the start; area with Auth only (no Mcp/Devices/Llm tables) starts.
 
 ### Task 4: tables, model check, audit key
 
-- Entities and configurations for the four tables, `KlacksCommonModelCheck` both directions, extraction `Core/Audit/KcAuditKeyring`
+- Entities and configurations for the four tables, `CogiArtCommonModelCheck` both directions, extraction `Core/Audit/KcAuditKeyring`
   (Devices tests unchanged and green), demo/test contexts.
 - Tests (red first): model names, lengths, checks, unique indexes, FK behaviour (tools cascade, audit set null); key replaced when the
   key ring cannot open it.
@@ -489,12 +489,12 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 
 ### Task 10: owner routes
 
-- `MapKlacksCommonMcpClient` with the route table, gate order recovery → fresh, body limit, `no-store`, kinds.
+- `MapCogiArtCommonMcpClient` with the route table, gate order recovery → fresh, body limit, `no-store`, kinds.
 - Tests (red first): restricted session 403 `X-Kc-Restricted` on every write, 200 on reads; stale session 403 `X-Kc-Fresh-Sign-In`
   on add/endpoint/token; MCP token and device token on every route 401; `KcRecoveryRestriction.Ungated` lists none of them; validation
   keys per field.
 
-### Task 11: UI entry `@klacks/common/mcp-client`
+### Task 11: UI entry `@cogiart/common/mcp-client`
 
 - Both cards, data service, i18n de/en/fr/it, required app keys, guard spec, core-entry-lean guard.
 - Tests: states and markers, `Allowed` disabled for write tools, token cleared on submit/close, step-up vs restriction branch,
@@ -515,14 +515,14 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 
 ### Task 14: final verification
 
-- `dotnet test Klacks.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none`, `ng test` + `ng lint` in lib and demo,
+- `dotnet test CogiArt.Common.slnx --blame-hang-timeout 5m --blame-hang-dump-type none`, `ng test` + `ng lint` in lib and demo,
   `pwsh scripts/verify-fresh-clone.ps1`, delete the clone.
 
 ## Open questions (recommendation each)
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | The library MCP **server** area adds `_meta["klacks-common/token-scope"]` to its `initialize` result (a wire change of that area, so not part of this plan's tasks; its own small slice after PC 1 agrees); Distill copies it later; `scopes_seen` stays null until then. **Built 2026-12-18 as the capability `experimental["klacks-common/token-scope"]` = `{"scopes": [...]}` instead of `_meta`** (SDK 2.4.0 cannot set or read initialize `_meta` cleanly; approved by PC 1; proposal 8.19) |
+| Q1 | "Scopes seen": MCP has no standard way for a server to tell a client its token's scope | The library MCP **server** area adds `_meta["cogiart-common/token-scope"]` to its `initialize` result (a wire change of that area, so not part of this plan's tasks; its own small slice after PC 1 agrees); Auditus copies it later; `scopes_seen` stays null until then. **Built 2026-12-18 as the capability `experimental["cogiart-common/token-scope"]` = `{"scopes": [...]}` instead of `_meta`** (SDK 2.4.0 cannot set or read initialize `_meta` cleanly; approved by PC 1; proposal 8.19) |
 | Q2 | One `McpClient` per operation or a cached session per connection | **Per operation** in v1 (both targets are stateless; a token change applies at once; no session state to leak); cache later if loopback round trips matter |
 | Q3 | May the owner set a not-read-only tool to `Allowed` | **No** (safety rule 3); the library refuses it, not only the UI |
 | Q4 | Keep `AllowedHttpsHosts` at all, given "same PC, never over the internet" | **Keep, empty by default, private addresses only**; costs one list and is the path for "same server, other container" (proposal 4.2); drop if PC 1 prefers loopback-only |
@@ -538,5 +538,5 @@ app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind: OwnerR
 | Q14 | Refuse the app's own address as a base URL (not in the brief) | **Yes**: no legitimate use, closes the self-call deputy path; costs separate test/demo peer hosts |
 
 **Not verified:** the `-b` hardening (not on `main` at writing); the SDK against a stateful server (session id, DELETE on dispose);
-`x-mcp-header` behaviour beyond the spike's observation; Distill's and Pennino's real tool hints for the suggested policy; the
+`x-mcp-header` behaviour beyond the spike's observation; Auditus' and Dictor's real tool hints for the suggested policy; the
 `ConnectCallback` approach with the SDK's transport (it uses the named client's handler, so it should apply, to be pinned in Task 2).

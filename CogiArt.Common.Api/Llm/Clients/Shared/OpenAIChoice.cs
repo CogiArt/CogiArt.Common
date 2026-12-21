@@ -1,0 +1,13 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Serialization;
+
+namespace CogiArt.Common.Api.Llm.Clients.Shared;
+
+public class OpenAIChoice
+{
+    public OpenAIMessage? Message { get; set; }
+
+    [JsonPropertyName("finish_reason")]
+    public string? FinishReason { get; set; }
+}

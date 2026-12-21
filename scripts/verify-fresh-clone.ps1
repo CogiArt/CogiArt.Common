@@ -3,15 +3,15 @@
 # Proves that a fresh clone builds and tests without any local state: it clones the repository into a new folder under
 # C:\Repos\_verify\<timestamp>, runs the .NET tests through this checkout's scripts\test.ps1 (PostgreSQL on localhost:5434, and the
 # test-database lock of this checkout's folder, not of _verify), builds the demo API and runs npm ci,
-# ng build, ng test and ng lint in demo/Klacks.Common.Demo.Ui only. Klacks.Common.Ui gets no node_modules of its own, so the build
+# ng build, ng test and ng lint in demo/CogiArt.Common.Demo.Ui only. CogiArt.Common.Ui gets no node_modules of its own, so the build
 # also proves that the library sources resolve their packages from the demo app's node_modules. Exits non-zero on the first failure.
 #
 #   scripts\verify-fresh-clone.ps1                                            # origin/main of GitHub
-#   scripts\verify-fresh-clone.ps1 -Source C:\Repos\Klacks.Common -Ref <sha>  # a local commit before it is pushed
+#   scripts\verify-fresh-clone.ps1 -Source C:\Repos\CogiArt.Common -Ref <sha>  # a local commit before it is pushed
 
 [CmdletBinding()]
 param(
-    [string]$Source = 'https://github.com/HeribertG/Klacks.Common.git',
+    [string]$Source = 'https://github.com/HeribertG/CogiArt.Common.git',
     [string]$Ref = 'origin/main',
     [string]$VerifyRoot = 'C:\Repos\_verify'
 )
@@ -39,9 +39,9 @@ function Invoke-Step {
 
 function Assert-NoLibraryNodeModules {
     param([string]$Clone)
-    $libraryModules = Join-Path $Clone 'Klacks.Common.Ui\node_modules'
+    $libraryModules = Join-Path $Clone 'CogiArt.Common.Ui\node_modules'
     if (Test-Path $libraryModules) {
-        throw "Klacks.Common.Ui\node_modules exists in the clone; the check must run without it."
+        throw "CogiArt.Common.Ui\node_modules exists in the clone; the check must run without it."
     }
 }
 
@@ -56,9 +56,9 @@ try {
     Write-Host "Verifying commit $commit in $clone"
     Assert-NoLibraryNodeModules $clone
 
-    $demoUi = Join-Path $clone 'demo\Klacks.Common.Demo.Ui'
-    Invoke-Step 'dotnet test (scripts/test.ps1, shared DB lock)' $clone { pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test.ps1') -Target (Join-Path $clone 'Klacks.Common.slnx') }
-    Invoke-Step 'dotnet build demo API' $clone { dotnet build demo\Klacks.Common.Demo.Api }
+    $demoUi = Join-Path $clone 'demo\CogiArt.Common.Demo.Ui'
+    Invoke-Step 'dotnet test (scripts/test.ps1, shared DB lock)' $clone { pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test.ps1') -Target (Join-Path $clone 'CogiArt.Common.slnx') }
+    Invoke-Step 'dotnet build demo API' $clone { dotnet build demo\CogiArt.Common.Demo.Api }
     Invoke-Step 'npm ci (demo UI only)' $demoUi { npm ci --no-audit --no-fund }
     Invoke-Step 'ng build' $demoUi { npx ng build }
     Invoke-Step 'ng test' $demoUi { npx ng test --watch=false }

@@ -1,0 +1,92 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Throttle;
+using CogiArt.Common.Api.Auth.Web;
+using CogiArt.Common.Api.Core.Http;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace CogiArt.Common.Api.Auth.Endpoints;
+
+/// <summary>
+/// The owner's own routes (signed in by the Auth cookie): the password change (fresh sign-in; the current password is counted on the
+/// session's brake before it is hashed; 422 when wrong; the other sessions end) and the sign-in log (newest first, never a session id).
+/// </summary>
+public static class OwnerAccountEndpoints
+{
+    public static async Task<IResult> ChangePasswordAsync(
+        HttpRequest request, IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, IAuthThrottleRepository throttle,
+        SignInEventRecorder recorder, TimeProvider time, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var context = request.HttpContext;
+        if (OwnerSessionFeature.Of(context) is not { } session)
+        {
+            return Results.Unauthorized();
+        }
+
+        var (input, refusal) = await JsonRequestBody.ReadAsync<PasswordChangeInput>(
+            request, AuthEndpointTexts.MaxBodyBytes, json.Value.SerializerOptions, AuthEndpointTexts.BodyKey, AuthEndpointTexts.BodyNotValid,
+            cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (input!.NewPassword!.Length < OwnerPasswordRules.MinLength)
+        {
+            return JsonRequestBody.Refused(AuthEndpointTexts.PasswordKey, AuthEndpointTexts.PasswordNotValid);
+        }
+
+        var owner = await owners.FindAsync(cancellationToken);
+        if (owner is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var device = SignInDeviceReader.Read(context);
+        var counters = AuthThrottleCounters.ForPasswordChange(session.Id);
+        var reservation = await throttle.ReserveAsync(counters, [], time.GetUtcNow().UtcDateTime);
+        if (reservation.RetryAfter is { } wait)
+        {
+            return AuthResults.TooManyAttempts(context, wait);
+        }
+
+        if (hasher.Verify(owner.PasswordHash, input.CurrentPassword!) == OwnerPasswordCheck.Wrong)
+        {
+            await recorder.RecordFailureAsync(SignInEventKind.PasswordChange, OwnerAuthMethod.Password, device, session.Id, reservation);
+            return Results.UnprocessableEntity();
+        }
+
+        if (!await owners.SavePasswordAsync(hasher.Hash(input.NewPassword), time.GetUtcNow().UtcDateTime, session.Id))
+        {
+            return Results.Unauthorized();
+        }
+
+        await throttle.ClearAsync(counters);
+        await recorder.RecordAsync(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password, device, session.Id);
+        return Results.NoContent();
+    }
+
+    public static async Task<IResult> ListEventsAsync(
+        HttpContext context, ISignInEventRepository events, IOptions<JsonOptions> json, CancellationToken cancellationToken,
+        int page = 1, int pageSize = SignInEventDefaults.DefaultPageSize)
+    {
+        if (page < 1 || page > SignInEventDefaults.MaxPage || pageSize < 1 || pageSize > SignInEventDefaults.MaxPageSize)
+        {
+            return JsonRequestBody.Refused(AuthEndpointTexts.PageKey, AuthEndpointTexts.PageNotValid);
+        }
+
+        var current = OwnerSessionFeature.Of(context)?.Id;
+        var result = await events.ListAsync(page, pageSize, cancellationToken);
+        var items = result.Items
+            .Select(entry => new SignInEventItem(
+                entry.OccurredUtc, (int)entry.Kind, (int)entry.Outcome, (int?)entry.Method, entry.Ip, (int)entry.DevicePlatform,
+                (int)entry.DeviceBrowser, current is not null && entry.SessionId == current))
+            .ToList();
+        return Results.Json(new SignInEventItemPage(items, result.TotalCount, result.Page, result.PageSize), json.Value.SerializerOptions);
+    }
+}

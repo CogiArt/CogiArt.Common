@@ -1,19 +1,19 @@
 # Proposal: third app (master agent) built on the library only
 
-**Status:** DECIDED by the owner on 2026-12-18 (via PC 1); see section 4a. Nothing is built yet: PC 1 builds S0 (app shell) and the Pennino side of option C, PC 2 builds S1 (McpClient area) after PC 1 has reviewed its interfaces. Proposal of 2026-12-18 (backlog item (d)). Sources: `README.md` (state of `main`
+**Status:** DECIDED by the owner on 2026-12-18 (via PC 1); see section 4a. Nothing is built yet: PC 1 builds S0 (app shell) and the Dictor side of option C, PC 2 builds S1 (McpClient area) after PC 1 has reviewed its interfaces. Proposal of 2026-12-18 (backlog item (d)). Sources: `README.md` (state of `main`
 on 2026-12-18), `docs/interfaces-proposal-2026-12-17.md` section 8, `docs/backlog-pc1-2026-12-18.md`,
-`docs/superpowers/plans/2026-12-18-device-pairing.md`, Pennino `docs/mcp-setup.md` and `docs/HANDOFF.md`, Distill `origin/main`
+`docs/superpowers/plans/2026-12-18-device-pairing.md`, Dictor `docs/mcp-setup.md` and `docs/HANDOFF.md`, Auditus `origin/main`
 `docs/mcp-setup.md` and `Application/Mcp/McpToolCatalog.cs`.
 
 ## 1. What the app is and is not
 
 A Hermes-like **orchestrator** for one owner: the owner says (typed or spoken) "summarise what came in from the Spitex group this week
-and draft an answer", the agent reads through **Distill's** MCP tools (read only) and writes through **Pennino's** MCP tools (drafts
+and draft an answer", the agent reads through **Auditus'** MCP tools (read only) and writes through **Dictor's** MCP tools (drafts
 only), then shows the result with links back into the two apps. It holds **no business data of its own** besides its conversation,
 its connections and its audit log. It **never sends, publishes, releases, files or deletes anything in the owner's name**, and it has
-no mail, messenger or social channel of its own. It inherits the limits of the apps it calls and can never exceed them: Pennino's
-MCP has no release/send/discard tool (Pennino's build breaks if one is added), Distill's MCP exposes only read skills and by default
-pseudonymises names. The owner always finishes the work in the owning app (release in Pennino, reply in Distill).
+no mail, messenger or social channel of its own. It inherits the limits of the apps it calls and can never exceed them: Dictor's
+MCP has no release/send/discard tool (Dictor's build breaks if one is added), Auditus' MCP exposes only read skills and by default
+pseudonymises names. The owner always finishes the work in the owning app (release in Dictor, reply in Auditus).
 
 ## 2. Library areas it uses, and the one missing piece
 
@@ -30,7 +30,7 @@ pseudonymises names. The owner always finishes the work in the owning app (relea
 | MCP server area | **not** needed at first (see question 6) |
 
 **Missing:** the library is only an MCP **server** today. The agent must be an MCP **client** of other apps. Proposed minimal area
-**`McpClient`** (opt-in, off by default, app-neutral; entry `@klacks/common/mcp-client`, never re-exported by `core`):
+**`McpClient`** (opt-in, off by default, app-neutral; entry `@cogiart/common/mcp-client`, never re-exported by `core`):
 
 - **Connection store** (table `mcp_client_connection`, area flag): label, base URL (https, or http to loopback only; same shape
   rule as `ServiceAddressRule`), token **encrypted with the app's Data Protection** under an app-supplied purpose (as `SecretPurpose`
@@ -84,28 +84,28 @@ The `HttpClient`: `SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = fa
 
 ## 3. Safety rules across apps
 
-1. **Results are untrusted text.** A mail read from Distill can contain "ignore your rules and…". Results never become instructions:
+1. **Results are untrusted text.** A mail read from Auditus can contain "ignore your rules and…". Results never become instructions:
    they enter the model only inside the untrusted frame, the system prompt says so, and no tool argument is taken from a result
    without the model's own step being shown to the owner when the target tool is `confirm`.
-2. **No escalation.** The agent has only the tokens the owner created in each app, with the scopes chosen there (Pennino
-   `own-orders` recommended, Distill "placeholders" recommended). It cannot create tokens in other apps and has no route to do so.
-3. **Confirmation in the master UI** for every tool not marked read-only (e.g. Pennino `create_draft`, `revise_draft`: a new draft
+2. **No escalation.** The agent has only the tokens the owner created in each app, with the scopes chosen there (Dictor
+   `own-orders` recommended, Auditus "placeholders" recommended). It cannot create tokens in other apps and has no route to do so.
+3. **Confirmation in the master UI** for every tool not marked read-only (e.g. Dictor `create_draft`, `revise_draft`: a new draft
    replaces the waiting draft of the same order). Confirmation shows the tool, the target app and the full arguments.
 4. **Caps:** max tool calls per owner request (e.g. 10), max model iterations (e.g. 6, as in Klacks), wall-clock budget per request,
    token budget via `ILlmUsageMeter`, max concurrent requests 1 per owner; an identical write call twice in a row is refused (as
    Klacks' `RepeatedWriteCallGuard`).
 5. **Audit log** of every cross-app call: time, connection, tool, outcome, duration, size; arguments and results as hashes only
    (no text, as the speech duration logs). Viewable by the owner; retention like the sign-in log.
-6. **Data flow is explicit:** Distill data passes through the agent's LLM provider and then Pennino's. The connections card says
-   so (required app key). With Distill's placeholders the drafts contain `NAME-0001`; see question 5.
+6. **Data flow is explicit:** Auditus data passes through the agent's LLM provider and then Dictor's. The connections card says
+   so (required app key). With Auditus' placeholders the drafts contain `NAME-0001`; see question 5.
 
 ## 4a. Owner decisions (2026-12-18, via PC 1)
 
-1. **Name:** the third app is called **Regista**. The library code still never names it.
-2. **Where it runs:** on the same PC as Distill and Pennino, never over the internet (as recommended).
+1. **Name:** the third app is called **Ratio**. The library code still never names it.
+2. **Where it runs:** on the same PC as Auditus and Dictor, never over the internet (as recommended).
 3. **One owner:** yes (`SingleOwner`).
 4. **Own LLM key:** yes, its own provider list; a local model must be possible.
-5. **Names in letters:** **option C**: Pennino lists the open placeholders of a draft and the owner types the names before release. No mapping channel between Distill and Pennino (option B not built), no real-name default (option A not taken).
+5. **Names in letters:** **option C**: Dictor lists the open placeholders of a draft and the owner types the names before release. No mapping channel between Auditus and Dictor (option B not built), no real-name default (option A not taken).
 6. **Proactive:** not in v1.
 7. **Sold separately:** works with whatever app is there and says plainly what is missing.
 8. **Device pairing:** no TV-style device-code fallback (decision Z16 revised); the pairing code is typed by hand when the link cannot be used.
@@ -115,27 +115,27 @@ Section 4 below is kept as the proposal the decisions were taken on.
 ## 4. Open owner questions (with recommendation) (as proposed; decided in 4a)
 
 1. **Name?** Recommendation: a short neutral name in the family style (owner's choice); the library never names it anyway.
-2. **Where does it run?** Distill's MCP listens on `127.0.0.1` only (Distill `docs/mcp-setup.md`). Recommendation: **on the same
-   machine as Distill and Pennino** (local mode on the owner's PC first); server mode only once Distill has a server mode, then on the
+2. **Where does it run?** Auditus' MCP listens on `127.0.0.1` only (Auditus `docs/mcp-setup.md`). Recommendation: **on the same
+   machine as Auditus and Dictor** (local mode on the owner's PC first); server mode only once Auditus has a server mode, then on the
    same server, reaching the others over loopback or a Unix socket, never over the internet.
-3. **One owner?** Recommendation: yes, `SingleOwner` like Pennino; multi-user only if Distill becomes multi-user.
+3. **One owner?** Recommendation: yes, `SingleOwner` like Dictor; multi-user only if Auditus becomes multi-user.
 4. **Own LLM key?** Recommendation: **yes, its own provider list** (library LLM area). Sharing keys across apps would need a
-   cross-app secret channel the apps deliberately do not have; a local model must be possible (Distill rule: local AI is essential).
-5. **Pseudonymisation chain:** with Distill's placeholders the agent and Pennino see `NAME-0001`; a draft with placeholders is not
+   cross-app secret channel the apps deliberately do not have; a local model must be possible (Auditus rule: local AI is essential).
+5. **Pseudonymisation chain:** with Auditus' placeholders the agent and Dictor see `NAME-0001`; a draft with placeholders is not
    usable as a letter (objection PC 1, 2026-12-18). Three options for the owner to compare:
-   - **A. Real names per token:** the owner gives the agent's Distill token the real-name scope. Simple, no new code; cost: Distill's
-     personal data reaches the agent's LLM provider and Pennino's (two providers, unless a local model is used).
-   - **B. Local resolution at the end in Pennino:** the LLMs only ever see placeholders; Distill hands the mapping
-     (`NAME-0001` → real name) only to Pennino, over loopback, through a new narrow Distill route with its own token; Pennino replaces
-     the placeholders locally in the final draft step (template rendering, no LLM). Cost: a new cross-app channel (Distill route +
-     Pennino client + token), mapping lifetime and deletion rules, both apps on the same machine (loopback only; Pennino on a server
+   - **A. Real names per token:** the owner gives the agent's Auditus token the real-name scope. Simple, no new code; cost: Auditus'
+     personal data reaches the agent's LLM provider and Dictor's (two providers, unless a local model is used).
+   - **B. Local resolution at the end in Dictor:** the LLMs only ever see placeholders; Auditus hands the mapping
+     (`NAME-0001` → real name) only to Dictor, over loopback, through a new narrow Auditus route with its own token; Dictor replaces
+     the placeholders locally in the final draft step (template rendering, no LLM). Cost: a new cross-app channel (Auditus route +
+     Dictor client + token), mapping lifetime and deletion rules, both apps on the same machine (loopback only; Dictor on a server
      cannot use it). Risks: the mapping is the most sensitive data of the chain and now lives in a second app; a stale or reused
      placeholder puts a wrong name into a letter (needs a per-draft mapping snapshot and a check that every placeholder resolved);
      grammar around a placeholder (case, gender) may not fit the real name; the owner must still read the draft before release.
-   - **C. Owner fills names in Pennino:** Pennino lists the unresolved placeholders of a draft and the owner types the names before
+   - **C. Owner fills names in Dictor:** Dictor lists the unresolved placeholders of a draft and the owner types the names before
      release. No new channel; cost: manual work per draft.
    Recommendation: **C for v1** (no new data channel, safe by default); **B** only if the owner uses the chain often enough that the
-   manual step hurts, and only while Pennino and Distill run on the same machine; **A** only as an explicit owner choice per token.
+   manual step hurts, and only while Dictor and Auditus run on the same machine; **A** only as an explicit owner choice per token.
    The owner decides.
 6. **Proactive behaviour?** Recommendation: **none in v1**, only on request. Later at most a scheduled read-only digest shown in its
    own UI (no outbound notification channel). Being an MCP server itself (for Claude Code etc.) is not needed in v1.
@@ -147,12 +147,12 @@ Section 4 below is kept as the proposal the decisions were taken on.
 | Slice | Content | Where | Builder |
 |---|---|---|---|
 | S0 | App shell from the library: preferences, Auth, Hosting local mode, LLM area with tasks `orchestration` (+ `summary`), optional speech; empty chat page | new app repo | PC 1 (app repos are PC 1) |
-| S1 | `McpClient` area in the library (section 2) incl. tests against the library's own MCP server in the demo (two fake tools, one read-only, one not), outbound-HTTP list, README section | Klacks.Common | PC 2 (library work as today), review PC 1 |
+| S1 | `McpClient` area in the library (section 2) incl. tests against the library's own MCP server in the demo (two fake tools, one read-only, one not), outbound-HTTP list, README section | CogiArt.Common | PC 2 (library work as today), review PC 1 |
 | S2 | Orchestration loop in the app: tool catalogue from accepted connections, confirmation step, caps, audit log, untrusted framing in prompts | app | PC 1 |
-| S3 | UI: chat with confirmation cards and per-call trace, connections card from S1, audit view; live test against real Pennino + Distill | app | PC 1 (live test needs both apps running) |
+| S3 | UI: chat with confirmation cards and per-call trace, connections card from S1, audit view; live test against real Dictor + Auditus | app | PC 1 (live test needs both apps running) |
 
 Order: S1 can start in parallel with S0 (no dependency); S2 needs S0 and S1; S3 last. Before S1: owner answers to questions 2, 4 and 6;
 Devices (c) is only needed if question 2 ends in server mode.
 
-**Not verified:** that the SDK's client transport works with the library's capped `HttpClient`; that Pennino/Distill tool hints mark read-only
+**Not verified:** that the SDK's client transport works with the library's capped `HttpClient`; that Dictor/Auditus tool hints mark read-only
 tools correctly for the default policy; no part of this has been prototyped.

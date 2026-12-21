@@ -14,7 +14,7 @@ param(
     [string]$PeerUrl = 'http://127.0.0.1:5182/mcp',
     [string]$PeerToken = 'demo_peer_token_not_secret_1234',
     [string]$OwnerPassword = 'demo owner password',
-    [string]$DemoDll = (Join-Path (Split-Path -Parent $PSScriptRoot) 'demo/Klacks.Common.Demo.Api/bin/Debug/net10.0/Klacks.Common.Demo.Api.dll')
+    [string]$DemoDll = (Join-Path (Split-Path -Parent $PSScriptRoot) 'demo/CogiArt.Common.Demo.Api/bin/Debug/net10.0/CogiArt.Common.Demo.Api.dll')
 )
 . (Join-Path $PSScriptRoot 'kc-auth-helpers.ps1')
 
@@ -59,7 +59,7 @@ Test-Step "the demo's own address is refused (400 BaseUrl)" ($self.StatusCode -e
 $added = Invoke-Kc Post 'api/mcp-client/connections' @{ key = 'peer'; name = 'Demo peer'; baseUrl = $PeerUrl; token = $PeerToken }
 $connection = $added.Content | ConvertFrom-Json
 Test-Step 'add the peer (201, Ok, two new tools, last four only)' ($added.StatusCode -eq 201 -and $connection.lastStatus -eq 'Ok' -and $connection.toolCounts.new -eq 2 -and $connection.displaySuffix -eq $PeerToken.Substring($PeerToken.Length - 4) -and -not $added.Content.Contains($PeerToken)) "status $($added.StatusCode)"
-Test-Step 'the seen server name is the peer' ($connection.serverName -eq 'klacks-common-demo-peer') "$($connection.serverName)"
+Test-Step 'the seen server name is the peer' ($connection.serverName -eq 'cogiart-common-demo-peer') "$($connection.serverName)"
 Test-Step 'the token scopes the peer reported are stored (information only)' ((@($connection.scopesSeen) -join ',') -eq 'items') "$(@($connection.scopesSeen) -join ',')"
 
 $tools = (Invoke-Kc Get "api/mcp-client/connections/$($connection.id)/tools").Content | ConvertFrom-Json

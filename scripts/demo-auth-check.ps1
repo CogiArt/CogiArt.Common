@@ -8,7 +8,7 @@
 param(
     [string]$BaseUrl = 'http://127.0.0.1:5180',
     [string]$OwnerPassword = 'demo owner password',
-    [string]$DemoDll = (Join-Path (Split-Path -Parent $PSScriptRoot) 'demo/Klacks.Common.Demo.Api/bin/Debug/net10.0/Klacks.Common.Demo.Api.dll')
+    [string]$DemoDll = (Join-Path (Split-Path -Parent $PSScriptRoot) 'demo/CogiArt.Common.Demo.Api/bin/Debug/net10.0/CogiArt.Common.Demo.Api.dll')
 )
 . (Join-Path $PSScriptRoot 'kc-auth-helpers.ps1')
 

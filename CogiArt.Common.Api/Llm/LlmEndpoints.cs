@@ -1,0 +1,309 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Llm.Audit;
+using CogiArt.Common.Api.Llm.Discovery;
+using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Llm.Sync;
+using CogiArt.Common.Api.Llm.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace CogiArt.Common.Api.Llm;
+
+/// <summary>
+/// Maps the LLM area: providers with their key (create, change, delete, discover), models, the default model, the model update and
+/// its log, the lock state and the model per task. Keys are accepted and never returned. A body is read by the route itself (JSON only,
+/// 415 otherwise; 413 over <see cref="LlmFieldLimits.MaxProviderBodyBytes"/>, or <see cref="LlmFieldLimits.MaxTaskBodyBytes"/> for a
+/// task, before it is read when the length says so and never read beyond it). A refusal of a rule is a 400 with the problem-details key
+/// of the field (<c>BaseUrl</c> for an endpoint that is not allowed, <c>ProviderName</c> for a name that is empty after cleaning,
+/// <c>Limit</c> for a log limit outside 1 to 100, <c>ModelId</c> for a task's model id that is not addressable); an unknown provider,
+/// model or task is a 404 and a refused state change a 409 (a duplicate id, the default model, a running model update, a model that is
+/// not usable for a task). A stored endpoint change (create, or a new address or key requirement) is told to the app's
+/// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
+/// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
+/// update and the model choice stay open. <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
+/// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
+/// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.
+/// </summary>
+public static class LlmEndpoints
+{
+    public static IEndpointRouteBuilder MapCogiArtCommonLlm(
+        this IEndpointRouteBuilder routes,
+        Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+        configure = KcOwnerEndpoints.Marked(configure);
+        if (!routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Llm.Enabled)
+        {
+            throw new InvalidOperationException(KcLlmOptions.AreaNotEnabledMessage);
+        }
+
+        configure(
+            routes.MapGet(LlmRoutes.Providers, (LlmProviderService service, CancellationToken cancellationToken) =>
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        Locked(
+            routes.MapPost(LlmRoutes.Providers, CreateProviderAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
+            KcEndpointKind.SecretWrite,
+            configure);
+
+        Locked(
+            routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write,
+            configure);
+
+        Locked(
+            routes.MapPut(LlmRoutes.Provider, UpdateProviderAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
+            KcEndpointKind.SecretWrite,
+            configure);
+
+        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync), KcEndpointKind.Destructive, configure);
+
+        configure(
+            routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
+                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        configure(
+            routes.MapGet(LlmRoutes.Models, (LlmModelService service, CancellationToken cancellationToken) =>
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        configure(
+            routes.MapPost(LlmRoutes.Models, AddModelAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write);
+
+        configure(
+            routes.MapPost(LlmRoutes.ModelSync, (LlmModelSyncService service, CancellationToken cancellationToken) =>
+                SyncAsync(service, null, cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write);
+
+        configure(
+            routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, LlmModelSyncService service, CancellationToken cancellationToken) =>
+                SyncAsync(service, providerId, cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write);
+
+        configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
+
+        configure(
+            routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
+            KcEndpointKind.Destructive);
+
+        configure(routes.MapDelete(LlmRoutes.Model, DeleteModelAsync), KcEndpointKind.Destructive);
+
+        configure(routes.MapPut(LlmRoutes.ModelDefault, SetDefaultModelAsync), KcEndpointKind.Destructive);
+
+        configure(
+            routes.MapGet(LlmRoutes.Tasks, (LlmTaskModelService service, CancellationToken cancellationToken) =>
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        configure(
+            routes.MapPut(LlmRoutes.Task, SetTaskModelAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxTaskBodyBytes)),
+            KcEndpointKind.Destructive);
+
+        return routes;
+    }
+
+    private static void Locked(RouteHandlerBuilder endpoint, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+        configure(endpoint, kind);
+        endpoint.AddEndpointFilter<ProviderSettingsLockFilter>();
+    }
+
+    private static async Task<IResult> CreateProviderAsync(
+        HttpRequest request,
+        LlmProviderService service,
+        ILlmProviderChangeAudit audit,
+        IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<LlmProviderCreateInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        var outcome = await service.CreateAsync(input, cancellationToken);
+        if (outcome.EndpointChanged)
+        {
+            await audit.EndpointChangedAsync(input.ProviderId, request.HttpContext, cancellationToken);
+        }
+
+        return outcome.Result switch
+        {
+            CreateLlmProviderResult.Created => Results.NoContent(),
+            CreateLlmProviderResult.DuplicateProviderId => Status(StatusCodes.Status409Conflict),
+            CreateLlmProviderResult.InvalidProviderName =>
+                JsonRequestBody.Refused(nameof(LlmProviderCreateInput.ProviderName), LlmErrorTexts.NameEmptyAfterCleaning),
+            _ => JsonRequestBody.Refused(nameof(LlmProviderCreateInput.BaseUrl), LlmErrorTexts.EndpointNotAllowed),
+        };
+    }
+
+    private static async Task<IResult> DiscoverProvidersAsync(
+        HttpRequest request, LlmProviderDiscoveryService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var webSearch = false;
+        if (request.ContentLength is > 0 || (request.ContentLength is null && request.HasJsonContentType()))
+        {
+            var (input, refusal) = await ReadAsync<DiscoverLlmProvidersInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
+            if (input is null)
+            {
+                return refusal!;
+            }
+
+            webSearch = input.WebSearch;
+        }
+
+        var discovery = await service.DiscoverAsync(webSearch, cancellationToken);
+        return discovery is null ? Status(StatusCodes.Status409Conflict) : Results.Ok(discovery);
+    }
+
+    private static async Task<IResult> UpdateProviderAsync(
+        string providerId,
+        HttpRequest request,
+        LlmProviderService service,
+        ILlmProviderChangeAudit audit,
+        IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<LlmProviderUpdateInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
+        if (outcome.EndpointChanged)
+        {
+            await audit.EndpointChangedAsync(providerId, request.HttpContext, cancellationToken);
+        }
+
+        return outcome.Result switch
+        {
+            UpdateLlmProviderResult.Updated => Results.NoContent(),
+            UpdateLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            UpdateLlmProviderResult.InvalidProviderName =>
+                JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.ProviderName), LlmErrorTexts.NameEmptyAfterCleaning),
+            _ => JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.BaseUrl), LlmErrorTexts.EndpointNotAllowed),
+        };
+    }
+
+    private static async Task<IResult> DeleteProviderAsync(string providerId, LlmProviderService service, CancellationToken cancellationToken) =>
+        await service.DeleteAsync(providerId, cancellationToken) switch
+        {
+            DeleteLlmProviderResult.Deleted => Results.NoContent(),
+            DeleteLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            _ => Status(StatusCodes.Status409Conflict),
+        };
+
+    private static async Task<IResult> AddModelAsync(
+        HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<LlmModelInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        return await service.AddAsync(input, cancellationToken) switch
+        {
+            AddLlmModelResult.Added => Results.NoContent(),
+            AddLlmModelResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            _ => Status(StatusCodes.Status409Conflict),
+        };
+    }
+
+    private static async Task<IResult> SyncAsync(LlmModelSyncService service, string? providerId, CancellationToken cancellationToken)
+    {
+        var result = await service.SyncAsync(providerId, cancellationToken);
+        return result is null ? Status(StatusCodes.Status409Conflict) : Results.Ok(result);
+    }
+
+    private static async Task<IResult> ListSyncLogAsync(HttpRequest request, LlmModelSyncService service, CancellationToken cancellationToken)
+    {
+        var limit = LlmModelSyncLimits.DefaultLogLimit;
+        if (request.Query.TryGetValue(LlmRoutes.LimitQueryKey, out var asked)
+            && (!int.TryParse(asked.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out limit)
+                || limit < LlmModelSyncLimits.MinLogLimit
+                || limit > LlmModelSyncLimits.MaxLogLimit))
+        {
+            return JsonRequestBody.Refused(LlmErrorTexts.LimitKey, LlmErrorTexts.LimitOutOfRange);
+        }
+
+        return Results.Ok(await service.ListLogAsync(limit, cancellationToken));
+    }
+
+    private static async Task<IResult> SetModelEnabledAsync(
+        string modelId, HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<LlmModelEnabledInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        return await service.SetEnabledAsync(modelId, input.IsEnabled!.Value, cancellationToken) switch
+        {
+            SetLlmModelEnabledResult.Done => Results.NoContent(),
+            SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            _ => Status(StatusCodes.Status409Conflict),
+        };
+    }
+
+    private static async Task<IResult> DeleteModelAsync(string modelId, LlmModelService service, CancellationToken cancellationToken) =>
+        await service.DeleteAsync(modelId, cancellationToken) switch
+        {
+            DeleteLlmModelResult.Deleted => Results.NoContent(),
+            DeleteLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            _ => Status(StatusCodes.Status409Conflict),
+        };
+
+    private static async Task<IResult> SetDefaultModelAsync(string modelId, LlmModelService service, CancellationToken cancellationToken) =>
+        await service.SetDefaultAsync(modelId, cancellationToken) switch
+        {
+            SetDefaultLlmModelResult.Done => Results.NoContent(),
+            SetDefaultLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            _ => Status(StatusCodes.Status409Conflict),
+        };
+
+    private static async Task<IResult> SetTaskModelAsync(
+        string taskKey, HttpRequest request, LlmTaskModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<LlmTaskModelInput>(request, LlmFieldLimits.MaxTaskBodyBytes, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        return await service.SetAsync(taskKey, input.ModelId, cancellationToken) switch
+        {
+            SetLlmTaskModelResult.Done => Results.NoContent(),
+            SetLlmTaskModelResult.ModelNotUsable => Status(StatusCodes.Status409Conflict),
+            _ => Status(StatusCodes.Status404NotFound),
+        };
+    }
+
+    private static Task<(TInput? Input, IResult? Refusal)> ReadAsync<TInput>(
+        HttpRequest request, int maxBytes, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        where TInput : class =>
+        JsonRequestBody.ReadAsync<TInput>(
+            request, maxBytes, json.Value.SerializerOptions, LlmErrorTexts.BodyKey, LlmErrorTexts.BodyNotValid, cancellationToken);
+
+    private static IResult Status(int statusCode) => Results.Problem(statusCode: statusCode);
+}

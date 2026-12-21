@@ -1,0 +1,34 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Auth.SignInLog;
+
+/// <summary>
+/// What a row of the sign-in log records, with the reference app's numbers. <c>SignInReset</c> is written by the owner reset, which lifts
+/// every lock; <c>SecondFactorRefused</c> is a sign-in whose password was right and whose authenticator or recovery code was wrong (the
+/// answer does not tell the two apart, the owner's log does). The library writes 0 to 19; an app records its own kinds from
+/// <see cref="FirstAppKind"/> on (the database accepts any number from 0). Stored as a small integer: never renumber.
+/// </summary>
+public enum SignInEventKind : short
+{
+    SignIn = 0,
+    Setup = 1,
+    PasswordChange = 2,
+    SignOut = 3,
+    DeviceSignOut = 4,
+    SignOutEverywhere = 5,
+    AddressLocked = 6,
+    PasswordPathLocked = 7,
+    RecoveryPathLocked = 8,
+    PasswordChangeLocked = 9,
+    SignInReset = 10,
+    TotpEnabled = 11,
+    TotpDisabled = 12,
+    RecoveryCodesRenewed = 13,
+    StepUp = 14,
+    StepUpLocked = 15,
+    SecondFactorRefused = 16,
+    PasskeyAdded = 17,
+    PasskeyRemoved = 18,
+    LocksLifted = 19,
+    FirstAppKind = 20,
+}

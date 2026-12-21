@@ -8,7 +8,7 @@ deploy/windows/**/*.ps1 text eol=crlf
 *.md text eol=lf
 company-server/** text eol=lf
 scripts/*.sh text eol=lf
-Klacks.Distill.Plugins/*.sh text eol=lf
-Klacks.Distill.Plugins/packages/*.zip binary
+CogiArt.Auditus.Plugins/*.sh text eol=lf
+CogiArt.Auditus.Plugins/packages/*.zip binary
 deploy/windows/installer/*.ico binary
 deploy/windows/installer/*.iss text eol=crlf

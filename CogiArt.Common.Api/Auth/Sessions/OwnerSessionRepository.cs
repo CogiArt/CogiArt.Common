@@ -1,0 +1,106 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Accounts;
+using Microsoft.EntityFrameworkCore;
+
+namespace CogiArt.Common.Api.Auth.Sessions;
+
+/// <summary>
+/// Stores the server-side owner sessions (ported from the reference app). A new session is added in one transaction that first locks the
+/// owner row (<see cref="AuthTables.OwnerRowLockSql"/>) and re-reads the password hash: a password change holds the same lock, so a
+/// sign-in checked against the old hash either commits first (and is revoked by the change) or sees the new hash and adds nothing. Under the
+/// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
+/// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
+/// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
+/// recovery way never ends the owner's own sessions.
+/// </summary>
+/// <param name="context">The app's database context of the current scope</param>
+public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerSessionRepository
+    where TContext : DbContext
+{
+    private DbSet<OwnerSession> Sessions => context.Set<OwnerSession>();
+
+    public async Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId)
+    {
+        var none = CancellationToken.None;
+        await using var transaction = await context.Database.BeginTransactionAsync(none);
+        var storedHashes = await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, session.OwnerId).ToListAsync(none);
+        if (storedHashes.Count != 1 || !string.Equals(storedHashes[0], verifiedPasswordHash, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var hasAuthenticator = await context.Set<OwnerAccount>()
+            .AnyAsync(owner => owner.Id == session.OwnerId && owner.TotpEnrolledUtc != null, none);
+        if (hasAuthenticator && session.AuthMethod == OwnerAuthMethod.Password)
+        {
+            return false;
+        }
+
+        var now = session.CreatedUtc;
+        if (replacedSessionId is { } replaced)
+        {
+            await Sessions.Where(OwnerSession.ActiveAt(now)).Where(active => active.Id == replaced)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), none);
+        }
+
+        var active = await Sessions.Where(OwnerSession.ActiveAt(now))
+            .OrderBy(row => row.LastSeenUtc).ThenBy(row => row.CreatedUtc)
+            .Select(row => new { row.Id, row.RecoveryRestricted })
+            .ToListAsync(none);
+        var surplus = active.Count - (maxActive - 1);
+        if (surplus > 0)
+        {
+            var evictable = session.RecoveryRestricted ? active.Where(row => row.RecoveryRestricted).ToList() : active;
+            if (evictable.Count < surplus)
+            {
+                return false;
+            }
+
+            var evicted = evictable.Take(surplus).Select(row => row.Id).ToList();
+            await Sessions.Where(row => evicted.Contains(row.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
+        }
+
+        Sessions.Add(session);
+        try
+        {
+            await context.SaveChangesAsync(none);
+            await transaction.CommitAsync(none);
+        }
+        finally
+        {
+            context.Entry(session).State = EntityState.Detached;
+        }
+
+        return true;
+    }
+
+    public Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
+        Sessions.AsNoTracking().Where(OwnerSession.ActiveAt(nowUtc)).FirstOrDefaultAsync(session => session.TokenHash == tokenHash, cancellationToken);
+
+    public Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken) =>
+        Sessions.AsNoTracking().Where(OwnerSession.ActiveAt(nowUtc)).AnyAsync(session => session.Id == id, cancellationToken);
+
+    public Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken) =>
+        Sessions.Where(session => session.Id == id && session.RevokedUtc == null && session.LastSeenUtc < seenBeforeUtc)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(session => session.LastSeenUtc, seenUtc).SetProperty(session => session.IdleExpiresUtc, idleExpiresUtc),
+                cancellationToken);
+
+    public async Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc) =>
+        await Sessions.Where(OwnerSession.ActiveAt(authenticatedUtc)).Where(session => session.Id == id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthenticatedUtc, authenticatedUtc), CancellationToken.None) == 1;
+
+    public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc) =>
+        await Sessions.Where(OwnerSession.ActiveAt(revokedUtc)).Where(session => session.Id == id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None) == 1;
+
+    public Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc) =>
+        Sessions.Where(session => session.RevokedUtc == null && session.Id != keptSessionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None);
+
+    public Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
+        Sessions.Where(session => session.RevokedUtc < cutoffUtc || session.IdleExpiresUtc < cutoffUtc || session.AbsoluteExpiresUtc < cutoffUtc)
+            .ExecuteDeleteAsync(cancellationToken);
+}

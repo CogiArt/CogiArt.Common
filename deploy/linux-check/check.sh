@@ -11,7 +11,7 @@
 # token, setup code, TOTP secret or code: only status codes, enum names and the last four characters of a token.
 set -uo pipefail
 
-BASE=${KC_BASE:-https://demo.klacks-common.example.org}
+BASE=${KC_BASE:-https://demo.cogiart-common.example.org}
 ORIGIN=${KC_ORIGIN:-$BASE}
 PUBLIC_HOST=${BASE#*://}
 eval "XOPTS=(${KC_CURL_OPTS:---cacert /kit/tls/ca.crt})"
@@ -314,10 +314,10 @@ phase1() {
     local meta
     meta=$(mcp_meta)
     mcp "$MCP_NEW" "$(jq -nc --argjson m "$meta" '{jsonrpc: "2.0", id: 1, method: "server/discover", params: {_meta: $m}}')" -H 'Mcp-Method: server/discover'
-    check "server/discover through nginx (200, SSE, serverInfo klacks-common-demo)" "status $STATUS" \
-        [ "$STATUS" = 200 -a "$(mcp_json | jq -r '.result._meta["io.modelcontextprotocol/serverInfo"].name')" = klacks-common-demo ]
+    check "server/discover through nginx (200, SSE, serverInfo cogiart-common-demo)" "status $STATUS" \
+        [ "$STATUS" = 200 -a "$(mcp_json | jq -r '.result._meta["io.modelcontextprotocol/serverInfo"].name')" = cogiart-common-demo ]
     check "server/discover carries the experimental token-scope capability as a list" "" \
-        [ "$(mcp_json | jq -r '.result.capabilities.experimental["klacks-common/token-scope"].scopes | type')" = array ]
+        [ "$(mcp_json | jq -r '.result.capabilities.experimental["cogiart-common/token-scope"].scopes | type')" = array ]
     mcp "$MCP_NEW" "$(jq -nc --argjson m "$meta" '{jsonrpc: "2.0", id: 2, method: "server/discover", params: {_meta: $m}}')"
     check "MCP-Protocol-Version reaches the API: 2026-07-28 without Mcp-Method is refused (400, -32020)" "status $STATUS" \
         [ "$STATUS" = 400 -a "$(jq -r .error.code "$WORK/body" 2>/dev/null)" = -32020 ]
@@ -326,7 +326,7 @@ phase1() {
         [ "$STATUS" = 400 -a "$(jq -r .error.code "$WORK/body" 2>/dev/null)" = -32022 -a "$(jq -r .error.data.requested "$WORK/body" 2>/dev/null)" = 1999-01-01 ]
     mcp "$MCP_OLD" '{"jsonrpc":"2.0","id":4,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kc-linux-check","version":"1"}}}'
     check "initialize with the forced version 2025-06-18 (200, version echoed, token-scope list)" "status $STATUS" \
-        [ "$STATUS" = 200 -a "$(mcp_json | jq -r .result.protocolVersion)" = "$MCP_OLD" -a "$(mcp_json | jq -r '.result.capabilities.experimental["klacks-common/token-scope"].scopes | type')" = array ]
+        [ "$STATUS" = 200 -a "$(mcp_json | jq -r .result.protocolVersion)" = "$MCP_OLD" -a "$(mcp_json | jq -r '.result.capabilities.experimental["cogiart-common/token-scope"].scopes | type')" = array ]
     mcp "$MCP_NEW" "$(jq -nc --argjson m "$meta" '{jsonrpc: "2.0", id: 5, method: "tools/list", params: {_meta: $m}}')" -H 'Mcp-Method: tools/list'
     check "tools/list (200, demo_list_notes read-only, demo_delete_note destructive)" "status $STATUS" \
         [ "$STATUS" = 200 -a "$(mcp_json | jq -r '[.result.tools[] | select(.name == "demo_list_notes" and .annotations.readOnlyHint == true)] | length')" = 1 \
@@ -352,12 +352,12 @@ phase1() {
     local connection
     connection=$(jbody .id)
     check "add the peer connection (201, Ok, two new tools, peer name, scope items, token only as last four)" "status $STATUS, $(jbody .lastStatus)" \
-        [ "$STATUS" = 201 -a "$(jbody .lastStatus)" = Ok -a "$(jbody .toolCounts.new)" = 2 -a "$(jbody .serverName)" = klacks-common-demo-peer \
+        [ "$STATUS" = 201 -a "$(jbody .lastStatus)" = Ok -a "$(jbody .toolCounts.new)" = 2 -a "$(jbody .serverName)" = cogiart-common-demo-peer \
         -a "$(jbody '.scopesSeen | join(",")')" = items -a "$(jbody .displaySuffix)" = "${PEER_TOKEN: -4}" -a "$(grep -cF -- "$PEER_TOKEN" "$WORK/body")" = 0 ]
     save CONNECTION_ID "$connection"
     owner_write POST "/api/mcp-client/connections/$connection/test" '{}'
     check "test the peer connection (200, status Ok, peer server)" "status $STATUS, $(jbody .status)" \
-        [ "$STATUS" = 200 -a "$(jbody .status)" = Ok -a "$(jbody .serverName)" = klacks-common-demo-peer ]
+        [ "$STATUS" = 200 -a "$(jbody .status)" = Ok -a "$(jbody .serverName)" = cogiart-common-demo-peer ]
     owner_write POST "/api/mcp-client/connections/$connection/tools/refresh" '{}'
     check "refresh the peer's tools (200, status Ok, two tools)" "status $STATUS, $(jbody .status)" \
         [ "$STATUS" = 200 -a "$(jbody .status)" = Ok -a "$(jbody '.tools | length')" = 2 ]

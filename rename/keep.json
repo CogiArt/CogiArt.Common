@@ -1,0 +1,4 @@
+{ "schema": 1, "keep": [
+ { "id": "atrium-pin", "reason": "kept until Step 2b, SHA-256 pinned", "paths": ["**/Atrium/Pinned/**", "**/ATRIUM_PIN", "ATRIUM_PIN"] },
+ { "id": "golden-replay", "reason": "golden file", "paths": ["**/speech-cleanup-replay.json"] }
+] }

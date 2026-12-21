@@ -1,4 +1,4 @@
-# Klacks.Common S3 Speech Model Install Service Implementation Plan
+# CogiArt.Common S3 Speech Model Install Service Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
@@ -9,9 +9,9 @@ status and voice answers stop showing "installing" forever (S1/S2 interim behavi
 Two small LLM fixes ride along: a provider whose stored key no longer opens is not offered for cloud speech, and the key-unreadable
 error line is written once per provider key per process instead of on every list call.
 
-**Architecture:** Copy (never move) Distill's installer from the read-only clone `C:\ReadOnly\Klacks.Distill` (`3e584f76`):
+**Architecture:** Copy (never move) Auditus' installer from the read-only clone `C:\ReadOnly\CogiArt.Auditus` (`3e584f76`):
 `SpeechModelInstaller` (one pass), `SpeechModelInstallTrigger`, `SpeechModelInstallService` (BackgroundService), `SpeechModelInstallRules`.
-The install call joins the existing `LocalSttClient` (no new caller file). Differences to Distill are listed under "Deviations".
+The install call joins the existing `LocalSttClient` (no new caller file). Differences to Auditus are listed under "Deviations".
 
 **Tech Stack:** as S1/S2. No new package, no migration, no new route, no JSON change.
 
@@ -24,7 +24,7 @@ key: a client key (`Stt:ClientKeyFile`) opens only `GET v1/models`, transcriptio
 ## Global Constraints
 
 - Everything of S1/S2's Global Constraints applies (header, English doc comment, one type per file, no magic strings/numbers, no app
-  names in `Klacks.Common.Api/` or `Klacks.Common.Ui/src/` outside specs, styles from tokens, test DB `klacks_common_test`).
+  names in `CogiArt.Common.Api/` or `CogiArt.Common.Ui/src/` outside specs, styles from tokens, test DB `cogiart_common_test`).
 - **Install only.** The only new outbound call is `POST v1/models/{id}` (id escaped, no body) on the named client `local-stt`. No
   delete, no default, nothing global. Idempotent: a listed model is never posted.
 - **Outbound HTTP:** the call sits in `LocalSttClient`; the exact caller list of `OutboundHttpGuardTests` and README 7 stays unchanged.
@@ -47,16 +47,16 @@ key: a client key (`Stt:ClientKeyFile`) opens only `GET v1/models`, transcriptio
 4. Settings change wakes the installer at once (engine, recognition model); several requests count as one; a request during a pass is
    not lost.
 
-## Deviations from Distill (decided here)
+## Deviations from Auditus (decided here)
 
-- Distill always installs the voice. New option `KcSpeechOptions.InstallVoiceModel` (default `true` = Distill); an app without voice
+- Auditus always installs the voice. New option `KcSpeechOptions.InstallVoiceModel` (default `true` = Auditus); an app without voice
   output sets `false`, the voice then reads `VoiceNotInstalled` (not `ModelsInstalling`) while it is not listed.
 - New option `KcSpeechOptions.AdditionalModelIds` (default empty): extra local model ids installed after the needed ones. Checked at
   start (lower-case id shape, no cloud id), the start fails with `KcSpeechOptions.InvalidAdditionalModelIdMessage` otherwise.
-- Distill's client returns `SpeechFailureKind?`; the library's returns `SpeechModelInstallOutcome` (`Installed`, `InProgress`,
+- Auditus' client returns `SpeechFailureKind?`; the library's returns `SpeechModelInstallOutcome` (`Installed`, `InProgress`,
   `NotAllowed`, `UnknownModel`, `Refused`, `Unreachable`) so the log names the real reason. `InProgress` ends the pass as `Installing`
   and looks again after 30 s without growing the backoff.
-- The trigger fires on every saved settings change (Distill: only a recognition model change), because the engine switch also changes
+- The trigger fires on every saved settings change (Auditus: only a recognition model change), because the engine switch also changes
   what is needed; a pass with nothing missing costs one `GET v1/models`.
 - Duration line per installation call (8.2 style).
 
@@ -96,7 +96,7 @@ key: a client key (`Stt:ClientKeyFile`) opens only `GET v1/models`, transcriptio
   `Unreachable` ends the pass; other failures go on with the next id; a refused chosen Ribbon queues Parakeet; `InProgress` →
   state `Installing` at the end unless another id failed; state and installed set follow each step; duration line per post.
 - Options + validation (`AdditionalModelIds`, `InstallVoiceModel`).
-- Tests (red first): copied Distill cases plus off/LocalSttAvailable=false/no voice/extra ids/in progress/not allowed/log line.
+- Tests (red first): copied Auditus cases plus off/LocalSttAvailable=false/no voice/extra ids/in progress/not allowed/log line.
 
 ### Task 5: trigger, background service, wiring, state ownership
 
@@ -105,7 +105,7 @@ key: a client key (`Stt:ClientKeyFile`) opens only `GET v1/models`, transcriptio
   trigger when the list shows a needed-state mismatch (a model appeared while the state is not ready, or the state is ready and the
   list lost a model it had).
 - `TestHost` (and other started hosts) remove the hosted service unless a test opts in.
-- Tests (red first): Distill's service tests (start, growing wait, off recheck, throw, stop, trigger during pass, trigger cuts wait),
+- Tests (red first): Auditus' service tests (start, growing wait, off recheck, throw, stop, trigger during pass, trigger cuts wait),
   settings save requests a pass, inventory wakes instead of setting ready, host registration with/without area.
 
 ### Task 6: UI reaches ready by itself

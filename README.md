@@ -1,13 +1,13 @@
-# Klacks.Common
+# CogiArt.Common
 
 Shared settings building block for the Klacks apps: **four settings areas plus the speech runtime**. The areas are colour scheme,
-UI language, language model (LLM) and speech, and each one uses the settings tiles of Distill. Every app compiles the shared parts
+UI language, language model (LLM) and speech, and each one uses the settings tiles of Auditus. Every app compiles the shared parts
 into itself, so each app stays buildable and shippable on its own. App names and app-specific texts always come from the including
 app; the library never names an app.
 
-- `Klacks.Common.Api/`: .NET 10 class library (entities and EF configurations, services, minimal-API endpoint mapping per area)
-- `Klacks.Common.Api.Tests/`: NUnit tests against PostgreSQL (`klacks_common_test`)
-- `Klacks.Common.Ui/`: Angular library **sources** with one entry point per area (`@klacks/common/<entry>`) plus their tests. It
+- `CogiArt.Common.Api/`: .NET 10 class library (entities and EF configurations, services, minimal-API endpoint mapping per area)
+- `CogiArt.Common.Api.Tests/`: NUnit tests against PostgreSQL (`cogiart_common_test`)
+- `CogiArt.Common.Ui/`: Angular library **sources** with one entry point per area (`@cogiart/common/<entry>`) plus their tests. It
   is not a built package: the including app compiles the sources itself.
 - `demo/`: demo API + Angular page that include the finished areas. It is the proof of the integration and is not shipped.
 - `scripts/verify-fresh-clone.ps1`: clones `origin/main` (or `-Source`/`-Ref`) into `C:\Repos\_verify\<timestamp>`, then runs the
@@ -25,33 +25,33 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
 | Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
-| MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card; app extensions result limit, tool source, confirm scopes, call counter (2026-12-19) | `Mcp` | `mcp` | done (extensions: API and UI tests, used by Distill), demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); run against Claude Code 2.1.352 as a real MCP client (section 8) |
+| MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card; app extensions result limit, tool source, confirm scopes, call counter (2026-12-19) | `Mcp` | `mcp` | done (extensions: API and UI tests, used by Auditus), demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); run against Claude Code 2.1.352 as a real MCP client (section 8) |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real nginx proven by `deploy/linux-check/` on Ubuntu 24.04 (section 10) |
-| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys deferred (6c, until Distill switches) |
+| Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys deferred (6c, until Auditus switches) |
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
-| McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); run against real Pennino and Distill MCP servers and a stateful server (section 13); OutcomeUnknown for writes whose result is unknown; the app's own orchestration loop (S2) not built |
-| Atrium client (prep, not integrated): read the shared PostgreSQL/speech discovery file `atrium.json`, app notices (no recovery key, stale nightly backup, postponed PostgreSQL major), speech settings from the registry | `Atrium` | – | read-only reader with golden vectors from Klacks.Atrium; no endpoints, no tables; not wired into the speech area yet |
+| McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http or listed https only, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); run against real Dictor and Auditus MCP servers and a stateful server (section 13); OutcomeUnknown for writes whose result is unknown; the app's own orchestration loop (S2) not built |
+| Atrium client (prep, not integrated): read the shared PostgreSQL/speech discovery file `atrium.json`, app notices (no recovery key, stale nightly backup, postponed PostgreSQL major), speech settings from the registry | `Atrium` | – | read-only reader with golden vectors from CogiArt.Atrium; no endpoints, no tables; not wired into the speech area yet |
 | Bar: field with text origins (Typed, Dictated, Foreign), bar frame (role stripe, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; the three role icons are the owner's own stroke templates (`kc-icon-ear`, `kc-icon-brain`, `kc-icon-mouth`) |
 
-**Copy base:** Klacks.Distill `3e584f76`. The code is copied from Distill, not moved, so until Distill includes this module the
-same code exists twice. Distill changes to these areas after that commit are listed in the hand-off
-`docs/superpowers/handoffs/2026-12-17-klacks-common-shared-settings.md` (Klacks super-repo), section "Distill-Änderungen seit der
+**Copy base:** CogiArt.Auditus `3e584f76`. The code is copied from Auditus, not moved, so until Auditus includes this module the
+same code exists twice. Auditus changes to these areas after that commit are listed in the hand-off
+`docs/superpowers/handoffs/2026-12-17-cogiart-common-shared-settings.md` (Klacks super-repo), section "Auditus-Änderungen seit der
 Kopie". The integrator diffs against them.
 
 Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
 ### Bar origins (decision 2026-12-20)
 
-The shared input bar is called Giano (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
+The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
 Dictated, whatever the correction outcome (skipped, uncorrected or smoothed by the AI), because the person sees and corrects the text
 before sending it. Pasted text, dropped text and text inserted by code are Foreign. Foreign never becomes Speech: text that was not
 typed or dictated in the field cannot be promoted to Dictated. Apps map the origins themselves.
 
 ### Bar: field, frame and panel
 
-The three role icons of the bar are the owner's own templates, created with Gemini, licensed AGPL-3.0-only with the repo; the pattern (one standalone OnPush component per icon with the SVG inline, colour from tokens) follows the owner's Klacks.Ui. They are the components `KcIconEarComponent` (`kc-icon-ear`, listen), `KcIconMouthComponent` (`kc-icon-mouth`, write) and `KcIconBrainComponent` (`kc-icon-brain`, conduct), exported from `@klacks/common/bar`. They are stroke icons (24 box, round caps and joins, `currentColor`; size and stroke come from the tokens `--kcRoleIconSize` (28px, larger than the 14px glyphs of the microphone and send buttons) and `--kcRoleIconStroke` (2) in `standard-tokens.scss`, the same for all three icons in the bar, the circle and the panel frame; the SVG attribute `stroke-width` 1.75 is only the fallback); each icon has the fixed colour of its role, the same token as the stripe (`kc-icon-ear` `--kcRoleStripeListen`, `kc-icon-mouth` `--kcRoleStripeWrite`, `kc-icon-brain` `--kcRoleStripeConduct`); there is no `selected` input. `kc-bar`, `kc-bar-circle` and `kc-panel-frame` render the component of the role; an app uses them as `<kc-icon-ear />` and size them with the two tokens. They are no Font Awesome definitions and not part of `COMMAND_ICONS`.
+The three role icons of the bar are the owner's own templates, created with Gemini, licensed AGPL-3.0-only with the repo; the pattern (one standalone OnPush component per icon with the SVG inline, colour from tokens) follows the owner's Klacks.Ui. They are the components `KcIconEarComponent` (`kc-icon-ear`, listen), `KcIconMouthComponent` (`kc-icon-mouth`, write) and `KcIconBrainComponent` (`kc-icon-brain`, conduct), exported from `@cogiart/common/bar`. They are stroke icons (24 box, round caps and joins, `currentColor`; size and stroke come from the tokens `--kcRoleIconSize` (28px, larger than the 14px glyphs of the microphone and send buttons) and `--kcRoleIconStroke` (2) in `standard-tokens.scss`, the same for all three icons in the bar, the circle and the panel frame; the SVG attribute `stroke-width` 1.75 is only the fallback); each icon has the fixed colour of its role, the same token as the stripe (`kc-icon-ear` `--kcRoleStripeListen`, `kc-icon-mouth` `--kcRoleStripeWrite`, `kc-icon-brain` `--kcRoleStripeConduct`); there is no `selected` input. `kc-bar`, `kc-bar-circle` and `kc-panel-frame` render the component of the role; an app uses them as `<kc-icon-ear />` and size them with the two tokens. They are no Font Awesome definitions and not part of `COMMAND_ICONS`.
 
-Giano is the shared input bar of the apps; its accessible name reads "Giano, role <role name>" (same pattern as the circle; no app needs to override `bar.label` or `bar.role-label`) (the app passes its own name as `roleName`). Import everything from `@klacks/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
+Ianus is the shared input bar of the apps; its accessible name reads "Ianus, role <role name>" (same pattern as the circle; no app needs to override `bar.label` or `bar.role-label`) (the app passes its own name as `roleName`). Import everything from `@cogiart/common/bar`. The bar has three parts: the field directive `kcBarField`, the frame `kc-bar` and the panel
 frame `kc-panel-frame`. The library never writes the text of the app's field and never calls a server; every decision is an output
 the app handles.
 
@@ -91,7 +91,7 @@ the app handles.
 - **Growing field.** `kcBarGrow` on the projected `kcBarField` textarea lets it grow with its text up to `kcBarMaxRows` lines (default 6), then scroll; no resize handle; it only sets height, overflow and resize through the CSSOM and never the text. Start it at `rows="1"` together with `[multiline]="true"` on `kc-bar`.
 - **Microphone pressed.** `(microphonePressed)` of `kc-bar` fires on every use of the microphone button (click, Enter or Space; after the speech controller was pressed, not while `microphoneLocked`), so an app can react, for example by focusing its field again, without looking the button up by its DOM class. The class `kc-bar-microphone` stays on the button.
 - **Multi-line field.** `kcBarField` already works on a `<textarea>` (Enter sends, Shift+Enter inserts a line break that counts as `Typed`). `[multiline]` (default `false`) of `kc-bar` only sets the frame: the row aligns the icons and buttons to the bottom edge of the field (class `kc-bar-row-multiline`) instead of centring them. Growth of the textarea (rows, maximum height) stays the app's styling, from the global tokens.
-- **Screenshot gate.** Before anyone reports a bar as done: run `npm run bar-gallery` in `demo/Klacks.Common.Demo.Ui` and look at the four PNGs (`bar-gallery-light`, `-dark`, `-hint-light`, `-hint-dark`; the real `kc-bar` in listen, write and conduct, with and without the microphone hint). Output default `demo/Klacks.Common.Demo.Ui/artifacts/bar-gallery` (git-ignored); details in the README of the demo.
+- **Screenshot gate.** Before anyone reports a bar as done: run `npm run bar-gallery` in `demo/CogiArt.Common.Demo.Ui` and look at the four PNGs (`bar-gallery-light`, `-dark`, `-hint-light`, `-hint-dark`; the real `kc-bar` in listen, write and conduct, with and without the microphone hint). Output default `demo/CogiArt.Common.Demo.Ui/artifacts/bar-gallery` (git-ignored); details in the README of the demo.
 - **Slots.** Directives for projected content: `kcBarAbove`, `kcBarStatus`, `kcBarSegments`, `kcBarReplace`, `kcBarFieldActions`,
   `kcBarTrailing`, `kcBarBelow`, `kcBarTranscript`; the field itself goes into the default slot. The frame draws the speech message and
   the unreachable hint itself, next to whatever the app projects into `kcBarStatus`; an app that draws its own microphone hint sets
@@ -117,49 +117,49 @@ the app handles.
   - In `divert` mode undo, redo and format commands are dropped (their input types are not typing and are cancelled).
   - `adopt(..., Typed)` is allowed by the design; the app that announces a write as `Typed` takes the responsibility for it.
 - **Origins are mapped by the app.** The library only tags text as Typed, Dictated or Foreign. What an app does with that is its own
-  choice; Regista, for example, maps Dictated to speech and Foreign to pasted.
+  choice; Ratio, for example, maps Dictated to speech and Foreign to pasted.
 - **Kept internal** (not exported): the typed-input helpers and constants, `CompositionState`, `TextInsertion`, and the other constants
   of the frame (key names, phases, ids).
-- **Folded circle.** `kc-bar-circle` is the round button the bar unfolds from: the icon of the active role inside, a ring in the stripe colour of the role, inputs `role` and `roleName` (the app's own name; the accessible name comes from `bar.circle-open`, for example "Giano, role Regista, open the bar"). It is a real button: a click or Enter/Space emits `opened`; a press that moves more than `KC_BAR_CIRCLE_DRAG_THRESHOLD` (4 px, exactly 4 px is still a click) emits `dragStarted`, `dragMoved` and `dragEnded` (same pointer shape as the grip) and never `opened`. The circle does no window logic and holds no position; shell or app places and unfolds.
+- **Folded circle.** `kc-bar-circle` is the round button the bar unfolds from: the icon of the active role inside, a ring in the stripe colour of the role, inputs `role` and `roleName` (the app's own name; the accessible name comes from `bar.circle-open`, for example "Ianus, role Ratio, open the bar"). It is a real button: a click or Enter/Space emits `opened`; a press that moves more than `KC_BAR_CIRCLE_DRAG_THRESHOLD` (4 px, exactly 4 px is still a click) emits `dragStarted`, `dragMoved` and `dragEnded` (same pointer shape as the grip) and never `opened`. The circle does no window logic and holds no position; shell or app places and unfolds.
 
 ## Integration into an app
 
 The layout below assumes the app repo holds the Angular project and the API project as subfolders, with this repo as a git
 submodule at `<app repo>/common/`, with this repo's content directly inside `common/`. If an app nests it one level deeper (e.g.
-`common/Klacks.Common/`), every path below gets that extra level (`../common/Klacks.Common/Klacks.Common.Ui/src/*` and so on).
+`common/CogiArt.Common/`), every path below gets that extra level (`../common/CogiArt.Common/CogiArt.Common.Ui/src/*` and so on).
 
 ### 1. Submodule
 
 ```
-git submodule add https://github.com/HeribertG/Klacks.Common.git common
+git submodule add https://github.com/HeribertG/CogiArt.Common.git common
 git -C common checkout <commit>      # pin a reviewed commit
 git add common && git commit
 ```
 
 Update the pin with `git -C common fetch && git -C common checkout <new commit>`, then commit the submodule change. **Never run
-`npm ci` inside `common/Klacks.Common.Ui`.** If that folder has a `node_modules`, the library resolves its own copy of Angular and the
+`npm ci` inside `common/CogiArt.Common.Ui`.** If that folder has a `node_modules`, the library resolves its own copy of Angular and the
 app ends up with two copies.
 
 ### 2. Angular: path mapping (the library uses the app's packages)
 
-`Klacks.Common.Ui/package.json` declares `"sideEffects": false` (no library file runs code at import time), so the bundler drops what an app does not use from the barrels.
+`CogiArt.Common.Ui/package.json` declares `"sideEffects": false` (no library file runs code at import time), so the bundler drops what an app does not use from the barrels.
 
 The library sources import `@angular/core`, `@angular/core/rxjs-interop`, `@angular/common`, `@angular/common/http`,
 `@ngx-translate/core`, `rxjs`, `@fortawesome/angular-fontawesome`, `@fortawesome/free-solid-svg-icons`, `@angular/forms` and
 `@ng-bootstrap/ng-bootstrap` directly (`@angular/common`, `@angular/core/rxjs-interop` and the two FontAwesome packages
 came with the speech area, `@angular/forms` and `@ng-bootstrap/ng-bootstrap` with the dialogs and inputs the LLM area needs (only
-through the secondary entries `@klacks/common/core/forms` and `@klacks/common/core/dialog`, which `llm` and `mcp` use; an app that
+through the secondary entries `@cogiart/common/core/forms` and `@cogiart/common/core/dialog`, which `llm` and `mcp` use; an app that
 imports none of these four may leave the two mappings out); the app needs these packages in its own `package.json`, versions as in
-`Klacks.Common.Ui/package.json`, and ng-bootstrap's `@popperjs/core` and the `@angular/localize/init` polyfill). They live outside the
+`CogiArt.Common.Ui/package.json`, and ng-bootstrap's `@popperjs/core` and the `@angular/localize/init` polyfill). They live outside the
 app folder, so the app must map these imports to **its own** `node_modules`. This is proven by the demo
-(`demo/Klacks.Common.Demo.Ui`) and the fresh-clone script:
+(`demo/CogiArt.Common.Demo.Ui`) and the fresh-clone script:
 
 - `tsconfig.json` (used by `ng test`): only the type files.
 
   ```jsonc
   "importHelpers": false,
   "paths": {
-    "@klacks/common/*": ["../common/Klacks.Common.Ui/src/*"],
+    "@cogiart/common/*": ["../common/CogiArt.Common.Ui/src/*"],
     "@angular/core": ["./node_modules/@angular/core/types/core"],
     "@angular/common": ["./node_modules/@angular/common/types/common"],
     "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop"],
@@ -175,24 +175,24 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
 
 - `tsconfig.app.json` (used by `ng build`/`ng serve`): the same entries, each with the browser JS file as a second path, e.g.
   `"@angular/core": ["./node_modules/@angular/core/types/core", "./node_modules/@angular/core/fesm2022/core.mjs"]`,
-  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see `demo/Klacks.Common.Demo.Ui/tsconfig.app.json` for all ten; the four added with the speech area point to
+  `"rxjs": [".../rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"]` (see `demo/CogiArt.Common.Demo.Ui/tsconfig.app.json` for all ten; the four added with the speech area point to
   `@angular/common/fesm2022/common.mjs`, `@angular/core/fesm2022/rxjs-interop.mjs`,
   `@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs` and `@fortawesome/free-solid-svg-icons/index.mjs`, the two
   added with the LLM area to `@angular/forms/fesm2022/forms.mjs` and `@ng-bootstrap/ng-bootstrap/fesm2022/ng-bootstrap.mjs`).
 - `angular.json`, serve options: `"prebundle": false`. With prebundling on, the bundle contained Angular twice. This only matters
   for an app that uses `ng serve`; an app without a serve target (e.g. one that builds its UI into the API) needs nothing there.
 - `importHelpers: false`, otherwise the library files look for `tslib` next to themselves.
-- **Entries:** `@klacks/common/<entry>` maps through the one wildcard line above, also the two secondary entries of `core` (no line
-  of their own): `@klacks/common/core/forms` (`KcPasswordInputComponent`, `KcUsernameHintComponent`; the only importer of
-  `@angular/forms`) and `@klacks/common/core/dialog` (`KC_DIALOG_OPENER`, `openKcDialog`, `KcDialogOpener`, `KcDialogOptions`,
+- **Entries:** `@cogiart/common/<entry>` maps through the one wildcard line above, also the two secondary entries of `core` (no line
+  of their own): `@cogiart/common/core/forms` (`KcPasswordInputComponent`, `KcUsernameHintComponent`; the only importer of
+  `@angular/forms`) and `@cogiart/common/core/dialog` (`KC_DIALOG_OPENER`, `openKcDialog`, `KcDialogOpener`, `KcDialogOptions`,
   `KC_LARGE_DIALOG`, `KcConfirmDialogComponent`, `KcConfirmDialogOptions`, `KC_CONFIRM_DIALOG_TITLE_ID`; ng-bootstrap). `core` re-exports
   neither, so an app's first bundle holds no forms and no dialog code until a card that needs them is loaded (guard
-  `src/guards/core-entry-lean.guard.spec.ts`). **Breaking (2026-12-18):** these names were exported by `@klacks/common/core` before;
+  `src/guards/core-entry-lean.guard.spec.ts`). **Breaking (2026-12-18):** these names were exported by `@cogiart/common/core` before;
   an app that provides its own `KC_DIALOG_OPENER` or uses the confirm dialog or password field imports them from the new entries.
-  Measured with a probe app that imports only `provideKlacksCommon` (production build): initial `main` 366.59 kB → 270.11 kB raw
+  Measured with a probe app that imports only `provideCogiArtCommon` (production build): initial `main` 366.59 kB → 270.11 kB raw
   (94.73 → 71.71 kB transfer).
-- **Lazily loaded components have their own entries too (2026-12-18):** `@klacks/common/core/explanation` (`KcExplanationComponent`),
-  `@klacks/common/core/icons` (`KcIconStarComponent`) and `@klacks/common/appearance/card` (`AppearanceCardComponent`). `core` keeps
+- **Lazily loaded components have their own entries too (2026-12-18):** `@cogiart/common/core/explanation` (`KcExplanationComponent`),
+  `@cogiart/common/core/icons` (`KcIconStarComponent`) and `@cogiart/common/appearance/card` (`AppearanceCardComponent`). `core` keeps
   `ExplanationStateService`, `KcExplanationExtrasInputs` and `KC_EXPLANATION_EXTRAS`; `appearance` keeps its services
   (`PreferenceSyncService`, `DataPreferencesService`), helpers and constants. Neither entry re-exports the components (same guard,
   which also walks `appearance/index.ts`). `KcIconCommandDirective`, `KcTimestampPipe` and `COMMAND_ICONS` stay in `core` (the
@@ -200,13 +200,13 @@ app folder, so the app must map these imports to **its own** `node_modules`. Thi
 
   | Name | Before | Now |
   | --- | --- | --- |
-  | `KcExplanationComponent` | `@klacks/common/core` | `@klacks/common/core/explanation` |
-  | `KcIconStarComponent` | `@klacks/common/core` | `@klacks/common/core/icons` |
-  | `AppearanceCardComponent` | `@klacks/common/appearance` | `@klacks/common/appearance/card` |
+  | `KcExplanationComponent` | `@cogiart/common/core` | `@cogiart/common/core/explanation` |
+  | `KcIconStarComponent` | `@cogiart/common/core` | `@cogiart/common/core/icons` |
+  | `AppearanceCardComponent` | `@cogiart/common/appearance` | `@cogiart/common/appearance/card` |
 
-  Measured with a probe app (production build, `provideKlacksCommon` + `ThemeService` + `LanguageService` started in an app
+  Measured with a probe app (production build, `provideCogiArtCommon` + `ThemeService` + `LanguageService` started in an app
   initializer, recreated for this measurement, not D1's probe): initial `main` 281.68 kB → 146.77 kB raw; with
-  `PreferenceSyncService` from `@klacks/common/appearance` as well 299.58 kB → 150.16 kB raw (79.17 → 43.04 kB estimated transfer).
+  `PreferenceSyncService` from `@cogiart/common/appearance` as well 299.58 kB → 150.16 kB raw (79.17 → 43.04 kB estimated transfer).
   Most of the drop is `@fortawesome/angular-fontawesome` and the icon definitions, which only `KcExplanationComponent` pulled into
   the first bundle.
 
@@ -216,22 +216,22 @@ Angular 22 and rxjs 7. An npm `file:` dependency with `preserveSymlinks` might b
 ### 3. Angular: styles
 
 ```jsonc
-"styles": ["../common/Klacks.Common.Ui/src/core/styles/kc-global.scss", "<app styles>"],
+"styles": ["../common/CogiArt.Common.Ui/src/core/styles/kc-global.scss", "<app styles>"],
 "stylePreprocessorOptions": {
-  "includePaths": ["../common/Klacks.Common.Ui/src/core/styles/standard-styles", "node_modules/bootstrap/scss"]
+  "includePaths": ["../common/CogiArt.Common.Ui/src/core/styles/standard-styles", "node_modules/bootstrap/scss"]
 }
 ```
 
-`standard-styles` is Distill's token foundation, apart from one wording change in a comment. Distill's
-`guide-highlight.scss` (start-greeting guide) is app-specific and stays in Distill. Styles are written only with the global tokens.
+`standard-styles` is Auditus' token foundation, apart from one wording change in a comment. Auditus'
+`guide-highlight.scss` (start-greeting guide) is app-specific and stays in Auditus. Styles are written only with the global tokens.
 
 ### 4. Angular: providers and translations
 
 ```ts
-provideKlacksCommon({
-  storagePrefix: 'distill.',          // keeps existing keys distill.theme / distill.language
-  appName: 'Klacks Distill',          // used in texts such as "{{appName}} could not save …"
-  supportedLanguages: ['de', 'en', 'fr', 'it'],   // Pennino: ['de', 'en']
+provideCogiArtCommon({
+  storagePrefix: 'distill.',          // keeps existing keys auditus.theme / auditus.language
+  appName: 'CogiArt Auditus',          // used in texts such as "{{appName}} could not save …"
+  supportedLanguages: ['de', 'en', 'fr', 'it'],   // Dictor: ['de', 'en']
   fallbackLanguage: 'de',             // optional, see below
   notifier: AppToastService,          // the app's toast (KcNotifier: error, optional success), see below
   apiBase: '/api',                    // optional, default '/api'
@@ -261,18 +261,18 @@ importProvidersFrom(TranslateModule.forRoot({
   and `missingRequiredAppKeys(appTranslations, SPEECH_REQUIRED_APP_KEYS)` (core) return the keys an app file lacks. Use them in an
   app spec, for every language the app ships (the demo's `src/i18n/demo-translations.spec.ts` does).
 - All library HTTP calls go through the app's `HttpClient`, so the app's interceptors (CSRF header, cookies) apply.
-- Place `<kc-appearance-card>` (`AppearanceCardComponent` from `@klacks/common/appearance/card`) where the app wants it (Distill: profile page). `ThemeService.start()` and
+- Place `<kc-appearance-card>` (`AppearanceCardComponent` from `@cogiart/common/appearance/card`) where the app wants it (Auditus: profile page). `ThemeService.start()` and
   `LanguageService.start()` run at app start, and `PreferenceSyncService.load()` runs after sign-in.
 - `KcNotifier` has `error(textKey)` and an optional `success?(textKey)`; the speech cards confirm a save with `common.saved` only
   when the app offers `success`.
-- `ExplanationStateService` (`@klacks/common/core`, root) holds which collapsible explanations are open (`isExpanded(id)`,
+- `ExplanationStateService` (`@cogiart/common/core`, root) holds which collapsible explanations are open (`isExpanded(id)`,
   `toggle(id)`, browser storage key `expandedExplanations` with the app's prefix). The app uses it for explanations of its own pages,
   so library and app explanations share one open/closed state.
 - `notifier` takes one of three forms:
   - a ready object: `notifier: { error: key => … }`;
   - a class: `notifier: AppToastService`. The library registers the class and uses the same instance (`useExisting`), so the app's
     toast component and the library share it, and the class can inject what it needs. If the app registers that class itself
-    (e.g. a subclass or a value), put its provider after `provideKlacksCommon` or use the factory form;
+    (e.g. a subclass or a value), put its provider after `provideCogiArtCommon` or use the factory form;
   - a factory that runs in the injection context: `notifier: { useFactory: () => inject(AppToastService) }`.
 
   The library shows its own failures through the notifier (failed load or write of the preferences; a 401 shows nothing, because the
@@ -290,11 +290,11 @@ importProvidersFrom(TranslateModule.forRoot({
   answers "done or text" completes without an answer, and discover, import and the model update end as at an ended session. It applies
   to every place the library maps a failed request to a text or toast (preferences, speech, LLM, MCP tokens; recording, microphone
   test, voice), and the raw error is passed there; a provider-lock answer still switches the providers to locked. Not passed: the
-  browser's own microphone refusals (`getUserMedia`), which the microphone test shows as a check result, not as an error. Distill's former recovery-way branch in
+  browser's own microphone refusals (`getUserMedia`), which the microphone test shows as a check result, not as an error. Auditus' former recovery-way branch in
   `errorKeyFor` goes here.
 - `fallbackLanguage` is the UI language used when neither the browser's stored copy nor the browser language is supported. Order:
   stored copy, then browser language, then `fallbackLanguage`. Default: `'en'` if supported, else the first entry of
-  `supportedLanguages`. It must be one of `supportedLanguages`; `provideKlacksCommon` throws at once otherwise.
+  `supportedLanguages`. It must be one of `supportedLanguages`; `provideCogiArtCommon` throws at once otherwise.
 - Known limit: each area's text file per language is a lazy chunk of its own (dynamic `import()`), so the build output contains the
   library's chunks for all four languages, also those the app does not offer (about 1 kB or less each). A chunk is only downloaded when its
   language is used, which never happens for a language outside `supportedLanguages`. Leaving them out of the output would need an
@@ -303,22 +303,22 @@ importProvidersFrom(TranslateModule.forRoot({
 ### 5. .NET: project, database, services, endpoints
 
 ```xml
-<ProjectReference Include="..\common\Klacks.Common.Api\Klacks.Common.Api.csproj" />
+<ProjectReference Include="..\common\CogiArt.Common.Api\CogiArt.Common.Api.csproj" />
 ```
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o => o.SupportedUiLanguages = ["de", "en"]);
+builder.Services.AddCogiArtCommon<AppDbContext>(o => o.SupportedUiLanguages = ["de", "en"]);
 // optional: register own ICurrentOwnerId / IUiLanguageChangedHook / TimeProvider BEFORE this call (TryAdd defaults)
 
 protected override void OnModelCreating(ModelBuilder modelBuilder)
 {
-    modelBuilder.ApplyKlacksCommonConfigurations();                       // preferences and speech (speech is on by default)
-    // modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm); // with the LLM area, see section 7
-    // modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.WithoutSpeech); // speech switched off, see "Optional areas" below
+    modelBuilder.ApplyCogiArtCommonConfigurations();                       // preferences and speech (speech is on by default)
+    // modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm); // with the LLM area, see section 7
+    // modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.WithoutSpeech); // speech switched off, see "Optional areas" below
     // the app adds its own foreign keys, e.g. owner_preference.owner_id -> owner_account
 }
 
-app.MapKlacksCommonPreferences((endpoint, kind) =>
+app.MapCogiArtCommonPreferences((endpoint, kind) =>
 {
     // map KcEndpointKind (Read | Write | SecretWrite | Destructive) to the app's policies and filters; pin EVERY kind to the owner
     // session (reads too), e.g. with the Auth area: endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName) (section 11)
@@ -327,30 +327,30 @@ app.MapKlacksCommonPreferences((endpoint, kind) =>
 ```
 
 - **Optional areas.** Colour scheme and UI language are always there. Speech is **on by default** (`o.Speech.Enabled = true`), the
-  LLM area **off** (`o.Llm.Enabled = false`). Both switches must be set **inside the `AddKlacksCommon` callback** (it also runs on a
+  LLM area **off** (`o.Llm.Enabled = false`). Both switches must be set **inside the `AddCogiArtCommon` callback** (it also runs on a
   probe instance at registration; a later `Configure` that changes them stops the start with `…EnabledOutsideCallbackMessage`). With
   `o.Speech.Enabled = false` nothing of the speech area is registered (no services, no named clients `local-stt`/`local-cleanup`, no
-  speech bridges to the LLM area; the client `cloud-stt` belongs to the LLM area and stays registered with it), `LocalSttUrl` is not checked, `MapKlacksCommonSpeech` stops with
-  `KcSpeechOptions.AreaNotEnabledMessage`, and the app passes `KlacksCommonAreas.WithoutSpeech` to `ApplyKlacksCommonConfigurations`
+  speech bridges to the LLM area; the client `cloud-stt` belongs to the LLM area and stays registered with it), `LocalSttUrl` is not checked, `MapCogiArtCommonSpeech` stops with
+  `KcSpeechOptions.AreaNotEnabledMessage`, and the app passes `CogiArtCommonAreas.WithoutSpeech` to `ApplyCogiArtCommonConfigurations`
   (no `speech_` table). Combinations: theme + language only (`Speech.Enabled = false`, `WithoutSpeech`); a headless agent app with the
   LLM area and no speech (`Speech.Enabled = false`, `Llm.Enabled = true`, `Llm | WithoutSpeech`); none of them needs a UI entry. The
-  existing call `ApplyKlacksCommonConfigurations()` / `(KlacksCommonAreas.Llm)` keeps adding the speech tables, so an app that says
+  existing call `ApplyCogiArtCommonConfigurations()` / `(CogiArtCommonAreas.Llm)` keeps adding the speech tables, so an app that says
   nothing changes nothing.
-- **Start check: model and switches must agree.** `AddKlacksCommon<TContext>` registers a hosted service
-  (`KlacksCommonModelCheckService<TContext>`, so a headless host is checked too) that, at host start, resolves `TContext` in a scope and
+- **Start check: model and switches must agree.** `AddCogiArtCommon<TContext>` registers a hosted service
+  (`CogiArtCommonModelCheckService<TContext>`, so a headless host is checked too) that, at host start, resolves `TContext` in a scope and
   reads only its EF model (no database query). Speech on needs the `speech_` tables, speech off must not have them; the same for the
   LLM area and the `llm_` tables. A mismatch stops the start with an `InvalidOperationException` that names the switch and the fix
-  (`KlacksCommonModelCheck.SpeechWithoutTablesMessage`, `SpeechTablesWithoutAreaMessage`, `LlmWithoutTablesMessage`,
-  `LlmTablesWithoutAreaMessage`; both are listed when both areas disagree). Fix: pass the matching `KlacksCommonAreas` flags
+  (`CogiArtCommonModelCheck.SpeechWithoutTablesMessage`, `SpeechTablesWithoutAreaMessage`, `LlmWithoutTablesMessage`,
+  `LlmTablesWithoutAreaMessage`; both are listed when both areas disagree). Fix: pass the matching `CogiArtCommonAreas` flags
   (`WithoutSpeech` exactly when `Speech.Enabled = false`, `Llm` exactly when `Llm.Enabled = true`) or change the switch.
 - Each app keeps **its own DbContext and migrations**. After the first integration, `dotnet ef migrations add` must produce **no**
-  change for Distill, because table, column, index and constraint names are Distill's. New apps get the tables with their first
+  change for Auditus, because table, column, index and constraint names are Auditus'. New apps get the tables with their first
   migration.
 - Requirements: Npgsql with snake_case naming (EFCore.NamingConventions), `JsonStringEnumConverter` for enums as strings.
 - The library contains no policy names and no CSRF assumption; apart from the session routes of the Auth area (setup, sign-in) it has no
   anonymous endpoint. Every endpoint carries a `KcEndpointKind`, and the app decides what each kind requires; with the Auth area on, an
   unprotected owner endpoint stops the server mode (section 11).
-- Routes and JSON are identical to Distill: `GET api/preferences`, `PUT api/preferences/theme`, `PUT api/preferences/language`.
+- Routes and JSON are identical to Auditus: `GET api/preferences`, `PUT api/preferences/theme`, `PUT api/preferences/language`.
   The API refuses a language the app does not support with 400 and never stores it; the UI falls back to a supported language.
 - Refused values: `PUT api/preferences/theme` and `PUT api/preferences/language` answer an unknown theme, an unknown language or a
   language the app does not support with **400** and an ASP.NET `ValidationProblemDetails` (`application/problem+json`):
@@ -374,7 +374,7 @@ the answer itself is never doubled.
 #### API
 
 ```csharp
-// optional ports BEFORE AddKlacksCommon (the library registers its defaults with TryAdd)
+// optional ports BEFORE AddCogiArtCommon (the library registers its defaults with TryAdd)
 builder.Services.AddScoped<ICloudSpeechProviderSource, AppCloudSpeechProviders>();
 builder.Services.AddScoped<ISpeechCorrectionModelResolver, AppSpeechCorrectionModels>();
 builder.Services.AddScoped<ISpeechGlossaryNameSource, AppGlossaryNames>();
@@ -382,19 +382,19 @@ builder.Services.AddScoped<ILlmUsageMeter, AppUsageMeter>();
 builder.Services.AddScoped<ISpokenTextFilter, AppSpokenTokenFilter>();      // optional, voice output (S2)
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
-    builder.Configuration.GetSection("Distill:Speech").Bind(o.Speech);   // the app's own section (Pennino: its own name)
+    builder.Configuration.GetSection("Auditus:Speech").Bind(o.Speech);   // the app's own section (Dictor: its own name)
     o.Speech.BuiltInGlossary = AppGlossaryBuiltIns.All;                  // optional, default empty
 });
 
-app.MapKlacksCommonSpeech((endpoint, kind) => { /* attach the app's policy per KcEndpointKind */ });
+app.MapCogiArtCommonSpeech((endpoint, kind) => { /* attach the app's policy per KcEndpointKind */ });
 ```
 
 `o.Speech` (`KcSpeechOptions`): `LocalSttUrl` (default `http://127.0.0.1:5095/`), `ApiKey` (bearer token for Klacks.Stt, only to
 that address, never logged), `InstallKey` (Klacks.Stt's **admin** key, used only for model installation, see S3 below), `InstallRecheckInterval` (default 10 min: how often the model list is read while the installation is `NeedsAdminKey` or `Refused`, see S3), `InternalServiceHost` (one container host that counts as "this server" for the default of spoken replies,
 only with a key), `CleanupUrl` (empty = no cleanup service), `CleanupModel` (default `openwhispr-text-edit-2b`), `BuiltInGlossary`
-(`SpeechGlossaryRule` list; the library ships none because the list holds product names; Distill passes its
+(`SpeechGlossaryRule` list; the library ships none because the list holds product names; Auditus passes its
 `SpeechGlossaryBuiltIns.All`), `LocalSttAvailable` (default `true`; see "App without a local speech service" below), `Enabled` (default `true`; see section 5,
 "Optional areas"), `RequireAppCorrectionResolver` and `RequireAppCloudSpeechProviderSource` (default `false`; see section 9),
 `InstallVoiceModel` (default `true`: the installer also installs the voice model) and `AdditionalModelIds` (default empty: further
@@ -405,10 +405,10 @@ http(s) address without user info, query or fragment. A malformed `CleanupUrl` o
 Ports (all optional; without them nothing throws; an app that must bring its own resolver or cloud source makes that fail-closed, see section 9):
 
 The "Library default" column holds for an app **without** the LLM area. With `Llm.Enabled` the library registers two bridges
-instead (only where the app registered nothing of its own before `AddKlacksCommon`): `ICloudSpeechProviderSource` =
+instead (only where the app registered nothing of its own before `AddCogiArtCommon`): `ICloudSpeechProviderSource` =
 `StoredKeyCloudSpeechProviderClient` (keys from `llm_provider_setting`, client `cloud-stt` with the app's `ILlmHttpClientCustomizer`)
 and `ISpeechCorrectionModelResolver` = `LlmTaskSpeechCorrectionModelResolver`. **Warning:** that correction model sends the text
-**unmasked**; an app with pseudonymisation (Distill) must register its own resolver.
+**unmasked**; an app with pseudonymisation (Auditus) must register its own resolver.
 
 With the LLM area on (`Llm.Enabled`), the library registers its own `ISpeechCorrectionModelResolver`: it corrects **only** with the
 model the owner chose for the task `speech-correction`, and only while that model can answer. Task not declared, no model chosen,
@@ -417,17 +417,17 @@ text is the recognition with the name list applied). It never falls back to the 
 2026-12-17: dictated text goes only to a model picked for it, and a slow default model would miss the 3-second limit). The task card
 shows "Keine Korrektur" as the first choice of this task and the hint "Ohne Modell keine Korrektur".
 
-| Port | Library default | Distill fills it with |
+| Port | Library default | Auditus fills it with |
 |---|---|---|
 | `ICloudSpeechProviderSource` (usable provider ids; a ready `HttpClient` with base address and auth headers per provider) | none: cloud models show "no key", a chosen one answers 409 `CloudKeyMissing` | its `llm_provider_setting` rows and the guarded `cloud-stt` client configured by `LlmProviderFactory.CreateProvider`; the key never passes through the library |
 | `ISpeechCorrectionModelResolver` → `ISpeechCorrectionModel` (`ModelId`, `MasksText`, `Mask`, `MayCarry`, `HasLeftover`, `CompleteAsync`) | none: `correction: skipped` | `IAssistantLlmResolver` (default model), masking = pseudonymisation session, `HasLeftover` = its pseudonym-token regex, thinking off, no streaming |
 | `ISpeechGlossaryNameSource` (extra names, only for a model that masks nothing) | none | account display names + frequent mail senders |
-| `ILlmUsageMeter` (`MayCallAsync`, `RecordAsync`) for correction and cleanup | unlimited, records nothing | `llm_usage_day` + the daily budget of `distill_setting` (`AssistantUsageMeter`) |
+| `ILlmUsageMeter` (`MayCallAsync`, `RecordAsync`) for correction and cleanup | unlimited, records nothing | `llm_usage_day` + the daily budget of `auditus_setting` (`AssistantUsageMeter`) |
 | `KcSpeechOptions.BuiltInGlossary` | empty | `SpeechGlossaryBuiltIns.All` |
 | `ISpokenTextFilter` (`Filter(text, language)`: the last word on what the voice may read; called twice by `SpokenTextPreparer`) | no filter | `SpokenTokenFilter` (pseudonym tokens become a withheld word of the language) |
-| `ISpeechPostProcessModelResolver` → `ISpeechCorrectionModel` (only with `o.Speech.PostProcessing = Merged`, see below) | none (with the LLM area: the bridge on task `speech-postprocess`) | not used (Distill stays `Separate`) |
+| `ISpeechPostProcessModelResolver` → `ISpeechCorrectionModel` (only with `o.Speech.PostProcessing = Merged`, see below) | none (with the LLM area: the bridge on task `speech-postprocess`) | not used (Auditus stays `Separate`) |
 
-Endpoints of `MapKlacksCommonSpeech` (routes and JSON identical to Distill, plus `correction`):
+Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plus `correction`):
 
 | Route | Kind | Notes |
 |---|---|---|
@@ -464,9 +464,9 @@ deadline (`uncorrected-timeout`); `-` only when no model was asked (none chosen 
 An app chooses per installation how a recognised text is post-processed, with `o.Speech.PostProcessing`
 (`SpeechPostProcessingMode`):
 
-- `Separate` (**default**; an app that sets nothing is unchanged, Distill keeps it): local cleanup service, then the AI correction of
-  `ISpeechCorrectionModelResolver` (the app's own, e.g. Distill's pseudonymising one, or the bridge on task `speech-correction`).
-- `Merged` (Pennino): **one** call smooths (fillers, stutters, repeated words) and corrects (mishearings, names of the name list) with
+- `Separate` (**default**; an app that sets nothing is unchanged, Auditus keeps it): local cleanup service, then the AI correction of
+  `ISpeechCorrectionModelResolver` (the app's own, e.g. Auditus' pseudonymising one, or the bridge on task `speech-correction`).
+- `Merged` (Dictor): **one** call smooths (fillers, stutters, repeated words) and corrects (mishearings, names of the name list) with
   the model of `ISpeechPostProcessModelResolver`. With the LLM area that is the bridge `LlmTaskSpeechPostProcessModelResolver`: only
   the model the owner chose for the task `speech-postprocess` (`LlmTaskKeys.SpeechPostProcess`), **never the default model** (like
   `speech-correction`; `LlmTaskRegistry` refuses the fallback for both, the task list marks both "fast model recommended"). The local
@@ -492,10 +492,10 @@ Merged behaviour, decided from how `speech-correction` behaves unset:
   out of both texts, or for German the cleanup guard (repetitions, self-corrections). Numbers and negations can never change. **Limit:**
   a self-correction in en/fr/it ("at 15, no, at 30") is only taken while it stays within the correction guard's bounds.
 
-What an app sets for the merged path (Pennino):
+What an app sets for the merged path (Dictor):
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Speech.PostProcessing = SpeechPostProcessingMode.Merged;
     o.Llm.Tasks = [new KcLlmTask("writing", "app.task.writing"),
@@ -529,7 +529,7 @@ The app's assistant skills `SetReplyVoice`/`SetSpokenReplies` call `SpeechVoiceS
 the voice before the change and throws `ArgumentException` for a voice outside `SpeechVoiceIds.All`; `SetSpokenRepliesAsync(on)`
 returns the switch before the change); there is no route for them, and the skills, their texts and knowledge stay in the app.
 
-Model installation (S3): with the speech area on, `AddKlacksCommon` registers a hosted service (`SpeechModelInstallService`) that
+Model installation (S3): with the speech area on, `AddCogiArtCommon` registers a hosted service (`SpeechModelInstallService`) that
 installs the models the app needs on Klacks.Stt: the chosen local recognition model (none while a cloud model is chosen), the voice
 model (`InstallVoiceModel`) and `AdditionalModelIds`, in that order, each with one `POST v1/models/{id}` (no body, limit 45 min, only
 models the list does not show yet). It runs at start, after every saved speech setting (`SpeechSettingsService` wakes it) and when the
@@ -537,7 +537,7 @@ model list of the status or voice route changed; a failed pass is tried again af
 installation still running elsewhere after 30 s, and with the engine off or `LocalSttAvailable = false` it does nothing and looks again
 every 5 min. It only installs: it never uninstalls, never sets a default model of Klacks.Stt and changes nothing else, so several apps
 can share one Klacks.Stt; a second caller of the same model waits on Klacks.Stt and gets 200, and a 409 would count as "still
-running", not as an error. A chosen Ribbon model that cannot be installed is followed by Parakeet (Distill's fallback). The installer
+running", not as an error. A chosen Ribbon model that cannot be installed is followed by Parakeet (Auditus' fallback). The installer
 owns the install state (`chosenModel` of the status route, `models` and the reasons `ModelsInstalling`/`ModelsInstallRetrying`/
 `ModelsInstallNeedsAdminKey`/`ModelsInstallRefused` of the voice route); the model list read by those routes only updates the installed
 set.
@@ -572,7 +572,7 @@ Speech model install: {ModelId} {InstallMs} ms, outcome {Outcome}
 `Outcome` is `Installed`, `InProgress`, `NotAllowed` (401/403), `UnknownModel` (404), `ServiceError` (408, 429, 5xx), `Refused` (any other
 answer) or `Unreachable`.
 A failed model does not stop the next one; an unreachable service ends the pass. A test host or an app that must not install anything
-removes the `IHostedService` registration whose implementation type is `SpeechModelInstallService` after `AddKlacksCommon` (as
+removes the `IHostedService` registration whose implementation type is `SpeechModelInstallService` after `AddCogiArtCommon` (as
 `ModelInstallerRegistration.WithoutModelInstaller` in the test project does).
 
 Outbound HTTP of the speech area (the exact list of every calling file of the library, LLM included, is in section 7): `LocalSttClient` (health, model list, model installation, transcription; named client `local-stt`, with
@@ -582,7 +582,7 @@ check, on `local-stt`). The two named clients follow no redirect, use no proxy, 
 call has its own limit, the answer body included) and no own log lines.
 
 **Outbound cookies and body deadlines (2026-12-18).** Every primary handler the library registers (`llm`, `llm-sync`,
-`llm-discovery`, `cloud-stt`, `local-stt`, `local-cleanup`, and since the McpClient area `KlacksCommon.McpClient.Remote`, section 13) is a `SocketsHttpHandler` with `AllowAutoRedirect = false`,
+`llm-discovery`, `cloud-stt`, `local-stt`, `local-cleanup`, and since the McpClient area `CogiArtCommon.McpClient.Remote`, section 13) is a `SocketsHttpHandler` with `AllowAutoRedirect = false`,
 `UseProxy = false` and `UseCookies = false`: a `Set-Cookie` of a provider or service never comes back on a later request (pinned by
 `OutboundPrimaryHandlerGuardTests`, on the wire by `OutboundCookieTests`). Two handlers are the app's and the library cannot switch
 them: a primary handler an app returns from `ILlmHttpClientCustomizer.CreatePrimaryHandler`, and the client an app hands over through
@@ -642,7 +642,7 @@ services.AddHttpClient("app-guarded-llm")
 A setting whose host is not one of the three (a local model server, another provider) names no cloud speech provider; the cloud models
 then show "no key".
 
-**App without a local speech service** (`o.Speech.LocalSttAvailable = false`; default `true`, Distill keeps the default and behaves as
+**App without a local speech service** (`o.Speech.LocalSttAvailable = false`; default `true`, Auditus keeps the default and behaves as
 before): `GET api/speech/settings` answers `localModelsAvailable: false` and, in place of a local or missing choice, the first usable
 cloud model (or the first cloud model when none is usable; computed, never stored); a local model is refused with 400 `RecognitionModel`;
 status and transcription use that cloud model and never ask the local address (so no "unreachable"; without a usable provider the
@@ -654,34 +654,34 @@ and the voice card says that the app has no voice of its own (`settings.speech.v
 **Address rules stay in the app, except for keys.** The library checks the shape of `LocalSttUrl`/`CleanupUrl`; it never blocks or
 assumes anything about private, LAN or loopback hosts. **Since the security review of 2026-12-18 it refuses to start when a key
 (`ApiKey` or `InstallKey`) would go over plain http to another machine**: `LocalSttUrl` with a key must be https, this machine
-(loopback, `localhost`), or the declared `InternalServiceHost` while an `ApiKey` is set (Distill's rule); otherwise the app sets
+(loopback, `localhost`), or the declared `InternalServiceHost` while an `ApiKey` is set (Auditus' rule); otherwise the app sets
 `o.Speech.AllowKeyOverPlainHttp = true` (same name as the LLM switch) for a trusted network without TLS. **Migration:** an app that
 sends a key over plain http to a LAN host, or only an `InstallKey` to its internal host, must set that switch. The cleanup service
-never gets a key. Distill must still keep its other check of `SpeechServiceOptions`:
-- **no key over plain http:** now also enforced by the library (see above); Distill's own check may stay as a second line;
+never gets a key. Auditus must still keep its other check of `SpeechServiceOptions`:
+- **no key over plain http:** now also enforced by the library (see above); Auditus' own check may stay as a second line;
 - **cleanup only local:** `CleanupUrl` counts only on a local host (loopback, private network, single-label or `.local` name) and for a
-  model whose name does not end in "cloud" (Distill `LocalModelEndpoint.IsLocal`), because the transcript goes there unmasked;
-  otherwise Distill binds no `CleanupUrl` (no cleanup service, the start goes on).
+  model whose name does not end in "cloud" (Auditus `LocalModelEndpoint.IsLocal`), because the transcript goes there unmasked;
+  otherwise Auditus binds no `CleanupUrl` (no cleanup service, the start goes on).
 
-What else changes for Distill when it switches to the library:
+What else changes for Auditus when it switches to the library:
 - the transcription answer gains `correction`, and the log gains the duration line (both new, decision 8.2);
 - the post-processing worst case drops from about 6 s (3 s cleanup + 3 s correction) to 3 s;
 - **one-time loss of the stored open explanations:** the explanation ids of the speech cards got the `kc-` prefix (`speech-privacy` →
   `kc-speech-privacy`, `glossary-intro` → `kc-glossary-intro`, likewise `speech-model-hint`, `speech-ai-correction-hint`,
-  `speech-cleanup-hint`, `speech-pause-hint`), so explanations an owner had opened under `distill.expandedExplanations` show closed once;
-- "Distill" in the texts became `{{appName}}`; Distill keeps its wording by passing `appName: 'Distill'` or overriding the keys.
+  `speech-cleanup-hint`, `speech-pause-hint`), so explanations an owner had opened under `auditus.expandedExplanations` show closed once;
+- "Auditus" in the texts became `{{appName}}`; Auditus keeps its wording by passing `appName: 'Auditus'` or overriding the keys.
 
-#### UI (`@klacks/common/speech`)
+#### UI (`@cogiart/common/speech`)
 
 - Cards: `<kc-speech-settings-card>`, `<kc-speech-glossary-card>`, `<kc-speech-microphone-test-card>`; each provides its own page
-  service. The app places them (Distill: section "Sprache" of its settings page).
+  service. The app places them (Auditus: section "Sprache" of its settings page).
 - Required app keys `SPEECH_REQUIRED_APP_KEYS`, ten (they name the app's start script, configuration key, example names, where its
   data goes or where its voice runs): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`,
   `settings.speech.glossary.intro`, `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`,
   `speech.status.unreachable`, and for the voice `settings.speech.voice-privacy`, `settings.speech.voice-replies-hint`,
   `settings.speech.voice-unreachable`, `speech.voice-error.voice-not-installed`.
 - `micPermissionReset` → `KC_MIC_PERMISSION_RESET: () => Promise<void>` (optional): the microphone test offers "reset the microphone
-  permission and check again" only when the app gives it and the last check found the microphone refused (`NotAllowedError` or `SecurityError`). Pennino
+  permission and check again" only when the app gives it and the last check found the microphone refused (`NotAllowedError` or `SecurityError`). Dictor
   routes it to its Tauri shell (WebView2 remembers a "Block"); a browser app leaves it out. The library never touches the permission.
 - `speechInputHooks` → `KC_SPEECH_INPUT_HOOKS` (optional): `beforeRecording()` runs right before a recording starts, for app extras.
   **Recording stops the voice without any configuration:** `SpeechInputController` calls `SpeechOutputController.stop()` before the
@@ -709,9 +709,9 @@ What else changes for Distill when it switches to the library:
 - After the app has sent the text, call `resetCorrection()`: it clears `lastCorrection()` and `uncorrected()`, so the mark does not
   stay on an empty field (it is also cleared when the next recording begins).
 - Browser storage (with the app's prefix): `speech-pause-ms`, `talk-mode`, `audio-input-device`, `audio-input-label`, `barge-in`
-  (`on`/`off`, default off), `expandedExplanations` (Distill's existing keys with `storagePrefix: 'distill.'`).
+  (`on`/`off`, default off), `expandedExplanations` (Auditus' existing keys with `storagePrefix: 'distill.'`).
 
-#### UI voice output (`@klacks/common/speech`, S2)
+#### UI voice output (`@cogiart/common/speech`, S2)
 
 - Card `<kc-speech-voice-card>` (spoken replies switch, voice choice of ten, speech interruption switch, state, sample button with stop);
   it provides its own page service. The app places it next to the other speech cards. While the speech models are being installed
@@ -722,11 +722,11 @@ What else changes for Distill when it switches to the library:
   `readingKey`, `failureKey`. Playback uses the Web Audio API (no `<audio>` element, so a strict Content-Security-Policy is fine).
   With spoken replies on and a voice that cannot speak (voice not installed, service not answering or refusing, no local speech
   service; not when speech itself is switched off), `prepare` leaves the answer as text and sets `failureKey` to the matching `speech.voice-error.*` text once per
-  session; while the models are being installed it sets the calm install hint on every question (Distill's behaviour). Show
+  session; while the models are being installed it sets the calm install hint on every question (Auditus' behaviour). Show
   `failureKey` quietly near the input bar.
-  Methods and Distill's call sites:
+  Methods and Auditus' call sites:
 
-  | Distill | Library call |
+  | Auditus | Library call |
   |---|---|
   | `AssistantTurnService` answer events | `prepare()` synchronously in the click/key handler that sends the question, then forward each event: `answer({kind:'begin'})`, `answer({kind:'text', text})`, `answer({kind:'end'})`, `answer({kind:'cancel'})` |
   | greeting speaker | `read('greeting', text, { needsSpokenReplies: true, endsWhenAnswerBegins: false })` or `readAutomatically('greeting', text)` |
@@ -743,7 +743,7 @@ What else changes for Distill when it switches to the library:
   the start of the sentence. `SpeechInputController.listening()` says when it listens (draw a mark in the bar). It never asks for the
   microphone permission in the middle of a reply.
 - `spokenTokenPrefixes` → `KC_SPOKEN_TOKEN_PREFIXES` (optional, default none): token prefixes the sentence splitter keeps together with
-  their digits (Distill passes `['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF']`).
+  their digits (Auditus passes `['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF']`).
 - Library texts the voice adds: `speech.output.stop|read|read-stop`, `settings.speech.voice-*`, `speech.voice-error.*` (incl.
   `no-local-service`), `settings.speech.barge-in*`. The demo bar (`demo/.../speech-input-bar`) shows a demo answer, stop and the mute
   toggle.
@@ -754,14 +754,14 @@ What else changes for Distill when it switches to the library:
 
 ```csharp
 builder.Services.AddDataProtection()                       // the app's job; the library never calls AddDataProtection,
-    .SetApplicationName("Klacks.Pennino")                  // SetApplicationName or PersistKeysTo… and never touches the key ring
+    .SetApplicationName("CogiArt.Dictor")                  // SetApplicationName or PersistKeysTo… and never touches the key ring
     .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath))
     .ProtectKeysWithDpapi();                               // Windows; other systems need a certificate: .ProtectKeysWithCertificate(certificate)
-builder.Services.AddSingleton<ILlmHttpClientCustomizer, AppLlmHttpClientCustomizer>(); // optional, before AddKlacksCommon
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddSingleton<ILlmHttpClientCustomizer, AppLlmHttpClientCustomizer>(); // optional, before AddCogiArtCommon
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Llm.Enabled = true;                                   // must be set here (see below)
-    o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1";      // no default: the start fails without one; keep the app's existing purpose
+    o.Llm.SecretPurpose = "CogiArt.Dictor.Secrets.v1";      // no default: the start fails without one; keep the app's existing purpose
     o.Llm.Tasks = [new KcLlmTask("writing", "app.task.writing"),
                    new KcLlmTask(LlmTaskKeys.SpeechCorrection, "ai-settings.task.label.speech-correction")];
     o.Llm.ProviderSettingsLocked = false;                   // true: providers are read-only (403 on writes)
@@ -770,16 +770,16 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     o.Llm.MaxResponseBytes = 2 * 1024 * 1024;               // the most the model client "llm" takes of one answer (default 2 MB)
 });
 
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm);   // the four llm_ tables; must agree with Llm.Enabled
+modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm);   // the four llm_ tables; must agree with Llm.Enabled
 
 await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(cancellationToken); // at start, after migrate
-app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's policies, as in section 5 */ });
+app.MapCogiArtCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's policies, as in section 5 */ });
 ```
 
-- **`Llm.Enabled`** (default `false`): set it **inside the `AddKlacksCommon` callback**. The area is registered from it (the callback
-  also runs once on a probe instance at registration); set later, nothing is registered and `MapKlacksCommonLlm` throws
+- **`Llm.Enabled`** (default `false`): set it **inside the `AddCogiArtCommon` callback**. The area is registered from it (the callback
+  also runs once on a probe instance at registration); set later, nothing is registered and `MapCogiArtCommonLlm` throws
   (`AreaNotEnabledMessage`). Off, the app needs no Data Protection, no secret purpose and no LLM tables, and the speech area keeps
-  `NoSpeechCorrectionModel`/`NoCloudSpeechProviders`. A speech-only app calls `ApplyKlacksCommonConfigurations()` without the area and
+  `NoSpeechCorrectionModel`/`NoCloudSpeechProviders`. A speech-only app calls `ApplyCogiArtCommonConfigurations()` without the area and
   gets no `llm_` table.
 - **Presets** (`LlmProviderPresets`, stored by `LlmProviderPresetSeeder` disabled and without key, only while no provider is stored):
   OpenAI, Anthropic, Google Gemini, Mistral AI, DeepSeek, Qwen Cloud, Groq (since 2026-12-18, OpenAI-compatible,
@@ -801,7 +801,7 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
 - **Usable**: model on, provider on, base URL allowed by the endpoint rule, key present when the provider requires one
   (`LlmEndpointPolicy.IsUsable`). `LlmModelUsability.TryOpen` adds "the stored key still opens"; it decides the default and task
   resolve, the task list and `PUT tasks/{taskKey}`. Set-default, the sync and the cloud-speech bridge check `LlmEndpointPolicy` only
-  (no decryption), as Distill's readiness did.
+  (no decryption), as Auditus' readiness did.
 - **Endpoint rule**: https, or plain http to this machine, or plain http without a key; `AllowKeyOverPlainHttp = true` also allows a
   keyed provider over plain http to another machine (a LAN gateway without TLS). `GET api/llm/administration` returns
   `{ providerSettingsLocked, allowKeyOverPlainHttp }`, and the UI applies the same rule. The library blocks no LAN or private address;
@@ -834,9 +834,9 @@ app.MapKlacksCommonLlm((endpoint, kind) => { /* map KcEndpointKind to the app's 
   reports a fixed English text chosen by a known marker or the HTTP status. Logs carry ids, counts, status codes, durations and
   exception types, never a key, a protected key, a prompt, an answer or a provider's error text.
 
-Ports (all optional; registered with `TryAdd`, so the app's registration before `AddKlacksCommon` wins):
+Ports (all optional; registered with `TryAdd`, so the app's registration before `AddCogiArtCommon` wins):
 
-| Port | Library default | Distill fills it with |
+| Port | Library default | Auditus fills it with |
 |---|---|---|
 | `ILlmHttpClientCustomizer` (`CreatePrimaryHandler(clientName, services)`, `CreateHandlers(clientName, services)`, `IsRefusedDestination(exception)`) for the named clients `llm` (5 min, answers capped at `MaxResponseBytes` by `ResponseSizeCapHandler`, outside the app's handlers), `llm-sync` (30 s, + `ResponseObservingHandler`), `llm-discovery` (5 s), `cloud-stt` | `SocketsHttpHandler` without redirect and proxy, no extra handler | its `StoredEndpointHandler`, connect callback and approvals; "discovery always blocks private addresses" |
 | `ILlmUsageMeter` (`MayCallAsync(estimatedTokens)`, `RecordAsync(input, output)`) for the sync's test calls and the speech correction | unlimited, records nothing | `AssistantUsageMeter` (daily budget) |
@@ -845,7 +845,7 @@ Ports (all optional; registered with `TryAdd`, so the app's registration before 
 | `ISecretProtector` | Data Protection with `SecretPurpose` | its own registration (the same purpose also protects its mailbox passwords) |
 | `ISpeechCorrectionModelResolver`, `ICloudSpeechProviderSource` | the two bridges (section 6) | its own resolver with pseudonymisation; its own cloud source |
 
-Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two task routes):
+Endpoints of `MapCogiArtCommonLlm` (routes and JSON as in Auditus, plus the two task routes):
 
 | Route | Kind | Notes |
 |---|---|---|
@@ -868,11 +868,11 @@ Endpoints of `MapKlacksCommonLlm` (routes and JSON as in Distill, plus the two t
 Outbound HTTP: exact files. An app's outbound-HTTP guard should list these **files**, not name suffixes. The list is the one
 `OutboundHttpGuardTests.The_files_that_send_http_today_are_the_known_clients` pins (pattern
 `IHttpClientFactory|HttpRequestMessage|new HttpClient\b|\.SendAsync\(`, checked on 2026-12-18 with `grep -rlE` over
-`Klacks.Common.Api/`, 19 files since the McpClient area; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
+`CogiArt.Common.Api/`, 19 files since the McpClient area; `OpenAiLlmProviderClient` is listed with them because it sends through its base class).
 **Every new caller is added to that test list on purpose**, and to the app's list with it.
 
 ```
-# build or send a request (paths below Klacks.Common.Api/)
+# build or send a request (paths below CogiArt.Common.Api/)
 Llm/Clients/Anthropic/AnthropicLlmProviderClient.cs
 Llm/Clients/BaseHttpLlmProviderClient.cs
 Llm/Clients/DeepSeekLlmProviderClient.cs
@@ -927,7 +927,7 @@ The second block comes from the looser pattern
 **Outbound address guard (opt-in, A11, 2026-12-18).** SSRF protection for addresses the owner enters at runtime (a provider's
 endpoint, a cloud speech address): with it on, a model endpoint can no longer point at cloud metadata (`169.254.169.254`), the
 database or Docker internals. **Off by default in both hosting modes**: local AI and local networks are essential, so the library
-never blocks private addresses on its own (owner rule). Switch it on in the `AddKlacksCommon` callback or any later `Configure`:
+never blocks private addresses on its own (owner rule). Switch it on in the `AddCogiArtCommon` callback or any later `Configure`:
 
 ```csharp
 o.OutboundAddressGuard.Enabled = true;                       // null (default) = off; false = off, confirmed
@@ -995,19 +995,19 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
   the demo's own loopback-only handler of the LLM clients so the guard alone decides. The Linux kit `deploy/linux-check/` runs with the
   guard on and one allow-listed fake model server, and checks refusals before connect with counting listeners (its README).
 
-#### UI (`@klacks/common/llm`)
+#### UI (`@cogiart/common/llm`)
 
 ```html
 <kc-llm-settings-section>
-  <!-- optional: the app's own cards (Distill: general, polling, briefing) go into the slot below the task card -->
+  <!-- optional: the app's own cards (Auditus: general, polling, briefing) go into the slot below the task card -->
 </kc-llm-settings-section>
 ```
 
 - The section holds the intro, the providers, models, model-per-task and sync-log cards, and their dialogs (opened through
   `KC_DIALOG_OPENER`). Config: `llmHooks` (`KC_LLM_HOOKS`, `afterAiStep()` after a setup step) and `llmWebSearch` (`KC_LLM_WEB_SEARCH`,
   the provider names shown for the web search; empty = no web search offered), see section 4.
-- The LLM cards import `@ng-bootstrap/ng-bootstrap` and `@angular/forms` (dialogs, inputs, through `@klacks/common/core/dialog` and
-  `@klacks/common/core/forms`), so an app that shows them maps both in its two tsconfig files (section 2) and adds `@popperjs/core` and
+- The LLM cards import `@ng-bootstrap/ng-bootstrap` and `@angular/forms` (dialogs, inputs, through `@cogiart/common/core/dialog` and
+  `@cogiart/common/core/forms`), so an app that shows them maps both in its two tsconfig files (section 2) and adds `@popperjs/core` and
   the `@angular/localize/init` polyfill (ng-bootstrap needs `$localize`). `core` itself no longer imports either (since 2026-12-18).
 - Required app keys (`LLM_REQUIRED_APP_KEYS`, check with `missingRequiredAppKeys`): `ai-settings.intro`,
   `ai-settings.intro-details-title`, `ai-settings.intro-details`, `ai-settings.provider.privacy-title`, `ai-settings.provider.privacy`,
@@ -1037,58 +1037,58 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
   set, the row says instead that the key of that provider cannot be read and that the default model answers or the task runs without
   a model (`ai-settings.task.key-unreadable-fallback` / `-no-model`).
 
-#### Distill integration notes
+#### Auditus integration notes
 
-- Same tables, columns, routes, JSON and i18n keys; with every task inheriting, Distill behaves as today, except for the points below.
-- `ISecretProtector` becomes the library interface; Distill keeps its registration with purpose **`Klacks.Distill.Secrets.v1`** and
-  app name `Klacks.Distill` (unchanged), because the same purpose protects its mailbox passwords.
+- Same tables, columns, routes, JSON and i18n keys; with every task inheriting, Auditus behaves as today, except for the points below.
+- `ISecretProtector` becomes the library interface; Auditus keeps its registration with purpose **`CogiArt.Auditus.Secrets.v1`** and
+  app name `CogiArt.Auditus` (unchanged), because the same purpose protects its mailbox passwords.
 - **Deviation:** a provider's error text is no longer passed on raw (fixed English texts instead). Anything that showed or matched the
-  upstream words (Distill's model test result, the DeepSeek `tool_choice` fallback) now sees the fixed text.
+  upstream words (Auditus' model test result, the DeepSeek `tool_choice` fallback) now sees the fixed text.
 - **Set-default rule** unchanged (only a usable model, 409 otherwise, the default cannot be off or deleted), but "usable" now honours
-  `AllowKeyOverPlainHttp` (Distill leaves it `false` = today's rule). `PUT …/default` and `PUT tasks/{taskKey}` are `Destructive`.
-- **LAN blocking** moves out of the library: Distill's `StoredEndpointHandler`, connect callback, approvals and "discovery always
+  `AllowKeyOverPlainHttp` (Auditus leaves it `false` = today's rule). `PUT …/default` and `PUT tasks/{taskKey}` are `Destructive`.
+- **LAN blocking** moves out of the library: Auditus' `StoredEndpointHandler`, connect callback, approvals and "discovery always
   blocks private addresses" go into its `ILlmHttpClientCustomizer`. `ProviderWebSearch` → `ILlmProviderWebSearch`,
   `SignInEventRecorder` → `ILlmProviderChangeAudit`, `AssistantUsageMeter` → `ILlmUsageMeter`; `AssistantLlmResolver` calls
-  `ResolveForTaskAsync` for declared tasks. Distill binds `Distill:Administration:ProviderSettingsLocked` to `Llm.ProviderSettingsLocked`.
+  `ResolveForTaskAsync` for declared tasks. Auditus binds `Auditus:Administration:ProviderSettingsLocked` to `Llm.ProviderSettingsLocked`.
 - `GET api/llm/administration` gained `allowKeyOverPlainHttp`; `GET api/llm/tasks` is new.
-- Distill must keep its own `ISpeechCorrectionModelResolver` (pseudonymisation). If it took the library's, dictated text would go
-  unmasked, and only to the model chosen for `speech-correction` (never the default). Distill registers it before `AddKlacksCommon`
+- Auditus must keep its own `ISpeechCorrectionModelResolver` (pseudonymisation). If it took the library's, dictated text would go
+  unmasked, and only to the model chosen for `speech-correction` (never the default). Auditus registers it before `AddCogiArtCommon`
   and sets `o.Speech.RequireAppCorrectionResolver = true`, so a wrong order stops the start instead of sending unmasked text (section 9).
-- The recovery-way branch of Distill's `errorKeyFor` becomes `provideKlacksCommon({ errorHandledByApp })` (section 4): the library then
+- The recovery-way branch of Auditus' `errorKeyFor` becomes `provideCogiArtCommon({ errorHandledByApp })` (section 4): the library then
   shows no text or toast for those answers.
-- Address texts now say "the computer running {{appName}}" instead of "this computer" (server mode); Distill passes its `appName`.
+- Address texts now say "the computer running {{appName}}" instead of "this computer" (server mode); Auditus passes its `appName`.
 - Guard tests to rewrite: `AssistantProviderAccessGuardTests`, `LlmStoredEndpointGuardTests`, `ProviderSettingsLockGuardTests` (the lock
   now sits on four library routes), `UnrestrictedRouteGuardTests` (against the endpoint table above); fakes `FakeLlmProviderFactory`,
   `FakeAssistantLlmResolver` follow the rename. `docs/api.md:986` ("exactly one model, no fallback") is outdated.
 
-#### Pennino migration note
+#### Dictor migration note
 
-Facts from PC 1 (2026-12-17): Pennino has ONE row in `llm_setting` (`id = 1`, check `ck_llm_setting_single_row`; `preset varchar(30)`
+Facts from PC 1 (2026-12-17): Dictor has ONE row in `llm_setting` (`id = 1`, check `ck_llm_setting_single_row`; `preset varchar(30)`
 = `deepseek | openai | local | custom`, `base_url varchar(500)`, `model_name varchar(200)`, `protected_api_key varchar(4000) null`,
-`updated_utc timestamptz`). Its keys are protected under the purpose `Klacks.Pennino.Secrets.v1`, with its own app name and key ring.
+`updated_utc timestamptz`). Its keys are protected under the purpose `CogiArt.Dictor.Secrets.v1`, with its own app name and key ring.
 
-1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "Klacks.Pennino.Secrets.v1"`. The library protects with
+1. `o.Llm.Enabled = true`, `o.Llm.SecretPurpose = "CogiArt.Dictor.Secrets.v1"`. The library protects with
    `IDataProtectionProvider.CreateProtector(SecretPurpose).Protect(string)` (one purpose, no sub-purpose, string form). The stored key
-   opens without re-protecting **only if** Pennino protected it the same way, under the same app name and key ring (to be checked by
-   PC 1; otherwise `Unprotect` with Pennino's protector and `Protect` again once), tasks `writing` and `speech-postprocess`
-   (since O1, 2026-12-18, with `o.Speech.PostProcessing = SpeechPostProcessingMode.Merged`, see section 6); `ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm)`.
-2. A Pennino migration adds the four `llm_` tables, then a data step (one time, in the same migration or at start after migrate):
+   opens without re-protecting **only if** Dictor protected it the same way, under the same app name and key ring (to be checked by
+   PC 1; otherwise `Unprotect` with Dictor's protector and `Protect` again once), tasks `writing` and `speech-postprocess`
+   (since O1, 2026-12-18, with `o.Speech.PostProcessing = SpeechPostProcessingMode.Merged`, see section 6); `ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm)`.
+2. A Dictor migration adds the four `llm_` tables, then a data step (one time, in the same migration or at start after migrate):
    `LlmProviderPresetSeeder.SeedAsync`; one provider from the row (`deepseek`/`openai` → that preset id; `local`/`custom` → a new id,
    e.g. `local` or `custom`) with `base_url`, **`protected_api_key` copied as it is** (see 1), `requires_api_key` = key present,
    `is_enabled = true`; one `llm_model_setting` (`model_id` via `SyncedModelRules.NewModelId`, `api_model_id` = `model_name`,
    `is_enabled = true`, `is_default = true`, `added_by_sync = false`); one `llm_task_model` row `writing` → that model.
    `speech-postprocess` stays unset, so **dictation is neither smoothed nor AI-corrected until the owner picks a model for it** (owner
-   decision). If Pennino already stored a `speech-correction` row in `llm_task_model`, the same migration runs
+   decision). If Dictor already stored a `speech-correction` row in `llm_task_model`, the same migration runs
    `LlmTaskModelCarryOver.SpeechCorrectionToPostProcessSql` once.
 3. Drop `llm_setting` after a checked run.
 4. The `local` preset points at a LAN or loopback address: the library blocks no LAN address. A keyless local model works as is; a
    **keyed** gateway over plain http to another machine needs `AllowKeyOverPlainHttp = true`.
-5. Pennino's writing call uses `ResolveForTaskAsync("writing")`; its own cloud-speech source and `CloudSpeechProviderHosts` use can go
+5. Dictor's writing call uses `ResolveForTaskAsync("writing")`; its own cloud-speech source and `CloudSpeechProviderHosts` use can go
    (the bridge reads the keys from `llm_provider_setting`).
 6. Its outbound guard lists the exact files above (not suffixes).
-7. If Pennino keeps its own cloud-speech source for a transition, it registers it before `AddKlacksCommon` and sets
+7. If Dictor keeps its own cloud-speech source for a transition, it registers it before `AddCogiArtCommon` and sets
    `o.Speech.RequireAppCloudSpeechProviderSource = true` (section 9). An app without dictation sets `o.Speech.Enabled = false` and
-   passes `KlacksCommonAreas.Llm | KlacksCommonAreas.WithoutSpeech` (section 5).
+   passes `CogiArtCommonAreas.Llm | CogiArtCommonAreas.WithoutSpeech` (section 5).
 
 ### 8. MCP (access tokens for external AI tools, the MCP route, jobs)
 
@@ -1100,7 +1100,7 @@ with a package allow-list adds `ModelContextProtocol.AspNetCore`).
 #### API
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Mcp.Enabled = true;                       // only inside the callback; set outside, the start fails
     o.Mcp.TokenPrefix = "myapp_mcp_";           // ^[a-z][a-z0-9_]{1,30}_$, shown in front of every token
@@ -1111,19 +1111,19 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
     // o.Mcp.OriginMode = McpOriginMode.AllowList; o.Mcp.AllowedOrigins = ["https://..."];
 });
-builder.Services.AddKlacksCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
+builder.Services.AddCogiArtCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
 builder.Services.AddAuthorization();                       // REQUIRED: the library only adds AddAuthorizationCore + its policy
 
 app.UseForwardedHeaders();                                  // local mode behind a proxy (see section 10 for the host filter and Origin rule), BEFORE authentication; server mode: never
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
+app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, configure);   // owner routes pinned to this scheme
 ```
 
 - **Owner id (fail closed):** with the area on and the library's default `ICurrentOwnerId` (`SingleOwnerId`, every caller is owner
   1) the start fails unless the app sets `o.Mcp.SingleOwner = true`. An app with several users registers its own `ICurrentOwnerId`
-  before `AddKlacksCommon` (then `SingleOwner` is not needed). **Migration:** an existing single-owner app that switched MCP on
+  before `AddCogiArtCommon` (then `SingleOwner` is not needed). **Migration:** an existing single-owner app that switched MCP on
   must add `o.Mcp.SingleOwner = true`, else it no longer starts.
 - **Server version (since 2026-12-18):** the server reports the **app's** version as `serverInfo.version`, so a client sees an app
   update (the library's McpClient shows "updated x → y", section 13). `o.Mcp.ServerVersion` sets it explicitly (1-50 visible ASCII
@@ -1132,9 +1132,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   (no entry assembly, e.g. some test or native hosts) the start fails and names the option. Before, the server reported the
   **library's** version, the same across every app update. **For apps:** nothing to do when the app's assembly carries its version
   (`<Version>` in the csproj); a host whose entry assembly is not the app (a generic host, a plugin loader) sets `o.Mcp.ServerVersion`.
-- **Tables:** `modelBuilder.ApplyKlacksCommonConfigurations(... | KlacksCommonAreas.Mcp)` adds `mcp_access_token` (the start check
+- **Tables:** `modelBuilder.ApplyCogiArtCommonConfigurations(... | CogiArtCommonAreas.Mcp)` adds `mcp_access_token` (the start check
   refuses Mcp on without the table and the table without Mcp on). The app adds its migration.
-- **`MapKlacksCommonMcp(ownerScheme, configure?)`** throws when the area is off, and when `ownerScheme` is blank or the MCP scheme
+- **`MapCogiArtCommonMcp(ownerScheme, configure?)`** throws when the area is off, and when `ownerScheme` is blank or the MCP scheme
   itself. It maps the MCP route (`o.Mcp.Route`, default `/mcp`, POST only; GET/DELETE and any other method 405 with `Allow: POST`)
   and the owner routes below, each pinned to `ownerScheme` alone; `configure(endpoint, kind)` works like in the other areas.
 - **Token:** `prefix + 43 Base64url characters` (32 random bytes). Only its SHA-256 (lower hex, `character(64)`, unique index) is
@@ -1144,19 +1144,19 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   characters including the joiner, byte order mark, tag characters; since 2026-12-18 P1). Lifetime `TokenLifetimeDays` (90), at most
   `MaxActiveTokensPerOwner` (10) active per owner (checked under a table lock), revocation is idempotent, `last_used_utc` is written
   at most every `LastUsedWriteIntervalSeconds` (60). Which tokens an owner sees and revokes: `IMcpTokenVisibility` (default: the
-  owner's own tokens, by `ICurrentOwnerId`); register your own before `AddKlacksCommon` to widen it (e.g. an admin).
+  owner's own tokens, by `ICurrentOwnerId`); register your own before `AddCogiArtCommon` to widen it (e.g. an admin).
   **Retention:** a background service deletes tokens whose revocation or expiry lies more than `TokenRetentionDays` (30) back, at
   the start and every 6 hours (a failing run logs its exception type and tries again; it never stops the host); until then they
   stay in the list as revoked/expired. `IMcpTokenRepository` gained `DeleteEndedBeforeAsync`.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
-  `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddKlacksCommon` (scoped; asked at every sign-in and by
+  `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddCogiArtCommon` (scoped; asked at every sign-in and by
   `McpJobContext.IsTokenActiveAsync`, so it gets only the owner id, never an `HttpContext`), and/or call
   `McpTokenService.RevokeAllForOwnerAsync(ownerId, ct)` when it disables the user (revokes every token of that owner, ignoring
   `IMcpTokenVisibility` and `ICurrentOwnerId`, then cancels the owner's running jobs; no route, the app decides who may call it).
   Default gate `AlwaysActiveMcpOwnerGate`: every owner is active. `IMcpTokenRepository` gained `RevokeAllForOwnerAsync` (breaking
   for an app that implements the repository itself).
-- **Sign-in only on the MCP route:** the scheme `KcMcpAuthentication.SchemeName` (`KlacksCommonMcpToken`) answers only on endpoints
+- **Sign-in only on the MCP route:** the scheme `KcMcpAuthentication.SchemeName` (`CogiArtCommonMcpToken`) answers only on endpoints
   with `McpEndpointMetadata`; it is **never** the default scheme, and the MCP route accepts nothing else (policy
   `KcMcpAuthentication.PolicyName`). The caller is in the tool call as `McpCaller(TokenId, OwnerId, Scope)`.
 - **Owner sign-in cookie must stay `SameSite=Lax` or `Strict`:** the owner routes (create, list, revoke) rely on the app's own
@@ -1242,7 +1242,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
   declared **no** such tool is allowed (read-only ones included), else the start stops. `McpGuards.ToolViolations` names the same
   violations.
 - **The token's scopes are reported to the client (since 2026-12-18, McpClient Q1):** every request sets the non-standard server
-  capability `klacks-common/token-scope` = `{"scopes": [...]}` on its own session options (`HttpServerTransportOptions.
+  capability `cogiart-common/token-scope` = `{"scopes": [...]}` on its own session options (`HttpServerTransportOptions.
   ConfigureSessionOptions`, `McpTokenScopeCapability`): the scope of the token that signed in, as a list (0 or 1 entry today; a token
   without scope gives `[]`). It arrives in the answer to `initialize` and to `server/discover`; `McpTokenScopeHandshakeTests` proves
   both with the real SDK 2.4.0 client (protocol 2025-11-25 takes `initialize`, 2026-07-28 and the default take `server/discover`; the
@@ -1278,7 +1278,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
     the dispatcher cuts the text of a result (frame included) after this many characters (surrogate-safe) and appends
     `McpToolTexts.Truncated`. An app whose own chat cuts tool results shorter sets the same number, so a tool never gets more over MCP
     than in the app.
-  - **Tool source** `IKcMcpToolSource` (`AddKlacksCommonMcpToolSource<T>()`, scoped): a list of `IKcMcpTool` the app builds at run
+  - **Tool source** `IKcMcpToolSource` (`AddCogiArtCommonMcpToolSource<T>()`, scoped): a list of `IKcMcpTool` the app builds at run
     time, e.g. one tool per skill of its catalogue. Its tools are listed, checked at the start (`McpToolCheckService`, the same rules:
     name, hints, scopes, no duplicate name across registered and source tools) and called exactly like registered ones; a broken
     source tool stops the start. `McpGuards.ToolViolations` sees them too. The list should not change at run time; the dispatcher
@@ -1306,7 +1306,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 | `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
 
-#### UI (`@klacks/common/mcp`)
+#### UI (`@cogiart/common/mcp`)
 
 ```html
 <kc-mcp-token-card />
@@ -1337,7 +1337,7 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 - Run against Claude Code 2.1.352 as the MCP client on 2026-12-18 (demo on its own port and database, `--mcp-config` with a bearer
   header, `--strict-mcp-config`, only `demo_list_notes` pre-approved, traffic recorded by a logging proxy): Claude Code opens with
   `server/discover` (protocol `2026-07-28`, headers `Mcp-Method`/`Mcp-Name`), no `initialize`, no GET; the answer carries
-  `klacks-common/token-scope` (`{"scopes":[]}` for a token without scope) and `serverInfo` in `_meta`. It listed both tools, called
+  `cogiart-common/token-scope` (`{"scopes":[]}` for a token without scope) and `serverInfo` in `_meta`. It listed both tools, called
   `demo_list_notes` and got the untrusted frame verbatim; `demo_delete_note` was refused by Claude Code's permission check and never
   reached the server. When `server/discover` fails (a first run behind a proxy that dropped the `Mcp-Method` header got 400
   `-32020 Missing required Mcp-Method header`), Claude Code falls back to `initialize` with `2025-11-25` (capability also there) and
@@ -1353,9 +1353,9 @@ app.MapKlacksCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, config
 
 ### 9. Integrating into an app that already has its own speech/LLM tables and services
 
-For an app that ran its own speech or LLM code before (Distill, Pennino) and moves to the library step by step.
+For an app that ran its own speech or LLM code before (Auditus, Dictor) and moves to the library step by step.
 
-**Registration order.** Every port of the library is registered with `TryAdd`, so **an app port registered BEFORE `AddKlacksCommon`
+**Registration order.** Every port of the library is registered with `TryAdd`, so **an app port registered BEFORE `AddCogiArtCommon`
 wins** and the library adds no second one: `ICurrentOwnerId`, `IUiLanguageChangedHook`, `TimeProvider`, `ISpeechCorrectionModelResolver`,
 `ICloudSpeechProviderSource`, `ISpeechGlossaryNameSource`, `ILlmUsageMeter`, `ISpokenTextFilter`, and with the LLM area
 `ISecretProtector`, `ILlmProviderChangeAudit`, `ILlmProviderWebSearch`, `ILlmHttpClientCustomizer`. A port registered after the call
@@ -1364,7 +1364,7 @@ also resolves to the app's (the last registration wins), but then the library's 
 (`LlmTaskSpeechCorrectionModelResolver`, `StoredKeyCloudSpeechProviderClient`), which read the library's `llm_` tables, not the app's.
 
 **Fail-closed ports.** An app whose own resolver or cloud source must decide (because its keys or task models live in its own tables)
-sets in the `AddKlacksCommon` callback:
+sets in the `AddCogiArtCommon` callback:
 
 ```csharp
 o.Speech.RequireAppCorrectionResolver = true;          // default false
@@ -1393,18 +1393,18 @@ A registration by type, instance or factory from the app passes; keyed registrat
 addresses (`LocalSttUrl`, `CleanupUrl`) and take no customizer. Registrations under the same name are merged by
 `IHttpClientFactory` in order, so an app client registered earlier under one of these names gets the library's settings (timeout,
 primary handler) on top and keeps its own extra handlers in the chain (tested for the timeout of `llm`). The other way round, an app
-registration under one of these names made **after** `AddKlacksCommon` overrides the library's settings and can replace the primary
+registration under one of these names made **after** `AddCogiArtCommon` overrides the library's settings and can replace the primary
 handler without redirect and proxy. **Give the app's own clients other names**, and put its rules for the library's clients into the
 customizer.
 
 **Tables.** The library's tables are its own (`owner_preference`, `speech_setting`, `speech_glossary_entry`, the four `llm_` tables;
-names and keys as in Distill). An app with older tables of the same purpose migrates the rows once into them; the library never
+names and keys as in Auditus). An app with older tables of the same purpose migrates the rows once into them; the library never
 reads an app table directly (only through the ports above). The start check (section 5) holds here too: with an area on, the app's model must
 contain that area's library tables, even while the app's own older tables still exist next to them.
 
 ### 10. Hosting (local or server mode)
 
-`o.Hosting.Mode` is `Local` by default. Set the mode **inside** the `AddKlacksCommon` callback (a later `Configure` is refused at the
+`o.Hosting.Mode` is `Local` by default. Set the mode **inside** the `AddCogiArtCommon` callback (a later `Configure` is refused at the
 start). A failed check stops the host with one message that lists every problem (`The app does not start in the local mode: …` /
 `… in the server mode: …`). A headless host (no web server) gets only the environment, key-ring and data-path checks.
 
@@ -1470,7 +1470,7 @@ start). A failed check stops the host with one message that lists every problem 
 **The local-mode defaults fit exactly one setup: a single PC on loopback.** The host filter (loopback names only), the Origin rule
 (same-port loopback origin or a listed extra origin) and the loopback-only binding together refuse every other setup, with 400 (host),
 403 (write) or a start refusal (binding). Use the narrowest set that fits; each is pinned by a test `Setup_*` in
-`Klacks.Common.Api.Tests/Hosting/LocalModeTests.cs` (a typical request passes, a foreign origin and a foreign host are refused):
+`CogiArt.Common.Api.Tests/Hosting/LocalModeTests.cs` (a typical request passes, a foreign origin and a foreign host are refused):
 
 | Setup | Options (`o.Hosting.…`) |
 | --- | --- |
@@ -1507,7 +1507,7 @@ builder.Services.AddDataProtection()                          // the app's own k
     .SetApplicationName("MyApp")
     .PersistKeysToFileSystem(new DirectoryInfo("/var/lib/myapp/keyring"))
     .ProtectKeysWithCertificate(certificate);                 // on Windows ProtectKeysWithDpapi() is accepted too
-builder.Services.AddKlacksCommon<MyDbContext>(o =>
+builder.Services.AddCogiArtCommon<MyDbContext>(o =>
 {
     o.Hosting.Mode = KcHostingMode.Server;
     o.Hosting.PublicOrigin = "https://app.example.org";
@@ -1550,7 +1550,7 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
-  protects and unprotects a probe (purpose `Klacks.Common.Hosting.KeyRingCheck`) and decrypts every unexpired key of the folder afresh;
+  protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`) and decrypts every unexpired key of the folder afresh;
   a certificate without its private key or a key the app cannot decrypt stops the start (the first start creates the first key there).
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
@@ -1608,7 +1608,7 @@ its routes are usually parametrised (`…/entries/{id}`), so `OriginRuleExemptPa
 in `AllowedOrigins` (`chrome-extension://*`, `moz-extension://*` when the ids are not known in advance); the device route then keeps
 working in both modes. That bearer-only allowance is enough: the extension sends no cookie (`credentials: 'omit'`), and since
 2026-12-18 an extension origin that does carry one of the app's cookies is refused (only `AllowedCookieOrigins`, which takes no
-wildcard, lets an origin write with them). Distill's extension therefore needs nothing more. The app's own checks (device token,
+wildcard, lets an origin write with them). Auditus' extension therefore needs nothing more. The app's own checks (device token,
 origin bound at pairing, request header) stay in the app.
 
 **Switching an existing app to `Mode = Server`.** Set the mode and the settings above, then remove what the library now does, or the
@@ -1625,26 +1625,26 @@ app runs two diverging copies of it:
   and data paths);
 - its own cookie names and `__Host-` switch: use `KcHostingCookies.Apply`/`Name` and declare the names in `OriginRuleCookieNames`.
 
-Against Distill `3e584f76` (read-only clone; Distill does not use the hosting area yet) that means: `Klacks.Distill.Api/Program.cs:471`
-`UseDistillForwardedHeaders` and `Presentation/Hosting/DeploymentSetup.cs:63-73` (behind the socket both lists stay cleared, which the new
-check refuses) and `:129-146`; `Program.cs:472` `UseDistillHsts` with `DeploymentSetup.cs:83-88` (`AddHsts`) and `:190` (`UseHsts`);
+Against Auditus `3e584f76` (read-only clone; Auditus does not use the hosting area yet) that means: `CogiArt.Auditus.Api/Program.cs:471`
+`UseAuditusForwardedHeaders` and `Presentation/Hosting/DeploymentSetup.cs:63-73` (behind the socket both lists stay cleared, which the new
+check refuses) and `:129-146`; `Program.cs:472` `UseAuditusHsts` with `DeploymentSetup.cs:83-88` (`AddHsts`) and `:190` (`UseHsts`);
 `Program.cs:473` `SecurityHeadersMiddleware` with `Presentation/Constants/SecurityHeaderValues.cs:12-20` (keep the `/api`
 `Cache-Control: no-store` of line 21; its `microphone=(self)` is the automatic policy with the speech area on); `DeploymentSetup.cs:58-62`
 (`HostFilteringOptions` of the internet mode; `appsettings.json:9` `AllowedHosts` `localhost;127.0.0.1` may stay); the cross-site and
-foreign-Origin rules of `Presentation/Middleware/RequestGuardMiddleware.cs:46` and `:51` (lines 75-83) — the `X-Distill-Request`
+foreign-Origin rules of `Presentation/Middleware/RequestGuardMiddleware.cs:46` and `:51` (lines 75-83) — the `X-Auditus-Request`
 header rule (`:61`) and the device-route header rule (`:41-44`) stay, and its device-route exemption becomes
 `AllowedOrigins = ["chrome-extension://*", "moz-extension://*"]` (the extension sends a device bearer token with
-`credentials: 'omit'` from `Klacks.Distill.Extension/src/api/vault-api.ts:187-193`, no cookie; pairing accepts any well-formed
+`credentials: 'omit'` from `CogiArt.Auditus.Extension/src/api/vault-api.ts:187-193`, no cookie; pairing accepts any well-formed
 extension origin, `Domain/Services/ExtensionOriginRule.cs:20`), needed in the local mode as well; `DeploymentSetup.cs:153-182`
-(`UseDistillUnixSocketFileMode`, `Program.cs:453`) and the listener/proxy parts of `InternetModeStartupCheck.cs`; the cookie switch
-`DeploymentSetup.cs:74-82` with `Presentation/Constants/SessionCookie.cs:13-14` becomes `KcHostingCookies.Apply(cookie, "distill_session", mode)`,
-and `OriginRuleCookieNames = ["distill_session", "__Host-distill_webauthn"]` (`PasskeyCookie.cs:12`). The key ring
+(`UseAuditusUnixSocketFileMode`, `Program.cs:453`) and the listener/proxy parts of `InternetModeStartupCheck.cs`; the cookie switch
+`DeploymentSetup.cs:74-82` with `Presentation/Constants/SessionCookie.cs:13-14` becomes `KcHostingCookies.Apply(cookie, "auditus_session", mode)`,
+and `OriginRuleCookieNames = ["auditus_session", "__Host-auditus_webauthn"]` (`PasskeyCookie.cs:12`). The key ring
 (`Infrastructure/Security/DataProtectionSetup.cs:55-56`) stays the app's but needs `ProtectKeysWithCertificate` on Linux and
-`Hosting.KeyRingPath` = its `Security:KeyRingPath`; the mode comes from `Distill:Deployment` (`Program.cs:71`) and must be mapped
-inside the `AddKlacksCommon` callback. Its `CanonicalLocalHostMiddleware` (localhost → 127.0.0.1 redirect) keeps working: the library's
-local host list contains both names. Not built or run against Distill.
+`Hosting.KeyRingPath` = its `Security:KeyRingPath`; the mode comes from `Auditus:Deployment` (`Program.cs:71`) and must be mapped
+inside the `AddCogiArtCommon` callback. Its `CanonicalLocalHostMiddleware` (localhost → 127.0.0.1 redirect) keeps working: the library's
+local host list contains both names. Not built or run against Auditus.
 
-**Deliberate differences from the reference app (Klacks.Distill `3e584f76`):** loopback is never a trusted proxy; the key ring is
+**Deliberate differences from the reference app (CogiArt.Auditus `3e584f76`):** loopback is never a trusted proxy; the key ring is
 checked by its protection (certificate, DPAPI on Windows) and a read-back, not by file permissions; the local mode filters hosts,
 checks origins and refuses a binding beyond this computer instead of only warning; Development, named pipes, `*` in `AllowedHosts`,
 `ForwardedHeaders_Enabled`, trust-all app forwarded-headers options and a listener added in code that does not fit the trust are
@@ -1771,10 +1771,10 @@ What matters, and the matching library options:
 `PersistKeysTo…`): on Windows that is the profile folder with DPAPI and the start is quiet; off Windows the keys sit unencrypted in
 `~/.aspnet/DataProtection-Keys` and the Devices area honestly logs `UnprotectedAtRestMessage` (a demo, not a recommended setup). The dev server on `http://localhost:4300` proxies `/api`
 with `changeOrigin: false`, so its writes carry the API's own origin. `ASPNETCORE_ENVIRONMENT=Server` loads `appsettings.Server.json`
-(TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`, public origin `https://demo.klacks-common.example.org`, key ring under
-`C:\ProgramData\Klacks.Common.Demo\keyring` with DPAPI, microphone allowed; off Windows set `Demo:KeyRingCertificate`).
+(TCP `127.0.0.1:5181`, proxy network `10.250.0.0/24`, public origin `https://demo.cogiart-common.example.org`, key ring under
+`C:\ProgramData\CogiArt.Common.Demo\keyring` with DPAPI, microphone allowed; off Windows set `Demo:KeyRingCertificate`).
 `pwsh scripts/demo-server-check.ps1` builds it into `artifacts/demo-server`, starts it, checks the host filter, the headers, the Origin
-rule, the leftover warning, the owner setup with setup code and authenticator (Auth area, own database `klacks_common_demo_server`,
+rule, the leftover warning, the owner setup with setup code and authenticator (Auth area, own database `cogiart_common_demo_server`,
 `--reset-owner` first), that anonymous reads and writes on preferences and LLM are 401, and that a public origin outside
 `example.org`/`example.com` is refused, and stops it. In that profile the
 demo UI (Origin `http://localhost:4300`) is refused by design, and the demo's fake speech services in the same host answer 400 to the
@@ -1785,7 +1785,7 @@ services answer without a sign-in: the demo therefore refuses the server mode un
 ### 11. Auth (owner sign-in kit, opt-in)
 
 One owner per installation signs in with a password, optionally (local mode) or necessarily (server mode) with an authenticator
-app (TOTP, RFC 6238) and single-use recovery codes. Ported from Distill `3e584f76` (login, setup code, sessions, brake, sign-in log,
+app (TOTP, RFC 6238) and single-use recovery codes. Ported from Auditus `3e584f76` (login, setup code, sessions, brake, sign-in log,
 TOTP, step-up, owner reset) without app names. Passkeys are **not** part of the library (6c deferred, see below).
 
 #### API
@@ -1793,7 +1793,7 @@ TOTP, step-up, owner reset) without app names. Passkeys are **not** part of the 
 ```csharp
 builder.Services.AddDataProtection().SetApplicationName("MyApp");   // the app's own key ring; the library never calls AddDataProtection
 builder.Services.AddAuthorization();
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Auth.Enabled = true;                         // default off
     o.Auth.SecretPurpose = "MyApp.Auth.v1";        // Data Protection purpose of the stored TOTP secret (required)
@@ -1801,7 +1801,7 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     // o.Auth.RequireSetupCode = true; o.Auth.SetupCodeFile = "/var/lib/myapp/setup-code.txt"; // always on in the server mode
 });
 
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Llm | KlacksCommonAreas.Auth); // tables owner_account, owner_session,
+modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm | CogiArtCommonAreas.Auth); // tables owner_account, owner_session,
                                                                                              // owner_recovery_code, sign_in_event, auth_throttle
 
 var app = builder.Build();
@@ -1809,26 +1809,26 @@ if (KcOwnerCommandLine.IsRequested(args)) return await KcOwnerCommandLine.RunAsy
 // migrate BEFORE Run(): the setup code step at start reads the owner row
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapKlacksCommonAuth((endpoint, kind) => { /* KcAuthEndpointKind: AnonymousRead/AnonymousWrite/OwnerRead/OwnerWrite */ });
-app.MapKlacksCommonPreferences((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
-app.MapKlacksCommonSpeech((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
-app.MapKlacksCommonLlm((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
-app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName);             // token routes need a fresh sign-in (FreshSignInForMcpTokens)
+app.MapCogiArtCommonAuth((endpoint, kind) => { /* KcAuthEndpointKind: AnonymousRead/AnonymousWrite/OwnerRead/OwnerWrite */ });
+app.MapCogiArtCommonPreferences((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapCogiArtCommonSpeech((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapCogiArtCommonLlm((endpoint, kind) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token routes need a fresh sign-in (FreshSignInForMcpTokens)
 ```
 
 - **Owner routes must be pinned.** With Auth on, every endpoint of preferences, speech and LLM carries `KcOwnerEndpointMetadata`; a
   start check (after the endpoints exist) **stops the server mode** and logs a warning in the local mode when one of them has no
   authorization requirement (`KcAuthOptions.UnprotectedOwnerEndpointsMessage` + the routes). An app's own CSRF header stays an extra
   (the demo keeps `X-Kc-Demo-Request` on writes).
-- **Cookie scheme** `KlacksCommonOwner` (`SchemeName`), cookie `owner_session` (`CookieName`; `__Host-owner_session` in the server mode
+- **Cookie scheme** `CogiArtCommonOwner` (`SchemeName`), cookie `owner_session` (`CookieName`; `__Host-owner_session` in the server mode
   through `KcHostingCookies`; Secure always in the server mode, as the request locally; HttpOnly, SameSite Strict), lifetime 7 days, not sliding; the cookie only carries a random
   token, the row `owner_session` holds its hash (idle 48 h, absolute 7 days, at most 10 active, fresh for 15 min). The cookie name joins
   `Hosting.OriginRuleCookieNames` by itself when the app declared that list (an empty list already counts every cookie).
 - **Owner id:** a single row `owner_account.id = 1` (`ICurrentOwnerId` default); with the MCP area on, `IMcpOwnerGate` is replaced by
   `AuthMcpOwnerGate` (active only while the owner row exists).
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
-  (an app may register its own before `AddKlacksCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
-  (as in Distill). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
+  (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
+  (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
 - **Brake (persistent, `auth_throttle`):** per client address (IPv6 by /64) 5 failures / 15 min → 15 min lock; the password path as a
   whole 10 / 24 h → growing lock (15 min up to 24 h), with a strike budget per lock (`StrikeBudgetPerLock`) and known-good addresses
   (keyed hash, `KnownAddressDays`) so a spray from many addresses cannot lock the owner out; the recovery-code way 10 / 24 h → 1 h;
@@ -1872,48 +1872,48 @@ app.MapKlacksCommonMcp(KcAuthOptions.DefaultSchemeName);             // token ro
 #### Recovery restriction (a2, 2026-12-18)
 
 A session opened with a recovery code (the owner lost the phone, or a stranger has the password and one printed code) is restricted for
-its whole life. Rules ported from Distill `46ed2599` (`Domain/Models/OwnerSession.cs`, `UnrestrictedSessionRequirement`,
+its whole life. Rules ported from Auditus `46ed2599` (`Domain/Models/OwnerSession.cs`, `UnrestrictedSessionRequirement`,
 `UnrestrictedRouteGuardTests`, `docs/api.md` "Recovery restriction"):
 
-- **Flag** `owner_session.recovery_restricted` (`OwnerSession.RecoveryRestricted`, `boolean NOT NULL`, Distill's column name and type), set
+- **Flag** `owner_session.recovery_restricted` (`OwnerSession.RecoveryRestricted`, `boolean NOT NULL`, Auditus' column name and type), set
   by `OwnerSessionIssuer.OpenAsync(..., recoveryRestricted)` when the row is inserted: true for the recovery-code sign-in, false for
   password + code, password alone and the setup. Never derived from `auth_method` and never changed later: a step-up and setting up a new
   authenticator (which turns `auth_method` into `PasswordTotp`) keep it. `ValidatedOwnerSession.RecoveryRestricted` carries it to the request.
 - **Places:** a restricted sign-in pushes out only restricted sessions when the 10 places are full and is refused (401) when too few are
-  active, so it never ends the owner's own sessions (Distill `OwnerSessionRepository.AddAsync`).
+  active, so it never ends the owner's own sessions (Auditus `OwnerSessionRepository.AddAsync`).
 - **Gate, fail closed:** every owner route of the library carries the recovery gate (`RequireUnrestrictedOwnerSession`, metadata
   `KcRecoveryGateMetadata`); a restricted session passes only routes marked `AllowRecoveryRestrictedSession` (`KcRecoveryAllowedMetadata`).
-  Refused: **403**, `X-Kc-Restricted: recovery`, no body (Distill: 403 + `X-Distill-Restricted: recovery`, no body); the gate runs before the
+  Refused: **403**, `X-Kc-Restricted: recovery`, no body (Auditus: 403 + `X-Auditus-Restricted: recovery`, no body); the gate runs before the
   freshness check, so the answer never carries `X-Kc-Fresh-Sign-In` (no step-up lifts the restriction). Without a session of the Auth area
   (another scheme, Auth off) the gate lets the request through. `RecoveryRestrictionRouteGuardTests` lists the allowed routes; a new owner
   route is refused to a restricted session until it is listed there.
 
-| Allowed to a restricted session | Distill source (allow-list reason) |
+| Allowed to a restricted session | Auditus source (allow-list reason) |
 | --- | --- |
 | every `GET` of preferences, speech, LLM, MCP (`settings`, `tokens`), `api/session/events`, `api/session/second-factor` | reads are open ("read and work"; the allow-list covers write routes only) |
 | `PUT api/preferences/theme`, `PUT api/preferences/language` | `DisplayPreference` |
 | `POST api/speech/transcribe`, `POST api/speech/synthesize`, `POST api/llm/providers/discover` | `NormalWork` |
 | `POST api/speech/glossary`, `POST api/llm/models`, `POST api/llm/models/sync`, `POST api/llm/providers/{providerId}/models/sync` | `Additive` |
-| `PUT api/speech/settings` | `OpenPoint` (Distill's owner has not decided it) |
+| `PUT api/speech/settings` | `OpenPoint` (Auditus' owner has not decided it) |
 | `POST api/session/step-up` | `StepUp` |
 
-| Refused to a restricted session | Distill source |
+| Refused to a restricted session | Auditus source |
 | --- | --- |
 | `POST api/session/password`, `POST api/session/totp/enrolment`, `POST api/session/totp`, `POST api/session/totp/disable`, `POST api/session/recovery-codes` | `AnnounceGate` (announced, done after 48 h); **here refused** (fail safe, no announce gate; open owner decision below) |
-| `POST api/mcp/tokens` | `DistillUnrestrictedFreshSignIn` |
-| `DELETE api/mcp/tokens/{tokenId}` | `DistillUnrestrictedSession` |
-| `POST api/llm/providers`, `PUT api/llm/providers/{providerId}` (endpoint and key) | `DistillUnrestrictedFreshSignIn` |
-| `DELETE api/llm/providers/{providerId}`, `DELETE api/llm/models/{modelId}`, `PUT api/llm/models/{modelId}/enabled`, `PUT api/llm/models/{modelId}/default` | `DistillUnrestrictedSession` |
-| `PUT api/llm/tasks/{taskKey}`, `PUT` and `DELETE api/speech/glossary/{id}` | kind `Destructive` (Distill's `KcEndpointKindPolicies` gives it `DistillUnrestrictedSession`) |
+| `POST api/mcp/tokens` | `AuditusUnrestrictedFreshSignIn` |
+| `DELETE api/mcp/tokens/{tokenId}` | `AuditusUnrestrictedSession` |
+| `POST api/llm/providers`, `PUT api/llm/providers/{providerId}` (endpoint and key) | `AuditusUnrestrictedFreshSignIn` |
+| `DELETE api/llm/providers/{providerId}`, `DELETE api/llm/models/{modelId}`, `PUT api/llm/models/{modelId}/enabled`, `PUT api/llm/models/{modelId}/default` | `AuditusUnrestrictedSession` |
+| `PUT api/llm/tasks/{taskKey}`, `PUT` and `DELETE api/speech/glossary/{id}` | kind `Destructive` (Auditus' `KcEndpointKindPolicies` gives it `AuditusUnrestrictedSession`) |
 
-No library route reads a secret (keys are never answered), so the "no secret reads" rule has no library route to refuse. Distill routes
+No library route reads a secret (keys are never answered), so the "no secret reads" rule has no library route to refuse. Auditus routes
 without a library counterpart (devices, locks, pending changes, passkeys, MCP settings `PUT`, notification recipient, vault, accounts)
-stay Distill's own.
+stay Auditus' own.
 
 **What an app does:**
 - **Database:** the column is part of the Auth model: run `dotnet ef migrations add <Name>` once (the demo's `RecoveryRestriction` adds
   `recovery_restricted boolean NOT NULL DEFAULT false`). Sessions opened with a recovery code before the update stay unrestricted; to
-  restrict them as Distill did, add to that migration
+  restrict them as Auditus did, add to that migration
   `UPDATE owner_session SET recovery_restricted = true WHERE auth_method = 2 AND revoked_utc IS NULL`.
 - **Own owner routes:** put the gate on the group that holds them and let single routes through:
   ```csharp
@@ -1924,7 +1924,7 @@ stay Distill's own.
   For an app guard test: `KcRecoveryRestriction.Ungated(endpoints, KcAuthOptions.DefaultSchemeName)` lists the endpoints that need
   authorization and carry no gate (endpoints pinned only to other schemes, such as the MCP route, are left out). MVC controllers do not run
   endpoint filters: an app with controllers checks `OwnerSessionFeature.Of(context)?.RecoveryRestricted` in its own authorization handler
-  (as Distill's `UnrestrictedSessionHandler`) and answers with `KcRecoveryRestriction.HeaderName`/`HeaderValue`.
+  (as Auditus' `UnrestrictedSessionHandler`) and answers with `KcRecoveryRestriction.HeaderName`/`HeaderValue`.
 - **UI:** in one place in core, every library card shows the restricted text for the refusal: `statusOf` gives
   `HttpStatus.RECOVERY_RESTRICTED` for 403 + `X-Kc-Restricted: recovery` and `errorKeyFor` answers `errors.recovery-restricted` for it,
   whatever keys the card documents; `KC_ERROR_HANDLED_BY_APP` still wins (the cards ask it with the raw error first). The text
@@ -1932,12 +1932,12 @@ stay Distill's own.
   authenticator app; with the app lost, ask the person who runs the server to reset the sign-in (the operator runs
   `--reset-owner --confirm`, section 11 "Owner reset"), then set it up again. `authFailure` (auth entry) gives the same key and never
   opens the step-up form. An app's own cards use `isRecoveryRestricted(error)` or `errorKeyFor(statusOf(error), …)` from
-  `@klacks/common/core` (header constants `RECOVERY_RESTRICTED_HEADER`/`RECOVERY_RESTRICTED` there too).
+  `@cogiart/common/core` (header constants `RECOVERY_RESTRICTED_HEADER`/`RECOVERY_RESTRICTED` there too).
 
 **BREAKING (2026-12-18, a2):** `ValidatedOwnerSession` gets a fourth positional parameter `RecoveryRestricted` (apps that construct it);
 the Auth model gets the column (apps need the migration above); a recovery-code session is refused the routes listed above.
 `OwnerSessionIssuer.OpenAsync` and `OwnerSessionRepository.AddAsync` are additive (optional `recoveryRestricted`, restricted eviction rule).
-Since the follow-up: `isRecoveryRestricted` and the header constants come from `@klacks/common/core` (no longer from the auth entry), the key
+Since the follow-up: `isRecoveryRestricted` and the header constants come from `@cogiart/common/core` (no longer from the auth entry), the key
 `auth.error.recovery-restricted` is replaced by `errors.recovery-restricted`; `statusOf` gives `HttpStatus.RECOVERY_RESTRICTED` (-1) for that refusal.
 
 **Fail safe until the owner decides (2026-12-18):** a restricted session cannot set up, replace or remove the authenticator, change the
@@ -1950,62 +1950,62 @@ password and one recovery code could set up a new authenticator (ten new recover
 1. **Block permanently** (today's fail-safe rule): safe; a lost authenticator always needs the server operator.
 2. **Keep the owner's sessions on a restricted confirmation:** the owner keeps working, but this **does not close the hole**: the stranger
    still gets the new authenticator and an unrestricted session, and the library has no alert or cancel to stop it.
-3. **Distill's waiting period:** the set-up (and password, removal, new codes) is announced and done only after 48 hours; any unrestricted
+3. **Auditus' waiting period:** the set-up (and password, removal, new codes) is announced and done only after 48 hours; any unrestricted
    sign-in or the authenticator code cancels it; reminders and alerts (needs `pending_security_change`, a cancel route and an alert channel).
 
 A restricted sign-in refused for lack of a place answers 401 without a failed `SignIn` row in the log, after its recovery code was used
-(Distill logs it as a failed `SignIn`).
+(Auditus logs it as a failed `SignIn`).
 
-#### UI (`@klacks/common/auth`, separate entry)
+#### UI (`@cogiart/common/auth`, separate entry)
 
 `KcSignInCardComponent`, `KcSetupCardComponent` (takes `#code=` from the address and removes it at once; server-mode authenticator
 step), `KcTotpCardComponent` (QR code + secret once, recovery codes once, renew, remove, step-up form when the API asks),
 `KcStepUpFormComponent`, `KcRecoveryCodesComponent`, `KcSignInLogCardComponent`, `KcQrCodeComponent`, `SessionStateService` (state
 signal; the app shows setup / sign-in / its pages by it and calls `load()` after a 401), `DataAuthService`. Texts de/en/fr/it, styles
 from tokens only (`--qrCodeLight`/`--qrCodeDark` added). The QR package `uqr` (0.1.3, exact) is imported only here: the app adds it to
-its `package.json` and both tsconfig path lists; the core-entry-lean guard forbids it (and the auth folder) behind `@klacks/common/core`.
+its `package.json` and both tsconfig path lists; the core-entry-lean guard forbids it (and the auth folder) behind `@cogiart/common/core`.
 A guard keeps storage and console out of the entry.
 
-#### Switching Distill to this area
+#### Switching Auditus to this area
 
-- **Data take-over is proven** against Distill `29f480b2` (see "Proven against Distill's data" below): the stored TOTP secret, the
-  recovery-code rows and the password hash work unchanged; the schema differs in two Distill-only columns and four check constraints,
-  which Distill handles in its own model at the switch. `owner_session.recovery_restricted` is the library's own column since a2
-  (2026-12-18, "Recovery restriction" below), the same name and type as Distill's.
-- Distill's own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
+- **Data take-over is proven** against Auditus `29f480b2` (see "Proven against Auditus' data" below): the stored TOTP secret, the
+  recovery-code rows and the password hash work unchanged; the schema differs in two Auditus-only columns and four check constraints,
+  which Auditus handles in its own model at the switch. `owner_session.recovery_restricted` is the library's own column since a2
+  (2026-12-18, "Recovery restriction" below), the same name and type as Auditus'.
+- Auditus' own `AuthThrottle`/`LoginOwnerCommandHandler`/session code goes; its device bearer tokens, passkeys and app-specific event
   kinds (from `SignInEventKind.FirstAppKind` = 20) stay in the app. Its mailbox passwords keep their own `ISecretProtector`.
-- Replace Distill's owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
-  `SchemeName`), set `CookieName` to its cookie. Keep `AddDistillDataProtection` unchanged (application name `Klacks.Distill`, same key
-  ring folder, same DPAPI/certificate) and set `Auth.SecretPurpose = "Klacks.Distill.Secrets.v1"`, `Auth.TotpIssuer = "Distill"`: then
+- Replace Auditus' owner endpoints' policies with `RequireScheme(KcAuthOptions.DefaultSchemeName)` (or its scheme name via
+  `SchemeName`), set `CookieName` to its cookie. Keep `AddAuditusDataProtection` unchanged (application name `CogiArt.Auditus`, same key
+  ring folder, same DPAPI/certificate) and set `Auth.SecretPurpose = "CogiArt.Auditus.Secrets.v1"`, `Auth.TotpIssuer = "Auditus"`: then
   the stored authenticator secrets open and no owner has to set up the authenticator again.
-- Pennino's server mode (plan section 11 item 2, O3/A12): `RequireSetupCode` + `SetupCodeFile`, authenticator at setup, `--setup-link`
+- Dictor's server mode (plan section 11 item 2, O3/A12): `RequireSetupCode` + `SetupCodeFile`, authenticator at setup, `--setup-link`
   for the first owner, `--reset-owner --confirm` as the recovery path.
 
-#### Proven against Distill's data (Distill `29f480b2`, 2026-12-18)
+#### Proven against Auditus' data (Auditus `29f480b2`, 2026-12-18)
 
-The fixture `Klacks.Common.Api.Tests/Auth/ReferenceAppFixtures/` was produced once by Distill's own code, compiled unchanged from its
+The fixture `CogiArt.Common.Api.Tests/Auth/ReferenceAppFixtures/` was produced once by Auditus' own code, compiled unchanged from its
 repository (`DataProtectionSecretProtector`, `AspNetOwnerPasswordHasher`, `OwnerSecondFactor.Protect`/`NewRecoveryCodes`, `Base32`,
-`Totp`, `RecoveryCodes`), with a throwaway **test** key ring (keys unencrypted at rest; Distill wraps them with DPAPI or a certificate,
+`Totp`, `RecoveryCodes`), with a throwaway **test** key ring (keys unencrypted at rest; Auditus wraps them with DPAPI or a certificate,
 which does not change the payload). Tests: `ReferenceAppTotpSecretTests`, `ReferenceAppHashTests` (unit), `ReferenceAppRecoveryCodeTests`
-(integration, rows inserted by raw SQL with Distill's column names).
+(integration, rows inserted by raw SQL with Auditus' column names).
 
 | Point | Proven | Condition / difference |
 | --- | --- | --- |
-| TOTP secret | `DataProtectionOwnerTotpSecretProtector` with `SecretPurpose = "Klacks.Distill.Secrets.v1"` opens Distill's stored value; `OwnerSecondFactor.MatchTotp` accepts Distill's code of the step and the steps ±1, refuses ±2 and a step at or before `totp_last_step` | The Data Protection **application name** is part of the purpose chain: it must stay `Klacks.Distill` (Distill `Infrastructure/Security/DataProtectionSetup.cs:20,55`); another name or purpose does not open it (tested). A key past its expiry still opens it, with automatic key generation off (tested) |
-| `Totp` / `Base32` | Library `Totp.Code` gives Distill's codes for five steps, `Base32` round-trips Distill's text | Same rules (6 digits, 30 s, ±1 step, last-step rule, SHA-1, no padding written, case/space/padding ignored on read). Only API differences: Distill `Totp.Code` takes an optional `digits` (`Domain/Services/Totp.cs:32`, library `Auth/SecondFactor/Totp.cs:29` fixed 6); the issuer is a constant `"Distill"` there (`Domain/Constants/TotpDefaults.cs:23`) and `Auth.TotpIssuer` here; enrolment ids are checked to 64 characters there (`TotpDefaults.cs:22`) and made of 16 random bytes here (`TotpDefaults.cs:21`), in memory only |
-| Recovery codes | Each Distill row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, `TryUseRecoveryCodeAsync` is true once, then false, and the code no longer matches | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
-| Password hash | Distill's owner hash verifies as `Correct` (not `CorrectRehashNeeded`), a wrong password as `Wrong` | Both `PasswordHasher<T>` V3 with default options (Distill `Infrastructure/Security/AspNetOwnerPasswordHasher.cs`, library `Auth/Accounts/AspNetOwnerPasswordHasher.cs`) |
-| Enum numbers | `OwnerAuthMethod` 0–3, `SignInEventKind` 0–19, `DevicePlatform` 0–6, `DeviceBrowser` 0–4, `OwnerPasswordCheck` 0–2 equal | Distill-only: kinds 20–25 (its app kinds), outcomes `Announced = 2`, `Reminder = 3` (`Domain/Enums/SignInEventOutcome.cs:17,18`); the library's checks (`>= 0`) allow them and the log answers them as numbers |
-| Throttle keys | `pw:global`, `pw:ip:`, `pwchange:session:`, `rc:global`, `rc:shadow`, `rc:ip:`, `stepup:session:`, session ids as `N`, IPv6 by /64 equal | Distill-only `pk:ip:`, `cx:ip:` (`Domain/Services/AuthThrottleCounters.cs:40,41`) stay its own; library-only `pw:strike:`, `pw:strikes`, `pw:good:` (`Auth/Throttle/AuthThrottleCounters.cs:30-32`) are new rows in the same table, no schema change |
+| TOTP secret | `DataProtectionOwnerTotpSecretProtector` with `SecretPurpose = "CogiArt.Auditus.Secrets.v1"` opens Auditus' stored value; `OwnerSecondFactor.MatchTotp` accepts Auditus' code of the step and the steps ±1, refuses ±2 and a step at or before `totp_last_step` | The Data Protection **application name** is part of the purpose chain: it must stay `CogiArt.Auditus` (Auditus `Infrastructure/Security/DataProtectionSetup.cs:20,55`); another name or purpose does not open it (tested). A key past its expiry still opens it, with automatic key generation off (tested) |
+| `Totp` / `Base32` | Library `Totp.Code` gives Auditus' codes for five steps, `Base32` round-trips Auditus' text | Same rules (6 digits, 30 s, ±1 step, last-step rule, SHA-1, no padding written, case/space/padding ignored on read). Only API differences: Auditus `Totp.Code` takes an optional `digits` (`Domain/Services/Totp.cs:32`, library `Auth/SecondFactor/Totp.cs:29` fixed 6); the issuer is a constant `"Auditus"` there (`Domain/Constants/TotpDefaults.cs:23`) and `Auth.TotpIssuer` here; enrolment ids are checked to 64 characters there (`TotpDefaults.cs:22`) and made of 16 random bytes here (`TotpDefaults.cs:21`), in memory only |
+| Recovery codes | Each Auditus row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, `TryUseRecoveryCodeAsync` is true once, then false, and the code no longer matches | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
+| Password hash | Auditus' owner hash verifies as `Correct` (not `CorrectRehashNeeded`), a wrong password as `Wrong` | Both `PasswordHasher<T>` V3 with default options (Auditus `Infrastructure/Security/AspNetOwnerPasswordHasher.cs`, library `Auth/Accounts/AspNetOwnerPasswordHasher.cs`) |
+| Enum numbers | `OwnerAuthMethod` 0–3, `SignInEventKind` 0–19, `DevicePlatform` 0–6, `DeviceBrowser` 0–4, `OwnerPasswordCheck` 0–2 equal | Auditus-only: kinds 20–25 (its app kinds), outcomes `Announced = 2`, `Reminder = 3` (`Domain/Enums/SignInEventOutcome.cs:17,18`); the library's checks (`>= 0`) allow them and the log answers them as numbers |
+| Throttle keys | `pw:global`, `pw:ip:`, `pwchange:session:`, `rc:global`, `rc:shadow`, `rc:ip:`, `stepup:session:`, session ids as `N`, IPv6 by /64 equal | Auditus-only `pk:ip:`, `cx:ip:` (`Domain/Services/AuthThrottleCounters.cs:40,41`) stay its own; library-only `pw:strike:`, `pw:strikes`, `pw:good:` (`Auth/Throttle/AuthThrottleCounters.cs:30-32`) are new rows in the same table, no schema change |
 
-**Schema diff.** EF's own model differ (`IMigrationsModelDiffer`, what `dotnet ef migrations add` runs) between Distill's
-`Infrastructure/Persistence/Migrations/DistillDbContextModelSnapshot.cs` and the library model (`ApplyKlacksCommonConfigurations(... |
+**Schema diff.** EF's own model differ (`IMigrationsModelDiffer`, what `dotnet ef migrations add` runs) between Auditus'
+`Infrastructure/Persistence/Migrations/AuditusDbContextModelSnapshot.cs` and the library model (`ApplyCogiArtCommonConfigurations(... |
 Auth)`, snake_case), restricted to the five tables: table names, column names, types, nullability, max lengths, primary keys, indexes
 (`ix_owner_session_token_hash` unique, `ix_owner_session_owner_id`, `ix_owner_recovery_code_owner_id`, `ix_sign_in_event_occurred_utc`),
 the cascades to `owner_account` and the other check constraints are **equal**. Neither side has a model default on these tables. The
-differences, and what Distill does at the switch:
+differences, and what Auditus does at the switch:
 
-| Table.column / constraint | Distill (snapshot line) | Library | Without action | Distill at the switch |
+| Table.column / constraint | Auditus (snapshot line) | Library | Without action | Auditus at the switch |
 | --- | --- | --- | --- | --- |
 | `owner_session.passkey_verified_utc` | `timestamp with time zone NULL` (1535) | not mapped | `DROP COLUMN` (passkey step-up state lost) | map as shadow property on the library's `OwnerSession` |
 | `owner_session.recovery_restricted` | `boolean NOT NULL`, DB default `false` from `20261206113303_RecoveryRestriction.cs:23-31` (1539) | mapped since a2: `OwnerSession.RecoveryRestricted`, `boolean NOT NULL`, no model default (`AuthModelNameTests`) | nothing (same column) | drop its own shadow property or `RecoveryRestricted` member; the library sets the flag at the recovery-code sign-in |
@@ -2016,33 +2016,33 @@ differences, and what Distill does at the switch:
 With the two shadow properties (`Property<DateTime?>("PasskeyVerifiedUtc")` on `OwnerSession`, `Property<DateTime?>("EffectiveUtc")` on
 `SignInEvent`) the differ leaves only the four check-constraint swaps (run 2026-12-18 with three shadow properties, before a2 mapped
 `recovery_restricted`; not re-run since). Not
-covered by this diff (outside the five tables): Distill's foreign keys **into** these tables, from `mcp_access_token`, `owner_passkey`,
+covered by this diff (outside the five tables): Auditus' foreign keys **into** these tables, from `mcp_access_token`, `owner_passkey`,
 `owner_preference`, `pending_security_change` (to `owner_account`) and `sign_in_cancel_notice` (to `owner_session`) (snapshot 2375–2464),
-must be re-pointed to the library's `OwnerAccount`/`OwnerSession` types, or EF drops them; Distill then runs `dotnet ef migrations add`
-once and expects nothing beyond the four constraint swaps. **Without the two mappings the generated migration drops Distill data**;
-that is avoidable on Distill's side, so the library model stays unchanged (the owner can decide otherwise).
+must be re-pointed to the library's `OwnerAccount`/`OwnerSession` types, or EF drops them; Auditus then runs `dotnet ef migrations add`
+once and expects nothing beyond the four constraint swaps. **Without the two mappings the generated migration drops Auditus data**;
+that is avoidable on Auditus' side, so the library model stays unchanged (the owner can decide otherwise).
 
-**Recovery restriction at the switch.** Distill's flag is the library's column; its passkey sign-in with a passkey still in its wait
+**Recovery restriction at the switch.** Auditus' flag is the library's column; its passkey sign-in with a passkey still in its wait
 must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through its passkey port. Its `UnrestrictedSessionHandler` reads
-`OwnerSessionFeature.Of(context)?.RecoveryRestricted` unchanged; its announce gate (48 h wait, cancel, reminders) stays Distill's own.
+`OwnerSessionFeature.Of(context)?.RecoveryRestricted` unchanged; its announce gate (48 h wait, cancel, reminders) stays Auditus' own.
 
-#### Deviations from Distill
+#### Deviations from Auditus
 
-- Recovery codes and TOTP are checked in the same single sign-in request as in Distill (no separate "second factor pending" ticket);
+- Recovery codes and TOTP are checked in the same single sign-in request as in Auditus (no separate "second factor pending" ticket);
   the equal-work rule (both checks always run) and the brake replace the ticket's purpose. **Review instruction not followed:**
-  recovery codes stay PBKDF2-hashed as in Distill instead of HMAC-SHA256 with an app key, so Distill's existing rows keep verifying
+  recovery codes stay PBKDF2-hashed as in Auditus instead of HMAC-SHA256 with an app key, so Auditus' existing rows keep verifying
   without a format switch; the cost is up to 11 PBKDF2 checks per recovery attempt, bounded by `rc:ip` and the password-way brake.
 - Spray defence for the password path and the recovery-code way (strike budget per lock, known-good addresses), owner row lock against a password-only session
-  racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Distill.
-- The pending TOTP set-up lives in memory (one instance); Distill does the same.
-- Recovery restriction without Distill's announce gate (see "Recovery restriction"): the password change, removing the authenticator and
+  racing the authenticator set-up, start checks for unprotected owner routes and for a server owner without authenticator: not in Auditus.
+- The pending TOTP set-up lives in memory (one instance); Auditus does the same.
+- Recovery restriction without Auditus' announce gate (see "Recovery restriction"): the password change, removing the authenticator and
   new recovery codes, and setting up or replacing the authenticator, are refused instead of announced with a 48-hour wait (fail safe, open
   owner decision); no cancel, no reminders, no `pending_security_change`.
 
 #### Not verified / residual risks
 
-- Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Distill keeps its live passkey sign-in; Pennino and the master agent use the password + TOTP and MCP tokens. When Distill switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
-- Distill take-over: proven with data its code produced, not with a copy of a live Distill database; the DPAPI/certificate wrap of
+- Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Auditus keeps its live passkey sign-in; Dictor and the master agent use the password + TOTP and MCP tokens. When Auditus switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+- Auditus take-over: proven with data its code produced, not with a copy of a live Auditus database; the DPAPI/certificate wrap of
   its key files and the foreign keys of its own tables into the Auth tables were not run through the library; the session cookie and
   token-hash format and the meaning of existing `auth_throttle` rows were not compared (at worst, open sessions end and counters
   restart at the switch).
@@ -2066,7 +2066,7 @@ owner cookie never opens a device route. Plan: `docs/superpowers/plans/2026-12-1
 #### API
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Auth.Enabled = true;                         // required: the owner pairs from a signed-in session
     o.Devices.Enabled = true;                      // default off
@@ -2077,10 +2077,10 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     // o.Devices.OriginMode = DeviceOriginMode.AllowList; o.Devices.AllowedOrigins = ["chrome-extension://*"]; // default RefuseAny
 });
 
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.Devices); // paired_device, device_event, device_audit_key
+modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices); // paired_device, device_event, device_audit_key
 
-app.MapKlacksCommonAuth(...);
-app.MapKlacksCommonDevices((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite/AnonymousWrite (the pair route); your CSRF filter */ });
+app.MapCogiArtCommonAuth(...);
+app.MapCogiArtCommonDevices((endpoint, kind) => { /* KcAuthEndpointKind: OwnerRead/OwnerWrite/AnonymousWrite (the pair route); your CSRF filter */ });
 app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.User)) // KcDeviceCaller(DeviceId, OwnerId, Scope)
    .RequireDevice("fetch");
 ```
@@ -2098,7 +2098,7 @@ app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.
 | `Brake` (wrong device tokens per address and in all, per 60 s) | 20 / 200 | > 0 |
 
 A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area without Auth or switched on outside the
-`AddKlacksCommon` callback; `MapKlacksCommonDevices` throws when the area is off.
+`AddCogiArtCommon` callback; `MapCogiArtCommonDevices` throws when the area is off.
 
 | Route | Kind | Notes |
 | --- | --- | --- |
@@ -2125,7 +2125,7 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   the hosting area's forwarded-headers handling, section 10); behind a proxy that does not, every pairing is refused. There is no start
   check for this: the library cannot see what the proxy sends. The same holds for a proxy on the Unix socket without forwarded headers:
   the socket has no client address, so pairing is refused (fail closed, 400 `AddressUnknown`) until the proxy forwards it.
-- **Token:** prefix + 43 Base64url characters, only its SHA-256 stored, scheme `KlacksCommonDevice`, which answers nothing on routes
+- **Token:** prefix + 43 Base64url characters, only its SHA-256 stored, scheme `CogiArtCommonDevice`, which answers nothing on routes
   without `RequireDevice`. The origin rule: `RefuseAny` refuses every browser `Origin` on the pair and device routes; `AllowList` lets the
   listed origins pair and binds the device to the origin it paired from.
 - **Recovery restriction:** reads are allowed to a session opened with a recovery code; creating or cancelling a code, renaming and
@@ -2139,7 +2139,7 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   `OwnerSecondFactorRepository` and `OwnerReset` when Devices are on (tested over the real container); **an app that builds these
   repositories itself must pass the revoker**, otherwise a password change leaves open codes alive. The sweeper deletes ended devices after `RetentionDays` and audit rows after `EventRetentionDays`.
 - **Audit addresses:** `ip_hash` is an HMAC-SHA256 of the address key (IPv4, IPv6 /64) under a random key stored in `device_audit_key`,
-  protected by the app's Data Protection (purpose `Klacks.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
+  protected by the app's Data Protection (purpose `CogiArt.Common.Devices.AuditAddress.v1`; the app sets Data Protection up, the library
   never does). Without the key ring it cannot be turned back into an address. A key the key ring can no longer open, or a stored value
   that is not valid base64, is replaced and logged as an **error** (older values then no longer compare). **Without a persisted key ring the
   audit addresses are not comparable across restarts.** The start (`KcKeyRingCheck.StateOf`) reads the real state, framework defaults
@@ -2151,7 +2151,7 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   addresses. The server mode stays stricter: it refuses both and every framework default (see Hosting). The device list keeps the **last address in clear** (`paired_device.last_seen_ip`, owner-only) so the
   owner can spot a stranger on the card.
 - **CSRF / Origin on the owner routes is the app's duty**, exactly as for the Auth routes: pass your CSRF filter (e.g. a required header)
-  in the `MapKlacksCommonDevices` callback for `OwnerWrite`; the anonymous pair route is meant for non-browser clients and keeps its
+  in the `MapCogiArtCommonDevices` callback for `OwnerWrite`; the anonymous pair route is meant for non-browser clients and keeps its
   Origin rule.
 - **Guard for apps:** `DevicesGuards.EndpointViolations(services, ownerScheme)` lists device routes that also take the owner scheme and
   owner routes that take a device token.
@@ -2162,7 +2162,7 @@ A wrong option stops the start (`KcDevicesOptions.*Message`), so does the area w
   needs the app's `IDataProtectionProvider`. Apps that switch the area on add a migration for `paired_device`, `device_event` and
   `device_audit_key`.
 
-#### UI (`@klacks/common/devices`, separate entry)
+#### UI (`@cogiart/common/devices`, separate entry)
 
 `<kc-device-card />` on the settings page: intro, limits, "Connect …", the pairing panel (name, scope when there is more than one,
 the code large with countdown, copy and "Open …" when the app has a link scheme, polling every 2 s until paired, burnt or expired;
@@ -2203,7 +2203,7 @@ confirmation card looks) stays the app's (`IKcMcpClientService`). Plan: `docs/su
 #### API
 
 ```csharp
-builder.Services.AddKlacksCommon<AppDbContext>(o =>
+builder.Services.AddCogiArtCommon<AppDbContext>(o =>
 {
     o.Auth.Enabled = true;                              // required: only the signed-in owner manages connections
     o.McpClient.Enabled = true;                         // default off
@@ -2211,10 +2211,10 @@ builder.Services.AddKlacksCommon<AppDbContext>(o =>
     // o.McpClient.AllowedHttpsHosts = ["apps.lan"];    // default: https refused, only http on loopback
     // o.McpClient.MaxToolCallsPerRun = 10;             // calls per owner request (default 10)
 });
-modelBuilder.ApplyKlacksCommonConfigurations(KlacksCommonAreas.Auth | KlacksCommonAreas.McpClient);
+modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Auth | CogiArtCommonAreas.McpClient);
 // mcp_client_connection, mcp_client_tool, mcp_client_call (audit), mcp_client_audit_key
-app.MapKlacksCommonAuth(...);
-app.MapKlacksCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind OwnerRead/OwnerWrite: your CSRF filter */ });
+app.MapCogiArtCommonAuth(...);
+app.MapCogiArtCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind OwnerRead/OwnerWrite: your CSRF filter */ });
 
 // in the app's chat route (one owner request):
 var run = mcp.BeginRun();
@@ -2262,7 +2262,7 @@ question) only for a tool whose hints say it only reads and destroys nothing. Th
 live text. When the server name seen at a check differs from the one the tools were accepted under, every tool is off
 (`serverChanged`) until the owner accepts again.
 
-**Token scopes (Q1).** At every test and refresh the client reads the server capability `klacks-common/token-scope` (`{"scopes":
+**Token scopes (Q1).** At every test and refresh the client reads the server capability `cogiart-common/token-scope` (`{"scopes":
 [...]}`, see section 8) from `ServerCapabilities.Experimental` and stores the list in `scopes_seen` (JSON list, entries cleaned like
 names, cut to whole entries within 200 characters). Missing, or of any other shape, it is "not reported" (`scopesSeen: null`), never an
 error; `[]` means the server reported no scope. The card shows "Permissions of this token: …" after the first check. **Information
@@ -2307,7 +2307,7 @@ runs; -32099 and the app code 42). The confirmation is used up (a second `Confir
 nothing), the same write with the same arguments in the run is `RepeatedWriteRefused`, the audit row stores `OutcomeUnknown`. The
 result carries `Text` = the English notice naming the connection and `ConnectionName`; `McpClientOutcomeUnknownTexts.For(name,
 language)` gives it in en/de/fr/it ("may have been carried out; do not retry; ask the owner to check in <app>"). **An app or agent
-(Regista included) must never offer a blind retry of an `OutcomeUnknown` call**: the owner checks in the other app first and then
+(Ratio included) must never offer a blind retry of an `OutcomeUnknown` call**: the owner checks in the other app first and then
 starts a new call with a new confirmation. **Caller abort:** when the caller's own token fires after a writing call was sent (and
 no refusal came), the call is not thrown: it returns `OutcomeUnknown` and its audit row is written without the caller's token (run:
 abort while the tool runs and after the answer started; the confirmation stays used up). A reading call aborted after the send and any
@@ -2321,7 +2321,7 @@ as `McpClientCallAbortedAfterSendException`, an `OperationCanceledException` car
 (page ≥ 1, page size 1–100; the outcome is named by the row's kind), all under `api/mcp-client/`. There is no library route that runs
 or confirms a tool: that is the app's chat route.
 
-#### UI (`@klacks/common/mcp-client`, separate entry)
+#### UI (`@cogiart/common/mcp-client`, separate entry)
 
 `<kc-mcp-client-connections-card />`: intro (app key `mcp-client.app.intro`), the data-flow notice (app key `mcp-client.app.data-flow`:
 where the results of the other apps go, e.g. "through your AI provider"; always visible), the add form (key suggested from the name,
@@ -2362,15 +2362,15 @@ still ends in a 500 (owner retries).
   app's prompt must state the frame (S2).
 - **A server that lies `readOnlyHint: true`** on a writing tool gets `Allowed` if the owner accepts it; the other app's token scope is
   the real limit.
-- Run against real other apps on 2026-12-18 (demo on its own port and database, throwaway app databases): Pennino `92d975e`
-  (library pin `aadfbb4`; server `klacks-pennino`, version = the library's `1.0.0+aadfbb4`, not Pennino's; fixed since 2026-12-18,
-  section 8 "Server version") and Distill `29f480b2`
-  (pin `2384c72`, its own MCP code; server `klacks-distill` `0.0.0-dev` in a local build). Both: add, test, refresh (Pennino 5
-  tools, Distill 11; none unusable, every tool sends `readOnlyHint`, longest description 1051 characters), protocol `2026-07-28`
+- Run against real other apps on 2026-12-18 (demo on its own port and database, throwaway app databases): Dictor `92d975e`
+  (library pin `aadfbb4`; server `cogiart-dictor`, version = the library's `1.0.0+aadfbb4`, not Dictor's; fixed since 2026-12-18,
+  section 8 "Server version") and Auditus `29f480b2`
+  (pin `2384c72`, its own MCP code; server `cogiart-auditus` `0.0.0-dev` in a local build). Both: add, test, refresh (Dictor 5
+  tools, Auditus 11; none unusable, every tool sends `readOnlyHint`, longest description 1051 characters), protocol `2026-07-28`
   negotiated, a read tool Allowed and called (framed; both apps frame their own data inside the frame), a tool on Confirm waiting,
-  confirmed once (Pennino `create_draft` verbatim Markdown: exactly one order in Pennino, marked `viaTool`; Distill has only reading
+  confirmed once (Dictor `create_draft` verbatim Markdown: exactly one order in Dictor, marked `viaTool`; Auditus has only reading
   tools, so `get_pipeline_status` was put on Confirm), audit rows without secrets. Revoked token: `Unauthorized`; app stopped:
-  `Unreachable` (about 2 s); Distill's MCP switch off (404): `ProtocolError`. Neither app reports a token scope (`scopesSeen:
+  `Unreachable` (about 2 s); Auditus' MCP switch off (404): `ProtocolError`. Neither app reports a token scope (`scopesSeen:
   null`; both pins predate the capability). Both servers are stateless (no `Mcp-Session-Id`); one API instance only (runs in memory).
 - **Stateful servers** are proven only against an in-process SDK server (ModelContextProtocol.AspNetCore 2.4.0, `Stateless = false`,
   tests `McpClientStatefulSessionTests` and `McpClientStatefulLogTests`, 2026-12-18), not against a real app: the SDK client first
@@ -2396,15 +2396,15 @@ still ends in a 500 (owner retries).
 ```
 pwsh scripts/test.ps1                                # ALWAYS run the .NET tests this way (extra args go to dotnet test,
                                                      # e.g. --filter "FullyQualifiedName~Llm"); needs PostgreSQL on
-                                                     # localhost:5434 (env KLACKS_COMMON_TEST_DB overrides). It adds
+                                                     # localhost:5434 (env COGIART_COMMON_TEST_DB overrides). It adds
                                                      # --blame-hang-timeout 5m: a stalled test host is aborted after 5 min with
                                                      # the running test named (one silent 10-min stall was seen on 2026-12-18)
-cd demo/Klacks.Common.Demo.Ui && npm ci && npx ng serve    # http://localhost:4300, proxy to the demo API
-dotnet run --project demo/Klacks.Common.Demo.Api     # http://127.0.0.1:5180, database klacks_common_demo (migrated at start)
+cd demo/CogiArt.Common.Demo.Ui && npm ci && npx ng serve    # http://localhost:4300, proxy to the demo API
+dotnet run --project demo/CogiArt.Common.Demo.Api     # http://127.0.0.1:5180, database cogiart_common_demo (migrated at start)
 pwsh scripts/verify-fresh-clone.ps1                  # fresh clone of origin/main must build and pass
 ```
 
-**Always run the tests via `scripts/test.ps1`.** All clones on a machine share the database `klacks_common_test`, and a run drops and
+**Always run the tests via `scripts/test.ps1`.** All clones on a machine share the database `cogiart_common_test`, and a run drops and
 creates it, so two runs at once break each other. Two layers keep them apart:
 
 - `scripts/test.ps1` takes the folder lock `<parent of the repo root>\.kc-testdb.lock` (env `KC_TESTDB_LOCK` overrides, e.g. for a
@@ -2422,7 +2422,7 @@ The demo needs no speech service and no key: its API serves a fake Klacks.Stt be
 with one mishearing of the demo name "Mirabelle"), a fake cleanup service below `/fake-cleanup/` (removes "äh"/"ähm") and a demo
 correction model. `Demo:Speech:CorrectionMode` chooses `fix` (default: capital letter + full stop, `corrected`), `slow` (answers after
 10 s, so the bar shows `uncorrected-timeout` after the 3 s deadline) or `off` (`skipped`), e.g.
-`$env:Demo__Speech__CorrectionMode='slow'; dotnet run --project demo/Klacks.Common.Demo.Api`.
+`$env:Demo__Speech__CorrectionMode='slow'; dotnet run --project demo/CogiArt.Common.Demo.Api`.
 
 The fake Klacks.Stt also stands in for the voice: `v1/models` lists `supertonic-3-int8` and `v1/audio/speech` answers a quiet 1.8 s
 WAV. `Demo:Speech:VoiceMode` chooses `ok` (default), `busy` (429, `Retry-After: 5`) or `missing` (voice not listed, 503
@@ -2437,7 +2437,7 @@ without a local speech service:
 and, optionally, `Demo__Speech__FakeCloudProvider=groq` (a stand-in cloud provider whose client points at the fake service's
 transcription route; no key, no outside call).
 
-The library's own `Klacks.Common.Ui/package.json` exists only to run its tests and lint (`npm ci && npx ng test` there). Because of
+The library's own `CogiArt.Common.Ui/package.json` exists only to run its tests and lint (`npm ci && npx ng test` there). Because of
 the `node_modules` rule above, do that only in this repo's own checkout, never in an app's submodule.
 
 Code rules: the first line of every `.cs`/`.ts` file is

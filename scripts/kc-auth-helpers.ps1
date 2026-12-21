@@ -45,7 +45,7 @@ function Connect-KcDemoOwner([string]$BaseUrl, [string]$Password, [string]$DemoD
     $headers = @{ 'X-Kc-Demo-Request' = '1'; 'Sec-Fetch-Site' = 'same-origin' }
     $state = (Invoke-WebRequest "$BaseUrl/api/session" -UseBasicParsing).Content | ConvertFrom-Json
     if ($state.state -ne 'SetupRequired' -and $state.secondFactorRequired) {
-        throw 'The demo owner has an authenticator; run "dotnet Klacks.Common.Demo.Api.dll --reset-owner --confirm" in the demo bin folder first (the demo API keeps running).'
+        throw 'The demo owner has an authenticator; run "dotnet CogiArt.Common.Demo.Api.dll --reset-owner --confirm" in the demo bin folder first (the demo API keeps running).'
     }
 
     $route = if ($state.state -eq 'SetupRequired') { 'setup' } else { 'login' }

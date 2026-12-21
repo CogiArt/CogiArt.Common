@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="demo/CogiArt.Common.Demo.Api/CogiArt.Common.Demo.Api.csproj" />
+  </Folder>
+  <Project Path="CogiArt.Common.Api/CogiArt.Common.Api.csproj" />
+  <Project Path="CogiArt.Common.Api.Tests/CogiArt.Common.Api.Tests.csproj" />
+</Solution>

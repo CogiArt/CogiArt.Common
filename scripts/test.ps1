@@ -1,7 +1,7 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Runs the .NET tests under the shared test-database lock. All clones on a machine share the PostgreSQL database
-# klacks_common_test, so only one run may use it at a time. Two layers guard it:
+# cogiart_common_test, so only one run may use it at a time. Two layers guard it:
 #   1. this script takes a folder lock (default: <parent of the repo root>\.kc-testdb.lock, env KC_TESTDB_LOCK overrides) before
 #      the test host starts and waits for it as long as needed (default up to 20 min), naming the holder;
 #   2. the test fixture itself takes a PostgreSQL advisory lock before it touches the database (TestDatabaseRunLock), so even a raw
@@ -13,7 +13,7 @@
 #
 #   scripts\test.ps1                                   # the whole solution
 #   scripts\test.ps1 --filter "FullyQualifiedName~Llm"  # extra arguments go to dotnet test
-#   scripts\test.ps1 -Target C:\path\Klacks.Common.slnx --no-build
+#   scripts\test.ps1 -Target C:\path\CogiArt.Common.slnx --no-build
 #   scripts\test.ps1 -NoDb --filter "FullyQualifiedName~Guard"
 #        # skips the folder lock only; a test that does touch the database still waits for the advisory lock
 # Pass dotnet options in their long form (--verbosity q, --configuration Release): PowerShell binds short ones such as -v or -c to
@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 $LockVariable = 'KC_TESTDB_LOCK'
 $LockFolderName = '.kc-testdb.lock'
 $OwnerFileName = 'owner.json'
-$SolutionFileName = 'Klacks.Common.slnx'
+$SolutionFileName = 'CogiArt.Common.slnx'
 $DefaultTestArguments = @('--blame-hang-timeout', '5m', '--blame-hang-dump-type', 'none')
 $TimeFormat = 'o'
 

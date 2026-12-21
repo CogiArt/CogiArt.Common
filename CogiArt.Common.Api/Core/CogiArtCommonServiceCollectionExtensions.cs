@@ -1,0 +1,180 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core.Outbound;
+using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Secrets;
+using CogiArt.Common.Api.LlmSpeech;
+using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.McpClient;
+using CogiArt.Common.Api.Preferences;
+using CogiArt.Common.Api.Speech;
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Correction;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using CogiArt.Common.Api.Devices;
+
+namespace CogiArt.Common.Api.Core;
+
+/// <summary>
+/// Registers the library's services over the app's own database context. The ports (<see cref="ICurrentOwnerId"/>,
+/// <see cref="IUiLanguageChangedHook"/>, <see cref="TimeProvider"/> and those of the LLM and the speech area) get defaults only when the
+/// app registered none, so an app may register its own before this call. The LLM area is registered only when the app switches it on
+/// with <see cref="KcLlmOptions.Enabled"/> in this call's callback (the callback runs once more on a probe instance at registration, so
+/// the switch must be set there, not in a later <c>Configure</c>; the start fails when the two disagree). Only then does the speech area
+/// use the LLM area's correction model (the task <c>speech-correction</c> or the default model, unmasked) and the stored provider keys
+/// when the app registered no correction model or cloud source of its own; without it the speech area keeps its own defaults (no
+/// correction, no cloud model) and needs neither Data Protection, nor a secret purpose, nor the LLM tables. The speech address, the
+/// LLM tasks and (with the LLM area) the secret purpose are checked when the app starts. The library never configures Data
+/// Protection: the app calls <c>AddDataProtection</c> (application name, key ring) and the default <see cref="ISecretProtector"/> only
+/// consumes its <c>IDataProtectionProvider</c>. The speech area is on by default; an app without speech switches it off with
+/// <see cref="KcSpeechOptions.Enabled"/> in the same callback (same rule as the LLM switch): then nothing of it is registered, its
+/// address is not checked and the bridge to the LLM area is left out too. With <see cref="KcSpeechOptions.RequireAppCorrectionResolver"/>
+/// or <see cref="KcSpeechOptions.RequireAppCloudSpeechProviderSource"/> the start fails while the active (last) registration of that
+/// port is the library's own default; a factory registration counts as the app's. At host start
+/// <see cref="CogiArtCommonModelCheckService{TContext}"/> compares the app's EF model with the two switches (speech tables exactly when
+/// speech is on, LLM tables exactly when the LLM area is on, the MCP token table exactly when <see cref="KcMcpOptions.Enabled"/> is
+/// on; the MCP area follows the same callback rule) and stops the start on a mismatch; only the model is read. With the MCP area on and
+/// the library's default <see cref="ICurrentOwnerId"/> the start fails unless the app confirms one owner (<see cref="KcMcpOptions.SingleOwner"/>; the Auth area, which has exactly one owner, confirms it). The hosting mode
+/// (<see cref="KcHostingOptions.Mode"/>) follows the same callback rule; see <see cref="HostingServiceCollectionExtensions"/>. So does the
+/// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on), and the Devices area (<see cref="KcDevicesOptions.Enabled"/>,
+/// only together with Auth, its tables exactly when on), and the McpClient area (<see cref="KcMcpClientOptions.Enabled"/>, only together
+/// with Auth, its tables exactly when on).
+/// </summary>
+public static class CogiArtCommonServiceCollectionExtensions
+{
+    public static IServiceCollection AddCogiArtCommon<TContext>(this IServiceCollection services, Action<CogiArtCommonOptions>? configure = null)
+        where TContext : DbContext
+    {
+        var probe = new CogiArtCommonOptions();
+        configure?.Invoke(probe);
+        var llmEnabled = probe.Llm.Enabled;
+        var speechEnabled = probe.Speech.Enabled;
+        var mcpEnabled = probe.Mcp.Enabled;
+        var authEnabled = probe.Auth.Enabled;
+        var devicesEnabled = probe.Devices.Enabled;
+        var mcpClientEnabled = probe.McpClient.Enabled;
+        var hostingMode = probe.Hosting.Mode;
+
+        var options = services.AddOptions<CogiArtCommonOptions>();
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+
+        options.Validate(value => !value.Speech.Enabled || value.Speech.NormalizedLocalSttUrl is not null, KcSpeechOptions.InvalidAddressMessage)
+            .Validate(value => !value.Speech.Enabled || value.Speech.IsKeyTransportAllowed(), KcSpeechOptions.KeyOverPlainHttpMessage)
+            .Validate(value => value.Speech.Enabled == speechEnabled, KcSpeechOptions.EnabledOutsideCallbackMessage)
+            .Validate(
+                value => !value.Speech.Enabled || KcSpeechOptions.AreAdditionalModelIdsValid(value.Speech.AdditionalModelIds),
+                KcSpeechOptions.InvalidAdditionalModelIdMessage)
+            .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
+            .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
+            .Validate(value => value.Llm.MaxResponseBytes > 0, KcLlmOptions.InvalidMaxResponseBytesMessage)
+            .Validate(
+                value => !value.Speech.Enabled || !value.Speech.RequireAppCorrectionResolver || IsAppRegistration<ISpeechCorrectionModelResolver>(services),
+                KcSpeechOptions.MissingAppCorrectionResolverMessage)
+            .Validate(
+                value => !value.Speech.Enabled || !value.Speech.RequireAppCloudSpeechProviderSource || IsAppRegistration<ICloudSpeechProviderSource>(services),
+                KcSpeechOptions.MissingAppCloudSpeechProviderSourceMessage)
+            .Validate(value => value.Mcp.Enabled == mcpEnabled, KcMcpOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsTokenPrefixValid(value.Mcp.TokenPrefix), KcMcpOptions.InvalidTokenPrefixMessage)
+            .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsServerNameValid(value.Mcp.ServerName), KcMcpOptions.InvalidServerNameMessage)
+            .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsServerVersionValid(value.Mcp.ServerVersion), KcMcpOptions.InvalidServerVersionMessage)
+            .Validate(value => !value.Mcp.Enabled || KcMcpOptions.IsRouteValid(value.Mcp.Route), KcMcpOptions.InvalidRouteMessage)
+            .Validate(value => value.Mcp.Limits is null || !value.Mcp.Limits.UsesRemovedJobWaitSeconds(), KcMcpLimits.JobWaitSecondsRemovedMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreNumbersValid(), KcMcpOptions.InvalidNumberMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreLimitsConsistent(), KcMcpOptions.InconsistentLimitsMessage)
+            .Validate(
+                value => !value.Mcp.Enabled || value.Mcp.SingleOwner || value.Auth.Enabled || IsAppRegistration<ICurrentOwnerId>(services),
+                KcMcpOptions.SingleOwnerNotConfirmedMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.IsUntrustedContentNoticeValid(), KcMcpOptions.InvalidUntrustedContentNoticeMessage)
+            .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
+            .Validate(value => value.Auth.Enabled == authEnabled, KcAuthOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Auth.Enabled || !string.IsNullOrWhiteSpace(value.Auth.SecretPurpose), KcAuthOptions.MissingSecretPurposeMessage)
+            .Validate(value => !value.Auth.Enabled || KcAuthOptions.IsIssuerValid(value.Auth.TotpIssuer), KcAuthOptions.InvalidIssuerMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.AreNamesValid(), KcAuthOptions.InvalidNameMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupPagePathValid(), KcAuthOptions.InvalidSetupPagePathMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.AreNumbersValid(), KcAuthOptions.InvalidNumberMessage)
+            .Validate(value => !value.Auth.Enabled || value.Auth.IsSetupCodeFileValid(value.Hosting), KcAuthOptions.SetupCodeFileMessage)
+            .Validate(value => value.Devices.Enabled == devicesEnabled, KcDevicesOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Devices.Enabled || value.Auth.Enabled, KcDevicesOptions.WithoutAuthMessage)
+            .Validate(value => !value.Devices.Enabled || KcDevicesOptions.IsTokenPrefixValid(value.Devices.TokenPrefix), KcDevicesOptions.InvalidTokenPrefixMessage)
+            .Validate(
+                value => !value.Devices.Enabled || !value.Mcp.Enabled
+                    || !string.Equals(value.Devices.TokenPrefix, value.Mcp.TokenPrefix, StringComparison.Ordinal),
+                KcDevicesOptions.SamePrefixAsMcpMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreScopesValid(), KcDevicesOptions.InvalidScopeMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.IsLinkSchemeValid(), KcDevicesOptions.InvalidLinkSchemeMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreOriginsValid(), KcDevicesOptions.InvalidOriginMessage)
+            .Validate(value => !value.Devices.Enabled || value.Devices.AreNumbersValid(), KcDevicesOptions.InvalidNumberMessage)
+            .Validate(value => value.McpClient.Enabled == mcpClientEnabled, KcMcpClientOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.McpClient.Enabled || value.Auth.Enabled, KcMcpClientOptions.WithoutAuthMessage)
+            .Validate(value => !value.McpClient.Enabled || !string.IsNullOrWhiteSpace(value.McpClient.SecretPurpose), KcMcpClientOptions.MissingSecretPurposeMessage)
+            .Validate(
+                value => !value.McpClient.Enabled || value.McpClient.IsPurposeDistinct(value.Llm.SecretPurpose, value.Auth.SecretPurpose),
+                KcMcpClientOptions.SamePurposeMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreHostsValid(), KcMcpClientOptions.InvalidHostMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreNumbersValid(), KcMcpClientOptions.InvalidNumberMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
+            .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
+            .ValidateOnStart();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<ICurrentOwnerId, SingleOwnerId>();
+        services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
+        services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
+        services.AddScoped<OwnerPreferenceService>();
+        services.AddHostedService<CogiArtCommonModelCheckService<TContext>>();
+        services.AddCogiArtCommonHosting(hostingMode);
+        if (llmEnabled)
+        {
+            services.AddCogiArtCommonLlm<TContext>();
+        }
+
+        if (llmEnabled && speechEnabled)
+        {
+            services.AddCogiArtCommonLlmSpeech();
+        }
+
+        if (speechEnabled)
+        {
+            services.AddCogiArtCommonSpeech<TContext>();
+        }
+
+        if (mcpEnabled)
+        {
+            services.AddCogiArtCommonMcp<TContext>();
+        }
+
+        if (authEnabled)
+        {
+            services.AddCogiArtCommonAuth<TContext>(probe.Auth.SchemeName);
+        }
+
+        if (devicesEnabled)
+        {
+            services.AddCogiArtCommonDevices<TContext>();
+        }
+
+        if (mcpClientEnabled)
+        {
+            services.AddCogiArtCommonMcpClient<TContext>();
+        }
+
+        return services;
+    }
+
+    private static bool IsAppRegistration<TService>(IServiceCollection services)
+    {
+        var active = services.LastOrDefault(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(TService));
+        var implementation = active?.ImplementationType ?? active?.ImplementationInstance?.GetType();
+        return active is not null && implementation?.Assembly != typeof(CogiArtCommonOptions).Assembly;
+    }
+}

@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/app",
+    "types": ["@angular/localize"],
+    // Same packages as tsconfig.json; the second path is the file the package's exports map gives the browser build, so the library
+    // and the app bundle one copy of each package from this app's node_modules.
+    "paths": {
+      "@cogiart/common/*": ["../../CogiArt.Common.Ui/src/*"],
+      "@angular/core": ["./node_modules/@angular/core/types/core", "./node_modules/@angular/core/fesm2022/core.mjs"],
+      "@angular/common": ["./node_modules/@angular/common/types/common", "./node_modules/@angular/common/fesm2022/common.mjs"],
+      "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop", "./node_modules/@angular/core/fesm2022/rxjs-interop.mjs"],
+      "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome", "./node_modules/@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs"],
+      "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index", "./node_modules/@fortawesome/free-solid-svg-icons/index.mjs"],
+      "@angular/common/http": ["./node_modules/@angular/common/types/http", "./node_modules/@angular/common/fesm2022/http.mjs"],
+      "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index", "./node_modules/@ngx-translate/core/dist/fesm2022/ngx-translate-core.mjs"],
+      "@angular/forms": ["./node_modules/@angular/forms/types/forms", "./node_modules/@angular/forms/fesm2022/forms.mjs"],
+      "@ng-bootstrap/ng-bootstrap": ["./node_modules/@ng-bootstrap/ng-bootstrap/types/ng-bootstrap", "./node_modules/@ng-bootstrap/ng-bootstrap/fesm2022/ng-bootstrap.mjs"],
+      "rxjs": ["./node_modules/rxjs/dist/types/index", "./node_modules/rxjs/dist/esm/index.js"],
+      "uqr": ["./node_modules/uqr/dist/index", "./node_modules/uqr/dist/index.mjs"]
+    }
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
+}

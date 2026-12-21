@@ -1,0 +1,49 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "outDir": "./out-tsc",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "importHelpers": false,
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "module": "ES2022",
+    "useDefineForClassFields": false,
+    "sourceMap": true,
+    "declaration": false,
+    "types": [],
+    // The library sources under ../../CogiArt.Common.Ui/src have no node_modules of their own: every package they import is mapped
+    // here to the types in this app's node_modules (only types: ng test keeps packages external, so it loads them
+    // once at run time). tsconfig.app.json, used by ng build and ng serve (prebundle off in angular.json), adds the JS file per package.
+    // A new package import in the library needs a line in both files.
+    "paths": {
+      "@cogiart/common/*": ["../../CogiArt.Common.Ui/src/*"],
+      "@angular/core": ["./node_modules/@angular/core/types/core"],
+      "@angular/common": ["./node_modules/@angular/common/types/common"],
+      "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop"],
+      "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome"],
+      "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index"],
+      "@angular/common/http": ["./node_modules/@angular/common/types/http"],
+      "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
+      "@angular/forms": ["./node_modules/@angular/forms/types/forms"],
+      "@ng-bootstrap/ng-bootstrap": ["./node_modules/@ng-bootstrap/ng-bootstrap/types/ng-bootstrap"],
+      "rxjs": ["./node_modules/rxjs/dist/types/index"],
+      "uqr": ["./node_modules/uqr/dist/index"]
+    }
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "strictTemplates": true
+  }
+}

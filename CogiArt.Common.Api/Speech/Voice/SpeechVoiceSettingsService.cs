@@ -1,0 +1,55 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Speech.Settings;
+
+namespace CogiArt.Common.Api.Speech.Voice;
+
+/// <summary>
+/// The two narrow writes an app's assistant skills call (no route of its own): the voice that reads the answers and the switch for
+/// spoken replies. Each changes only its own column of a stored row; without one a row is stored with the engine of
+/// <see cref="LocalSpeechTarget"/> and the one new value, the other left unset so its default keeps applying. Each returns the value
+/// that applied before the change. A voice outside <see cref="SpeechVoiceIds.All"/> is refused with an exception and nothing is
+/// written. The time of the change is the UTC system time.
+/// </summary>
+/// <param name="repository">Reads and writes the single speech settings row</param>
+/// <param name="target">Supplies the defaults</param>
+/// <param name="time">Names the time of the change</param>
+public sealed class SpeechVoiceSettingsService(ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time)
+{
+    public const string VoiceNotOffered = "The voice is not one of the offered voices.";
+
+    /// <param name="replyVoice">One of <see cref="SpeechVoiceIds.All"/></param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    /// <returns>The voice that applied before the change</returns>
+    public async Task<string> SetReplyVoiceAsync(string replyVoice, CancellationToken cancellationToken)
+    {
+        if (!SpeechVoiceIds.All.Contains(replyVoice, StringComparer.Ordinal))
+        {
+            throw new ArgumentException(VoiceNotOffered, nameof(replyVoice));
+        }
+
+        var current = target.Resolve(await repository.FindAsync(cancellationToken));
+        var now = time.GetUtcNow().UtcDateTime;
+        if (!await repository.UpdateReplyVoiceAsync(replyVoice, now, cancellationToken))
+        {
+            await repository.SaveAsync(current.Engine, null, replyVoice, null, null, null, now, cancellationToken);
+        }
+
+        return current.ReplyVoice;
+    }
+
+    /// <param name="spokenReplies">Whether answers are read aloud by themselves</param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    /// <returns>The switch that applied before the change</returns>
+    public async Task<bool> SetSpokenRepliesAsync(bool spokenReplies, CancellationToken cancellationToken)
+    {
+        var current = target.Resolve(await repository.FindAsync(cancellationToken));
+        var now = time.GetUtcNow().UtcDateTime;
+        if (!await repository.UpdateSpokenRepliesAsync(spokenReplies, now, cancellationToken))
+        {
+            await repository.SaveAsync(current.Engine, spokenReplies, null, null, null, null, now, cancellationToken);
+        }
+
+        return current.SpokenReplies;
+    }
+}

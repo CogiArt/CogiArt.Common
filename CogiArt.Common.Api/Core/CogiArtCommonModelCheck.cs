@@ -1,0 +1,130 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.Throttle;
+using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Llm.Sync;
+using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Mcp.Tokens;
+using CogiArt.Common.Api.Speech.Glossary;
+using CogiArt.Common.Api.Speech.Settings;
+using Microsoft.EntityFrameworkCore.Metadata;
+using CogiArt.Common.Api.Devices.Store;
+using CogiArt.Common.Api.McpClient.Store;
+
+namespace CogiArt.Common.Api.Core;
+
+/// <summary>
+/// Compares the app's EF model with the area switches: with speech on the model must hold all speech tables, with speech off none of
+/// them; the same for the LLM, the MCP, the Auth, the Devices and the McpClient area. Only the model is read, never the database. Each mismatch gives a message that names the switch
+/// and the fix (<see cref="CogiArtCommonModelBuilderExtensions.ApplyCogiArtCommonConfigurations"/> with the matching
+/// <see cref="CogiArtCommonAreas"/>, or the switch in the <c>AddCogiArtCommon</c> callback).
+/// </summary>
+public static class CogiArtCommonModelCheck
+{
+    public const string SpeechWithoutTablesMessage =
+        "The speech area is on (CogiArtCommonOptions.Speech.Enabled = true) but the app's model has no speech tables: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.WithoutSpeech, or switch speech off with " +
+        "options.Speech.Enabled = false in the AddCogiArtCommon callback.";
+
+    public const string SpeechTablesWithoutAreaMessage =
+        "The speech area is off (CogiArtCommonOptions.Speech.Enabled = false) but the app's model has the speech tables: pass " +
+        "CogiArtCommonAreas.WithoutSpeech to ApplyCogiArtCommonConfigurations, or leave speech on.";
+
+    public const string LlmWithoutTablesMessage =
+        "The LLM area is on (CogiArtCommonOptions.Llm.Enabled = true) but the app's model has no LLM tables: pass " +
+        "CogiArtCommonAreas.Llm to ApplyCogiArtCommonConfigurations, or leave the LLM area off.";
+
+    public const string LlmTablesWithoutAreaMessage =
+        "The LLM area is off (CogiArtCommonOptions.Llm.Enabled = false) but the app's model has the LLM tables: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Llm, or switch the LLM area on with options.Llm.Enabled = true " +
+        "in the AddCogiArtCommon callback.";
+
+    public const string McpWithoutTablesMessage =
+        "The MCP area is on (CogiArtCommonOptions.Mcp.Enabled = true) but the app's model has no MCP token table: pass " +
+        "CogiArtCommonAreas.Mcp to ApplyCogiArtCommonConfigurations, or leave the MCP area off.";
+
+    public const string McpTablesWithoutAreaMessage =
+        "The MCP area is off (CogiArtCommonOptions.Mcp.Enabled = false) but the app's model has the MCP token table: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Mcp, or switch the MCP area on with options.Mcp.Enabled = true " +
+        "in the AddCogiArtCommon callback.";
+
+    public const string AuthWithoutTablesMessage =
+        "The Auth area is on (CogiArtCommonOptions.Auth.Enabled = true) but the app's model has no Auth tables: pass " +
+        "CogiArtCommonAreas.Auth to ApplyCogiArtCommonConfigurations, or leave the Auth area off.";
+
+    public const string AuthTablesWithoutAreaMessage =
+        "The Auth area is off (CogiArtCommonOptions.Auth.Enabled = false) but the app's model has the Auth tables: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Auth, or switch the Auth area on with options.Auth.Enabled = true " +
+        "in the AddCogiArtCommon callback.";
+
+    public const string DevicesWithoutTablesMessage =
+        "The Devices area is on (CogiArtCommonOptions.Devices.Enabled = true) but the app's model has no Devices tables: pass " +
+        "CogiArtCommonAreas.Devices to ApplyCogiArtCommonConfigurations, or leave the Devices area off.";
+
+    public const string DevicesTablesWithoutAreaMessage =
+        "The Devices area is off (CogiArtCommonOptions.Devices.Enabled = false) but the app's model has the Devices tables: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Devices, or switch the Devices area on with options.Devices.Enabled = true " +
+        "in the AddCogiArtCommon callback.";
+
+    public const string McpClientWithoutTablesMessage =
+        "The McpClient area is on (CogiArtCommonOptions.McpClient.Enabled = true) but the app's model has no McpClient tables: pass " +
+        "CogiArtCommonAreas.McpClient to ApplyCogiArtCommonConfigurations, or leave the McpClient area off.";
+
+    public const string McpClientTablesWithoutAreaMessage =
+        "The McpClient area is off (CogiArtCommonOptions.McpClient.Enabled = false) but the app's model has the McpClient tables: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.McpClient, or switch the McpClient area on with options.McpClient.Enabled = true " +
+        "in the AddCogiArtCommon callback.";
+
+    private static readonly Type[] McpClientEntities =
+        [typeof(McpClientConnection), typeof(McpClientTool), typeof(McpClientCall), typeof(McpClientAuditKey)];
+
+    private static readonly Type[] DevicesEntities = [typeof(PairedDevice), typeof(DeviceEvent), typeof(DeviceAuditKey)];
+
+    private static readonly Type[] McpEntities = [typeof(McpAccessToken)];
+
+    private static readonly Type[] AuthEntities =
+        [typeof(OwnerAccount), typeof(OwnerSession), typeof(OwnerRecoveryCode), typeof(AuthThrottleEntry), typeof(SignInEvent)];
+
+    private static readonly Type[] SpeechEntities = [typeof(SpeechSetting), typeof(SpeechGlossaryEntry)];
+
+    private static readonly Type[] LlmEntities =
+        [typeof(LlmProviderSetting), typeof(LlmModelSetting), typeof(LlmModelSyncLog), typeof(LlmTaskModel)];
+
+    /// <param name="model">The app's model</param>
+    /// <param name="speechEnabled">The speech switch</param>
+    /// <param name="llmEnabled">The LLM switch</param>
+    /// <param name="mcpEnabled">The MCP switch</param>
+    /// <param name="authEnabled">The Auth switch</param>
+    /// <param name="devicesEnabled">The Devices switch</param>
+    /// <param name="mcpClientEnabled">The McpClient switch</param>
+    /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
+    public static IReadOnlyList<string> Mismatches(
+        IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
+        bool mcpClientEnabled = false)
+    {
+        var mismatches = new List<string>();
+        AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, LlmEntities, llmEnabled, LlmWithoutTablesMessage, LlmTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, McpEntities, mcpEnabled, McpWithoutTablesMessage, McpTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, AuthEntities, authEnabled, AuthWithoutTablesMessage, AuthTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, DevicesEntities, devicesEnabled, DevicesWithoutTablesMessage, DevicesTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, McpClientEntities, mcpClientEnabled, McpClientWithoutTablesMessage, McpClientTablesWithoutAreaMessage);
+        return mismatches;
+    }
+
+    private static void AddMismatch(
+        List<string> mismatches, IModel model, Type[] entities, bool enabled, string missingMessage, string unexpectedMessage)
+    {
+        if (enabled && !entities.All(entity => model.FindEntityType(entity) is not null))
+        {
+            mismatches.Add(missingMessage);
+        }
+        else if (!enabled && entities.Any(entity => model.FindEntityType(entity) is not null))
+        {
+            mismatches.Add(unexpectedMessage);
+        }
+    }
+}

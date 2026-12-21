@@ -27,7 +27,7 @@ deploy/linux-check/run.sh --keep-images   # same, but keeps the three built imag
 
 | Service | Image (pinned) | Role |
 | --- | --- | --- |
-| `init` | `kc-linux-check/tools` (built from `alpine:3.25.1@sha256:deacde40…dc2e`) | one-shot, no network: generates a throwaway CA, nginx's TLS certificate for `demo.klacks-common.example.org`, the RSA key-ring certificate (PKCS#12) and prepares the volumes (socket folder `2750` uid 1654 : gid 4242, key ring and setup folder `0700` uid 1654) |
+| `init` | `kc-linux-check/tools` (built from `alpine:3.25.1@sha256:deacde40…dc2e`) | one-shot, no network: generates a throwaway CA, nginx's TLS certificate for `demo.cogiart-common.example.org`, the RSA key-ring certificate (PKCS#12) and prepares the volumes (socket folder `2750` uid 1654 : gid 4242, key ring and setup folder `0700` uid 1654) |
 | `postgres` | `postgres:18.7-alpine3.24@sha256:35e90594…e0df` | the demo's database, network `backend` only, no data volume of its own (the image's anonymous volume goes with `down -v`) |
 | `api` | `kc-linux-check/api`, built with `mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:75e4e163…dc2e`, runs on `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:48d99854…e8b4` | the demo API in the server mode, user 1654, listening **only** on `/run/kc/api.sock` (`Hosting.UnixSocketPath`); the demo's peer MCP server runs in the same process on `127.0.0.1:5182`, so only the API container itself reaches it |
 | `nginx` | `kc-linux-check/nginx`, built from `nginx:1.30.9-alpine3.24@sha256:83cc137b…bdce` (stable) plus group `kcsock` (gid 4242) | TLS on 443 for the public name, proxies to the socket (`nginx/kc-app.conf`, the same block as README section 10) |
@@ -45,7 +45,7 @@ host. The Alpine packages of the tools image (`bash coreutils curl jq openssl so
 Configuration of the API (environment in `compose.yaml`, the kit's `appsettings.linux-check.json` replaces the demo's
 `appsettings.json`, which has a Kestrel TCP endpoint that the server mode would refuse next to the socket):
 `ASPNETCORE_ENVIRONMENT=Production`, `ASPNETCORE_HTTP_PORTS=` (empty: the .NET image's 8080 would be a TCP listener),
-`Demo:Hosting:Mode=Server`, `PublicOrigin=https://demo.klacks-common.example.org`, `UnixSocketPath=/run/kc/api.sock`,
+`Demo:Hosting:Mode=Server`, `PublicOrigin=https://demo.cogiart-common.example.org`, `UnixSocketPath=/run/kc/api.sock`,
 `KeyRingPath=/var/lib/kc/keyring` (file repository, protected with `Demo:KeyRingCertificate`), `Demo:Auth:SetupCodeFile`, and the peer
 token. The outbound address guard is **on** (`Demo:OutboundAddressGuard:Enabled=true`, `AllowedPrivateEndpoints=["kc-fakellm:8080"]`,
 bound by the demo into `o.OutboundAddressGuard`), and `Demo:LlmLoopbackOnly=false` drops the demo's own loopback-only handler of the LLM
@@ -83,7 +83,7 @@ from a client without cookie through nginx (201, token `demo_dev_…`); the devi
 device id) but **not** an owner route (401); the owner cookie does not open the device route (401); no token 401.
 
 **MCP server through nginx.** Token created on the owner route (201, `no-store`). `server/discover` with `MCP-Protocol-Version:
-2026-07-28` and `Mcp-Method` is 200 (SSE) with `serverInfo` and the experimental `klacks-common/token-scope` list. The headers are
+2026-07-28` and `Mcp-Method` is 200 (SSE) with `serverInfo` and the experimental `cogiart-common/token-scope` list. The headers are
 proven to arrive by differentials, because a request without any of them is also 200: protocol `2026-07-28` **without** `Mcp-Method`
 is refused (400, `-32020`), so `MCP-Protocol-Version` arrived; a forced unknown version `1999-01-01` is refused (400, `-32022`,
 `requested` echoed); a mismatching `Mcp-Name` on `tools/call` is refused (header mismatch), so `Mcp-Name` arrived; with the right
@@ -91,7 +91,7 @@ headers `discover`, `tools/list` and `tools/call` work. `initialize` with the fo
 token-scope list. A browser `Origin` on `/mcp` is 403, no token 401 with `WWW-Authenticate: Bearer`, `GET /mcp` 405 `Allow: POST`.
 
 **McpClient.** Adds the peer (`http://127.0.0.1:5182/mcp`, inside the API container): 201, status Ok, two new tools, server
-`klacks-common-demo-peer`, scope `items` stored, token only as its last four characters; test (Ok) and refresh (Ok, two tools);
+`cogiart-common-demo-peer`, scope `items` stored, token only as its last four characters; test (Ok) and refresh (Ok, two tools);
 read tool Allowed, writing tool Confirm; catalogue; the read call runs framed as untrusted; the write call waits
 (`RequiresConfirmation`) and runs once on confirmation.
 
@@ -112,7 +112,7 @@ Data Protection: a lost key ring would give `TokenUnreadable`); the device and M
   `http://[::127.0.0.1]:18080/` (IPv4-compatible IPv6) each end with `skipped: AddressNotAllowed` (the guard's own category, not the
   app's `DestinationNotApproved`) in under 5 s. The fixed text ("Address not allowed: private network; …") is what a chat or
   model-test error shows; the sync answer carries the category, which is what the kit asserts.
-- **No connection was made:** the API log has the guard's line (`Klacks.Common.Outbound`, "refused a connection of client llm-sync
+- **No connection was made:** the API log has the guard's line (`CogiArt.Common.Outbound`, "refused a connection of client llm-sync
   (<category>)", never the address) for `LinkLocal`, `Private` (twice: postgres, internal-db), `Loopback` and `Reserved`; the
   `internal-db` listener counts **0** connections, the listener on `127.0.0.1:18080` inside the API's own network namespace counts
   **0** (the decimal form would land exactly there without the guard). Controls: `run.sh` then opens one connection to each listener

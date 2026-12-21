@@ -1,0 +1,66 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.ComponentModel.DataAnnotations;
+
+namespace CogiArt.Common.Api.McpClient.Store;
+
+/// <summary>
+/// One connection to another app's MCP server, in <c>mcp_client_connection</c>: the owner's short key (prefix of the tool keys a model
+/// sees) and label, the endpoint, the token protected by the app's Data Protection (never plain) with its last four characters for the
+/// list, the server name and version seen at the last check and those the owner last accepted tools from, and the last check's status.
+/// </summary>
+public class McpClientConnection
+{
+    public Guid Id { get; set; }
+
+    public int OwnerId { get; set; }
+
+    [MaxLength(McpClientFieldLimits.KeyLength)]
+    public string Key { get; set; } = string.Empty;
+
+    [MaxLength(McpClientFieldLimits.NameLength)]
+    public string Name { get; set; } = string.Empty;
+
+    [MaxLength(McpClientFieldLimits.BaseUrlLength)]
+    public string BaseUrl { get; set; } = string.Empty;
+
+    public string TokenProtected { get; set; } = string.Empty;
+
+    [MaxLength(McpClientFieldLimits.DisplaySuffixLength)]
+    public string DisplaySuffix { get; set; } = string.Empty;
+
+    public DateTime TokenSetUtc { get; set; }
+
+    /// <summary>Counts address and token changes; a concurrency token, so a refresh begun before a change stores nothing.</summary>
+    public int EndpointVersion { get; set; }
+
+    public bool Enabled { get; set; } = true;
+
+    [MaxLength(McpClientFieldLimits.ServerNameLength)]
+    public string? ServerName { get; set; }
+
+    [MaxLength(McpClientFieldLimits.ServerVersionLength)]
+    public string? ServerVersion { get; set; }
+
+    [MaxLength(McpClientFieldLimits.ServerNameLength)]
+    public string? AcceptedServerName { get; set; }
+
+    [MaxLength(McpClientFieldLimits.ServerVersionLength)]
+    public string? AcceptedServerVersion { get; set; }
+
+    [MaxLength(McpClientFieldLimits.ProtocolVersionLength)]
+    public string? ProtocolVersion { get; set; }
+
+    [MaxLength(McpClientFieldLimits.ScopesLength)]
+    public string? ScopesSeen { get; set; }
+
+    public DateTime? LastCheckedUtc { get; set; }
+
+    public McpClientConnectionStatus LastStatus { get; set; }
+
+    public DateTime CreatedUtc { get; set; }
+
+    public DateTime UpdatedUtc { get; set; }
+
+    public override string ToString() => nameof(McpClientConnection);
+}

@@ -1,0 +1,31 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Speech.Settings;
+
+/// <summary>
+/// The speech settings as the web UI sees them: the ones that apply, the defaults when nothing is stored.
+/// </summary>
+/// <param name="Engine">The engine for speech input; <c>LocalStt</c> when nothing is stored</param>
+/// <param name="SpokenReplies">Whether answers are read aloud</param>
+/// <param name="ReplyVoice">The voice that reads them</param>
+/// <param name="AiCorrection">Whether the recognised text of the assistant bar is corrected by the default model; on when nothing is stored</param>
+/// <param name="Cleanup">Whether the recognised German text of the assistant bar is cleaned by the local cleanup service; off when nothing is stored</param>
+/// <param name="CleanupService">Whether a local cleanup service is configured and answers its health check</param>
+/// <param name="CleanupOftenSlow">True while at least half of the recent cleanups ran into the time limit (the text then stayed as recognised)</param>
+/// <param name="RecognitionModel">The model that turns speech into text; Parakeet when nothing is stored</param>
+/// <param name="UsableCloudModels">The cloud models that can be chosen: their provider is set up, switched on and has its key</param>
+/// <param name="LocalModelsAvailable">False when the app runs without a local speech service: only cloud models can be chosen</param>
+/// <param name="PostProcessMerged">True when the app post-processes with one merged call (smoothing and correction) of the model chosen
+/// for it in place of the local cleanup and the AI correction; the AI correction switch then starts that call</param>
+public sealed record SpeechSettingsSummary(
+    SpeechEngine Engine,
+    bool SpokenReplies,
+    string ReplyVoice,
+    bool AiCorrection,
+    bool Cleanup,
+    SpeechCleanupServiceState CleanupService,
+    bool CleanupOftenSlow,
+    string RecognitionModel,
+    IReadOnlyList<string> UsableCloudModels,
+    bool LocalModelsAvailable,
+    bool PostProcessMerged = false);

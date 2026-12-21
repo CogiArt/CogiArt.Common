@@ -5,7 +5,7 @@ reference; this note records the decisions and what stays open for the owner.
 
 ## What was built
 
-- `o.OutboundAddressGuard` (`KcOutboundAddressGuardOptions`, top level of `KlacksCommonOptions`, because it spans the LLM and the
+- `o.OutboundAddressGuard` (`KcOutboundAddressGuardOptions`, top level of `CogiArtCommonOptions`, because it spans the LLM and the
   speech area): `Enabled` (`bool?`, default null = off) and `AllowedPrivateEndpoints` (host names, addresses with optional port,
   CIDR networks; validated at the start).
 - With `Enabled = true` the four clients `llm`, `llm-sync`, `llm-discovery`, `cloud-stt` get a `ConnectCallback`
@@ -51,6 +51,6 @@ reference; this note records the decisions and what stays open for the owner.
 
 - Not proven against a real Linux server with cloud metadata (tests use a resolver seam and loopback servers).
 - Discovery reports a refusal as `Unreachable` (its enum has no "not approved" value); a dedicated value would need UI texts.
-- Distill and Pennino do not switch it on yet; Distill keeps its own customizer rules (with the guard on, its own primary handler
+- Auditus and Dictor do not switch it on yet; Auditus keeps its own customizer rules (with the guard on, its own primary handler
   would stop the start, see decision 3).
 - A cloud speech client an app builds itself (`ICloudSpeechProviderSource`) is not guarded; only the library-built `cloud-stt` is.

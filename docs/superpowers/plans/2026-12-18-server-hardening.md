@@ -1,4 +1,4 @@
-# Klacks.Common Hosting (Server Hardening) Implementation Plan
+# CogiArt.Common Hosting (Server Hardening) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
@@ -11,8 +11,8 @@ the first app has it built.
 
 **Architecture:** Port the reference app's internet mode (`DeploymentOptions`, `InternetModeStartupCheck`, `PublicOriginRule`,
 `DeploymentListeners`, `DeploymentSetup`, `DeploymentWarnings`, `KeyRingProtectionCheck`, `RequestGuardMiddleware` foreign-origin rule,
-`SecurityHeadersMiddleware`, `SessionCookie`, at `3e584f76`) app-neutral into `Klacks.Common.Api/Hosting/`. The library binds no
-configuration section of its own: the app binds its section into `o.Hosting` inside the `AddKlacksCommon` callback, like the other areas.
+`SecurityHeadersMiddleware`, `SessionCookie`, at `3e584f76`) app-neutral into `CogiArt.Common.Api/Hosting/`. The library binds no
+configuration section of its own: the app binds its section into `o.Hosting` inside the `AddCogiArtCommon` callback, like the other areas.
 API only; no UI entry.
 
 **Tech Stack:** as before; no new package (Kestrel, HttpOverrides, HostFiltering, HttpsPolicy, DataProtection come with
@@ -21,7 +21,7 @@ API only; no UI entry.
 ## Global Constraints
 
 - Everything of the earlier plans applies (header line, English summary doc comment, one top-level type per file, no magic
-  strings/numbers, no app names in library code, test DB `klacks_common_test`, demo DB `klacks_common_demo`). Push only `main`, no
+  strings/numbers, no app names in library code, test DB `cogiart_common_test`, demo DB `cogiart_common_demo`). Push only `main`, no
   tags, no branches; one commit per task; each new test is seen failing by an assertion first (a stub makes it compile).
 - **Opt-in:** `o.Hosting.Mode` (`KcHostingMode.Local` default | `Server`), set inside the callback (probe rule as `Enabled` of the
   other areas, else `KcHostingOptions.ModeOutsideCallbackMessage`). Local mode adds **no middleware, no option change and no refusal**;
@@ -31,7 +31,7 @@ API only; no UI entry.
   binds); without a registered `IServer` the listener, proxy, origin and host rules are skipped, the key ring and data-path rules still
   apply.
 - **Never `AddDataProtection`:** the key ring rule only reads the app's `KeyManagementOptions`.
-- **No outbound HTTP**, nothing under `Klacks.Common.Api/Mcp/**` changes (MCP fixes follow in a separate job).
+- **No outbound HTTP**, nothing under `CogiArt.Common.Api/Mcp/**` changes (MCP fixes follow in a separate job).
 
 ## Decisions where the brief and the reference code differ (reference code wins, reported)
 
@@ -125,7 +125,7 @@ API only; no UI entry.
 
 ### Task 9: final verification
 
-- `dotnet test Klacks.Common.slnx`, `ng test` + `ng lint` in lib and demo, `pwsh scripts/verify-fresh-clone.ps1`, delete the clone;
+- `dotnet test CogiArt.Common.slnx`, `ng test` + `ng lint` in lib and demo, `pwsh scripts/verify-fresh-clone.ps1`, delete the clone;
   demo API (5180) and `ng serve` (4300) running in Local mode.
 
 ## As built (2026-12-18)

@@ -1,9 +1,0 @@
-// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
-
-import { ThemeMode } from '@klacks/common/theme';
-
-export interface BarGalleryParams {
-  readonly active: boolean;
-  readonly theme: ThemeMode;
-  readonly hint: boolean;
-}

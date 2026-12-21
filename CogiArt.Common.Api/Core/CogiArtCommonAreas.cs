@@ -1,0 +1,22 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Core;
+
+/// <summary>
+/// The areas that change which tables <see cref="CogiArtCommonModelBuilderExtensions.ApplyCogiArtCommonConfigurations"/> adds to the
+/// app's model. The preference tables are always added; the speech tables unless the app passes <see cref="WithoutSpeech"/> (the
+/// speech area is on by default, so leaving it out is an opt-out); the LLM tables only with <see cref="Llm"/>; the MCP token table only with <see cref="Mcp"/>;
+/// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>; the Devices tables only with
+/// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>.
+/// </summary>
+[Flags]
+public enum CogiArtCommonAreas
+{
+    None = 0,
+    Llm = 1,
+    WithoutSpeech = 2,
+    Mcp = 4,
+    Auth = 8,
+    Devices = 16,
+    McpClient = 32,
+}

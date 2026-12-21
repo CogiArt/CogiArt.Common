@@ -1,12 +1,12 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Linux verification kit of Klacks.Common's server mode behind nginx (README.md next to this file). Start it only through run.sh: it
+# Linux verification kit of CogiArt.Common's server mode behind nginx (README.md next to this file). Start it only through run.sh: it
 # generates the secrets below at runtime, runs the checks and always removes the project again (down -v).
 # No published ports, no volume outside this folder: the networks are internal, nginx reaches the API over a Unix socket in the
 # project volume "sock", and the check container talks to nginx inside the network.
 name: kc-linux-check
 
-x-public-host: &public-host demo.klacks-common.example.org
+x-public-host: &public-host demo.cogiart-common.example.org
 
 services:
   init:
@@ -33,9 +33,9 @@ services:
     image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
     environment:
       POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?run.sh generates it}
-      POSTGRES_DB: klacks_common_demo_server
+      POSTGRES_DB: cogiart_common_demo_server
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "klacks_common_demo_server"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "cogiart_common_demo_server"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -54,9 +54,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: ""
-      ConnectionStrings__Default: Host=postgres;Port=5432;Database=klacks_common_demo_server;Username=postgres;Password=${KC_DB_PASSWORD:?run.sh generates it}
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=cogiart_common_demo_server;Username=postgres;Password=${KC_DB_PASSWORD:?run.sh generates it}
       Demo__Hosting__Mode: Server
-      Demo__Hosting__PublicOrigin: https://demo.klacks-common.example.org
+      Demo__Hosting__PublicOrigin: https://demo.cogiart-common.example.org
       Demo__Hosting__UnixSocketPath: /run/kc/api.sock
       Demo__Hosting__KeyRingPath: /var/lib/kc/keyring
       Demo__Auth__SetupCodeFile: /var/lib/kc/setup/setup-code.txt

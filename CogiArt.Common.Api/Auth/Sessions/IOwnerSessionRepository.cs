@@ -1,0 +1,40 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Auth.Sessions;
+
+/// <summary>
+/// Self-committing access to the server-side owner sessions. A session is found by the hash of the id in its cookie; ending a session
+/// writes its revocation time, and only the sweep deletes rows. Writes after a successful check take no cancellation token.
+/// </summary>
+public interface IOwnerSessionRepository
+{
+    /// <summary>
+    /// Adds the session in one transaction that locks the owner row: only while the stored password hash is still
+    /// <paramref name="verifiedPasswordHash"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
+    /// sessions are revoked (for a restricted session only restricted ones).
+    /// </summary>
+    /// <returns>False when no owner exists, the password hash changed meanwhile, a password-only session is asked for an owner with an
+    /// authenticator, or a restricted session finds too few restricted sessions to push out</returns>
+    Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId);
+
+    /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>
+    Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>Whether the session with this id is active at <paramref name="nowUtc"/> (a device pairing code dies with its session).</summary>
+    Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>Writes the last use and the new idle end, only when the session was last seen before <paramref name="seenBeforeUtc"/>.</summary>
+    Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken);
+
+    /// <summary>Renews the freshness of an active session after a step-up; nothing else changes.</summary>
+    Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc);
+
+    /// <summary>Revokes one active session.</summary>
+    Task<bool> RevokeAsync(Guid id, DateTime revokedUtc);
+
+    /// <summary>Revokes every active session except <paramref name="keptSessionId"/>.</summary>
+    Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc);
+
+    /// <summary>Deletes every session that ended before <paramref name="cutoffUtc"/>.</summary>
+    Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken);
+}

@@ -87,7 +87,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "== interrupted"; exit 130' INT TERM
 
-echo "== Klacks.Common Linux verification kit, project $PROJECT, $(date -u +%FT%TZ)"
+echo "== CogiArt.Common Linux verification kit, project $PROJECT, $(date -u +%FT%TZ)"
 echo "== repository commit $(git -C "$KIT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 docker version --format 'docker {{.Server.Version}}'
 "${DC[@]}" version
