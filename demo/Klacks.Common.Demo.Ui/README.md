@@ -1,0 +1,18 @@
+# Klacks.Common Demo UI
+
+Angular demo of the library `Klacks.Common.Ui` (`npm start`, `npm test`, `npm run lint`, `npm run build`).
+
+## Bar gallery: the screenshot gate
+
+Gate before a bar is reported done: run this and look at the PNGs.
+
+```
+npm run bar-gallery
+npm run bar-gallery -- --out <folder> --skip-build
+```
+
+The command builds the demo (`ng build`), serves `dist/demo` from a tiny static server on a free port inside its own process, opens the page `/?page=bar-gallery`
+with a headless Edge (Chrome, or the browser in `EDGE_PATH`, also work) and stops the server at the end. The page renders the real `kc-bar` in all three roles
+(listen, write, conduct), stacked, with dummy text; `&theme=dark` and `&hint=1` (locked microphone, hint popover open) select the variants. Output, default
+`artifacts/bar-gallery` (git-ignored; never commit the PNGs): `bar-gallery-light.png`, `bar-gallery-dark.png`, `bar-gallery-hint-light.png`,
+`bar-gallery-hint-dark.png`. The script prints the folder and exits non-zero if the build, the browser or a picture fails.

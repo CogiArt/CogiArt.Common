@@ -11,7 +11,8 @@
     "start": "ng serve",
     "build": "ng build",
     "test": "ng test --watch=false",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "bar-gallery": "node scripts/bar-gallery.mjs"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",

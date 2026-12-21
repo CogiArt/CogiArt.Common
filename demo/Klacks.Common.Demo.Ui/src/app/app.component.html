@@ -1,28 +1,31 @@
-@switch (session.state()?.state) {
-  @case ('SignedIn') {
-    <div class="demo-session-bar">
-      <button type="button" class="btn btn-secondary" id="demo-sign-out" (click)="signOut()">{{ 'demo.session.sign-out' | translate }}</button>
-    </div>
-    <demo-settings-page />
-  }
-  @case ('SignedOut') {
-    <main class="demo-auth-page" id="demo-sign-in-page">
-      <kc-sign-in-card id="demo-sign-in-card" class="demo-auth-card" />
-    </main>
-  }
-  @case ('SetupRequired') {
-    <main class="demo-auth-page" id="demo-setup-page">
-      <kc-setup-card id="demo-setup-card" class="demo-auth-card" />
-    </main>
-  }
-  @default {
-    <main class="demo-auth-page" id="demo-session-loading" role="status">
-      @if (session.errorKey(); as key) {
-        <p class="demo-session-error">{{ key | translate }}</p>
-        <button type="button" class="btn btn-secondary" id="demo-session-retry" (click)="reload()">{{ 'demo.session.retry' | translate }}</button>
-      } @else {
-        {{ 'common.loading' | translate }}
-      }
-    </main>
-  }
-}
+@if (gallery.active) {
+  <demo-bar-gallery [params]="gallery" />
+} @else {
+  @switch (session.state()?.state) {
+    @case ('SignedIn') {
+      <div class="demo-session-bar">
+        <button type="button" class="btn btn-secondary" id="demo-sign-out" (click)="signOut()">{{ 'demo.session.sign-out' | translate }}</button>
+      </div>
+      <demo-settings-page />
+    }
+    @case ('SignedOut') {
+      <main class="demo-auth-page" id="demo-sign-in-page">
+        <kc-sign-in-card id="demo-sign-in-card" class="demo-auth-card" />
+      </main>
+    }
+    @case ('SetupRequired') {
+      <main class="demo-auth-page" id="demo-setup-page">
+        <kc-setup-card id="demo-setup-card" class="demo-auth-card" />
+      </main>
+    }
+    @default {
+      <main class="demo-auth-page" id="demo-session-loading" role="status">
+        @if (session.errorKey(); as key) {
+          <p class="demo-session-error">{{ key | translate }}</p>
+          <button type="button" class="btn btn-secondary" id="demo-session-retry" (click)="reload()">{{ 'demo.session.retry' | translate }}</button>
+        } @else {
+          {{ 'common.loading' | translate }}
+        }
+      </main>
+    }
+  }}

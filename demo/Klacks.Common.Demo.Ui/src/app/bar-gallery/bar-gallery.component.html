@@ -1,0 +1,9 @@
+<main class="demo-bar-gallery" [id]="pageId" [class.demo-bar-gallery-hint]="params().hint">
+  @for (entry of entries; track entry.role) {
+    <section class="demo-bar-gallery-item">
+      <kc-bar [role]="entry.role" [roleName]="entry.roleName" [speech]="speech()" [canFold]="false" [showGrip]="false">
+        <input class="form-control" type="text" [attr.aria-label]="entry.roleName" [kcBarField]="entry.text" [value]="entry.text" />
+      </kc-bar>
+    </section>
+  }
+</main>

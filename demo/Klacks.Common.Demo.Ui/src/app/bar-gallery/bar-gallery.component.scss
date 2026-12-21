@@ -1,0 +1,19 @@
+.demo-bar-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space4xl);
+  padding: var(--space4xl);
+  background-color: var(--backgroundColorWindow);
+}
+
+.demo-bar-gallery-item kc-bar {
+  max-width: 56rem;
+}
+
+.demo-bar-gallery-hint .demo-bar-gallery-item {
+  padding-block-start: calc(var(--space6xl) * 2);
+}
+
+kc-bar .form-control {
+  flex: 1 1 auto;
+}
