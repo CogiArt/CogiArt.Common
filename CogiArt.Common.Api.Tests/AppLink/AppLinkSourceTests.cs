@@ -22,6 +22,7 @@ using Shouldly;
 namespace CogiArt.Common.Api.Tests.AppLink;
 
 [TestFixture]
+[NonParallelizable]
 public class AppLinkSourceTests
 {
     private const string ApiKey = "sk-test-shared-0123456789";

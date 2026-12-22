@@ -3,7 +3,7 @@
 namespace CogiArt.Common.Api.Llm;
 
 /// <summary>
-/// The keys and texts of the refusals the LLM routes add themselves, and the problem title of the provider lock. Like every rule text
+/// The keys and texts of the refusals the LLM routes add themselves, and the problem titles of the provider lock and of a change to what a linked source manages. Like every rule text
 /// of the library they name the field and the rule only and never repeat a submitted value.
 /// </summary>
 public static class LlmErrorTexts
@@ -15,4 +15,5 @@ public static class LlmErrorTexts
     public const string LimitKey = "Limit";
     public const string LimitOutOfRange = "The field Limit must be a whole number from 1 to 100.";
     public const string ProviderSettingsLockedTitle = "providerSettingsLocked";
+    public const string ManagedElsewhereTitle = "llmManagedElsewhere";
 }

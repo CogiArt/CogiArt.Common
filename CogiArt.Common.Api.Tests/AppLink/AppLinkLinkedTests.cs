@@ -1,0 +1,538 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers.Text;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Secrets;
+using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.AppLink;
+
+/// <summary>The linked app against a real source app; the two hosts share the test database but no table.</summary>
+[TestFixture]
+[NonParallelizable]
+public class AppLinkLinkedTests
+{
+    private const string ApiKey = "sk-test-shared-0123456789";
+    private const string LocalKey = "sk-test-local-9876543210";
+    private const string LocalAddress = "https://own.example.com/v1/";
+
+    private readonly FakeSharedProviders _providers = new();
+    private readonly LogCapture _logs = new();
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
+    private readonly List<string> _answers = [];
+    private WebApplication _source = null!;
+    private WebApplication _app = null!;
+    private SwitchableSourceHandler _wire = null!;
+    private HttpClient _linked = null!;
+    private HttpClient _sourceOwner = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _answers.Clear();
+        _logs.Clear();
+        _providers.Providers.Clear();
+        _providers.Locked = false;
+        Share("openai", ApiKey, "gpt", "gpt-mini");
+        _providers.DefaultModelId = "gpt";
+        _source = await AppLinkSourceHost.StartAsync(_providers, _logs, _time);
+        _app = await AppLinkLinkedHost.StartAsync(
+            () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time);
+        _linked = _app.GetTestClient();
+        _sourceOwner = _source.GetTestClient();
+        _sourceOwner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _linked.Dispose();
+        _sourceOwner.Dispose();
+        await _app.DisposeAsync();
+        await _source.DisposeAsync();
+    }
+
+    [Test]
+    public async Task The_preview_stores_no_provider_and_use_these_takes_them_over()
+    {
+        await ConnectAsync();
+
+        var preview = await PreviewAsync();
+
+        (await ProvidersAsync()).ShouldBeEmpty();
+        preview.Notes.Providers.ShouldHaveSingleItem().Kind.ShouldBe(AppLinkEntryKind.Shared);
+        await ApplyAsync(preview.ContentTag);
+
+        var provider = (await ProvidersAsync()).ShouldHaveSingleItem();
+        provider.IsShared.ShouldBeTrue();
+        provider.IsEnabled.ShouldBeTrue();
+        provider.ProtectedApiKey.ShouldNotBeNull().ShouldNotContain(ApiKey);
+        Unprotect(provider).ShouldBe(ApiKey);
+        var models = await ModelsAsync();
+        models.Select(model => model.ModelId).ShouldBe(["gpt", "gpt-mini"], ignoreOrder: true);
+        models.Single(model => model.IsDefault).ModelId.ShouldBe("gpt");
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+    }
+
+    [Test]
+    public async Task A_task_choice_survives_an_update_and_a_dropped_model_is_switched_off()
+    {
+        await ConnectAndApplyAsync();
+        var chosen = (await ModelsAsync()).Single(model => model.ModelId == "gpt-mini").Id;
+        await InScopeAsync(async context =>
+        {
+            context.Add(new LlmTaskModel { TaskKey = "writing", ModelSettingId = chosen, UpdatedUtc = _time.GetUtcNow().UtcDateTime });
+            await context.SaveChangesAsync();
+        });
+        Share("openai", "sk-test-rotated", "gpt-mini", "gpt-new");
+
+        await RefreshAsync();
+
+        var models = await ModelsAsync();
+        models.Single(model => model.ModelId == "gpt-mini").Id.ShouldBe(chosen);
+        models.Single(model => model.ModelId == "gpt").IsEnabled.ShouldBeFalse();
+        models.Single(model => model.ModelId == "gpt-new").IsEnabled.ShouldBeTrue();
+        Unprotect((await ProvidersAsync()).Single()).ShouldBe("sk-test-rotated");
+        await InScopeAsync(async context => (await context.Set<LlmTaskModel>().SingleAsync()).ModelSettingId.ShouldBe(chosen));
+    }
+
+    [Test]
+    public async Task An_own_entry_in_another_letter_case_is_replaced_and_keeps_its_row()
+    {
+        var ownId = await AddOwnAsync("OpenAI", "gpt");
+        await ConnectAsync();
+
+        var preview = await PreviewAsync();
+        preview.Notes.Providers.ShouldHaveSingleItem().Kind.ShouldBe(AppLinkEntryKind.Replaces);
+        await ApplyAsync(preview.ContentTag);
+
+        var provider = (await ProvidersAsync()).ShouldHaveSingleItem();
+        provider.Id.ShouldBe(ownId);
+        provider.ProviderId.ShouldBe("OpenAI");
+        Unprotect(provider).ShouldBe(ApiKey);
+        (await ModelsAsync()).ShouldAllBe(model => model.ProviderId == "OpenAI");
+    }
+
+    [Test]
+    public async Task An_own_working_key_is_not_lost_to_a_refused_address_or_an_empty_entry()
+    {
+        await AddOwnAsync("openai", "own-model");
+        await AddOwnAsync("second", "second-model");
+        _providers.Providers.Clear();
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", ApiKey, "http://openai.example.com/v1/"));
+        _providers.Providers.Add(FakeSharedProviders.Provider("second", null));
+        _providers.Providers.Add(FakeSharedProviders.Provider("third", "sk-test-third"));
+
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        preview.Notes.Providers.Where(entry => entry.ProviderId is "openai" or "second")
+            .ShouldAllBe(entry => entry.Kind != AppLinkEntryKind.Shared && entry.Kind != AppLinkEntryKind.Replaces);
+        await ApplyAsync(preview.ContentTag);
+
+        var providers = await ProvidersAsync();
+        foreach (var own in providers.Where(provider => provider.ProviderId is "openai" or "second"))
+        {
+            own.IsShared.ShouldBeFalse();
+            own.BaseUrl.ShouldBe(LocalAddress);
+            Unprotect(own).ShouldBe(LocalKey);
+        }
+
+        providers.Single(provider => provider.ProviderId == "third").IsShared.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_unchanged_answer_to_a_preview_applies_nothing()
+    {
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        var stored = await InLinkedSourceAsync();
+        _wire.Instead = request => SealedAnswer(request, stored, new AppLinkSectionAnswer
+        {
+            State = AppLinkAnswerStates.Unchanged, ContentTag = preview.ContentTag,
+        });
+
+        using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag = preview.ContentTag });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await ProvidersAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_start_needs_the_llm_area_an_app_name_and_an_interval()
+    {
+        StartFailure(options => options.Llm.Enabled = false).ShouldContain(KcAppLinkOptions.LinkedWithoutLlmMessage);
+        StartFailure(options => options.AppLink.AppName = " ").ShouldContain(KcAppLinkOptions.MissingAppNameMessage);
+        StartFailure(options => options.AppLink.CheckInterval = TimeSpan.Zero).ShouldContain(KcAppLinkOptions.InvalidIntervalMessage);
+    }
+
+    [Test]
+    public async Task A_model_of_another_provider_is_skipped_and_named()
+    {
+        await AddOwnAsync("local", "gpt");
+        await ConnectAsync();
+
+        var preview = await PreviewAsync();
+
+        preview.Notes.SkippedModels.ShouldBe(["gpt"]);
+        preview.Notes.Providers.ShouldContain(entry => entry.ProviderId == "local" && entry.Kind == AppLinkEntryKind.OnlyHere);
+    }
+
+    [Test]
+    public async Task A_provider_the_source_no_longer_shares_is_switched_off_and_loses_its_key()
+    {
+        await ConnectAndApplyAsync();
+        _providers.Providers.Clear();
+        Share("other", "sk-test-other", "m1");
+
+        await RefreshAsync();
+
+        var removed = (await ProvidersAsync()).Single(provider => provider.ProviderId == "openai");
+        removed.IsEnabled.ShouldBeFalse();
+        removed.ProtectedApiKey.ShouldBeNull();
+        (await ModelsAsync()).Where(model => model.ProviderId == "openai").ShouldAllBe(model => !model.IsEnabled);
+    }
+
+    [TestCase(HttpStatusCode.Unauthorized, AppLinkProblem.Refused)]
+    [TestCase(HttpStatusCode.NotFound, AppLinkProblem.Refused)]
+    [TestCase(HttpStatusCode.OK, AppLinkProblem.Unreadable)]
+    [TestCase(HttpStatusCode.Found, AppLinkProblem.Refused)]
+    public async Task An_unauthenticated_answer_never_deletes_a_key(HttpStatusCode status, AppLinkProblem problem)
+    {
+        await ConnectAndApplyAsync();
+        _wire.Instead = _ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent("""{"version":1,"nonce":"AAAAAAAAAAAAAAAA","cipher":"AAAA","tag":"AAAAAAAAAAAAAAAAAAAAAA"}"""),
+        };
+
+        var after = await RefreshAsync();
+
+        after.Problem.ShouldBe(problem);
+        after.State.ShouldBe(AppLinkLinkState.Active);
+        var provider = (await ProvidersAsync()).Single();
+        provider.IsEnabled.ShouldBeTrue();
+        Unprotect(provider).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task An_unreachable_source_keeps_the_copy()
+    {
+        await ConnectAndApplyAsync();
+        _wire.Instead = _ => throw new HttpRequestException("no route");
+
+        (await RefreshAsync()).Problem.ShouldBe(AppLinkProblem.Unreachable);
+
+        Unprotect((await ProvidersAsync()).Single()).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task A_redirect_is_not_followed()
+    {
+        using var server = new LoopbackHttpServer();
+        using var target = new LoopbackHttpServer();
+        var followed = target.ServeAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        var served = server.ServeAsync(
+            $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {target.BaseUrl}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        await using var real = await AppLinkLinkedHost.StartAsync(source: null, _logs, _time);
+        using var client = real.GetTestClient();
+        var code = AppLinkCode.Create(server.BaseUrl).Format();
+
+        using var response = await client.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await served;
+        followed.IsCompleted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Only_the_sealed_revocation_deletes_the_shared_keys()
+    {
+        await AddOwnAsync("local", "local-model");
+        await ConnectAndApplyAsync();
+        await RevokeAtSourceAsync();
+
+        var after = await RefreshAsync();
+
+        after.State.ShouldBe(AppLinkLinkState.Revoked);
+        var providers = await ProvidersAsync();
+        var shared = providers.Single(provider => provider.ProviderId == "openai");
+        shared.ProtectedApiKey.ShouldBeNull();
+        shared.IsEnabled.ShouldBeFalse();
+        shared.IsShared.ShouldBeFalse();
+        Unprotect(providers.Single(provider => provider.ProviderId == "local")).ShouldBe(LocalKey);
+    }
+
+    [Test]
+    public async Task A_copy_the_database_refuses_changes_nothing()
+    {
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        await SqlAsync(
+            "CREATE OR REPLACE FUNCTION app_link_test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql;" +
+            "CREATE TRIGGER app_link_test_refuse BEFORE INSERT ON llm_model_setting FOR EACH ROW EXECUTE FUNCTION app_link_test_refuse();");
+        try
+        {
+            using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag = preview.ContentTag });
+
+            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+            (await ProvidersAsync()).ShouldBeEmpty();
+            var status = await StatusAsync();
+            status.State.ShouldBe(AppLinkLinkState.Preview);
+            status.Problem.ShouldBe(AppLinkProblem.ApplyFailed);
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER app_link_test_refuse ON llm_model_setting; DROP FUNCTION app_link_test_refuse();");
+        }
+    }
+
+    [Test]
+    public async Task A_source_that_changed_since_the_preview_is_not_applied()
+    {
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        Share("openai", "sk-test-rotated", "gpt");
+
+        using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag = preview.ContentTag });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldContain(AppLinkErrorTexts.PreviewOutdatedTitle);
+        (await ProvidersAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Shared_entries_are_read_only_here_and_the_default_stays_the_apps_choice()
+    {
+        await ConnectAndApplyAsync();
+
+        using var scope = _app.Services.CreateScope();
+        var providers = scope.ServiceProvider.GetRequiredService<LlmProviderService>();
+        var models = scope.ServiceProvider.GetRequiredService<LlmModelService>();
+        var token = CancellationToken.None;
+        (await providers.DeleteAsync("openai", token)).ShouldBe(DeleteLlmProviderResult.ManagedElsewhere);
+        (await models.SetEnabledAsync("gpt-mini", false, token)).ShouldBe(SetLlmModelEnabledResult.ManagedElsewhere);
+        (await models.DeleteAsync("gpt-mini", token)).ShouldBe(DeleteLlmModelResult.ManagedElsewhere);
+        (await models.SetDefaultAsync("gpt-mini", token)).ShouldBe(SetDefaultLlmModelResult.Done);
+        (await providers.ListAsync(token)).ShouldHaveSingleItem().IsShared.ShouldBeTrue();
+        using var added = await _linked.PostAsJsonAsync(LlmRoutes.Providers, new
+        {
+            providerId = "fresh", providerName = "Fresh", apiKey = LocalKey, baseUrl = LocalAddress, apiVersion = "v1", requiresApiKey = true,
+            isEnabled = true, priority = 1,
+        });
+        added.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await added.Content.ReadAsStringAsync()).ShouldContain(LlmErrorTexts.ManagedElsewhereTitle);
+    }
+
+    [Test]
+    public async Task Disconnecting_keeps_the_entries_as_own_ones()
+    {
+        await ConnectAndApplyAsync();
+
+        using var response = await _linked.DeleteAsync(AppLinkRoutes.Source);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
+        var provider = (await ProvidersAsync()).Single();
+        provider.IsShared.ShouldBeFalse();
+        Unprotect(provider).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task A_refused_code_and_a_second_connect_are_told_apart()
+    {
+        using var bad = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code = "nonsense" });
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var code = await CreateCodeAsync();
+        await ConnectWithAsync(code);
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        using var again = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+
+        (await again.Content.ReadAsStringAsync()).ShouldContain(AppLinkErrorTexts.AlreadyConnectedTitle);
+    }
+
+    [Test]
+    public async Task No_key_code_secret_or_token_shows_in_an_answer_or_a_log()
+    {
+        var code = await CreateCodeAsync();
+        await ConnectWithAsync(code);
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        await RefreshAsync();
+        _answers.Add(await _linked.GetStringAsync(LlmRoutes.Providers));
+        string token = null!;
+        string linkKey = null!;
+        await InScopeAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            var protector = _app.Services.GetRequiredService<AppLinkSecretProtector>();
+            token = Encoding.UTF8.GetString(protector.Unprotect(source.ProtectedToken)!);
+            linkKey = Base64Url.EncodeToString(protector.Unprotect(source.ProtectedLinkKey)!);
+            _answers.Add(source.Notes!);
+        });
+
+        SecretLeakScan.FindLeak(
+            [("api key", ApiKey), ("code secret", Base64Url.EncodeToString(AppLinkCode.Parse(code)!.Secret)),
+                ("token", token), ("link key", linkKey)],
+            [("code", code)],
+            _answers,
+            _logs.Entries).ShouldBeNull();
+    }
+
+    private string StartFailure(Action<CogiArtCommonOptions> configure) =>
+        Should.Throw<OptionsValidationException>(() => AppLinkLinkedHost.StartAsync(source: null, _logs, _time, configure)
+            .GetAwaiter().GetResult()).Message;
+
+    private async Task<(Guid LinkId, byte[] LinkKey)> InLinkedSourceAsync()
+    {
+        (Guid, byte[]) stored = default;
+        await InScopeAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            stored = (source.LinkId, _app.Services.GetRequiredService<AppLinkSecretProtector>().Unprotect(source.ProtectedLinkKey)!);
+        });
+        return stored;
+    }
+
+    private static HttpResponseMessage SealedAnswer(
+        HttpRequestMessage request, (Guid LinkId, byte[] LinkKey) stored, AppLinkSectionAnswer answer)
+    {
+        var number = Base64Url.DecodeFromChars(request.Headers.GetValues(AppLinkRoutes.RequestNumberHeader).Single());
+        var sealedAnswer = AppLinkCrypto.Seal(
+            AppLinkCrypto.SectionKey(stored.LinkKey, number), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
+            AppLinkCrypto.SectionData(stored.LinkId, AppLinkProtocol.AiProvidersSection, number));
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(AppLinkSealedResponse.From(sealedAnswer), options: AppLinkJson.Options),
+        };
+    }
+
+    private void Share(string providerId, string key, params string[] models)
+    {
+        _providers.Providers.RemoveAll(provider => provider.ProviderId == providerId);
+        _providers.Providers.Add(FakeSharedProviders.Provider(
+            providerId, key, models: models.Select(model => FakeSharedProviders.Model(model)).ToArray()));
+    }
+
+    private async Task<string> CreateCodeAsync()
+    {
+        using var response = await _sourceOwner.PostAsync(AppLinkRoutes.Codes, null);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+    }
+
+    private async Task ConnectAsync() => await ConnectWithAsync(await CreateCodeAsync());
+
+    private async Task ConnectWithAsync(string code)
+    {
+        using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync() + string.Join("\n", _logs.Entries.Select(entry => entry.Message + entry.ExceptionText).TakeLast(30)));
+        _answers.Add(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<AppLinkPreview> PreviewAsync()
+    {
+        var body = await _linked.GetStringAsync(AppLinkRoutes.SourcePreview);
+        _answers.Add(body);
+        return JsonSerializer.Deserialize<AppLinkPreview>(body, Json)!;
+    }
+
+    private async Task ApplyAsync(string contentTag)
+    {
+        using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _answers.Add(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task ConnectAndApplyAsync()
+    {
+        await ConnectAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+    }
+
+    private async Task<AppLinkStatus> RefreshAsync()
+    {
+        using var response = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
+        var body = await response.Content.ReadAsStringAsync();
+        _answers.Add(body);
+        return JsonSerializer.Deserialize<AppLinkStatus>(body, Json)!;
+    }
+
+    private async Task<AppLinkStatus> StatusAsync() =>
+        JsonSerializer.Deserialize<AppLinkStatus>(await _linked.GetStringAsync(AppLinkRoutes.Source), Json)!;
+
+    private async Task RevokeAtSourceAsync()
+    {
+        var list = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        var id = list.GetProperty("clients").EnumerateArray().Single().GetProperty("id").GetGuid();
+        using var revoked = await _sourceOwner.DeleteAsync($"api/app-link/clients/{id}");
+        revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    private async Task InScopeAsync(Func<AppLinkLinkedTestDbContext, Task> work)
+    {
+        using var scope = _app.Services.CreateScope();
+        await work(scope.ServiceProvider.GetRequiredService<AppLinkLinkedTestDbContext>());
+    }
+
+    private Task SqlAsync(string sql) => InScopeAsync(context => context.Database.ExecuteSqlRawAsync(sql));
+
+    private async Task<List<LlmProviderSetting>> ProvidersAsync()
+    {
+        List<LlmProviderSetting> rows = [];
+        await InScopeAsync(async context => rows = await context.Set<LlmProviderSetting>().AsNoTracking().ToListAsync());
+        return rows;
+    }
+
+    private async Task<List<LlmModelSetting>> ModelsAsync()
+    {
+        List<LlmModelSetting> rows = [];
+        await InScopeAsync(async context => rows = await context.Set<LlmModelSetting>().AsNoTracking().ToListAsync());
+        return rows;
+    }
+
+    private string Unprotect(LlmProviderSetting provider) =>
+        _app.Services.GetRequiredService<ISecretProtector>().Unprotect(provider.ProtectedApiKey!);
+
+    private async Task<Guid> AddOwnAsync(string providerId, string modelId)
+    {
+        var provider = new LlmProviderSetting
+        {
+            Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = providerId, BaseUrl = LocalAddress, RequiresApiKey = true,
+            IsEnabled = true, ProtectedApiKey = _app.Services.GetRequiredService<ISecretProtector>().Protect(LocalKey),
+        };
+        await InScopeAsync(async context =>
+        {
+            context.Add(provider);
+            context.Add(new LlmModelSetting
+            {
+                Id = Guid.NewGuid(), ModelId = modelId, ModelName = modelId, ApiModelId = modelId, ProviderId = providerId, IsEnabled = true,
+            });
+            await context.SaveChangesAsync();
+        });
+        return provider.Id;
+    }
+}

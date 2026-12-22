@@ -82,6 +82,6 @@ internal static class TestDatabase
             CreateLock.Release();
         }
 
-        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token, owner_account, owner_session, owner_recovery_code, auth_throttle, sign_in_event, paired_device, device_event, device_audit_key, mcp_client_call, mcp_client_tool, mcp_client_connection, mcp_client_audit_key, app_link_client");
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE owner_preference, speech_setting, speech_glossary_entry, llm_task_model, llm_model_setting, llm_provider_setting, llm_model_sync_log, mcp_access_token, owner_account, owner_session, owner_recovery_code, auth_throttle, sign_in_event, paired_device, device_event, device_audit_key, mcp_client_call, mcp_client_tool, mcp_client_connection, mcp_client_audit_key, app_link_client, app_link_source");
     }
 }

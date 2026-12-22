@@ -7,4 +7,5 @@ public enum DeleteLlmProviderResult
     Deleted = 0,
     UnknownProvider = 1,
     HoldsDefaultModel = 2,
+    ManagedElsewhere,
 }

@@ -1,0 +1,242 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Secrets;
+using CogiArt.Common.Api.Llm.Settings;
+using System.Security.Cryptography;
+
+namespace CogiArt.Common.Api.AppLink.Linked;
+
+/// <summary>
+/// The rules of a copy, used alike for the preview (on rows that are thrown away) and the apply (on tracked rows). Providers match by
+/// their id without regard to letter case and keep their stored spelling and row id; models match by model id and keep their row id,
+/// so task choices survive. Nothing is deleted: what the source no longer shares is switched off and loses its key. Every address is
+/// checked again here; a key stored here is only replaced by a usable entry of the source.
+/// </summary>
+/// <param name="protector">The app's protector of provider keys</param>
+/// <param name="endpointPolicy">The app's own endpoint rule</param>
+/// <param name="time">Dates an address change</param>
+public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy endpointPolicy, TimeProvider time)
+{
+    /// <param name="local">The app's rows; changed in place</param>
+    /// <param name="content">The source's content</param>
+    /// <param name="takeDefault">True at linking: the source's default is taken over when the app has none</param>
+    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool takeDefault)
+    {
+        var plan = new AppLinkPlan();
+        plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
+        var incomingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var incoming in content.Providers)
+        {
+            if (incomingIds.Add(incoming.ProviderId))
+            {
+                PlanProvider(plan, local, incoming);
+            }
+        }
+
+        foreach (var provider in local.Providers.Where(provider => !incomingIds.Contains(provider.ProviderId)))
+        {
+            if (provider.IsShared)
+            {
+                SwitchOff(provider);
+                SwitchOffModels(plan, local, provider, []);
+                plan.Notes.Providers.Add(Entry(provider, AppLinkEntryKind.Removed));
+            }
+            else if (!string.IsNullOrEmpty(provider.ProtectedApiKey) || (provider.IsEnabled && !provider.RequiresApiKey))
+            {
+                plan.Notes.Providers.Add(Entry(provider, AppLinkEntryKind.OnlyHere));
+            }
+        }
+
+        if (takeDefault)
+        {
+            TakeDefault(plan, local, content.DefaultModelId);
+        }
+
+        return plan;
+    }
+
+    private void PlanProvider(AppLinkPlan plan, AppLinkLocalSettings local, SharedAiProvider incoming)
+    {
+        var existing = local.Providers.FirstOrDefault(provider =>
+            string.Equals(provider.ProviderId, incoming.ProviderId, StringComparison.OrdinalIgnoreCase));
+        var name = Name(incoming.ProviderName);
+        if (!Fits(incoming, name))
+        {
+            plan.Notes.Providers.Add(new AppLinkEntry(
+                Name(incoming.ProviderId), name, AppLinkEntryKind.NotAccepted, null));
+            return;
+        }
+
+        var hasKey = incoming.RequiresApiKey && !string.IsNullOrWhiteSpace(incoming.ApiKey);
+        if (incoming.RequiresApiKey && !hasKey)
+        {
+            plan.Notes.Providers.Add(new AppLinkEntry(incoming.ProviderId, name, AppLinkEntryKind.NotAccepted, null));
+            return;
+        }
+
+        var address = AppLinkHostRule.IsLocalToItsMachine(incoming.BaseUrl)
+            ? null
+            : endpointPolicy.NormalizeBaseUrl(incoming.BaseUrl, incoming.RequiresApiKey, hasKey);
+        if (address is null)
+        {
+            if (existing is { IsShared: true })
+            {
+                SwitchOff(existing);
+            }
+
+            plan.Notes.Providers.Add(new AppLinkEntry(
+                existing?.ProviderId ?? incoming.ProviderId, name, AppLinkEntryKind.AddressRefused, null));
+            return;
+        }
+
+        var kind = existing is { IsShared: false, ProtectedApiKey.Length: > 0 } ? AppLinkEntryKind.Replaces : AppLinkEntryKind.Shared;
+        var provider = existing;
+        if (provider is null)
+        {
+            provider = new LlmProviderSetting { Id = Guid.NewGuid(), ProviderId = incoming.ProviderId };
+            plan.NewProviders.Add(provider);
+        }
+        else if (provider.BaseUrl is not null && !string.Equals(provider.BaseUrl, address, StringComparison.Ordinal))
+        {
+            plan.Notes.AddressChanges.Add(new AppLinkAddressChange(name, provider.BaseUrl, address, time.GetUtcNow().UtcDateTime));
+        }
+
+        provider.ProviderName = name;
+        provider.BaseUrl = address;
+        provider.ApiVersion = string.IsNullOrEmpty(incoming.ApiVersion) ? null : incoming.ApiVersion;
+        provider.RequiresApiKey = incoming.RequiresApiKey;
+        provider.IsEnabled = true;
+        provider.Priority = incoming.Priority;
+        provider.IsShared = true;
+        TakeKey(provider, hasKey ? incoming.ApiKey!.Trim() : null);
+        plan.Notes.Providers.Add(new AppLinkEntry(provider.ProviderId, name, kind, address));
+        PlanModels(plan, local, provider, incoming.Models);
+    }
+
+    private void PlanModels(
+        AppLinkPlan plan, AppLinkLocalSettings local, LlmProviderSetting provider, IReadOnlyList<SharedAiModel> incoming)
+    {
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var model in incoming)
+        {
+            var modelName = Name(model.ModelName);
+            if (!Fits(model, modelName) || !shared.Add(model.ModelId))
+            {
+                plan.Notes.SkippedModels.Add(Name(model.ModelId));
+                continue;
+            }
+
+            var existing = local.Models.FirstOrDefault(known => known.ModelId == model.ModelId)
+                ?? plan.NewModels.FirstOrDefault(known => known.ModelId == model.ModelId);
+            if (existing is not null && !IsOf(existing, provider))
+            {
+                plan.Notes.SkippedModels.Add(model.ModelId);
+                continue;
+            }
+
+            if (existing is null)
+            {
+                existing = new LlmModelSetting { Id = Guid.NewGuid(), ModelId = model.ModelId, ProviderId = provider.ProviderId };
+                plan.NewModels.Add(existing);
+            }
+            else if (existing.IsEnabled && !model.IsEnabled)
+            {
+                plan.Notes.SwitchedOffModels.Add(existing.ModelId);
+            }
+
+            existing.ModelName = modelName;
+            existing.ApiModelId = model.ApiModelId;
+            existing.IsEnabled = model.IsEnabled;
+            existing.AddedBySync = false;
+        }
+
+        SwitchOffModels(plan, local, provider, shared);
+    }
+
+    private void TakeKey(LlmProviderSetting provider, string? apiKey)
+    {
+        if (apiKey is null)
+        {
+            provider.ProtectedApiKey = null;
+        }
+        else if (!Holds(provider.ProtectedApiKey, apiKey))
+        {
+            provider.ProtectedApiKey = protector.Protect(apiKey);
+        }
+    }
+
+    private bool Holds(string? protectedKey, string apiKey)
+    {
+        if (string.IsNullOrEmpty(protectedKey))
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(protector.Unprotect(protectedKey), apiKey, StringComparison.Ordinal);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
+    {
+        if (defaultModelId is null || local.Models.Any(model => model.IsDefault))
+        {
+            return;
+        }
+
+        var model = local.Models.Concat(plan.NewModels).FirstOrDefault(known => known.ModelId == defaultModelId);
+        var provider = model is null
+            ? null
+            : local.Providers.Concat(plan.NewProviders).FirstOrDefault(known => IsOf(model, known));
+        if (model is { IsEnabled: true } && provider is { IsShared: true, IsEnabled: true })
+        {
+            model.IsDefault = true;
+        }
+    }
+
+    private static void SwitchOff(LlmProviderSetting provider)
+    {
+        provider.IsEnabled = false;
+        provider.ProtectedApiKey = null;
+    }
+
+    private static void SwitchOffModels(
+        AppLinkPlan plan, AppLinkLocalSettings local, LlmProviderSetting provider, HashSet<string> kept)
+    {
+        foreach (var model in local.Models.Where(model => model.IsEnabled && IsOf(model, provider) && !kept.Contains(model.ModelId)))
+        {
+            model.IsEnabled = false;
+            plan.Notes.SwitchedOffModels.Add(model.ModelId);
+        }
+    }
+
+    private static bool IsOf(LlmModelSetting model, LlmProviderSetting provider) =>
+        string.Equals(model.ProviderId, provider.ProviderId, StringComparison.OrdinalIgnoreCase);
+
+    private static AppLinkEntry Entry(LlmProviderSetting provider, AppLinkEntryKind kind) =>
+        new(provider.ProviderId, provider.ProviderName, kind, provider.BaseUrl);
+
+    private static string Name(string? name) => TextSanitizer.CleanName(name, LlmFieldLimits.NameLength);
+
+    private static bool Fits(SharedAiProvider provider, string name) =>
+        !string.IsNullOrWhiteSpace(provider.ProviderId)
+        && provider.ProviderId.Length <= LlmFieldLimits.ProviderIdLength
+        && name.Length > 0
+        && (provider.ApiKey?.Length ?? 0) <= LlmFieldLimits.SecretInputLength
+        && (provider.ApiVersion?.Length ?? 0) <= LlmFieldLimits.ApiVersionLength;
+
+    private static bool Fits(SharedAiModel model, string name) =>
+        !string.IsNullOrWhiteSpace(model.ModelId)
+        && model.ModelId.Length <= LlmFieldLimits.ModelIdLength
+        && !string.IsNullOrWhiteSpace(model.ApiModelId)
+        && model.ApiModelId.Length <= LlmFieldLimits.ModelIdLength
+        && name.Length > 0;
+}

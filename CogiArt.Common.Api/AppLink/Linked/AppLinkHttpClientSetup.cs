@@ -1,0 +1,25 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CogiArt.Common.Api.AppLink.Linked;
+
+/// <summary>
+/// Registers the one client that talks to the source: no redirects, no proxy, no cookies, no client log lines, a bounded time and a
+/// bounded answer. The normal certificate check stays.
+/// </summary>
+internal static class AppLinkHttpClientSetup
+{
+    internal static IServiceCollection AddAppLinkHttpClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(AppLinkHttpClientNames.Source)
+            .ConfigureHttpClient(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(AppLinkLimits.RequestTimeoutSeconds);
+                client.MaxResponseContentBufferSize = AppLinkLimits.MaxLinkResponseBytes;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
+            .RemoveAllLoggers();
+        return services;
+    }
+}

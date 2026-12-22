@@ -6,4 +6,6 @@ namespace CogiArt.Common.Api.AppLink;
 public sealed class NoAppLinkUpstream : IAppLinkUpstreamState
 {
     public Task<bool> IsLinkedAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public Task<bool> IsManagedElsewhereAsync(CancellationToken cancellationToken) => Task.FromResult(false);
 }

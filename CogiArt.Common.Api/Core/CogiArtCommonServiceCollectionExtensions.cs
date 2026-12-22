@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core.Outbound;
@@ -45,7 +46,8 @@ namespace CogiArt.Common.Api.Core;
 /// Auth area (<see cref="KcAuthOptions.Enabled"/>, its tables exactly when on), and the Devices area (<see cref="KcDevicesOptions.Enabled"/>,
 /// only together with Auth, its tables exactly when on), and the McpClient area (<see cref="KcMcpClientOptions.Enabled"/>, only together
 /// with Auth, its tables exactly when on). The AppLink source (<c>AppLink.SourceEnabled</c>) needs neither Auth nor LLM, only the
-/// app's <see cref="ISharedAiProviderReader"/>, and follows the same callback rule.
+/// app's <see cref="ISharedAiProviderReader"/>, and follows the same callback rule; so does the linked side (<c>AppLink.LinkedEnabled</c>),
+/// which needs the LLM area.
 /// </summary>
 public static class CogiArtCommonServiceCollectionExtensions
 {
@@ -62,6 +64,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var mcpClientEnabled = probe.McpClient.Enabled;
         var hostingMode = probe.Hosting.Mode;
         var appLinkSourceEnabled = probe.AppLink.SourceEnabled;
+        var appLinkLinkedEnabled = probe.AppLink.LinkedEnabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
         if (configure is not null)
@@ -128,8 +131,14 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => !value.McpClient.Enabled || value.McpClient.AreNumbersValid(), KcMcpClientOptions.InvalidNumberMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.AppLink.SourceEnabled == appLinkSourceEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
-            .Validate(value => !value.AppLink.SourceEnabled || !string.IsNullOrWhiteSpace(value.AppLink.SecretPurpose), KcAppLinkOptions.MissingSecretPurposeMessage)
-            .Validate(value => !value.AppLink.SourceEnabled || IsAppLinkPurposeDistinct(value), KcAppLinkOptions.SamePurposeMessage)
+            .Validate(value => value.AppLink.LinkedEnabled == appLinkLinkedEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !IsAppLinkOn(value) || !string.IsNullOrWhiteSpace(value.AppLink.SecretPurpose), KcAppLinkOptions.MissingSecretPurposeMessage)
+            .Validate(value => !IsAppLinkOn(value) || IsAppLinkPurposeDistinct(value), KcAppLinkOptions.SamePurposeMessage)
+            .Validate(value => !value.AppLink.LinkedEnabled || value.Llm.Enabled, KcAppLinkOptions.LinkedWithoutLlmMessage)
+            .Validate(value => !value.AppLink.LinkedEnabled || !string.IsNullOrWhiteSpace(value.AppLink.AppName), KcAppLinkOptions.MissingAppNameMessage)
+            .Validate(
+                value => !value.AppLink.LinkedEnabled || value.AppLink.CheckInterval >= AppLinkLimits.MinimumCheckInterval,
+                KcAppLinkOptions.InvalidIntervalMessage)
             .Validate(value => !value.AppLink.SourceEnabled || IsAppLinkPrefixValid(value), KcAppLinkOptions.InvalidTokenPrefixMessage)
             .Validate(value => !value.AppLink.SourceEnabled || value.AppLink.HasSourceAddress, KcAppLinkOptions.InvalidSourceAddressMessage)
             .Validate(value => !value.AppLink.SourceEnabled || !string.IsNullOrWhiteSpace(value.AppLink.SourceName), KcAppLinkOptions.MissingSourceNameMessage)
@@ -186,8 +195,15 @@ public static class CogiArtCommonServiceCollectionExtensions
             services.AddCogiArtCommonAppLinkSource<TContext>();
         }
 
+        if (appLinkLinkedEnabled && llmEnabled)
+        {
+            services.AddCogiArtCommonAppLinkLinked<TContext>();
+        }
+
         return services;
     }
+
+    private static bool IsAppLinkOn(CogiArtCommonOptions value) => value.AppLink.SourceEnabled || value.AppLink.LinkedEnabled;
 
     private static bool IsAppLinkPurposeDistinct(CogiArtCommonOptions value) =>
         new[] { value.Llm.SecretPurpose, value.Auth.SecretPurpose, value.McpClient.SecretPurpose }

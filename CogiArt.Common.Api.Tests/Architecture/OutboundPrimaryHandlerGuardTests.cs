@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Llm.Clients;
 using CogiArt.Common.Api.McpClient.Remote;
 using CogiArt.Common.Api.Speech.Cleanup;
@@ -27,7 +28,7 @@ public class OutboundPrimaryHandlerGuardTests
     internal static readonly string[] LibraryClientNames =
     [
         LlmHttpClientNames.Llm, LlmHttpClientNames.Sync, LlmHttpClientNames.Discovery, LlmHttpClientNames.CloudStt,
-        LocalSttContract.HttpClientName, LocalCleanupContract.HttpClientName, McpClientHttpClientNames.Remote,
+        LocalSttContract.HttpClientName, LocalCleanupContract.HttpClientName, McpClientHttpClientNames.Remote, AppLinkHttpClientNames.Source,
     ];
 
     [Test]
@@ -54,7 +55,7 @@ public class OutboundPrimaryHandlerGuardTests
             .ToList();
 
         registering.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal).ShouldBe(
-            ["LlmHttpClientSetup", "LocalCleanupHttpClientSetup", "LocalSttHttpClientSetup", "McpClientHttpClientSetup"]);
+            ["AppLinkHttpClientSetup", "LlmHttpClientSetup", "LocalCleanupHttpClientSetup", "LocalSttHttpClientSetup", "McpClientHttpClientSetup"]);
         foreach (var path in registering)
         {
             var source = File.ReadAllText(path);
@@ -69,7 +70,8 @@ public class OutboundPrimaryHandlerGuardTests
             .AddCogiArtCommonLlmHttpClients()
             .AddLocalSttHttpClient()
             .AddLocalCleanupHttpClient()
-            .AddMcpClientHttpClient();
+            .AddMcpClientHttpClient()
+            .AddAppLinkHttpClient();
 
     private static IEnumerable<string> RegisteredNames(IServiceCollection collection) =>
         collection

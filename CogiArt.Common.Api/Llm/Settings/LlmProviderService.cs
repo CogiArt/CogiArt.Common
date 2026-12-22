@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
@@ -22,13 +23,16 @@ namespace CogiArt.Common.Api.Llm.Settings;
 /// Deleting removes the provider with its models, unless it holds the default model.
 /// Both writes report whether the endpoint changed (<see cref="LlmProviderWriteOutcome{T}"/>); the app's audit is called by the
 /// endpoint, never here.
+/// In an app linked to a source, a shared provider can neither be changed nor deleted, and no new provider with a key is stored.
 /// </summary>
 /// <param name="repository">Reads and stores the providers</param>
 /// <param name="protector">Encrypts the API key</param>
 /// <param name="endpointPolicy">The endpoint rule with the app's switch for a key over plain http</param>
 /// <param name="usability">Tells whether a stored key still opens (listed as <c>keyUnreadable</c>)</param>
+/// <param name="upstream">Whether this app is linked to a source; null without the linked side</param>
 public sealed class LlmProviderService(
-    ILlmSettingsRepository repository, ISecretProtector protector, LlmEndpointPolicy endpointPolicy, LlmModelUsability usability)
+    ILlmSettingsRepository repository, ISecretProtector protector, LlmEndpointPolicy endpointPolicy, LlmModelUsability usability,
+    IAppLinkUpstreamState? upstream = null)
 {
     public async Task<List<LlmProviderSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -36,7 +40,8 @@ public sealed class LlmProviderService(
         return providers
             .Select(provider => new LlmProviderSummary(
                 provider.ProviderId, provider.ProviderName, provider.BaseUrl, provider.RequiresApiKey,
-                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled, provider.ApiVersion, provider.Priority, usability.IsKeyUnreadable(provider)))
+                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled, provider.ApiVersion, provider.Priority, usability.IsKeyUnreadable(provider),
+                provider.IsShared))
             .ToList();
     }
 
@@ -47,6 +52,11 @@ public sealed class LlmProviderService(
         if (name.Length == 0)
         {
             return new(CreateLlmProviderResult.InvalidProviderName, false);
+        }
+
+        if (input.RequiresApiKey && upstream is not null && await upstream.IsManagedElsewhereAsync(cancellationToken))
+        {
+            return new(CreateLlmProviderResult.ManagedElsewhere, false);
         }
 
         var apiKey = input.RequiresApiKey && !string.IsNullOrWhiteSpace(input.ApiKey) ? input.ApiKey.Trim() : null;
@@ -85,6 +95,11 @@ public sealed class LlmProviderService(
         if (provider is null)
         {
             return new(UpdateLlmProviderResult.UnknownProvider, false);
+        }
+
+        if (provider.IsShared)
+        {
+            return new(UpdateLlmProviderResult.ManagedElsewhere, false);
         }
 
         var name = input.ProviderName is null ? provider.ProviderName : TextSanitizer.CleanName(input.ProviderName, LlmProviderRules.NameMaxLength);
@@ -142,6 +157,8 @@ public sealed class LlmProviderService(
     /// at its start and is not affected.
     /// </summary>
     /// <param name="providerId">Id of the stored provider</param>
-    public Task<DeleteLlmProviderResult> DeleteAsync(string providerId, CancellationToken cancellationToken) =>
-        repository.RemoveProviderAsync(providerId, cancellationToken);
+    public async Task<DeleteLlmProviderResult> DeleteAsync(string providerId, CancellationToken cancellationToken) =>
+        (await repository.ReadProviderAsync(providerId, cancellationToken))?.IsShared == true
+            ? DeleteLlmProviderResult.ManagedElsewhere
+            : await repository.RemoveProviderAsync(providerId, cancellationToken);
 }

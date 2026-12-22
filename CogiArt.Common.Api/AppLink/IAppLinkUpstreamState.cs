@@ -3,9 +3,14 @@
 namespace CogiArt.Common.Api.AppLink;
 
 /// <summary>
-/// Tells the source side whether this app is itself linked to another source; then it hands out no link code (no chains).
+/// Tells whether this app is itself linked to a source: the source side then hands out no link code (no chains), and the LLM area
+/// refuses to change what is managed at the source.
 /// </summary>
 public interface IAppLinkUpstreamState
 {
+    /// <summary>True from the connect on, also while the owner has not yet confirmed the preview.</summary>
     Task<bool> IsLinkedAsync(CancellationToken cancellationToken);
+
+    /// <summary>True once the source's providers were taken over: a new provider with a key is then entered at the source.</summary>
+    Task<bool> IsManagedElsewhereAsync(CancellationToken cancellationToken);
 }

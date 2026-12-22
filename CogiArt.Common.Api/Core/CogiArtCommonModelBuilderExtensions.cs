@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Llm;
@@ -22,7 +23,8 @@ namespace CogiArt.Common.Api.Core;
 /// the Auth tables only with <see cref="CogiArtCommonAreas.Auth"/>, passed exactly when <c>CogiArtCommonOptions.Auth.Enabled</c> is on;
 /// the Devices tables only with <see cref="CogiArtCommonAreas.Devices"/>, passed exactly when <c>CogiArtCommonOptions.Devices.Enabled</c> is on;
 /// the McpClient tables only with <see cref="CogiArtCommonAreas.McpClient"/>, passed exactly when <c>CogiArtCommonOptions.McpClient.Enabled</c> is on.
-/// The table of the connected apps only with <see cref="CogiArtCommonAreas.AppLinkSource"/>, passed exactly when <c>CogiArtCommonOptions.AppLink.SourceEnabled</c> is on.
+/// The table of the connected apps only with <see cref="CogiArtCommonAreas.AppLinkSource"/>, passed exactly when <c>CogiArtCommonOptions.AppLink.SourceEnabled</c> is on; the table of the own source only with <see cref="CogiArtCommonAreas.AppLinkLinked"/>,
+/// passed exactly when <c>CogiArtCommonOptions.AppLink.LinkedEnabled</c> is on.
 /// Flags and switches must agree, because the services of an area query its tables and an app without the area needs none of them.
 /// </summary>
 /// <param name="modelBuilder">The app's model builder</param>
@@ -65,6 +67,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.AppLinkSource))
         {
             AppLinkSourceModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.AppLinkLinked))
+        {
+            AppLinkLinkedModelConfiguration.Apply(modelBuilder);
         }
 
         return modelBuilder;

@@ -8,7 +8,7 @@ namespace CogiArt.Common.Api.Core;
 /// speech area is on by default, so leaving it out is an opt-out); the LLM tables only with <see cref="Llm"/>; the MCP token table only with <see cref="Mcp"/>;
 /// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>; the Devices tables only with
 /// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>; the table of the
-/// connected apps only with <see cref="AppLinkSource"/>.
+/// connected apps only with <see cref="AppLinkSource"/>; the table of the own source only with <see cref="AppLinkLinked"/>.
 /// </summary>
 [Flags]
 public enum CogiArtCommonAreas
@@ -21,4 +21,5 @@ public enum CogiArtCommonAreas
     Devices = 16,
     McpClient = 32,
     AppLinkSource = 64,
+    AppLinkLinked = 128,
 }
