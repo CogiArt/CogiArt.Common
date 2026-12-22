@@ -6,4 +6,6 @@ export interface BarGalleryEntry {
   readonly role: KcBarRoleName;
   readonly roleName: string;
   readonly text: string;
+  readonly multiline: boolean;
+  readonly switchable: boolean;
 }

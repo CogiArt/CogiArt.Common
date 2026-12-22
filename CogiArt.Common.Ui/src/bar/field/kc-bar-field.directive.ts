@@ -5,6 +5,7 @@
  * everything else (paste, drop, unknown or mismatching input, programmatic writes) is Foreign. In keeping mode foreign text stays in the
  * field; in diverting mode it is cancelled, the field is rewritten to the text after it and the insertion is handed out. The directive
  * never writes the app's text: an app write is announced with adopt() and only tagged, a restore is announced with textRestored.
+ * It marks its element with the class kc-bar-field, which the bar frame styles as the pill field.
  * @param kcBarField - The app's current text of the field; a change no event explains is a programmatic write
  * @param kcBarForeign - What happens to foreign text: 'keep' leaves it in the field, 'divert' cancels it
  * @param typedChange - The field text after a change the person really typed
@@ -50,6 +51,7 @@ import { KcBarFieldGrowth } from './kc-bar-field-growth';
 @Directive({
   selector: 'input[kcBarField], textarea[kcBarField]',
   host: {
+    class: 'kc-bar-field',
     '(beforeinput)': 'onBeforeInput($event)',
     '(input)': 'onInput($event)',
     '(focus)': 'clearAnnouncements()',

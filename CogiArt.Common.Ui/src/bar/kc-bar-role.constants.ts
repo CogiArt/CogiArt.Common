@@ -2,7 +2,7 @@
 
 /**
  * The three neutral roles of the bar with, in this one place, the stripe token, the stripe class and the icon component of each role.
- * The stripe class is styled in kc-bar.component.scss from the token named here.
+ * The class (the name keeps its older word stripe) colours the border of the bar row and the circle from the token named here.
  */
 import { KcIconBrainComponent } from './icons/kc-icon-brain.component';
 import { KcIconEarComponent } from './icons/kc-icon-ear.component';

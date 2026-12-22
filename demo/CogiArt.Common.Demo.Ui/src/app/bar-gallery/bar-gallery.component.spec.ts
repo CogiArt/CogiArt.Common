@@ -17,9 +17,12 @@ const ROLE_CLASSES = ['kc-bar-role-listen', 'kc-bar-role-write', 'kc-bar-role-co
 describe('BarGalleryComponent', () => {
   let fixture: ComponentFixture<BarGalleryComponent>;
 
+  afterEach(() => fixture.nativeElement.remove());
+
   const render = async (params: BarGalleryParams): Promise<HTMLElement> => {
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     fixture = TestBed.createComponent(BarGalleryComponent);
+    document.body.appendChild(fixture.nativeElement);
     fixture.componentRef.setInput('params', params);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -47,33 +50,49 @@ describe('BarGalleryComponent', () => {
   });
 
   it('renders three real kc-bar, one per role, listen then write then conduct, each with dummy text', async () => {
-    const element = await render({ active: true, theme: 'light', hint: false });
+    const element = await render({ active: true, theme: 'light', hint: false, narrow: false });
 
     const rows = Array.from(element.querySelectorAll('kc-bar .kc-bar-row'));
     expect(rows).toHaveLength(3);
     rows.forEach((row, index) => expect(row.classList).toContain(ROLE_CLASSES[index]));
-    for (const field of Array.from(element.querySelectorAll<HTMLTextAreaElement>('kc-bar textarea'))) {
+    for (const field of Array.from(element.querySelectorAll<HTMLInputElement>('kc-bar .form-control'))) {
       expect(field.value.length).toBeGreaterThan(0);
     }
     expect(element.querySelectorAll('kc-bar .kc-bar-microphone')).toHaveLength(3);
   });
 
+  it('shows every button, one switchable role icon and one multiline bar with the field focused', async () => {
+    const element = await render({ active: true, theme: 'light', hint: false, narrow: false });
+
+    expect(element.querySelectorAll('.kc-bar-grip')).toHaveLength(3);
+    expect(element.querySelectorAll('.kc-bar-fold')).toHaveLength(3);
+    expect(element.querySelectorAll('button.kc-bar-role-icon')).toHaveLength(1);
+    expect(element.querySelectorAll('.kc-bar-row-multiline')).toHaveLength(1);
+    expect(document.activeElement).toBe(element.querySelector('.kc-bar-row-multiline textarea'));
+  });
+
+  it('narrows the page only for the narrow variant', async () => {
+    const element = await render({ active: true, theme: 'light', hint: false, narrow: true });
+
+    expect(element.querySelector('main')!.classList).toContain('demo-bar-gallery-narrow');
+  });
+
   it('applies the requested theme through the theme service', async () => {
-    await render({ active: true, theme: 'dark', hint: false });
+    await render({ active: true, theme: 'dark', hint: false, narrow: false });
 
     expect(TestBed.inject(ThemeService).theme()).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
   it('without the hint every microphone is usable and no popover is open', async () => {
-    const element = await render({ active: true, theme: 'light', hint: false });
+    const element = await render({ active: true, theme: 'light', hint: false, narrow: false });
 
     expect(element.querySelectorAll('.kc-bar-microphone[aria-disabled="true"]')).toHaveLength(0);
     expect(element.querySelectorAll('.kc-bar-speech-hint-open')).toHaveLength(0);
   });
 
   it('with the hint every microphone is locked by an unreachable speech service and its popover is open', async () => {
-    const element = await render({ active: true, theme: 'light', hint: true });
+    const element = await render({ active: true, theme: 'light', hint: true, narrow: false });
 
     expect(element.querySelectorAll('.kc-bar-microphone[aria-disabled="true"]')).toHaveLength(3);
     expect(element.querySelectorAll('.kc-bar-speech-hint.kc-bar-speech-hint-open')).toHaveLength(3);

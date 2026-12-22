@@ -8,15 +8,15 @@ describe('parseBarGalleryParams', () => {
     expect(parseBarGalleryParams('?page=settings').active).toBe(false);
   });
 
-  it('is active for the bar gallery page, light and without the hint by default', () => {
-    expect(parseBarGalleryParams('?page=bar-gallery')).toEqual({ active: true, theme: 'light', hint: false });
+  it('is active for the bar gallery page, light, wide and without the hint by default', () => {
+    expect(parseBarGalleryParams('?page=bar-gallery')).toEqual({ active: true, theme: 'light', hint: false, narrow: false });
   });
 
-  it('reads the theme and the hint flag', () => {
-    expect(parseBarGalleryParams('?page=bar-gallery&theme=dark&hint=1')).toEqual({ active: true, theme: 'dark', hint: true });
+  it('reads the theme, the hint flag and the narrow flag', () => {
+    expect(parseBarGalleryParams('?page=bar-gallery&theme=dark&hint=1&narrow=1')).toEqual({ active: true, theme: 'dark', hint: true, narrow: true });
   });
 
   it('falls back to light for an unknown theme and to no hint for any other hint value', () => {
-    expect(parseBarGalleryParams('?page=bar-gallery&theme=neon&hint=yes')).toEqual({ active: true, theme: 'light', hint: false });
+    expect(parseBarGalleryParams('?page=bar-gallery&theme=neon&hint=yes&narrow=yes')).toEqual({ active: true, theme: 'light', hint: false, narrow: false });
   });
 });

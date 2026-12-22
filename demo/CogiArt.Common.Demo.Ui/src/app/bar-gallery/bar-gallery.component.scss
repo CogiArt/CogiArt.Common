@@ -14,6 +14,20 @@
   padding-block-start: calc(var(--space6xl) * 2);
 }
 
-kc-bar .form-control {
+.demo-bar-gallery-narrow {
+  max-width: calc(420px + 2 * var(--spaceXl));
+  padding-inline: var(--spaceXl);
+}
+
+.demo-bar-gallery-field {
   flex: 1 1 auto;
+  min-width: 0;
+}
+
+.demo-bar-gallery-field,
+.demo-bar-gallery-field:focus,
+.demo-bar-gallery-field:disabled {
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
