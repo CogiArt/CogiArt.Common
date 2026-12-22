@@ -1,0 +1,83 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Tests.Auth;
+using CogiArt.Common.Api.Tests.Integration;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.AppLink;
+
+/// <summary>
+/// Both sides on the library's own Auth area: they map with its scheme, demand its fresh sign-in on the sensitive routes and leave no
+/// owner route without the recovery gate. Nothing is started, only the routes are inspected.
+/// </summary>
+[TestFixture]
+public class AppLinkLibraryAuthTests
+{
+    [Test]
+    public void The_source_demands_the_library_fresh_sign_in_for_a_code()
+    {
+        using var app = Build(options =>
+        {
+            options.AppLink.SourceEnabled = true;
+            AppLinkSourceHost.Valid(options.AppLink);
+        });
+        app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
+
+        ShouldBeProtected(app, ["POST api/app-link/codes"]);
+    }
+
+    [Test]
+    public void The_linked_side_demands_the_library_fresh_sign_in_to_connect_and_apply()
+    {
+        using var app = Build(options =>
+        {
+            options.Llm.Enabled = true;
+            options.Llm.SecretPurpose = "tests.llm.v1";
+            options.AppLink.LinkedEnabled = true;
+            options.AppLink.SecretPurpose = "tests.app-link.v1";
+            options.AppLink.AppName = AppLinkLinkedHost.AppName;
+        });
+        app.MapCogiArtCommonAppLinkLinked(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
+
+        ShouldBeProtected(app, ["POST api/app-link/source", "POST api/app-link/source/apply"]);
+    }
+
+    private static void ShouldBeProtected(WebApplication app, string[] fresh)
+    {
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToList();
+
+        endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null)
+            .Select(KcRecoveryRestriction.RouteKey)
+            .ShouldBe(fresh, ignoreOrder: true);
+        KcRecoveryRestriction.Ungated(endpoints, KcAuthOptions.DefaultSchemeName).ShouldBeEmpty();
+    }
+
+    private static WebApplication Build(Action<CogiArtCommonOptions> side)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddDbContext<FullTestDbContext>(
+            options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
+        builder.Services.AddAuthorization();
+        builder.Services.AddDataProtection();
+        builder.Services.AddSingleton<ISharedAiProviderReader>(new FakeSharedProviders());
+        builder.Services.AddSingleton<IAppLinkEvents>(new FakeAppLinkEvents());
+        builder.Services.AddCogiArtCommon<FullTestDbContext>(options =>
+        {
+            options.Speech.Enabled = false;
+            options.Auth.Enabled = true;
+            KcAuthOptionsTests.Valid(options.Auth);
+            side(options);
+        });
+        return builder.Build();
+    }
+}

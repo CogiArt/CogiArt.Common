@@ -475,6 +475,7 @@ public class AppLinkLinkedTests
         await ConnectAndApplyAsync();
         var id = (await ProvidersAsync()).Single().Id;
         await SqlAsync("UPDATE app_link_source SET protected_token = 'broken', protected_link_key = 'broken'");
+        await SqlAsync("UPDATE llm_provider_setting SET protected_api_key = 'broken'");
         (await RefreshAsync()).Problem.ShouldBe(AppLinkProblem.ReconnectNeeded);
 
         await ConnectAsync();
@@ -482,9 +483,11 @@ public class AppLinkLinkedTests
         (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Preview);
         var kept = (await ProvidersAsync()).Single();
         kept.IsShared.ShouldBeTrue();
-        Unprotect(kept).ShouldBe(ApiKey);
+        kept.ProtectedApiKey.ShouldBe("broken");
         await ApplyAsync((await PreviewAsync()).ContentTag);
-        (await ProvidersAsync()).Single().Id.ShouldBe(id);
+        var restored = (await ProvidersAsync()).Single();
+        restored.Id.ShouldBe(id);
+        Unprotect(restored).ShouldBe(ApiKey);
         (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
     }
 
@@ -546,6 +549,16 @@ public class AppLinkLinkedTests
             options.AppLink.SourceEnabled = true;
             AppLinkSourceHost.Valid(options.AppLink);
         }).ShouldContain(KcAppLinkOptions.BothRolesMessage);
+    }
+
+    [Test]
+    public async Task A_linked_app_cannot_keep_the_table_of_connected_apps_in_its_model()
+    {
+        await using var context = new FullTestDbContext(
+            new DbContextOptionsBuilder<FullTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
+
+        CogiArtCommonModelCheck.Mismatches(context.Model, speechEnabled: true, llmEnabled: true, appLinkLinkedEnabled: true)
+            .ShouldContain(CogiArtCommonModelCheck.AppLinkSourceTablesWithoutAreaMessage);
     }
 
     private void MapFailure(Action<WebApplication> map) =>

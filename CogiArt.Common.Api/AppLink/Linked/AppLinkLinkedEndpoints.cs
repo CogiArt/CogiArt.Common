@@ -38,39 +38,38 @@ public static class AppLinkLinkedEndpoints
         configure = KcOwnerEndpoints.Marked<RouteHandlerBuilder>((builder, kind) =>
         {
             AppLinkOwnerRoutes.Pin(builder, ownerScheme);
+            builder.AddEndpointFilter(async (context, next) =>
+            {
+                context.HttpContext.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+                return await next(context);
+            });
             appRules(builder, kind);
         });
 
-        var group = routes.MapGroup(string.Empty);
-        group.AddEndpointFilter(async (context, next) =>
-        {
-            context.HttpContext.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
-            return await next(context);
-        });
         configure(
-            group.MapGet(AppLinkRoutes.Source, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
+            routes.MapGet(AppLinkRoutes.Source, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
                 service.StatusAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
-        var connect = group.MapPost(AppLinkRoutes.Source, ConnectAsync);
+        var connect = routes.MapPost(AppLinkRoutes.Source, ConnectAsync);
         configure(connect, KcEndpointKind.SecretWrite);
         connect.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(connect, freshSignIn);
 
-        configure(group.MapGet(AppLinkRoutes.SourcePreview, PreviewAsync), KcEndpointKind.Read);
+        configure(routes.MapGet(AppLinkRoutes.SourcePreview, PreviewAsync), KcEndpointKind.Read);
 
-        var apply = group.MapPost(AppLinkRoutes.SourceApply, ApplyAsync);
+        var apply = routes.MapPost(AppLinkRoutes.SourceApply, ApplyAsync);
         configure(apply, KcEndpointKind.Destructive);
         apply.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(apply, freshSignIn);
 
         configure(
-            group.MapPost(AppLinkRoutes.SourceRefresh, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
+            routes.MapPost(AppLinkRoutes.SourceRefresh, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
                 service.RefreshAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
-            group.MapDelete(AppLinkRoutes.Source, async (AppLinkLinkedService service, CancellationToken cancellationToken) =>
+            routes.MapDelete(AppLinkRoutes.Source, async (AppLinkLinkedService service, CancellationToken cancellationToken) =>
                 await service.DisconnectAsync(cancellationToken) ? Results.NoContent() : Results.NotFound()),
             KcEndpointKind.Destructive);
         return routes;
