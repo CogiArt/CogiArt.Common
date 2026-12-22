@@ -8,6 +8,7 @@
 import { KC_SHELL_PROTOCOL } from './kc-shell-bridge.constants';
 import {
   KC_SHELL_OPEN_FAILED,
+  KC_SHELL_SWITCH_FAILED,
   KcShellHandOverMode,
   KcShellHandOverStatus,
   KcShellMessageType,
@@ -51,7 +52,7 @@ function runsOf(value: unknown): KcShellRun[] | null {
 
 export function parseShellMessage(data: unknown): KcShellMessage | null {
   if (!isFields(data) || data['kc'] !== KC_SHELL_PROTOCOL) return null;
-  const { type, id, self, from, mode, status, page, section, role } = data;
+  const { type, id, self, from, to, mode, status, page, section, role } = data;
   switch (type) {
     case KcShellMessageType.FOLDED:
       return { type };
@@ -73,6 +74,8 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     }
     case KcShellMessageType.OPEN_RESULT:
       return isRole(role) && status === KC_SHELL_OPEN_FAILED ? { type, role, status, reason: textOrNull(data['reason']) } : null;
+    case KcShellMessageType.SWITCH_RESULT:
+      return (isRole(to) || to === '') && status === KC_SHELL_SWITCH_FAILED ? { type, to: isRole(to) ? to : null, status, reason: textOrNull(data['reason']) } : null;
     default:
       return null;
   }

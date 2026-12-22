@@ -4,6 +4,8 @@
  * Limits, deadlines and reserved addresses of the hand-over of bar text (shell contract 2).
  */
 export const KC_HANDOVER_PATH = '/bar/__handover';
+export const KC_SWITCH_PATH = '/bar/__switch';
+export const KC_SWITCH_TO_PARAM = 'to';
 export const KC_HANDOVER_RESULT_PATH = '/bar/__handover-result';
 export const KC_HANDOVER_ID_PARAM = 'id';
 export const KC_HANDOVER_STATUS_PARAM = 'status';

@@ -7,12 +7,13 @@
  * @param listening - start ran in a page that can take part
  * @param self - The role of this page's app as the shell last named it, or null before the first roles message
  * @param roles - The installed apps as the shell last listed them, or null before the first roles message
+ * @param switchesRole - The shell announced that it switches the role on request
  * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell
  * @param listener - Receives every known message until the returned function is called
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
-import { kcShellContract } from './kc-shell-host.helper';
+import { kcShellContract, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
@@ -51,6 +52,10 @@ export class KcShellBridgeService {
 
   requestRoles(): void {
     this.navigate(KC_SHELL_ROLES_PATH);
+  }
+
+  switchesRole(): boolean {
+    return kcShellSwitchesRole(this.view);
   }
 
   navigate(path: string): void {

@@ -18,6 +18,22 @@ describe('parseShellMessage', () => {
     expect(parseShellMessage(data)).toBeNull();
   });
 
+  it('reads a failed switch with and without a reason', () => {
+    expect(parseShellMessage({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed', reason: 'unavailable' })).toEqual({ type: 'switch-result', to: 'listen', status: 'failed', reason: 'unavailable' });
+    expect(parseShellMessage({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed' })).toEqual({ type: 'switch-result', to: 'listen', status: 'failed', reason: null });
+  });
+
+  it('reads an invalid switch whose target Ianus left empty', () => {
+    expect(parseShellMessage({ kc: 2, type: 'switch-result', to: '', status: 'failed', reason: 'invalid' })).toEqual({ type: 'switch-result', to: null, status: 'failed', reason: 'invalid' });
+  });
+
+  it.each([
+    ['an unknown role', { to: 'dance', status: 'failed' }],
+    ['another status', { to: 'listen', status: 'taken' }],
+  ])('ignores a switch result with %s', (_label, fields) => {
+    expect(parseShellMessage({ kc: 2, type: 'switch-result', ...fields })).toBeNull();
+  });
+
   it('reads folded and ignores unknown fields', () => {
     expect(parseShellMessage({ kc: 2, type: 'folded', extra: 1 })).toEqual({ type: 'folded' });
   });

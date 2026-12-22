@@ -35,5 +35,10 @@
   "bar.role-switch": "{{role}}, change role",
   "bar.send": "Send",
   "bar.stop": "Stop",
+  "bar.switch-busy": "{{name}} is busy right now.",
+  "bar.switch-failed": "Switching to {{name}} did not work.",
+  "bar.switch-not-front": "You can only switch to {{name}} from the window in front.",
+  "bar.switch-not-switched": "Switching did not work.",
+  "bar.switch-unavailable": "{{name}} is not available right now.",
   "bar.uncorrected": "Not corrected"
 }

@@ -35,5 +35,10 @@
   "bar.role-switch": "{{role}}, cambia ruolo",
   "bar.send": "Invia",
   "bar.stop": "Ferma",
+  "bar.switch-busy": "{{name}} è occupato.",
+  "bar.switch-failed": "Il passaggio a {{name}} non è riuscito.",
+  "bar.switch-not-front": "Puoi passare a {{name}} solo dalla finestra in primo piano.",
+  "bar.switch-not-switched": "Il cambio non è riuscito.",
+  "bar.switch-unavailable": "{{name}} non è disponibile al momento.",
   "bar.uncorrected": "Non corretto"
 }

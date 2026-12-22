@@ -194,3 +194,27 @@ describe('KcBarRunTracker', () => {
     });
   });
 });
+
+describe('KcBarRunTracker and surrogate pairs', () => {
+  it('keeps a replaced character whole in one run', () => {
+    const tracker = new KcBarRunTracker();
+    tracker.reset('a\u{1F600}', KcBarOrigin.TYPED);
+
+    tracker.replaceByComparison('a\u{1F601}', KcBarOrigin.FOREIGN);
+
+    expect(tracker.runs()).toEqual([
+      { origin: KcBarOrigin.TYPED, text: 'a' },
+      { origin: KcBarOrigin.FOREIGN, text: '\u{1F601}' },
+    ]);
+  });
+
+  it('does not split a character when a deletion is ambiguous', () => {
+    const tracker = new KcBarRunTracker();
+    tracker.reset('\u{1F600}', KcBarOrigin.FOREIGN);
+    tracker.replace(2, 2, '\u{1F600}', KcBarOrigin.TYPED);
+
+    tracker.replaceByComparison('\u{1F600}', KcBarOrigin.FOREIGN);
+
+    expect(tracker.runs().every((run) => run.text === '\u{1F600}')).toBe(true);
+  });
+});

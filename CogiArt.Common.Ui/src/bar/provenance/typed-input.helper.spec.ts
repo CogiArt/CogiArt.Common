@@ -87,3 +87,13 @@ describe('typed input rules', () => {
     expect(splitInsertion(previous as string, next as string)).toEqual(expected);
   });
 });
+
+describe('splitInsertion and surrogate pairs', () => {
+  it.each([
+    ['another character with the same high surrogate', 'a\u{1F600}', 'a\u{1F601}', { before: 'a', inserted: '\u{1F601}', after: '' }],
+    ['a character before one with the same high surrogate', '\u{1F600}', '\u{1F601}\u{1F600}', { before: '', inserted: '\u{1F601}', after: '\u{1F600}' }],
+    ['another character with the same low surrogate', '\u{1F600}b', '\u{1F200}b', { before: '', inserted: '\u{1F200}', after: 'b' }],
+  ])('never cuts inside a character: %s', (_name, previous, next, expected) => {
+    expect(splitInsertion(previous, next)).toEqual(expected);
+  });
+});

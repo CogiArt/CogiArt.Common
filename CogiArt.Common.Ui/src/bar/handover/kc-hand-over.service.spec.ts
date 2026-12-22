@@ -360,4 +360,188 @@ describe('KcHandOverService', () => {
     expect(host.bar().handOut()).toEqual([{ origin: 'Dictated', text: 'spoken' }]);
   });
 
+  describe('switching the role', () => {
+    const entry = (role: string, state = 'answers', handover = true) => ({ role, name: role.toUpperCase(), state, handover });
+    const listRoles = async (self: string, roles: ReturnType<typeof entry>[]): Promise<void> => {
+      shell.post({ kc: 2, type: 'roles', self, roles });
+      await settle();
+    };
+    const start = async (switchesRole: unknown): Promise<void> => {
+      setup(fakeShell(2, true, switchesRole));
+      await settle(300);
+      shell.navigations.length = 0;
+    };
+    const all = [entry('listen', 'answers', false), entry('write'), entry('conduct', 'silent')];
+
+    it('lists every answering role, its own first, also without hand-over', async () => {
+      await start(true);
+      await listRoles('write', all);
+
+      expect(service.switchableRoles()).toEqual(['write', 'listen']);
+    });
+
+    it.each([
+      ['without the property', undefined],
+      ['with false', false],
+      ['with a text', 'true'],
+    ])('lists nothing and navigates nowhere in a shell %s', async (_label, value) => {
+      await start(value);
+      await listRoles('write', all);
+
+      service.switchTo('listen');
+
+      expect(service.switchableRoles()).toEqual([]);
+      expect(shell.navigations).toEqual([]);
+    });
+
+    it('lists nothing before the shell named the roles', async () => {
+      await start(true);
+
+      expect(service.switchableRoles()).toEqual([]);
+    });
+
+    it('loads the switch address for a listed role and leaves the field alone', async () => {
+      await start(true);
+      await listRoles('write', all);
+      type('stays');
+
+      service.switchTo('listen');
+
+      expect(shell.navigations).toEqual(['/bar/__switch?to=listen']);
+      expect(element.value).toBe('stays');
+    });
+
+    it.each([
+      ['its own role', 'write'],
+      ['a silent role', 'conduct'],
+    ] as const)('does not load anything for %s', async (_label, role) => {
+      await start(true);
+      await listRoles('write', all);
+
+      service.switchTo(role);
+
+      expect(shell.navigations).toEqual([]);
+    });
+
+    it.each([
+      ['not-front', 'bar.switch-not-front'],
+      ['unavailable', 'bar.switch-unavailable'],
+      ['busy', 'bar.switch-busy'],
+      ['something-new', 'bar.switch-failed'],
+      [undefined, 'bar.switch-failed'],
+    ])('shows why the switch failed: %s', async (reason, key) => {
+      await start(true);
+      await listRoles('write', all);
+      service.switchTo('listen');
+
+      shell.post({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed', reason });
+      await settle();
+
+      expect(service.failureKey()).toBe(key);
+      expect(service.failureParams()).toEqual({ name: 'LISTEN' });
+    });
+
+    it('uses the nameless text when the role is not listed', async () => {
+      await start(true);
+
+      shell.post({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed', reason: 'busy' });
+      await settle();
+
+      expect(service.failureKey()).toBe('bar.switch-not-switched');
+    });
+
+    it('uses the nameless text for an invalid switch without a target', async () => {
+      await start(true);
+      await listRoles('write', all);
+
+      shell.post({ kc: 2, type: 'switch-result', to: '', status: 'failed', reason: 'invalid' });
+      await settle();
+
+      expect(service.failureKey()).toBe('bar.switch-not-switched');
+    });
+
+    describe('pressRole', () => {
+      const both = [entry('listen'), entry('write'), entry('conduct', 'answers', false)];
+      const ready = async (switchesRole: unknown = true): Promise<void> => {
+        await start(switchesRole);
+        await listRoles('write', both);
+      };
+
+      it('switches when the field is empty', async () => {
+        await ready();
+
+        await expect(service.pressRole(host.bar(), 'listen')).resolves.toBe('switched');
+
+        expect(shell.navigations).toEqual(['/bar/__switch?to=listen']);
+      });
+
+      it('moves the text when there is some', async () => {
+        await ready();
+        type('Where');
+
+        const outcome = service.pressRole(host.bar(), 'listen');
+        await settle();
+
+        expect(sent()).toMatchObject({ to: 'listen', mode: 'move' });
+        await answer('taken');
+        await expect(outcome).resolves.toBe('taken');
+        expect(element.value).toBe('');
+      });
+
+      it('switches and keeps the text for a target that takes none', async () => {
+        await ready();
+        type('stays');
+
+        await expect(service.pressRole(host.bar(), 'conduct')).resolves.toBe('switched');
+
+        expect(shell.navigations).toEqual(['/bar/__switch?to=conduct']);
+        expect(element.value).toBe('stays');
+      });
+
+      it('moves a dictation that was still running when the role was pressed', async () => {
+        await ready();
+        host.speech.set(microphone());
+        phase.set('recording');
+        TestBed.tick();
+
+        void service.pressRole(host.bar(), 'listen');
+        await settle();
+        transcripts.next({ text: 'spoken', origin: KcBarOrigin.DICTATED } as unknown as RecognisedSpeech);
+        phase.set('idle');
+        await settle();
+
+        expect(sent()).toMatchObject({ mode: 'move' });
+      });
+
+      it('stays the old way in a shell that cannot switch', async () => {
+        await ready(false);
+
+        await expect(service.pressRole(host.bar(), 'listen')).resolves.toBe('empty');
+
+        expect(shell.navigations).toEqual([]);
+      });
+
+      it('does nothing while a hand-over runs', async () => {
+        await ready();
+        type('Where');
+        void service.send(host.bar(), 'listen', 'send');
+        await settle();
+
+        await expect(service.pressRole(host.bar(), 'conduct')).resolves.toBe('busy');
+
+        expect(shell.navigations).toHaveLength(1);
+      });
+    });
+
+    it('clears an earlier failure when switching again', async () => {
+      await start(true);
+      await listRoles('write', all);
+      shell.post({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed' });
+      await settle();
+
+      service.switchTo('listen');
+
+      expect(service.failureKey()).toBeNull();
+    });
+  });
 });

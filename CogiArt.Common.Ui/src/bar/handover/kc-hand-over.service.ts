@@ -12,15 +12,22 @@
  * @param failureKey - i18n key of why the last hand-over did not happen, or null
  * @param failureParams - The values of that text (the name of the other app)
  * @param availableRoles - The roles a text can go to, this page's own first, for guessRole; empty before the shell listed them
+ * @param switchableRoles - The roles the shell can switch to without a text: every answering one, this page's own first, also
+ *   without handover; empty unless the shell announces switchesRole. An app switches with an empty field and sends a move otherwise
+ * @param pressRole - The role symbol was used: an empty field (after a running recording) or a target that takes no text switches
+ *   the role (result switched, the text stays here), otherwise the text is moved; a shell that cannot switch always moves
+ * @param switchTo - Loads the switch address for one of switchableRoles; the shell cancels it and reports only a failure, which
+ *   appears in failureKey and failureParams
  */
 import { ApplicationRef, computed, effect, EnvironmentInjector, inject, Injectable, signal } from '@angular/core';
-import { KcShellBridgeService, KcShellHandOverModeName, KcShellHandOverStatus, KcShellMessageType, KcShellRoleState } from '../../core';
+import { KcShellBridgeService, KcShellHandOverMode, KcShellHandOverModeName, KcShellHandOverStatus, KcShellMessageType, KcShellRoleState } from '../../core';
 import { SpeechInputController } from '../../speech/input/speech-input.controller';
 import { KcBarRoleName } from '../kc-bar-role.type';
 import { KC_BAR_PHASE_IDLE, KC_BAR_PHASE_RECORDING, KC_BAR_PHASE_STARTING } from '../kc-bar.constants';
 import { runsText } from '../provenance/kc-bar-run-text.helper';
 import { handOverAddress, withinHandOverLimits } from './hand-over-address.helper';
-import { KC_HANDOVER_DICTATION_TIMEOUT_MS, KC_HANDOVER_RESULT_TIMEOUT_MS } from './kc-hand-over.constants';
+import { KC_HANDOVER_DICTATION_TIMEOUT_MS, KC_HANDOVER_RESULT_TIMEOUT_MS, KC_SWITCH_PATH, KC_SWITCH_TO_PARAM } from './kc-hand-over.constants';
+import { KC_SWITCH_FAILED_KEY, KC_SWITCH_FAILURE_KEYS, KC_SWITCH_NAMELESS_KEY } from './kc-switch-failure-keys.constants';
 import { KC_HANDOVER_FAILURE_KEYS, KC_HANDOVER_NAMELESS_KEY, KC_HANDOVER_NAMELESS_REASONS } from './kc-hand-over-failure-keys.constants';
 import { KC_HANDOVER_ID } from './kc-hand-over-id.token';
 import { KcHandOverOutcome } from './kc-hand-over-outcome.type';
@@ -52,6 +59,44 @@ export class KcHandOverService {
     return [self, ...others.map((entry) => entry.role)];
   });
 
+  readonly switchableRoles = computed<readonly KcBarRoleName[]>(() => {
+    const self = this.bridge.self();
+    const roles = this.bridge.roles();
+    if (self === null || roles === null || !this.bridge.switchesRole()) return [];
+    const others = roles.filter((entry) => entry.role !== self && entry.state === KcShellRoleState.ANSWERS);
+    return [self, ...others.map((entry) => entry.role)];
+  });
+
+  constructor() {
+    this.bridge.onMessage((message) => {
+      if (message.type === KcShellMessageType.SWITCH_RESULT) this.failSwitch(message.to, message.reason);
+    });
+  }
+
+  switchTo(to: KcBarRoleName): void {
+    if (this.running() || to === this.bridge.self() || !this.switchableRoles().includes(to)) return;
+    this.clearFailure();
+    this.bridge.navigate(`${KC_SWITCH_PATH}?${KC_SWITCH_TO_PARAM}=${to}`);
+  }
+
+  async pressRole(source: KcHandOverSource, to: KcBarRoleName, targetName?: string): Promise<KcHandOverOutcome> {
+    if (!this.bridge.listening()) return KcHandOverResults.UNSUPPORTED;
+    if (this.running()) return KcHandOverReasons.BUSY;
+    if (to !== this.bridge.self() && this.switchableRoles().includes(to)) {
+      const takesNoText = this.bridge.roles()?.find((entry) => entry.role === to)?.handover === false;
+      const empty = takesNoText ? true : await this.fieldEmpty(source);
+      if (empty === null) {
+        this.fail(KcHandOverReasons.SPEECH_TIMEOUT, to, targetName);
+        return KcHandOverReasons.SPEECH_TIMEOUT;
+      }
+      if (empty) {
+        this.switchTo(to);
+        return KcHandOverResults.SWITCHED;
+      }
+    }
+    return this.send(source, to, KcShellHandOverMode.MOVE, targetName);
+  }
+
   async send(source: KcHandOverSource, to: KcBarRoleName, mode: KcShellHandOverModeName, targetName?: string): Promise<KcHandOverOutcome> {
     if (!this.bridge.listening()) return KcHandOverResults.UNSUPPORTED;
     if (this.running()) return KcHandOverReasons.BUSY;
@@ -69,6 +114,18 @@ export class KcHandOverService {
   clearFailure(): void {
     this.failure.set(null);
     this.params.set(NO_PARAMS);
+  }
+
+  private async fieldEmpty(source: KcHandOverSource): Promise<boolean | null> {
+    const speech = source.speech();
+    this.running.set(true);
+    this.clearFailure();
+    try {
+      if (speech !== null && !(await this.dictationArrived(speech))) return null;
+      return runsText(source.handOut()) === '';
+    } finally {
+      this.running.set(false);
+    }
   }
 
   private async attempt(source: KcHandOverSource, to: KcBarRoleName, mode: KcShellHandOverModeName): Promise<KcHandOverOutcome> {
@@ -133,6 +190,14 @@ export class KcHandOverService {
 
   private isResult(outcome: KcHandOverOutcome): outcome is (typeof KcHandOverResults)[keyof typeof KcHandOverResults] {
     return (Object.values(KcHandOverResults) as readonly string[]).includes(outcome);
+  }
+
+  private failSwitch(to: KcBarRoleName | null, reason: string | null): void {
+    const name = this.bridge.roles()?.find((entry) => entry.role === to)?.name;
+    this.params.set(name === undefined ? NO_PARAMS : { name });
+    const known = reason !== null && Object.hasOwn(KC_SWITCH_FAILURE_KEYS, reason);
+    const named = known ? KC_SWITCH_FAILURE_KEYS[reason] : KC_SWITCH_FAILED_KEY;
+    this.failure.set(name === undefined ? KC_SWITCH_NAMELESS_KEY : named);
   }
 
   private fail(reason: KcHandOverReason, to: KcBarRoleName, targetName: string | undefined): void {

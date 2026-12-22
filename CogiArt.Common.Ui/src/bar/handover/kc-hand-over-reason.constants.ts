@@ -20,4 +20,4 @@ export const KcHandOverReasons = {
   FAILED: 'failed',
 } as const;
 
-export const KcHandOverResults = { TAKEN: 'taken', EMPTY: 'empty', UNSUPPORTED: 'unsupported' } as const;
+export const KcHandOverResults = { TAKEN: 'taken', EMPTY: 'empty', UNSUPPORTED: 'unsupported', SWITCHED: 'switched' } as const;

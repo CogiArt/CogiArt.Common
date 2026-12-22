@@ -13,6 +13,7 @@
  */
 import { CompositionState } from './composition-state.interface';
 import { TextInsertion } from './text-insertion.interface';
+import { splitsCharacter } from './splits-character.helper';
 import {
   COMPOSITION_INPUT_TYPES,
   INSERT_TEXT_INPUT_TYPE,
@@ -51,10 +52,16 @@ export function splitInsertion(previous: string, next: string): TextInsertion {
   while (start < previous.length && start < next.length && previous[start] === next[start]) {
     start++;
   }
+  if (splitsCharacter(previous, start) || splitsCharacter(next, start)) {
+    start--;
+  }
 
   let end = 0;
   while (end < previous.length - start && end < next.length - start && previous[previous.length - 1 - end] === next[next.length - 1 - end]) {
     end++;
+  }
+  if (end > 0 && (splitsCharacter(previous, previous.length - end) || splitsCharacter(next, next.length - end))) {
+    end--;
   }
 
   return { before: next.slice(0, start), inserted: next.slice(start, next.length - end), after: next.slice(next.length - end) };

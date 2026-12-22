@@ -4,6 +4,7 @@
  * A stand-in window of the client shell for specs: the marker, the webview message channel and a record of the navigations.
  * @param contract - Contract version of the marker; null leaves the marker out
  * @param withWebview - False leaves out window.chrome.webview
+ * @param switchesRole - Value of the marker's switchesRole property; omitted leaves it out
  */
 import { KC_SHELL_MARKER } from '../core/shell/kc-shell.constants';
 
@@ -15,7 +16,7 @@ export interface FakeShell {
   post(data: unknown): void;
 }
 
-export function fakeShell(contract: number | null = 2, withWebview = true): FakeShell {
+export function fakeShell(contract: number | null = 2, withWebview = true, switchesRole?: unknown): FakeShell {
   const listeners = new Set<(event: { data: unknown }) => void>();
   const navigations: string[] = [];
   const events: string[] = [];
@@ -28,7 +29,7 @@ export function fakeShell(contract: number | null = 2, withWebview = true): Fake
       },
     },
   };
-  if (contract !== null) view[KC_SHELL_MARKER] = Object.freeze({ contract });
+  if (contract !== null) view[KC_SHELL_MARKER] = Object.freeze(switchesRole === undefined ? { contract } : { contract, switchesRole });
   if (withWebview) {
     view['chrome'] = {
       webview: {

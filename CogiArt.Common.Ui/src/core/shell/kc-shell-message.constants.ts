@@ -11,6 +11,7 @@ export const KcShellMessageType = {
   FOLDED: 'folded',
   OPEN: 'open',
   OPEN_RESULT: 'open-result',
+  SWITCH_RESULT: 'switch-result',
 } as const;
 
 export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct' } as const;
@@ -20,3 +21,4 @@ export const KcShellHandOverStatus = { TAKEN: 'taken', REFUSED: 'refused' } as c
 export const KcShellOrigin = { TYPED: 'Typed', DICTATED: 'Dictated', FOREIGN: 'Foreign' } as const;
 export const KcShellPage = { SETTINGS: 'settings', PROFILE: 'profile' } as const;
 export const KC_SHELL_OPEN_FAILED = 'failed';
+export const KC_SHELL_SWITCH_FAILED = 'failed';
