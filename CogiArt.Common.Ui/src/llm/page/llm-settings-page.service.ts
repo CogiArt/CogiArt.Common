@@ -27,6 +27,8 @@
  * the page asks for it; a failed load counts as not locked in the UI only (the API still refuses every provider change).
  * A change the API refused as "managed elsewhere" (409, a linked app) gives that text instead of the call's own 409 text.
  * managedSource is the source a linked app takes its shared providers from (set by the linked card), null when unknown.
+ * sourceCardTitleKey is the title of the card that takes settings over from another app while the page has one (registered by the
+ * card with setSourceCard), so the warning of an empty page can name it; null without such a card.
  * Choosing the model of a task (setTaskModel; null = the default model) gives null or the i18n key: 409 "not usable", 404 "this
  * task or model is gone" (both reload the tasks).
  * An error the app handles itself (KC_ERROR_HANDLED_BY_APP) gives no text anywhere: a list shows no load error, a write that
@@ -140,6 +142,8 @@ export class LlmSettingsPageService {
   private readonly lockAnswered = signal(false);
   private readonly linkedSource = signal<LlmManagedSource | null>(null);
 
+  private readonly sourceCardTitleKey = signal<string | null>(null);
+
   readonly managedSource = this.linkedSource.asReadonly();
 
   readonly providers = this.providerList.value;
@@ -164,7 +168,9 @@ export class LlmSettingsPageService {
   readonly defaultModelProblem = computed(() => {
     const known =
       this.providerList.answered() && this.modelList.answered() && this.providerList.errorKey() === null && this.modelList.errorKey() === null;
-    return known ? defaultModelProblem(this.providers(), this.models(), this.allowKeyOverPlainHttp()) : null;
+    return known
+      ? defaultModelProblem(this.providers(), this.models(), this.allowKeyOverPlainHttp(), this.sourceCardTitleKey())
+      : null;
   });
   readonly defaultModelNeeded = computed(() => {
     const fallingBack = this.tasks().filter((task) => task.fallbackToDefault !== false);
@@ -174,6 +180,10 @@ export class LlmSettingsPageService {
 
   setManagedSource(source: LlmManagedSource | null): void {
     this.linkedSource.set(source);
+  }
+
+  setSourceCard(titleKey: string | null): void {
+    this.sourceCardTitleKey.set(titleKey);
   }
 
   load(): void {

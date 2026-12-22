@@ -2,11 +2,14 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Provider } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import type { Mock } from 'vitest';
+import { KC_ERROR_HANDLED_BY_APP } from '../../core';
 import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
+import { APP_HANDLED_BODY, handledByTestApp } from '../../testing/handled-by-app.testing';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
@@ -51,10 +54,10 @@ describe('KcAppLinkSourceCardComponent', () => {
   let page: LlmSettingsPageService;
   let load: Mock<() => void>;
 
-  const create = async (status: unknown = NONE): Promise<void> => {
+  const create = async (status: unknown = NONE, extra: Provider[] = []): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [HostComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation(), ...extra],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -320,7 +323,7 @@ describe('KcAppLinkSourceCardComponent', () => {
   });
 
   describe('fresh sign-in', () => {
-    it('offers the step-up form when connecting asks for it, and forgets the code', async () => {
+    it('offers the step-up form when connecting asks for it, and shows the code nowhere', async () => {
       await create();
       (await connect(CODE)).flush(null, FRESH);
       await settle(fixture);
@@ -329,6 +332,7 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(byId('kc-step-up')).not.toBeNull();
       expect(byId('kc-step-up-code')).not.toBeNull();
       expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+      expect(host.innerHTML).not.toContain(CODE);
     });
 
     it('closes the form once confirmed and asks to repeat the action', async () => {
@@ -355,6 +359,167 @@ describe('KcAppLinkSourceCardComponent', () => {
 
       expect(byId('kc-step-up')).toBeNull();
       expect(textOf(byId('kc-app-link-error'))).not.toBe('');
+    });
+  });
+
+  describe('the code over a step-up', () => {
+    const NEW_CODE = 'kc1.ANOTHER-CODE-9876543210';
+    const heldCode = (): unknown =>
+      (fixture.debugElement.query(By.directive(KcAppLinkSourceCardComponent)).componentInstance as unknown as { heldCode: () => unknown }).heldCode();
+    const askForStepUp = async (post: TestRequest, secondFactor: unknown = { totpEnabled: false }): Promise<void> => {
+      post.flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), secondFactor);
+    };
+    const confirmStepUp = async (): Promise<void> => {
+      typeInto(byId<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(byId('kc-step-up-submit'));
+      await answer(http.expectOne('/api/session/step-up'), null);
+    };
+    const repeated = (): TestRequest => http.expectOne({ method: 'POST', url: SOURCE_URL });
+
+    it('connects with the same code once the owner is confirmed, without pasting it again', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+
+      await confirmStepUp();
+      const post = repeated();
+
+      expect(post.request.body).toEqual({ code: CODE });
+      expect(post.request.urlWithParams).not.toContain(CODE);
+      expect(host.innerHTML).not.toContain(CODE);
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+      expect(byId('kc-app-link-apply')).not.toBeNull();
+      expect(heldCode()).toBeNull();
+    });
+
+    it('keeps the code while a wrong password is answered', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      typeInto(byId<HTMLInputElement>('kc-step-up-password'), 'wrong');
+      await click(byId('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null, { status: 401, statusText: 'x' });
+      await settle(fixture);
+
+      await confirmStepUp();
+
+      const post = repeated();
+      expect(post.request.body).toEqual({ code: CODE });
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+    });
+
+    it('keeps the code when the repeat asks for a fresh sign-in once more', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      await confirmStepUp();
+      await askForStepUp(repeated());
+
+      await confirmStepUp();
+
+      const post = repeated();
+      expect(post.request.body).toEqual({ code: CODE });
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+    });
+
+    it('drops the code when the repeat is refused', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      await confirmStepUp();
+
+      repeated().flush({ title: 'appLinkCodeRefused' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(heldCode()).toBeNull();
+      expect(textOf(byId('kc-app-link-error'))).toContain('new one');
+    });
+
+    it('drops the code at once on a refusal that asks for no step-up', async () => {
+      await create();
+      (await connect(CODE)).flush({ title: 'appLinkCodeRefused' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(heldCode()).toBeNull();
+    });
+
+    it('drops the code when the app answers the refusal itself', async () => {
+      await create(NONE, [{ provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp }]);
+      (await connect(CODE)).flush(APP_HANDLED_BODY, FRESH);
+      await settle(fixture);
+
+      expect(heldCode()).toBeNull();
+    });
+
+    it('drops the code when no step-up form can be offered', async () => {
+      await create();
+      (await connect(CODE)).flush(null, FRESH);
+      await settle(fixture);
+      http.expectOne(SECOND_FACTOR_URL).flush(null, { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+
+      expect(heldCode()).toBeNull();
+    });
+
+    it('drops the code and closes the form on Cancel', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+
+      await click(byId('kc-app-link-connect-cancel'));
+
+      expect(byId('kc-step-up')).toBeNull();
+      expect(byId('kc-app-link-connect-cancel')).toBeNull();
+      expect(textOf(byId('kc-app-link-error'))).toBe('');
+      expect(heldCode()).toBeNull();
+    });
+
+    it('sends only the newer code after a second paste', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      await askForStepUp(await connect(NEW_CODE));
+
+      await confirmStepUp();
+
+      const post = repeated();
+      expect(post.request.body).toEqual({ code: NEW_CODE });
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+    });
+
+    it('drops the code and closes the form on Disconnect', async () => {
+      await createActive({ ...ACTIVE, problem: 'ReconnectNeeded' });
+      await askForStepUp(await connect(CODE));
+      mockModal(Promise.resolve(true));
+
+      await click(byId('kc-app-link-disconnect'));
+
+      expect(byId('kc-step-up')).toBeNull();
+      expect(heldCode()).toBeNull();
+      http.expectOne({ method: 'DELETE', url: SOURCE_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), NONE);
+    });
+
+    it('drops the code with the card', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      const card = fixture.debugElement.query(By.directive(KcAppLinkSourceCardComponent)).componentInstance as unknown as {
+        heldCode: () => unknown;
+      };
+
+      fixture.destroy();
+
+      expect(card.heldCode()).toBeNull();
+    });
+
+    it('offers no Cancel for a step-up of Use these', async () => {
+      await createPreview();
+      await click(byId('kc-app-link-apply'));
+      await askForStepUp(http.expectOne(APPLY_URL));
+
+      expect(byId('kc-app-link-connect-cancel')).toBeNull();
     });
   });
 

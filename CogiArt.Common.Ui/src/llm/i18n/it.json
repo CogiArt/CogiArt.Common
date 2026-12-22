@@ -147,6 +147,8 @@
   "ai-settings.readiness.key-unreadable": "la chiave salvata del fornitore «{{provider}}» (modello predefinito «{{model}}») non è più leggibile. Inseriscila di nuovo nella scheda «Fornitori» con l'icona della matita.",
   "ai-settings.readiness.model-off": "il modello predefinito «{{model}}» è disabilitato. Nella scheda «Modelli» scegli un altro modello come predefinito con l'icona della stella.",
   "ai-settings.readiness.no-default": "nessun modello è scelto come predefinito. Nella scheda «Modelli» scegline uno con l'icona della stella.",
+  "ai-settings.readiness.no-model": "non c'è ancora nessun modello di IA. Aggiungine uno nella scheda «Modelli»; se non è elencato nessun fornitore, aggiungine prima uno nella scheda «Fornitori».",
+  "ai-settings.readiness.no-model-source-card": "non c'è ancora nessun modello di IA. Arriva da un'altra app (scheda «{{card}}») oppure da un fornitore e un modello che aggiungi tu.",
   "ai-settings.readiness.provider-missing": "il fornitore del modello predefinito «{{model}}» non esiste più. Nella scheda «Modelli» scegli un altro modello come predefinito con l'icona della stella.",
   "ai-settings.readiness.provider-off": "il fornitore «{{provider}}» del modello predefinito «{{model}}» è disabilitato. Abilitalo nella scheda «Fornitori» con l'icona della matita.",
   "ai-settings.reload": "Ricarica",

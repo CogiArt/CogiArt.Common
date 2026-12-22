@@ -22,11 +22,13 @@
 
   @if (page.defaultModelWarning(); as problem) {
     <div class="alert alert-warning readiness-warning" role="alert">
-      {{ 'ai-settings.readiness.lead' | translate }} {{ problem.reasonKey | translate: problem.params }}
+      {{ 'ai-settings.readiness.lead' | translate }}
+      {{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}
     </div>
   }
 
   <div class="container-profilline">
+    <ng-content select="[kcBeforeProviders]" />
     <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
     <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
     @if (page.tasks().length > 0) {

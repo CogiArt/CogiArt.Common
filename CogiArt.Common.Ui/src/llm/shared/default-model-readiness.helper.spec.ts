@@ -50,7 +50,11 @@ describe('defaultModelProblem', () => {
       reasonKey: 'ai-settings.readiness.no-default',
       params: {},
     });
-    expect(defaultModelProblem([], [])?.reasonKey).toBe('ai-settings.readiness.no-default');
+  });
+
+  it('says that there is no model at all instead of asking to choose one', () => {
+    expect(defaultModelProblem([], [])).toEqual({ reasonKey: 'ai-settings.readiness.no-model', params: {} });
+    expect(defaultModelProblem([provider()], [])?.reasonKey).toBe('ai-settings.readiness.no-model');
   });
 
   it('names a default model that is switched off', () => {

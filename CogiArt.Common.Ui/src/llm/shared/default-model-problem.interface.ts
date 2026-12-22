@@ -3,4 +3,5 @@
 export interface DefaultModelProblem {
   readonly reasonKey: string;
   readonly params: Readonly<Record<string, string>>;
+  readonly cardTitleKey?: string;
 }

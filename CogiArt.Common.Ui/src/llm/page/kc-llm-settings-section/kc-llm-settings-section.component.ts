@@ -3,7 +3,8 @@
 /**
  * The AI section of an app's settings page (kc-llm-settings-section): what the AI provider receives (the app's intro and its
  * explanation), a notice when the default model cannot answer, and the cards providers, models, model per task, the app's own cards
- * (projected content, e.g. its general settings) and the log of the model update. It provides the LlmSettingsPageService, which the
+ * (projected content, e.g. its general settings) and the log of the model update. A projected card with the attribute
+ * kcBeforeProviders stands before the providers card instead, so it also comes first in the tab order (e.g. the source card of app-link). It provides the LlmSettingsPageService, which the
  * cards and their dialogs share and which ends with the section; it loads the lists, the log and the lock state when the section opens.
  * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */

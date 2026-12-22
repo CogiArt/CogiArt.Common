@@ -21,6 +21,20 @@ class SectionHostComponent {
   loadedCount = 0;
 }
 
+@Component({
+  selector: 'kc-test-leading-card-host',
+  imports: [KcLlmSettingsSectionComponent],
+  template: `<kc-llm-settings-section>
+    <div class="app-card">App card</div>
+    @if (shown) {
+      <div class="app-card" kcBeforeProviders>Leading card</div>
+    }
+  </kc-llm-settings-section>`,
+})
+class LeadingCardHostComponent {
+  readonly shown = true;
+}
+
 describe('KcLlmSettingsSectionComponent', () => {
   let fixture: ComponentFixture<SectionHostComponent>;
   let host: HTMLElement;
@@ -70,6 +84,30 @@ describe('KcLlmSettingsSectionComponent', () => {
       'kc-llm-sync-log-card',
     ]);
     expect(fixture.componentInstance.loadedCount).toBe(1);
+  });
+
+  it('projects a marked card before the providers, so it comes first in DOM and tab order', async () => {
+    TestBed.configureTestingModule({
+      imports: [LeadingCardHostComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    const leading = TestBed.createComponent(LeadingCardHostComponent);
+    host = leading.nativeElement as HTMLElement;
+    await settle(leading);
+    flushStart();
+    await settle(leading);
+
+    expect(cardOrder()).toEqual([
+      'div.app-card',
+      'kc-llm-providers-card',
+      'kc-llm-models-card',
+      'kc-llm-task-models-card',
+      'div.app-card',
+      'kc-llm-sync-log-card',
+    ]);
+    expect(host.querySelector('.container-profilline > :first-child')?.textContent).toBe('Leading card');
   });
 
   it('shows the intro of the app and its explanation', async () => {

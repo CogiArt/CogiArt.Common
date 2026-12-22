@@ -147,6 +147,8 @@
   "ai-settings.readiness.key-unreadable": "the stored key of the provider \"{{provider}}\" (default model \"{{model}}\") can no longer be read. Enter it again in the card \"Providers\" with the pencil icon.",
   "ai-settings.readiness.model-off": "the default model \"{{model}}\" is switched off. In the card \"Models\", choose another model as the default with the star icon.",
   "ai-settings.readiness.no-default": "no model is chosen as the default. In the card \"Models\", choose one with the star icon.",
+  "ai-settings.readiness.no-model": "there is no AI model yet. Add one in the card \"Models\"; if no provider is listed, add one in the card \"Providers\" first.",
+  "ai-settings.readiness.no-model-source-card": "there is no AI model yet. It comes either from another app (card \"{{card}}\") or from a provider and a model that you add yourself.",
   "ai-settings.readiness.provider-missing": "the provider of the default model \"{{model}}\" no longer exists. In the card \"Models\", choose another model as the default with the star icon.",
   "ai-settings.readiness.provider-off": "the provider \"{{provider}}\" of the default model \"{{model}}\" is switched off. Switch it on in the card \"Providers\" with the pencil icon.",
   "ai-settings.reload": "Reload",

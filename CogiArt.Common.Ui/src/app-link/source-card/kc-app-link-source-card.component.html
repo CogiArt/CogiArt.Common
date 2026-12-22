@@ -19,6 +19,11 @@
 
     @if (stepUp.form(); as form) {
       <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="steppedUp()" />
+      @if (holdsCode()) {
+        <button type="button" class="btn btn-secondary" id="kc-app-link-connect-cancel" (click)="cancelConnect()">
+          {{ 'common.cancel' | translate }}
+        </button>
+      }
     }
 
     @if (view() === 'connect') {

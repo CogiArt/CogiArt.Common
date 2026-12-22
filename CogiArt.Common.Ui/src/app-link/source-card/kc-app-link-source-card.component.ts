@@ -3,16 +3,20 @@
 /**
  * Card "Settings from another app" of a linked app (kc-app-link-source-card): connect with the code of the source app, see in a
  * preview what "Use these" does, apply it, check now and disconnect. Opening the card reads the state and, when linked, asks the
- * source once (POST refresh). The code is read from the password field when sent and the field is cleared at once; it is kept
- * nowhere else. A link that must be connected again takes a new code directly, Disconnect stays possible; afterwards a hint
- * asks to remove the old entry at the source. Connecting or applying refused for a missing fresh sign-in shows the step-up form. The preview names the
+ * source once (POST refresh). The code is read from the password field when sent and the field is cleared at once. It is then
+ * held in the card's memory only until this one connect ends: when it asks for a fresh sign-in, the confirmed step-up sends it again,
+ * so it is not pasted twice. It is dropped on success, on any other failure, when no step-up form can be offered, on Cancel, on a
+ * newer code, on Disconnect and with the card. It is never put back into the field. A link that must be connected again takes a new code directly, Disconnect stays possible; afterwards a hint
+ * asks to remove the old entry at the source. Connecting or applying refused for a missing fresh sign-in shows the step-up form (after Use these the owner repeats the action; a connect repeats itself). The preview names the
  * source's address beside the name it chose itself. While active, entries that wait for a confirmation offer the preview. Placed inside kc-llm-settings-section (the card is
  * found by no one else), it tells the AI page which app manages the shared providers and reloads its lists after every change;
- * it also works alone. An app switches the card on by placing it (its API maps the linked routes of AppLink).
+ * it also works alone. It registers with the page while it exists, so an empty AI page can point to it by its title. To put it
+ * before the providers, give it the attribute kcBeforeProviders. An app switches the card on by placing it (its API maps the linked routes of AppLink).
  * @param status - The link as the API last answered; null before the first answer
  * @param preview - What applying would do; null when not loaded
  * @param busy - A call is running or its question is open
  * @param errorKey - i18n key of a failure; null when there is none
+ * @param heldCode - The code of the connect that waits for a fresh sign-in or is running; null otherwise
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -66,6 +70,7 @@ const ATTENTION_KINDS: readonly AppLinkEntryKind[] = ['AwaitsConfirmation', 'Onl
 const LIST_SEPARATOR = ', ';
 const MANAGED_IN_KEY = 'app-link.source.managed-in';
 const CONNECTED_TO_KEY = 'app-link.source.connected-to';
+const TITLE_KEY = 'app-link.source.title';
 const DISCONNECT_DIALOG = {
   titleKey: 'app-link.source.disconnect-title',
   messageKey: 'app-link.source.disconnect-message',
@@ -96,6 +101,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly preview = signal<AppLinkPreview | null>(null);
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  private readonly heldCode = signal<string | null>(null);
+  protected readonly holdsCode = computed(() => this.heldCode() !== null);
   protected readonly locked = computed(() => this.page?.providerSettingsLocked() === true);
   protected readonly view = computed<View>(() => {
     const status = this.status();
@@ -115,6 +122,11 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 
   ngOnInit(): void {
+    this.page?.setSourceCard(TITLE_KEY);
+    this.destroyRef.onDestroy(() => {
+      this.dropCode();
+      this.page?.setSourceCard(null);
+    });
     this.run(this.api.status(), (status) => {
       this.accept(status);
       if (status.state === 'Preview' || status.state === 'Active') this.checkOnOpen();
@@ -138,11 +150,23 @@ export class KcAppLinkSourceCardComponent implements OnInit {
       this.errorKey.set(APP_LINK_CODE_MISSING_KEY);
       return;
     }
+    this.sendConnect(code);
+  }
+
+  protected cancelConnect(): void {
+    this.dropCode();
+    this.stepUp.close();
+    this.errorKey.set(null);
+  }
+
+  private sendConnect(code: string): void {
     const reconnecting = this.view() === 'reconnect';
     this.stepUp.close();
+    this.heldCode.set(code);
     this.run(
       this.api.connect(code),
       (status) => {
+        this.dropCode();
         this.reconnected.set(reconnecting);
         this.accept(status);
         this.loadPreview();
@@ -150,6 +174,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
       (key) => {
         if (key === APP_LINK_ALREADY_CONNECTED_KEY) this.reread();
       },
+      () => this.dropCode(),
     );
   }
 
@@ -157,6 +182,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     const preview = this.preview();
     if (preview === null || this.busy()) return;
     this.errorKey.set(null);
+    this.dropCode();
     this.stepUp.close();
     this.run(
       this.api.apply(preview.contentTag),
@@ -207,6 +233,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   private sendDisconnect(): void {
     this.busy.set(false);
+    this.dropCode();
+    this.stepUp.close();
     this.run(
       this.api.disconnect(),
       () => {
@@ -224,7 +252,17 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   protected steppedUp(): void {
     this.stepUp.close();
-    this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+    const code = this.heldCode();
+    if (code === null) {
+      this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+      return;
+    }
+    this.errorKey.set(null);
+    this.sendConnect(code);
+  }
+
+  private dropCode(): void {
+    this.heldCode.set(null);
   }
 
   private checkOnOpen(): void {
@@ -263,6 +301,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     call: Observable<TValue>,
     next: (value: TValue) => void,
     failed: (key: string | null, error: unknown) => void = () => undefined,
+    noRepeat: () => void = () => undefined,
   ): void {
     this.busy.set(true);
     let after: () => void = () => undefined;
@@ -280,7 +319,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
           const handled = this.handledByApp(error);
           const key = handled ? null : appLinkErrorKey(error);
           this.errorKey.set(key);
-          if (!handled) this.stepUp.offer(error);
+          if (handled) noRepeat();
+          else this.stepUp.offer(error, noRepeat);
           after = () => failed(key, error);
         },
       });
