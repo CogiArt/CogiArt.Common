@@ -1,8 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>What a copy does to one provider.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AppLinkEntryKind>))]
 public enum AppLinkEntryKind
 {
     /// <summary>Managed at the source from now on; no own key is replaced.</summary>
