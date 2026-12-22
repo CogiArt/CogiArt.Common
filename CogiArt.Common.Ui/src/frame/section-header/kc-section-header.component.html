@@ -1,0 +1,23 @@
+<h2 class="section-heading">
+  @if (expanded() === null) {
+    <span class="section-header"><ng-container *ngTemplateOutlet="label" /></span>
+  } @else {
+    <button
+      type="button"
+      class="section-header section-toggle"
+      [attr.aria-expanded]="expanded()"
+      [attr.aria-controls]="controls() || null"
+      (click)="toggled.emit()"
+    >
+      <ng-container *ngTemplateOutlet="label" />
+      <fa-icon class="section-arrow" [icon]="expanded() ? angleDown : angleRight" aria-hidden="true" />
+    </button>
+  }
+</h2>
+
+<ng-template #label>
+  @if (icon(); as shown) {
+    <span class="section-icon" aria-hidden="true"><ng-container *ngComponentOutlet="shown" /></span>
+  }
+  <span class="section-title">{{ heading() }}</span>
+</ng-template>

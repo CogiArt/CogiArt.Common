@@ -68,3 +68,27 @@
     --shellPaddingInline: var(--spaceMd);
   }
 }
+
+:root {
+  --kcActionFill: var(--primaryActionColor);
+  --kcActionText: var(--onAccent);
+  --kcActionEdge: var(--primaryActionColor);
+}
+
+.kc-bar-role-listen {
+  --kcActionFill: var(--kcRoleFillListen);
+  --kcActionText: var(--kcRoleFillText);
+  --kcActionEdge: var(--kcRoleStripeListen);
+}
+
+.kc-bar-role-write {
+  --kcActionFill: var(--kcRoleFillWrite);
+  --kcActionText: var(--kcRoleFillText);
+  --kcActionEdge: var(--kcRoleStripeWrite);
+}
+
+.kc-bar-role-conduct {
+  --kcActionFill: var(--kcRoleFillConduct);
+  --kcActionText: var(--kcRoleFillText);
+  --kcActionEdge: var(--kcRoleStripeConduct);
+}

@@ -1,0 +1,27 @@
+@use "../../core/styles/page";
+
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd) var(--spaceXl);
+  margin-bottom: var(--spaceXl);
+}
+
+.page-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  @include page.page-title;
+}
+
+.kc-page-title-commands {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin-inline-start: auto;
+}
+
+.kc-page-title-commands:empty {
+  display: none;
+}

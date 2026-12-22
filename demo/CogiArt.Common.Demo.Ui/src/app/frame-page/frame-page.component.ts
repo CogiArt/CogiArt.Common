@@ -6,21 +6,48 @@
  * screenshot script (npm run frame-gallery) photographs.
  * @param params - The settings read from the address: theme (light or dark) and role
  */
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { KC_FRAME_FIXED_PAGE, KcAppFrameComponent } from '@cogiart/common/frame';
+import { KC_BAR_ROLE_STYLES } from '@cogiart/common/bar';
+import { KcIconCommandDirective } from '@cogiart/common/core';
+import {
+  KC_FRAME_FIXED_PAGE,
+  KcAppFrameComponent,
+  KcIconNotesComponent,
+  KcIconRefreshComponent,
+  KcNoteCardComponent,
+  KcPageTitleComponent,
+  KcSectionHeaderComponent,
+  KcSettingsCardComponent,
+} from '@cogiart/common/frame';
 import { ThemeService } from '@cogiart/common/theme';
 import { FramePageParams } from './frame-page-params.interface';
-import { FRAME_PAGE_CARDS, FRAME_PAGE_LINKS, FRAME_PAGE_NOTIFICATION_COUNT, FRAME_PAGE_SAMPLES } from './frame-page.constants';
+import {
+  FRAME_PAGE_LINKS,
+  FRAME_PAGE_NOTES,
+  FRAME_PAGE_NOTIFICATION_COUNT,
+  FRAME_PAGE_PAGE_TITLES,
+  FRAME_PAGE_SAMPLES,
+  FRAME_PAGE_SECTIONS,
+} from './frame-page.constants';
 
 const PAGES_WITHOUT_SEARCH: readonly string[] = [KC_FRAME_FIXED_PAGE.PROFILE.path, KC_FRAME_FIXED_PAGE.SETTINGS.path];
 const QUERY_START = '?';
 
 @Component({
   selector: 'demo-frame-page',
-  imports: [KcAppFrameComponent],
+  imports: [
+    KcAppFrameComponent,
+    KcIconCommandDirective,
+    KcIconNotesComponent,
+    KcIconRefreshComponent,
+    KcNoteCardComponent,
+    KcPageTitleComponent,
+    KcSectionHeaderComponent,
+    KcSettingsCardComponent,
+  ],
   templateUrl: './frame-page.component.html',
   styleUrl: './frame-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,9 +67,18 @@ export class FramePageComponent {
 
   protected readonly sample = computed(() => FRAME_PAGE_SAMPLES[this.params().role]);
   protected readonly links = FRAME_PAGE_LINKS;
-  protected readonly cards = FRAME_PAGE_CARDS;
+  protected readonly notes = FRAME_PAGE_NOTES;
+  protected readonly sections = FRAME_PAGE_SECTIONS;
+  protected readonly sharedOpen = signal(true);
+  protected readonly ownOpen = signal(true);
   protected readonly count = FRAME_PAGE_NOTIFICATION_COUNT;
-  protected readonly searchable = computed(() => !PAGES_WITHOUT_SEARCH.includes(this.url().split(QUERY_START)[0]));
+  protected readonly roleIcon = computed(() => KC_BAR_ROLE_STYLES[this.params().role].icon);
+  private readonly path = computed(() => this.url().split(QUERY_START)[0]);
+  protected readonly searchable = computed(() => !PAGES_WITHOUT_SEARCH.includes(this.path()));
+  protected readonly settingsLike = computed(() => !this.searchable());
+  protected readonly title = computed(
+    () => FRAME_PAGE_PAGE_TITLES[this.path()] ?? this.sample().pages.find((page) => page.path === this.path())?.label ?? this.sample().pages[0].label,
+  );
 
   constructor() {
     effect(() => this.theme.setTheme(this.params().theme));

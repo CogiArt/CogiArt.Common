@@ -6,6 +6,7 @@
  */
 import { KcBarRole, KcBarRoleName } from '@cogiart/common/bar';
 import {
+  KC_FRAME_FIXED_PAGE,
   KcFrameLink,
   KcIconBookOpenComponent,
   KcIconChatComponent,
@@ -14,6 +15,7 @@ import {
   KcIconTrayComponent,
 } from '@cogiart/common/frame';
 import { ThemeMode } from '@cogiart/common/theme';
+import { FramePageNote } from './frame-page-note.interface';
 import { FramePageSample } from './frame-page-sample.interface';
 
 export const FRAME_PAGE_PAGE_PARAM = 'page';
@@ -31,11 +33,36 @@ export const FRAME_PAGE_LINKS: readonly KcFrameLink[] = [
   { id: 'source', label: 'Source code', href: 'https://example.org/source' },
 ];
 
-export const FRAME_PAGE_CARDS: readonly { readonly title: string; readonly text: string }[] = [
-  { title: 'Sample card one', text: 'Dummy text that stands for the content of the app. The frame shows whatever the app puts here.' },
-  { title: 'Sample card two', text: 'A second block of dummy text, so the content area has something to lay out next to the rail.' },
-  { title: 'Sample card three', text: 'A third block of dummy text.' },
+export const FRAME_PAGE_NOTES: readonly FramePageNote[] = [
+  {
+    title: 'Sample offer for painting work',
+    meta: 'Business · today, 09:12',
+    badges: ['Importance 5', 'Request', 'Due Friday'],
+    text: 'The sender has sent an offer and keeps the price until Friday.',
+    todo: 'Accept or decline by Friday.',
+  },
+  {
+    title: 'Sample appointment moved',
+    meta: 'Private · today, 08:40',
+    badges: ['Importance 4', 'Appointment'],
+    text: 'The practice suggests Tuesday at 2 pm.',
+    todo: 'Confirm the appointment.',
+  },
+  {
+    title: 'Sample invoice with a rather long title that has to wrap on a narrow screen',
+    meta: 'Private · yesterday, 17:05',
+    badges: ['Importance 3', 'Invoice'],
+    text: 'The amount is unchanged and due at the end of the month.',
+    todo: 'Pay the invoice.',
+  },
 ];
+
+export const FRAME_PAGE_PAGE_TITLES: Readonly<Record<string, string>> = {
+  [KC_FRAME_FIXED_PAGE.SETTINGS.path]: 'Settings',
+  [KC_FRAME_FIXED_PAGE.PROFILE.path]: 'My profile',
+};
+
+export const FRAME_PAGE_SECTIONS = { SHARED: 'demo-section-shared', OWN: 'demo-section-own' } as const;
 
 const NOTES_PAGE = { id: 'notes', path: '/notes', label: 'Notes', icon: KcIconNotesComponent };
 const DONE_PAGE = { id: 'done', path: '/done', label: 'Put away', icon: KcIconTrayComponent };

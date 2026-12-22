@@ -1,6 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export * from './kc-app-frame.component';
+export * from './note-card/kc-note-card.component';
+export * from './page-title/kc-page-title.component';
+export * from './section-header/kc-section-header.component';
+export * from './settings-card/kc-settings-card.component';
 export * from './kc-frame.constants';
 export * from './kc-frame-filter-option.interface';
 export * from './kc-frame-link.interface';

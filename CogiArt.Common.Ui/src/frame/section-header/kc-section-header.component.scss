@@ -1,0 +1,55 @@
+:host {
+  display: block;
+  padding-top: var(--space4xl);
+  margin-bottom: var(--space2xl);
+}
+
+.section-heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  width: 100%;
+  padding: 0 0 var(--spaceXs);
+  border: none;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+  background: transparent;
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  letter-spacing: var(--letterSpacingCaps);
+  text-align: start;
+  text-transform: uppercase;
+  color: var(--colorLabel);
+}
+
+.section-toggle {
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+.section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.section-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.section-arrow {
+  margin-inline-start: auto;
+}

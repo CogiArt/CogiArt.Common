@@ -1,0 +1,92 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Guard of the buttons inside cards: the filled action takes its colours from the three action tokens, which are the primary action
+ * colour by default and the role colour below a role class (the frame), and they stay readable and visible in every theme.
+ */
+import { readFileSync } from 'fs';
+import { dirname, join, resolve } from 'path';
+import { fileURLToPath } from 'url';
+import { THEME_OPTIONS } from '../theme';
+import { contrast, declarationsOf, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
+
+const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'styles', 'standard-styles');
+const read = (file: string): string => readFileSync(join(STYLES, file), 'utf8');
+const ROLES: readonly string[] = ['Listen', 'Write', 'Conduct'];
+const FILL = '--kcActionFill';
+const TEXT = '--kcActionText';
+const EDGE = '--kcActionEdge';
+const CARD = '--backgroundColorCard';
+const NON_TEXT_RATIO = 3;
+const ROLE_TEXT_RATIO = 4.5;
+const DEFAULT_TEXT_RATIO = 3;
+
+const tokens = read('standard-tokens.scss');
+const ruleBody = (selector: string): string => new RegExp('^' + selector + '\\s*\\{([^}]*)\\}', 'm').exec(tokens)?.[1] ?? '';
+const rootTokens = new Map(
+  Array.from(tokens.matchAll(/^:root\s*\{([^}]*)\}/gm)).flatMap((match) => [...declarationsOf(match[1])]),
+);
+
+describe('the filled action of a card', () => {
+  const blocks = themeBlocks(read('color-themes.scss'));
+  const variables = scssVariables(read('colors.scss'));
+  const root = new Map([...rootTokens, ...(blocks.get(ROOT_THEME) ?? [])]);
+
+  it('is the primary action colour outside a role', () => {
+    expect([rootTokens.get(FILL), rootTokens.get(TEXT), rootTokens.get(EDGE)]).toEqual([
+      'var(--primaryActionColor)',
+      'var(--onAccent)',
+      'var(--primaryActionColor)',
+    ]);
+  });
+
+  it.each(ROLES)('takes fill, text and edge from the role below the role class of %s', (role) => {
+    const declarations = declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase()));
+
+    expect([declarations.get(FILL), declarations.get(TEXT), declarations.get(EDGE)]).toEqual([
+      `var(--kcRoleFill${role})`,
+      'var(--kcRoleFillText)',
+      `var(--kcRoleStripe${role})`,
+    ]);
+  });
+
+  it.each(THEME_OPTIONS.map((option) => option.value))('keeps text and edge readable in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? root;
+    const ratio = (foreground: string, background: string, scope: ReadonlyMap<string, string>): number =>
+      contrast(
+        resolveColour(foreground, new Map([...declarations, ...scope]), root, variables),
+        resolveColour(background, new Map([...declarations, ...scope]), root, variables),
+      );
+    const scopes: readonly (readonly [string, ReadonlyMap<string, string>, number])[] = [
+      ['default', new Map(), DEFAULT_TEXT_RATIO],
+      ...ROLES.map((role) => [role, declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase())), ROLE_TEXT_RATIO] as const),
+    ];
+    for (const [name, scope, textRatio] of scopes) {
+      expect(ratio(TEXT, FILL, scope), name + ' text').toBeGreaterThanOrEqual(textRatio);
+      expect(ratio(EDGE, CARD, scope), name + ' edge').toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+    }
+  });
+
+  it('makes card buttons small but leaves form submits and link buttons alone', () => {
+    const interior = read('standard-card-interior.scss');
+
+    expect(interior).toMatch(/\.card-body \.btn:not\(\[type='submit'\], \.btn-link\)\s*\{[^}]*min-height:\s*32px/);
+    expect(interior).not.toMatch(/\.card-body \.btn\s*\{[^}]*min-height/);
+  });
+
+  it('draws the card edge of the library cards in the card border colour', () => {
+    const page = readFileSync(join(STYLES, '..', '_page.scss'), 'utf8');
+
+    expect(page).toMatch(/@mixin settings-card \{[^}]*border:\s*var\(--borderWidthThin\) solid var\(--cardBorderColor\)/);
+  });
+
+  it('is drawn from the action tokens by the shared card interior, also on hover', () => {
+    const interior = read('standard-card-interior.scss');
+    const primary = interior.slice(interior.indexOf('.card-body .btn.btn-primary'));
+
+    expect(primary).toMatch(/background-color:\s*var\(--kcActionFill\)/);
+    expect(primary).toMatch(/border-color:\s*var\(--kcActionEdge\)/);
+    expect(primary).toMatch(/color:\s*var\(--kcActionText\)/);
+    expect(primary).toMatch(/:hover:not\(:disabled\):not\(\.disabled\)/);
+  });
+});

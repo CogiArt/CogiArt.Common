@@ -17,6 +17,10 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconSignOutComponent',
   'KcIconTrayComponent',
   'KcIconUserComponent',
+  'KcNoteCardComponent',
+  'KcPageTitleComponent',
+  'KcSectionHeaderComponent',
+  'KcSettingsCardComponent',
 ];
 
 describe('public API of @cogiart/common/frame', () => {

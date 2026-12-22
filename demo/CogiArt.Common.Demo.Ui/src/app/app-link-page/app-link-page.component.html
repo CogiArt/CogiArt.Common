@@ -1,4 +1,12 @@
-<main id="demo-app-link" class="demo-app-link">
+@if (params().role; as role) {
+  <kc-app-frame [role]="role" [pages]="pages()" [showSearch]="false" [showFilter]="false">
+    <div class="demo-app-link"><ng-container *ngTemplateOutlet="cards" /></div>
+  </kc-app-frame>
+} @else {
+  <main id="demo-app-link" class="demo-app-link"><ng-container *ngTemplateOutlet="cards" /></main>
+}
+
+<ng-template #cards>
   <kc-app-link-clients-card class="demo-app-link-card" />
   <kc-app-link-source-card class="demo-app-link-card" />
-</main>
+</ng-template>

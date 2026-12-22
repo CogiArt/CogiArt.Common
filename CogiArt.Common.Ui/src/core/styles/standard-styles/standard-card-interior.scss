@@ -14,3 +14,36 @@
   margin-top: var(--space3xl);
   border-top: var(--borderWidthThin) solid var(--colorLine);
 }
+
+.card-body .btn:not([type='submit'], .btn-link) {
+  height: auto;
+  min-height: 32px;
+  padding: var(--spaceXs) var(--spaceLg);
+  font-size: var(--fontSizeSmall);
+  white-space: normal;
+}
+
+.card-body .btn {
+  &:focus-visible {
+    box-shadow: none;
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+.card-body .btn.btn-primary {
+  background-color: var(--kcActionFill);
+  border-color: var(--kcActionEdge);
+  color: var(--kcActionText);
+
+  &:hover:not(:disabled):not(.disabled),
+  &:focus:not(:disabled):not(.disabled) {
+    background-color: var(--kcActionFill);
+    border-color: var(--kcActionEdge);
+    color: var(--kcActionText);
+  }
+
+  &:hover:not(:disabled):not(.disabled) {
+    filter: brightness(0.9);
+  }
+}

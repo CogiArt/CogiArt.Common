@@ -11,6 +11,7 @@ export const APP_LINK_PAGE_PAGE_PARAM = 'page';
 export const APP_LINK_PAGE_THEME_PARAM = 'theme';
 export const APP_LINK_PAGE_STATE_PARAM = 'state';
 export const APP_LINK_PAGE_CODE_PARAM = 'code';
+export const APP_LINK_PAGE_ROLE_PARAM = 'role';
 export const APP_LINK_PAGE_THEMES: readonly ThemeMode[] = ['light', 'dark'];
 export const APP_LINK_PAGE_STATES = ['connect', 'preview', 'active', 'reconnect'] as const;
 export const APP_LINK_PAGE_DEFAULT_THEME: ThemeMode = 'light';

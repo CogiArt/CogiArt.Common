@@ -1,0 +1,95 @@
+@use "../../core/styles/page";
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  @include page.card-surface;
+}
+
+.note-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space2xl);
+  color: var(--standartTextColor);
+  overflow-wrap: anywhere;
+}
+
+.note-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  margin-bottom: var(--spaceLg);
+  padding-bottom: var(--spaceXl);
+  border-bottom: var(--borderWidthThin) solid var(--colorLine);
+}
+
+.note-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceLg);
+}
+
+.note-icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: var(--space2xs);
+}
+
+.note-head-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.note-title {
+  margin: 0;
+  font-size: var(--fontSizeTitle);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--colorHeadline);
+}
+
+.note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.note-commands {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin-block-start: calc(-1 * var(--spaceXs));
+}
+
+.note-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+}
+
+.note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+  margin-top: auto;
+  padding-top: var(--spaceXl);
+}
+
+.note-icon:empty,
+.note-meta:empty,
+.note-commands:empty,
+.note-badges:empty,
+.note-foot:empty {
+  display: none;
+}

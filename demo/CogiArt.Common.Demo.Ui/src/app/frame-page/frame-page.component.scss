@@ -1,15 +1,29 @@
-.demo-frame-card {
-  margin-bottom: var(--spaceLg);
-  padding: var(--spaceXl) var(--cardInset);
-  border: var(--borderWidthThin) solid var(--cardBorderColor);
-  border-radius: var(--radiusMd);
-  background-color: var(--backgroundColorCard);
+.demo-frame-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--spaceLg);
+}
 
-  h2 {
-    font-size: var(--fontSizeBase);
-  }
+.demo-frame-todo {
+  margin: 0;
+  font-weight: 600;
+}
 
-  p {
-    margin: 0;
-  }
+.demo-frame-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space2xl);
+}
+
+.demo-frame-settings-card {
+  width: min(460px, 100%);
+}
+
+.demo-frame-note {
+  margin: 0 0 var(--spaceMd);
+}
+
+.demo-frame-settings-card .btn {
+  margin-inline-end: var(--spaceSm);
 }

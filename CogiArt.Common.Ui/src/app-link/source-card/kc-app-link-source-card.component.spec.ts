@@ -239,6 +239,13 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(load).toHaveBeenCalled();
     });
 
+    it('keeps checking the source a quiet button, so a card never shows two filled ones for it', async () => {
+      await createActive();
+
+      expect(byId('kc-app-link-refresh').classList).toContain('btn-secondary');
+      expect(byId('kc-app-link-refresh').classList).not.toContain('btn-primary');
+    });
+
     it('does not link an address that is not http or https', async () => {
       await createActive({ ...ACTIVE, sourceAddress: 'javascript:alert(1)' });
 

@@ -1,0 +1,15 @@
+<article class="note-card" [attr.aria-labelledby]="headingId">
+  <header class="note-head">
+    <div class="note-head-main">
+      <span class="note-icon"><ng-content select="[kcNoteCardIcon]" /></span>
+      <div class="note-head-text">
+        <h2 class="note-title" [id]="headingId">{{ heading() }}</h2>
+        <div class="note-meta"><ng-content select="[kcNoteCardMeta]" /></div>
+      </div>
+      <div class="note-commands"><ng-content select="[kcNoteCardCommands]" /></div>
+    </div>
+    <div class="note-badges"><ng-content select="[kcNoteCardBadges]" /></div>
+  </header>
+  <div class="note-body"><ng-content /></div>
+  <div class="note-foot"><ng-content select="[kcNoteCardFoot]" /></div>
+</article>

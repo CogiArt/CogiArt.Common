@@ -53,6 +53,29 @@ describe('FramePageComponent', () => {
     expect(host.querySelector('main')?.textContent?.trim().length).toBeGreaterThan(0);
   });
 
+  it('shows a page title over note cards on a list page', async () => {
+    await visit('/notes');
+
+    expect(host.querySelector('main kc-page-title h1')?.textContent?.trim()).toBe('Notes');
+    expect(host.querySelectorAll('kc-note-card').length).toBeGreaterThan(1);
+    expect(host.querySelector('kc-settings-card')).toBeNull();
+  });
+
+  it('shows foldable sections with settings cards on the settings page', async () => {
+    await visit('/settings');
+
+    expect(host.querySelector('main kc-page-title h1')?.textContent?.trim()).toBe('Settings');
+    expect(host.querySelectorAll('kc-settings-card').length).toBeGreaterThan(1);
+    const toggle = host.querySelector<HTMLButtonElement>('kc-section-header button');
+    const body = (): HTMLElement | null => host.querySelector('#' + toggle?.getAttribute('aria-controls'));
+    expect(body()?.hidden).toBe(false);
+
+    toggle?.click();
+    fixture.detectChanges();
+
+    expect(body()?.hidden).toBe(true);
+  });
+
   it('hides search and filter on profile and settings', async () => {
     for (const url of ['/settings', '/profile']) {
       await visit(url);

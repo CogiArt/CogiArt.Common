@@ -13,8 +13,9 @@ import { AppLinkPageComponent } from './app-link-page.component';
 
 describe('AppLinkPageComponent', () => {
   it('reads the settings of the address', () => {
-    expect(parseAppLinkPageParams('?page=app-link&theme=dark&state=preview&code=1')).toEqual({ active: true, theme: 'dark', state: 'preview', code: true });
-    expect(parseAppLinkPageParams('?page=x')).toEqual({ active: false, theme: 'light', state: 'active', code: false });
+    expect(parseAppLinkPageParams('?page=app-link&theme=dark&state=preview&code=1')).toEqual({ active: true, theme: 'dark', state: 'preview', code: true, role: null });
+    expect(parseAppLinkPageParams('?page=app-link&role=write').role).toBe('write');
+    expect(parseAppLinkPageParams('?page=x')).toEqual({ active: false, theme: 'light', state: 'active', code: false, role: null });
   });
 
   it('shows both cards with the fake data and calls no server', async () => {
@@ -31,7 +32,7 @@ describe('AppLinkPageComponent', () => {
     });
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     const fixture: ComponentFixture<AppLinkPageComponent> = TestBed.createComponent(AppLinkPageComponent);
-    fixture.componentRef.setInput('params', { active: true, theme: 'light', state: 'active', code: false });
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', state: 'active', code: false, role: null });
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

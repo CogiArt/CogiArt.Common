@@ -115,10 +115,18 @@
 // slot its width, height and border), a header with the title and its icon commands, a line, and a body that scrolls when it is
 // taller than the card.
 
+@mixin card-surface {
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+}
+
 @mixin settings-card {
   display: flex;
   flex-direction: column;
   height: 100%;
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
 
   .container-line {
     margin-top: var(--spaceLg);
@@ -134,7 +142,10 @@
   padding-inline-end: var(--space2xl);
 
   .container-header {
+    display: flex;
+    align-items: center;
     height: auto;
+    min-height: 34px;
     margin: 0;
     padding-top: 0;
   }
