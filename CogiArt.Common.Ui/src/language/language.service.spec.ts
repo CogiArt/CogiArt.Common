@@ -133,3 +133,77 @@ describe('LanguageService', () => {
     expect(TestBed.inject(LanguageService).language()).toBe('de');
   });
 });
+
+describe('LanguageService following another window', () => {
+  const KEY = 'app.language';
+  const view = document.defaultView as Window & typeof globalThis;
+
+  const announce = (key: string | null, newValue: string | null, storageArea: Storage = view.localStorage): void => {
+    view.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea }));
+  };
+
+  const setup = () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('it-CH');
+    view.localStorage.setItem(KEY, 'de');
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ storagePrefix: 'app.' }), kcTestTranslation()] });
+    const write = vi.spyOn(TestBed.inject(PreferenceStorageService), 'write');
+    const use = vi.spyOn(TestBed.inject(TranslateService), 'use');
+    const service = TestBed.inject(LanguageService);
+    service.start();
+    return { write, use, service };
+  };
+
+  beforeEach(() => view.localStorage.clear());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    view.localStorage.clear();
+    view.sessionStorage.clear();
+    document.documentElement.removeAttribute('lang');
+    TestBed.resetTestingModule();
+  });
+
+  it('applies the language chosen in another window and writes nothing back', () => {
+    const { service, write, use } = setup();
+
+    announce(KEY, 'fr');
+
+    expect(service.language()).toBe('fr');
+    expect(use).toHaveBeenLastCalledWith('fr');
+    expect(document.documentElement.lang).toBe('fr');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the key is removed', KEY, null],
+    ['the whole storage is cleared', null, null],
+    ['the value is unknown', KEY, 'xx'],
+  ])('follows the startup rule when %s', (_case, key, value) => {
+    const { service, write } = setup();
+
+    announce(key, value);
+
+    expect(service.language()).toBe('it');
+    expect(document.documentElement.lang).toBe('it');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('ignores other keys, other apps and the session storage', () => {
+    const { service } = setup();
+
+    announce('app.theme', 'fr');
+    announce('other.language', 'fr');
+    announce(KEY, 'fr', view.sessionStorage);
+
+    expect(service.language()).toBe('de');
+  });
+
+  it('stops listening when it is destroyed', () => {
+    const { service } = setup();
+
+    TestBed.resetTestingModule();
+    announce(KEY, 'fr');
+
+    expect(service.language()).toBe('de');
+  });
+});

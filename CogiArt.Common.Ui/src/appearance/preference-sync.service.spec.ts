@@ -371,6 +371,26 @@ describe('PreferenceSyncService', () => {
     expect(failures).toEqual([]);
   });
 
+  it('does not upload a value again that another window stored', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ storagePrefix: 'app.' }), kcTestTranslation()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(PreferenceSyncService);
+
+    for (const [key, newValue] of [
+      ['app.theme', 'oled'],
+      ['app.language', 'fr'],
+    ]) {
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: window.localStorage }));
+    }
+
+    expect(TestBed.inject(ThemeService).theme()).toBe('oled');
+    expect(TestBed.inject(LanguageService).language()).toBe('fr');
+    http.expectNone(THEME_URL);
+    http.expectNone(LANGUAGE_URL);
+  });
+
   it('asks the server below the API base of the app', () => {
     storage = { read: vi.fn().mockReturnValue(null), write: vi.fn() };
     TestBed.configureTestingModule({

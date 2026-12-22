@@ -6,17 +6,20 @@
  * the first supported language, unless the app names another); a stored or browser language the
  * app does not support is ignored and nothing is written at start. The choice is kept as a copy in the browser and mirrored into
  * the lang attribute of the page; the translation loader fetches its language file. The choice itself is stored on the server
- * (PreferenceSyncService), which refreshes the copy after the sign-in; the copy lets the sign-in page show the language.
+ * (PreferenceSyncService), which refreshes the copy after the sign-in; the copy lets the sign-in page show the language. A choice
+ * made in another window of the app (the storage event of the copy) is applied the same way, a removed or unsupported value like at
+ * start; it is neither written back nor sent to the server.
  * @param language - The language in use
  * @param start - Applies the initial language and returns the load of its language file, which the app start waits for
  */
-import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 import { KC_FALLBACK_LANGUAGE, KC_SUPPORTED_LANGUAGES, PreferenceStorageService, UiLanguage } from '../core';
 import { primaryLanguageSubtag } from './primary-language-subtag.helper';
 
 const LANGUAGE_KEY = 'language';
+const STORAGE_EVENT = 'storage';
 
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
@@ -26,7 +29,16 @@ export class LanguageService {
   private readonly languages = inject(KC_SUPPORTED_LANGUAGES);
   private readonly fallback = inject(KC_FALLBACK_LANGUAGE);
 
-  readonly language = signal<UiLanguage>(this.resolveInitial());
+  readonly language = signal<UiLanguage>(this.resolve(this.storage.read(LANGUAGE_KEY)));
+
+  constructor() {
+    const view = this.document.defaultView;
+    const onStorage = (event: StorageEvent): void => {
+      if (this.storage.concerns(event, LANGUAGE_KEY)) this.apply(this.resolve(event.newValue));
+    };
+    view?.addEventListener(STORAGE_EVENT, onStorage);
+    inject(DestroyRef).onDestroy(() => view?.removeEventListener(STORAGE_EVENT, onStorage));
+  }
 
   start(): Observable<unknown> {
     return this.apply(this.language());
@@ -41,8 +53,7 @@ export class LanguageService {
     return this.languages.find((language) => language === code);
   }
 
-  private resolveInitial(): UiLanguage {
-    const stored = this.storage.read(LANGUAGE_KEY);
+  private resolve(stored: string | null): UiLanguage {
     const browser = primaryLanguageSubtag(this.document.defaultView?.navigator.language ?? '');
     return this.supported(stored) ?? this.supported(browser) ?? this.fallback;
   }

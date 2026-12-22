@@ -67,6 +67,17 @@ describe('PreferenceStorageService', () => {
     ]);
   });
 
+  it('recognises a change of its own key, or a cleared storage, and nothing else', () => {
+    const change = (key: string | null, storageArea: Storage = globalThis.localStorage): StorageEvent =>
+      new StorageEvent('storage', { key, storageArea });
+
+    expect(storage.concerns(change('app.theme'), 'theme')).toBe(true);
+    expect(storage.concerns(change(null), 'theme')).toBe(true);
+    expect(storage.concerns(change('app.language'), 'theme')).toBe(false);
+    expect(storage.concerns(change('theme'), 'theme')).toBe(false);
+    expect(storage.concerns(change('app.theme', globalThis.sessionStorage), 'theme')).toBe(false);
+  });
+
   it('does not accept a key outside the allowed preference keys (compile-level proof)', () => {
     const writeForeignKey = (): void => {
       // @ts-expect-error -- only the theme and the language may be stored

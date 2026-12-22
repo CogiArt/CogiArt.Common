@@ -2,6 +2,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { PreferenceStorageService } from '../core';
+import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { THEME_OPTIONS } from './theme-options.constants';
 import { ThemeService } from './theme.service';
 
@@ -74,5 +75,81 @@ describe('ThemeService', () => {
     expect(service.theme()).toBe('klacks');
     expect(document.documentElement.getAttribute('data-theme')).toBe('klacks');
     expect(storage.write).toHaveBeenCalledWith('theme', 'klacks');
+  });
+});
+
+describe('ThemeService following another window', () => {
+  const KEY = 'app.theme';
+  const view = document.defaultView as Window & typeof globalThis;
+
+  const announce = (key: string | null, newValue: string | null, storageArea: Storage = view.localStorage): void => {
+    view.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea }));
+  };
+
+  const setup = () => {
+    Object.defineProperty(view, 'matchMedia', {
+      value: vi.fn().mockReturnValue({ matches: true }),
+      configurable: true,
+      writable: true,
+    });
+    view.localStorage.setItem(KEY, 'warm');
+    TestBed.configureTestingModule({ providers: [kcTestConfig({ storagePrefix: 'app.' })] });
+    const write = vi.spyOn(TestBed.inject(PreferenceStorageService), 'write');
+    const service = TestBed.inject(ThemeService);
+    service.start();
+    return { write, service };
+  };
+
+  beforeEach(() => view.localStorage.clear());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    view.localStorage.clear();
+    view.sessionStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    TestBed.resetTestingModule();
+  });
+
+  it('applies the theme chosen in another window and writes nothing back', () => {
+    const { service, write } = setup();
+
+    announce(KEY, 'oled');
+
+    expect(service.theme()).toBe('oled');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('oled');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the key is removed', KEY, null],
+    ['the whole storage is cleared', null, null],
+    ['the value is unknown', KEY, 'sepia'],
+  ])('follows the startup rule when %s', (_case, key, value) => {
+    const { service, write } = setup();
+
+    announce(key, value);
+
+    expect(service.theme()).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('ignores other keys, other apps and the session storage', () => {
+    const { service } = setup();
+
+    announce('app.language', 'oled');
+    announce('other.theme', 'oled');
+    announce(KEY, 'oled', view.sessionStorage);
+
+    expect(service.theme()).toBe('warm');
+  });
+
+  it('stops listening when it is destroyed', () => {
+    const { service } = setup();
+
+    TestBed.resetTestingModule();
+    announce(KEY, 'oled');
+
+    expect(service.theme()).toBe('warm');
   });
 });

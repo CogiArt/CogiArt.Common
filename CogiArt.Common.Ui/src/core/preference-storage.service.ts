@@ -4,8 +4,11 @@
  * Reads and writes the non-secret display preferences (theme, UI language) in localStorage under the app's prefix
  * (KC_STORAGE_PREFIX + key). Every access is guarded: in a private window or with blocked site data the storage throws or is
  * missing, and the app must work without it. Only the listed keys can be used, so no page can store anything else in the browser.
+ * concerns tells whether a storage event (a change made in another window) touches a key: the key itself changed, or the whole
+ * storage was cleared.
  * @param key - One of the allowed preference keys, without the prefix
  * @param value - The value to store (a theme name or a language code, checked by the calling service)
+ * @param event - A storage event of the window
  */
 import { inject, Injectable } from '@angular/core';
 import { KcStorageKey } from './kc-storage-key.type';
@@ -36,6 +39,14 @@ export class PreferenceStorageService {
       globalThis.localStorage?.removeItem(this.fullKey(key));
     } catch {
       return;
+    }
+  }
+
+  concerns(event: StorageEvent, key: KcStorageKey): boolean {
+    try {
+      return event.storageArea === globalThis.localStorage && (event.key === null || event.key === this.fullKey(key));
+    } catch {
+      return false;
     }
   }
 
