@@ -1,10 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
+using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -24,7 +26,8 @@ internal static class AppLinkLinkedHost
 
     /// <param name="source">The handler in place of the network; null keeps the one the library registers</param>
     internal static async Task<WebApplication> StartAsync(
-        Func<HttpMessageHandler>? source, LogCapture logs, TimeProvider time, Action<CogiArtCommonOptions>? configure = null)
+        Func<HttpMessageHandler>? source, LogCapture logs, TimeProvider time, Action<CogiArtCommonOptions>? configure = null,
+        Action<WebApplication>? map = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -36,7 +39,7 @@ internal static class AppLinkLinkedHost
         builder.Services.AddSingleton(time);
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
-        builder.Services.AddAuthorization();
+        builder.Services.AddAppLinkTestSignIn();
         builder.Services.AddCogiArtCommon<AppLinkLinkedTestDbContext>(options =>
         {
             options.Speech.Enabled = false;
@@ -54,13 +57,23 @@ internal static class AppLinkLinkedHost
         }
 
         var app = builder.Build();
+        app.UseAuthentication();
         app.UseAuthorization();
         if (app.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Llm.Enabled)
         {
             app.MapCogiArtCommonLlm((_, _) => { });
         }
 
-        app.MapCogiArtCommonAppLinkLinked((_, _) => { });
+        if (map is null)
+        {
+            app.MapCogiArtCommonAppLinkLinked(
+                TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+        }
+        else
+        {
+            map(app);
+        }
+
         await app.StartAsync();
         return app;
     }

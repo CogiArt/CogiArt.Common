@@ -28,7 +28,9 @@ public class AppLinkSourceTests
     private const string ApiKey = "sk-test-shared-0123456789";
 
     private readonly FakeSharedProviders _providers = new();
+    private readonly ActivateBeforeSaveInterceptor _interceptor = new();
     private readonly LogCapture _logs = new();
+    private readonly FakeAppLinkEvents _events = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private WebApplication _app = null!;
     private HttpClient _linked = null!;
@@ -42,7 +44,11 @@ public class AppLinkSourceTests
         _providers.Locked = false;
         _providers.Providers.Add(FakeSharedProviders.Provider("openai", ApiKey, models: FakeSharedProviders.Model("gpt")));
         _providers.DefaultModelId = "gpt";
-        _app = await AppLinkSourceHost.StartAsync(_providers, _logs, _time);
+        _events.Connected.Clear();
+        _events.Failure = null;
+        _app = await AppLinkSourceHost.StartAsync(
+            _providers, _logs, _time, services => services.ConfigureDbContext<AppLinkSourceTestDbContext>(
+                options => options.AddInterceptors(_interceptor)), events: _events);
         _linked = _app.GetTestClient();
         _owner = _app.GetTestClient();
         _owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
@@ -312,6 +318,129 @@ public class AppLinkSourceTests
         Should.Throw<OptionsValidationException>(() => AppLinkSourceHost.StartAsync(
             _providers, configure: options => options.AppLink.SourceName = string.Empty).GetAwaiter().GetResult())
             .Message.ShouldContain(KcAppLinkOptions.MissingSourceNameMessage);
+    }
+
+    [Test]
+    public async Task A_link_whose_key_is_lost_is_named_as_one_that_cannot_be_revoked()
+    {
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+        (await ListAsync()).GetProperty("clients")[0].GetProperty("revocationDeliverable").GetBoolean().ShouldBeTrue();
+        await SqlAsync("UPDATE app_link_client SET protected_link_key = 'broken'");
+
+        (await ListAsync()).GetProperty("clients")[0].GetProperty("revocationDeliverable").GetBoolean().ShouldBeFalse();
+        using var revoked = await _owner.DeleteAsync($"api/app-link/clients/{app.LinkId}");
+
+        revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _logs.Messages.ShouldContain(message => message.Contains("cannot be told") && message.Contains(app.LinkId.ToString()));
+    }
+
+    [Test]
+    public async Task Failed_link_tokens_do_not_block_the_exchange_and_the_other_way_round()
+    {
+        for (var attempt = 0; attempt <= AppLinkLimits.FailedPerClient; attempt++)
+        {
+            await FetchStatusAsync(McpTokenOf(KcAppLinkOptions.DefaultTokenPrefix));
+        }
+
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        var wrong = AppLinkCode.Create(AppLinkSourceHost.SourceAddress);
+        for (var attempt = 0; attempt < AppLinkLimits.FailedPerClient; attempt++)
+        {
+            await ExchangeAsync(wrong);
+        }
+
+        (await ExchangeAsync(wrong)).ShouldBe(HttpStatusCode.TooManyRequests);
+        _time.Advance(TimeSpan.FromSeconds(AppLinkLimits.BrakeWindowSeconds + 1));
+        for (var attempt = 0; attempt < AppLinkLimits.FailedPerClient; attempt++)
+        {
+            await ExchangeAsync(wrong);
+        }
+
+        (await app.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Content);
+    }
+
+    [Test]
+    public async Task A_new_code_never_removes_a_link_that_connected_in_between()
+    {
+        await CreateCodeAsync();
+        _interceptor.Armed = true;
+
+        await CreateCodeAsync();
+
+        await using var context = TestDatabase.CreateAppLinkSourceContext();
+        var active = await context.Set<AppLinkClient>().CountAsync(client => client.State == AppLinkClientState.Active);
+        active.ShouldBe(_interceptor.Activated);
+    }
+
+    [Test]
+    public async Task Codes_created_at_once_leave_one_waiting()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => CreateCodeAsync()));
+
+        (await ListAsync()).GetProperty("clients").GetArrayLength().ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_link_without_the_section_gets_no_providers()
+    {
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+        await SqlAsync("UPDATE app_link_client SET allowed_sections = ''");
+
+        using var response = await _linked.SendAsync(LinkedAppProbe.FetchRequest(app.Token, LinkedAppProbe.NewRequestNumber()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task A_failing_alarm_is_logged_and_does_not_break_the_exchange()
+    {
+        _events.Failure = new InvalidOperationException("alarm failed");
+
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        _events.Connected.ShouldBe([app.LinkId]);
+        _logs.Messages.ShouldContain(message => message.Contains("alarm") && message.Contains(nameof(InvalidOperationException)));
+    }
+
+    [Test]
+    public void A_source_without_its_own_alarm_does_not_start()
+    {
+        Should.Throw<OptionsValidationException>(() => AppLinkSourceHost.StartAsync(_providers, withEvents: false).GetAwaiter().GetResult())
+            .Message.ShouldContain(KcAppLinkOptions.MissingEventsMessage);
+    }
+
+    [Test]
+    public async Task A_new_code_needs_a_fresh_sign_in()
+    {
+        _owner.DefaultRequestHeaders.Add(AppLinkTestSignIn.StaleHeader, "1");
+
+        using var code = await _owner.PostAsync(AppLinkRoutes.Codes, null);
+        using var list = await _owner.GetAsync(AppLinkRoutes.Clients);
+
+        code.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        list.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public void The_source_routes_are_not_mapped_without_a_fresh_sign_in()
+    {
+        Should.Throw<InvalidOperationException>(() => AppLinkSourceHost.StartAsync(
+            _providers,
+            map: app => app.MapCogiArtCommonAppLinkSource(
+                TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy("unknown-policy"), (_, _) => { }))
+            .GetAwaiter().GetResult());
+        Should.Throw<InvalidOperationException>(() => AppLinkSourceHost.StartAsync(
+            _providers,
+            map: app => app.MapCogiArtCommonAppLinkSource(
+                TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { }))
+            .GetAwaiter().GetResult());
+    }
+
+    private async Task SqlAsync(string sql)
+    {
+        await using var context = TestDatabase.CreateAppLinkSourceContext();
+        await context.Database.ExecuteSqlRawAsync(sql);
     }
 
     private static string McpTokenOf(string prefix) => Core.Tokens.KcTokenGenerator.Generate(prefix).PlainKey;

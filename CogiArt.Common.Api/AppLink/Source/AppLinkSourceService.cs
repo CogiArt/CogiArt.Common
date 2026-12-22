@@ -20,6 +20,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="reader">The app's providers</param>
 /// <param name="upstream">Whether this app is itself linked</param>
 /// <param name="protector">Protects the code secret and the link key at rest</param>
+/// <param name="gate">Creates one code at a time, so one is waiting at most</param>
 /// <param name="options">Address, name, token prefix and the plain-http switch</param>
 /// <param name="time">The clock</param>
 /// <param name="logger">Receives link ids and states, never a secret</param>
@@ -28,10 +29,13 @@ public sealed class AppLinkSourceService(
     ISharedAiProviderReader reader,
     IAppLinkUpstreamState upstream,
     AppLinkSecretProtector protector,
+    AppLinkGate gate,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
     ILogger<AppLinkSourceService> logger)
 {
+    private const char SectionSeparator = ',';
+
     public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(CancellationToken cancellationToken)
     {
         if (await reader.IsLockedAsync(cancellationToken))
@@ -57,7 +61,11 @@ public sealed class AppLinkSourceService(
             AllowedSections = AppLinkProtocol.AiProvidersSection,
             CreatedUtc = now,
         };
-        await repository.ReplaceWaitingAsync(client, cancellationToken);
+        using (await gate.EnterAsync(cancellationToken))
+        {
+            await repository.ReplaceWaitingAsync(client, cancellationToken);
+        }
+
         logger.LogInformation("A link code was created for link {LinkId}", client.Id);
         return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated { Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc.Value });
     }
@@ -120,15 +128,27 @@ public sealed class AppLinkSourceService(
     /// <param name="linkId">The link of the presented token</param>
     /// <param name="requestNumber">The fresh number of this request</param>
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
-    /// <returns>Null when the link is gone or its key cannot be opened</returns>
-    public async Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
+    /// <returns>No answer when the link is gone or its key cannot be opened</returns>
+    public async Task<AppLinkSectionOutcome> FetchAiProvidersAsync(
         Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
         var client = await repository.FindAsync(linkId, cancellationToken);
         var linkKey = protector.Unprotect(client?.ProtectedLinkKey);
-        if (client is null || linkKey is null || client.State == AppLinkClientState.Waiting)
+        if (client is null || client.State == AppLinkClientState.Waiting)
         {
-            return null;
+            return new AppLinkSectionOutcome(true, null);
+        }
+
+        if (client.State == AppLinkClientState.Active
+            && !client.AllowedSections.Split(SectionSeparator).Contains(AppLinkProtocol.AiProvidersSection, StringComparer.Ordinal))
+        {
+            return new AppLinkSectionOutcome(false, null);
+        }
+
+        if (linkKey is null)
+        {
+            WarnUndeliverable(client.Id);
+            return new AppLinkSectionOutcome(true, null);
         }
 
         var answer = client.State == AppLinkClientState.Revoked
@@ -138,7 +158,7 @@ public sealed class AppLinkSourceService(
         var sealedAnswer = AppLinkCrypto.Seal(
             AppLinkCrypto.SectionKey(linkKey, requestNumber), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
             AppLinkCrypto.SectionData(client.Id, AppLinkProtocol.AiProvidersSection, requestNumber));
-        return AppLinkSealedResponse.From(sealedAnswer);
+        return new AppLinkSectionOutcome(true, AppLinkSealedResponse.From(sealedAnswer));
     }
 
     public async Task<AppLinkClientList> ListAsync(CancellationToken cancellationToken)
@@ -149,7 +169,7 @@ public sealed class AppLinkSourceService(
             await reader.IsLockedAsync(cancellationToken),
             await upstream.IsLinkedAsync(cancellationToken),
             clients.Select(client => new AppLinkClientSummary(
-                client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc))
+                client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client)))
                 .ToList());
     }
 
@@ -159,10 +179,22 @@ public sealed class AppLinkSourceService(
         if (revoked)
         {
             logger.LogInformation("Link {LinkId} was disconnected", id);
+            if (await repository.FindAsync(id, cancellationToken) is { } client && !IsDeliverable(client))
+            {
+                WarnUndeliverable(id);
+            }
         }
 
         return revoked;
     }
+
+    private bool IsDeliverable(AppLinkClient client) =>
+        client.State == AppLinkClientState.Waiting || protector.Unprotect(client.ProtectedLinkKey) is not null;
+
+    private void WarnUndeliverable(Guid linkId) =>
+        logger.LogWarning(
+            "The app of link {LinkId} cannot be told of a revocation: the link key cannot be opened. Change the provider keys it received",
+            linkId);
 
     private async Task<AppLinkSectionAnswer> ContentAnswerAsync(byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
     {

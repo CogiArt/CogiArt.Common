@@ -32,6 +32,12 @@ public sealed class KcAppLinkOptions
     public const string MissingReaderMessage =
         "The AppLink source needs the app's ISharedAiProviderReader; register it before AddCogiArtCommon.";
 
+    public const string BothRolesMessage =
+        "An app is the source or linked, never both: switch off AppLink.SourceEnabled or AppLink.LinkedEnabled.";
+
+    public const string MissingEventsMessage =
+        "The AppLink source needs the app's IAppLinkEvents, which alarms the owner when an app connects; register it before AddCogiArtCommon.";
+
     public const string MissingAppNameMessage = "CogiArtCommonOptions.AppLink.AppName must name this app.";
 
     public const string LinkedWithoutLlmMessage =

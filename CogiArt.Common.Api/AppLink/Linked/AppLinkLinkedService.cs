@@ -32,7 +32,7 @@ public sealed class AppLinkLinkedService(
     AppLinkPlanner planner,
     AppLinkSecretProtector protector,
     ILlmModelSyncGate syncGate,
-    AppLinkLinkedGate gate,
+    AppLinkGate gate,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
     ILogger<AppLinkLinkedService> logger)
@@ -57,7 +57,7 @@ public sealed class AppLinkLinkedService(
 
         using var lease = await gate.EnterAsync(cancellationToken);
         var existing = await store.OpenAsync(cancellationToken);
-        if (existing is { State: AppLinkLinkState.Active })
+        if (existing is { State: AppLinkLinkState.Active } && CanOpenSecrets(existing))
         {
             return AppLinkOutcome.AlreadyConnected;
         }
@@ -81,7 +81,8 @@ public sealed class AppLinkLinkedService(
         source.ProtectedToken = protector.Protect(System.Text.Encoding.UTF8.GetBytes(grant.Token));
         source.ProtectedLinkKey = protector.Protect(grant.LinkKey);
         source.State = AppLinkLinkState.Preview;
-        source.LastCheckUtc = source.LastSuccessUtc = Now();
+        source.LastCheckUtc = Now();
+        source.LastSuccessUtc = null;
         source.Problem = AppLinkProblem.None;
         source.ContentTag = null;
         source.Notes = null;
@@ -108,14 +109,14 @@ public sealed class AppLinkLinkedService(
         var (answer, outcome) = await AskAsync(source, contentTag: null, cancellationToken);
         if (answer?.Content is null)
         {
-            return new AppLinkPreviewResult(WithoutContent(outcome), null);
+            return new AppLinkPreviewResult(outcome, null);
         }
 
         await store.SaveAsync(cancellationToken);
         var plan = planner.Plan(
-            await store.LoadAsync(tracked: false, cancellationToken), answer.Content, source.State == AppLinkLinkState.Preview);
+            await store.LoadAsync(tracked: false, cancellationToken), answer.Content, source.State == AppLinkLinkState.Preview, true);
         return new AppLinkPreviewResult(
-            AppLinkOutcome.Done, new AppLinkPreview(answer.ContentTag!, source.SourceName, plan.Notes));
+            AppLinkOutcome.Done, new AppLinkPreview(answer.ContentTag!, source.SourceName, source.SourceAddress, plan.Notes));
     }
 
     /// <summary>"Use these": applies the content the owner saw in the preview.</summary>
@@ -132,7 +133,7 @@ public sealed class AppLinkLinkedService(
         var (answer, outcome) = await AskAsync(source, contentTag: null, cancellationToken);
         if (answer?.Content is null)
         {
-            return WithoutContent(outcome);
+            return outcome;
         }
 
         if (!string.Equals(answer.ContentTag, previewedTag, StringComparison.Ordinal))
@@ -146,7 +147,9 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        return await StoreCopyAsync(source, answer, cancellationToken) ? AppLinkOutcome.Done : AppLinkOutcome.ApplyFailed;
+        return await StoreCopyAsync(source, answer, confirmedByOwner: true, cancellationToken)
+            ? AppLinkOutcome.Done
+            : AppLinkOutcome.ApplyFailed;
     }
 
     /// <summary>Asks the source once: applies changed content of an active link, learns a revocation, records the result.</summary>
@@ -201,7 +204,7 @@ public sealed class AppLinkLinkedService(
             using var sync = syncGate.TryEnter();
             if (sync is not null)
             {
-                await StoreCopyAsync(source, answer, cancellationToken);
+                await StoreCopyAsync(source, answer, confirmedByOwner: false, cancellationToken);
                 return;
             }
         }
@@ -209,8 +212,8 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
     }
 
-    private static AppLinkOutcome WithoutContent(AppLinkOutcome outcome) =>
-        outcome == AppLinkOutcome.Done ? AppLinkOutcome.SourceAnswerNotValid : outcome;
+    private bool CanOpenSecrets(AppLinkSource source) =>
+        protector.Unprotect(source.ProtectedToken) is not null && protector.Unprotect(source.ProtectedLinkKey) is not null;
 
     /// <summary>
     /// One fetch with its bookkeeping: a problem is recorded and stored at once, a sealed revocation wipes the shared keys. An answer is
@@ -242,7 +245,6 @@ public sealed class AppLinkLinkedService(
         }
 
         source.Problem = AppLinkProblem.None;
-        source.LastSuccessUtc = source.LastCheckUtc;
         return (result.Answer, AppLinkOutcome.Done);
     }
 
@@ -274,15 +276,17 @@ public sealed class AppLinkLinkedService(
     }
 
     /// <returns>False when the database refused the copy; then nothing of it was stored</returns>
-    private async Task<bool> StoreCopyAsync(AppLinkSource source, AppLinkSectionAnswer answer, CancellationToken cancellationToken)
+    private async Task<bool> StoreCopyAsync(
+        AppLinkSource source, AppLinkSectionAnswer answer, bool confirmedByOwner, CancellationToken cancellationToken)
     {
         var takeDefault = source.State == AppLinkLinkState.Preview;
         try
         {
-            var plan = planner.Plan(await store.LoadAsync(tracked: true, cancellationToken), answer.Content!, takeDefault);
+            var plan = planner.Plan(await store.LoadAsync(tracked: true, cancellationToken), answer.Content!, takeDefault, confirmedByOwner);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
+            source.LastSuccessUtc = source.LastCheckUtc;
             source.ContentTag = answer.ContentTag;
             source.Notes = JsonSerializer.Serialize(plan.Notes, AppLinkJson.Options);
             await store.SaveAsync(cancellationToken);

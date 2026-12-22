@@ -63,6 +63,9 @@ internal static class TestDatabase
 
     internal static McpClientTestDbContext CreateMcpClientContext() => new(McpClientOptions());
 
+    internal static AppLinkSourceTestDbContext CreateAppLinkSourceContext() => new(
+        new DbContextOptionsBuilder<AppLinkSourceTestDbContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options);
+
     internal static async Task ResetAsync()
     {
         await using var context = new FullTestDbContext(
