@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { TalkKey } from '../shared/speech-input.constants';
-import { KC_ERROR_HANDLED_BY_APP, KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, UiLanguage } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, PreferenceStorageService, UiLanguage } from '../../core';
 import { AudioRecording } from '../shared/audio-recording.interface';
 import { CaptureStart } from '../shared/capture-start.type';
 import { SpeechStatus } from '../shared/speech-status.interface';
@@ -54,6 +54,7 @@ describe('SpeechInputController', () => {
   };
   let onBlock: (rms: number, blockMs: number) => void;
   let storage: { read: ReturnType<typeof vi.fn> };
+  let folded: ((message: { type: string }) => void)[];
   let statusAnswer: Subject<SpeechStatus>;
   let transcription: Subject<TranscriptionResult>;
   let onLost: () => void;
@@ -80,6 +81,7 @@ describe('SpeechInputController', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     language = signal<UiLanguage>('de');
+    folded = [];
     statusAnswer = new Subject<SpeechStatus>();
     transcription = new Subject<TranscriptionResult>();
     capture = {
@@ -141,6 +143,15 @@ describe('SpeechInputController', () => {
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPEECH_INPUT_HOOKS, useValue: hooks },
         { provide: SpeechOutputController, useValue: output },
+        {
+          provide: KcShellBridgeService,
+          useValue: {
+            onMessage: (listener: (message: { type: string }) => void) => {
+              folded.push(listener);
+              return () => undefined;
+            },
+          },
+        },
         SpeechInputController,
         { provide: SpeechInputPreferencesService, useValue: preferences },
         { provide: MicrophoneAccessService, useValue: access },
@@ -161,6 +172,41 @@ describe('SpeechInputController', () => {
   afterEach(() => {
     vi.useRealTimers();
     TestBed.resetTestingModule();
+  });
+
+  describe('when the shell folds the bar', () => {
+    const fold = (): void => folded.forEach((listener) => listener({ type: 'folded' }));
+
+    it('ends a running recording and sends it, and stops the voice', async () => {
+      ready();
+      await record();
+      output.stop.mockClear();
+
+      fold();
+
+      expect(microphone.phase()).toBe('sending');
+      expect(output.stop).toHaveBeenCalled();
+    });
+
+    it('drops a recording that is still starting', () => {
+      ready();
+      microphone.toggle();
+
+      fold();
+
+      expect(microphone.phase()).toBe('idle');
+    });
+
+    it('keeps a recording that is already being recognised', async () => {
+      ready();
+      await record();
+      microphone.toggle();
+
+      fold();
+      transcription.next({ text: 'kept', correction: 'Skipped' } as unknown as TranscriptionResult);
+
+      expect(heard).toEqual(['kept']);
+    });
   });
 
   describe('when the window of the bar is hidden', () => {

@@ -40,6 +40,8 @@
  * @param microphonePressed - The microphone button was used (click, Enter or Space), emitted after the speech controller was pressed and never while microphoneLocked; the app can react, for example by focusing its field (the class kc-bar-microphone stays, but the app needs no DOM lookup any more)
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot.
+ * handOut, takeOver and release pass text with its origins between this bar and another one (see KcHandOverService): handOut gives the
+ * runs of the field, takeOver appends runs to it and release removes what was handed over.
  * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row
  */
 import { NgComponentOutlet } from '@angular/common';
@@ -62,6 +64,7 @@ import { KcBarMove } from './kc-bar-move.interface';
 import { KcBarMoveStart } from './kc-bar-move-start.interface';
 import { KcBarPointer } from './kc-bar-pointer.interface';
 import { KcBarRoleName } from './kc-bar-role.type';
+import { KcBarRun } from './provenance/kc-bar-run.interface';
 import { kcBarRoleStyle } from './kc-bar-role-style.helper';
 import {
   KC_BAR_ESCAPE_KEY,
@@ -228,6 +231,18 @@ export class KcBarComponent {
       const subscription = outputToObservable(field.sendRequested).subscribe(() => this.send());
       onCleanup(() => subscription.unsubscribe());
     });
+  }
+
+  handOut(): readonly KcBarRun[] {
+    return this.fieldDirective()?.takeSubmission() ?? [];
+  }
+
+  takeOver(runs: readonly KcBarRun[]): void {
+    this.fieldDirective()?.takeOver(runs);
+  }
+
+  release(sent: readonly KcBarRun[]): void {
+    this.fieldDirective()?.release(sent);
   }
 
   protected transcriptId(): string | null {

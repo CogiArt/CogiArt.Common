@@ -34,6 +34,7 @@
  * microphone only listens, a missing or muted microphone is ignored and nothing is shown (a muted microphone hears no speech, so it
  * never interrupts); a recording begun by interrupting names them like any other, and runs the app's beforeRecording too, after
  * the voice stopped.
+ * When the client shell reports that the bar was folded, the voice stops and a recording ends as for a hidden window.
  * @param status - What the status route said last; null before the first answer or when it failed
  * @param available - The recognition is ready
  * @param phase - idle, starting (the permission is asked), recording or sending
@@ -55,7 +56,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Subject, Subscription } from 'rxjs';
-import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
+import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, KcShellMessageType, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { AudioCaptureService } from '../media/audio-capture.service';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
@@ -156,6 +157,12 @@ export class SpeechInputController {
     const onVisibilityChange = (): void => this.onVisibilityChange();
     this.document.addEventListener('visibilitychange', onVisibilityChange);
     destroyRef.onDestroy(() => this.document.removeEventListener('visibilitychange', onVisibilityChange));
+    const leaveShell = inject(KcShellBridgeService).onMessage((message) => {
+      if (message.type !== KcShellMessageType.FOLDED) return;
+      this.output.stop();
+      this.endForHiddenBar();
+    });
+    destroyRef.onDestroy(leaveShell);
     effect(() => {
       const language = this.language();
       untracked(() => {
@@ -253,7 +260,10 @@ export class SpeechInputController {
   }
 
   private onVisibilityChange(): void {
-    if (this.document.visibilityState !== 'hidden') return;
+    if (this.document.visibilityState === 'hidden') this.endForHiddenBar();
+  }
+
+  private endForHiddenBar(): void {
     this.stopListening();
     if (this.phaseValue() === 'recording') {
       this.finish();

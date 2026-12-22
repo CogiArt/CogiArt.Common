@@ -20,6 +20,8 @@
  * @param talkStart - Holding the key began to talk
  * @param talkEnd - The key was let go or the window lost the focus
  * @param talkCancel - Esc was pressed while talking
+ * takeOver appends runs handed over from elsewhere with their origins and overwrites nothing; release removes a sent text the field
+ * still starts with and leaves any other field alone. Both write the field themselves and emit textChange, so the app keeps its text.
  * Hold-to-talk runs through a HoldToTalkController the directive owns; a taken-back space restores the text through textRestored and the
  * runs from the snapshot taken before that space was typed, so dictated or foreign text never turns into Typed.
  * An adopt() or a restore is valid for one pass only: the next pass of the field's binding, a focus, a blur or a submission expires it. Before a submission
@@ -31,7 +33,7 @@ import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from '../provenance/kc-bar-origin.type';
 import { KcBarRun } from '../provenance/kc-bar-run.interface';
 import { KcBarRunTracker } from '../provenance/kc-bar-run-tracker';
-import { runsText } from '../provenance/kc-bar-run-text.helper';
+import { runsText, sliceRuns } from '../provenance/kc-bar-run-text.helper';
 import { CompositionState } from '../provenance/composition-state.interface';
 import { compositionValue, isTypedChange, isTypedInput, splitInsertion } from '../provenance/typed-input.helper';
 import { CapturedSelection } from '../provenance/captured-selection.interface';
@@ -143,6 +145,30 @@ export class KcBarFieldDirective implements OnDestroy {
     this.reconcileWithField();
     this.clearAnnouncements();
     return this.tracker.runs();
+  }
+
+  takeOver(runs: readonly KcBarRun[]): void {
+    this.reconcileWithField();
+    this.clearAnnouncements();
+    this.writeRuns([...this.tracker.runs(), ...runs]);
+  }
+
+  release(sent: readonly KcBarRun[]): void {
+    this.reconcileWithField();
+    this.clearAnnouncements();
+    const text = this.tracker.text();
+    const released = runsText(sent);
+    if (released !== '' && text.startsWith(released)) {
+      this.writeRuns(sliceRuns(this.tracker.runs(), released.length, text.length));
+    }
+  }
+
+  private writeRuns(runs: readonly KcBarRun[]): void {
+    this.tracker.restore(runs);
+    this.field.value = this.tracker.text();
+    this.reconcileWithField();
+    this.growth.resize();
+    this.emitTextChange();
   }
 
   snapshotBeforeSpace(): void {

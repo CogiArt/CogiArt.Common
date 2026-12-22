@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, throwError } from 'rxjs';
-import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, KcShellHostService, UiLanguage } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, KcShellBridgeService, KcShellHostService, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
@@ -44,6 +44,7 @@ describe('SpeechOutputController', () => {
   let settingsAnswer: Subject<SpeechSettings>;
   let updateAnswer: Subject<void>;
   let hosted: boolean;
+  let folded: ((message: { type: string }) => void)[];
 
   const settle = async (): Promise<void> => {
     await vi.advanceTimersByTimeAsync(0);
@@ -78,6 +79,15 @@ describe('SpeechOutputController', () => {
         { provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: tokenPrefixes },
         { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
         { provide: KcShellHostService, useValue: { isHosted: () => hosted } },
+        {
+          provide: KcShellBridgeService,
+          useValue: {
+            onMessage: (listener: (message: { type: string }) => void) => {
+              folded.push(listener);
+              return () => undefined;
+            },
+          },
+        },
       ],
     });
     speech = TestBed.inject(SpeechOutputController);
@@ -87,6 +97,7 @@ describe('SpeechOutputController', () => {
     vi.useFakeTimers();
     installAudio();
     hosted = false;
+    folded = [];
     calls = [];
     language = signal<UiLanguage>('de');
     statusAnswer = new Subject<VoiceStatus>();
@@ -829,6 +840,19 @@ describe('SpeechOutputController', () => {
       expect(speech.failureKey()).toBeNull();
     });
   });
+  describe('when the shell folds the bar', () => {
+    it('stops reading aloud', async () => {
+      enable();
+      speech.prepare();
+      await say(SENTENCE_ONE);
+      expect(speech.speaking()).toBe(true);
+
+      folded.forEach((listener) => listener({ type: 'folded' }));
+
+      expect(speech.speaking()).toBe(false);
+    });
+  });
+
   describe('when the window is hidden or folded away', () => {
     let visibility: DocumentVisibilityState;
 

@@ -33,6 +33,7 @@
  * prepared like this stays silent to its end, also after the window is visible again; the next prepared question speaks. In a
  * browser or on a phone hiding the document changes nothing: an answer or a briefing keeps playing while the screen is locked or
  * another tab is in front, and new speech starts as when visible.
+ * When the client shell reports that the bar was folded, everything stops like stop.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param muted - The state is known and the switch for spoken replies is off
@@ -53,7 +54,9 @@ import {
   HttpStatus,
   injectErrorHandledByApp,
   KC_SPOKEN_TOKEN_PREFIXES,
+  KcShellBridgeService,
   KcShellHostService,
+  KcShellMessageType,
   statusOf,
   UiLanguage,
   WriteResult,
@@ -123,6 +126,10 @@ export class SpeechOutputController {
     };
     this.document.addEventListener(VISIBILITY_EVENT, onVisibilityChange);
     inject(DestroyRef).onDestroy(() => this.document.removeEventListener(VISIBILITY_EVENT, onVisibilityChange));
+    const leaveShell = inject(KcShellBridgeService).onMessage((message) => {
+      if (message.type === KcShellMessageType.FOLDED) this.stop();
+    });
+    inject(DestroyRef).onDestroy(leaveShell);
     this.queue.onIdle(() => this.releaseWhenDone());
     effect(() => {
       const language = this.language.language();

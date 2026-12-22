@@ -1,0 +1,84 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The message channel between a page and the client shell (contract 2). Nothing is sent and no listener is registered with an
+ * older contract, without window.chrome.webview or in a plain browser. A page that takes part calls start once per loaded
+ * document: the listener is registered first and the shell learns a moment later that the page listens.
+ * @param listening - start ran in a page that can take part
+ * @param self - The role of this page's app as the shell last named it, or null before the first roles message
+ * @param roles - The installed apps as the shell last listed them, or null before the first roles message
+ * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell
+ * @param listener - Receives every known message until the returned function is called
+ */
+import { DOCUMENT } from '@angular/common';
+import { inject, Injectable, signal } from '@angular/core';
+import { kcShellContract } from './kc-shell-host.helper';
+import {
+  KC_SHELL_LISTEN_DELAY_MS,
+  KC_SHELL_LISTEN_PATH,
+  KC_SHELL_MESSAGE_CONTRACT,
+  KC_SHELL_MESSAGE_EVENT,
+  KC_SHELL_ROLES_PATH,
+} from './kc-shell-bridge.constants';
+import { KcShellMessageType } from './kc-shell-message.constants';
+import { KcShellMessage } from './kc-shell-message.type';
+import { KcShellRoleName } from './kc-shell-role-name.type';
+import { KcShellRole } from './kc-shell-role.interface';
+import { parseShellMessage } from './parse-shell-message.helper';
+
+type MessageListener = (message: KcShellMessage) => void;
+type Webview = Pick<EventTarget, 'addEventListener'>;
+
+@Injectable({ providedIn: 'root' })
+export class KcShellBridgeService {
+  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly listeners = new Set<MessageListener>();
+  private readonly started = signal(false);
+  private readonly selfValue = signal<KcShellRoleName | null>(null);
+  private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
+
+  readonly listening = this.started.asReadonly();
+  readonly self = this.selfValue.asReadonly();
+  readonly roles = this.rolesValue.asReadonly();
+
+  start(): void {
+    const webview = this.webview();
+    if (this.started() || webview === null) return;
+    webview.addEventListener(KC_SHELL_MESSAGE_EVENT, (event) => this.receive((event as MessageEvent).data));
+    this.started.set(true);
+    setTimeout(() => this.navigate(KC_SHELL_LISTEN_PATH), KC_SHELL_LISTEN_DELAY_MS);
+  }
+
+  requestRoles(): void {
+    this.navigate(KC_SHELL_ROLES_PATH);
+  }
+
+  navigate(path: string): void {
+    if (this.started()) this.view?.location.assign(path);
+  }
+
+  origin(): string {
+    return this.view?.location?.origin ?? '';
+  }
+
+  onMessage(listener: MessageListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private webview(): Webview | null {
+    if ((kcShellContract(this.view) ?? 0) < KC_SHELL_MESSAGE_CONTRACT) return null;
+    const chrome = (this.view as { chrome?: { webview?: Webview } }).chrome;
+    return chrome?.webview ?? null;
+  }
+
+  private receive(data: unknown): void {
+    const message = parseShellMessage(data);
+    if (message === null) return;
+    if (message.type === KcShellMessageType.ROLES) {
+      this.selfValue.set(message.self);
+      this.rolesValue.set(message.roles);
+    }
+    this.listeners.forEach((listener) => listener(message));
+  }
+}

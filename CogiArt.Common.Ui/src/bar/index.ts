@@ -50,3 +50,14 @@ export { KcRoleGuessReason } from './role-guess/kc-role-guess-reason.constants';
 export type { KcRoleGuessReason as KcRoleGuessReasonName } from './role-guess/kc-role-guess-reason.type';
 export type { KcRoleGuess } from './role-guess/kc-role-guess.interface';
 export type { KcRoleState } from './role-guess/kc-role-state.interface';
+
+export { KcHandOverService } from './handover/kc-hand-over.service';
+export { KcHandOverTargetService } from './handover/kc-hand-over-target.service';
+export { KC_HANDOVER_ID } from './handover/kc-hand-over-id.token';
+export type { KcHandOver } from './handover/kc-hand-over.interface';
+export type { KcHandOverOutcome } from './handover/kc-hand-over-outcome.type';
+export { KcHandOverReasons, KcHandOverResults } from './handover/kc-hand-over-reason.constants';
+export type { KcHandOverReason } from './handover/kc-hand-over-reason.type';
+export type { KcHandOverReceiver } from './handover/kc-hand-over-receiver.interface';
+export type { KcHandOverRefusal } from './handover/kc-hand-over-refusal.type';
+export type { KcHandOverSource } from './handover/kc-hand-over-source.interface';

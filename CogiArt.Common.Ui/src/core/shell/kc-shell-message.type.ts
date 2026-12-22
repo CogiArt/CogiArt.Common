@@ -1,0 +1,22 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { KcShellHandOverModeName } from './kc-shell-hand-over-mode.type';
+import { KcShellRoleName } from './kc-shell-role-name.type';
+import { KcShellRole } from './kc-shell-role.interface';
+import { KcShellRun } from './kc-shell-run.interface';
+
+export type KcShellMessage =
+  | { readonly type: 'roles'; readonly self: KcShellRoleName; readonly roles: readonly KcShellRole[] }
+  | {
+      readonly type: 'handover';
+      readonly id: string;
+      readonly from: KcShellRoleName;
+      readonly mode: KcShellHandOverModeName;
+      readonly provenOnThisPc: boolean;
+      readonly runs: readonly KcShellRun[];
+    }
+  | { readonly type: 'handover-commit'; readonly id: string }
+  | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
+  | { readonly type: 'folded' }
+  | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName; readonly top: number }
+  | { readonly type: 'open-result'; readonly role: KcShellRoleName; readonly status: 'failed'; readonly reason: string | null };
