@@ -27,7 +27,10 @@
  * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
- * the last state when the question fails (the voice card asks so while the speech models are being installed).
+ * the last state when the question fails (the voice card asks so while the speech models are being installed). Nothing is read in a
+ * hidden window (a folded bar is hidden): hiding the document stops everything like stop, and while it is hidden prepare opens no
+ * audio and sample, read and readAutomatically do nothing. An answer stopped or prepared like this stays silent to its end, also
+ * after the window is visible again; the next prepared question speaks.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param muted - The state is known and the switch for spoken replies is off
@@ -42,7 +45,7 @@
  * @param options - When a text of read may speak and when it ends
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { catchError, map, Observable, of, Subscription, switchMap, tap } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KC_SPOKEN_TOKEN_PREFIXES, statusOf, UiLanguage, WriteResult } from '../../core';
 import { LanguageService } from '../../language';
@@ -58,6 +61,8 @@ import { synthesisErrorKey, synthesisFailureOf } from '../shared/synthesis-failu
 import { voiceUnavailableKey } from '../shared/voice-unavailable-key.helper';
 import { VoiceStatus } from '../shared/voice-status.interface';
 
+const VISIBILITY_EVENT = 'visibilitychange';
+const HIDDEN_STATE: DocumentVisibilityState = 'hidden';
 const AUTOMATIC_READ: SpeechReadOptions = { needsSpokenReplies: true, endsWhenAnswerBegins: false };
 
 @Injectable({ providedIn: 'root' })
@@ -68,6 +73,7 @@ export class SpeechOutputController {
   private readonly revision = inject(SpeechSettingsRevisionService);
   private readonly tokenPrefixes = inject(KC_SPOKEN_TOKEN_PREFIXES);
   private readonly handledByApp = injectErrorHandledByApp();
+  private readonly document = inject(DOCUMENT);
 
   private readonly statusValue = signal<VoiceStatus | null>(null);
   private readonly failure = signal<string | null>(null);
@@ -101,6 +107,11 @@ export class SpeechOutputController {
   readonly readingKey = computed(() => (this.speaking() ? this.reading() : null));
 
   constructor() {
+    const onVisibilityChange = (): void => {
+      if (this.hidden()) this.stop();
+    };
+    this.document.addEventListener(VISIBILITY_EVENT, onVisibilityChange);
+    inject(DestroyRef).onDestroy(() => this.document.removeEventListener(VISIBILITY_EVENT, onVisibilityChange));
     this.queue.onIdle(() => this.releaseWhenDone());
     effect(() => {
       const language = this.language.language();
@@ -141,7 +152,7 @@ export class SpeechOutputController {
   sample(text: string): void {
     this.stop();
     this.failure.set(null);
-    if (this.statusValue()?.ready !== true || !this.queue.prime()) return;
+    if (this.statusValue()?.ready !== true || this.hidden() || !this.queue.prime()) return;
     this.sampling.set(true);
     this.armed = true;
     this.ended = true;
@@ -182,7 +193,7 @@ export class SpeechOutputController {
     this.stop();
     this.failure.set(null);
     if (this.enabled()) {
-      this.armed = this.queue.prime();
+      this.armed = !this.hidden() && this.queue.prime();
       return;
     }
     const status = this.statusValue();
@@ -259,7 +270,12 @@ export class SpeechOutputController {
     this.failure.set(hint);
   }
 
+  private hidden(): boolean {
+    return this.document.visibilityState === HIDDEN_STATE;
+  }
+
   private mayRead(options: SpeechReadOptions): boolean {
+    if (this.hidden()) return false;
     return options.needsSpokenReplies ? this.enabled() : this.statusValue()?.ready === true;
   }
 

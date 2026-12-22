@@ -826,6 +826,101 @@ describe('SpeechOutputController', () => {
       expect(speech.failureKey()).toBeNull();
     });
   });
+  describe('when the window is hidden or folded away', () => {
+    let visibility: DocumentVisibilityState;
+
+    const show = (state: DocumentVisibilityState): void => {
+      visibility = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    beforeEach(() => {
+      visibility = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      enable();
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('stops a running answer and keeps the rest of it silent after it is visible again, and speaks the next one', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Und');
+      await play(calls[0]);
+
+      show('hidden');
+      expect(speech.speaking()).toBe(false);
+      expect(context().state).toBe('closed');
+
+      show('visible');
+      speech.answer({ kind: 'text', text: ' noch mehr. ' + SENTENCE_TWO });
+      speech.answer({ kind: 'end' });
+      await settle();
+      expect(calls).toHaveLength(1);
+      expect(speech.speaking()).toBe(false);
+
+      speech.prepare();
+      await say(SENTENCE_TWO + 'Und');
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim(), SENTENCE_TWO.trim()]);
+    });
+
+    it('does not start an answer that begins while hidden, also when it gets visible during the answer', async () => {
+      speech.prepare();
+      show('hidden');
+
+      await say(SENTENCE_ONE + 'Und');
+      show('visible');
+      speech.answer({ kind: 'text', text: ' dann. ' + SENTENCE_TWO });
+      speech.answer({ kind: 'end' });
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('opens no audio for a question prepared while hidden', async () => {
+      show('hidden');
+
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Und');
+
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('stops a text that is read and does not resume it', async () => {
+      speech.read('note', SENTENCE_ONE + SENTENCE_TWO, EXPLANATION);
+      await settle();
+
+      show('hidden');
+      show('visible');
+      await settle();
+
+      expect(speech.readingKey()).toBeNull();
+      expect(calls).toHaveLength(1);
+    });
+
+    it('starts no sample, no read and no automatic read while hidden', async () => {
+      show('hidden');
+
+      speech.sample(SENTENCE_ONE);
+      speech.read('note', SENTENCE_ONE, EXPLANATION);
+      const automatic = await speech.readAutomatically('greeting', SENTENCE_ONE);
+
+      expect(automatic).toBe(false);
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('reads on an explicit action again once visible', async () => {
+      show('hidden');
+      show('visible');
+
+      speech.read('note', SENTENCE_ONE, EXPLANATION);
+      await settle();
+
+      expect(speech.readingKey()).toBe('note');
+    });
+  });
+
   describe('the generic API of the library', () => {
     const STORED: SpeechSettings = {
       engine: 'LocalStt',
