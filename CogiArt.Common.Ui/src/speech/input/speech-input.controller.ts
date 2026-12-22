@@ -16,7 +16,8 @@
  * for the correction: phase "sending" must not disable the app's field, the owner keeps typing while the text is on its way.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
  * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
- * sending anything. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
+ * sending anything. When the document is hidden (the window of the bar is folded away) a running recording ends and is sent like after
+ * the second toggle, so what was said arrives in the field, and a recording that is still starting is dropped. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
  * synthesis that answers later is dropped; then the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any. The audio lives in memory only, until it is sent. The icon is offered only while the
  * recognition is ready (refresh asks the status route). When the chosen microphone is not connected, the recording uses the
  * system default and the message names the missing microphone (by the name kept with the choice, else in general words); a start
@@ -95,7 +96,8 @@ const UNCORRECTED: ReadonlySet<SpeechCorrection> = new Set<SpeechCorrection>([
 @Injectable()
 export class SpeechInputController {
   private readonly api = inject(DataSpeechService);
-  private readonly browser = inject(DOCUMENT).defaultView?.navigator;
+  private readonly document = inject(DOCUMENT);
+  private readonly browser = this.document.defaultView?.navigator;
   private readonly capture = inject(AudioCaptureService);
   private readonly access = inject(MicrophoneAccessService);
   private readonly storage = inject(PreferenceStorageService);
@@ -149,7 +151,11 @@ export class SpeechInputController {
   readonly transcripts = new Subject<RecognisedSpeech>();
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.cancel());
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.cancel());
+    const onVisibilityChange = (): void => this.onVisibilityChange();
+    this.document.addEventListener('visibilitychange', onVisibilityChange);
+    destroyRef.onDestroy(() => this.document.removeEventListener('visibilitychange', onVisibilityChange));
     effect(() => {
       const language = this.language();
       untracked(() => {
@@ -244,6 +250,15 @@ export class SpeechInputController {
     if (this.phaseValue() !== 'idle') this.capture.release();
     this.levelValue.set(0);
     this.phaseValue.set('idle');
+  }
+
+  private onVisibilityChange(): void {
+    if (this.document.visibilityState !== 'hidden') return;
+    if (this.phaseValue() === 'recording') {
+      this.finish();
+    } else if (this.phaseValue() === 'starting') {
+      this.cancel();
+    }
   }
 
   private markLocalDown(down: boolean): void {

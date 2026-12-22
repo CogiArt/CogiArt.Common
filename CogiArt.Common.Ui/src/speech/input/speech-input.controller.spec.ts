@@ -163,6 +163,96 @@ describe('SpeechInputController', () => {
     TestBed.resetTestingModule();
   });
 
+  describe('when the window of the bar is hidden', () => {
+    let visibility: DocumentVisibilityState;
+    const changeVisibility = (state: DocumentVisibilityState): void => {
+      visibility = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    beforeEach(() => {
+      visibility = 'visible';
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+    });
+
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>)['visibilityState'];
+    });
+
+    it('ends a running recording and sends it, so the recognised text still reaches the field', async () => {
+      await record();
+
+      changeVisibility('hidden');
+
+      expect(microphone.phase()).toBe('sending');
+      expect(capture.stop).toHaveBeenCalledTimes(1);
+      transcription.next({ text: 'Guten Tag', correction: 'skipped' });
+      expect(heard).toEqual(['Guten Tag']);
+    });
+
+    it('ends a recording of the held talk key too, and letting the key go later changes nothing', async () => {
+      preferences.talkMode.set(true);
+      microphone.talk();
+      await vi.advanceTimersByTimeAsync(0);
+
+      changeVisibility('hidden');
+      microphone.endTalk();
+
+      expect(microphone.phase()).toBe('sending');
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a recording that is still starting and sends nothing', async () => {
+      microphone.toggle();
+      expect(microphone.phase()).toBe('starting');
+
+      changeVisibility('hidden');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.phase()).toBe('idle');
+      expect(api.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('lets a text that is already being sent arrive', async () => {
+      await record();
+      microphone.toggle();
+
+      changeVisibility('hidden');
+      transcription.next({ text: 'Guten Tag', correction: 'skipped' });
+
+      expect(heard).toEqual(['Guten Tag']);
+    });
+
+    it('keeps recording when the document only reports that it is visible', async () => {
+      await record();
+
+      changeVisibility('visible');
+
+      expect(microphone.phase()).toBe('recording');
+      expect(capture.stop).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for a window that was hidden before the controller saw any change', async () => {
+      visibility = 'hidden';
+
+      await record();
+
+      expect(microphone.phase()).toBe('recording');
+      expect(capture.stop).not.toHaveBeenCalled();
+    });
+
+    it('stops reacting once the controller is destroyed', async () => {
+      await record();
+      TestBed.resetTestingModule();
+      const releases = capture.release.mock.calls.length;
+
+      changeVisibility('hidden');
+
+      expect(capture.stop).not.toHaveBeenCalled();
+      expect(capture.release).toHaveBeenCalledTimes(releases);
+    });
+  });
+
   it('is available only while the recognition is ready', () => {
     expect(microphone.available()).toBe(false);
 
