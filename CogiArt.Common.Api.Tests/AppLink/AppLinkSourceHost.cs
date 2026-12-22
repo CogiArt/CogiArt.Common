@@ -8,7 +8,6 @@ using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -33,7 +32,10 @@ internal static class AppLinkSourceHost
         LogCapture? logs = null,
         TimeProvider? time = null,
         Action<IServiceCollection>? services = null,
-        Action<CogiArtCommonOptions>? configure = null)
+        Action<CogiArtCommonOptions>? configure = null,
+        FakeAppLinkEvents? events = null,
+        bool withEvents = true,
+        Action<WebApplication>? map = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -53,10 +55,12 @@ internal static class AppLinkSourceHost
 
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
-        builder.Services.AddAuthorization();
-        builder.Services.AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, TestOwnerAuthenticationHandler>(
-                TestOwnerAuthenticationHandler.SchemeName, configureOptions: null);
+        builder.Services.AddAppLinkTestSignIn();
+        if (withEvents)
+        {
+            builder.Services.AddSingleton<IAppLinkEvents>(events ?? new FakeAppLinkEvents());
+        }
+
         builder.Services.AddSingleton<ISharedAiProviderReader>(providers);
         services?.Invoke(builder.Services);
         builder.Services.AddCogiArtCommon<AppLinkSourceTestDbContext>(options =>
@@ -69,7 +73,16 @@ internal static class AppLinkSourceHost
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapCogiArtCommonAppLinkSource(TestOwnerAuthenticationHandler.SchemeName, (_, _) => { });
+        if (map is null)
+        {
+            app.MapCogiArtCommonAppLinkSource(
+                TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+        }
+        else
+        {
+            map(app);
+        }
+
         await app.StartAsync();
         return app;
     }

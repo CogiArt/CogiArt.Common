@@ -59,6 +59,7 @@ public class AppLinkLinkedTests
         _app = await AppLinkLinkedHost.StartAsync(
             () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time);
         _linked = _app.GetTestClient();
+        _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
         _sourceOwner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
     }
@@ -255,6 +256,7 @@ public class AppLinkLinkedTests
             $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {target.BaseUrl}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         await using var real = await AppLinkLinkedHost.StartAsync(source: null, _logs, _time);
         using var client = real.GetTestClient();
+        client.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         var code = AppLinkCode.Create(server.BaseUrl).Format();
 
         using var response = await client.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
@@ -398,6 +400,158 @@ public class AppLinkLinkedTests
             _logs.Entries).ShouldBeNull();
     }
 
+    [Test]
+    public async Task A_scheduled_or_manual_check_never_replaces_an_own_entry_and_the_confirmed_preview_does()
+    {
+        await ConnectAndApplyAsync();
+        var keyed = await AddOwnAsync("second", "second-model");
+        await AddOwnAsync("local", "local-model", requiresApiKey: false);
+        Share("second", "sk-test-second", "s1");
+        Share("local", "sk-test-local-source", "l1");
+
+        var after = await RefreshAsync();
+
+        after.Notes!.Providers.Where(entry => entry.Kind == AppLinkEntryKind.AwaitsConfirmation).Select(entry => entry.ProviderId)
+            .ShouldBe(["second", "local"], ignoreOrder: true);
+        var own = (await ProvidersAsync()).Single(provider => provider.ProviderId == "second");
+        own.IsShared.ShouldBeFalse();
+        own.BaseUrl.ShouldBe(LocalAddress);
+        Unprotect(own).ShouldBe(LocalKey);
+        (await ProvidersAsync()).Single(provider => provider.ProviderId == "local").IsShared.ShouldBeFalse();
+        (await ModelsAsync()).Where(model => model.ProviderId == "second").ShouldHaveSingleItem().ModelId.ShouldBe("second-model");
+
+        var preview = await PreviewAsync();
+        preview.Notes.Providers.Where(entry => entry.ProviderId is "second" or "local")
+            .ShouldAllBe(entry => entry.Kind == AppLinkEntryKind.Replaces);
+        await ApplyAsync(preview.ContentTag);
+
+        var replaced = (await ProvidersAsync()).Single(provider => provider.ProviderId == "second");
+        replaced.Id.ShouldBe(keyed);
+        replaced.IsShared.ShouldBeTrue();
+        Unprotect(replaced).ShouldBe("sk-test-second");
+    }
+
+    [Test]
+    public async Task The_preview_names_the_address_of_the_source()
+    {
+        await ConnectAsync();
+
+        (await PreviewAsync()).SourceAddress.ShouldBe(AppLinkSourceHost.SourceAddress);
+    }
+
+    [Test]
+    public async Task The_last_success_is_the_last_copy_that_was_taken_over()
+    {
+        await ConnectAsync();
+        (await StatusAsync()).LastSuccessUtc.ShouldBeNull();
+        var preview = await PreviewAsync();
+        (await StatusAsync()).LastSuccessUtc.ShouldBeNull();
+        await ApplyAsync(preview.ContentTag);
+        var applied = (await StatusAsync()).LastSuccessUtc.ShouldNotBeNull();
+
+        _time.Advance(TimeSpan.FromHours(1));
+        var after = await RefreshAsync();
+
+        after.LastSuccessUtc.ShouldBe(applied);
+        after.LastCheckUtc.ShouldNotBe(applied);
+    }
+
+    [Test]
+    public async Task An_unchanged_answer_with_another_tag_is_not_believed()
+    {
+        await ConnectAndApplyAsync();
+        var stored = await InLinkedSourceAsync();
+        _wire.Instead = request => SealedAnswer(request, stored, new AppLinkSectionAnswer
+        {
+            State = AppLinkAnswerStates.Unchanged, ContentTag = "another-tag",
+        });
+
+        (await RefreshAsync()).Problem.ShouldBe(AppLinkProblem.Unreadable);
+    }
+
+    [Test]
+    public async Task Lost_link_secrets_allow_a_new_connect_that_keeps_the_shared_entries()
+    {
+        await ConnectAndApplyAsync();
+        var id = (await ProvidersAsync()).Single().Id;
+        await SqlAsync("UPDATE app_link_source SET protected_token = 'broken', protected_link_key = 'broken'");
+        (await RefreshAsync()).Problem.ShouldBe(AppLinkProblem.ReconnectNeeded);
+
+        await ConnectAsync();
+
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Preview);
+        var kept = (await ProvidersAsync()).Single();
+        kept.IsShared.ShouldBeTrue();
+        Unprotect(kept).ShouldBe(ApiKey);
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        (await ProvidersAsync()).Single().Id.ShouldBe(id);
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+    }
+
+    [Test]
+    public async Task Connect_and_apply_need_a_fresh_sign_in_and_nothing_is_anonymous()
+    {
+        await ConnectAsync();
+        var tag = (await PreviewAsync()).ContentTag;
+        _linked.DefaultRequestHeaders.Add(AppLinkTestSignIn.StaleHeader, "1");
+
+        using var connect = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code = await CreateCodeAsync() });
+        using var apply = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag = tag });
+        using var status = await _linked.GetAsync(AppLinkRoutes.Source);
+        using var anonymous = _app.GetTestClient();
+        using var read = await anonymous.GetAsync(AppLinkRoutes.Source);
+        using var remove = await anonymous.DeleteAsync(AppLinkRoutes.Source);
+
+        connect.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        apply.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        status.StatusCode.ShouldBe(HttpStatusCode.OK);
+        read.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        remove.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await ProvidersAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_linked_routes_are_not_mapped_without_an_owner_scheme_and_a_fresh_sign_in()
+    {
+        var fresh = KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy);
+        MapFailure(app => app.MapCogiArtCommonAppLinkLinked("", fresh, (_, _) => { }));
+        MapFailure(app => app.MapCogiArtCommonAppLinkLinked("unknown-scheme", fresh, (_, _) => { }));
+        MapFailure(app => app.MapCogiArtCommonAppLinkLinked(TestOwnerAuthenticationHandler.SchemeName, null!, (_, _) => { }));
+        MapFailure(app => app.MapCogiArtCommonAppLinkLinked(
+            TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy("unknown-policy"), (_, _) => { }));
+        MapFailure(app => app.MapCogiArtCommonAppLinkLinked(
+            TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { }));
+    }
+
+    [Test]
+    public async Task A_callback_cannot_open_a_link_route_to_anyone()
+    {
+        await using var open = await AppLinkLinkedHost.StartAsync(
+            source: null, _logs, _time,
+            map: app => app.MapCogiArtCommonAppLinkLinked(
+                TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy),
+                (endpoint, _) => endpoint.AllowAnonymous()));
+        using var client = open.GetTestClient();
+
+        using var response = await client.GetAsync(AppLinkRoutes.Source);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public void An_app_cannot_be_source_and_linked_at_once()
+    {
+        StartFailure(options =>
+        {
+            options.AppLink.SourceEnabled = true;
+            AppLinkSourceHost.Valid(options.AppLink);
+        }).ShouldContain(KcAppLinkOptions.BothRolesMessage);
+    }
+
+    private void MapFailure(Action<WebApplication> map) =>
+        Should.Throw<Exception>(() => AppLinkLinkedHost.StartAsync(source: null, _logs, _time, map: map).GetAwaiter().GetResult())
+            .ShouldSatisfyAllConditions(error => (error is InvalidOperationException or ArgumentException).ShouldBeTrue(error.ToString()));
+
     private string StartFailure(Action<CogiArtCommonOptions> configure) =>
         Should.Throw<OptionsValidationException>(() => AppLinkLinkedHost.StartAsync(source: null, _logs, _time, configure)
             .GetAwaiter().GetResult()).Message;
@@ -517,12 +671,13 @@ public class AppLinkLinkedTests
     private string Unprotect(LlmProviderSetting provider) =>
         _app.Services.GetRequiredService<ISecretProtector>().Unprotect(provider.ProtectedApiKey!);
 
-    private async Task<Guid> AddOwnAsync(string providerId, string modelId)
+    private async Task<Guid> AddOwnAsync(string providerId, string modelId, bool requiresApiKey = true)
     {
         var provider = new LlmProviderSetting
         {
-            Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = providerId, BaseUrl = LocalAddress, RequiresApiKey = true,
-            IsEnabled = true, ProtectedApiKey = _app.Services.GetRequiredService<ISecretProtector>().Protect(LocalKey),
+            Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = providerId, BaseUrl = LocalAddress,
+            RequiresApiKey = requiresApiKey, IsEnabled = true,
+            ProtectedApiKey = requiresApiKey ? _app.Services.GetRequiredService<ISecretProtector>().Protect(LocalKey) : null,
         };
         await InScopeAsync(async context =>
         {

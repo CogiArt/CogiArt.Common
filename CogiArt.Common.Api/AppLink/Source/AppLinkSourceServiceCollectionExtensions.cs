@@ -10,19 +10,20 @@ namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
 /// Registers the source side of AppLink. It needs neither the Auth nor the LLM area: the app's providers come through
-/// <see cref="ISharedAiProviderReader"/> and the owner routes are pinned to the app's own scheme.
+/// <see cref="ISharedAiProviderReader"/>, the alarm through <see cref="IAppLinkEvents"/>, and the owner routes are pinned to the app's own scheme.
 /// </summary>
 internal static class AppLinkSourceServiceCollectionExtensions
 {
     internal static IServiceCollection AddCogiArtCommonAppLinkSource<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
-        services.TryAddScoped<IAppLinkEvents, NoAppLinkEvents>();
         services.TryAddScoped<IAppLinkUpstreamState, NoAppLinkUpstream>();
         services.TryAddSingleton<AppLinkSecretProtector>();
         services.AddScoped<IAppLinkClientRepository, AppLinkClientRepository<TContext>>();
         services.AddScoped<AppLinkSourceService>();
         services.AddSingleton<AppLinkFailureBrake>();
+        services.AddSingleton<AppLinkExchangeBrake>();
+        services.TryAddSingleton<AppLinkGate>();
         services.AddLogging(logging => logging.AddFilter(typeof(AppLinkTokenAuthenticationHandler).FullName, LogLevel.Warning));
         services.AddAuthentication()
             .AddScheme<AppLinkTokenSchemeOptions, AppLinkTokenAuthenticationHandler>(

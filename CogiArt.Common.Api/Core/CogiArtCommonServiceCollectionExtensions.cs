@@ -145,6 +145,10 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(
                 value => !value.AppLink.SourceEnabled || IsAppRegistration<ISharedAiProviderReader>(services),
                 KcAppLinkOptions.MissingReaderMessage)
+            .Validate(
+                value => !value.AppLink.SourceEnabled || IsAppRegistration<IAppLinkEvents>(services),
+                KcAppLinkOptions.MissingEventsMessage)
+            .Validate(value => !value.AppLink.SourceEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.BothRolesMessage)
             .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
             .ValidateOnStart();
 
@@ -190,12 +194,12 @@ public static class CogiArtCommonServiceCollectionExtensions
             services.AddCogiArtCommonMcpClient<TContext>();
         }
 
-        if (appLinkSourceEnabled)
+        if (appLinkSourceEnabled && !appLinkLinkedEnabled)
         {
             services.AddCogiArtCommonAppLinkSource<TContext>();
         }
 
-        if (appLinkLinkedEnabled && llmEnabled)
+        if (appLinkLinkedEnabled && llmEnabled && !appLinkSourceEnabled)
         {
             services.AddCogiArtCommonAppLinkLinked<TContext>();
         }

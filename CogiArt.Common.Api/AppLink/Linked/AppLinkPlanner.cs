@@ -6,6 +6,7 @@ using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace CogiArt.Common.Api.AppLink.Linked;
 
@@ -13,7 +14,9 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// The rules of a copy, used alike for the preview (on rows that are thrown away) and the apply (on tracked rows). Providers match by
 /// their id without regard to letter case and keep their stored spelling and row id; models match by model id and keep their row id,
 /// so task choices survive. Nothing is deleted: what the source no longer shares is switched off and loses its key. Every address is
-/// checked again here; a key stored here is only replaced by a usable entry of the source.
+/// checked again here; a key stored here is only replaced by a usable entry of the source. A provider this app uses as its own is
+/// only taken over when the owner confirms; a check that runs by itself names it and leaves it. What could not be created here
+/// by hand is not taken over either.
 /// </summary>
 /// <param name="protector">The app's protector of provider keys</param>
 /// <param name="endpointPolicy">The app's own endpoint rule</param>
@@ -23,7 +26,8 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     /// <param name="local">The app's rows; changed in place</param>
     /// <param name="content">The source's content</param>
     /// <param name="takeDefault">True at linking: the source's default is taken over when the app has none</param>
-    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool takeDefault)
+    /// <param name="confirmedByOwner">True only for the preview and "use these"</param>
+    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool takeDefault, bool confirmedByOwner)
     {
         var plan = new AppLinkPlan();
         plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
@@ -32,7 +36,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         {
             if (incomingIds.Add(incoming.ProviderId))
             {
-                PlanProvider(plan, local, incoming);
+                PlanProvider(plan, local, incoming, confirmedByOwner);
             }
         }
 
@@ -58,11 +62,11 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         return plan;
     }
 
-    private void PlanProvider(AppLinkPlan plan, AppLinkLocalSettings local, SharedAiProvider incoming)
+    private void PlanProvider(AppLinkPlan plan, AppLinkLocalSettings local, SharedAiProvider incoming, bool confirmedByOwner)
     {
         var existing = local.Providers.FirstOrDefault(provider =>
             string.Equals(provider.ProviderId, incoming.ProviderId, StringComparison.OrdinalIgnoreCase));
-        var name = Name(incoming.ProviderName);
+        var name = TextSanitizer.CleanName(incoming.ProviderName, LlmProviderRules.NameMaxLength);
         if (!Fits(incoming, name))
         {
             plan.Notes.Providers.Add(new AppLinkEntry(
@@ -80,6 +84,12 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         var address = AppLinkHostRule.IsLocalToItsMachine(incoming.BaseUrl)
             ? null
             : endpointPolicy.NormalizeBaseUrl(incoming.BaseUrl, incoming.RequiresApiKey, hasKey);
+        if (address is { Length: > LlmFieldLimits.UrlLength })
+        {
+            plan.Notes.Providers.Add(new AppLinkEntry(incoming.ProviderId, name, AppLinkEntryKind.NotAccepted, null));
+            return;
+        }
+
         if (address is null)
         {
             if (existing is { IsShared: true })
@@ -92,7 +102,15 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        var kind = existing is { IsShared: false, ProtectedApiKey.Length: > 0 } ? AppLinkEntryKind.Replaces : AppLinkEntryKind.Shared;
+        var isOwn = existing is { IsShared: false }
+            && (!string.IsNullOrEmpty(existing.ProtectedApiKey) || existing is { IsEnabled: true, RequiresApiKey: false });
+        if (isOwn && !confirmedByOwner)
+        {
+            plan.Notes.Providers.Add(new AppLinkEntry(existing!.ProviderId, name, AppLinkEntryKind.AwaitsConfirmation, address));
+            return;
+        }
+
+        var kind = isOwn ? AppLinkEntryKind.Replaces : AppLinkEntryKind.Shared;
         var provider = existing;
         if (provider is null)
         {
@@ -109,7 +127,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         provider.ApiVersion = string.IsNullOrEmpty(incoming.ApiVersion) ? null : incoming.ApiVersion;
         provider.RequiresApiKey = incoming.RequiresApiKey;
         provider.IsEnabled = true;
-        provider.Priority = incoming.Priority;
+        provider.Priority = Math.Clamp(incoming.Priority, LlmProviderRules.MinPriority, LlmProviderRules.MaxPriority);
         provider.IsShared = true;
         TakeKey(provider, hasKey ? incoming.ApiKey!.Trim() : null);
         plan.Notes.Providers.Add(new AppLinkEntry(provider.ProviderId, name, kind, address));
@@ -227,15 +245,16 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     private static string Name(string? name) => TextSanitizer.CleanName(name, LlmFieldLimits.NameLength);
 
     private static bool Fits(SharedAiProvider provider, string name) =>
-        !string.IsNullOrWhiteSpace(provider.ProviderId)
-        && provider.ProviderId.Length <= LlmFieldLimits.ProviderIdLength
+        Regex.IsMatch(provider.ProviderId, LlmProviderRules.IdPattern)
         && name.Length > 0
         && (provider.ApiKey?.Length ?? 0) <= LlmFieldLimits.SecretInputLength
-        && (provider.ApiVersion?.Length ?? 0) <= LlmFieldLimits.ApiVersionLength;
+        && (provider.BaseUrl?.Length ?? 0) <= LlmFieldLimits.UrlLength
+        && (string.IsNullOrEmpty(provider.ApiVersion) || Regex.IsMatch(provider.ApiVersion, LlmProviderRules.ApiVersionPattern));
 
     private static bool Fits(SharedAiModel model, string name) =>
         !string.IsNullOrWhiteSpace(model.ModelId)
         && model.ModelId.Length <= LlmFieldLimits.ModelIdLength
+        && Regex.IsMatch(model.ModelId, LlmModelIdRules.AddressablePattern)
         && !string.IsNullOrWhiteSpace(model.ApiModelId)
         && model.ApiModelId.Length <= LlmFieldLimits.ModelIdLength
         && name.Length > 0;

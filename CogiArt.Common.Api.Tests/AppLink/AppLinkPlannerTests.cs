@@ -40,7 +40,7 @@ public class AppLinkPlannerTests
             ],
         };
 
-        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, takeDefault: true);
+        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, takeDefault: true, confirmedByOwner: true);
 
         plan.Notes.Providers.Count.ShouldBe(3);
         plan.Notes.Providers.ShouldAllBe(entry => entry.Kind == AppLinkEntryKind.AddressRefused);
@@ -51,6 +51,49 @@ public class AppLinkPlannerTests
         shared.IsEnabled.ShouldBeFalse();
         shared.ProtectedApiKey.ShouldBeNull();
     }
+
+    [Test]
+    public void Entries_that_could_not_be_created_here_are_not_taken_over()
+    {
+        var content = new AppLinkAiContent
+        {
+            Providers =
+            [
+                FakeSharedProviders.Provider("has space", "sk-test-a", "https://a.example.com/v1/"),
+                FakeSharedProviders.Provider("has/slash", "sk-test-b", "https://b.example.com/v1/"),
+                Entry("version", apiVersion: "v 1"),
+                Entry("long-address", baseUrl: "https://c.example.com/" + new string('a', 600) + "/"),
+                Entry("fine", priority: 0, models:
+                [
+                    FakeSharedProviders.Model("ok"), FakeSharedProviders.Model("with/slash"), FakeSharedProviders.Model(".."),
+                ]),
+            ],
+        };
+
+        var plan = Planner(Protector()).Plan(new AppLinkLocalSettings([], []), content, takeDefault: false, confirmedByOwner: true);
+
+        var fine = plan.NewProviders.ShouldHaveSingleItem();
+        fine.ProviderId.ShouldBe("fine");
+        fine.ProviderName.Length.ShouldBeLessThanOrEqualTo(LlmProviderRules.NameMaxLength);
+        fine.Priority.ShouldBe(LlmProviderRules.MinPriority);
+        plan.NewModels.ShouldHaveSingleItem().ModelId.ShouldBe("ok");
+        plan.Notes.SkippedModels.Count.ShouldBe(2);
+        plan.Notes.Providers.Count(entry => entry.Kind == AppLinkEntryKind.NotAccepted).ShouldBe(4);
+    }
+
+    private static SharedAiProvider Entry(
+        string id, string? apiVersion = "v1", string? baseUrl = null, int priority = 1, SharedAiModel[]? models = null) => new()
+    {
+        ProviderId = id,
+        ProviderName = new string('n', 150),
+        ApiKey = "sk-test-shared",
+        BaseUrl = baseUrl ?? "https://fine.example.com/v1/",
+        ApiVersion = apiVersion,
+        RequiresApiKey = true,
+        IsEnabled = true,
+        Priority = priority,
+        Models = models ?? [],
+    };
 
     private static DataProtectionSecretProtector Protector() =>
         new(new EphemeralDataProtectionProvider(), Options.Create(Common()));

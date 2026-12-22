@@ -11,10 +11,9 @@ public sealed class AppLinkClientRepository<TContext>(TContext context) : IAppLi
 {
     public async Task ReplaceWaitingAsync(AppLinkClient client, CancellationToken cancellationToken)
     {
-        var waiting = await context.Set<AppLinkClient>()
+        await context.Set<AppLinkClient>()
             .Where(stored => stored.State == AppLinkClientState.Waiting)
-            .ToListAsync(cancellationToken);
-        context.Set<AppLinkClient>().RemoveRange(waiting);
+            .ExecuteDeleteAsync(cancellationToken);
         context.Set<AppLinkClient>().Add(client);
         await context.SaveChangesAsync(cancellationToken);
         context.Entry(client).State = EntityState.Detached;

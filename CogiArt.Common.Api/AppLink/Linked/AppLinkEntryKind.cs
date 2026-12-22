@@ -22,4 +22,7 @@ public enum AppLinkEntryKind
 
     /// <summary>The source's entry does not fit this app's limits; nothing is changed for it.</summary>
     NotAccepted,
+
+    /// <summary>The source shares a provider this app uses as its own; it stays until the owner confirms the preview.</summary>
+    AwaitsConfirmation,
 }

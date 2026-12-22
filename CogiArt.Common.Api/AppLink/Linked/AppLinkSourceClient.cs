@@ -95,7 +95,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                     AppLinkCrypto.SectionKey(linkKey, requestNumber), Sealed(response.Nonce, response.Cipher, response.Tag),
                     AppLinkCrypto.SectionData(linkId, AppLinkProtocol.AiProvidersSection, requestNumber));
             var answer = plain is null ? null : JsonSerializer.Deserialize<AppLinkSectionAnswer>(plain, AppLinkJson.Options);
-            return answer is null || !IsComplete(answer)
+            return answer is null || !IsComplete(answer, contentTag)
                 ? new AppLinkFetchResult(null, AppLinkProblem.Unreadable)
                 : new AppLinkFetchResult(answer, AppLinkProblem.None);
         }
@@ -122,11 +122,11 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         }
     }
 
-    private static bool IsComplete(AppLinkSectionAnswer answer) =>
+    private static bool IsComplete(AppLinkSectionAnswer answer, string? heldTag) =>
         answer.State switch
         {
             AppLinkAnswerStates.Revoked => true,
-            AppLinkAnswerStates.Unchanged => answer.ContentTag is not null,
+            AppLinkAnswerStates.Unchanged => heldTag is not null && string.Equals(answer.ContentTag, heldTag, StringComparison.Ordinal),
             AppLinkAnswerStates.Content => answer is { ContentTag: not null, Content.Providers: not null }
                 && answer.Content.Providers.All(provider => provider is { ProviderId: not null, Models: not null }
                     && provider.Models.All(model => model is { ModelId: not null, ApiModelId: not null })),

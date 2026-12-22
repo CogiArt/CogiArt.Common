@@ -16,21 +16,30 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// Maps the linked side: status, connect with a code (<see cref="KcEndpointKind.SecretWrite"/>: it decides where prompts may go, so
-/// the app should demand a fresh sign-in), preview, apply, refresh and disconnect. The app's callback attaches its policy by
+/// Maps the linked side: status, connect with a code, preview, apply, refresh and disconnect, all pinned to the owner scheme.
+/// Connect and apply decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
 /// <see cref="KcEndpointKind"/>. Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
 /// or a code, and every answer carries <c>Cache-Control: no-store</c>.
 /// </summary>
 public static class AppLinkLinkedEndpoints
 {
     public static IEndpointRouteBuilder MapCogiArtCommonAppLinkLinked(
-        this IEndpointRouteBuilder routes, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+        this IEndpointRouteBuilder routes, string ownerScheme, KcAppLinkFreshSignIn freshSignIn,
+        Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
-        configure = KcOwnerEndpoints.Marked(configure);
-        if (!routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.AppLink.LinkedEnabled)
+        var options = routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        if (!options.AppLink.LinkedEnabled)
         {
             throw new InvalidOperationException(KcAppLinkOptions.LinkedNotEnabledMessage);
         }
+
+        AppLinkOwnerRoutes.Require(routes, options, ownerScheme, freshSignIn);
+        var appRules = configure;
+        configure = KcOwnerEndpoints.Marked<RouteHandlerBuilder>((builder, kind) =>
+        {
+            AppLinkOwnerRoutes.Pin(builder, ownerScheme);
+            appRules(builder, kind);
+        });
 
         var group = routes.MapGroup(string.Empty);
         group.AddEndpointFilter(async (context, next) =>
@@ -46,12 +55,14 @@ public static class AppLinkLinkedEndpoints
         var connect = group.MapPost(AppLinkRoutes.Source, ConnectAsync);
         configure(connect, KcEndpointKind.SecretWrite);
         connect.AddEndpointFilter<ProviderSettingsLockFilter>();
+        AppLinkOwnerRoutes.DemandFreshSignIn(connect, freshSignIn);
 
         configure(group.MapGet(AppLinkRoutes.SourcePreview, PreviewAsync), KcEndpointKind.Read);
 
         var apply = group.MapPost(AppLinkRoutes.SourceApply, ApplyAsync);
         configure(apply, KcEndpointKind.Destructive);
         apply.AddEndpointFilter<ProviderSettingsLockFilter>();
+        AppLinkOwnerRoutes.DemandFreshSignIn(apply, freshSignIn);
 
         configure(
             group.MapPost(AppLinkRoutes.SourceRefresh, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
