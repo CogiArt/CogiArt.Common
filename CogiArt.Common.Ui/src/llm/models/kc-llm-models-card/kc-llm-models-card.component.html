@@ -59,7 +59,7 @@
         </div>
       }
     } @else {
-      @if (!hasDefault()) {
+      @if (!hasDefault() && page.defaultModelNeeded()) {
         <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
       }
       <p class="default-scope">

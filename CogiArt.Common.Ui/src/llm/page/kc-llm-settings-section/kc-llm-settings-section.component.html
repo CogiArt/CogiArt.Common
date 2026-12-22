@@ -20,7 +20,7 @@
     </div>
   }
 
-  @if (page.defaultModelProblem(); as problem) {
+  @if (page.defaultModelWarning(); as problem) {
     <div class="alert alert-warning readiness-warning" role="alert">
       {{ 'ai-settings.readiness.lead' | translate }} {{ problem.reasonKey | translate: problem.params }}
     </div>

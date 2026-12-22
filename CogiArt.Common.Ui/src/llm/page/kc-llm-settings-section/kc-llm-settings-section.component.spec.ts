@@ -38,12 +38,16 @@ describe('KcLlmSettingsSectionComponent', () => {
     await settle(fixture);
   };
 
-  const flushStart = (models = [modelOf({ isDefault: true })], providersStatus: 'ok' | 'error' = 'ok'): void => {
+  const flushStart = (
+    models = [modelOf({ isDefault: true })],
+    providersStatus: 'ok' | 'error' = 'ok',
+    tasks = [taskOf()],
+  ): void => {
     const providers = http.expectOne('/api/llm/providers');
     if (providersStatus === 'ok') providers.flush([providerOf()]);
     else providers.flush(null, SERVER_ERROR);
     http.expectOne('/api/llm/models').flush(models);
-    http.expectOne('/api/llm/tasks').flush([taskOf()]);
+    http.expectOne('/api/llm/tasks').flush(tasks);
     http.expectOne((request) => request.url === '/api/llm/models/sync-log').flush([]);
     http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false });
   };
@@ -75,6 +79,14 @@ describe('KcLlmSettingsSectionComponent', () => {
 
     expect(textOf(host.querySelector('.intro'))).not.toBe('');
     expect(host.querySelector('kc-explanation')).not.toBeNull();
+  });
+
+  it('shows no readiness warning without a default model when every task has its own model', async () => {
+    await open();
+    flushStart([modelOf({ isDefault: false })], 'ok', [taskOf({ modelId: 'chat', effectiveModelId: 'chat' })]);
+    await settle(fixture);
+
+    expect(host.querySelector('.readiness-warning')).toBeNull();
   });
 
   it('shows the readiness lead and the reason when no default model is chosen', async () => {

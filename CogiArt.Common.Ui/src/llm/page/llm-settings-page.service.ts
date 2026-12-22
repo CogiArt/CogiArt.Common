@@ -50,6 +50,9 @@
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
  * @param defaultModelProblem - Why the default model cannot be used; null when it can or while providers or models are
  * not known (not loaded yet, or their last read failed)
+ * @param defaultModelNeeded - False only when tasks are declared that would fall back to the default model and each of them runs
+ * on its own model
+ * @param defaultModelWarning - defaultModelProblem while the default model is needed; what the page shows as its warning
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -155,6 +158,11 @@ export class LlmSettingsPageService {
       this.providerList.answered() && this.modelList.answered() && this.providerList.errorKey() === null && this.modelList.errorKey() === null;
     return known ? defaultModelProblem(this.providers(), this.models(), this.allowKeyOverPlainHttp()) : null;
   });
+  readonly defaultModelNeeded = computed(() => {
+    const fallingBack = this.tasks().filter((task) => task.fallbackToDefault !== false);
+    return fallingBack.length === 0 || fallingBack.some((task) => task.modelId === null || task.modelId !== task.effectiveModelId);
+  });
+  readonly defaultModelWarning = computed(() => (this.defaultModelNeeded() ? this.defaultModelProblem() : null));
 
   load(): void {
     this.providerList.load();

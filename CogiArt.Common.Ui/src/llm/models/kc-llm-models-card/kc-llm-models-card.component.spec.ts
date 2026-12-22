@@ -114,6 +114,23 @@ describe('KcLlmModelsCardComponent', () => {
     });
   });
 
+  describe('the missing default model', () => {
+    const NO_DEFAULT = [modelOf({ isDefault: false })];
+    const OWN = taskOf({ modelId: 'chat', effectiveModelId: 'chat' });
+
+    it('does not warn when every task that would use it has its own model', async () => {
+      await open(NO_DEFAULT, PROVIDERS, [OWN]);
+
+      expect(host.querySelector('.no-default')).toBeNull();
+    });
+
+    it('warns when one of those tasks has no model of its own', async () => {
+      await open(NO_DEFAULT, PROVIDERS, [OWN, taskOf({ taskKey: 'summary', effectiveModelId: null })]);
+
+      expect(host.querySelector('.no-default')).not.toBeNull();
+    });
+  });
+
   describe('the scope of the default model', () => {
     const scope = (): string => textOf(host.querySelector('.default-scope'));
     const WRITING = taskOf({ taskKey: 'writing', labelKey: 'app.task.writing' });
