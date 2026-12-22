@@ -44,3 +44,9 @@ export { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
 
 export { KcPanelFrameComponent } from './panel/kc-panel-frame.component';
 export { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './panel/kc-panel-frame.constants';
+
+export { guessRole } from './role-guess/guess-role.helper';
+export { KcRoleGuessReason } from './role-guess/kc-role-guess-reason.constants';
+export type { KcRoleGuessReason as KcRoleGuessReasonName } from './role-guess/kc-role-guess-reason.type';
+export type { KcRoleGuess } from './role-guess/kc-role-guess.interface';
+export type { KcRoleState } from './role-guess/kc-role-state.interface';

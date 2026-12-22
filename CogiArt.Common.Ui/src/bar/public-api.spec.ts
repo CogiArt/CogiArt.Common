@@ -15,6 +15,9 @@ import type {
   KcBarRun,
   KcBarSubmission,
   KcBarTextChange,
+  KcRoleGuess,
+  KcRoleGuessReasonName,
+  KcRoleState,
 } from './index';
 
 const INTENDED_RUNTIME_EXPORTS = [
@@ -43,7 +46,9 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconEarComponent',
   'KcIconMouthComponent',
   'KcPanelFrameComponent',
+  'KcRoleGuessReason',
   'dictationOrigin',
+  'guessRole',
 ];
 
 describe('bar public api', () => {
@@ -66,6 +71,10 @@ describe('bar public api', () => {
     const role: KcBarRoleName = barApi.KcBarRole.LISTEN;
     const scope: KcBarEscapeScopeName = barApi.KcBarEscapeScope.DOCUMENT;
 
-    expect([dictation, submission, move, moveStart, pointer, insertion, textChange, foreign, restore, role, scope]).toHaveLength(11);
+    const reason: KcRoleGuessReasonName = barApi.KcRoleGuessReason.ACT;
+    const roleState: KcRoleState = { current: role, locked: false, manual: null, atSend: true };
+    const guess: KcRoleGuess = barApi.guessRole([run], roleState, [role]);
+
+    expect([reason, roleState, guess, dictation, submission, move, moveStart, pointer, insertion, textChange, foreign, restore, role, scope]).toHaveLength(14);
   });
 });
