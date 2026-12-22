@@ -9,7 +9,8 @@ namespace CogiArt.Common.Api.Llm.Settings;
 /// enabled, provider enabled with an allowed endpoint and a key when it needs one) can become the default; the previous default is
 /// cleared in the same transaction. A switch by the owner makes the model the owner's: the model update never tests, enables or
 /// disables it again. A model of a disabled provider may be switched on; it is not used until its provider is enabled. A model a task
-/// uses is not protected: the task falls back to the default model.
+/// uses is not protected: the task falls back to the default model. Models of a provider managed at a linked source are read-only:
+/// none is added, switched or deleted here; the default stays this app's own choice.
 /// </summary>
 /// <param name="repository">Reads and stores providers and models</param>
 /// <param name="endpointPolicy">Decides whether a model is usable, with the app's switch for a key over plain http</param>
@@ -27,9 +28,15 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
     public async Task<AddLlmModelResult> AddAsync(LlmModelInput input, CancellationToken cancellationToken)
     {
         var modelId = input.ModelId.Trim();
-        if (await repository.FindProviderAsync(input.ProviderId, cancellationToken) is null)
+        var owner = await repository.FindProviderAsync(input.ProviderId, cancellationToken);
+        if (owner is null)
         {
             return AddLlmModelResult.UnknownProvider;
+        }
+
+        if (owner.IsShared)
+        {
+            return AddLlmModelResult.ManagedElsewhere;
         }
 
         if (await repository.FindModelAsync(modelId, cancellationToken) is not null)
@@ -60,6 +67,11 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
             return DeleteLlmModelResult.UnknownModel;
         }
 
+        if (await IsSharedAsync(model, cancellationToken))
+        {
+            return DeleteLlmModelResult.ManagedElsewhere;
+        }
+
         if (model.IsDefault)
         {
             return DeleteLlmModelResult.IsDefault;
@@ -76,6 +88,12 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
 
     public async Task<SetLlmModelEnabledResult> SetEnabledAsync(string modelId, bool isEnabled, CancellationToken cancellationToken)
     {
+        var model = await repository.FindModelAsync(modelId, cancellationToken);
+        if (model is not null && await IsSharedAsync(model, cancellationToken))
+        {
+            return SetLlmModelEnabledResult.ManagedElsewhere;
+        }
+
         if (await repository.SetModelEnabledByOwnerAsync(modelId, isEnabled, cancellationToken))
         {
             return SetLlmModelEnabledResult.Done;
@@ -85,6 +103,9 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
             ? SetLlmModelEnabledResult.UnknownModel
             : SetLlmModelEnabledResult.IsDefault;
     }
+
+    private async Task<bool> IsSharedAsync(LlmModelSetting model, CancellationToken cancellationToken) =>
+        (await repository.FindProviderAsync(model.ProviderId, cancellationToken))?.IsShared == true;
 
     public async Task<SetDefaultLlmModelResult> SetDefaultAsync(string modelId, CancellationToken cancellationToken)
     {

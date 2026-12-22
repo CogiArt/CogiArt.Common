@@ -7,4 +7,5 @@ public enum DeleteLlmModelResult
     Deleted = 0,
     UnknownModel = 1,
     IsDefault = 2,
+    ManagedElsewhere,
 }

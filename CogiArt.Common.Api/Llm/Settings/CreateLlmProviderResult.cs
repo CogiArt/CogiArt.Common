@@ -8,4 +8,5 @@ public enum CreateLlmProviderResult
     DuplicateProviderId = 1,
     InvalidBaseUrl = 2,
     InvalidProviderName = 3,
+    ManagedElsewhere,
 }

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -78,6 +80,26 @@ public static class CogiArtCommonModelCheck
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.McpClient, or switch the McpClient area on with options.McpClient.Enabled = true " +
         "in the AddCogiArtCommon callback.";
 
+    public const string AppLinkSourceWithoutTablesMessage =
+        "The AppLink source is on (CogiArtCommonOptions.AppLink.SourceEnabled = true) but the app's model has no table of connected apps: " +
+        "pass CogiArtCommonAreas.AppLinkSource to ApplyCogiArtCommonConfigurations, or leave the source off.";
+
+    public const string AppLinkSourceTablesWithoutAreaMessage =
+        "The AppLink source is off (CogiArtCommonOptions.AppLink.SourceEnabled = false) but the app's model has the table of connected apps: " +
+        "call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.AppLinkSource, or switch the source on in the AddCogiArtCommon callback.";
+
+    public const string AppLinkLinkedWithoutTablesMessage =
+        "The linked side of AppLink is on (CogiArtCommonOptions.AppLink.LinkedEnabled = true) but the app's model has no source table: " +
+        "pass CogiArtCommonAreas.AppLinkLinked to ApplyCogiArtCommonConfigurations, or leave the linked side off.";
+
+    public const string AppLinkLinkedTablesWithoutAreaMessage =
+        "The linked side of AppLink is off (CogiArtCommonOptions.AppLink.LinkedEnabled = false) but the app's model has the source table: " +
+        "call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.AppLinkLinked, or switch it on in the AddCogiArtCommon callback.";
+
+    private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
+
+    private static readonly Type[] AppLinkSourceEntities = [typeof(AppLinkClient)];
+
     private static readonly Type[] McpClientEntities =
         [typeof(McpClientConnection), typeof(McpClientTool), typeof(McpClientCall), typeof(McpClientAuditKey)];
 
@@ -100,10 +122,12 @@ public static class CogiArtCommonModelCheck
     /// <param name="authEnabled">The Auth switch</param>
     /// <param name="devicesEnabled">The Devices switch</param>
     /// <param name="mcpClientEnabled">The McpClient switch</param>
+    /// <param name="appLinkSourceEnabled">The AppLink source switch</param>
+    /// <param name="appLinkLinkedEnabled">The switch of the linked side of AppLink</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
-        bool mcpClientEnabled = false)
+        bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -112,6 +136,10 @@ public static class CogiArtCommonModelCheck
         AddMismatch(mismatches, model, AuthEntities, authEnabled, AuthWithoutTablesMessage, AuthTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, DevicesEntities, devicesEnabled, DevicesWithoutTablesMessage, DevicesTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, McpClientEntities, mcpClientEnabled, McpClientWithoutTablesMessage, McpClientTablesWithoutAreaMessage);
+        AddMismatch(
+            mismatches, model, AppLinkSourceEntities, appLinkSourceEnabled, AppLinkSourceWithoutTablesMessage, AppLinkSourceTablesWithoutAreaMessage);
+        AddMismatch(
+            mismatches, model, AppLinkLinkedEntities, appLinkLinkedEnabled, AppLinkLinkedWithoutTablesMessage, AppLinkLinkedTablesWithoutAreaMessage);
         return mismatches;
     }
 

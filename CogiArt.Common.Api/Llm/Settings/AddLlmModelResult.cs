@@ -7,4 +7,5 @@ public enum AddLlmModelResult
     Added = 0,
     UnknownProvider = 1,
     DuplicateModelId = 2,
+    ManagedElsewhere,
 }

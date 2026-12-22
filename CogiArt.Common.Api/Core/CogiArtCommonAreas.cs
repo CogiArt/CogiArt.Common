@@ -7,7 +7,8 @@ namespace CogiArt.Common.Api.Core;
 /// app's model. The preference tables are always added; the speech tables unless the app passes <see cref="WithoutSpeech"/> (the
 /// speech area is on by default, so leaving it out is an opt-out); the LLM tables only with <see cref="Llm"/>; the MCP token table only with <see cref="Mcp"/>;
 /// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>; the Devices tables only with
-/// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>.
+/// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>; the table of the
+/// connected apps only with <see cref="AppLinkSource"/>; the table of the own source only with <see cref="AppLinkLinked"/>.
 /// </summary>
 [Flags]
 public enum CogiArtCommonAreas
@@ -19,4 +20,6 @@ public enum CogiArtCommonAreas
     Auth = 8,
     Devices = 16,
     McpClient = 32,
+    AppLinkSource = 64,
+    AppLinkLinked = 128,
 }

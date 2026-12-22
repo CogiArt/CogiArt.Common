@@ -1,0 +1,159 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers.Text;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Core.Tokens;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace CogiArt.Common.Api.AppLink.Source;
+
+/// <summary>
+/// Maps the source side. The owner's routes (list, create a code, disconnect) are pinned to the app's owner scheme, carry the recovery
+/// gate and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is <see cref="KcEndpointKind.SecretWrite"/>: the
+/// app demands a fresh, unrestricted sign-in; with the Auth area and its scheme the library demands it itself). <c>exchange</c> is
+/// anonymous and proves itself with the code, the section route accepts the link token only. Both refuse a request with an
+/// <c>Origin</c> header, and every answer carries <c>Cache-Control: no-store</c>.
+/// </summary>
+public static class AppLinkSourceEndpoints
+{
+    public const string OwnerSchemeIsTokenSchemeMessage =
+        "The owner's link routes must be pinned to the app's own sign-in scheme, never to the link token scheme.";
+
+    /// <param name="endpoints">The app's route builder</param>
+    /// <param name="ownerScheme">The app's sign-in scheme of the owner; the owner routes accept only it</param>
+    /// <param name="configure">Attaches the app's own rules by <see cref="KcEndpointKind"/></param>
+    public static IEndpointRouteBuilder MapCogiArtCommonAppLinkSource(
+        this IEndpointRouteBuilder endpoints, string ownerScheme, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        if (!options.AppLink.SourceEnabled)
+        {
+            throw new InvalidOperationException(KcAppLinkOptions.SourceNotEnabledMessage);
+        }
+
+        if (string.IsNullOrWhiteSpace(ownerScheme)
+            || string.Equals(ownerScheme, KcAppLinkAuthentication.SchemeName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(OwnerSchemeIsTokenSchemeMessage);
+        }
+
+        var needsFreshSignIn = options.Auth.Enabled && string.Equals(ownerScheme, options.Auth.SchemeName, StringComparison.Ordinal);
+        Owner(
+            endpoints.MapGet(AppLinkRoutes.Clients, (AppLinkSourceService service, CancellationToken cancellationToken) =>
+                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            ownerScheme, KcEndpointKind.Read, configure);
+        var create = endpoints.MapPost(AppLinkRoutes.Codes, CreateCodeAsync);
+        if (needsFreshSignIn)
+        {
+            create.RequireUnrestrictedOwnerSession().RequireFreshOwnerSignIn();
+        }
+
+        Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
+        Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
+
+        endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
+        endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync)
+            .WithMetadata(AppLinkEndpointMetadata.Instance)
+            .WithMetadata(new AuthorizeAttribute(KcAppLinkAuthentication.PolicyName)
+            {
+                AuthenticationSchemes = KcAppLinkAuthentication.SchemeName,
+            });
+        return endpoints;
+    }
+
+    private static void Owner(
+        RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+        builder.WithMetadata(KcOwnerEndpointMetadata.Instance);
+        builder.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession();
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            NoStore(context.HttpContext);
+            return await next(context);
+        });
+        configure(builder, kind);
+    }
+
+    private static async Task<IResult> CreateCodeAsync(AppLinkSourceService service, CancellationToken cancellationToken)
+    {
+        var (outcome, created) = await service.CreateCodeAsync(cancellationToken);
+        return outcome switch
+        {
+            AppLinkCodeOutcome.Created => Results.Ok(created),
+            AppLinkCodeOutcome.IsLinked => Conflict(AppLinkErrorTexts.IsLinkedTitle),
+            _ => Conflict(AppLinkErrorTexts.SettingsLockedTitle),
+        };
+    }
+
+    private static async Task<IResult> RevokeAsync(Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+        await service.RevokeAsync(clientId, cancellationToken) ? Results.NoContent() : Results.NotFound();
+
+    private static async Task<IResult> ExchangeAsync(
+        HttpRequest request, AppLinkSourceService service, AppLinkFailureBrake brake, IAppLinkEvents events,
+        IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        NoStore(request.HttpContext);
+        if (request.Headers.ContainsKey(HeaderNames.Origin))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var clientKey = KcClientAddress.KeyOf(request.HttpContext);
+        if (brake.IsBlocked(clientKey))
+        {
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        var (input, refusal) = await JsonRequestBody.ReadAsync<AppLinkExchangeRequest>(
+            request, AppLinkLimits.MaxExchangeBodyBytes, json.Value.SerializerOptions, AppLinkErrorTexts.BodyKey,
+            AppLinkErrorTexts.BodyNotValid, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        var outcome = await service.ExchangeAsync(input, cancellationToken);
+        if (outcome is null)
+        {
+            brake.RegisterFailure(clientKey, wellFormed: true);
+            return Results.NotFound();
+        }
+
+        await events.ConnectedAsync(outcome.LinkId, outcome.AppName, request.HttpContext, cancellationToken);
+        return Results.Json(outcome.Response, json.Value.SerializerOptions);
+    }
+
+    private static async Task<IResult> FetchAsync(
+        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        NoStore(context);
+        var number = context.Request.Headers[AppLinkRoutes.RequestNumberHeader].ToString();
+        if (!Base64Url.IsValid(number, out var length) || length != AppLinkProtocol.RequestNumberBytes)
+        {
+            return Results.BadRequest();
+        }
+
+        var linkId = Guid.Parse(context.User.FindFirst(KcAppLinkAuthentication.LinkIdClaim)!.Value);
+        var tag = context.Request.Headers[AppLinkRoutes.ContentTagHeader].ToString();
+        var answer = await service.FetchAiProvidersAsync(
+            linkId, Base64Url.DecodeFromChars(number), tag.Length == 0 ? null : tag, cancellationToken);
+        return answer is null
+            ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Results.Json(answer, json.Value.SerializerOptions);
+    }
+
+    private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+
+    private static void NoStore(HttpContext context) => context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+}

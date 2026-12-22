@@ -8,4 +8,5 @@ public enum UpdateLlmProviderResult
     UnknownProvider = 1,
     InvalidBaseUrl = 2,
     InvalidProviderName = 3,
+    ManagedElsewhere,
 }

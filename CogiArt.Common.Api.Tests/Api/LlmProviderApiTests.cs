@@ -298,7 +298,7 @@ public class LlmProviderApiTests
         var provider = Provider(await _client.GetStringAsync(ProvidersPath), ProviderId);
 
         provider.EnumerateObject().Select(property => property.Name).ShouldBe(
-            ["providerId", "providerName", "hasApiKey", "requiresApiKey", "baseUrl", "apiVersion", "isEnabled", "priority", "keyUnreadable"], ignoreOrder: true);
+            ["providerId", "providerName", "hasApiKey", "requiresApiKey", "baseUrl", "apiVersion", "isEnabled", "priority", "keyUnreadable", "isShared"], ignoreOrder: true);
     }
 
     [Test]

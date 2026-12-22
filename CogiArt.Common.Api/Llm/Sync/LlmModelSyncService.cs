@@ -9,7 +9,7 @@ namespace CogiArt.Common.Api.Llm.Sync;
 /// <summary>
 /// The model update, run only by the owner's button or right after the owner saved a provider's key (no timer), one at a time in this
 /// process (null while another one runs). It goes through the enabled providers in list order (priority, then id), or only the one
-/// enabled provider the caller names. Per provider:
+/// enabled provider the caller names. A provider managed at a linked source is left out. Per provider:
 /// - Not asked: a provider that needs a key and has none (<see cref="ProviderSyncSkip.NoKey"/>), or whose endpoint the endpoint rule
 ///   refuses (<see cref="ProviderSyncSkip.ProviderError"/>). A list that cannot be read changes nothing (NoKey for a key that cannot be
 ///   decrypted, Unreachable, ProviderError).
@@ -77,10 +77,10 @@ public sealed class LlmModelSyncService(
         var syncedAt = timeProvider.GetUtcNow().UtcDateTime;
         var stored = await settings.ListProvidersAsync(cancellationToken);
         var providers = stored
-            .Where(provider => provider.IsEnabled && (providerId is null || provider.ProviderId == providerId))
+            .Where(provider => provider.IsEnabled && !provider.IsShared && (providerId is null || provider.ProviderId == providerId))
             .ToList();
         var switchedOffWithKey = stored
-            .Where(provider => providerId is null && !provider.IsEnabled && !string.IsNullOrEmpty(provider.ProtectedApiKey))
+            .Where(provider => providerId is null && !provider.IsEnabled && !provider.IsShared && !string.IsNullOrEmpty(provider.ProtectedApiKey))
             .Select(provider => provider.ProviderId)
             .ToList();
         var models = await settings.ListModelsAsync(cancellationToken);

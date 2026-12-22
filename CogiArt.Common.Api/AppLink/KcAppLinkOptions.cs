@@ -1,0 +1,72 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.Protocol;
+
+namespace CogiArt.Common.Api.AppLink;
+
+/// <summary>
+/// The AppLink area: settings entered in one app (the source) and pulled, sealed and read-only, by the apps linked to it. Both sides are
+/// off by default and are switched on in the <c>AddCogiArtCommon</c> callback.
+/// </summary>
+public sealed class KcAppLinkOptions
+{
+    public const string DefaultTokenPrefix = "kcl_";
+
+    public const string EnabledOutsideCallbackMessage =
+        "CogiArtCommonOptions.AppLink.SourceEnabled and LinkedEnabled must be set in the AddCogiArtCommon callback.";
+
+    public const string MissingSecretPurposeMessage =
+        "The AppLink area needs CogiArtCommonOptions.AppLink.SecretPurpose, a purpose of its own for the link's stored secrets.";
+
+    public const string SamePurposeMessage =
+        "CogiArtCommonOptions.AppLink.SecretPurpose must differ from the purposes of the LLM, Auth and McpClient areas.";
+
+    public const string InvalidTokenPrefixMessage =
+        "CogiArtCommonOptions.AppLink.TokenPrefix must be a valid token prefix that differs from the MCP and the device token prefix.";
+
+    public const string InvalidSourceAddressMessage =
+        "CogiArtCommonOptions.AppLink.SourceAddress must be this app's address as linked apps reach it: https, or http to this computer.";
+
+    public const string MissingSourceNameMessage = "CogiArtCommonOptions.AppLink.SourceName must name this app.";
+
+    public const string MissingReaderMessage =
+        "The AppLink source needs the app's ISharedAiProviderReader; register it before AddCogiArtCommon.";
+
+    public const string MissingAppNameMessage = "CogiArtCommonOptions.AppLink.AppName must name this app.";
+
+    public const string LinkedWithoutLlmMessage =
+        "CogiArtCommonOptions.AppLink.LinkedEnabled needs the LLM area (Llm.Enabled), the copy is written into its tables.";
+
+    public const string InvalidIntervalMessage = "CogiArtCommonOptions.AppLink.CheckInterval must be at least one second.";
+
+    public const string SourceNotEnabledMessage =
+        "The AppLink source is off: set options.AppLink.SourceEnabled = true in the AddCogiArtCommon callback.";
+
+    public const string LinkedNotEnabledMessage =
+        "The linked side of AppLink is off: set options.AppLink.LinkedEnabled = true in the AddCogiArtCommon callback.";
+
+    /// <summary>This app is a source: it hands its AI providers to linked apps.</summary>
+    public bool SourceEnabled { get; set; }
+
+    /// <summary>This app can be linked to a source and pull its AI providers.</summary>
+    public bool LinkedEnabled { get; set; }
+
+    /// <summary>The Data Protection purpose of the link's secrets (code secret, link key, token).</summary>
+    public string SecretPurpose { get; set; } = string.Empty;
+
+    public string TokenPrefix { get; set; } = DefaultTokenPrefix;
+
+    /// <summary>Source: the address linked apps reach this app at. It is put into the link code, never taken from a request.</summary>
+    public string SourceAddress { get; set; } = string.Empty;
+
+    /// <summary>Source: the name a linked app shows ("managed in …").</summary>
+    public string SourceName { get; set; } = string.Empty;
+
+    /// <summary>Linked side: the name this app gives at the source.</summary>
+    public string AppName { get; set; } = string.Empty;
+
+    /// <summary>Linked side: how often the copy is checked after the start.</summary>
+    public TimeSpan CheckInterval { get; set; } = AppLinkLimits.DefaultCheckInterval;
+
+    internal bool HasSourceAddress => AppLinkAddressRule.Normalize(SourceAddress) is not null;
+}

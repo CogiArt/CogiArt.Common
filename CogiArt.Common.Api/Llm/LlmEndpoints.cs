@@ -27,7 +27,8 @@ namespace CogiArt.Common.Api.Llm;
 /// of the field (<c>BaseUrl</c> for an endpoint that is not allowed, <c>ProviderName</c> for a name that is empty after cleaning,
 /// <c>Limit</c> for a log limit outside 1 to 100, <c>ModelId</c> for a task's model id that is not addressable); an unknown provider,
 /// model or task is a 404 and a refused state change a 409 (a duplicate id, the default model, a running model update, a model that is
-/// not usable for a task). A stored endpoint change (create, or a new address or key requirement) is told to the app's
+/// not usable for a task, or a change to a provider or model a linked source manages: title
+/// <see cref="LlmErrorTexts.ManagedElsewhereTitle"/>). A stored endpoint change (create, or a new address or key requirement) is told to the app's
 /// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
 /// update and the model choice stay open. <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
@@ -149,6 +150,7 @@ public static class LlmEndpoints
         {
             CreateLlmProviderResult.Created => Results.NoContent(),
             CreateLlmProviderResult.DuplicateProviderId => Status(StatusCodes.Status409Conflict),
+            CreateLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
             CreateLlmProviderResult.InvalidProviderName =>
                 JsonRequestBody.Refused(nameof(LlmProviderCreateInput.ProviderName), LlmErrorTexts.NameEmptyAfterCleaning),
             _ => JsonRequestBody.Refused(nameof(LlmProviderCreateInput.BaseUrl), LlmErrorTexts.EndpointNotAllowed),
@@ -198,6 +200,7 @@ public static class LlmEndpoints
         {
             UpdateLlmProviderResult.Updated => Results.NoContent(),
             UpdateLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            UpdateLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
             UpdateLlmProviderResult.InvalidProviderName =>
                 JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.ProviderName), LlmErrorTexts.NameEmptyAfterCleaning),
             _ => JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.BaseUrl), LlmErrorTexts.EndpointNotAllowed),
@@ -209,6 +212,7 @@ public static class LlmEndpoints
         {
             DeleteLlmProviderResult.Deleted => Results.NoContent(),
             DeleteLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            DeleteLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
 
@@ -225,6 +229,7 @@ public static class LlmEndpoints
         {
             AddLlmModelResult.Added => Results.NoContent(),
             AddLlmModelResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+            AddLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
     }
@@ -262,6 +267,7 @@ public static class LlmEndpoints
         {
             SetLlmModelEnabledResult.Done => Results.NoContent(),
             SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            SetLlmModelEnabledResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
     }
@@ -271,6 +277,7 @@ public static class LlmEndpoints
         {
             DeleteLlmModelResult.Deleted => Results.NoContent(),
             DeleteLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            DeleteLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
 
@@ -306,4 +313,7 @@ public static class LlmEndpoints
             request, maxBytes, json.Value.SerializerOptions, LlmErrorTexts.BodyKey, LlmErrorTexts.BodyNotValid, cancellationToken);
 
     private static IResult Status(int statusCode) => Results.Problem(statusCode: statusCode);
+
+    private static IResult ManagedElsewhere() =>
+        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: LlmErrorTexts.ManagedElsewhereTitle);
 }

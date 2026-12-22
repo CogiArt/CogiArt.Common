@@ -16,7 +16,7 @@ namespace CogiArt.Common.Api.Tests.Architecture;
 public partial class OutboundHttpGuardTests
 {
     private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient", "LlmProviderClient", "McpServerClient"];
-    private static readonly string[] AllowedFiles = ["LocalSttApiKeyHandler", "LlmProviderFactory", "McpClientCallSendHandler", "McpClientSessionEndHandler", "ResponseObservingHandler", "ResponseSizeCapHandler"];
+    private static readonly string[] AllowedFiles = ["AppLinkSourceClient", "LocalSttApiKeyHandler", "LlmProviderFactory", "McpClientCallSendHandler", "McpClientSessionEndHandler", "ResponseObservingHandler", "ResponseSizeCapHandler"];
 
     [Test]
     public void Only_classes_with_an_allowed_client_suffix_send_http()
@@ -40,7 +40,7 @@ public partial class OutboundHttpGuardTests
 
         senders.ShouldBe(
         [
-            "AnthropicLlmProviderClient", "BaseHttpLlmProviderClient", "CloudSttClient", "ConnectivityProbeLlmProviderClient",
+            "AnthropicLlmProviderClient", "AppLinkSourceClient", "BaseHttpLlmProviderClient", "CloudSttClient", "ConnectivityProbeLlmProviderClient",
             "DeepSeekLlmProviderClient", "GeminiLlmProviderClient",
             "GenericOpenAiCompatibleLlmProviderClient",
             "LlmProviderFactory", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "McpClientCallSendHandler", "McpClientSessionEndHandler",

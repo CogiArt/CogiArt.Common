@@ -1,0 +1,182 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers.Text;
+using System.Text.Json;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.Core.Tokens;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CogiArt.Common.Api.AppLink.Source;
+
+/// <summary>
+/// The source side of a link: creates the one-time code, exchanges it for a token and a link key, answers section fetches sealed under
+/// that key and revokes links. Nothing here ever writes the app's providers.
+/// </summary>
+/// <param name="repository">The connected apps</param>
+/// <param name="reader">The app's providers</param>
+/// <param name="upstream">Whether this app is itself linked</param>
+/// <param name="protector">Protects the code secret and the link key at rest</param>
+/// <param name="options">Address, name, token prefix and the plain-http switch</param>
+/// <param name="time">The clock</param>
+/// <param name="logger">Receives link ids and states, never a secret</param>
+public sealed class AppLinkSourceService(
+    IAppLinkClientRepository repository,
+    ISharedAiProviderReader reader,
+    IAppLinkUpstreamState upstream,
+    AppLinkSecretProtector protector,
+    IOptions<CogiArtCommonOptions> options,
+    TimeProvider time,
+    ILogger<AppLinkSourceService> logger)
+{
+    public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(CancellationToken cancellationToken)
+    {
+        if (await reader.IsLockedAsync(cancellationToken))
+        {
+            return (AppLinkCodeOutcome.SettingsLocked, null);
+        }
+
+        if (await upstream.IsLinkedAsync(cancellationToken))
+        {
+            return (AppLinkCodeOutcome.IsLinked, null);
+        }
+
+        var now = Now();
+        await PurgeAsync(now, cancellationToken);
+        var code = AppLinkCode.Create(options.Value.AppLink.SourceAddress);
+        var client = new AppLinkClient
+        {
+            Id = Guid.NewGuid(),
+            State = AppLinkClientState.Waiting,
+            CodeHash = AppLinkCrypto.CodeHash(code.Secret),
+            ProtectedCodeSecret = protector.Protect(code.Secret),
+            CodeExpiresUtc = now + AppLinkLimits.CodeLifetime,
+            AllowedSections = AppLinkProtocol.AiProvidersSection,
+            CreatedUtc = now,
+        };
+        await repository.ReplaceWaitingAsync(client, cancellationToken);
+        logger.LogInformation("A link code was created for link {LinkId}", client.Id);
+        return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated { Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc.Value });
+    }
+
+    /// <returns>Null for every refusal (unknown, used or expired code, wrong proof, bad key), so a caller learns nothing</returns>
+    public async Task<AppLinkExchangeOutcome?> ExchangeAsync(AppLinkExchangeRequest request, CancellationToken cancellationToken)
+    {
+        var appName = TextSanitizer.CleanName(request.AppName, AppLinkLimits.NameLength);
+        if (appName.Length == 0 || !Base64Url.IsValid(request.PublicKey) || !Base64Url.IsValid(request.Proof))
+        {
+            return null;
+        }
+
+        var now = Now();
+        var client = await repository.FindWaitingAsync(request.CodeHash, now, cancellationToken);
+        var secret = protector.Unprotect(client?.ProtectedCodeSecret);
+        if (client is null || secret is null)
+        {
+            return null;
+        }
+
+        var clientKey = Base64Url.DecodeFromChars(request.PublicKey);
+        if (!AppLinkCrypto.VerifyExchangeProof(
+                secret, request.CodeHash, request.AppName, clientKey, Base64Url.DecodeFromChars(request.Proof)))
+        {
+            return null;
+        }
+
+        using var keyPair = AppLinkCrypto.CreateKeyPair();
+        var sourceKey = AppLinkCrypto.ExportPublicKey(keyPair);
+        var linkKey = AppLinkCrypto.DeriveLinkKey(keyPair, clientKey, secret, clientKey, sourceKey);
+        if (linkKey is null)
+        {
+            return null;
+        }
+
+        var token = KcTokenGenerator.Generate(options.Value.AppLink.TokenPrefix);
+        if (!await repository.ActivateAsync(client.Id, appName, token.Hash, protector.Protect(linkKey), now, cancellationToken))
+        {
+            return null;
+        }
+
+        var answer = new AppLinkExchangeAnswer { LinkId = client.Id, Token = token.PlainKey, SourceName = options.Value.AppLink.SourceName };
+        var sealedAnswer = AppLinkCrypto.Seal(
+            AppLinkCrypto.ExchangeAnswerKey(linkKey), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
+            AppLinkCrypto.ExchangeAnswerData(request.CodeHash, clientKey, sourceKey));
+        logger.LogInformation("An app connected on link {LinkId}", client.Id);
+        return new AppLinkExchangeOutcome(
+            new AppLinkExchangeResponse
+            {
+                PublicKey = Base64Url.EncodeToString(sourceKey),
+                Nonce = Base64Url.EncodeToString(sealedAnswer.Nonce),
+                Cipher = Base64Url.EncodeToString(sealedAnswer.Cipher),
+                Tag = Base64Url.EncodeToString(sealedAnswer.Tag),
+            },
+            client.Id, appName);
+    }
+
+    /// <summary>The sealed answer of the AI providers section for an authenticated link, active or revoked.</summary>
+    /// <param name="linkId">The link of the presented token</param>
+    /// <param name="requestNumber">The fresh number of this request</param>
+    /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
+    /// <returns>Null when the link is gone or its key cannot be opened</returns>
+    public async Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
+        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
+    {
+        var client = await repository.FindAsync(linkId, cancellationToken);
+        var linkKey = protector.Unprotect(client?.ProtectedLinkKey);
+        if (client is null || linkKey is null || client.State == AppLinkClientState.Waiting)
+        {
+            return null;
+        }
+
+        var answer = client.State == AppLinkClientState.Revoked
+            ? new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked }
+            : await ContentAnswerAsync(linkKey, contentTag, cancellationToken);
+        await repository.TouchAsync(client.Id, Now(), cancellationToken);
+        var sealedAnswer = AppLinkCrypto.Seal(
+            AppLinkCrypto.SectionKey(linkKey, requestNumber), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
+            AppLinkCrypto.SectionData(client.Id, AppLinkProtocol.AiProvidersSection, requestNumber));
+        return AppLinkSealedResponse.From(sealedAnswer);
+    }
+
+    public async Task<AppLinkClientList> ListAsync(CancellationToken cancellationToken)
+    {
+        await PurgeAsync(Now(), cancellationToken);
+        var clients = await repository.ListAsync(cancellationToken);
+        return new AppLinkClientList(
+            await reader.IsLockedAsync(cancellationToken),
+            await upstream.IsLinkedAsync(cancellationToken),
+            clients.Select(client => new AppLinkClientSummary(
+                client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc))
+                .ToList());
+    }
+
+    public async Task<bool> RevokeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var revoked = await repository.RevokeAsync(id, Now(), cancellationToken);
+        if (revoked)
+        {
+            logger.LogInformation("Link {LinkId} was disconnected", id);
+        }
+
+        return revoked;
+    }
+
+    private async Task<AppLinkSectionAnswer> ContentAnswerAsync(byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
+    {
+        var content = AppLinkTravelRule.Select(
+            await reader.ReadAsync(cancellationToken), options.Value.Llm.AllowKeyOverPlainHttp);
+        var tag = Base64Url.EncodeToString(
+            AppLinkCrypto.ContentTag(linkKey, JsonSerializer.SerializeToUtf8Bytes(content, AppLinkJson.Options)));
+        return string.Equals(tag, heldTag, StringComparison.Ordinal)
+            ? new AppLinkSectionAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
+            : new AppLinkSectionAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content };
+    }
+
+    private Task PurgeAsync(DateTime now, CancellationToken cancellationToken) =>
+        repository.PurgeAsync(now, now - AppLinkLimits.RevokedRetention, cancellationToken);
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+}

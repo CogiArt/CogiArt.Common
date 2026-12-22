@@ -1,0 +1,69 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Secrets;
+using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.AppLink;
+
+/// <summary>The linked app's own address rule, whatever the source sends.</summary>
+[TestFixture]
+public class AppLinkPlannerTests
+{
+    private const string OwnKey = "sk-test-own";
+
+    [TestCase("http://localhost:11434/v1/", null, false)]
+    [TestCase("https://127.0.0.1/v1/", "sk-test-shared", true)]
+    [TestCase("https://192.168.1.20/v1/", "sk-test-shared", true)]
+    [TestCase("https://[fd00::1]/v1/", "sk-test-shared", true)]
+    [TestCase("https://modelbox/v1/", "sk-test-shared", true)]
+    [TestCase("http://models.example.com/v1/", "sk-test-shared", true)]
+    public void A_refused_address_is_named_and_stored_nowhere(string address, string? key, bool requiresApiKey)
+    {
+        var protector = Protector();
+        var own = Provider("own", protector.Protect(OwnKey), isShared: false);
+        var shared = Provider("shared", protector.Protect("sk-test-old"), isShared: true);
+        var content = new AppLinkAiContent
+        {
+            Providers =
+            [
+                FakeSharedProviders.Provider("own", key, address, requiresApiKey),
+                FakeSharedProviders.Provider("shared", key, address, requiresApiKey),
+                FakeSharedProviders.Provider("new", key, address, requiresApiKey),
+            ],
+        };
+
+        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, takeDefault: true);
+
+        plan.Notes.Providers.Count.ShouldBe(3);
+        plan.Notes.Providers.ShouldAllBe(entry => entry.Kind == AppLinkEntryKind.AddressRefused);
+        plan.NewProviders.ShouldBeEmpty();
+        own.IsShared.ShouldBeFalse();
+        own.IsEnabled.ShouldBeTrue();
+        protector.Unprotect(own.ProtectedApiKey!).ShouldBe(OwnKey);
+        shared.IsEnabled.ShouldBeFalse();
+        shared.ProtectedApiKey.ShouldBeNull();
+    }
+
+    private static DataProtectionSecretProtector Protector() =>
+        new(new EphemeralDataProtectionProvider(), Options.Create(Common()));
+
+    private static CogiArt.Common.Api.Core.CogiArtCommonOptions Common() =>
+        new() { Llm = { SecretPurpose = "tests.llm.v1" } };
+
+    private static AppLinkPlanner Planner(ISecretProtector protector) =>
+        new(protector, new LlmEndpointPolicy(Options.Create(Common())), new ManualTimeProvider(DateTimeOffset.UnixEpoch));
+
+    private static LlmProviderSetting Provider(string id, string protectedKey, bool isShared) => new()
+    {
+        Id = Guid.NewGuid(), ProviderId = id, ProviderName = id, BaseUrl = "https://own.example.com/v1/", RequiresApiKey = true,
+        IsEnabled = true, IsShared = isShared, ProtectedApiKey = protectedKey,
+    };
+}

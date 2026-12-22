@@ -650,6 +650,27 @@ public class LlmModelSyncTests
         result.SwitchedOffProvidersWithKey.ShouldBe(["mistral"]);
     }
 
+    [Test]
+    public async Task A_provider_managed_at_a_linked_source_is_neither_asked_nor_named_as_switched_off()
+    {
+        await _context.Set<LlmProviderSetting>().ExecuteUpdateAsync(row => row.SetProperty(provider => provider.IsShared, true));
+        var off = Provider("mistral", priority: 30, requiresApiKey: true, protectedKey: "protected", enabled: false);
+        off.IsShared = true;
+        _context.Set<LlmProviderSetting>().Add(off);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var all = (await SyncAsync()).ShouldNotBeNull();
+        var named = (await SyncAsync(providerId: Groq)).ShouldNotBeNull();
+
+        all.Providers.ShouldBeEmpty();
+        all.SwitchedOffProvidersWithKey.ShouldBeEmpty();
+        named.Providers.ShouldBeEmpty();
+        _endpoints.TestedModels.ShouldBeEmpty();
+        (await ModelsAsync()).ShouldBeEmpty();
+    }
+
     private async Task<LlmModelSyncResult?> SyncAsync(
         int? budget = null, CancellationToken cancellationToken = default, string? providerId = null, ILlmUsageMeter? meter = null)
     {
