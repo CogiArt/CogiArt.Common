@@ -14,11 +14,18 @@ namespace CogiArt.Common.Api.Llm;
 /// </summary>
 internal static class LlmModelConfiguration
 {
+    private const string PostgresRowVersionColumn = "xmin";
+    private const string PostgresRowVersionType = "xid";
+
     internal static void Apply(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<LlmProviderSetting>(entity =>
         {
             entity.ToTable(LlmTables.ProviderSetting);
+            entity.Property(provider => provider.RowVersion)
+                .HasColumnName(PostgresRowVersionColumn)
+                .HasColumnType(PostgresRowVersionType)
+                .IsRowVersion();
             entity.HasIndex(provider => provider.ProviderId).IsUnique();
         });
 

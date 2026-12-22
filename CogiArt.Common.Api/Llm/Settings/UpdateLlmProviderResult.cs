@@ -9,4 +9,5 @@ public enum UpdateLlmProviderResult
     InvalidBaseUrl = 2,
     InvalidProviderName = 3,
     ManagedElsewhere,
+    Conflict,
 }

@@ -37,6 +37,8 @@ public sealed class AppLinkLinkedService(
     TimeProvider time,
     ILogger<AppLinkLinkedService> logger)
 {
+    private const int DisconnectAttempts = 3;
+
     public async Task<AppLinkStatus> StatusAsync(CancellationToken cancellationToken)
     {
         var source = await store.ReadAsync(cancellationToken);
@@ -113,14 +115,15 @@ public sealed class AppLinkLinkedService(
         }
 
         await store.SaveAsync(cancellationToken);
-        var plan = planner.Plan(
-            await store.LoadAsync(tracked: false, cancellationToken), answer.Content, source.State == AppLinkLinkState.Preview, true);
+        var local = await store.LoadAsync(tracked: false, cancellationToken);
+        var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
+        var plan = planner.Plan(local, answer.Content, source.State == AppLinkLinkState.Preview, confirmedByOwner: true);
         return new AppLinkPreviewResult(
-            AppLinkOutcome.Done, new AppLinkPreview(answer.ContentTag!, source.SourceName, source.SourceAddress, plan.Notes));
+            AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
 
-    /// <summary>"Use these": applies the content the owner saw in the preview.</summary>
-    /// <param name="previewedTag">The tag of the preview; the source must still hold that content</param>
+    /// <summary>"Use these": applies what the owner saw in the preview.</summary>
+    /// <param name="previewedTag">The tag of the preview; the source's content and the own entries it replaces must be unchanged</param>
     public async Task<AppLinkOutcome> ApplyAsync(string previewedTag, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
@@ -136,20 +139,13 @@ public sealed class AppLinkLinkedService(
             return outcome;
         }
 
-        if (!string.Equals(answer.ContentTag, previewedTag, StringComparison.Ordinal))
-        {
-            return AppLinkOutcome.PreviewOutdated;
-        }
-
         using var sync = syncGate.TryEnter();
         if (sync is null)
         {
             return AppLinkOutcome.Busy;
         }
 
-        return await StoreCopyAsync(source, answer, confirmedByOwner: true, cancellationToken)
-            ? AppLinkOutcome.Done
-            : AppLinkOutcome.ApplyFailed;
+        return await StoreCopyAsync(source, answer, previewedTag, cancellationToken);
     }
 
     /// <summary>Asks the source once: applies changed content of an active link, learns a revocation, records the result.</summary>
@@ -172,22 +168,33 @@ public sealed class AppLinkLinkedService(
     public async Task<bool> DisconnectAsync(CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
-        var source = await store.OpenAsync(cancellationToken);
-        if (source is null)
+        for (var attempt = 1; ; attempt++)
         {
-            return false;
-        }
+            var source = await store.OpenAsync(cancellationToken);
+            if (source is null)
+            {
+                return false;
+            }
 
-        var local = await store.LoadAsync(tracked: true, cancellationToken);
-        foreach (var provider in local.Providers)
-        {
-            provider.IsShared = false;
-        }
+            var local = await store.LoadAsync(tracked: true, cancellationToken);
+            foreach (var provider in local.Providers)
+            {
+                provider.IsShared = false;
+            }
 
-        store.Remove(source);
-        await store.SaveAsync(cancellationToken);
-        logger.LogInformation("Disconnected from the source; the providers stay");
-        return true;
+            store.Remove(source);
+            try
+            {
+                await store.SaveAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < DisconnectAttempts)
+            {
+                continue;
+            }
+
+            logger.LogInformation("Disconnected from the source; the providers stay");
+            return true;
+        }
     }
 
     private async Task CheckAsync(AppLinkSource source, CancellationToken cancellationToken)
@@ -204,7 +211,7 @@ public sealed class AppLinkLinkedService(
             using var sync = syncGate.TryEnter();
             if (sync is not null)
             {
-                await StoreCopyAsync(source, answer, confirmedByOwner: false, cancellationToken);
+                await StoreCopyAsync(source, answer, previewedTag: null, cancellationToken);
                 return;
             }
         }
@@ -245,6 +252,11 @@ public sealed class AppLinkLinkedService(
         }
 
         source.Problem = AppLinkProblem.None;
+        if (result.Answer.State == AppLinkAnswerStates.Unchanged)
+        {
+            source.LastSuccessUtc = source.LastCheckUtc;
+        }
+
         return (result.Answer, AppLinkOutcome.Done);
     }
 
@@ -270,19 +282,38 @@ public sealed class AppLinkLinkedService(
         source.ContentTag = null;
         source.Notes = null;
         source.Problem = AppLinkProblem.None;
-        await store.SaveAsync(cancellationToken);
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AppLinkOutcome.Busy;
+        }
+
         logger.LogWarning("The source revoked the link; the shared keys were deleted");
         return AppLinkOutcome.NotConnected;
     }
 
-    /// <returns>False when the database refused the copy; then nothing of it was stored</returns>
-    private async Task<bool> StoreCopyAsync(
-        AppLinkSource source, AppLinkSectionAnswer answer, bool confirmedByOwner, CancellationToken cancellationToken)
+    /// <summary>
+    /// Stores a copy in one transaction. Without a previewed tag it is a check that runs by itself. A row the owner changed meanwhile
+    /// refuses the whole copy: "use these" is then outdated, a check tries again the next time.
+    /// </summary>
+    private async Task<AppLinkOutcome> StoreCopyAsync(
+        AppLinkSource source, AppLinkSectionAnswer answer, string? previewedTag, CancellationToken cancellationToken)
     {
+        var confirmedByOwner = previewedTag is not null;
         var takeDefault = source.State == AppLinkLinkState.Preview;
         try
         {
-            var plan = planner.Plan(await store.LoadAsync(tracked: true, cancellationToken), answer.Content!, takeDefault, confirmedByOwner);
+            var local = await store.LoadAsync(tracked: true, cancellationToken);
+            if (confirmedByOwner
+                && !string.Equals(AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content!), previewedTag, StringComparison.Ordinal))
+            {
+                return AppLinkOutcome.PreviewOutdated;
+            }
+
+            var plan = planner.Plan(local, answer.Content!, takeDefault, confirmedByOwner);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
@@ -291,7 +322,12 @@ public sealed class AppLinkLinkedService(
             source.Notes = JsonSerializer.Serialize(plan.Notes, AppLinkJson.Options);
             await store.SaveAsync(cancellationToken);
             logger.LogInformation("The source's providers were taken over");
-            return true;
+            return AppLinkOutcome.Done;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            logger.LogInformation("The copy was not stored: an entry changed meanwhile");
+            return confirmedByOwner ? AppLinkOutcome.PreviewOutdated : AppLinkOutcome.Done;
         }
         catch (DbUpdateException exception)
         {
@@ -303,7 +339,7 @@ public sealed class AppLinkLinkedService(
                 await store.SaveAsync(cancellationToken);
             }
 
-            return false;
+            return AppLinkOutcome.ApplyFailed;
         }
     }
 

@@ -16,4 +16,5 @@ public static class LlmErrorTexts
     public const string LimitOutOfRange = "The field Limit must be a whole number from 1 to 100.";
     public const string ProviderSettingsLockedTitle = "providerSettingsLocked";
     public const string ManagedElsewhereTitle = "llmManagedElsewhere";
+    public const string ProviderChangedTitle = "llmProviderChanged";
 }
