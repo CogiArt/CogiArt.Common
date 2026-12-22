@@ -42,14 +42,14 @@
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot.
  * handOut, takeOver and release pass text with its origins between this bar and another one (see KcHandOverService): handOut gives the
  * runs of the field, takeOver appends runs to it and release removes what was handed over.
- * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row
+ * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it
  */
 import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, KcIconCommandDirective } from '../core';
+import { COMMAND_ICONS, KcIconCommandDirective, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
@@ -138,11 +138,13 @@ export class KcBarComponent {
   protected readonly microphoneShown = computed(() => this.speech() !== null);
   protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
   protected readonly hintShown = computed(() => this.ownSpeechMessage() && this.speech()?.localUnreachable() === true);
+  private readonly shellHost = inject(KcShellHostService);
+  protected readonly hintLine = computed(() => this.hintShown() && this.shellHost.isHosted());
   private readonly hintHover = signal(false);
   private readonly hintFocus = signal(false);
   private readonly hintPinned = signal(false);
   private readonly hintDismissed = signal(false);
-  protected readonly hintOpen = computed(() => !this.hintDismissed() && (this.hintHover() || this.hintFocus() || this.hintPinned()));
+  protected readonly hintOpen = computed(() => !this.hintLine() && !this.hintDismissed() && (this.hintHover() || this.hintFocus() || this.hintPinned()));
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
   protected readonly ownStatusShown = computed(() => this.speech() !== null && this.ownSpeechMessage());
   protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);

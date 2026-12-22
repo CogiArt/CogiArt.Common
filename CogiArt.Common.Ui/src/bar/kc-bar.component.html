@@ -69,6 +69,9 @@
       }
     }
   }
+  @if (hintLine()) {
+    <kc-speech-local-unreachable-hint class="kc-bar-speech-line" singleLine [id]="hintId" />
+  }
   <ng-content select="[kcBarSegments]" />
   <ng-content />
   <ng-content select="[kcBarReplace]" />
@@ -97,7 +100,7 @@
       >
         <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
       </button>
-      @if (hintShown()) {
+      @if (hintShown() && !hintLine()) {
         <div class="kc-bar-speech-hint" [class.kc-bar-speech-hint-open]="hintOpen()" [id]="hintId">
           <kc-speech-local-unreachable-hint />
         </div>

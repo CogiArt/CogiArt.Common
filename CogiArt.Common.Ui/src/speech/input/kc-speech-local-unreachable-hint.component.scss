@@ -1,0 +1,19 @@
+.kc-speech-unreachable-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.kc-speech-unreachable-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kc-speech-unreachable-line .kc-speech-local-unreachable-choose {
+  flex: none;
+  padding-block: 0;
+  white-space: nowrap;
+}

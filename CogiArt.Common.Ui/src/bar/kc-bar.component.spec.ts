@@ -31,6 +31,8 @@ import { KcBarStatusDirective } from './kc-bar-status.directive';
 import { KcBarTrailingDirective } from './kc-bar-trailing.directive';
 import { KC_BAR_GRIP_STEP } from './kc-bar.constants';
 import { KcBarComponent } from './kc-bar.component';
+import { CogiArtCommonConfig } from '../core';
+import { KcShellHostService } from '../core/shell/kc-shell-host.service';
 
 @Component({
   selector: 'kc-bar-test-host',
@@ -1708,5 +1710,94 @@ describe('KcBarComponent shape and role icon', () => {
     fixture.detectChanges();
 
     expect(part('.kc-bar-role-icon').getAttribute('aria-label')).toBe(expected);
+  });
+});
+
+describe('KcBarComponent unreachable speech service and the client shell', () => {
+  const LINE = '.kc-bar-speech-line';
+  const HINT = '.kc-bar-speech-hint';
+  const setup = (hosted: boolean, config: Partial<CogiArtCommonConfig> = {}) => {
+    TestBed.configureTestingModule({
+      imports: [SpeechHostComponent],
+      providers: [kcTestConfig(config), kcTestTranslation(), { provide: KcShellHostService, useValue: { isHosted: () => hosted } }],
+    });
+    useEnglish();
+    const fixture = TestBed.createComponent(SpeechHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    const host = fixture.componentInstance;
+    host.fake.available.set(false);
+    host.fake.messageKey.set(LocalUnreachableKeys.CHOOSE_MODEL);
+    host.fake.localUnreachable.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const settle = () => fixture.detectChanges();
+    return { host, root, settle, part: <T extends Element>(selector: string) => root.querySelector(selector) as T | null };
+  };
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    TestBed.resetTestingModule();
+  });
+
+  it('keeps the closed card above the bar in a browser and draws no status line', () => {
+    const { part } = setup(false);
+
+    expect(part(HINT)).not.toBeNull();
+    expect(part(LINE)).toBeNull();
+  });
+
+  it('draws a status line inside the row and no card when hosted', () => {
+    const { part } = setup(true);
+
+    expect(part('.kc-bar-row > ' + LINE)).not.toBeNull();
+    expect(part(HINT)).toBeNull();
+  });
+
+  it('gives the hosted line the full text as live region and as title', () => {
+    const { part } = setup(true);
+    const status = part<HTMLElement>(LINE + ' [role="status"]')!;
+
+    expect(status.textContent).toMatch(/local speech service/i);
+    expect(status.getAttribute('title')).toBe(status.textContent?.trim());
+    expect(part(LINE)!.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  it('describes the microphone by the hosted line', () => {
+    const { part } = setup(true);
+
+    expect(part(LINE)!.id).not.toBe('');
+    expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(LINE)!.id);
+  });
+
+  it('keeps the action reachable in the hosted line, outside the shortened text', () => {
+    const openSpeechSettings = vi.fn();
+    const { part } = setup(true, { openSpeechSettings });
+    const button = part<HTMLButtonElement>(LINE + ' button')!;
+
+    button.click();
+
+    expect(openSpeechSettings).toHaveBeenCalledTimes(1);
+    expect(button.closest('[role="status"]')).toBeNull();
+    expect(button.closest('[title]')).toBeNull();
+  });
+
+  it('does not swallow Escape for a card that does not exist when hosted', () => {
+    const { part, host, settle } = setup(true);
+    part('.kc-bar-microphone-wrap')!.dispatchEvent(new Event('mouseenter'));
+    settle();
+
+    part(MIC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(host.escaped).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no hosted line when the app draws its own message', () => {
+    const { part, host, settle } = setup(true);
+
+    host.ownMessage.set(false);
+    settle();
+
+    expect(part(LINE)).toBeNull();
+    expect(part(HINT)).toBeNull();
   });
 });

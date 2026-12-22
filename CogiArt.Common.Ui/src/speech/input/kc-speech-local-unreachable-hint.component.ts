@@ -4,8 +4,10 @@
  * The hint an app's input bar shows while SpeechInputController.localUnreachable() is true: the local speech service on the computer
  * running the app does not answer, and a cloud model can be chosen in the speech settings. It never switches anything itself; with
  * the app's KC_SPEECH_SETTINGS_OPENER it offers a "Choose model" button that calls it, without it the hint is text only.
+ * @param singleLine - True draws the hint as one line that never wraps: the text is shortened with an ellipsis (full text in its title),
+ *   the button stays whole (default false, a paragraph)
  */
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KC_SPEECH_SETTINGS_OPENER } from '../../core';
 import { LocalUnreachableKeys, SpeechErrorKeys } from '../shared/speech-error-keys.constants';
@@ -14,18 +16,31 @@ import { LocalUnreachableKeys, SpeechErrorKeys } from '../shared/speech-error-ke
   selector: 'kc-speech-local-unreachable-hint',
   imports: [TranslateModule],
   template: `
-    <p class="kc-speech-local-unreachable" role="status">
-      {{ textKey | translate }}
-      @if (openSettings; as open) {
-        <button type="button" class="btn btn-sm btn-link kc-speech-local-unreachable-choose" (click)="open()">
-          {{ chooseKey | translate }}
-        </button>
-      }
-    </p>
+    @if (singleLine()) {
+      <span class="kc-speech-unreachable-line">
+        <span class="kc-speech-unreachable-text" role="status" [attr.title]="textKey | translate">{{ textKey | translate }}</span>
+        @if (openSettings; as open) {
+          <button type="button" class="btn btn-sm btn-link kc-speech-local-unreachable-choose" (click)="open()">
+            {{ chooseKey | translate }}
+          </button>
+        }
+      </span>
+    } @else {
+      <p class="kc-speech-local-unreachable" role="status">
+        {{ textKey | translate }}
+        @if (openSettings; as open) {
+          <button type="button" class="btn btn-sm btn-link kc-speech-local-unreachable-choose" (click)="open()">
+            {{ chooseKey | translate }}
+          </button>
+        }
+      </p>
+    }
   `,
+  styleUrl: './kc-speech-local-unreachable-hint.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcSpeechLocalUnreachableHintComponent {
+  readonly singleLine = input(false, { transform: booleanAttribute });
   protected readonly openSettings = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true });
   protected readonly textKey = SpeechErrorKeys.LOCAL_UNREACHABLE;
   protected readonly chooseKey = LocalUnreachableKeys.CHOOSE_MODEL;

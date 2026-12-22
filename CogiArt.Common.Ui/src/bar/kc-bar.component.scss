@@ -98,6 +98,18 @@
   display: block;
 }
 
+.kc-bar-speech-line {
+  display: flex;
+  flex: 0 1000 auto;
+  align-items: center;
+  min-width: calc(var(--space6xl) * 4);
+  max-width: 45%;
+}
+
+.kc-bar-row-multiline > .kc-bar-speech-line {
+  min-height: var(--controlHeight);
+}
+
 .kc-bar-level {
   display: flex;
   align-items: flex-end;
@@ -121,6 +133,10 @@
 }
 
 @container (max-width: 479px) {
+  .kc-bar-speech-line {
+    min-width: calc(var(--space6xl) * 3);
+  }
+
   .kc-bar-row {
     gap: var(--space2xs);
     padding: var(--spaceXs) var(--spaceMd);
