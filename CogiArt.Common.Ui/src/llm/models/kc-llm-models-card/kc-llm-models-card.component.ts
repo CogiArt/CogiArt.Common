@@ -12,6 +12,7 @@
  * above the list, in plain words, until the next action starts. When the card ends during the update, the request is dropped
  * and no dialog opens. Once a model became the default, and once the result dialog of an update closed (an update may make a model
  * the default), the card tells the app that the AI step may be done (KC_LLM_HOOKS.afterAiStep), e.g. so its next setup step can open.
+ * The models of a shared provider (managed at a linked source) have no switch and no trash; choosing the default stays possible.
  * Above the list a note says that the default model (the star) applies only to tasks without a model of their own and names the
  * declared tasks that fall back to it right now (no model chosen, or the chosen one cannot answer); a task that never falls back
  * (the speech tasks) is never named.
@@ -98,6 +99,10 @@ export class KcLlmModelsCardComponent {
 
   protected providerName(providerId: string): string {
     return this.page.providers().find((provider) => provider.providerId === providerId)?.providerName ?? providerId;
+  }
+
+  protected providerIsShared(providerId: string): boolean {
+    return this.page.providers().some((provider) => provider.providerId === providerId && provider.isShared);
   }
 
   protected providerIsOff(providerId: string): boolean {

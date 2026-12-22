@@ -1,0 +1,138 @@
+<section class="card" aria-labelledby="kc-app-link-clients-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-app-link-clients-title">{{ 'app-link.clients.title' | translate }}</h3>
+    <button kcIconCommand type="button" id="kc-app-link-reload" [label]="'app-link.clients.reload' | translate" (click)="reload()">
+      <fa-icon [icon]="icons.reload" aria-hidden="true" />
+    </button>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="note">{{ 'app-link.clients.intro' | translate }}</p>
+    <p class="note" id="kc-app-link-lost-pc">{{ 'app-link.clients.lost-pc' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (loading() && list() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (loadErrorKey(); as key) {
+      <div class="alert alert-danger" role="alert">{{ key | translate }}</div>
+    }
+
+    @if (list(); as data) {
+      @if (data.locked) {
+        <p class="note">{{ 'app-link.clients.locked' | translate }}</p>
+      }
+      @if (data.linked) {
+        <p class="note">{{ 'app-link.clients.linked' | translate }}</p>
+      }
+      <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
+        {{ 'app-link.clients.create' | translate }}
+      </button>
+    }
+
+    <div class="field-error" id="kc-app-link-clients-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+
+    @if (stepUp.form(); as form) {
+      <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="steppedUp()" />
+    }
+
+    @if (keysKeptBy(); as name) {
+      <div class="alert alert-danger" id="kc-app-link-keys-kept" role="alert">{{ 'app-link.clients.keys-kept' | translate: { name: name } }}</div>
+    }
+
+    @if (createdCode(); as created) {
+      <div class="alert alert-warning created" role="group" aria-labelledby="kc-app-link-code-title">
+        <h4 class="created-title" id="kc-app-link-code-title">{{ 'app-link.clients.code-title' | translate }}</h4>
+        <p class="created-text" id="kc-app-link-code-hint">
+          {{ 'app-link.clients.code-hint' | translate: { time: (created.expiresUtc | kcTimestamp: language()) } }}
+        </p>
+        <div class="created-row">
+          <input
+            class="form-control created-code"
+            type="text"
+            id="kc-app-link-code"
+            readonly
+            autocomplete="off"
+            spellcheck="false"
+            [value]="created.code"
+            [attr.aria-label]="'app-link.clients.code-field' | translate"
+            aria-describedby="kc-app-link-code-hint"
+          />
+          <button
+            kcIconCommand
+            type="button"
+            id="kc-app-link-copy"
+            [label]="(copied() ? 'app-link.clients.copied' : 'app-link.clients.copy') | translate"
+            [tone]="copied() ? 'active' : 'default'"
+            (click)="copyCode()"
+          >
+            <fa-icon [icon]="copied() ? icons.copied : icons.copy" aria-hidden="true" />
+          </button>
+        </div>
+        <button type="button" class="btn btn-secondary dismiss-btn" id="kc-app-link-dismiss" (click)="forgetCode()">
+          <fa-icon [icon]="icons.hide" aria-hidden="true" />
+          {{ 'app-link.clients.dismiss' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (list(); as data) {
+      @if (data.clients.length === 0) {
+        <p class="empty">{{ 'app-link.clients.empty' | translate }}</p>
+      } @else {
+        <ul class="rows">
+          @for (client of data.clients; track client.id) {
+            <li class="line client-row">
+              <div class="row-text">
+                <span class="row-head">
+                  <strong class="name">{{ client.label || ('app-link.clients.waiting' | translate) }}</strong>
+                  <span class="chip" [attr.data-state]="client.state">{{ stateKey(client) | translate }}</span>
+                </span>
+                <span class="meta">{{ 'app-link.clients.created' | translate }}: {{ client.createdUtc | kcTimestamp: language() }}</span>
+                @if (client.state === 'Waiting') {
+                  <span class="meta">{{ 'app-link.clients.expires' | translate }}: {{ client.codeExpiresUtc | kcTimestamp: language() }}</span>
+                } @else {
+                  <span class="meta">
+                    {{ 'app-link.clients.last-used' | translate }}:
+                    @if (client.lastUsedUtc) {
+                      {{ client.lastUsedUtc | kcTimestamp: language() }}
+                    } @else {
+                      {{ 'app-link.clients.never-used' | translate }}
+                    }
+                  </span>
+                }
+                @if (olderDuplicates().has(client.id)) {
+                  <span class="older-entry">{{ 'app-link.clients.older-entry' | translate }}</span>
+                }
+              </div>
+              @if (client.state !== 'Revoked') {
+                <button
+                  kcIconCommand
+                  type="button"
+                  class="client-revoke"
+                  tone="danger"
+                  [label]="
+                    client.state === 'Waiting'
+                      ? ('app-link.clients.cancel-code' | translate)
+                      : ('app-link.clients.revoke-label' | translate: { name: client.label })
+                  "
+                  [disabled]="busy()"
+                  (click)="revoke(client)"
+                >
+                  <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</section>

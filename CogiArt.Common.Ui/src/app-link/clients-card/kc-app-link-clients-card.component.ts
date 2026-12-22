@@ -1,0 +1,242 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Card "Connected apps" of the source app (kc-app-link-clients-card): the owner creates a one-time code, hands it to another app and
+ * sees the connected apps by the names they gave. The new code lives only in the signal createdCode: it is shown in a read-only field
+ * with a copy button and leaves memory on "hide", when the list shows that an app used it, after its ten minutes or with the card.
+ * A connected app is disconnected only after a question that says a lost PC also needs new keys at the providers; a waiting code is
+ * cancelled with a question of its own. No code can be created while the AI settings are locked or the app is itself linked.
+ * An app switches the card on by placing it (its API maps the source routes of AppLink).
+ * For an app the revocation cannot reach (revocationDeliverable false) the question and a lasting notice say that it keeps the
+ * keys and that they must be replaced at the providers.
+ * A creation refused for a missing fresh sign-in shows the step-up form of the library. Of several connected apps with one name,
+ * the older ones ask to be disconnected; nothing is disconnected by itself, since the name is what the app claims.
+ * @param keysKeptBy - The name of the app just disconnected that keeps its keys; null when none
+ * @param createdCode - The code just created; null when none is shown
+ * @param copied - The code was copied a moment ago
+ * @param busy - A write is running or its question is open
+ * @param errorKey - i18n key of a refusal; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, OnInit, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcIconCommandDirective, KcTimestampPipe, LoadedResource, statusOf } from '../../core';
+import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
+import { LanguageService } from '../../language';
+import { copyToClipboard } from '../../mcp/shared/copy-to-clipboard.helper';
+import { AppLinkClientList } from '../shared/app-link-client-list.interface';
+import { AppLinkClient } from '../shared/app-link-client.interface';
+import { AppLinkClientState } from '../shared/app-link-client-state.type';
+import { AppLinkCodeCreated } from '../shared/app-link-code-created.interface';
+import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
+import { APP_LINK_CLIENT_GONE_KEY } from '../shared/app-link-error-keys.constants';
+import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
+import { DataAppLinkService } from '../shared/data-app-link.service';
+import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
+import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
+import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+
+const CODE_SHOWN_MS = 10 * 60 * 1000;
+const COPIED_RESET_MS = 2000;
+const REVOKED_KEY = 'app-link.clients.revoked';
+
+const REVOKE_DIALOG = { titleKey: 'app-link.clients.revoke-title', confirmKey: 'app-link.clients.revoke' };
+const REVOKE_MESSAGE_KEY = 'app-link.clients.revoke-message';
+const UNDELIVERABLE_MESSAGE_KEY = 'app-link.clients.revoke-undeliverable-message';
+const CANCEL_CODE_DIALOG = {
+  titleKey: 'app-link.clients.cancel-code-title',
+  messageKey: 'app-link.clients.cancel-code-message',
+  confirmKey: 'app-link.clients.cancel-code',
+};
+
+const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
+  Waiting: 'app-link.clients.state.waiting',
+  Active: 'app-link.clients.state.active',
+  Revoked: 'app-link.clients.state.revoked',
+};
+
+@Component({
+  selector: 'kc-app-link-clients-card',
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
+  providers: [AppLinkStepUpService],
+  templateUrl: './kc-app-link-clients-card.component.html',
+  styleUrl: './kc-app-link-clients-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcAppLinkClientsCardComponent implements OnInit {
+  private readonly api = inject(DataAppLinkService);
+  private readonly dialogs = inject(KC_DIALOG_OPENER);
+  private readonly injector = inject(Injector);
+  private readonly notifier = inject(KC_NOTIFIER);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly handledByApp = injectErrorHandledByApp();
+  protected readonly language = inject(LanguageService).language;
+  protected readonly icons = APP_LINK_ICONS;
+  protected readonly stepUp = inject(AppLinkStepUpService);
+
+  private readonly clientList = new LoadedResource<AppLinkClientList | null>(() => this.api.clients(), null, this.destroyRef);
+  protected readonly list = this.clientList.value;
+  protected readonly loading = this.clientList.loading;
+  protected readonly loadErrorKey = this.clientList.errorKey;
+
+  protected readonly createdCode = signal<AppLinkCodeCreated | null>(null);
+  protected readonly copied = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly errorKey = signal<string | null>(null);
+  protected readonly keysKeptBy = signal<string | null>(null);
+  protected readonly canCreate = computed(() => {
+    const list = this.list();
+    return list !== null && !list.locked && !list.linked && !this.busy();
+  });
+
+  protected readonly olderDuplicates = computed(() => {
+    const active = (this.list()?.clients ?? []).filter((client) => client.state === 'Active');
+    const newestFirst = [...active].sort((left, right) => Date.parse(right.createdUtc) - Date.parse(left.createdUtc));
+    const names = new Set<string>();
+    const older = new Set<string>();
+    for (const client of newestFirst) {
+      const name = client.label.trim().toLowerCase();
+      if (name !== '' && names.has(name)) older.add(client.id);
+      names.add(name);
+    }
+    return older;
+  });
+
+  private codeTimer: ReturnType<typeof setTimeout> | null = null;
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    effect(() => {
+      const list = this.list();
+      const created = untracked(() => this.createdCode());
+      if (list !== null && created !== null && !list.clients.some((client) => client.id === created.id && client.state === 'Waiting')) {
+        untracked(() => this.forgetCode());
+      }
+    });
+    this.destroyRef.onDestroy(() => {
+      this.forgetCode();
+      this.clearCopiedTimer();
+    });
+  }
+
+  ngOnInit(): void {
+    this.clientList.load();
+  }
+
+  protected reload(): void {
+    this.errorKey.set(null);
+    this.clientList.load();
+  }
+
+  protected create(): void {
+    if (!this.canCreate()) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.stepUp.close();
+    this.forgetCode();
+    this.api
+      .createCode()
+      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.createdCode.set(created);
+          this.codeTimer = setTimeout(() => this.forgetCode(), CODE_SHOWN_MS);
+          this.clientList.load();
+        },
+        error: (error: unknown) => {
+          this.showFailure(error);
+          this.clientList.load();
+        },
+      });
+  }
+
+  protected forgetCode(): void {
+    if (this.codeTimer !== null) clearTimeout(this.codeTimer);
+    this.codeTimer = null;
+    this.createdCode.set(null);
+    this.copied.set(false);
+  }
+
+  protected copyCode(): void {
+    const created = this.createdCode();
+    if (created === null) return;
+    void copyToClipboard(created.code).then((done) => {
+      if (!done || this.createdCode() !== created) return;
+      this.copied.set(true);
+      this.clearCopiedTimer();
+      this.copiedTimer = setTimeout(() => this.copied.set(false), COPIED_RESET_MS);
+    });
+  }
+
+  protected stateKey(client: AppLinkClient): string {
+    return STATE_KEYS[client.state];
+  }
+
+  protected revoke(client: AppLinkClient): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.keysKeptBy.set(null);
+    const waiting = client.state === 'Waiting';
+    const dialog = this.dialogs.open(KcConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: KC_CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure(
+          waiting
+            ? { ...CANCEL_CODE_DIALOG, messageParams: {} }
+            : {
+                ...REVOKE_DIALOG,
+                messageKey: client.revocationDeliverable ? REVOKE_MESSAGE_KEY : UNDELIVERABLE_MESSAGE_KEY,
+                messageParams: { name: client.label },
+              },
+        ),
+    });
+    dialog.result.then(
+      () => this.send(client),
+      () => this.busy.set(false),
+    );
+  }
+
+  private send(client: AppLinkClient): void {
+    this.api
+      .revoke(client.id)
+      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (this.createdCode()?.id === client.id) this.forgetCode();
+          if (client.state !== 'Waiting') {
+            this.notifier.success?.(REVOKED_KEY);
+            if (!client.revocationDeliverable) this.keysKeptBy.set(client.label);
+          }
+          this.clientList.load();
+        },
+        error: (error: unknown) => {
+          if (statusOf(error) === HttpStatus.NOT_FOUND) {
+            this.errorKey.set(APP_LINK_CLIENT_GONE_KEY);
+          } else {
+            this.showFailure(error);
+          }
+          this.clientList.load();
+        },
+      });
+  }
+
+  protected steppedUp(): void {
+    this.stepUp.close();
+    this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+  }
+
+  private showFailure(error: unknown): void {
+    if (this.handledByApp(error)) return;
+    this.errorKey.set(appLinkErrorKey(error));
+    this.stepUp.offer(error);
+  }
+
+  private clearCopiedTimer(): void {
+    if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
+    this.copiedTimer = null;
+  }
+}

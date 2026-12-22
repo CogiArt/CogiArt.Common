@@ -1,0 +1,14 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { AppLinkClientState } from './app-link-client-state.type';
+
+export interface AppLinkClient {
+  readonly id: string;
+  readonly label: string;
+  readonly state: AppLinkClientState;
+  readonly createdUtc: string;
+  readonly codeExpiresUtc: string | null;
+  readonly lastUsedUtc: string | null;
+  readonly revokedUtc: string | null;
+  readonly revocationDeliverable: boolean;
+}

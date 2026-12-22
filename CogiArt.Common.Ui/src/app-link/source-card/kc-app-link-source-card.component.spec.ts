@@ -1,0 +1,407 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import type { Mock } from 'vitest';
+import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
+
+const SOURCE_URL = '/api/app-link/source';
+const PREVIEW_URL = SOURCE_URL + '/preview';
+const APPLY_URL = SOURCE_URL + '/apply';
+const REFRESH_URL = SOURCE_URL + '/refresh';
+const CODE = 'kc1.THE-ONE-TIME-CODE-0123456789';
+const NONE = { state: 0, sourceName: null, sourceAddress: null, lastCheckUtc: null, lastSuccessUtc: null, problem: 0, notes: null };
+const PREVIEWING = { ...NONE, state: 'Preview', sourceName: 'Hub', sourceAddress: 'https://hub.example.com', problem: 'None' };
+const ACTIVE = { ...PREVIEWING, state: 2, lastCheckUtc: '2026-12-02T10:00:00Z', lastSuccessUtc: '2026-12-02T09:00:00Z' };
+const NOTES = {
+  providers: [
+    { providerId: 'openai', providerName: 'OpenAI', kind: 'Shared', baseUrl: 'https://api.example.com' },
+    { providerId: 'mistral', providerName: 'Mistral', kind: 1, baseUrl: null },
+    { providerId: 'groq', providerName: 'Groq', kind: 2, baseUrl: null },
+  ],
+  skippedModels: ['dup-model'],
+  switchedOffModels: ['gone-model'],
+  onlyAtSource: ['Ollama'],
+  addressChanges: [{ providerName: 'OpenAI', oldAddress: 'https://old.example.com', newAddress: 'https://new.example.com', changedUtc: '2026-12-02T10:00:00Z' }],
+};
+const PREVIEW = { contentTag: 'tag-1', sourceName: 'Hub', sourceAddress: 'https://hub.example.com', notes: NOTES };
+const SECOND_FACTOR_URL = '/api/session/second-factor';
+const FRESH = { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
+
+@Component({
+  selector: 'kc-source-card-host',
+  imports: [KcAppLinkSourceCardComponent],
+  providers: [LlmSettingsPageService],
+  template: '<kc-app-link-source-card />',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class HostComponent {}
+
+describe('KcAppLinkSourceCardComponent', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let page: LlmSettingsPageService;
+  let load: Mock<() => void>;
+
+  const create = async (status: unknown = NONE): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(HostComponent);
+    page = fixture.debugElement.injector.get(LlmSettingsPageService);
+    load = vi.fn<() => void>();
+    vi.spyOn(page, 'load').mockImplementation(load);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http.expectOne({ method: 'GET', url: SOURCE_URL }).flush(status as object);
+    await settle(fixture);
+  };
+
+  const byId = <T extends HTMLElement>(id: string): T => host.querySelector('#' + id) as T;
+  const click = async (element: HTMLElement): Promise<void> => {
+    element.click();
+    await settle(fixture);
+  };
+  const answer = async (request: TestRequest, body: unknown): Promise<void> => {
+    request.flush(body as never);
+    await settle(fixture);
+  };
+  const createPreview = async (): Promise<void> => {
+    await create(PREVIEWING);
+    await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+    await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+  };
+  const createActive = async (status: unknown = { ...ACTIVE, notes: NOTES }): Promise<void> => {
+    await create(status);
+    await answer(http.expectOne(REFRESH_URL), status);
+  };
+  const connect = async (code: string): Promise<TestRequest> => {
+    typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), code);
+    await click(byId('kc-app-link-connect'));
+    return http.expectOne({ method: 'POST', url: SOURCE_URL });
+  };
+  const mockModal = (result: Promise<unknown>) => {
+    const configure = vi.fn();
+    vi.spyOn(TestBed.inject(NgbModal), 'open').mockReturnValue({ componentInstance: { configure }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
+    return configure;
+  };
+
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  describe('not linked', () => {
+    it('offers the code field as a secret and asks no refresh or preview', async () => {
+      await create();
+
+      const input = byId<HTMLInputElement>('kc-app-link-code-input');
+      expect(input.type).toBe('password');
+      expect(input.getAttribute('autocomplete')).toBe('new-password');
+    });
+
+    it('sends the code in the body only, clears the field at once and shows the preview', async () => {
+      await create();
+
+      const post = await connect('  ' + CODE + ' ');
+
+      expect(post.request.body).toEqual({ code: CODE });
+      expect(post.request.urlWithParams).not.toContain(CODE);
+      expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+      expect(host.innerHTML).not.toContain(CODE);
+      expect(byId('kc-app-link-apply')).not.toBeNull();
+    });
+
+    it('sends nothing for an empty field and asks for the code', async () => {
+      await create();
+
+      await click(byId('kc-app-link-connect'));
+
+      expect(textOf(byId('kc-app-link-error'))).toContain('Paste the code');
+    });
+
+    it('shows a refused code by its problem title', async () => {
+      await create();
+      const post = await connect(CODE);
+
+      post.flush({ title: 'appLinkCodeRefused' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(textOf(byId('kc-app-link-error'))).toContain('new one');
+    });
+  });
+
+  describe('preview', () => {
+    it('says per provider what Use these does, and what stays or is left out', async () => {
+      await createPreview();
+
+      const text = textOf(host);
+      expect(text).toContain('OpenAI: will be shared');
+      expect(text).toContain('Mistral: replaces the key stored here');
+      expect(text).toContain('Groq: only stored here, enter it in Hub to share it');
+      expect(text).toContain('Ollama');
+      expect(text).toContain('dup-model');
+      expect(text).toContain('gone-model');
+      expect(text).toContain('https://new.example.com');
+    });
+
+    it('shows the address of the source next to the name the source chose itself', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, sourceAddress: 'https://other.example.com' });
+
+      expect(textOf(byId('kc-app-link-preview-source'))).toContain('Hub');
+      expect(textOf(byId('kc-app-link-preview-source'))).toContain('https://other.example.com');
+    });
+
+    it('applies with the content tag of the preview, names the source to the AI page and reloads the lists', async () => {
+      await createPreview();
+
+      await click(byId('kc-app-link-apply'));
+      const post = http.expectOne(APPLY_URL);
+      expect(post.request.body).toEqual({ contentTag: 'tag-1' });
+      await answer(post, ACTIVE);
+
+      expect(load).toHaveBeenCalled();
+      expect(page.managedSource()).toEqual({ name: 'Hub', address: 'https://hub.example.com' });
+      expect(byId('kc-app-link-apply')).toBeNull();
+    });
+
+    it('fetches the preview again when it is outdated and says so', async () => {
+      await createPreview();
+      await click(byId('kc-app-link-apply'));
+
+      http.expectOne(APPLY_URL).flush({ title: 'appLinkPreviewOutdated' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, contentTag: 'tag-2' });
+
+      expect(textOf(byId('kc-app-link-error'))).toContain('changed');
+      await click(byId('kc-app-link-apply'));
+      expect(http.expectOne(APPLY_URL).request.body).toEqual({ contentTag: 'tag-2' });
+    });
+
+    it('offers to try again when the preview could not be loaded', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      http.expectOne(PREVIEW_URL).flush({ title: 'appLinkSourceUnreachable' }, { status: 502, statusText: 'x' });
+      await settle(fixture);
+
+      await click(byId('kc-app-link-preview-reload'));
+
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+      expect(byId('kc-app-link-apply')).not.toBeNull();
+      expect(textOf(byId('kc-app-link-error'))).toBe('');
+    });
+
+    it('reads the state again when the source has disconnected meanwhile', async () => {
+      await createPreview();
+      await click(byId('kc-app-link-apply'));
+
+      http.expectOne(APPLY_URL).flush({ title: 'appLinkNotConnected' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), { ...NONE, state: 'Revoked', sourceName: 'Hub' });
+
+      expect(textOf(host)).toContain('Hub ended the connection');
+      expect(byId('kc-app-link-code-input')).not.toBeNull();
+      expect(load).toHaveBeenCalled();
+    });
+  });
+
+  describe('active', () => {
+    it('refreshes when the page opens, shows the source as a safe link, the times and what needs attention', async () => {
+      await createActive();
+
+      const link = byId<HTMLAnchorElement>('kc-app-link-source-link');
+      expect(link.getAttribute('href')).toBe('https://hub.example.com');
+      expect(link.getAttribute('rel')).toContain('noopener');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(textOf(host)).toContain('Last check');
+      expect(textOf(host)).toContain('Groq: only stored here');
+      expect(textOf(host)).not.toContain('OpenAI: will be shared');
+      expect(textOf(host)).toContain('https://old.example.com');
+      expect(page.managedSource()?.name).toBe('Hub');
+      expect(load).toHaveBeenCalled();
+    });
+
+    it('does not link an address that is not http or https', async () => {
+      await createActive({ ...ACTIVE, sourceAddress: 'javascript:alert(1)' });
+
+      expect(byId('kc-app-link-source-link')).toBeNull();
+    });
+
+    it('asks the source again on Refresh and reloads the lists', async () => {
+      await createActive();
+      load.mockClear();
+
+      await click(byId('kc-app-link-refresh'));
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, problem: 'Unreachable' });
+
+      expect(textOf(host)).toContain('could not be reached');
+      expect(load).toHaveBeenCalled();
+    });
+
+    it('offers a direct reconnect with a new code, beside Disconnect', async () => {
+      await createActive({ ...ACTIVE, problem: 4 });
+
+      expect(textOf(host)).toContain('connect again with a new code');
+      expect(byId('kc-app-link-refresh')).toBeNull();
+      expect(byId('kc-app-link-disconnect')).not.toBeNull();
+      const post = await connect(CODE);
+      expect(post.request.body).toEqual({ code: CODE });
+      await answer(post, PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+      expect(byId('kc-app-link-apply')).not.toBeNull();
+    });
+
+    it('says so when the API refuses a direct reconnect, and stays usable', async () => {
+      await createActive({ ...ACTIVE, problem: 'ReconnectNeeded' });
+      const post = await connect(CODE);
+
+      post.flush({ title: 'appLinkAlreadyConnected' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), { ...ACTIVE, problem: 'ReconnectNeeded' });
+
+      expect(textOf(byId('kc-app-link-error'))).toContain('Disconnect it first');
+      expect(byId('kc-app-link-disconnect')).not.toBeNull();
+    });
+
+    it('hints at entries that wait for a confirmation and opens the preview from there', async () => {
+      const waiting = { ...ACTIVE, notes: { providers: [{ providerId: 'mistral', providerName: 'Mistral', kind: 'AwaitsConfirmation' }] } };
+      await createActive(waiting);
+
+      expect(textOf(host)).toContain('Mistral: already entered here');
+      expect(byId('kc-app-link-apply')).toBeNull();
+      await click(byId('kc-app-link-show-preview'));
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+
+      expect(textOf(host)).toContain('Mistral: replaces the key stored here');
+      await click(byId('kc-app-link-apply'));
+      const post = http.expectOne(APPLY_URL);
+      expect(post.request.body).toEqual({ contentTag: 'tag-1' });
+      await answer(post, ACTIVE);
+      expect(byId('kc-app-link-apply')).toBeNull();
+      expect(byId('kc-app-link-show-preview')).toBeNull();
+    });
+
+    it('offers no preview button while nothing waits', async () => {
+      await createActive();
+
+      expect(byId('kc-app-link-show-preview')).toBeNull();
+    });
+
+    it('disconnects only after a question, then forgets the source and reloads', async () => {
+      await createActive();
+      const configure = mockModal(Promise.resolve(true));
+      load.mockClear();
+
+      await click(byId('kc-app-link-disconnect'));
+
+      expect((configure.mock.calls[0][0] as { messageKey: string }).messageKey).toBe('app-link.source.disconnect-message');
+      http.expectOne({ method: 'DELETE', url: SOURCE_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), NONE);
+      expect(page.managedSource()).toBeNull();
+      expect(load).toHaveBeenCalled();
+      expect(byId('kc-app-link-code-input')).not.toBeNull();
+    });
+  });
+
+  describe('fresh sign-in', () => {
+    it('offers the step-up form when connecting asks for it, and forgets the code', async () => {
+      await create();
+      (await connect(CODE)).flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), { totpEnabled: true });
+
+      expect(byId('kc-step-up')).not.toBeNull();
+      expect(byId('kc-step-up-code')).not.toBeNull();
+      expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+    });
+
+    it('closes the form once confirmed and asks to repeat the action', async () => {
+      await createPreview();
+      await click(byId('kc-app-link-apply'));
+      http.expectOne(APPLY_URL).flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), { totpEnabled: false });
+      typeInto(byId<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(byId('kc-step-up-submit'));
+      await answer(http.expectOne('/api/session/step-up'), null);
+
+      expect(byId('kc-step-up')).toBeNull();
+      expect(textOf(byId('kc-app-link-error'))).toBe('Confirmed. Now run the action once more.');
+      expect(byId('kc-app-link-apply')).not.toBeNull();
+    });
+
+    it('shows only the text in an app without the sign-in of the library', async () => {
+      await create();
+      (await connect(CODE)).flush(null, FRESH);
+      await settle(fixture);
+      http.expectOne(SECOND_FACTOR_URL).flush(null, { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+
+      expect(byId('kc-step-up')).toBeNull();
+      expect(textOf(byId('kc-app-link-error'))).not.toBe('');
+    });
+  });
+
+  describe('labels and hints', () => {
+    it('says "Connected to" before anything is taken over', async () => {
+      await createPreview();
+
+      expect(textOf(byId('kc-app-link-source-link'))).toBe('Connected to Hub');
+    });
+
+    it('hints to remove the old entry at the source after connecting again', async () => {
+      await createActive({ ...ACTIVE, problem: 'ReconnectNeeded' });
+      expect(byId('kc-app-link-old-entry')).toBeNull();
+
+      (await connect(CODE)).flush(PREVIEWING);
+      await settle(fixture);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+
+      expect(textOf(byId('kc-app-link-old-entry'))).toContain('Hub');
+    });
+
+    it('gives no such hint after a first connect', async () => {
+      await create();
+      (await connect(CODE)).flush(PREVIEWING);
+      await settle(fixture);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+
+      expect(byId('kc-app-link-old-entry')).toBeNull();
+    });
+
+    it('labels the two times and leaves out the one that is not there yet', async () => {
+      await createActive({ ...ACTIVE, lastSuccessUtc: null });
+
+      expect(textOf(host)).toContain('Last checked');
+      expect(textOf(host)).not.toContain('Last successful check');
+    });
+  });
+
+  it('works without the AI page of the library', async () => {
+    TestBed.configureTestingModule({
+      imports: [KcAppLinkSourceCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    const alone = TestBed.createComponent(KcAppLinkSourceCardComponent);
+    alone.detectChanges();
+    http.expectOne({ method: 'GET', url: SOURCE_URL }).flush(NONE);
+  });
+});

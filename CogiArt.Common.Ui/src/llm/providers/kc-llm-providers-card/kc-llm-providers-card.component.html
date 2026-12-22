@@ -46,8 +46,21 @@
             <span class="row-text">
               <span class="name">{{ provider.providerName }}</span>
               <small class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</small>
+              @if (provider.isShared) {
+                <small class="managed-note">
+                  @if (page.managedSource(); as source) {
+                    @if (managedAddress(source.address); as address) {
+                      <a [href]="address" target="_blank" rel="noopener noreferrer">{{ 'ai-settings.provider.managed-in' | translate: { name: source.name } }}</a>
+                    } @else {
+                      {{ 'ai-settings.provider.managed-in' | translate: { name: source.name } }}
+                    }
+                  } @else {
+                    {{ 'ai-settings.provider.managed-elsewhere' | translate }}
+                  }
+                </small>
+              }
               @if (provider.keyUnreadable) {
-                @if (page.providerSettingsLocked()) {
+                @if (page.providerSettingsLocked() || provider.isShared) {
                   <small class="key-unreadable-note">{{ 'ai-settings.provider.key-unreadable' | translate }}</small>
                 } @else {
                   <button type="button" class="key-unreadable-note key-unreadable-action" (click)="edit(provider)">
@@ -85,7 +98,7 @@
               <fa-icon [icon]="provider.isEnabled ? icons.on : icons.off" aria-hidden="true" />
               <span class="visually-hidden">{{ 'ai-settings.provider.column.enabled' | translate }}: {{ (provider.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
             </span>
-            @if (!page.providerSettingsLocked()) {
+            @if (!page.providerSettingsLocked() && !provider.isShared) {
               <button
                 kcIconCommand
                 type="button"

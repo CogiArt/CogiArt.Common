@@ -1,0 +1,288 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Card "Settings from another app" of a linked app (kc-app-link-source-card): connect with the code of the source app, see in a
+ * preview what "Use these" does, apply it, check now and disconnect. Opening the card reads the state and, when linked, asks the
+ * source once (POST refresh). The code is read from the password field when sent and the field is cleared at once; it is kept
+ * nowhere else. A link that must be connected again takes a new code directly, Disconnect stays possible; afterwards a hint
+ * asks to remove the old entry at the source. Connecting or applying refused for a missing fresh sign-in shows the step-up form. The preview names the
+ * source's address beside the name it chose itself. While active, entries that wait for a confirmation offer the preview. Placed inside kc-llm-settings-section (the card is
+ * found by no one else), it tells the AI page which app manages the shared providers and reloads its lists after every change;
+ * it also works alone. An app switches the card on by placing it (its API maps the linked routes of AppLink).
+ * @param status - The link as the API last answered; null before the first answer
+ * @param preview - What applying would do; null when not loaded
+ * @param busy - A call is running or its question is open
+ * @param errorKey - i18n key of a failure; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize, Observable } from 'rxjs';
+import { HttpStatus, injectErrorHandledByApp, KcTimestampPipe, statusOf } from '../../core';
+import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
+import { LanguageService } from '../../language';
+import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
+import { safeWebAddress } from '../../llm/shared/safe-web-address.helper';
+import { AppLinkEntry } from '../shared/app-link-entry.interface';
+import { AppLinkEntryKind } from '../shared/app-link-entry-kind.type';
+import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
+import {
+  APP_LINK_ALREADY_CONNECTED_KEY,
+  APP_LINK_CODE_MISSING_KEY,
+  APP_LINK_NOT_CONNECTED_KEY,
+  APP_LINK_PREVIEW_OUTDATED_KEY,
+} from '../shared/app-link-error-keys.constants';
+import { AppLinkPreview } from '../shared/app-link-preview.interface';
+import { AppLinkProblem } from '../shared/app-link-problem.type';
+import { AppLinkStatus } from '../shared/app-link-status.interface';
+import { DataAppLinkService } from '../shared/data-app-link.service';
+import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
+import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
+import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+
+type View = 'loading' | 'connect' | 'reconnect' | 'preview' | 'active';
+
+const ENTRY_KEYS: Readonly<Record<AppLinkEntryKind, string>> = {
+  Shared: 'app-link.source.entry.shared',
+  Replaces: 'app-link.source.entry.replaces',
+  OnlyHere: 'app-link.source.entry.only-here',
+  AddressRefused: 'app-link.source.entry.address-refused',
+  Removed: 'app-link.source.entry.removed',
+  NotAccepted: 'app-link.source.entry.not-accepted',
+  AwaitsConfirmation: 'app-link.source.entry.awaits-confirmation',
+};
+
+const PROBLEM_KEYS: Readonly<Record<AppLinkProblem, string | null>> = {
+  None: null,
+  Unreachable: 'app-link.source.problem.unreachable',
+  Refused: 'app-link.source.problem.refused',
+  Unreadable: 'app-link.source.problem.unreadable',
+  ReconnectNeeded: 'app-link.source.problem.reconnect-needed',
+  ApplyFailed: 'app-link.source.problem.apply-failed',
+};
+
+const ATTENTION_KINDS: readonly AppLinkEntryKind[] = ['AwaitsConfirmation', 'OnlyHere', 'AddressRefused', 'Removed', 'NotAccepted'];
+const LIST_SEPARATOR = ', ';
+const MANAGED_IN_KEY = 'app-link.source.managed-in';
+const CONNECTED_TO_KEY = 'app-link.source.connected-to';
+const DISCONNECT_DIALOG = {
+  titleKey: 'app-link.source.disconnect-title',
+  messageKey: 'app-link.source.disconnect-message',
+  confirmKey: 'app-link.source.disconnect',
+};
+
+@Component({
+  selector: 'kc-app-link-source-card',
+  imports: [TranslateModule, NgTemplateOutlet, KcTimestampPipe, KcStepUpFormComponent],
+  providers: [AppLinkStepUpService],
+  templateUrl: './kc-app-link-source-card.component.html',
+  styleUrl: './kc-app-link-source-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcAppLinkSourceCardComponent implements OnInit {
+  private readonly api = inject(DataAppLinkService);
+  private readonly page = inject(LlmSettingsPageService, { optional: true });
+  private readonly dialogs = inject(KC_DIALOG_OPENER);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly handledByApp = injectErrorHandledByApp();
+  protected readonly language = inject(LanguageService).language;
+
+  protected readonly stepUp = inject(AppLinkStepUpService);
+
+  protected readonly reconnected = signal(false);
+  protected readonly status = signal<AppLinkStatus | null>(null);
+  protected readonly preview = signal<AppLinkPreview | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly errorKey = signal<string | null>(null);
+  protected readonly locked = computed(() => this.page?.providerSettingsLocked() === true);
+  protected readonly view = computed<View>(() => {
+    const status = this.status();
+    if (status === null) return 'loading';
+    if (status.state === 'None' || status.state === 'Revoked') return 'connect';
+    if (status.problem === 'ReconnectNeeded') return 'reconnect';
+    return status.state === 'Preview' ? 'preview' : 'active';
+  });
+  protected readonly sourceName = computed(() => this.status()?.sourceName ?? '');
+  protected readonly sourceAddress = computed(() => safeWebAddress(this.status()?.sourceAddress ?? null));
+  protected readonly problemKey = computed(() => PROBLEM_KEYS[this.status()?.problem ?? 'None']);
+  protected readonly attention = computed(
+    () => this.status()?.notes.providers.filter((entry) => ATTENTION_KINDS.includes(entry.kind)) ?? [],
+  );
+
+  protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
+  protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
+
+  ngOnInit(): void {
+    this.run(this.api.status(), (status) => {
+      this.accept(status);
+      if (status.state === 'Preview' || status.state === 'Active') this.checkOnOpen();
+    });
+  }
+
+  protected entryKey(entry: AppLinkEntry): string {
+    return ENTRY_KEYS[entry.kind];
+  }
+
+  protected joined(names: readonly string[]): string {
+    return names.join(LIST_SEPARATOR);
+  }
+
+  protected connect(input: HTMLInputElement): void {
+    if (this.busy()) return;
+    const code = input.value.trim();
+    input.value = '';
+    this.errorKey.set(null);
+    if (code === '') {
+      this.errorKey.set(APP_LINK_CODE_MISSING_KEY);
+      return;
+    }
+    const reconnecting = this.view() === 'reconnect';
+    this.stepUp.close();
+    this.run(
+      this.api.connect(code),
+      (status) => {
+        this.reconnected.set(reconnecting);
+        this.accept(status);
+        this.loadPreview();
+      },
+      (key) => {
+        if (key === APP_LINK_ALREADY_CONNECTED_KEY) this.reread();
+      },
+    );
+  }
+
+  protected apply(): void {
+    const preview = this.preview();
+    if (preview === null || this.busy()) return;
+    this.errorKey.set(null);
+    this.stepUp.close();
+    this.run(
+      this.api.apply(preview.contentTag),
+      (status) => {
+        this.accept(status);
+        this.page?.load();
+      },
+      (key) => {
+        if (key === APP_LINK_PREVIEW_OUTDATED_KEY) this.loadPreview();
+        if (key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
+      },
+    );
+  }
+
+  protected loadPreview(): void {
+    const view = this.view();
+    if (view !== 'preview' && view !== 'active') return;
+    this.preview.set(null);
+    this.run(
+      this.api.preview(),
+      (preview) => this.preview.set(preview),
+      (key) => {
+        if (key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
+      },
+    );
+  }
+
+  protected refresh(): void {
+    if (this.busy()) return;
+    this.errorKey.set(null);
+    this.check();
+  }
+
+  protected disconnect(): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    const dialog = this.dialogs.open(KcConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: KC_CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) => confirm.configure({ ...DISCONNECT_DIALOG, messageParams: { name: this.sourceName() } }),
+    });
+    dialog.result.then(
+      () => this.sendDisconnect(),
+      () => this.busy.set(false),
+    );
+  }
+
+  private sendDisconnect(): void {
+    this.busy.set(false);
+    this.run(
+      this.api.disconnect(),
+      () => {
+        this.reconnected.set(false);
+        this.reread();
+      },
+      (_key, error) => {
+        if (statusOf(error) === HttpStatus.NOT_FOUND) {
+          this.errorKey.set(null);
+          this.reread();
+        }
+      },
+    );
+  }
+
+  protected steppedUp(): void {
+    this.stepUp.close();
+    this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+  }
+
+  private checkOnOpen(): void {
+    this.check(() => {
+      if (this.view() === 'preview') this.loadPreview();
+    });
+  }
+
+  private check(afterwards: () => void = () => undefined): void {
+    this.run(
+      this.api.refresh(),
+      (status) => {
+        this.accept(status);
+        this.page?.load();
+        afterwards();
+      },
+      () => afterwards(),
+    );
+  }
+
+  private reread(): void {
+    this.run(this.api.status(), (status) => {
+      this.accept(status);
+      this.page?.load();
+    });
+  }
+
+  private accept(status: AppLinkStatus): void {
+    this.status.set(status);
+    if (status.state !== 'Preview') this.preview.set(null);
+    const name = status.sourceName;
+    this.page?.setManagedSource(status.state === 'Active' && name !== null ? { name, address: status.sourceAddress } : null);
+  }
+
+  private run<TValue>(
+    call: Observable<TValue>,
+    next: (value: TValue) => void,
+    failed: (key: string | null, error: unknown) => void = () => undefined,
+  ): void {
+    this.busy.set(true);
+    let after: () => void = () => undefined;
+    call
+      .pipe(
+        finalize(() => {
+          this.busy.set(false);
+          after();
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (value) => (after = () => next(value)),
+        error: (error: unknown) => {
+          const handled = this.handledByApp(error);
+          const key = handled ? null : appLinkErrorKey(error);
+          this.errorKey.set(key);
+          if (!handled) this.stepUp.offer(error);
+          after = () => failed(key, error);
+        },
+      });
+  }
+}

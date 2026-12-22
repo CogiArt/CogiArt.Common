@@ -80,6 +80,15 @@
   color: var(--alertDangerText);
 }
 
+.managed-note {
+  color: var(--colorInactive);
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
 .key-unreadable-note {
   align-self: flex-start;
   padding: 0;

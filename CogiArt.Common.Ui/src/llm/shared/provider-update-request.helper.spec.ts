@@ -14,6 +14,7 @@ const provider: LlmProvider = {
   hasApiKey: true,
   isEnabled: true,
   keyUnreadable: false,
+  isShared: false,
 };
 
 const form = (overrides: Partial<ProviderForm> = {}): ProviderForm => ({

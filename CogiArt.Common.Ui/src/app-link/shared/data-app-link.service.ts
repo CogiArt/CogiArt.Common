@@ -1,0 +1,66 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * HTTP client of the AppLink routes below the app's API base (KC_API_BASE), through the app's HttpClient. Source side: list the
+ * connected apps, create a one-time code (no body), revoke one. Linked side: status, connect with the code (only in the body),
+ * preview, apply the previewed content, check now, disconnect. Every write is sent once, with no retry.
+ * @param code - The link code the owner pasted
+ * @param contentTag - The tag of the preview the owner confirmed
+ * @param clientId - The id of a connected app
+ */
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { map, Observable } from 'rxjs';
+import { KC_API_BASE } from '../../core';
+import { AppLinkClientList } from './app-link-client-list.interface';
+import { AppLinkCodeCreated } from './app-link-code-created.interface';
+import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
+import { AppLinkPreview } from './app-link-preview.interface';
+import { appLinkClientRoute, AppLinkRoutes } from './app-link-routes.constants';
+import { AppLinkStatus } from './app-link-status.interface';
+
+@Injectable({ providedIn: 'root' })
+export class DataAppLinkService {
+  private readonly http = inject(HttpClient);
+  private readonly apiBase = inject(KC_API_BASE);
+
+  clients(): Observable<AppLinkClientList> {
+    return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
+  }
+
+  createCode(): Observable<AppLinkCodeCreated> {
+    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), null);
+  }
+
+  revoke(clientId: string): Observable<void> {
+    return this.http.delete<void>(this.url(appLinkClientRoute(clientId)));
+  }
+
+  status(): Observable<AppLinkStatus> {
+    return this.http.get<unknown>(this.url(AppLinkRoutes.SOURCE)).pipe(map(normalizeAppLinkStatus));
+  }
+
+  connect(code: string): Observable<AppLinkStatus> {
+    return this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }).pipe(map(normalizeAppLinkStatus));
+  }
+
+  preview(): Observable<AppLinkPreview> {
+    return this.http.get<unknown>(this.url(AppLinkRoutes.PREVIEW)).pipe(map(normalizeAppLinkPreview));
+  }
+
+  apply(contentTag: string): Observable<AppLinkStatus> {
+    return this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }).pipe(map(normalizeAppLinkStatus));
+  }
+
+  refresh(): Observable<AppLinkStatus> {
+    return this.http.post<unknown>(this.url(AppLinkRoutes.REFRESH), null).pipe(map(normalizeAppLinkStatus));
+  }
+
+  disconnect(): Observable<void> {
+    return this.http.delete<void>(this.url(AppLinkRoutes.SOURCE));
+  }
+
+  private url(route: string): string {
+    return `${this.apiBase}${route}`;
+  }
+}

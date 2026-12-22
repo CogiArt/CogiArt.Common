@@ -15,5 +15,6 @@ export function normalizeProvider(wire: LlmProviderWire): LlmProvider {
     apiVersion: wire.apiVersion ?? null,
     priority: wire.priority ?? LlmLimits.PRIORITY_DEFAULT,
     keyUnreadable: wire.keyUnreadable ?? false,
+    isShared: wire.isShared === true,
   };
 }

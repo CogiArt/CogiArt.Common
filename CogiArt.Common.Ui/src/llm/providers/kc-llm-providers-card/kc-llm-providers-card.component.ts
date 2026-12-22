@@ -18,6 +18,8 @@
  * update may have made a model the default), the card tells the app that the AI step may be done (KC_LLM_HOOKS.afterAiStep, e.g. a
  * setup guide that may open now); never while the result dialog is still open. A confirmation (deleted) goes to KC_NOTIFIER.success when
  * the app offers one. Dialogs open through KC_DIALOG_OPENER.
+ * A shared provider (managed at a linked source) is read-only: no pencil, no trash, a note with the source's name that links to it,
+ * and an unreadable key is plain text.
  * While the provider settings are locked (KcLlmOptions.ProviderSettingsLocked on the server), the card shows only the list and a note: no plus, no magnifier,
  * no pencil and no trash, and no empty text that points to the hidden plus.
  * The header holds a search field ("Name eingeben" with an attached magnifier button, kc-list-search) that filters the list by provider name
@@ -38,6 +40,7 @@ import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfir
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { filterByName } from '../../shared/filter-by-name.helper';
+import { safeWebAddress } from '../../shared/safe-web-address.helper';
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
@@ -82,6 +85,8 @@ export class KcLlmProvidersCardComponent {
   protected readonly defaultProviderIds = computed(
     () => new Set(this.page.models().filter((model) => model.isDefault).map((model) => model.providerId)),
   );
+
+  protected readonly managedAddress = safeWebAddress;
 
   protected add(): void {
     this.actionErrorKey.set(null);

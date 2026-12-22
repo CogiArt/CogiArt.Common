@@ -25,6 +25,8 @@
  * A failure gives the i18n key. The log of the updates loads on its own, when the page asks for it, and its failure does not
  * count as a failure of the three lists. Whether the IT locked the AI providers (a company server) loads on its own as well, when
  * the page asks for it; a failed load counts as not locked in the UI only (the API still refuses every provider change).
+ * A change the API refused as "managed elsewhere" (409, a linked app) gives that text instead of the call's own 409 text.
+ * managedSource is the source a linked app takes its shared providers from (set by the linked card), null when unknown.
  * Choosing the model of a task (setTaskModel; null = the default model) gives null or the i18n key: 409 "not usable", 404 "this
  * task or model is gone" (both reload the tasks).
  * An error the app handles itself (KC_ERROR_HANDLED_BY_APP) gives no text anywhere: a list shows no load error, a write that
@@ -63,10 +65,13 @@ import { defaultModelProblem } from '../shared/default-model-readiness.helper';
 import { providerAddRequest } from '../shared/provider-add-request.helper';
 import { providerCandidateRequest } from '../shared/provider-candidate-request.helper';
 import { providerFieldErrorKey } from '../shared/provider-field-error-key.helper';
+import { providerChangedErrorKey } from '../shared/provider-changed-error-key.helper';
 import { providerLockErrorKey } from '../shared/provider-lock-error-key.helper';
 import { providerUpdateRequest } from '../shared/provider-update-request.helper';
 import { AddLlmModelRequest } from '../shared/add-llm-model-request.interface';
 import { LlmAdministration } from '../shared/llm-administration.interface';
+import { LlmManagedSource } from '../shared/llm-managed-source.interface';
+import { managedElsewhereErrorKey } from '../shared/managed-elsewhere-error-key.helper';
 import { LlmModel } from '../shared/llm-model.interface';
 import { LlmProvider } from '../shared/llm-provider.interface';
 import { ModelSyncLogEntry } from '../shared/model-sync-log-entry.interface';
@@ -133,6 +138,9 @@ export class LlmSettingsPageService {
   );
   private readonly syncRunning = signal(false);
   private readonly lockAnswered = signal(false);
+  private readonly linkedSource = signal<LlmManagedSource | null>(null);
+
+  readonly managedSource = this.linkedSource.asReadonly();
 
   readonly providers = this.providerList.value;
   readonly models = this.modelList.value;
@@ -163,6 +171,10 @@ export class LlmSettingsPageService {
     return fallingBack.length === 0 || fallingBack.some((task) => task.modelId === null || task.modelId !== task.effectiveModelId);
   });
   readonly defaultModelWarning = computed(() => (this.defaultModelNeeded() ? this.defaultModelProblem() : null));
+
+  setManagedSource(source: LlmManagedSource | null): void {
+    this.linkedSource.set(source);
+  }
 
   load(): void {
     this.providerList.load();
@@ -310,7 +322,7 @@ export class LlmSettingsPageService {
       map(() => importResultOf(candidate, 'created')),
       catchError((error: unknown) => {
         const status = statusOf(error);
-        if (status === HttpStatus.CONFLICT) return of(importResultOf(candidate, 'exists'));
+        if (status === HttpStatus.CONFLICT && this.lockErrorKey(error, status) === null) return of(importResultOf(candidate, 'exists'));
         const errorKey = this.refinedErrorKey(error, status, PROVIDER_ADD_ERROR_KEYS);
         const sessionEnded = status === HttpStatus.UNAUTHORIZED || this.handledByApp(error);
         return of<CandidateImportResult>({
@@ -324,14 +336,17 @@ export class LlmSettingsPageService {
   }
 
   private lockErrorKey(error: unknown, status: number): string | null {
-    const key = providerLockErrorKey(status, error instanceof HttpErrorResponse ? error.error : null);
-    if (key !== null) this.lockAnswered.set(true);
+    const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
+    const key = providerLockErrorKey(status, body);
+    if (key === null) return managedElsewhereErrorKey(status, body);
+    this.lockAnswered.set(true);
     return key;
   }
 
   private refinedErrorKey(error: unknown, status: number, errorKeys: Readonly<Partial<Record<number, string>>>): string {
     const field = status === HttpStatus.BAD_REQUEST && error instanceof HttpErrorResponse ? providerFieldErrorKey(error.error) : null;
-    return field ?? this.lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys);
+    const changed = error instanceof HttpErrorResponse ? providerChangedErrorKey(status, error.error) : null;
+    return field ?? changed ?? this.lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys);
   }
 
   private write(

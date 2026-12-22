@@ -1,0 +1,14 @@
+.demo-app-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space2xl);
+  padding: var(--space2xl);
+}
+
+.demo-app-link-card {
+  width: min(460px, 100%);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+}

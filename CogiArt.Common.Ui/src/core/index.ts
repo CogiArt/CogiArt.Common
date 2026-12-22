@@ -28,6 +28,7 @@ export * from './loaded-resource';
 export * from './missing-required-app-keys.helper';
 export * from './preference-storage.service';
 export * from './problem-details-key.helper';
+export * from './problem-title.helper';
 export * from './provide-cogiart-common';
 export * from './recovery-restriction.constants';
 export * from './shell/kc-shell-host.helper';

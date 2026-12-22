@@ -14,6 +14,7 @@ const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   hasApiKey: true,
   isEnabled: true,
   keyUnreadable: false,
+  isShared: false,
   ...overrides,
 });
 

@@ -1,5 +1,7 @@
 @if (gallery.active) {
   <demo-bar-gallery [params]="gallery" />
+} @else if (appLink.active) {
+  <demo-app-link-page [params]="appLink" />
 } @else if (frame.active) {
   <demo-frame-page [params]="frame" />
 } @else {

@@ -1,0 +1,156 @@
+<section class="card" aria-labelledby="kc-app-link-source-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-app-link-source-title">{{ 'app-link.source.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <div class="load-state" role="status" aria-live="polite">
+      @if (busy()) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    <div class="field-error" id="kc-app-link-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+
+    @if (stepUp.form(); as form) {
+      <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="steppedUp()" />
+    }
+
+    @if (view() === 'connect') {
+      @if (status()?.state === 'Revoked') {
+        <div class="alert alert-warning" role="status">{{ 'app-link.source.revoked' | translate: { name: sourceName() } }}</div>
+      }
+      <p class="note">{{ 'app-link.source.intro' | translate }}</p>
+      <ng-container *ngTemplateOutlet="connectForm" />
+      @if (status()?.state === 'Revoked') {
+        <button type="button" class="btn btn-secondary" id="kc-app-link-disconnect" [disabled]="busy()" (click)="disconnect()">
+          {{ 'app-link.source.dismiss-revoked' | translate }}
+        </button>
+      }
+    } @else if (view() !== 'loading') {
+      <p class="source">
+        @if (sourceAddress(); as address) {
+          <a id="kc-app-link-source-link" [href]="address" target="_blank" rel="noopener noreferrer">{{
+            sourceNameKey() | translate: { name: sourceName() }
+          }}</a>
+        } @else {
+          {{ sourceNameKey() | translate: { name: sourceName() } }}
+        }
+      </p>
+      @if (problemKey(); as key) {
+        <div class="alert alert-warning" role="alert">{{ key | translate: { name: sourceName() } }}</div>
+      }
+
+      @if (reconnected()) {
+        <p class="alert alert-info" id="kc-app-link-old-entry" role="status">
+          {{ 'app-link.source.remove-old-entry' | translate: { name: sourceName() } }}
+        </p>
+      }
+
+      @if (view() === 'reconnect') {
+        <ng-container *ngTemplateOutlet="connectForm" />
+      }
+
+      @if (view() === 'preview' || view() === 'active') {
+        @if (preview(); as shown) {
+          <p class="preview-source" id="kc-app-link-preview-source">
+            <strong>{{ shown.sourceName }}</strong>
+            <span class="preview-address">{{ shown.sourceAddress }}</span>
+          </p>
+          <p class="note">{{ 'app-link.source.preview-intro' | translate: { name: shown.sourceName } }}</p>
+          <ng-container *ngTemplateOutlet="notes; context: { entries: shown.notes.providers, data: shown.notes, source: shown.sourceName }" />
+          @if (locked()) {
+            <p class="note">{{ 'ai-settings.provider.locked' | translate }}</p>
+          } @else {
+            <button type="button" class="btn btn-primary" id="kc-app-link-apply" [disabled]="busy()" (click)="apply()">
+              {{ 'app-link.source.apply' | translate }}
+            </button>
+          }
+        } @else if (view() === 'preview' && !busy()) {
+          <button type="button" class="btn btn-secondary" id="kc-app-link-preview-reload" (click)="errorKey.set(null); loadPreview()">
+            {{ 'app-link.source.preview-reload' | translate }}
+          </button>
+        }
+      }
+
+      @if (view() === 'active') {
+        @if (status()?.lastCheckUtc; as time) {
+          <p class="meta">{{ 'app-link.source.last-check' | translate }}: {{ time | kcTimestamp: language() }}</p>
+        }
+        @if (status()?.lastSuccessUtc; as time) {
+          <p class="meta">{{ 'app-link.source.last-success' | translate }}: {{ time | kcTimestamp: language() }}</p>
+        }
+        @if (status(); as current) {
+          <ng-container *ngTemplateOutlet="notes; context: { entries: attention(), data: current.notes, source: sourceName() }" />
+        }
+        @if (awaitsConfirmation() && preview() === null) {
+          <button type="button" class="btn btn-primary" id="kc-app-link-show-preview" [disabled]="busy()" (click)="errorKey.set(null); loadPreview()">
+            {{ 'app-link.source.show-preview' | translate }}
+          </button>
+        }
+        <button type="button" class="btn btn-primary" id="kc-app-link-refresh" [disabled]="busy()" (click)="refresh()">
+          {{ 'app-link.source.refresh' | translate }}
+        </button>
+      }
+
+      <button type="button" class="btn btn-secondary" id="kc-app-link-disconnect" [disabled]="busy()" (click)="disconnect()">
+        {{ 'app-link.source.disconnect' | translate }}
+      </button>
+    }
+  </div>
+</section>
+
+<ng-template #notes let-entries="entries" let-data="data" let-source="source">
+  <ul class="rows">
+    @for (entry of entries; track entry.providerId) {
+      <li class="line entry-row">{{ entryKey(entry) | translate: { name: entry.providerName, source: source } }}</li>
+    }
+    @if (data.onlyAtSource.length > 0) {
+      <li class="line">{{ 'app-link.source.only-at-source' | translate: { source: source, names: joined(data.onlyAtSource) } }}</li>
+    }
+    @if (data.skippedModels.length > 0) {
+      <li class="line">{{ 'app-link.source.skipped-models' | translate: { names: joined(data.skippedModels) } }}</li>
+    }
+    @if (data.switchedOffModels.length > 0) {
+      <li class="line">{{ 'app-link.source.switched-off-models' | translate: { names: joined(data.switchedOffModels) } }}</li>
+    }
+    @for (change of data.addressChanges; track $index) {
+      <li class="line address-change">
+        {{
+          'app-link.source.address-change'
+            | translate: { name: change.providerName, from: change.oldAddress, to: change.newAddress, time: (change.changedUtc | kcTimestamp: language()) }
+        }}
+      </li>
+    }
+  </ul>
+</ng-template>
+
+<ng-template #connectForm>
+  @if (locked()) {
+    <p class="note">{{ 'ai-settings.provider.locked' | translate }}</p>
+  } @else {
+    <label class="form-label" for="kc-app-link-code-input">{{ 'app-link.source.code' | translate }}</label>
+    <input
+      #codeInput
+      class="form-control code-input"
+      type="password"
+      id="kc-app-link-code-input"
+      autocomplete="new-password"
+      data-1p-ignore
+      data-lpignore="true"
+      data-bwignore
+      data-form-type="other"
+      spellcheck="false"
+      [disabled]="busy()"
+      (keydown.enter)="connect(codeInput)"
+    />
+    <button type="button" class="btn btn-primary" id="kc-app-link-connect" [disabled]="busy()" (click)="connect(codeInput)">
+      {{ 'app-link.source.connect' | translate }}
+    </button>
+  }
+</ng-template>

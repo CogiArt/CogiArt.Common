@@ -1,0 +1,73 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  @include page.settings-card-note;
+}
+
+.rows {
+  @include page.settings-list;
+  margin-bottom: var(--spaceMd);
+}
+
+.line {
+  @include page.settings-list-row;
+}
+
+.load-state:empty,
+.field-error:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+.preview-source {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--spaceMd);
+}
+
+.preview-address {
+  font-family: var(--fontFamilyMono);
+}
+
+.source {
+  margin: 0 0 var(--spaceMd);
+  font-weight: 600;
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
+.meta {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.code-input {
+  margin-bottom: var(--spaceMd);
+  font-family: var(--fontFamilyMono);
+}
+
+.btn {
+  margin-inline-end: var(--spaceSm);
+  margin-bottom: var(--spaceSm);
+}

@@ -107,30 +107,32 @@
               <fa-icon [icon]="model.isEnabled ? icons.on : icons.off" aria-hidden="true" />
               <span class="visually-hidden">{{ 'ai-settings.model.column.enabled' | translate }}: {{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
             </span>
-            <button
-              kcIconCommand
-              type="button"
-              class="switch-button"
-              [tone]="model.isEnabled ? 'active' : 'default'"
-              [label]="switchLabelKey(model) | translate: { name: model.modelName }"
-              [disabled]="busyModelId() !== null"
-              [attr.aria-disabled]="switchBlocked(model) ? 'true' : null"
-              (click)="switchModel(model)"
-            >
-              <fa-icon [icon]="icons.switchModel" aria-hidden="true" />
-            </button>
-            @if (!model.isDefault) {
+            @if (!providerIsShared(model.providerId)) {
               <button
                 kcIconCommand
                 type="button"
-                class="delete-button"
-                tone="danger"
-                [label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
+                class="switch-button"
+                [tone]="model.isEnabled ? 'active' : 'default'"
+                [label]="switchLabelKey(model) | translate: { name: model.modelName }"
                 [disabled]="busyModelId() !== null"
-                (click)="remove(model)"
+                [attr.aria-disabled]="switchBlocked(model) ? 'true' : null"
+                (click)="switchModel(model)"
               >
-                <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                <fa-icon [icon]="icons.switchModel" aria-hidden="true" />
               </button>
+              @if (!model.isDefault) {
+                <button
+                  kcIconCommand
+                  type="button"
+                  class="delete-button"
+                  tone="danger"
+                  [label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
+                  [disabled]="busyModelId() !== null"
+                  (click)="remove(model)"
+                >
+                  <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                </button>
+              }
             }
           </li>
         }

@@ -1,0 +1,24 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The i18n key of a failed AppLink call: the text of the problem title, "confirm your sign-in" for a 403 that asks for a fresh one,
+ * the restricted and unreachable texts of the library, else the generic one. A 401 gives null (the sign-in page takes over).
+ * @param error - What the HttpClient gave
+ */
+import { HttpErrorResponse } from '@angular/common/http';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../auth/shared/auth-routes.constants';
+import { errorKeyFor, HttpStatus, problemTitle, statusOf } from '../../core';
+import { APP_LINK_TITLE_KEYS } from './app-link-error-keys.constants';
+
+export function appLinkErrorKey(error: unknown): string | null {
+  const status = statusOf(error);
+  if (status === HttpStatus.UNAUTHORIZED) return null;
+  const response = error instanceof HttpErrorResponse ? error : null;
+  if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === FRESH_SIGN_IN_REQUIRED) {
+    return AuthErrorKeys.FRESH_SIGN_IN;
+  }
+  const title = problemTitle(response?.error);
+  if (title !== null && Object.hasOwn(APP_LINK_TITLE_KEYS, title)) return APP_LINK_TITLE_KEYS[title];
+  return errorKeyFor(status, {});
+}

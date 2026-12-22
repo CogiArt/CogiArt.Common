@@ -1,0 +1,263 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import type { Mock } from 'vitest';
+import { settle, textOf } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KcAppLinkClientsCardComponent } from './kc-app-link-clients-card.component';
+
+const CLIENTS_URL = '/api/app-link/clients';
+const CODES_URL = '/api/app-link/codes';
+const CODE = 'kc1.THE-ONE-TIME-CODE-0123456789';
+const ACTIVE = { id: 'a1', label: 'Writer', state: 'Active', createdUtc: '2026-12-01T10:00:00Z', codeExpiresUtc: null, lastUsedUtc: '2026-12-02T10:00:00Z', revokedUtc: null };
+const WAITING = { ...ACTIVE, id: 'w1', label: '', state: 0, codeExpiresUtc: '2026-12-02T10:10:00Z', lastUsedUtc: null };
+const REVOKED = { ...ACTIVE, id: 'r1', label: 'Old', state: 2, revokedUtc: '2026-12-02T11:00:00Z' };
+const list = (clients: unknown[] = [ACTIVE], extra: Record<string, unknown> = {}) => ({ locked: false, linked: false, clients, ...extra });
+
+describe('KcAppLinkClientsCardComponent', () => {
+  let fixture: ComponentFixture<KcAppLinkClientsCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
+
+  const create = async (answer: unknown = list()): Promise<void> => {
+    notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
+    TestBed.configureTestingModule({
+      imports: [KcAppLinkClientsCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier }), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(KcAppLinkClientsCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http.expectOne(CLIENTS_URL).flush(answer as object);
+    await settle(fixture);
+  };
+
+  const byId = <T extends HTMLElement>(id: string): T => host.querySelector('#' + id) as T;
+  const click = async (element: HTMLElement): Promise<void> => {
+    element.click();
+    await settle(fixture);
+  };
+  const createCode = async (): Promise<void> => {
+    await click(byId('kc-app-link-create'));
+    const post = http.expectOne(CODES_URL);
+    expect(post.request.body).toBeNull();
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([WAITING, ACTIVE]));
+    await settle(fixture);
+  };
+  const mockModal = (result: Promise<unknown>) => {
+    const configure = vi.fn();
+    vi.spyOn(TestBed.inject(NgbModal), 'open').mockReturnValue({ componentInstance: { configure }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
+    return configure;
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('lists the connected apps by their name from the data, the waiting code and the disconnected ones without a button', async () => {
+    await create(list([WAITING, ACTIVE, REVOKED]));
+
+    const text = textOf(host);
+    expect(text).toContain('Writer');
+    expect(text).toContain('Old');
+    expect(text).toContain('Waiting for an app');
+    expect(host.querySelectorAll('.client-row').length).toBe(3);
+    expect(host.querySelectorAll('.client-revoke').length).toBe(2);
+    expect(host.querySelectorAll('.client-row')[2].querySelector('.client-revoke')).toBeNull();
+  });
+
+  it('shows the new code once in a read-only field and drops it on dismiss', async () => {
+    await create();
+    await createCode();
+
+    const field = byId<HTMLInputElement>('kc-app-link-code');
+    expect(field.value).toBe(CODE);
+    expect(field.readOnly).toBe(true);
+    await click(byId('kc-app-link-dismiss'));
+
+    expect(byId('kc-app-link-code')).toBeNull();
+    expect(host.innerHTML).not.toContain(CODE);
+  });
+
+  it('forgets the code after its ten minutes', async () => {
+    await create();
+    vi.useFakeTimers();
+    byId('kc-app-link-create').click();
+    http.expectOne(CODES_URL).flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    http.expectOne(CLIENTS_URL).flush(list([WAITING]));
+    fixture.detectChanges();
+    expect(byId('kc-app-link-code')).not.toBeNull();
+
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    fixture.detectChanges();
+
+    expect(byId('kc-app-link-code')).toBeNull();
+  });
+
+  it('forgets the code once the list shows that an app used it', async () => {
+    await create();
+    await createCode();
+
+    await click(byId('kc-app-link-reload'));
+    http.expectOne(CLIENTS_URL).flush(list([{ ...ACTIVE, id: 'w1' }]));
+    await settle(fixture);
+
+    expect(byId('kc-app-link-code')).toBeNull();
+  });
+
+  it('copies the code on request only', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await create();
+    await createCode();
+    expect(writeText).not.toHaveBeenCalled();
+
+    await click(byId('kc-app-link-copy'));
+
+    expect(writeText).toHaveBeenCalledWith(CODE);
+  });
+
+  it.each([
+    [{ locked: true }, 'locked'],
+    [{ linked: true }, 'itself linked'],
+  ])('offers no code and says why (%o)', async (extra, words) => {
+    await create(list([], extra));
+
+    expect(byId<HTMLButtonElement>('kc-app-link-create').disabled).toBe(true);
+    expect(textOf(host)).toContain(words);
+  });
+
+  it('revokes only after a confirmation that names the key replacement for a lost PC', async () => {
+    await create();
+    const configure = mockModal(Promise.resolve(true));
+
+    await click(host.querySelector('.client-revoke') as HTMLElement);
+
+    const options = configure.mock.calls[0][0] as { messageKey: string; messageParams: Record<string, string> };
+    expect(options.messageKey).toBe('app-link.clients.revoke-message');
+    expect(options.messageParams).toEqual({ name: 'Writer' });
+    http.expectOne({ method: 'DELETE', url: CLIENTS_URL + '/a1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([]));
+    expect(notifier.success).toHaveBeenCalledWith('app-link.clients.revoked');
+  });
+
+  it('says that the other PC keeps the keys when the revocation cannot reach it', async () => {
+    await create(list([{ ...ACTIVE, revocationDeliverable: false }]));
+    const configure = mockModal(Promise.resolve(true));
+
+    await click(host.querySelector('.client-revoke') as HTMLElement);
+
+    expect((configure.mock.calls[0][0] as { messageKey: string }).messageKey).toBe('app-link.clients.revoke-undeliverable-message');
+    http.expectOne({ method: 'DELETE', url: CLIENTS_URL + '/a1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([]));
+    await settle(fixture);
+    expect(textOf(byId('kc-app-link-keys-kept'))).toContain('Writer keeps the keys');
+    expect(textOf(byId('kc-app-link-keys-kept'))).toContain('Replace them at the providers');
+  });
+
+  it('gives no such notice for a revocation that arrives', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+
+    await click(host.querySelector('.client-revoke') as HTMLElement);
+    http.expectOne({ method: 'DELETE', url: CLIENTS_URL + '/a1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([]));
+    await settle(fixture);
+
+    expect(byId('kc-app-link-keys-kept')).toBeNull();
+  });
+
+  it('cancels a waiting code with a text of its own and drops the shown code', async () => {
+    await create();
+    await createCode();
+    const configure = mockModal(Promise.resolve(true));
+
+    await click(host.querySelector('.client-revoke') as HTMLElement);
+
+    expect((configure.mock.calls[0][0] as { messageKey: string }).messageKey).toBe('app-link.clients.cancel-code-message');
+    http.expectOne({ method: 'DELETE', url: CLIENTS_URL + '/w1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([ACTIVE]));
+    await settle(fixture);
+    expect(byId('kc-app-link-code')).toBeNull();
+  });
+
+  it('sends nothing when the confirmation is dismissed', async () => {
+    await create();
+    mockModal(Promise.reject(new Error('dismissed')));
+
+    await click(host.querySelector('.client-revoke') as HTMLElement);
+
+    http.expectNone({ method: 'DELETE', url: CLIENTS_URL + '/a1' });
+  });
+
+  it('shows the text of a refused code by its problem title', async () => {
+    await create();
+    await click(byId('kc-app-link-create'));
+
+    http.expectOne(CODES_URL).flush({ title: 'appLinkIsLinked' }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list());
+    await settle(fixture);
+
+    expect(textOf(byId('kc-app-link-clients-error'))).toContain('itself linked');
+  });
+
+  it('asks to disconnect the older of two connected apps with the same name, and does nothing by itself', async () => {
+    const older = { ...ACTIVE, id: 'a0', createdUtc: '2026-11-01T10:00:00Z' };
+    await create(list([ACTIVE, older, { ...REVOKED, label: 'Writer' }]));
+
+    const rows = Array.from(host.querySelectorAll('.client-row'));
+    expect(rows.map((row) => row.querySelector('.older-entry') !== null)).toEqual([false, true, false]);
+    expect(textOf(rows[1])).toContain('Older entry');
+  });
+
+  it('shows when each connected app was last seen', async () => {
+    await create(list([ACTIVE]));
+
+    expect(textOf(host)).toContain('Last seen');
+  });
+
+  it('forgets the code when its row is gone from the list', async () => {
+    await create(list([]));
+    await createCode();
+
+    await click(byId('kc-app-link-reload'));
+    http.expectOne(CLIENTS_URL).flush(list([ACTIVE]));
+    await settle(fixture);
+
+    expect(byId('kc-app-link-code')).toBeNull();
+  });
+
+  it('offers the step-up form when creating a code asks for a fresh sign-in', async () => {
+    await create(list([]));
+    await click(byId('kc-app-link-create'));
+    http.expectOne(CODES_URL).flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([]));
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+
+    expect(byId('kc-step-up')).not.toBeNull();
+  });
+
+  it('does not count entries without a name as the same app', async () => {
+    await create(list([{ ...ACTIVE, label: '' }, { ...ACTIVE, id: 'a0', label: '', createdUtc: '2026-11-01T10:00:00Z' }]));
+
+    expect(host.querySelector('.older-entry')).toBeNull();
+  });
+});

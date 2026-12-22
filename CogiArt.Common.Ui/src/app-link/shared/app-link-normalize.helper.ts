@@ -1,0 +1,82 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Turns the answers of the AppLink routes into what the cards work with: enum values become names, missing lists become empty.
+ * @param wire - The answer as the API sent it
+ */
+import { APP_LINK_CLIENT_STATES, APP_LINK_ENTRY_KINDS, APP_LINK_LINK_STATES, APP_LINK_PROBLEMS } from './app-link-names.constants';
+import { appLinkName } from './app-link-name.helper';
+import { AppLinkClientList } from './app-link-client-list.interface';
+import { AppLinkNotes } from './app-link-notes.interface';
+import { AppLinkPreview } from './app-link-preview.interface';
+import { AppLinkStatus } from './app-link-status.interface';
+
+type Wire = Readonly<Record<string, unknown>>;
+
+const objectOf = (value: unknown): Wire => (typeof value === 'object' && value !== null ? (value as Wire) : {});
+const listOf = (value: unknown): readonly Wire[] => (Array.isArray(value) ? value.map(objectOf) : []);
+const textsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function notesOf(value: unknown): AppLinkNotes {
+  const notes = objectOf(value);
+  return {
+    providers: listOf(notes['providers']).map((entry) => ({
+      providerId: textOf(entry['providerId']),
+      providerName: textOf(entry['providerName']),
+      kind: appLinkName(entry['kind'], APP_LINK_ENTRY_KINDS, 'NotAccepted'),
+      baseUrl: textOrNull(entry['baseUrl']),
+    })),
+    skippedModels: textsOf(notes['skippedModels']),
+    switchedOffModels: textsOf(notes['switchedOffModels']),
+    onlyAtSource: textsOf(notes['onlyAtSource']),
+    addressChanges: listOf(notes['addressChanges']).map((change) => ({
+      providerName: textOf(change['providerName']),
+      oldAddress: textOf(change['oldAddress']),
+      newAddress: textOf(change['newAddress']),
+      changedUtc: textOf(change['changedUtc']),
+    })),
+  };
+}
+
+export function normalizeAppLinkStatus(wire: unknown): AppLinkStatus {
+  const status = objectOf(wire);
+  return {
+    state: appLinkName(status['state'], APP_LINK_LINK_STATES, 'None'),
+    sourceName: textOrNull(status['sourceName']),
+    sourceAddress: textOrNull(status['sourceAddress']),
+    lastCheckUtc: textOrNull(status['lastCheckUtc']),
+    lastSuccessUtc: textOrNull(status['lastSuccessUtc']),
+    problem: appLinkName(status['problem'], APP_LINK_PROBLEMS, 'None'),
+    notes: notesOf(status['notes']),
+  };
+}
+
+export function normalizeAppLinkPreview(wire: unknown): AppLinkPreview {
+  const preview = objectOf(wire);
+  return {
+    contentTag: textOf(preview['contentTag']),
+    sourceName: textOf(preview['sourceName']),
+    sourceAddress: textOf(preview['sourceAddress']),
+    notes: notesOf(preview['notes']),
+  };
+}
+
+export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
+  const list = objectOf(wire);
+  return {
+    locked: list['locked'] === true,
+    linked: list['linked'] === true,
+    clients: listOf(list['clients']).map((client) => ({
+      id: textOf(client['id']),
+      label: textOf(client['label']),
+      state: appLinkName(client['state'], APP_LINK_CLIENT_STATES, 'Revoked'),
+      createdUtc: textOf(client['createdUtc']),
+      codeExpiresUtc: textOrNull(client['codeExpiresUtc']),
+      lastUsedUtc: textOrNull(client['lastUsedUtc']),
+      revokedUtc: textOrNull(client['revokedUtc']),
+      revocationDeliverable: client['revocationDeliverable'] !== false,
+    })),
+  };
+}

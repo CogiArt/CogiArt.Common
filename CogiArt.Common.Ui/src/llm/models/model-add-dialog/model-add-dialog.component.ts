@@ -41,7 +41,7 @@ export class KcLlmModelAddDialogComponent {
   readonly apiIdMaxLength = LlmLimits.API_MODEL_ID_MAX_LENGTH;
   readonly nameMaxLength = LlmLimits.MODEL_NAME_MAX_LENGTH;
 
-  readonly providers = this.page.providers;
+  readonly providers = computed(() => this.page.providers().filter((provider) => !provider.isShared));
   readonly providerChoice = signal('');
   readonly apiModelId = signal('');
   readonly modelName = signal('');

@@ -16,6 +16,7 @@ const SECONDARY_ENTRIES = [
   join(SOURCE_ROOT, 'auth'),
   join(SOURCE_ROOT, 'mcp-client'),
   join(SOURCE_ROOT, 'bar'),
+  join(SOURCE_ROOT, 'app-link'),
 ];
 const SHELL_FOLDER = join(SOURCE_ROOT, 'core', 'shell');
 const SHELL_ALLOWED_PACKAGES = ['@angular/core', '@angular/common'];
@@ -25,7 +26,7 @@ const RULE =
   'Every app imports @cogiart/common/core and @cogiart/common/appearance into its first bundle, so nothing reachable from core/index.ts ' +
   'or appearance/index.ts may import @angular/forms or ng-bootstrap or uqr, or a file of the secondary entries ' +
   '@cogiart/common/core/forms, @cogiart/common/core/dialog, @cogiart/common/core/explanation, @cogiart/common/core/icons, ' +
-  '@cogiart/common/appearance/card, @cogiart/common/auth, @cogiart/common/mcp-client and @cogiart/common/bar.';
+  '@cogiart/common/appearance/card, @cogiart/common/auth, @cogiart/common/mcp-client, @cogiart/common/bar and @cogiart/common/app-link.';
 
 function resolveRelative(fromFile: string, specifier: string): string | null {
   const base = resolve(dirname(fromFile), specifier);

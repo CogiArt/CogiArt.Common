@@ -1,0 +1,112 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  @include page.settings-card-note;
+}
+
+.create-btn {
+  margin-bottom: var(--spaceMd);
+}
+
+.rows {
+  @include page.settings-list;
+}
+
+.line {
+  @include page.settings-list-row;
+}
+
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.created {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.created-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.created-text {
+  margin: 0;
+}
+
+.created-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.created-code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--fontFamilyMono);
+}
+
+.dismiss-btn {
+  align-self: flex-start;
+  gap: var(--spaceSm);
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.chip[data-state="Active"] {
+  color: var(--alertSuccessText);
+  border-color: var(--alertSuccessBorder);
+  background-color: var(--alertSuccessBackground);
+}
+
+.chip[data-state="Waiting"] {
+  color: var(--alertWarningText);
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+}
+
+.chip[data-state="Revoked"] {
+  color: var(--alertNeutralText);
+  border-color: var(--alertNeutralBorder);
+  background-color: var(--alertNeutralBackground);
+}
+
+.older-entry {
+  color: var(--colorInvalid);
+}
