@@ -37,7 +37,7 @@ public static class AtriumRegistryReader
 
         try
         {
-            return Parse(File.ReadAllText(path));
+            return Parse(UnlockedFile.ReadAllText(path));
         }
         catch (IOException problem)
         {
