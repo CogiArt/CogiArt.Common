@@ -1183,6 +1183,47 @@ describe('SpeechInputController', () => {
   });
 
   describe('speech interruption', () => {
+    describe('in a hidden window', () => {
+      let visibility: DocumentVisibilityState;
+      const changeVisibility = (state: DocumentVisibilityState): void => {
+        visibility = state;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+
+      beforeEach(() => {
+        visibility = 'visible';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+        preferences.bargeIn.set(true);
+        ready();
+      });
+
+      afterEach(() => {
+        delete (document as unknown as Record<string, unknown>)['visibilityState'];
+      });
+
+      it('stops listening, so speech afterwards starts no recording', async () => {
+        await startReply();
+        expect(microphone.listening()).toBe(true);
+
+        changeVisibility('hidden');
+
+        expect(microphone.listening()).toBe(false);
+        expect(capture.release).toHaveBeenCalledTimes(1);
+        blocks(0.5, 40);
+        expect(microphone.phase()).toBe('idle');
+        expect(output.stop).not.toHaveBeenCalled();
+      });
+
+      it('does not open the microphone for a reply that begins while hidden', async () => {
+        changeVisibility('hidden');
+
+        await startReply();
+
+        expect(capture.start).not.toHaveBeenCalled();
+        expect(microphone.listening()).toBe(false);
+      });
+    });
+
     it('does not open the microphone while it is off, the default', async () => {
       ready();
       await startReply();

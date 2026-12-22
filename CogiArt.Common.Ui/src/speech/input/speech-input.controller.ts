@@ -17,7 +17,7 @@
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
  * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
  * sending anything. When the document is hidden (the window of the bar is folded away) a running recording ends and is sent like after
- * the second toggle, so what was said arrives in the field, and a recording that is still starting is dropped. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
+ * the second toggle, so what was said arrives in the field, and a recording that is still starting is dropped. A hidden window also stops the listening for a speech interruption and opens none, so nothing said near a folded window starts a recording. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
  * synthesis that answers later is dropped; then the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any. The audio lives in memory only, until it is sent. The icon is offered only while the
  * recognition is ready (refresh asks the status route). When the chosen microphone is not connected, the recording uses the
  * system default and the message names the missing microphone (by the name kept with the choice, else in general words); a start
@@ -254,6 +254,7 @@ export class SpeechInputController {
 
   private onVisibilityChange(): void {
     if (this.document.visibilityState !== 'hidden') return;
+    this.stopListening();
     if (this.phaseValue() === 'recording') {
       this.finish();
     } else if (this.phaseValue() === 'starting') {
@@ -307,7 +308,7 @@ export class SpeechInputController {
   }
 
   private async listen(): Promise<void> {
-    if (this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy()) return;
+    if (this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
     this.monitoring = true;
     this.activity = VOICE_ACTIVITY_START;
     const run = ++this.run;
