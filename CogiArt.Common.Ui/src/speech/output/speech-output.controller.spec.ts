@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, throwError } from 'rxjs';
-import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, UiLanguage } from '../../core';
+import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, KcShellHostService, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
@@ -43,6 +43,7 @@ describe('SpeechOutputController', () => {
   let updateSettings: ReturnType<typeof vi.fn>;
   let settingsAnswer: Subject<SpeechSettings>;
   let updateAnswer: Subject<void>;
+  let hosted: boolean;
 
   const settle = async (): Promise<void> => {
     await vi.advanceTimersByTimeAsync(0);
@@ -76,6 +77,7 @@ describe('SpeechOutputController', () => {
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: tokenPrefixes },
         { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
+        { provide: KcShellHostService, useValue: { isHosted: () => hosted } },
       ],
     });
     speech = TestBed.inject(SpeechOutputController);
@@ -84,6 +86,7 @@ describe('SpeechOutputController', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     installAudio();
+    hosted = false;
     calls = [];
     language = signal<UiLanguage>('de');
     statusAnswer = new Subject<VoiceStatus>();
@@ -837,6 +840,7 @@ describe('SpeechOutputController', () => {
     beforeEach(() => {
       visibility = 'visible';
       vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      hosted = true;
       enable();
     });
 
@@ -918,6 +922,87 @@ describe('SpeechOutputController', () => {
       await settle();
 
       expect(speech.readingKey()).toBe('note');
+    });
+  });
+
+  describe('when the page of a browser or a phone is hidden', () => {
+    let visibility: DocumentVisibilityState;
+
+    const show = (state: DocumentVisibilityState): void => {
+      visibility = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    beforeEach(() => {
+      visibility = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      enable();
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('keeps speaking a running answer to its end', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Und');
+
+      show('hidden');
+      await play(calls[0]);
+      expect(speech.speaking()).toBe(true);
+      expect(context().state).not.toBe('closed');
+
+      speech.answer({ kind: 'text', text: ' noch mehr. ' + SENTENCE_TWO });
+      speech.answer({ kind: 'end' });
+      await settle();
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim(), 'Und noch mehr. ' + SENTENCE_TWO.trim()]);
+    });
+
+    it('speaks a question prepared while hidden', async () => {
+      show('hidden');
+
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Und');
+
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim()]);
+    });
+
+    it('starts a sample while hidden', async () => {
+      show('hidden');
+
+      speech.sample(SENTENCE_ONE);
+      await settle();
+
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim()]);
+    });
+
+    it('reads a text while hidden', async () => {
+      show('hidden');
+
+      speech.read('note', SENTENCE_ONE, EXPLANATION);
+      await settle();
+
+      expect(speech.readingKey()).toBe('note');
+    });
+
+    it('reads a briefing automatically while hidden', async () => {
+      show('hidden');
+
+      const started = speech.readAutomatically('greeting', SENTENCE_ONE);
+      await settle();
+
+      expect(await started).toBe(true);
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim()]);
+    });
+
+    it('keeps reading a running briefing when the screen locks', async () => {
+      const started = speech.readAutomatically('greeting', SENTENCE_ONE + SENTENCE_TWO);
+      await settle();
+      expect(await started).toBe(true);
+
+      show('hidden');
+      await play(calls[0]);
+
+      expect(speech.readingKey()).toBe('greeting');
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim(), SENTENCE_TWO.trim()]);
     });
   });
 
