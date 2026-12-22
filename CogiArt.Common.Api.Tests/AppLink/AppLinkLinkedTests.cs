@@ -13,6 +13,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
@@ -39,6 +40,7 @@ public class AppLinkLinkedTests
     private readonly LogCapture _logs = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private readonly List<string> _answers = [];
+    private readonly RunSqlBeforeSaveInterceptor _ownerInput = new();
     private WebApplication _source = null!;
     private WebApplication _app = null!;
     private SwitchableSourceHandler _wire = null!;
@@ -56,8 +58,10 @@ public class AppLinkLinkedTests
         Share("openai", ApiKey, "gpt", "gpt-mini");
         _providers.DefaultModelId = "gpt";
         _source = await AppLinkSourceHost.StartAsync(_providers, _logs, _time);
+        _ownerInput.Sql = null;
         _app = await AppLinkLinkedHost.StartAsync(
-            () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time);
+            () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
+            services: services => services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_ownerInput)));
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -440,7 +444,7 @@ public class AppLinkLinkedTests
     }
 
     [Test]
-    public async Task The_last_success_is_the_last_copy_that_was_taken_over()
+    public async Task The_last_success_is_the_last_check_after_which_the_copy_was_current()
     {
         await ConnectAsync();
         (await StatusAsync()).LastSuccessUtc.ShouldBeNull();
@@ -452,8 +456,16 @@ public class AppLinkLinkedTests
         _time.Advance(TimeSpan.FromHours(1));
         var after = await RefreshAsync();
 
-        after.LastSuccessUtc.ShouldBe(applied);
-        after.LastCheckUtc.ShouldNotBe(applied);
+        after.LastSuccessUtc.ShouldBe(after.LastCheckUtc);
+        after.LastSuccessUtc.ShouldNotBe(applied);
+
+        Share("openai", "sk-test-rotated", "gpt");
+        _time.Advance(TimeSpan.FromHours(1));
+        using var sync = _app.Services.GetRequiredService<ILlmModelSyncGate>().TryEnter();
+        var busy = await RefreshAsync();
+
+        busy.LastSuccessUtc.ShouldBe(after.LastSuccessUtc);
+        busy.LastCheckUtc.ShouldNotBe(after.LastCheckUtc);
     }
 
     [Test]
@@ -564,6 +576,90 @@ public class AppLinkLinkedTests
     private void MapFailure(Action<WebApplication> map) =>
         Should.Throw<Exception>(() => AppLinkLinkedHost.StartAsync(source: null, _logs, _time, map: map).GetAwaiter().GetResult())
             .ShouldSatisfyAllConditions(error => (error is InvalidOperationException or ArgumentException).ShouldBeTrue(error.ToString()));
+
+    [Test]
+    public async Task A_key_the_owner_enters_while_a_check_stores_is_not_overwritten()
+    {
+        await ConnectAndApplyAsync();
+        await AddOwnAsync("second", "second-model", requiresApiKey: false);
+        await SqlAsync("UPDATE llm_provider_setting SET is_enabled = false WHERE provider_id = 'second'");
+        Share("second", "sk-test-second", "s1");
+        _ownerInput.Sql = "UPDATE llm_provider_setting SET requires_api_key = true, protected_api_key = 'own-input' " +
+            "WHERE provider_id = 'second'";
+
+        var conflicted = await RefreshAsync();
+
+        conflicted.Problem.ShouldBe(AppLinkProblem.None);
+        var own = (await ProvidersAsync()).Single(provider => provider.ProviderId == "second");
+        own.ProtectedApiKey.ShouldBe("own-input");
+        own.IsShared.ShouldBeFalse();
+
+        var next = await RefreshAsync();
+
+        next.Notes!.Providers.ShouldContain(entry => entry.ProviderId == "second" && entry.Kind == AppLinkEntryKind.AwaitsConfirmation);
+        (await ProvidersAsync()).Single(provider => provider.ProviderId == "second").ProtectedApiKey.ShouldBe("own-input");
+    }
+
+    [Test]
+    public async Task Use_these_is_outdated_when_the_owner_changes_an_entry_while_it_stores()
+    {
+        await AddOwnAsync("openai", "own-model");
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        _ownerInput.Sql = "UPDATE llm_provider_setting SET provider_name = 'Changed' WHERE provider_id = 'openai'";
+
+        await ShouldBeOutdatedAsync(preview.ContentTag);
+
+        var own = (await ProvidersAsync()).Single();
+        own.ProviderName.ShouldBe("Changed");
+        Unprotect(own).ShouldBe(LocalKey);
+    }
+
+    [TestCase("UPDATE llm_provider_setting SET provider_name = 'Changed' WHERE provider_id = 'openai'")]
+    [TestCase("UPDATE llm_model_setting SET is_enabled = false WHERE model_id = 'own-model'")]
+    public async Task Use_these_is_outdated_when_an_own_entry_changed_since_the_preview(string ownerChange)
+    {
+        await AddOwnAsync("openai", "own-model");
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        await SqlAsync(ownerChange);
+
+        await ShouldBeOutdatedAsync(preview.ContentTag);
+
+        Unprotect((await ProvidersAsync()).Single()).ShouldBe(LocalKey);
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        Unprotect((await ProvidersAsync()).Single()).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task An_own_entry_added_after_the_preview_outdates_it()
+    {
+        await ConnectAsync();
+        var preview = await PreviewAsync();
+        await AddOwnAsync("openai", "own-model");
+
+        await ShouldBeOutdatedAsync(preview.ContentTag);
+    }
+
+    [Test]
+    public async Task An_owner_update_that_meets_another_write_is_refused_and_overwrites_nothing()
+    {
+        await AddOwnAsync("local", "local-model");
+        _ownerInput.Sql = "UPDATE llm_provider_setting SET provider_name = 'Other write' WHERE provider_id = 'local'";
+
+        using var response = await _linked.PutAsJsonAsync(
+            LlmRoutes.Provider.Replace("{providerId}", "local"), new { providerName = "Mine", isEnabled = true });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ProvidersAsync()).Single().ProviderName.ShouldBe("Other write");
+    }
+
+    private async Task ShouldBeOutdatedAsync(string contentTag)
+    {
+        using var response = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceApply, new { contentTag });
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldContain(AppLinkErrorTexts.PreviewOutdatedTitle);
+    }
 
     private string StartFailure(Action<CogiArtCommonOptions> configure) =>
         Should.Throw<OptionsValidationException>(() => AppLinkLinkedHost.StartAsync(source: null, _logs, _time, configure)

@@ -27,7 +27,7 @@ internal static class AppLinkLinkedHost
     /// <param name="source">The handler in place of the network; null keeps the one the library registers</param>
     internal static async Task<WebApplication> StartAsync(
         Func<HttpMessageHandler>? source, LogCapture logs, TimeProvider time, Action<CogiArtCommonOptions>? configure = null,
-        Action<WebApplication>? map = null)
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -56,6 +56,7 @@ internal static class AppLinkLinkedHost
             builder.Services.AddHttpClient(AppLinkHttpClientNames.Source).ConfigurePrimaryHttpMessageHandler(source);
         }
 
+        services?.Invoke(builder.Services);
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();

@@ -7,7 +7,7 @@ namespace CogiArt.Common.Api.Llm.Settings;
 /// <summary>
 /// One language-model provider: its id and name, the protected key (never returned), the address and API version, whether it needs a
 /// key, whether it is switched on, its rank and whether it is managed at a linked source (<see cref="IsShared"/>; then this app
-/// only reads it).
+/// only reads it). <see cref="RowVersion"/> changes with every write of the row, so a write based on an older read is refused.
 /// </summary>
 public class LlmProviderSetting
 {
@@ -35,4 +35,6 @@ public class LlmProviderSetting
     public int Priority { get; set; }
 
     public bool IsShared { get; set; }
+
+    public uint RowVersion { get; set; }
 }

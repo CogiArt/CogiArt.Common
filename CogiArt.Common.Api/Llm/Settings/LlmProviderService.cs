@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Core.Text;
+using Microsoft.EntityFrameworkCore;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
 
@@ -148,7 +149,15 @@ public sealed class LlmProviderService(
         }
 
         provider.IsEnabled = newKeySent || input.IsEnabled;
-        await repository.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new(UpdateLlmProviderResult.Conflict, false);
+        }
+
         return new(UpdateLlmProviderResult.Updated, endpointChanged);
     }
 

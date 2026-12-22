@@ -201,6 +201,8 @@ public static class LlmEndpoints
             UpdateLlmProviderResult.Updated => Results.NoContent(),
             UpdateLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
             UpdateLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
+            UpdateLlmProviderResult.Conflict =>
+                Results.Problem(statusCode: StatusCodes.Status409Conflict, title: LlmErrorTexts.ProviderChangedTitle),
             UpdateLlmProviderResult.InvalidProviderName =>
                 JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.ProviderName), LlmErrorTexts.NameEmptyAfterCleaning),
             _ => JsonRequestBody.Refused(nameof(LlmProviderUpdateInput.BaseUrl), LlmErrorTexts.EndpointNotAllowed),
