@@ -11,7 +11,7 @@
  * @param typedChange - The field text after a change the person really typed
  * @param textChange - The whole field text and its origin runs after every change that arose in the field (typed, paste, drop, divert, any input event), Foreign ones included; never for a write of the app, which already holds that text. It lets an app keep its text signal in sync without treating foreign text as typed; typedChange stays typed-only
  * @param foreignDiverted - The owner's words before, the foreign text and the words after it, once diverted, with the origin runs of the words before and after (a pending programmatic write counts as Foreign first; a part the runs cannot reproduce is one Foreign run)
- * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented
+ * @param sendRequested - Enter was pressed without Shift, Ctrl, Alt or Meta outside an input-method composition; the event's default is prevented. A repeating (held) Enter never sends. After the window gained the focus or text was taken over, and until Enter has been let go once, a press sends on its release, and only if it did not repeat in between
  * @param textRestored - The text the app is asked to write back after the space of a hold-to-talk was taken back
  * @param kcBarTalk - Whether holding the space bar talks at the moment (the bar frame sets it from the speech state); off by default
  * @param kcBarGrow - True lets the field grow with its content up to kcBarMaxRows lines and then scroll, without a resize handle (default false, the field is left as it is); it only sets height and overflow, never the text
@@ -22,6 +22,8 @@
  * @param talkCancel - Esc was pressed while talking
  * takeOver appends runs handed over from elsewhere with their origins and overwrites nothing; release removes a sent text the field
  * still starts with and leaves any other field alone. Both write the field themselves and emit textChange, so the app keeps its text.
+ * Why a send waits for the release after the window gained the focus (the shell shows a bar before it commits a hand-over) or a take over: an Enter that is still held from the sending bar can reach this field as a first
+ * keydown that does not say it repeats (the browser derives that flag partly from the key events it has seen itself).
  * Hold-to-talk runs through a HoldToTalkController the directive owns; a taken-back space restores the text through textRestored and the
  * runs from the snapshot taken before that space was typed, so dictated or foreign text never turns into Typed.
  * An adopt() or a restore is valid for one pass only: the next pass of the field's binding, a focus, a blur or a submission expires it. Before a submission
@@ -57,15 +59,17 @@ import { KcBarFieldGrowth } from './kc-bar-field-growth';
     '(beforeinput)': 'onBeforeInput($event)',
     '(input)': 'onInput($event)',
     '(focus)': 'clearAnnouncements()',
-    '(blur)': 'clearAnnouncements()',
+    '(blur)': 'onBlur()',
     '(compositionstart)': 'onCompositionStart()',
     '(compositionend)': 'onCompositionEnd($event)',
     '(paste)': 'onPaste($event)',
     '(drop)': 'onDrop($event)',
     '(keydown)': 'onKeyDown($event)',
+    '(keyup)': 'onKeyUp($event)',
     '(document:keydown)': 'talk.onKeyDown($event)',
     '(document:keyup)': 'talk.onKeyUp($event)',
     '(window:blur)': 'talk.release()',
+    '(window:focus)': 'awaitRelease()',
   },
 })
 export class KcBarFieldDirective implements OnDestroy {
@@ -105,6 +109,8 @@ export class KcBarFieldDirective implements OnDestroy {
   private announced: { expected: string; origin: KcBarOriginType } | null = null;
   private spaceSnapshot: readonly KcBarRun[] | null = null;
   private restoring: readonly KcBarRun[] | null = null;
+  private sendOnRelease = false;
+  private sendPressed = false;
   private readonly announcementEpoch = signal(0);
 
   constructor() {
@@ -151,6 +157,7 @@ export class KcBarFieldDirective implements OnDestroy {
     this.reconcileWithField();
     this.clearAnnouncements();
     this.writeRuns([...this.tracker.runs(), ...runs]);
+    this.awaitRelease();
   }
 
   release(sent: readonly KcBarRun[]): void {
@@ -218,7 +225,36 @@ export class KcBarFieldDirective implements OnDestroy {
     }
 
     event.preventDefault();
-    this.sendRequested.emit();
+    if (event.repeat) {
+      this.sendPressed = false;
+    } else if (this.sendOnRelease) {
+      this.sendPressed = true;
+    } else {
+      this.sendRequested.emit();
+    }
+  }
+
+  protected onKeyUp(keyEvent: Event): void {
+    if ((keyEvent as KeyboardEvent).key !== SEND_KEY) {
+      return;
+    }
+
+    const pressed = this.sendPressed;
+    this.sendOnRelease = false;
+    this.sendPressed = false;
+    if (pressed) {
+      this.sendRequested.emit();
+    }
+  }
+
+  protected awaitRelease(): void {
+    this.sendOnRelease = true;
+    this.sendPressed = false;
+  }
+
+  protected onBlur(): void {
+    this.sendPressed = false;
+    this.clearAnnouncements();
   }
 
   protected onPaste(event: Event): void {

@@ -1348,3 +1348,114 @@ describe('KcBarFieldDirective (send request)', () => {
     expect(fixture.componentInstance.sends).toEqual([]);
   });
 });
+
+describe('KcBarFieldDirective (held Enter)', () => {
+  let fixture: ComponentFixture<SendHostComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [SendHostComponent] });
+    fixture = TestBed.createComponent(SendHostComponent);
+    fixture.detectChanges();
+  });
+
+  const element = (id: string) => fixture.nativeElement.querySelector(`#${id}`) as Field;
+  const directive = (id: string) =>
+    fixture.debugElement.query((node) => node.nativeElement === element(id)).injector.get(KcBarFieldDirective);
+  const dispatch = (id: string, type: 'keydown' | 'keyup', init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true, ...init });
+    element(id).dispatchEvent(event);
+    return event;
+  };
+  const sends = () => fixture.componentInstance.sends;
+  const handOver = (id = 'area') => directive(id).takeOver([{ origin: KcBarOrigin.TYPED, text: 'handed over' }]);
+
+  it.each(['line', 'area'])('does not send for a repeated Enter in %s, and still lets no line break through', (id) => {
+    const event = dispatch(id, 'keydown', { repeat: true });
+
+    expect(sends()).toEqual([]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('sends the first Enter after a take over when the key is let go', () => {
+    handOver();
+
+    const down = dispatch('area', 'keydown');
+    expect(sends()).toEqual([]);
+    expect(down.defaultPrevented).toBe(true);
+    dispatch('area', 'keyup');
+
+    expect(sends()).toEqual(['area']);
+  });
+
+  it('never sends a key held since before the take over, whose first keydown does not say it repeats', () => {
+    handOver();
+
+    dispatch('area', 'keydown');
+    dispatch('area', 'keydown', { repeat: true });
+    dispatch('area', 'keyup');
+
+    expect(sends()).toEqual([]);
+  });
+
+  it('sends at once again after the key was let go', () => {
+    handOver();
+    dispatch('area', 'keyup');
+    expect(sends()).toEqual([]);
+
+    dispatch('area', 'keydown');
+
+    expect(sends()).toEqual(['area']);
+  });
+
+  it('sends at once again after the deferred send', () => {
+    handOver();
+    dispatch('area', 'keydown');
+    dispatch('area', 'keyup');
+
+    dispatch('area', 'keydown');
+
+    expect(sends()).toEqual(['area', 'area']);
+  });
+
+  it('leaves a held Shift+Enter its line breaks', () => {
+    const event = dispatch('area', 'keydown', { repeat: true, shiftKey: true });
+
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('forgets a press whose release went elsewhere', () => {
+    handOver();
+    dispatch('area', 'keydown');
+    element('area').dispatchEvent(new FocusEvent('blur'));
+    dispatch('area', 'keyup');
+
+    expect(sends()).toEqual([]);
+  });
+
+  it('forgets a press that was running when the text arrived', () => {
+    handOver();
+    dispatch('area', 'keydown');
+    handOver();
+    dispatch('area', 'keyup');
+
+    expect(sends()).toEqual([]);
+  });
+
+  it('waits for the release after the window gained the focus, before any text was taken over', () => {
+    window.dispatchEvent(new Event('focus'));
+
+    dispatch('area', 'keydown');
+    dispatch('area', 'keydown', { repeat: true });
+    dispatch('area', 'keyup');
+
+    expect(sends()).toEqual([]);
+  });
+
+  it('does not send on the release of another key', () => {
+    handOver();
+    dispatch('area', 'keydown');
+    dispatch('area', 'keyup', { key: 'Shift' });
+
+    expect(sends()).toEqual([]);
+  });
+});
