@@ -15,7 +15,7 @@
 }
 
 .demo-bar-gallery-narrow {
-  max-width: 420px;
+  max-width: calc(420px + 2 * var(--spaceXl));
   padding-inline: var(--spaceXl);
 }
 
