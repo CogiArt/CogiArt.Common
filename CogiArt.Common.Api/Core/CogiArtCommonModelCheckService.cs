@@ -22,7 +22,7 @@ public sealed class CogiArtCommonModelCheckService<TContext>(IServiceScopeFactor
         using var scope = scopes.CreateScope();
         var model = scope.ServiceProvider.GetRequiredService<TContext>().Model;
         var mismatches = CogiArtCommonModelCheck.Mismatches(model, options.Value.Speech.Enabled, options.Value.Llm.Enabled, options.Value.Mcp.Enabled, options.Value.Auth.Enabled,
-            options.Value.Devices.Enabled, options.Value.McpClient.Enabled);
+            options.Value.Devices.Enabled, options.Value.McpClient.Enabled, options.Value.AppLink.SourceEnabled);
         if (mismatches.Count > 0)
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, mismatches));

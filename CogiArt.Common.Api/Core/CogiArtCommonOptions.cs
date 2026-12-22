@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core.Outbound;
 using CogiArt.Common.Api.Hosting;
@@ -23,6 +24,7 @@ namespace CogiArt.Common.Api.Core;
 /// <param name="Devices">Device pairing (a client pairs once with a one-time code and then uses a device token); off by default, needs Auth</param>
 /// <param name="McpClient">The MCP client of other apps' MCP servers (connections, tool acceptance, calls, audit); off by default, needs Auth</param>
 /// <param name="OutboundAddressGuard">The opt-in guard of the model and cloud speech clients against private and internal addresses; off by default</param>
+/// <param name="AppLink">Settings entered in one app and pulled by linked apps: the source side and the linked side, both off by default</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class CogiArtCommonOptions
 {
@@ -43,4 +45,6 @@ public sealed class CogiArtCommonOptions
     public KcMcpClientOptions McpClient { get; set; } = new();
 
     public KcOutboundAddressGuardOptions OutboundAddressGuard { get; set; } = new();
+
+    public KcAppLinkOptions AppLink { get; set; } = new();
 }
