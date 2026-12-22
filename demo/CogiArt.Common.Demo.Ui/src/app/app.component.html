@@ -1,5 +1,7 @@
 @if (gallery.active) {
   <demo-bar-gallery [params]="gallery" />
+} @else if (frame.active) {
+  <demo-frame-page [params]="frame" />
 } @else {
   @switch (session.state()?.state) {
     @case ('SignedIn') {

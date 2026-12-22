@@ -1,0 +1,15 @@
+.demo-frame-card {
+  margin-bottom: var(--spaceLg);
+  padding: var(--spaceXl) var(--cardInset);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+
+  h2 {
+    font-size: var(--fontSizeBase);
+  }
+
+  p {
+    margin: 0;
+  }
+}

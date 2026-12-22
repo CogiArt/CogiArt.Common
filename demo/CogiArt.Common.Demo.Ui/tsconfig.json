@@ -33,6 +33,7 @@
       "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome"],
       "@fortawesome/free-solid-svg-icons": ["./node_modules/@fortawesome/free-solid-svg-icons/index"],
       "@angular/common/http": ["./node_modules/@angular/common/types/http"],
+      "@angular/router": ["./node_modules/@angular/router/types/router"],
       "@ngx-translate/core": ["./node_modules/@ngx-translate/core/dist/index"],
       "@angular/forms": ["./node_modules/@angular/forms/types/forms"],
       "@ng-bootstrap/ng-bootstrap": ["./node_modules/@ng-bootstrap/ng-bootstrap/types/ng-bootstrap"],

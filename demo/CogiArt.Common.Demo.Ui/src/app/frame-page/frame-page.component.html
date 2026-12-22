@@ -1,0 +1,18 @@
+<kc-app-frame
+  [role]="params().role"
+  [logoLabel]="sample().logoLabel"
+  [pages]="sample().pages"
+  [footerLinks]="links"
+  [searchPlaceholder]="sample().searchPlaceholder"
+  [showSearch]="searchable()"
+  [showFilter]="searchable()"
+  [filterOptions]="sample().filterOptions"
+  [notificationCount]="count"
+>
+  @for (card of cards; track card.title) {
+    <section class="demo-frame-card">
+      <h2>{{ card.title }}</h2>
+      <p>{{ card.text }}</p>
+    </section>
+  }
+</kc-app-frame>

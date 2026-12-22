@@ -1,0 +1,10 @@
+{
+  "frame.filter": "Filtre",
+  "frame.navigation": "Navigation principale",
+  "frame.notifications": "Notifications",
+  "frame.notifications-count": "Notifications, {{count}} nouvelles",
+  "frame.profile": "Profil",
+  "frame.search": "Rechercher",
+  "frame.settings": "Paramètres",
+  "frame.sign-out": "Se déconnecter"
+}

@@ -17,3 +17,13 @@ with a headless Edge (Chrome, or the browser in `EDGE_PATH`, also work) and stop
 `&theme=dark`, `&hint=1` (locked microphone, hint popover open) and `&narrow=1` (420px bar) select the variants. Output, default
 `artifacts/bar-gallery` (git-ignored; never commit the PNGs): `bar-gallery-light.png`, `bar-gallery-dark.png`, `bar-gallery-hint-light.png`,
 `bar-gallery-hint-dark.png`, `bar-gallery-narrow-light.png`, `bar-gallery-narrow-dark.png`. The script prints the folder and exits non-zero if the build, the browser or a picture fails.
+
+## Frame gallery: screenshots of the app frame
+
+```
+npm run frame-gallery
+npm run frame-gallery -- --out <folder> --skip-build
+```
+
+Photographs the page `/?page=frame` (the real `kc-app-frame` with neutral sample texts; `theme=dark`, `role=write|conduct` select the variants) light and
+dark, wide (1200px) and narrow (420px, inside an iframe so the media queries apply). Output, default `artifacts/frame-gallery` (git-ignored).

@@ -1,0 +1,64 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { importProvidersFrom } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { kcTranslateLoader, provideCogiArtCommon, UI_LANGUAGES } from '@cogiart/common/core';
+import { DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from '../demo.constants';
+import { DemoNotifier } from '../demo-notifier';
+import { DemoTranslateLoader } from '../demo-translate-loader';
+import { FramePageComponent } from './frame-page.component';
+
+describe('FramePageComponent', () => {
+  let fixture: ComponentFixture<FramePageComponent>;
+  let host: HTMLElement;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [FramePageComponent],
+      providers: [
+        provideCogiArtCommon({ storagePrefix: DEMO_STORAGE_PREFIX, appName: DEMO_APP_NAME, supportedLanguages: UI_LANGUAGES, notifier: new DemoNotifier() }),
+        provideRouter([{ path: '**', children: [] }]),
+        importProvidersFrom(
+          TranslateModule.forRoot({
+            loader: { provide: TranslateLoader, useFactory: () => kcTranslateLoader(new DemoTranslateLoader()) },
+          }),
+        ),
+      ],
+    });
+    await firstValueFrom(TestBed.inject(TranslateService).use('en'));
+    fixture = TestBed.createComponent(FramePageComponent);
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', role: 'listen' });
+    fixture.detectChanges();
+    host = fixture.nativeElement as HTMLElement;
+  });
+
+  const visit = async (url: string): Promise<void> => {
+    await TestBed.inject(Router).navigateByUrl(url);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  it('shows the frame with sample pages, filter options, a count and sample content', async () => {
+    await visit('/notes');
+
+    expect(host.querySelectorAll('.kc-frame-nav-main a').length).toBeGreaterThan(1);
+    expect(host.querySelector('.kc-frame-search')).not.toBeNull();
+    expect(host.querySelector('.kc-frame-filter')).not.toBeNull();
+    expect(host.querySelector('.kc-frame-badge')).not.toBeNull();
+    expect(host.querySelectorAll('footer a').length).toBeGreaterThan(1);
+    expect(host.querySelector('main')?.textContent?.trim().length).toBeGreaterThan(0);
+  });
+
+  it('hides search and filter on profile and settings', async () => {
+    for (const url of ['/settings', '/profile']) {
+      await visit(url);
+
+      expect(host.querySelector('.kc-frame-search')).toBeNull();
+      expect(host.querySelector('.kc-frame-filter')).toBeNull();
+    }
+  });
+});

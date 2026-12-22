@@ -30,4 +30,24 @@ describe('AppComponent', () => {
     TestBed.tick();
     expect(load).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the frame page from the address without loading a session', () => {
+    const load = vi.fn(() => of(null));
+    const address = globalThis.location.href;
+    globalThis.history.replaceState(null, '', '/?page=frame');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SessionStateService, useValue: { state: signal(null), load, signOut: () => of(null) } },
+        { provide: PreferenceSyncService, useValue: { load: vi.fn() } },
+      ],
+    });
+    TestBed.overrideComponent(AppComponent, { set: { template: '@if (frame.active) { <p id="frame-branch"></p> }', imports: [] } });
+
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    globalThis.history.replaceState(null, '', address);
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('#frame-branch')).not.toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
 });

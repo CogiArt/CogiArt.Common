@@ -12,7 +12,8 @@
     "build": "ng build",
     "test": "ng test --watch=false",
     "lint": "ng lint",
-    "bar-gallery": "node scripts/bar-gallery.mjs"
+    "bar-gallery": "node scripts/bar-gallery.mjs",
+    "frame-gallery": "node scripts/frame-gallery.mjs"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",

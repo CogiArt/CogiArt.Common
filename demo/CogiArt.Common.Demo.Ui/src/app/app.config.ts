@@ -8,6 +8,7 @@
  */
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
 import { tap } from 'rxjs';
 import { kcTranslateLoader, provideCogiArtCommon, UI_LANGUAGES } from '@cogiart/common/core';
@@ -25,6 +26,7 @@ import { DemoTranslateLoader } from './demo-translate-loader';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    provideRouter([{ path: '**', children: [] }]),
     provideHttpClient(withInterceptors([demoRequestInterceptor, demoSessionInterceptor])),
     provideCogiArtCommon({
       storagePrefix: DEMO_STORAGE_PREFIX,
