@@ -43,6 +43,42 @@ input:disabled {
 }
 
 
+input[type="range"] {
+  background-color: transparent;
+}
+
+.form-range::-webkit-slider-runnable-track {
+  background-color: var(--inputBorderColor);
+}
+
+.form-range::-moz-range-track {
+  background-color: var(--inputBorderColor);
+}
+
+.form-range::-webkit-slider-thumb {
+  background-color: var(--accentColor);
+}
+
+.form-range::-moz-range-thumb {
+  background-color: var(--accentColor);
+}
+
+.form-range:focus::-webkit-slider-thumb {
+  box-shadow: 0 0 0 var(--focusHaloWidth) var(--controlFocusRingColor);
+}
+
+.form-range:focus::-moz-range-thumb {
+  box-shadow: 0 0 0 var(--focusHaloWidth) var(--controlFocusRingColor);
+}
+
+.form-range:disabled::-webkit-slider-thumb {
+  background-color: var(--colorInactive);
+}
+
+.form-range:disabled::-moz-range-thumb {
+  background-color: var(--colorInactive);
+}
+
 :where(
     input:not(
         [type="checkbox"],
