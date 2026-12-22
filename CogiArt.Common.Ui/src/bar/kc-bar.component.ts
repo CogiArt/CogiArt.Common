@@ -1,12 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The frame of the shared input bar: role stripe and role icon, grip, fold, the slots the app fills, the app's own field in the
- * default slot and the conversation toggle. It never writes the text of the app's field, moves nothing itself and calls no server;
+ * The frame of the shared input bar: a pill row with a thin border in the role colour and the role icon, grip, fold, the slots the app fills, the app's own field in the
+ * default slot (drawn as a pill field over the app's own reset of border and background) and the conversation toggle. It never writes the text of the app's field, moves nothing itself and calls no server;
  * every decision is an output the app handles. The row is exposed through rowElement so the app can measure and place it.
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
+ * @param roleSwitchable - True makes the role icon a button named after the role that emits roleIconPressed; false (default) keeps it a plain image
+ * @param roleIconPressed - The role icon button was used
  * @param conversationShown - Whether the conversation is shown (aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
  * @param showGrip - False does not render the grip (and its hint), so no move output fires; an app without a shell has nothing to move (default true)
  * @param showFold - False does not render the fold button (default true)
@@ -102,7 +104,9 @@ export class KcBarComponent {
   readonly busy = input(false);
   readonly microphoneLocked = input(false);
   readonly multiline = input(false);
+  readonly roleSwitchable = input(false);
 
+  readonly roleIconPressed = output<void>();
   readonly foldRequested = output<void>();
   readonly moveStarted = output<KcBarMoveStart>();
   readonly movedBy = output<KcBarMove>();

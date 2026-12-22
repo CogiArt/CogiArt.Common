@@ -2,6 +2,7 @@ export interface BarGalleryShot {
   readonly file: string;
   readonly theme: string;
   readonly hint: boolean;
+  readonly narrow: boolean;
 }
 export interface BarGalleryOptions {
   out: string;

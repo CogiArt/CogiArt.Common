@@ -8,9 +8,21 @@
   [class.kc-bar-row-multiline]="multiline()"
   [attr.aria-label]="'bar.role-label' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
 >
-  <span class="kc-bar-role-icon" role="img" [attr.title]="roleName()" [attr.aria-label]="roleName()">
-    <ng-container *ngComponentOutlet="roleStyle().icon" />
-  </span>
+  @if (roleSwitchable()) {
+    <button
+      type="button"
+      class="kc-bar-role-icon"
+      kcIconCommand
+      [label]="'bar.role-switch' | translate: { role: roleName() }"
+      (click)="roleIconPressed.emit()"
+    >
+      <ng-container *ngComponentOutlet="roleStyle().icon" />
+    </button>
+  } @else {
+    <span class="kc-bar-role-icon" role="img" [attr.title]="roleName()" [attr.aria-label]="roleName()">
+      <ng-container *ngComponentOutlet="roleStyle().icon" />
+    </span>
+  }
   @if (showGrip()) {
     <button
       #grip

@@ -21,6 +21,10 @@ const FIELD_BACKGROUND = '--standartTextBackground';
 const CARD_BACKGROUND = '--backgroundColorCard';
 const HOVER_BACKGROUND = '--backgroundColorHover';
 const FIELD_BORDER = '--inputBorderColor';
+const WINDOW_BACKGROUND = '--backgroundColorWindow';
+const FIELD_TEXT = '--standartTextColor';
+const FOCUS_RING = '--colorFocus';
+const TEXT_MINIMUM_RATIO = 4.5;
 const SELECT_ARROW = '--controlArrowColor';
 const SELECT_ARROW_IMAGE = '--selectArrowImage';
 const ROLE_STRIPES: readonly string[] = ['--kcRoleStripeListen', '--kcRoleStripeWrite', '--kcRoleStripeConduct'];
@@ -128,6 +132,36 @@ describe('the role stripes of the bar stay visible in every theme (WCAG 1.4.11, 
       const failures = ROLE_STRIPES.map((name) => ({ name, ratio: contrast(resolveColour(name, declarations, root, variables), hover) }))
         .filter(({ ratio }) => ratio < NON_TEXT_MINIMUM_RATIO)
         .map(({ name, ratio }) => `${theme}: ${name} on ${HOVER_BACKGROUND} is ${ratio.toFixed(2)}:1, needs ${NON_TEXT_MINIMUM_RATIO}:1`);
+      expect(failures).toEqual([]);
+    });
+  }
+});
+
+describe('the pill field of the bar stays readable and visible in every theme', () => {
+  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
+  const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
+  const root = new Map([...tokens, ...(blocks.get(ROOT_THEME) ?? new Map<string, string>())]);
+  const pairs: readonly (readonly [string, string, number])[] = [
+    [FIELD_TEXT, WINDOW_BACKGROUND, TEXT_MINIMUM_RATIO],
+    [FIELD_BORDER, WINDOW_BACKGROUND, NON_TEXT_MINIMUM_RATIO],
+    [FIELD_BORDER, CARD_BACKGROUND, NON_TEXT_MINIMUM_RATIO],
+    [FOCUS_RING, CARD_BACKGROUND, NON_TEXT_MINIMUM_RATIO],
+    ...ROLE_STRIPES.map((name) => [name, WINDOW_BACKGROUND, NON_TEXT_MINIMUM_RATIO] as const),
+  ];
+
+  for (const { value: theme } of THEME_OPTIONS) {
+    it(`keeps field text, field edge, focus ring and role border readable in the ${theme} theme`, () => {
+      const declarations = blocks.get(theme) ?? new Map<string, string>();
+      const failures = pairs
+        .map(([foreground, background, minimum]) => ({
+          foreground,
+          background,
+          minimum,
+          ratio: contrast(resolveColour(foreground, declarations, root, variables), resolveColour(background, declarations, root, variables)),
+        }))
+        .filter(({ ratio, minimum }) => ratio < minimum)
+        .map(({ foreground, background, ratio, minimum }) => `${theme}: ${foreground} on ${background} is ${ratio}:1, needs ${minimum}:1`);
       expect(failures).toEqual([]);
     });
   }

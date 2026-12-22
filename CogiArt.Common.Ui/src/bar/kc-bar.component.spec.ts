@@ -1582,3 +1582,131 @@ describe('KcBarComponent send and stop', () => {
     });
   });
 });
+
+@Component({
+  selector: 'kc-bar-shape-host',
+  imports: [KcBarComponent, KcBarFieldDirective],
+  template: `
+    <kc-bar [role]="role()" roleName="Listener" [multiline]="multiline()" [roleSwitchable]="switchable()" (roleIconPressed)="pressed()">
+      <textarea class="app-field" [kcBarField]="''"></textarea>
+    </kc-bar>
+  `,
+  styles: `
+    .app-field,
+    .app-field:focus,
+    .app-field:disabled {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+  `,
+})
+class ShapeHostComponent {
+  readonly role = signal<KcBarRoleName>(KcBarRole.LISTEN);
+  readonly multiline = signal(false);
+  readonly switchable = signal(false);
+  readonly pressed = vi.fn();
+}
+
+const declarationsFor = (selector: string): string =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules) as CSSStyleRule[])
+    .filter((rule) => rule.selectorText?.replace(/\[_ng[^\]]*\]/g, '').includes(selector))
+    .map((rule) => rule.style.cssText)
+    .join(' ');
+
+describe('KcBarComponent shape and role icon', () => {
+  const setup = (language = 'en') => {
+    TestBed.configureTestingModule({ imports: [ShapeHostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
+    useEnglish();
+    TestBed.inject(TranslateService).use(language);
+    const fixture = TestBed.createComponent(ShapeHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const part = <T extends HTMLElement>(selector: string): T => root.querySelector(selector) as T;
+    return { fixture, host: fixture.componentInstance, root, part };
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    TestBed.resetTestingModule();
+  });
+
+  it('draws the row with a border all round in the role colour and the fixed one-line pill radius', () => {
+    const { fixture, host, part } = setup();
+    const row = part('.kc-bar-row');
+
+    expect(row.classList).toContain('kc-bar-role-listen');
+    expect(getComputedStyle(row).borderStyle).toBe('solid');
+    expect(getComputedStyle(row).borderWidth).toBe('var(--borderWidthThick)');
+    expect(declarationsFor('.kc-bar-role-listen')).toContain('border-color: var(--kcRoleStripeListen)');
+    expect(getComputedStyle(row).borderRadius).toBe('var(--kcBarRadius)');
+
+    host.multiline.set(true);
+    fixture.detectChanges();
+
+    expect(getComputedStyle(row).borderRadius).toBe('var(--kcBarRadius)');
+  });
+
+  it('styles the projected field as a pill over the reset of the app', () => {
+    const { part } = setup();
+    const field = part('textarea');
+    const style = getComputedStyle(field);
+
+    expect(style.borderRadius).toBe('var(--kcBarFieldRadius)');
+    expect(style.backgroundColor).toBe('var(--backgroundColorWindow)');
+    expect(style.borderStyle).toBe('solid');
+    expect(style.borderWidth).toBe('var(--borderWidthThin)');
+    expect(declarationsFor('textarea.kc-bar-field.kc-bar-field')).toContain('border-color: var(--inputBorderColor)');
+
+    field.focus();
+
+    expect(getComputedStyle(field).borderRadius).toBe('var(--kcBarFieldRadius)');
+    expect(getComputedStyle(field).backgroundColor).toBe('var(--backgroundColorWindow)');
+    expect(document.activeElement).toBe(field);
+    expect(declarationsFor('textarea.kc-bar-field.kc-bar-field:focus-visible')).toContain('outline: var(--focusRingWidth) solid var(--colorFocus)');
+  });
+
+  it('keeps the role icon a plain image while the role cannot be switched', () => {
+    const { part } = setup();
+    const icon = part('.kc-bar-role-icon');
+
+    expect(icon.tagName).toBe('SPAN');
+    expect(icon.getAttribute('role')).toBe('img');
+    expect(icon.getAttribute('tabindex')).toBeNull();
+    expect(icon.getAttribute('aria-label')).toBe('Listener');
+  });
+
+  it('makes the role icon a named button that emits roleIconPressed while the role can be switched', () => {
+    const { fixture, host, root, part } = setup();
+    host.switchable.set(true);
+    fixture.detectChanges();
+    const button = part<HTMLButtonElement>('.kc-bar-role-icon');
+
+    expect(root.querySelectorAll('.kc-bar-role-icon')).toHaveLength(1);
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.type).toBe('button');
+    expect(button.getAttribute('aria-label')).toBe('Listener, change role');
+    expect(button.getAttribute('title')).toBe('Listener, change role');
+    expect(button.querySelector('kc-icon-ear')).not.toBeNull();
+    expect(button).toBe(part('.kc-bar-row').firstElementChild);
+
+    button.click();
+
+    expect(host.pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['de', 'Listener, Rolle wechseln'],
+    ['fr', 'Listener, changer de rôle'],
+    ['it', 'Listener, cambia ruolo'],
+  ])('names the role button in %s', (language, expected) => {
+    const { fixture, host, part } = setup(language);
+    host.switchable.set(true);
+    fixture.detectChanges();
+
+    expect(part('.kc-bar-role-icon').getAttribute('aria-label')).toBe(expected);
+  });
+});

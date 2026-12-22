@@ -2,8 +2,8 @@
 
 /**
  * The screenshot gate of the bar: builds the demo (ng build), serves it from a tiny static server on a free port inside this process, photographs the bar gallery page
- * in light and dark, each with and without the microphone hint, with a headless Edge (or Chrome, or the browser in EDGE_PATH), and writes four PNGs into the output folder
- * (default artifacts/bar-gallery, which git ignores). Exit code 0 only when all four files exist; the folder is printed. Run it with: npm run bar-gallery
+ * in light and dark, each with and without the microphone hint and also narrow (phone width), with a headless Edge (or Chrome, or the browser in EDGE_PATH), and writes six PNGs into the output folder
+ * (default artifacts/bar-gallery, which git ignores). Exit code 0 only when all six files exist; the folder is printed. Run it with: npm run bar-gallery
  * (options after --: --out <folder>, --skip-build). Look at the PNGs before a bar is reported done.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -25,8 +25,8 @@ const BROWSERS = [
   '/usr/bin/chromium',
 ];
 const WINDOW_WIDTH = 1000;
-const WINDOW_HEIGHT = 300;
-const WINDOW_HEIGHT_HINT = 580;
+const WINDOW_HEIGHT = 440;
+const WINDOW_HEIGHT_HINT = 720;
 const RENDER_BUDGET_MS = 10000;
 const SHOT_TIMEOUT_MS = 120000;
 const MIN_PNG_BYTES = 2000;

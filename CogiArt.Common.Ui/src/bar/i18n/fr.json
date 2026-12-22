@@ -18,6 +18,7 @@
   "bar.panel-close": "Fermer",
   "bar.panel-new": "Nouveau",
   "bar.role-label": "{{bar}}, rôle {{role}}",
+  "bar.role-switch": "{{role}}, changer de rôle",
   "bar.send": "Envoyer",
   "bar.stop": "Arrêter",
   "bar.uncorrected": "Non corrigé"

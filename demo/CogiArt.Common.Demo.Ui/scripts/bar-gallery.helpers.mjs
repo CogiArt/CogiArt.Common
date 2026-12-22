@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Pure helpers of the bar gallery screenshot gate (scripts/bar-gallery.mjs): the four screenshots with the page address each one photographs, and the command line arguments.
+ * Pure helpers of the bar gallery screenshot gate (scripts/bar-gallery.mjs): the six screenshots with the page address each one photographs, and the command line arguments.
  * @param argv - The arguments after the script name: --out <folder> sets the output folder, --skip-build reuses the last demo build in dist/demo
  */
 import { resolve } from 'node:path';
@@ -10,14 +10,16 @@ export const DEFAULT_OUTPUT_DIRECTORY = resolve(import.meta.dirname, '..', 'arti
 export const GALLERY_PAGE_PATH = '/?page=bar-gallery';
 
 export const BAR_GALLERY_SHOTS = [
-  { file: 'bar-gallery-light.png', theme: 'light', hint: false },
-  { file: 'bar-gallery-dark.png', theme: 'dark', hint: false },
-  { file: 'bar-gallery-hint-light.png', theme: 'light', hint: true },
-  { file: 'bar-gallery-hint-dark.png', theme: 'dark', hint: true },
+  { file: 'bar-gallery-light.png', theme: 'light', hint: false, narrow: false },
+  { file: 'bar-gallery-dark.png', theme: 'dark', hint: false, narrow: false },
+  { file: 'bar-gallery-hint-light.png', theme: 'light', hint: true, narrow: false },
+  { file: 'bar-gallery-hint-dark.png', theme: 'dark', hint: true, narrow: false },
+  { file: 'bar-gallery-narrow-light.png', theme: 'light', hint: false, narrow: true },
+  { file: 'bar-gallery-narrow-dark.png', theme: 'dark', hint: false, narrow: true },
 ];
 
 export function shotPath(shot) {
-  return `${GALLERY_PAGE_PATH}&theme=${shot.theme}${shot.hint ? '&hint=1' : ''}`;
+  return `${GALLERY_PAGE_PATH}&theme=${shot.theme}${shot.hint ? '&hint=1' : ''}${shot.narrow ? '&narrow=1' : ''}`;
 }
 
 export function parseArguments(argv) {

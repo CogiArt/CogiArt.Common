@@ -6,9 +6,11 @@
   display: flex;
   align-items: center;
   gap: var(--spaceMd);
-  padding: var(--spaceMd);
-  border-inline-start: var(--borderWidthHeavy) solid var(--cardBorderColor);
-  border-radius: var(--radiusLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-width: var(--borderWidthThick);
+  border-style: solid;
+  border-color: var(--cardBorderColor);
+  border-radius: var(--kcBarRadius);
   background-color: var(--backgroundColorCard);
   box-shadow: var(--shadowRaised);
 }
@@ -28,15 +30,32 @@
 }
 
 .kc-bar-role-listen {
-  border-inline-start-color: var(--kcRoleStripeListen);
+  border-color: var(--kcRoleStripeListen);
 }
 
 .kc-bar-role-write {
-  border-inline-start-color: var(--kcRoleStripeWrite);
+  border-color: var(--kcRoleStripeWrite);
 }
 
 .kc-bar-role-conduct {
-  border-inline-start-color: var(--kcRoleStripeConduct);
+  border-color: var(--kcRoleStripeConduct);
+}
+
+:host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field,
+:host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field {
+  border-width: var(--borderWidthThin);
+  border-style: solid;
+  border-color: var(--inputBorderColor);
+  border-radius: var(--kcBarFieldRadius);
+  padding-inline: var(--spaceLg);
+  background-color: var(--backgroundColorWindow);
+  box-shadow: none;
+}
+
+:host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field:focus-visible,
+:host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field:focus-visible {
+  outline: var(--focusRingWidth) solid var(--colorFocus);
+  outline-offset: var(--focusRingOffset);
 }
 
 .kc-bar-grip {

@@ -6,4 +6,5 @@ export interface BarGalleryParams {
   readonly active: boolean;
   readonly theme: ThemeMode;
   readonly hint: boolean;
+  readonly narrow: boolean;
 }
