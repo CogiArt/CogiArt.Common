@@ -1,0 +1,127 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+  NG_CLI_ANALYTICS: "false"
+
+jobs:
+  dotnet-linux:
+    name: dotnet (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: admin
+        # 5434 is the port of the test fixture's default connection string
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and test
+        shell: pwsh
+        run: ./scripts/test.ps1 --configuration Release --logger trx --results-directory TestResults
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-linux
+          path: TestResults/*.trx
+
+  dotnet-windows:
+    name: dotnet (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # Throwaway account of the PostgreSQL that is preinstalled on the runner image, not a secret
+      COGIART_COMMON_TEST_DB: Host=localhost;Port=5432;Database=cogiart_common_test;Username=postgres;Password=root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      # Service containers do not run on Windows runners; the image ships a stopped, disabled PostgreSQL service instead
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $service = Get-Service -Name 'postgresql*'
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          & (Join-Path $env:PGBIN 'pg_isready.exe') --host=localhost --port=5432 --timeout=60
+      - name: Build and test
+        shell: pwsh
+        run: ./scripts/test.ps1 --configuration Release --logger trx --results-directory TestResults
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-windows
+          path: TestResults/*.trx
+
+  ui:
+    name: ui (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ^24.15.0
+      # The demo runs first: it must build while CogiArt.Common.Ui has no node_modules of its own
+      - name: Demo install
+        working-directory: demo/CogiArt.Common.Demo.Ui
+        run: npm ci --no-audit --no-fund
+      - name: Demo build
+        working-directory: demo/CogiArt.Common.Demo.Ui
+        run: npx ng build
+      - name: Demo tests
+        if: ${{ !cancelled() }}
+        working-directory: demo/CogiArt.Common.Demo.Ui
+        run: npm test
+      - name: Demo lint
+        if: ${{ !cancelled() }}
+        working-directory: demo/CogiArt.Common.Demo.Ui
+        run: npm run lint
+      - name: Library install
+        if: ${{ !cancelled() }}
+        working-directory: CogiArt.Common.Ui
+        run: npm ci --no-audit --no-fund
+      - name: Library tests
+        if: ${{ !cancelled() }}
+        working-directory: CogiArt.Common.Ui
+        run: npm test
+      - name: Library lint
+        if: ${{ !cancelled() }}
+        working-directory: CogiArt.Common.Ui
+        run: npm run lint
