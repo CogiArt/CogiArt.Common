@@ -1,3 +1,7 @@
+@if (refused(); as key) {
+  <p class="kc-sections-failure kc-sections-refused" role="alert">{{ key | translate }}</p>
+}
+
 <div class="kc-sections-block" [id]="sectionId(allApps)">
   <kc-section-header [heading]="(inShell() ? 'frame.sections-all-apps' : 'frame.sections-general') | translate" />
   <ng-content select="[kcSectionAll]">
@@ -32,7 +36,7 @@
         }
       </h2>
       @if (entry.silent) {
-        <button type="button" class="btn btn-secondary kc-sections-retry" (click)="retry()">{{ 'frame.sections-try-again' | translate }}</button>
+        <button type="button" class="btn btn-secondary kc-sections-retry" (click)="retry(entry.role)">{{ 'frame.sections-try-again' | translate }}</button>
       }
       @if (failure(); as failed) {
         @if (failed.role === entry.role) {
@@ -42,5 +46,11 @@
     </div>
   }
 }
+
+<p class="visually-hidden" role="status">
+  @if (stillSilent(); as name) {
+    {{ 'frame.sections-still-silent' | translate: { name: name } }}
+  }
+</p>
 
 <ng-template #ownContent><ng-content select="[kcSectionOwn]" /></ng-template>

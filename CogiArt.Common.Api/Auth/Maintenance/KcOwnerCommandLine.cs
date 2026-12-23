@@ -27,7 +27,7 @@ public static class KcOwnerCommandLine
     private const int ConfirmIndex = 1;
 
     private const string AppLinksNotice =
-        "A reset also ends every link to another CogiArt app: providers taken over from one are deleted here with their keys and models, and apps connected to this one are disconnected.";
+        "A reset also ends every link to another CogiArt app: providers taken over from one are deleted here with their keys and models, and apps connected to this one are disconnected. If this app was linked to a source app, remove this app in the source app's list of connected apps.";
 
     private const string KeptNotice =
         "A reset keeps every other setting and the sign-in log. After the new setup check what a stranger who was signed in may have changed.";

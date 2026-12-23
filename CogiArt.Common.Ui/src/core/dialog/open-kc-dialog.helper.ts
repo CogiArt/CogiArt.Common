@@ -28,6 +28,7 @@ export function openKcDialog<TDialog>(modal: NgbModal, component: Type<TDialog>,
     ariaLabelledBy: options.titleId,
     size: options.size,
     backdrop: options.staticBackdrop ? STATIC_BACKDROP : true,
+    keyboard: options.keyboard ?? true,
     beforeDismiss: () => ownerEnded || canLeave(ref.componentInstance as TDialog),
   });
   options.configure?.(ref.componentInstance as TDialog);

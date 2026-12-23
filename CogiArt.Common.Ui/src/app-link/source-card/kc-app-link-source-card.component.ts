@@ -17,6 +17,7 @@
  * @param busy - A call is running or its question is open
  * @param errorKey - i18n key of a failure; null when there is none
  * @param heldCode - The code of the connect that waits for a fresh sign-in or is running; null otherwise
+ * @param stillListedIn - The source that still lists this app after a disconnect it was not told of; null otherwise
  */
 import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -109,6 +110,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly stepUp = inject(AppLinkStepUpService);
 
   protected readonly reconnected = signal(false);
+  protected readonly stillListedIn = signal<string | null>(null);
   protected readonly status = signal<AppLinkStatus | null>(null);
   protected readonly preview = signal<AppLinkPreview | null>(null);
   protected readonly busy = signal(false);
@@ -194,6 +196,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
       (status) => {
         this.dropCode();
         this.reconnected.set(reconnecting);
+        this.stillListedIn.set(null);
         this.accept(status);
         this.loadPreview();
       },
@@ -264,15 +267,19 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     this.busy.set(false);
     this.dropCode();
     this.stepUp.close();
+    const name = this.sourceName();
     this.run(
       this.api.disconnect(),
-      () => {
+      (stillListed) => {
+        this.forgetTypedCode();
+        this.stillListedIn.set(stillListed ? name : null);
         this.reconnected.set(false);
         this.reread();
       },
       (_key, error) => {
         if (statusOf(error) === HttpStatus.NOT_FOUND) {
           this.errorKey.set(null);
+          this.forgetTypedCode();
           this.reread();
         }
       },
@@ -302,6 +309,12 @@ export class KcAppLinkSourceCardComponent implements OnInit {
       },
       { injector: this.injector },
     );
+  }
+
+  private forgetTypedCode(): void {
+    const input = this.root.querySelector<HTMLInputElement>('#kc-app-link-code-input');
+    if (input !== null) input.value = '';
+    this.codeTyped.set(false);
   }
 
   private dropCode(): void {

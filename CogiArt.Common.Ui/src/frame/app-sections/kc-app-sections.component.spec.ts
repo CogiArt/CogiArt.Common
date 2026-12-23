@@ -9,6 +9,7 @@ import en from '../i18n/en.json';
 import { KcAppSectionsComponent } from './kc-app-sections.component';
 import { KcSectionJumpService } from './kc-section-jump.service';
 import { KcSectionPage } from './kc-section-page.type';
+import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
 
 const role = (name: KcShellRole['role'], label: string, state: KcShellRole['state'] = 'answers'): KcShellRole => ({ role: name, name: label, state, handover: true });
 const ALL = [role('conduct', 'Gamma'), role('write', 'Beta'), role('listen', 'Alpha')];
@@ -217,5 +218,99 @@ describe('KcAppSectionsComponent', () => {
     await fixture.whenStable();
 
     expect(document.activeElement?.textContent?.trim()).toBe('Beta');
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('ngb-modal-window').forEach((element) => element.remove());
+    host.remove();
+  });
+
+  describe('after "Try again"', () => {
+    const silent = [role('listen', 'Alpha', 'silent'), role('write', 'Beta')];
+    const retry = (): HTMLButtonElement => row('listen')!.querySelector('button.kc-sections-retry') as HTMLButtonElement;
+    const answerRoles = async (listed: readonly KcShellRole[]): Promise<void> => {
+      roles.set(listed);
+      post({ type: 'roles', self: 'write', roles: listed });
+      await fixture.whenStable();
+      TestBed.tick();
+    };
+    const tryAgain = async (): Promise<void> => {
+      roles.set(silent);
+      render();
+      document.body.appendChild(host);
+      retry().focus();
+      retry().click();
+      fixture.detectChanges();
+    };
+
+    it('goes to the open button of the row once the app answers', async () => {
+      await tryAgain();
+
+      await answerRoles(ALL);
+
+      expect(document.activeElement).toBe(jumpButton('listen'));
+    });
+
+    it('announces that the app still does not answer', async () => {
+      await tryAgain();
+      expect(host.querySelector('[role="status"]')!.textContent!.trim()).toBe('');
+
+      await answerRoles(silent);
+
+      expect(host.querySelector('[role="status"]')!.textContent!.trim()).toBe('Alpha still does not answer');
+      expect(document.activeElement).toBe(retry());
+    });
+  });
+
+  it('does not move the focus while a modal is open', () => {
+    render();
+    document.body.appendChild(host);
+    const modal = document.body.appendChild(document.createElement('ngb-modal-window'));
+    modal.appendChild(document.createElement('button')).focus();
+    const before = document.activeElement;
+
+    post({ type: 'open', page: 'settings', section: 'write', top: 120 });
+    TestBed.tick();
+
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("moves to another app's section named in the address once the apps are listed", async () => {
+    roles.set(null);
+    await TestBed.inject(Router).navigateByUrl('/settings#kc-section-listen');
+    render();
+    await fixture.whenStable();
+    document.body.appendChild(host);
+
+    roles.set(ALL);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(document.activeElement?.textContent).toContain('Alpha');
+
+    (document.activeElement as HTMLElement).blur();
+    roles.set([...ALL]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('shows a refused jump itself when the app has no notifier', async () => {
+    Object.assign(TestBed.inject(KC_SECTIONS_CONFIG), { hasUnsavedInput: () => true });
+    await TestBed.inject(Router).navigateByUrl('/settings');
+    render();
+
+    post({ type: 'open', page: 'profile', section: 'write', top: 0 });
+    TestBed.tick();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.kc-sections-refused')?.textContent).toContain('unsaved input');
+
+    await TestBed.inject(Router).navigateByUrl('/notes');
+    fixture.detectChanges();
+
+    expect(host.querySelector('.kc-sections-refused')).toBeNull();
   });
 });

@@ -29,6 +29,10 @@ describe('public API of @cogiart/common/core', () => {
     expect(exported['KC_SHELL_MARKER']).toBeDefined();
   });
 
+  it('keeps the parsing and the reserved addresses of the shell to itself', () => {
+    expect(['parseShellMessage', 'KC_SHELL_LISTEN_PATH', 'KC_SHELL_ROLES_PATH'].filter((name) => name in exported)).toEqual([]);
+  });
+
   it('exports the refusal of held keys, so an app can guard its own confirmations', () => {
     expect(exported['KcRefuseHeldKeyDirective']).toBeDefined();
   });

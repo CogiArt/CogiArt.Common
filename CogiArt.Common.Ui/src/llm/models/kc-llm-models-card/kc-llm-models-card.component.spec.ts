@@ -958,4 +958,22 @@ describe('KcLlmModelsCardComponent with the real dialogs', () => {
       expect(modalIsOpen()).toBe(false);
     });
   });
+
+  describe('typed input of the add dialog', () => {
+    it('stays on Esc and a click on the backdrop', async () => {
+      await open();
+      (host.querySelector('button.add-model') as HTMLButtonElement).click();
+      await renderAll(fixture);
+      typeInto(inModal<HTMLInputElement>('#kc-model-add-api-id'), 'meta/llama-4');
+      await renderAll(fixture);
+
+      await pressEscapeInModal(fixture);
+      inModal('ngb-modal-window').click();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(true);
+      TestBed.inject(NgbModal).dismissAll();
+    });
+  });
 });

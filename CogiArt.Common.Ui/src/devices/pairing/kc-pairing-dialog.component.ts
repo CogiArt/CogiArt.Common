@@ -17,7 +17,8 @@
  * @param nowMs - The clock of the countdown
  */
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -58,6 +59,8 @@ export class KcPairingDialogComponent {
   private readonly document = inject(DOCUMENT);
   private readonly keptPage = inject(KcKeepPageService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly icons = DEVICES_ICONS;
   protected readonly labelMaxLength = DevicesLimits.LABEL_MAX_LENGTH;
 
@@ -97,7 +100,7 @@ export class KcPairingDialogComponent {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.created() === null && this.label().trim() !== '', once: () => this.isWaiting() });
+    kcReportUnsavedInput({ input: () => this.created() === null && this.label().trim() !== '', once: () => this.busy() || this.isWaiting() });
     this.destroyRef.onDestroy(() => {
       if (this.isWaiting()) this.page.cancelCode().subscribe();
       this.stopTimers();
@@ -129,12 +132,14 @@ export class KcPairingDialogComponent {
         this.ended.set(null);
         this.created.set(created);
         this.startTimers();
+        this.focus('#kc-pairing-copy');
       });
   }
 
   protected newCode(): void {
     this.created.set(null);
     this.ended.set(null);
+    this.focus('#kc-pairing-label');
   }
 
   protected async copyCode(): Promise<void> {
@@ -157,6 +162,10 @@ export class KcPairingDialogComponent {
     this.label.set('');
     if (waiting) this.page.cancelCode().subscribe();
     this.closed.emit();
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.injector, this.focusRoot, selector);
   }
 
   private isWaiting(): boolean {

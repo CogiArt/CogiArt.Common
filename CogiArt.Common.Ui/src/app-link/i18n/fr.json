@@ -74,6 +74,7 @@
   "app-link.source.problem.unreachable": "{{name}} est injoignable. Les réglages de la dernière vérification réussie restent utilisés.",
   "app-link.source.problem.unreadable": "La réponse de {{name}} n'a pas pu être lue. Les réglages restent utilisés.",
   "app-link.source.refresh": "Actualiser",
+  "app-link.source.remove-at-source": "Supprimez cette application dans {{name}} : elle figure encore dans sa liste d'applications connectées.",
   "app-link.source.remove-old-entry": "Connexion rétablie. Supprimez l'ancienne entrée de cette application dans {{name}}.",
   "app-link.source.revoked": "{{name}} a mis fin à la connexion. Les clés partagées ont été supprimées ici.",
   "app-link.source.show-preview": "Voir l'aperçu",

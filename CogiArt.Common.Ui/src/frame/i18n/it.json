@@ -17,6 +17,7 @@
   "frame.sections-general": "Generale",
   "frame.sections-open": "Apri",
   "frame.sections-silent": "{{name}} non risponde",
+  "frame.sections-still-silent": "{{name}} non risponde ancora",
   "frame.sections-theme-language": "Tema e lingua: vedi",
   "frame.sections-try-again": "Riprova",
   "frame.sections-unsaved": "Ci sono dati non salvati, quindi questa pagina resta aperta. Salva prima, poi apri di nuovo la sezione.",

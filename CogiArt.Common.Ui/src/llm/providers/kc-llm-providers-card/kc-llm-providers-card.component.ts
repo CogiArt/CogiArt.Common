@@ -53,6 +53,7 @@ import { KcLlmProviderDiscoverDialogComponent } from '../provider-discover-dialo
 import { KcLlmProviderEditDialogComponent } from '../provider-edit-dialog/provider-edit-dialog.component';
 import { PROVIDER_ICONS } from '../provider-icons.constants';
 
+const KEEPS_INPUT = { staticBackdrop: true, keyboard: false };
 const EDIT_DIALOG_TITLE_ID = 'kc-provider-edit-title';
 const ADD_DIALOG_TITLE_ID = 'kc-provider-add-title';
 const DISCOVER_DIALOG_TITLE_ID = 'kc-provider-discover-title';
@@ -95,7 +96,7 @@ export class KcLlmProvidersCardComponent {
 
   protected add(): void {
     this.actionErrorKey.set(null);
-    const dialog = this.dialogs.open(KcLlmProviderAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID });
+    const dialog = this.dialogs.open(KcLlmProviderAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);
   }
 
@@ -112,6 +113,7 @@ export class KcLlmProvidersCardComponent {
     const dialog = this.dialogs.open(KcLlmProviderEditDialogComponent, {
       injector: this.injector,
       titleId: EDIT_DIALOG_TITLE_ID,
+      ...KEEPS_INPUT,
       configure: (shown) => shown.configure(provider),
     });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);

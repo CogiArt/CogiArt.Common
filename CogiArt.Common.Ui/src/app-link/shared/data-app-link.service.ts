@@ -3,7 +3,7 @@
 /**
  * HTTP client of the AppLink routes below the app's API base (KC_API_BASE), through the app's HttpClient. Source side: list the
  * connected apps, create a one-time code (no body), revoke one. Linked side: status, connect with the code (only in the body),
- * preview, apply the previewed content, check now, disconnect. Every write is sent once, with no retry.
+ * preview, apply the previewed content, check now, disconnect (true when the source could not be told and still lists this app). Every write is sent once, with no retry.
  * @param code - The link code the owner pasted
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
@@ -56,8 +56,10 @@ export class DataAppLinkService {
     return this.http.post<unknown>(this.url(AppLinkRoutes.REFRESH), null).pipe(map(normalizeAppLinkStatus));
   }
 
-  disconnect(): Observable<void> {
-    return this.http.delete<void>(this.url(AppLinkRoutes.SOURCE));
+  disconnect(): Observable<boolean> {
+    return this.http
+      .delete<{ readonly stillListedAtSource?: unknown } | null>(this.url(AppLinkRoutes.SOURCE))
+      .pipe(map((answer) => answer?.stillListedAtSource === true));
   }
 
   private url(route: string): string {

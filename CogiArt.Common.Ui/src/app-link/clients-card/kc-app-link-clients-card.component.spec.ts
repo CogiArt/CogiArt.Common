@@ -305,4 +305,19 @@ describe('KcAppLinkClientsCardComponent', () => {
       expect(unsaved()).toBe(false);
     });
   });
+
+  it('reports a value shown once while the code is being created', async () => {
+    await create();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    await click(byId('kc-app-link-create'));
+    const post = http.expectOne(CODES_URL);
+    expect(once()).toBe(true);
+
+    post.flush(null, { status: 500, statusText: 'x' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list());
+    await settle(fixture);
+    expect(once()).toBe(false);
+  });
 });

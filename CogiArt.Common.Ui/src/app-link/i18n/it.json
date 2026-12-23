@@ -74,6 +74,7 @@
   "app-link.source.problem.unreachable": "{{name}} non è raggiungibile. Restano in uso le impostazioni dell'ultimo controllo riuscito.",
   "app-link.source.problem.unreadable": "Non è stato possibile leggere la risposta di {{name}}. Le impostazioni restano in uso.",
   "app-link.source.refresh": "Aggiorna",
+  "app-link.source.remove-at-source": "Rimuovi questa app in {{name}}: è ancora nel suo elenco di app collegate.",
   "app-link.source.remove-old-entry": "Nuovamente collegata. Rimuovi la vecchia voce di questa app in {{name}}.",
   "app-link.source.revoked": "{{name}} ha terminato il collegamento. Le chiavi condivise sono state eliminate qui.",
   "app-link.source.show-preview": "Mostra anteprima",

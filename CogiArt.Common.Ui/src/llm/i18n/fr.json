@@ -54,6 +54,7 @@
   "ai-settings.provider.address-none": "aucune adresse",
   "ai-settings.provider.address-required-hint": "Aucune adresse n'est encore saisie pour ce fournisseur. Saisissez-la ici.",
   "ai-settings.provider.address-unencrypted": "Dans votre réseau, mais sans chiffrement : quiconque écoute le réseau voit le texte.",
+  "ai-settings.provider.address-unencrypted-public": "Sans chiffrement : quiconque intercepte la connexion voit le texte.",
   "ai-settings.provider.clear-key": "Supprimer la clé enregistrée",
   "ai-settings.provider.column.enabled": "Activé",
   "ai-settings.provider.column.key": "Clé",

@@ -74,6 +74,7 @@
   "app-link.source.problem.unreachable": "{{name}} could not be reached. The settings of the last successful check stay in use.",
   "app-link.source.problem.unreadable": "The answer of {{name}} could not be read. The settings stay in use.",
   "app-link.source.refresh": "Refresh",
+  "app-link.source.remove-at-source": "Remove this app in {{name}}: it is still in its list of connected apps.",
   "app-link.source.remove-old-entry": "Connected again. Remove the old entry of this app in {{name}}.",
   "app-link.source.revoked": "{{name}} ended the connection. The shared keys were deleted here.",
   "app-link.source.show-preview": "Show preview",

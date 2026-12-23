@@ -54,6 +54,7 @@
   "ai-settings.provider.address-none": "nessun indirizzo",
   "ai-settings.provider.address-required-hint": "Per questo fornitore non è ancora inserito nessun indirizzo. Inseriscilo qui.",
   "ai-settings.provider.address-unencrypted": "Nella propria rete, ma senza cifratura: chi ascolta la rete vede il testo.",
+  "ai-settings.provider.address-unencrypted-public": "Senza cifratura: chi intercetta la connessione vede il testo.",
   "ai-settings.provider.clear-key": "Elimina la chiave salvata",
   "ai-settings.provider.column.enabled": "Abilitato",
   "ai-settings.provider.column.key": "Chiave",

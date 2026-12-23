@@ -252,13 +252,9 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     afterNextRender(() => this.renameInput()?.nativeElement.focus(), { injector: this.injector });
   }
 
-  protected cancelRename(): void {
-    this.closeRename();
-  }
-
   protected saveRename(connection: McpClientConnection): void {
     if (this.busy()) return;
-    this.send(this.page.update(connection, this.editName(), connection.enabled), () => this.closeRename());
+    this.send(this.page.update(connection, this.editName(), connection.enabled), () => this.cancelRename());
   }
 
   private renameChanged(): boolean {
@@ -266,7 +262,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     return connection !== undefined && this.editName().trim() !== connection.name;
   }
 
-  private closeRename(): void {
+  protected cancelRename(): void {
     const id = this.editingId();
     this.editingId.set(null);
     if (id !== null) this.focusMenu(id);

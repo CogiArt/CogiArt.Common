@@ -74,6 +74,7 @@
   "app-link.source.problem.unreachable": "{{name}} ist nicht erreichbar. Die Einstellungen vom letzten erfolgreichen Stand bleiben in Gebrauch.",
   "app-link.source.problem.unreadable": "Die Antwort von {{name}} konnte nicht gelesen werden. Die Einstellungen bleiben in Gebrauch.",
   "app-link.source.refresh": "Jetzt prüfen",
+  "app-link.source.remove-at-source": "Entferne diese App in {{name}} aus der Liste der verbundenen Apps. Dort steht diese App noch.",
   "app-link.source.remove-old-entry": "Neu verbunden. Entferne in {{name}} den alten Eintrag dieser App.",
   "app-link.source.revoked": "{{name}} hat die Verbindung beendet. Die geteilten Schlüssel wurden hier gelöscht.",
   "app-link.source.show-preview": "Vorschau ansehen",

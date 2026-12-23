@@ -54,6 +54,7 @@
   "ai-settings.provider.address-none": "keine Adresse",
   "ai-settings.provider.address-required-hint": "Für diesen Anbieter ist noch keine Adresse eingetragen. Trag sie hier ein.",
   "ai-settings.provider.address-unencrypted": "Im eigenen Netz, aber ohne Verschlüsselung: Wer im Netz mitliest, sieht den Text.",
+  "ai-settings.provider.address-unencrypted-public": "Ohne Verschlüsselung: Wer mitliest, sieht den Text.",
   "ai-settings.provider.clear-key": "Gespeicherten Schlüssel löschen",
   "ai-settings.provider.column.enabled": "Eingeschaltet",
   "ai-settings.provider.column.key": "Schlüssel",

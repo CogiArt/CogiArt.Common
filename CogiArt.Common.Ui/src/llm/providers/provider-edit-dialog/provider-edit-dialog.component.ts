@@ -8,7 +8,8 @@
  * server delete the stored key; the dialog warns before that happens, and also says so while "needs a key" is off for a provider
  * that holds a key (the server deletes the key when it is saved without the need). The address is checked with the one endpoint
  * rule of the API: https, or http to the computer running the app, or http to another computer only without a key; a blank address checks the
- * stored one. The key is also emptied when the dialog is destroyed, which is what Esc and a click on the backdrop do. While
+ * stored one. The key is also emptied when the dialog is destroyed. Esc closes the dialog only while nothing is changed, and a
+ * click on the backdrop never does, so typed input is not lost by accident; Cancel discards it. While
  * the save runs, the dialog cannot be closed or sent again (cancel is off and the opener refuses a dismiss), and it is no
  * longer busy when it closes itself. When the session ended (401) it closes without a text; when it is destroyed during the
  * save (also when the page ends), no confirmation follows. A successful save closes with the id of the provider when a key was saved
@@ -20,7 +21,7 @@
  * @param apiKey - The text of the key field; never kept after a save
  * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
  * @param baseUrl - The text of the address field
- * @param unencrypted - That address is plain http to another computer of the network; a sentence says what that means
+ * @param unencryptedKey - The sentence for that address with plain http to another computer; null when there is none
  * @param apiVersion - The text of the API version field
  * @param priorityText - The text of the priority field; parsed when it is sent
  * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed
@@ -41,7 +42,7 @@ import { PROVIDER_ADDRESS_REQUIRED_KEY } from '../../shared/llm-error-keys.const
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderSaveOutcome } from '../../shared/provider-save-outcome.interface';
 import { LlmLimits } from '../../shared/llm-limits.constants';
-import { endpointChanged, isUnencryptedNetworkAddress } from '../../shared/provider-address.helper';
+import { endpointChanged, unencryptedHintKey } from '../../shared/provider-address.helper';
 import { parsePriority, providerAddressErrorKey, providerCommonErrorKey } from '../../shared/provider-entry.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { LlmProvider } from '../../shared/llm-provider.interface';
@@ -62,6 +63,7 @@ const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-plain-htt
   templateUrl: './provider-edit-dialog.component.html',
   styleUrl: './provider-edit-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'closeOnEscape()' },
 })
 export class KcLlmProviderEditDialogComponent {
   private readonly page = inject(LlmSettingsPageService);
@@ -103,18 +105,18 @@ export class KcLlmProviderEditDialogComponent {
 
   readonly showKeyDeleteHint = computed(() => this.provider()?.hasApiKey === true && !this.requiresApiKey());
   readonly keyTyped = computed(() => this.requiresApiKey() && !this.clearKey() && this.apiKey().trim() !== '');
-  readonly unencrypted = computed(() => isUnencryptedNetworkAddress(this.baseUrl()));
+  readonly unencryptedKey = computed(() => unencryptedHintKey(this.baseUrl()));
   readonly addressHintKey = computed(() =>
     this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
   );
   readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.changed() });
+    kcReportUnsavedInput({ input: () => this.dirty() });
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
   }
 
-  private changed(): boolean {
+  private dirty(): boolean {
     const stored = this.provider();
     if (stored === null) return false;
     return (
@@ -127,6 +129,10 @@ export class KcLlmProviderEditDialogComponent {
       this.requiresApiKey() !== stored.requiresApiKey ||
       this.isEnabled() !== stored.isEnabled
     );
+  }
+
+  closeOnEscape(): void {
+    if (!this.busy() && !this.dirty()) this.activeModal.dismiss();
   }
 
   configure(provider: LlmProvider): void {

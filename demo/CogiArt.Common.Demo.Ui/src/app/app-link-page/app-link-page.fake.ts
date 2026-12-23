@@ -20,6 +20,6 @@ export function fakeAppLinkData(search: string): Partial<DataAppLinkService> {
     preview: () => of(normalizeAppLinkPreview(APP_LINK_PAGE_PREVIEW)),
     connect: () => of(normalizeAppLinkStatus(APP_LINK_PAGE_STATUS.preview)),
     apply: () => of(normalizeAppLinkStatus(APP_LINK_PAGE_STATUS.active)),
-    disconnect: () => of(undefined),
+    disconnect: () => of(false),
   };
 }

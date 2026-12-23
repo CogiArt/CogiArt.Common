@@ -54,6 +54,7 @@
   "ai-settings.provider.address-none": "no address",
   "ai-settings.provider.address-required-hint": "No address is entered for this provider yet. Enter it here.",
   "ai-settings.provider.address-unencrypted": "On your own network, but without encryption: anyone reading along on the network sees the text.",
+  "ai-settings.provider.address-unencrypted-public": "Not encrypted: anyone reading along sees the text.",
   "ai-settings.provider.clear-key": "Delete the stored key",
   "ai-settings.provider.column.enabled": "Enabled",
   "ai-settings.provider.column.key": "Key",

@@ -17,6 +17,7 @@
   "frame.sections-general": "General",
   "frame.sections-open": "Open",
   "frame.sections-silent": "{{name}} does not answer",
+  "frame.sections-still-silent": "{{name}} still does not answer",
   "frame.sections-theme-language": "Theme and language: see",
   "frame.sections-try-again": "Try again",
   "frame.sections-unsaved": "There is unsaved input here, so this page stays. Save it first, then open the section again.",

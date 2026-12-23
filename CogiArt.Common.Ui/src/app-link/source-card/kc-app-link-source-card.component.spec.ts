@@ -664,4 +664,58 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(unsaved()).toBe(false);
     });
   });
+
+  describe('disconnecting', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const disconnect = async (body: object | null, status: number): Promise<void> => {
+      await click(byId('kc-app-link-disconnect'));
+      http.expectOne({ method: 'DELETE', url: SOURCE_URL }).flush(body, { status, statusText: 'x' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), NONE);
+    };
+
+    it('asks to remove this app at the source when the source could not be told', async () => {
+      await createActive();
+      mockModal(Promise.resolve(true));
+
+      await disconnect({ stillListedAtSource: true }, 200);
+
+      expect(textOf(byId('kc-app-link-remove-at-source'))).toBe('Remove this app in Hub: it is still in its list of connected apps.');
+    });
+
+    it('says nothing when the source was told', async () => {
+      await createActive();
+      mockModal(Promise.resolve(true));
+
+      await disconnect(null, 204);
+
+      expect(byId('kc-app-link-remove-at-source')).toBeNull();
+    });
+
+    it('forgets a typed code when the source no longer knows the link', async () => {
+      const reconnect = { ...ACTIVE, problem: 'ReconnectNeeded' };
+      await create(reconnect);
+      await answer(http.expectOne(REFRESH_URL), reconnect);
+      mockModal(Promise.resolve(true));
+      typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), 'abc-123');
+
+      await disconnect({}, 404);
+
+      expect(unsaved()).toBe(false);
+    });
+
+    it('forgets that a code was typed', async () => {
+      const reconnect = { ...ACTIVE, problem: 'ReconnectNeeded' };
+      await create(reconnect);
+      await answer(http.expectOne(REFRESH_URL), reconnect);
+      mockModal(Promise.resolve(true));
+      typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), 'abc-123');
+      expect(unsaved()).toBe(true);
+
+      await disconnect(null, 204);
+
+      expect(unsaved()).toBe(false);
+      expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+    });
+  });
 });

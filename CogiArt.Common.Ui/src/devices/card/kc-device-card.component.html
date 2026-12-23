@@ -32,7 +32,7 @@
         {{ 'devices.limits' | translate: { max: settings.maxActiveDevices, days: settings.idleExpiryDays } }}
       </p>
       @if (pairing()) {
-        <kc-pairing-dialog [settings]="settings" (paired)="onPaired()" (closed)="pairing.set(false)" />
+        <kc-pairing-dialog [settings]="settings" (paired)="onPaired()" (closed)="closePairing()" />
       } @else {
         <button type="button" class="btn btn-primary connect-btn" id="kc-devices-connect" [disabled]="busy()" (click)="openPairing()">
           <fa-icon [icon]="icons.add" aria-hidden="true" />

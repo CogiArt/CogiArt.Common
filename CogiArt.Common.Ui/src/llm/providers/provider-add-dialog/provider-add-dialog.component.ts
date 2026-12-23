@@ -8,7 +8,8 @@
  * models. The
  * entries are checked before they are sent, with the rules of the API; a refusal of the API is explained inside the dialog.
  * The key is write-only: it only passes into the request, the field is emptied before every request and stays empty after a
- * success, a failure or a cancel, and it is also emptied when the dialog is destroyed (Esc, a click on the backdrop). While
+ * success, a failure or a cancel, and it is also emptied when the dialog is destroyed. Esc closes the dialog only while nothing is typed, and a click on
+ * the backdrop never does, so typed input is not lost by accident; Cancel discards it. While
  * the save runs, the dialog cannot be closed or sent again, and it is no longer busy when it closes itself. When the session
  * ended (401) it closes without a text; when it is destroyed during the save, no confirmation follows. Open it with
  * KC_DIALOG_OPENER and the injector of the page, so it shares the page service.
@@ -22,7 +23,7 @@
  * @param apiKey - The text of the key field; never kept after a save
  * @param keyTyped - A key is typed that the save will store
  * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it, else on without a key
- * @param unencrypted - The typed address is plain http to another computer of the network; a sentence says what that means
+ * @param unencryptedKey - The sentence for a typed address with plain http to another computer; null when there is none
  * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
  */
@@ -36,7 +37,7 @@ import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderSaveOutcome } from '../../shared/provider-save-outcome.interface';
 import { LlmLimits } from '../../shared/llm-limits.constants';
 import { parsePriority, providerAddErrorKey } from '../../shared/provider-entry.helper';
-import { isLocalNetworkAddress, isUnencryptedNetworkAddress } from '../../shared/provider-address.helper';
+import { isLocalNetworkAddress, unencryptedHintKey } from '../../shared/provider-address.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER } from '../../../core';
@@ -54,6 +55,7 @@ const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain
   templateUrl: './provider-add-dialog.component.html',
   styleUrl: './provider-add-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'closeOnEscape()' },
 })
 export class KcLlmProviderAddDialogComponent {
   private readonly page = inject(LlmSettingsPageService);
@@ -86,21 +88,28 @@ export class KcLlmProviderAddDialogComponent {
 
   readonly identity = computed(() => apiKeyIdentity(this.providerId().trim()));
   readonly keyTyped = computed(() => this.requiresApiKey() && this.apiKey().trim() !== '');
-  readonly unencrypted = computed(() => isUnencryptedNetworkAddress(this.baseUrl()));
+  readonly unencryptedKey = computed(() => unencryptedHintKey(this.baseUrl()));
   readonly addressHintKey = computed(() =>
     this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
   );
   readonly enabledShown = computed(() => this.keyTyped() || (this.enabledChoice() ?? !this.requiresApiKey()));
 
   constructor() {
-    kcReportUnsavedInput({
-      input: () =>
-        [this.providerId(), this.providerName(), this.baseUrl(), this.apiVersion(), this.apiKey()].some((text) => text !== '') ||
-        this.priorityText() !== String(LlmLimits.PRIORITY_DEFAULT) ||
-        this.requiresKeyChoice() !== null ||
-        this.enabledChoice() !== null,
-    });
+    kcReportUnsavedInput({ input: () => this.dirty() });
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
+  }
+
+  closeOnEscape(): void {
+    if (!this.busy() && !this.dirty()) this.activeModal.dismiss();
+  }
+
+  private dirty(): boolean {
+    return (
+      [this.providerId(), this.providerName(), this.baseUrl(), this.apiVersion(), this.apiKey()].some((text) => text !== '') ||
+      this.priorityText() !== String(LlmLimits.PRIORITY_DEFAULT) ||
+      this.requiresKeyChoice() !== null ||
+      this.enabledChoice() !== null
+    );
   }
 
   toggleRequiresKey(checked: boolean): void {

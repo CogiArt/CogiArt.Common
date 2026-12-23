@@ -58,6 +58,7 @@ export class KcTotpCardComponent implements OnInit {
   protected readonly recoveryCodes = signal<readonly string[] | null>(null);
   protected readonly code = signal('');
   protected readonly busy = signal(false);
+  private readonly renewing = signal(false);
   protected readonly stepUp = signal(false);
   protected readonly error = signal<AuthErrorText | null>(null);
   protected readonly inputValue = inputValue;
@@ -66,7 +67,7 @@ export class KcTotpCardComponent implements OnInit {
   private sessionReloadDue = false;
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.code() !== '', once: () => this.enrolment() !== null });
+    kcReportUnsavedInput({ input: () => this.code() !== '', once: () => this.enrolment() !== null || this.renewing() });
   }
 
   ngOnInit(): void {
@@ -103,6 +104,8 @@ export class KcTotpCardComponent implements OnInit {
 
   protected renew(): void {
     const currentCode = this.status()?.replaceNeedsCurrentCode === true ? this.code().trim() : undefined;
+    if (this.busy()) return;
+    this.renewing.set(true);
     this.send(this.api.renewRecoveryCodes(currentCode), (answer) => {
       this.recoveryCodes.set(answer.recoveryCodes);
       this.statusResource.load();
@@ -147,6 +150,7 @@ export class KcTotpCardComponent implements OnInit {
       .pipe(
         finalize(() => {
           this.busy.set(false);
+          this.renewing.set(false);
           this.code.set('');
         }),
         takeUntilDestroyed(this.destroyRef),

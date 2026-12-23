@@ -7,14 +7,11 @@
  */
 import { inject } from '@angular/core';
 import { KcUnsavedInputService } from '../../core';
+import { KcUnsavedState } from '../../core/unsaved-input/kc-unsaved-state.type';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
-import { KcUnsavedState } from './kc-unsaved-state.type';
 
 export function injectKcUnsavedState(): () => KcUnsavedState | null {
   const cards = inject(KcUnsavedInputService);
   const config = inject(KC_SECTIONS_CONFIG);
-  return () => {
-    if (cards.hasOnceValue()) return 'once';
-    return cards.hasUnsavedInput() || config.hasUnsavedInput?.() === true ? 'input' : null;
-  };
+  return () => cards.state() ?? (config.hasUnsavedInput?.() === true ? 'input' : null);
 }

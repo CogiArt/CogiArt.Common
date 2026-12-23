@@ -2,15 +2,19 @@
 
 /**
  * The jumps the client shell asks this page to make. It keeps the latest one until the page with the section outline takes it,
- * and goes to that page; unsaved input on another page keeps this page and is said with a toast. The section may be the own
+ * and goes to that page; unsaved input on another page keeps this page and is said with a toast, or, without KC_NOTIFIER, kept in
+ * refused for the section outline to show until the next navigation. The section may be the own
  * role (the shell's settings command while the window stands elsewhere) and is handled like any other. An app calls start once in
  * its main window, not in the bar, so that the shell can reach a window that never showed settings or profile.
  * @param pending - The jump that waits for its page, or null
+ * @param refused - The i18n key of a refused jump that no toast said, or null
  * @param take - The page shows this jump now
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
 import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
@@ -29,12 +33,21 @@ export class KcSectionJumpService {
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly waiting = signal<KcSectionJump | null>(null);
 
+  private readonly refusal = signal<string | null>(null);
+
   readonly pending = this.waiting.asReadonly();
+  readonly refused = this.refusal.asReadonly();
 
   constructor() {
     this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.OPEN) this.receive(message);
     });
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.dismissRefused());
   }
 
   start(): void {
@@ -45,14 +58,21 @@ export class KcSectionJumpService {
     this.waiting.update((current) => (current === jump ? null : current));
   }
 
+  dismissRefused(): void {
+    this.refusal.set(null);
+  }
+
   private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open' }>): void {
+    this.refusal.set(null);
     this.waiting.set({ page, section, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
     const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];
     if (this.router.url.split(QUERY_OR_FRAGMENT)[0] === path) return;
     const unsaved = this.unsavedState();
     if (unsaved !== null) {
       this.waiting.set(null);
-      this.notifier?.error(unsaved === 'once' ? 'frame.sections-unsaved-once' : 'frame.sections-unsaved');
+      const textKey = unsaved === 'once' ? 'frame.sections-unsaved-once' : 'frame.sections-unsaved';
+      if (this.notifier === null) this.refusal.set(textKey);
+      else this.notifier.error(textKey);
       return;
     }
     void this.router.navigateByUrl(path);

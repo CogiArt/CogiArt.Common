@@ -205,4 +205,19 @@ describe('KcTotpCardComponent', () => {
       expect(once()).toBe(false);
     });
   });
+
+  it('reports a value shown once while new recovery codes are requested', async () => {
+    await create(ON);
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+    await type('kc-totp-code', '123456');
+    expect(once()).toBe(false);
+
+    await click('kc-totp-renew');
+    const renew = http.expectOne((request) => request.method === 'POST');
+    expect(once()).toBe(true);
+
+    renew.flush(null, { status: 400, statusText: 'Bad Request' });
+    await settle(fixture);
+    expect(once()).toBe(false);
+  });
 });

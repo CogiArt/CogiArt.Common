@@ -5,16 +5,18 @@
  * codes, tokens, one-time codes). A report says so through signals only; the service holds no value itself. While something
  * would be lost, and only then, the window asks before it is closed or reloaded
  * (not for a navigation run through KcKeepPageService). Reports are followed as their signals change;
- * a watched predicate is read again after every render.
+ * a watched predicate is read again after every render. state() is the one answer for the leave guard and the section jump.
  * @param hasUnsavedInput - Some report holds input or a value shown once
  * @param hasOnceValue - Some report holds a value that cannot be shown again
+ * @param state - 'once' while a value shown once would be lost, 'input' while anything else would be, else null
  * @param register - Adds a report and returns the function that removes it
- * @param watch - Adds a plain predicate that also counts for the question on close, and returns the function that removes it
+ * @param watch - Adds a plain predicate that counts like a report of input, and returns the function that removes it
  */
 import { DOCUMENT } from '@angular/common';
 import { afterEveryRender, computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from '../shell/kc-keep-page.service';
 import { KcUnsavedReport } from './kc-unsaved-report.interface';
+import { KcUnsavedState } from './kc-unsaved-state.type';
 
 const UNLOAD_EVENT = 'beforeunload';
 
@@ -51,6 +53,11 @@ export class KcUnsavedInputService {
       this.predicates.delete(predicate);
       this.followState();
     };
+  }
+
+  state(): KcUnsavedState | null {
+    if (this.hasOnceValue()) return 'once';
+    return this.wouldLose() ? 'input' : null;
   }
 
   private readonly ask = (event: Event): void => {

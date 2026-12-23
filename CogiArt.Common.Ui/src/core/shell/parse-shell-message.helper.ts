@@ -7,8 +7,7 @@
  */
 import { KC_SHELL_PROTOCOL } from './kc-shell-bridge.constants';
 import {
-  KC_SHELL_OPEN_FAILED,
-  KC_SHELL_SWITCH_FAILED,
+  KC_SHELL_FAILED,
   KcShellHandOverMode,
   KcShellHandOverStatus,
   KcShellMessageType,
@@ -73,9 +72,9 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return { type, page, section, top: top as number };
     }
     case KcShellMessageType.OPEN_RESULT:
-      return isRole(role) && status === KC_SHELL_OPEN_FAILED ? { type, role, status, reason: textOrNull(data['reason']) } : null;
+      return isRole(role) && status === KC_SHELL_FAILED ? { type, role, status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.SWITCH_RESULT:
-      return (isRole(to) || to === '') && status === KC_SHELL_SWITCH_FAILED ? { type, to: isRole(to) ? to : null, status, reason: textOrNull(data['reason']) } : null;
+      return (isRole(to) || to === '') && status === KC_SHELL_FAILED ? { type, to: isRole(to) ? to : null, status, reason: textOrNull(data['reason']) } : null;
     default:
       return null;
   }

@@ -55,6 +55,7 @@ import { KcLlmModelAddDialogComponent } from '../model-add-dialog/model-add-dial
 import { MODEL_ICONS } from '../model-icons.constants';
 import { KcLlmModelSyncResultDialogComponent } from '../model-sync-result-dialog/model-sync-result-dialog.component';
 
+const KEEPS_INPUT = { staticBackdrop: true, keyboard: false };
 const ADD_DIALOG_TITLE_ID = 'kc-model-add-title';
 const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 const DELETE_TITLE_KEY = 'ai-settings.model.delete-title';
@@ -144,7 +145,7 @@ export class KcLlmModelsCardComponent {
 
   protected add(): void {
     this.actionErrorKey.set(null);
-    this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID });
+    this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
   }
 
   protected makeDefault(model: LlmModel): void {

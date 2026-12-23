@@ -748,9 +748,9 @@ describe('KcLlmProviderAddDialogComponent', () => {
       expect(addressField().getAttribute('aria-describedby')).toContain('kc-provider-add-address-plain');
     });
 
-    it('says nothing for https, for this computer and for a public address', async () => {
+    it('says nothing for https, for this computer and without an address', async () => {
       await open();
-      for (const address of ['https://192.168.1.20/v1/', 'http://localhost:11434/v1/', 'http://127.0.0.1/v1/', 'http://api.example.org/v1/', '']) {
+      for (const address of ['https://192.168.1.20/v1/', 'http://localhost:11434/v1/', 'http://127.0.0.1/v1/', '']) {
         await type(address);
         expect(textOf(sentence())).toBe('');
       }
@@ -768,5 +768,33 @@ describe('KcLlmProviderAddDialogComponent', () => {
       typeInto(nameField(), 'My AI');
       expect(unsaved()).toBe(true);
     });
+  });
+
+  describe('plain http to a computer that is not on a private network address', () => {
+    const SENTENCE = 'Not encrypted: anyone reading along sees the text.';
+
+    it.each(['http://example.org/v1', 'http://mybox.local:11434', 'http://ollama-server/v1', 'http://8.8.8.8/'])(
+      'warns for %s',
+      async (address) => {
+        await open();
+
+        typeInto(host.querySelector('#kc-provider-add-address') as HTMLInputElement, address);
+        await settle(fixture);
+
+        expect(textOf(host)).toContain(SENTENCE);
+      },
+    );
+
+    it.each(['http://localhost:11434', 'http://127.0.0.2/', 'http://[::1]:8080/', 'https://example.org/', 'http://192.168.1.20/'])(
+      'does not say it for %s',
+      async (address) => {
+        await open();
+
+        typeInto(host.querySelector('#kc-provider-add-address') as HTMLInputElement, address);
+        await settle(fixture);
+
+        expect(textOf(host)).not.toContain(SENTENCE);
+      },
+    );
   });
 });

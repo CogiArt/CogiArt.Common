@@ -57,6 +57,7 @@ public class KcOwnerCommandLineTests
         exit.ShouldBe(0);
         output.ToString().ShouldContain("An owner exists");
         output.ToString().ShouldContain("--confirm");
+        output.ToString().ShouldContain("remove this app in the source app's list");
         await using var context = TestDatabase.CreateAuthContext();
         (await context.Set<OwnerAccount>().CountAsync()).ShouldBe(1);
     }
@@ -74,6 +75,7 @@ public class KcOwnerCommandLineTests
         exit.ShouldBe(0);
         File.Exists(_file).ShouldBeFalse();
         output.ToString().ShouldContain("removed");
+        output.ToString().ShouldContain("remove this app in the source app's list");
         await using var context = TestDatabase.CreateAuthContext();
         (await context.Set<OwnerAccount>().CountAsync()).ShouldBe(0);
     }

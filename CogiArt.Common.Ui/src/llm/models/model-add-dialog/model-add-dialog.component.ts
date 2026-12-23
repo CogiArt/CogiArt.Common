@@ -5,7 +5,8 @@
  * in the app (unique, no slash, not only dots, because it becomes part of a web address). The id is proposed from the
  * name at the provider, with a slash replaced, until the owner types an id himself. The entries are checked before
  * they are sent; a refusal of the API is explained inside the dialog. While the save runs, the dialog cannot be closed
- * (cancel is off and the opener refuses a dismiss); when it is destroyed during the save, no confirmation follows. Open it with
+ * (cancel is off and the opener refuses a dismiss); when it is destroyed during the save, no confirmation follows. Esc closes it only while nothing is typed, and a click
+ * on the backdrop never does. Open it with
  * KC_DIALOG_OPENER and the injector of the page, so it shares the page service.
  * @param providerChoice - The provider the owner chose; empty = the first provider
  * @param apiModelId - The text of the field "model at the provider"
@@ -32,6 +33,7 @@ import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsa
   templateUrl: './model-add-dialog.component.html',
   styleUrl: './model-add-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'closeOnEscape()' },
 })
 export class KcLlmModelAddDialogComponent {
   private readonly page = inject(LlmSettingsPageService);
@@ -56,7 +58,15 @@ export class KcLlmModelAddDialogComponent {
   readonly modelId = computed(() => this.typedModelId() ?? suggestModelId(this.apiModelId()));
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.apiModelId() !== '' || this.modelName() !== '' || this.typedModelId() !== null });
+    kcReportUnsavedInput({ input: () => this.dirty() });
+  }
+
+  closeOnEscape(): void {
+    if (!this.busy() && !this.dirty()) this.activeModal.dismiss();
+  }
+
+  private dirty(): boolean {
+    return this.apiModelId() !== '' || this.modelName() !== '' || this.typedModelId() !== null;
   }
 
   submit(event: Event): void {

@@ -26,6 +26,12 @@
       }
     }
 
+    @if (stillListedIn(); as name) {
+      <p class="alert alert-warning" id="kc-app-link-remove-at-source" role="status">
+        {{ 'app-link.source.remove-at-source' | translate: { name: name } }}
+      </p>
+    }
+
     @if (view() === 'connect') {
       @if (status()?.state === 'Revoked') {
         <div class="alert alert-warning" role="status">{{ 'app-link.source.revoked' | translate: { name: sourceName() } }}</div>

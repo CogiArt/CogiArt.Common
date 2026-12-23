@@ -899,13 +899,17 @@ describe('KcLlmProvidersCardComponent with the real edit dialog', () => {
     http.expectNone({ method: 'POST', url: '/api/llm/providers/deepseek/models/sync' });
   });
 
-  it('closes with Esc while nothing runs, and the typed key is gone from the field and the model', async () => {
+  it('keeps a typed key on Esc; cancel closes the dialog and the key is gone from the field and the model', async () => {
     await open();
     await openDialogAndType();
     const instance = dialog();
     expect(instance.apiKey()).toBe(SECRET_KEY);
 
     await pressEscape();
+    expect(modalOpen()).toBe(true);
+
+    inModal<HTMLButtonElement>('#kc-provider-edit-cancel').click();
+    await render();
 
     expect(modalOpen()).toBe(false);
     expect(instance.apiKey()).toBe('');
@@ -965,16 +969,31 @@ describe('KcLlmProvidersCardComponent with the real edit dialog', () => {
       expect(modalAccessibleName()).toBe('Add provider');
     });
 
-    it('closes with Esc while nothing runs, and the typed key is gone from the field and the model', async () => {
+    it('closes with Esc while nothing is typed', async () => {
+      await open();
+      await openAddDialog();
+
+      await pressEscape();
+
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('keeps typed input on Esc and a click on the backdrop; cancel closes it and the key is gone', async () => {
       await open();
       await openAddDialog();
       typeInto(inModal<HTMLInputElement>('#kc-provider-add-key'), SECRET_KEY);
       await render();
       const instance = addDialog();
-      expect(instance.apiKey()).toBe(SECRET_KEY);
 
       await pressEscape();
+      inModal('ngb-modal-window').click();
+      await nextFrame();
+      await render();
 
+      expect(modalOpen()).toBe(true);
+      expect(instance.apiKey()).toBe(SECRET_KEY);
+      inModal<HTMLButtonElement>('#kc-provider-add-cancel').click();
+      await render();
       expect(modalOpen()).toBe(false);
       expect(instance.apiKey()).toBe('');
       expect(document.body.innerHTML).not.toContain(SECRET_KEY);
@@ -1213,6 +1232,20 @@ describe('KcLlmProvidersCardComponent with the real edit dialog', () => {
       expect(modalOpen()).toBe(false);
       expect(host.querySelectorAll('li.provider-row').length).toBe(0);
       expect(toastTexts()).toEqual(['ai-settings.provider.deleted']);
+    });
+  });
+
+  describe('typed input of the edit dialog', () => {
+    it('stays on Esc and a click on the backdrop', async () => {
+      await open();
+      await openDialogAndType();
+
+      await pressEscape();
+      inModal('ngb-modal-window').click();
+      await nextFrame();
+      await render();
+
+      expect(modalOpen()).toBe(true);
     });
   });
 });

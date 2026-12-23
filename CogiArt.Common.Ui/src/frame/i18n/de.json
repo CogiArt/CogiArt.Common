@@ -17,6 +17,7 @@
   "frame.sections-general": "Allgemein",
   "frame.sections-open": "Öffnen",
   "frame.sections-silent": "{{name}} antwortet nicht",
+  "frame.sections-still-silent": "{{name}} antwortet immer noch nicht",
   "frame.sections-theme-language": "Darstellung und Sprache: siehe",
   "frame.sections-try-again": "Erneut versuchen",
   "frame.sections-unsaved": "Hier gibt es ungespeicherte Eingaben, darum bleibt diese Seite stehen. Speichere zuerst und öffne den Abschnitt dann noch einmal.",

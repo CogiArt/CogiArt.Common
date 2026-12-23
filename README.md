@@ -314,6 +314,27 @@ importProvidersFrom(TranslateModule.forRoot({
   language is used, which never happens for a language outside `supportedLanguages`. Leaving them out of the output would need an
   app-specific build setup and is not done.
 
+### 4a. Angular: frame, settings sections and bar wiring
+
+What an app wires itself; the library cannot do it from inside a card.
+
+- **Leaving a page.** Add `kcUnsavedInputGuard` (`@cogiart/common/frame`) as `canDeactivate` to every route with input that is saved
+  by a command or with a value shown only once. It asks "Discard changes?" when a card or a predicate reports unsaved input. Closing
+  or reloading the window is covered by `KcUnsavedInputService` without any wiring.
+- **`KC_SECTIONS_CONFIG`** (optional): `{ provide: KC_SECTIONS_CONFIG, useValue: { paths: { settings, profile }, hasUnsavedInput: () => … } }`.
+  `paths` names the two routes (default `/settings` and `/profile`; `kc-app-frame` takes them as the default of `settingsPath` and
+  `profilePath`). `hasUnsavedInput` reports input of the app's own pages; the library's cards report themselves.
+- **Main window only:** call `inject(KcSectionJumpService).start()` once, so the client shell can open a settings section in a window
+  that never showed settings or profile. Never call it in the bar window. Without a `notifier`, a jump refused for unsaved input is
+  said only by `kc-app-sections`, i.e. on the settings and profile page.
+- **Bar window only:** register the receiver with `inject(KcHandOverTargetService).register({ check, commit })` (`@cogiart/common/bar`).
+  Registering starts listening to the shell; the main window never registers one.
+- **Before `takeOver`:** a hand-over carries text and origins (Typed, Dictated) that another app claims. `KcHandOver.provenOnThisPc`
+  says whether the shell proved that they arose on this computer. Check it before `takeOver` (or before sending the runs); unless it
+  is `true`, do not send the text by itself and treat it as pasted, not as typed or dictated here.
+- **Reserved addresses of the shell:** an app that loads one itself runs the navigation through `KcKeepPageService.run(() => …)`
+  (`@cogiart/common/core`), so the window does not ask about unsaved input for a navigation that keeps the page.
+
 ### 5. .NET: project, database, services, endpoints
 
 ```xml

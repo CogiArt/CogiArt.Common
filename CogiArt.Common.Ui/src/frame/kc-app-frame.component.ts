@@ -16,8 +16,8 @@
  * @param showProfile - False renders no profile link in the rail (default true)
  * @param signOutBusy - True while signing out runs; the button is disabled meanwhile
  * @param pages - Pages of the app for the top of the rail, in display order
- * @param profilePath - Route of the profile page
- * @param settingsPath - Route of the settings page
+ * @param profilePath - Route of the profile page; default KC_SECTIONS_CONFIG.paths.profile, else /profile
+ * @param settingsPath - Route of the settings page; default KC_SECTIONS_CONFIG.paths.settings, else /settings
  * @param footerLinks - Links of the footer, in display order
  * @param showSearch - False on pages without a search (profile, settings)
  * @param searchPlaceholder - Placeholder and accessible name of the search field; empty uses "Search"
@@ -108,8 +108,9 @@ export class KcAppFrameComponent {
   readonly logo = input<Type<unknown> | null>(null);
   readonly logoLabel = input('');
   readonly pages = input.required<readonly KcFramePage[]>();
-  readonly profilePath = input<string>(KC_FRAME_FIXED_PAGE.PROFILE.path);
-  readonly settingsPath = input<string>(KC_FRAME_FIXED_PAGE.SETTINGS.path);
+  private readonly sections = inject(KC_SECTIONS_CONFIG);
+  readonly profilePath = input<string>(this.sections.paths?.profile ?? KC_FRAME_FIXED_PAGE.PROFILE.path);
+  readonly settingsPath = input<string>(this.sections.paths?.settings ?? KC_FRAME_FIXED_PAGE.SETTINGS.path);
   readonly footerLinks = input<readonly KcFrameLink[]>([]);
   readonly showSearch = input(true);
   readonly searchPlaceholder = input('');
@@ -153,7 +154,7 @@ export class KcAppFrameComponent {
   });
 
   constructor() {
-    const config = inject(KC_SECTIONS_CONFIG);
+    const config = this.sections;
     if (config.hasUnsavedInput === undefined) return;
     const forget = inject(KcUnsavedInputService).watch(() => config.hasUnsavedInput?.() === true);
     inject(DestroyRef).onDestroy(forget);

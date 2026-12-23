@@ -569,6 +569,17 @@ describe('KcAppFrameComponent', () => {
     fixture.detectChanges();
     expect(shown()).toEqual(['Start page']);
   });
+
+  it('takes the paths of profile and settings from the sections config of the app', () => {
+    TestBed.overrideProvider(KC_SECTIONS_CONFIG, { useValue: { paths: { profile: '/me', settings: '/imprint' } } });
+    create();
+
+    const links = [...host.querySelectorAll('a[href]')].map((link) => link.getAttribute('href'));
+    expect(links).toContain('/me');
+    expect(links).toContain('/imprint');
+    expect(links).not.toContain('/profile');
+    expect(links).not.toContain('/settings');
+  });
 });
 
 describe('KcAppFrameComponent and closing the page', () => {

@@ -361,4 +361,72 @@ describe('KcDeviceCardComponent', () => {
       expect(unsaved()).toBe(false);
     });
   });
+
+  describe('focus and unsaved state of the pairing panel', () => {
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+    const focused = (): Element | null => document.activeElement;
+    const CREATED = { code: 'ABCD-EFGH', expiresUtc: '2099-01-01T00:00:00Z', link: null };
+    const openPairing = async (): Promise<void> => {
+      await create();
+      await click(field('kc-devices-connect'));
+    };
+    const showCode = async (): Promise<void> => {
+      await click(field('kc-pairing-show-code'));
+      http.expectOne(CODE_URL).flush(CREATED);
+      await settle(fixture);
+    };
+    const close = async (): Promise<void> => {
+      await click(field('kc-pairing-close'));
+      http.match((request) => request.url.startsWith(CODE_URL)).forEach((entry) => entry.flush(null));
+      await settle(fixture);
+    };
+
+    afterEach(() => host.remove());
+
+    it('reports a value shown once while the code is being created, also without a name', async () => {
+      await openPairing();
+
+      await click(field('kc-pairing-show-code'));
+
+      expect(once()).toBe(true);
+      http.expectOne(CODE_URL).flush(CREATED);
+      await settle(fixture);
+      await close();
+    });
+
+    it('goes to the name field on open, the copy button for the code and back to the connect button', async () => {
+      await create();
+      document.body.appendChild(host);
+
+      await click(field('kc-devices-connect'));
+      expect(focused()).toBe(field('kc-pairing-label'));
+
+      await showCode();
+      expect(focused()).toBe(field('kc-pairing-copy'));
+
+      await close();
+      expect(focused()).toBe(field('kc-devices-connect'));
+    });
+
+    it('goes to the connect button after pairing', async () => {
+      await openPairing();
+      document.body.appendChild(host);
+
+      (fixture.componentInstance as unknown as { onPaired: () => void }).onPaired();
+      await settle(fixture);
+      http.expectOne(DEVICES_URL).flush([ACTIVE]);
+      await settle(fixture);
+
+      expect(focused()).toBe(field('kc-devices-connect'));
+    });
+
+    it('goes to the label field when a rename starts', async () => {
+      await create();
+      document.body.appendChild(host);
+
+      await click(rows()[0].querySelector('.device-rename') as HTMLElement);
+
+      expect(focused()).toBe(host.querySelector('.rename-input'));
+    });
+  });
 });

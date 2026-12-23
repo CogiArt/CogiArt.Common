@@ -54,8 +54,8 @@
         (input)="baseUrl.set(address.value)"
       />
       <div class="form-text" id="kc-provider-add-address-plain" role="status">
-        @if (unencrypted()) {
-          {{ 'ai-settings.provider.address-unencrypted' | translate }}
+        @if (unencryptedKey(); as key) {
+          {{ key | translate }}
         }
       </div>
       <kc-explanation

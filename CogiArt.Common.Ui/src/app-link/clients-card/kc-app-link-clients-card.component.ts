@@ -102,6 +102,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly createdCode = signal<AppLinkCodeCreated | null>(null);
   protected readonly copied = signal(false);
   protected readonly busy = signal(false);
+  private readonly creating = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keysKeptBy = signal<string | null>(null);
   protected readonly canCreate = computed(() => {
@@ -126,7 +127,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    kcReportUnsavedInput({ once: () => this.createdCode() !== null });
+    kcReportUnsavedInput({ once: () => this.createdCode() !== null || this.creating() });
     effect(() => {
       const list = this.list();
       const created = untracked(() => this.createdCode());
@@ -155,9 +156,16 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.errorKey.set(null);
     this.stepUp.close();
     this.forgetCode();
+    this.creating.set(true);
     this.api
       .createCode()
-      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => {
+          this.busy.set(false);
+          this.creating.set(false);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (created) => {
           this.createdCode.set(created);

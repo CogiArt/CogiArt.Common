@@ -3,20 +3,35 @@
 /**
  * The outline of the settings and profile page, in the same order in every app: the section of all apps, then one place per
  * installed app. The own app shows its section in full; every other app the client shell lists is one row that opens its
- * section there at the same height. Without the shell there are no rows and the first section is called "General".
+ * section there at the same height. Without the shell there are no rows and the first section is called "General". After "Try again"
+ * the focus goes to the row's open button, or a still silent app is announced. A section named in the address is shown as soon as
+ * it is listed; the focus stays where it is while a modal is open. A jump refused for unsaved input that no toast could say is shown
+ * above the sections.
  * @param page - Which page this is
  * @param role - Role of this app
  * @param kcSectionAll - Projected content for all apps; without it the settings page points to the profile
  * @param kcSectionOwn - Projected content of this app's own section
  */
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faAngleRight } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
-import { KC_APP_NAME, KcShellBridgeService, KcShellMessageType, KcShellRoleName, KcShellRoleState } from '../../core';
+import { KC_APP_NAME, KcShellBridgeService, KcShellMessageType, KcShellRole, KcShellRoleName, KcShellRoleState } from '../../core';
 import { KcSectionHeaderComponent } from '../section-header/kc-section-header.component';
 import { KcPositionKeeper } from './kc-position-keeper';
 import { kcSectionId, kcSectionKeyOf } from './kc-section-address.helper';
@@ -38,6 +53,7 @@ import {
 } from './kc-sections.constants';
 
 const EDITABLE = 'input, textarea, select, [contenteditable]';
+const OPEN_MODAL = 'ngb-modal-window, [aria-modal="true"]';
 
 @Component({
   selector: 'kc-app-sections',
@@ -56,8 +72,11 @@ export class KcAppSectionsComponent {
   private readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   private keeper: KcPositionKeeper | null = null;
+  private retried: KcShellRoleName | null = null;
+  private shownFragment: string | null = null;
 
   protected readonly allApps = KC_SECTION_ALL_APPS;
   protected readonly settingsPage = KC_SECTION_SETTINGS_PAGE;
@@ -65,6 +84,8 @@ export class KcAppSectionsComponent {
   protected readonly sectionId = kcSectionId;
   protected readonly inShell = this.bridge.listening;
   protected readonly failure = signal<{ readonly role: KcShellRoleName; readonly reason: string | null } | null>(null);
+  protected readonly refused = this.jumps.refused;
+  protected readonly stillSilent = signal<string | null>(null);
   protected readonly profilePath = this.config.paths?.profile ?? KC_SECTION_DEFAULT_PATHS.profile;
   protected readonly entries = computed<readonly KcSectionEntry[]>(() => {
     const listed = this.inShell() ? (this.bridge.roles() ?? []) : [];
@@ -80,14 +101,19 @@ export class KcAppSectionsComponent {
     this.jumps.start();
     const forget = this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.OPEN_RESULT) this.failure.set({ role: message.role, reason: message.reason });
+      if (message.type === KcShellMessageType.ROLES) this.answerRetry(message.roles);
     });
     inject(DestroyRef).onDestroy(() => {
       forget();
       this.keeper?.stop();
+      this.jumps.dismissRefused();
     });
     afterRenderEffect(() => {
-      const section = kcSectionKeyOf(this.fragment());
-      if (section !== null) this.show(section, null);
+      const fragment = this.fragment();
+      const section = kcSectionKeyOf(fragment);
+      this.entries();
+      if (section === null) this.shownFragment = null;
+      else if (fragment !== this.shownFragment && this.show(section, null)) this.shownFragment = fragment;
     });
     afterRenderEffect(() => {
       const jump = this.jumps.pending();
@@ -111,20 +137,41 @@ export class KcAppSectionsComponent {
     );
   }
 
-  protected retry(): void {
+  protected retry(role: KcShellRoleName): void {
     this.failure.set(null);
+    this.stillSilent.set(null);
+    this.retried = role;
     this.bridge.requestRoles();
   }
 
-  private show(section: KcSectionKey, top: number | null): void {
+  private answerRetry(roles: readonly KcShellRole[]): void {
+    const retried = roles.find((entry) => entry.role === this.retried);
+    if (retried === undefined) return;
+    this.retried = null;
+    if (retried.state === KcShellRoleState.SILENT) {
+      this.stillSilent.set(retried.name);
+      return;
+    }
+    afterNextRender(
+      () => {
+        const active = this.document.activeElement;
+        if (active !== null && active !== this.document.body) return;
+        this.host.querySelector<HTMLElement>(`#${kcSectionId(retried.role)} .kc-sections-open`)?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private show(section: KcSectionKey, top: number | null): boolean {
     const block = this.host.querySelector<HTMLElement>(`#${kcSectionId(section)}`);
-    if (block === null) return;
+    if (block === null) return false;
     const heading = block.querySelector<HTMLElement>('h2') ?? block;
     this.keeper?.stop();
     this.keeper = new KcPositionKeeper(heading, this.host, top);
     this.keeper.start();
-    if (this.document.activeElement?.matches(EDITABLE)) return;
+    if (this.document.querySelector(OPEN_MODAL) !== null || this.document.activeElement?.matches(EDITABLE)) return true;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+    return true;
   }
 }

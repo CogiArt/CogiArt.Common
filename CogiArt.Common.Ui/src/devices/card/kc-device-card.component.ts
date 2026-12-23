@@ -104,10 +104,16 @@ export class KcDeviceCardComponent implements OnInit {
   protected openPairing(): void {
     this.errorKey.set(null);
     this.pairing.set(true);
+    this.focus('#kc-pairing-label');
+  }
+
+  protected closePairing(): void {
+    this.pairing.set(false);
+    this.focus('#kc-devices-connect');
   }
 
   protected onPaired(): void {
-    this.pairing.set(false);
+    this.closePairing();
     this.page.reloadDevices();
     this.notifier.success?.(PAIRED_KEY);
   }
@@ -116,6 +122,7 @@ export class KcDeviceCardComponent implements OnInit {
     this.errorKey.set(null);
     this.editingId.set(device.id);
     this.editLabel.set(device.label ?? '');
+    this.focus(`[data-device="${device.id}"] .rename-input`);
   }
 
   private renameChanged(): boolean {
@@ -123,19 +130,15 @@ export class KcDeviceCardComponent implements OnInit {
     return device !== undefined && this.editLabel().trim() !== (device.label ?? '');
   }
 
-  private closeRename(): void {
+  protected cancelRename(): void {
     const id = this.editingId();
     this.editingId.set(null);
     if (id !== null) this.focus(`[data-device="${id}"] .device-rename`);
   }
 
-  protected cancelRename(): void {
-    this.closeRename();
-  }
-
   protected saveRename(device: PairedDevice): void {
     if (this.busy()) return;
-    this.send(this.page.rename(device.id, this.editLabel()), () => this.closeRename());
+    this.send(this.page.rename(device.id, this.editLabel()), () => this.cancelRename());
   }
 
   protected revoke(device: PairedDevice): void {

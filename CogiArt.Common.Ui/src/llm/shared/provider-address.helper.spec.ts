@@ -5,7 +5,7 @@ import {
   isAbsoluteHttpUrl,
   isAllowedProviderAddress,
   isThisComputer,
-  isUnencryptedNetworkAddress,
+  unencryptedHintKey,
   storedAddressLength,
 } from './provider-address.helper';
 
@@ -125,13 +125,23 @@ describe('storedAddressLength', () => {
   });
 });
 
-describe('isUnencryptedNetworkAddress', () => {
-  it('is true for http to another computer of a private network only', () => {
-    expect(isUnencryptedNetworkAddress(' http://192.168.1.20:11434/v1/ ')).toBe(true);
-    expect(isUnencryptedNetworkAddress('http://172.16.0.9/')).toBe(true);
-    expect(isUnencryptedNetworkAddress('https://192.168.1.20/')).toBe(false);
-    expect(isUnencryptedNetworkAddress('http://localhost:11434/')).toBe(false);
-    expect(isUnencryptedNetworkAddress('http://example.org/')).toBe(false);
-    expect(isUnencryptedNetworkAddress('not an address')).toBe(false);
+describe('unencryptedHintKey', () => {
+  const NETWORK = 'ai-settings.provider.address-unencrypted';
+  const OTHER = 'ai-settings.provider.address-unencrypted-public';
+
+  it('names the network sentence for a private network address', () => {
+    expect(unencryptedHintKey(' http://192.168.1.20:11434/v1/ ')).toBe(NETWORK);
+    expect(unencryptedHintKey('http://172.16.0.9/')).toBe(NETWORK);
+  });
+
+  it('names the general sentence for every other computer', () => {
+    expect(unencryptedHintKey('http://example.org/')).toBe(OTHER);
+    expect(unencryptedHintKey('http://mybox.local/')).toBe(OTHER);
+  });
+
+  it('says nothing for https, this computer and no address', () => {
+    expect(unencryptedHintKey('https://192.168.1.20/')).toBeNull();
+    expect(unencryptedHintKey('http://localhost:11434/')).toBeNull();
+    expect(unencryptedHintKey('not an address')).toBeNull();
   });
 });

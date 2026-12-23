@@ -10,8 +10,8 @@
  * stays on this computer or in a private network (10/8, 172.16/12, 192.168/16, fc00::/7); such a provider is taken to need no
  * key when it is added, which changes nothing about what is allowed. isThisComputer: localhost,
  * 127.x.x.x or [::1], i.e. the computer running the app (the texts say so; the name stays for the callers).
- * isUnencryptedNetworkAddress: plain http to another computer of a private network (the forms say that the text can be read
- * on the way; it changes nothing about what is allowed). storedAddressLength: the length the server counts, because it appends a trailing slash.
+ * unencryptedHintKey: the sentence for plain http to any other computer (the forms say that the text can be read on the way; it
+ * changes nothing about what is allowed): one for an address of a private network, one for every other host; else null. storedAddressLength: the length the server counts, because it appends a trailing slash.
  * @param storedBaseUrl - The address stored today; null when there is none
  * @param typedBaseUrl - What the owner typed (blank = keep the stored address)
  * @param value - The address of a provider as typed
@@ -29,6 +29,8 @@ const PATH_START = '/';
 const USER_INFO_MARK = '@';
 const TRAILING_SLASH_LENGTH = 1;
 const LOCAL_HOST_NAME = 'localhost';
+const UNENCRYPTED_NETWORK_KEY = 'ai-settings.provider.address-unencrypted';
+const UNENCRYPTED_KEY = 'ai-settings.provider.address-unencrypted-public';
 const IPV6_LOOPBACK = '[::1]';
 const IPV4_LOOPBACK = /^127(?:\.\d{1,3}){3}$/;
 const IPV4_PRIVATE = /^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}$/;
@@ -98,7 +100,8 @@ export function endpointChanged(storedBaseUrl: string | null, typedBaseUrl: stri
   return stored.protocol !== typed.protocol || stored.hostname !== typed.hostname || stored.port !== typed.port;
 }
 
-export function isUnencryptedNetworkAddress(value: string): boolean {
+export function unencryptedHintKey(value: string): string | null {
   const url = parse(value);
-  return url !== null && url.protocol === HTTP && !isThisComputer(url.hostname) && isLocalNetworkAddress(value);
+  if (url === null || url.protocol !== HTTP || isThisComputer(url.hostname)) return null;
+  return isLocalNetworkAddress(value) ? UNENCRYPTED_NETWORK_KEY : UNENCRYPTED_KEY;
 }

@@ -162,4 +162,15 @@ describe('KcSectionJumpService', () => {
     expect(url()).toBe('/notes');
     expect(notified).toEqual(['frame.sections-unsaved-once']);
   });
+
+  it('stays while a predicate watched by the unsaved input service is true', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).watch(() => true);
+
+    shell.post(open('settings'));
+    await settle();
+
+    expect(url()).toBe('/notes');
+    expect(notified).toEqual(['frame.sections-unsaved']);
+  });
 });

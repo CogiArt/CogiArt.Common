@@ -17,6 +17,7 @@
   "frame.sections-general": "Général",
   "frame.sections-open": "Ouvrir",
   "frame.sections-silent": "{{name}} ne répond pas",
+  "frame.sections-still-silent": "{{name}} ne répond toujours pas",
   "frame.sections-theme-language": "Thème et langue : voir",
   "frame.sections-try-again": "Réessayer",
   "frame.sections-unsaved": "Des saisies ne sont pas enregistrées, cette page reste donc affichée. Enregistrez d’abord, puis ouvrez de nouveau la section.",

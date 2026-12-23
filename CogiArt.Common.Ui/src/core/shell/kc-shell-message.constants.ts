@@ -20,5 +20,4 @@ export const KcShellHandOverMode = { SEND: 'send', MOVE: 'move' } as const;
 export const KcShellHandOverStatus = { TAKEN: 'taken', REFUSED: 'refused' } as const;
 export const KcShellOrigin = { TYPED: 'Typed', DICTATED: 'Dictated', FOREIGN: 'Foreign' } as const;
 export const KcShellPage = { SETTINGS: 'settings', PROFILE: 'profile' } as const;
-export const KC_SHELL_OPEN_FAILED = 'failed';
-export const KC_SHELL_SWITCH_FAILED = 'failed';
+export const KC_SHELL_FAILED = 'failed';
