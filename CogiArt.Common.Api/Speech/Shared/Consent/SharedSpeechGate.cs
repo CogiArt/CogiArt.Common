@@ -10,23 +10,26 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.Speech.Shared.Consent;
 
 /// <summary>
-/// Holds back what shared settings would newly send to a cloud service: recordings to a recognition service the app did not use, and
-/// recognised text to a cloud model for a correction the app had not switched on. Until the owner agreed to the service by name, the
-/// app's own choice stays. An app that already sends there follows without a question. Reading aloud has only local voices.
+/// Holds back what shared settings would send to a cloud service: recordings to a recognition service, and recognised text to a cloud
+/// model for correction. A service is its provider and the host of its stored address, never a model. Until the owner agreed to it in
+/// this app, the app's own choice stays. The library keeps no record of where an app sent before, so it takes nothing for granted:
+/// an app that already sends there itself is asked once, too. Reading aloud has only local voices.
 /// </summary>
 /// <param name="target">Supplies the defaults of the app's own row and knows about a local speech service</param>
 /// <param name="consents">The services the owner agreed to</param>
 /// <param name="correction">The correction model, to tell whether it runs in a cloud</param>
 /// <param name="postProcess">The model of the merged call, used in place of the correction model when the app merges</param>
 /// <param name="options">The post-processing mode</param>
+/// <param name="providers">The app's cloud providers, for the address a recording would go to</param>
 public sealed class SharedSpeechGate(
     LocalSpeechTarget target,
     SpeechCloudConsents consents,
     ISpeechCorrectionModelResolver correction,
     ISpeechPostProcessModelResolver postProcess,
-    IOptions<CogiArtCommonOptions> options)
+    IOptions<CogiArtCommonOptions> options,
+    ICloudSpeechProviderSource providers)
 {
-    private const char KeySeparator = ':';
+    private const char KeySeparator = '\n';
 
     /// <param name="shared">What the source offers</param>
     /// <param name="own">The app's own row; null when nothing was chosen here</param>
@@ -36,32 +39,31 @@ public sealed class SharedSpeechGate(
     {
         if (shared.Engine == SpeechEngine.None)
         {
-            return new SharedSpeechVerdict(shared, []);
+            return new SharedSpeechVerdict(shared, [], []);
         }
 
         var agreed = await consents.ReadAsync(cancellationToken);
-        var mine = target.Resolve(own);
         var applies = shared;
         var questions = new List<SpeechCloudQuestion>();
-        if (CloudSpeechModels.Find(shared.RecognitionModel) is { } cloud && !SendsRecordingsTo(own, cloud)
-            && Ask(agreed, questions, SpeechCloudKinds.Recognition, cloud.ConsentName))
+        var given = new List<SpeechCloudQuestion>();
+        if (await RecognitionAsync(shared, cancellationToken) is { } recognition
+            && !Agreed(agreed, recognition, questions, given))
         {
-            applies = applies with { Engine = KeptEngine(mine), RecognitionModel = mine.RecognitionModel };
+            var mine = target.Resolve(own);
+            applies = applies with { Engine = mine.Engine, RecognitionModel = mine.RecognitionModel };
         }
 
-        var correctsAlready = mine.Engine != SpeechEngine.None && mine.AiCorrection;
-        if (shared.AiCorrection && !correctsAlready
-            && await CorrectionServiceAsync(cancellationToken) is { } service
-            && Ask(agreed, questions, SpeechCloudKinds.Correction, service))
+        if (shared.AiCorrection && await CorrectionServiceAsync(cancellationToken) is { } service
+            && !Agreed(agreed, new SpeechCloudQuestion(SpeechCloudKinds.Correction, service.Name, service.Host), questions, given))
         {
             applies = applies with { AiCorrection = false };
         }
 
-        return new SharedSpeechVerdict(applies, questions);
+        return new SharedSpeechVerdict(applies, questions, given);
     }
 
     /// <summary>Records the owner's agreement, only to a service that is being asked about.</summary>
-    /// <returns>False when nothing of this kind and name is waiting</returns>
+    /// <returns>False when nothing of this kind, name and host is waiting</returns>
     public async Task<bool> ConsentAsync(
         SpeechCloudQuestion answer, SharedSpeechSettings shared, SpeechSetting? own, CancellationToken cancellationToken)
     {
@@ -70,32 +72,41 @@ public sealed class SharedSpeechGate(
             return false;
         }
 
-        await consents.AddAsync(Key(answer.Kind, answer.Service), cancellationToken);
+        await consents.AddAsync(Key(answer), cancellationToken);
         return true;
     }
 
-    private static bool Ask(IReadOnlySet<string> agreed, List<SpeechCloudQuestion> questions, string kind, string service)
+    /// <summary>Takes an agreement back; the service is asked about again.</summary>
+    /// <returns>False when it was not agreed to</returns>
+    public Task<bool> WithdrawAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
+        consents.RemoveAsync(Key(answer), cancellationToken);
+
+    private static bool Agreed(
+        IReadOnlySet<string> agreed, SpeechCloudQuestion question, List<SpeechCloudQuestion> questions, List<SpeechCloudQuestion> given)
     {
-        if (agreed.Contains(Key(kind, service)))
+        var yes = agreed.Contains(Key(question));
+        (yes ? given : questions).Add(question);
+        return yes;
+    }
+
+    private static string Key(SpeechCloudQuestion question) =>
+        string.Join(KeySeparator, question.Kind, question.Service, question.Host);
+
+    // Without a client nothing can be sent; the question comes as soon as there is an address to name.
+    private async Task<SpeechCloudQuestion?> RecognitionAsync(SharedSpeechSettings shared, CancellationToken cancellationToken)
+    {
+        if (CloudSpeechModels.Find(shared.RecognitionModel) is not { } cloud)
         {
-            return false;
+            return null;
         }
 
-        questions.Add(new SpeechCloudQuestion(kind, service));
-        return true;
+        using var client = await providers.CreateClientAsync(cloud.ProviderId, cancellationToken);
+        return client?.BaseAddress is { } address
+            ? new SpeechCloudQuestion(SpeechCloudKinds.Recognition, cloud.ServiceName, address.Authority)
+            : null;
     }
 
-    private static string Key(string kind, string service) => kind + KeySeparator + service;
-
-    private static bool SendsRecordingsTo(SpeechSetting? own, CloudSpeechModel cloud) =>
-        own is { Engine: not SpeechEngine.None, RecognitionModel: { } chosen }
-        && CloudSpeechModels.Find(chosen)?.ProviderId == cloud.ProviderId;
-
-    // Without a local speech service a local choice turns into a cloud model, so speech stays off instead.
-    private SpeechEngine KeptEngine(EffectiveSpeechSettings mine) =>
-        target.LocalAvailable || CloudSpeechModels.Find(mine.RecognitionModel) is not null ? mine.Engine : SpeechEngine.None;
-
-    private async Task<string?> CorrectionServiceAsync(CancellationToken cancellationToken)
+    private async Task<SpeechCloudService?> CorrectionServiceAsync(CancellationToken cancellationToken)
     {
         var model = options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged
             ? await postProcess.ResolveAsync(cancellationToken)

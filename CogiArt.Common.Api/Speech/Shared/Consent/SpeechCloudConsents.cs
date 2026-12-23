@@ -22,14 +22,29 @@ public sealed class SpeechCloudConsents(IAppLinkSharedContent content, IAppLinkS
         return kept is null ? new HashSet<string>() : JsonSerializer.Deserialize<HashSet<string>>(kept)!;
     }
 
-    public async Task AddAsync(string consent, CancellationToken cancellationToken)
+    public async Task AddAsync(string consent, CancellationToken cancellationToken) =>
+        await SaveAsync([.. await ReadAsync(cancellationToken), consent], cancellationToken);
+
+    /// <returns>False when nothing like it was agreed to</returns>
+    public async Task<bool> RemoveAsync(string consent, CancellationToken cancellationToken)
+    {
+        var consents = new HashSet<string>(await ReadAsync(cancellationToken), StringComparer.Ordinal);
+        if (!consents.Remove(consent))
+        {
+            return false;
+        }
+
+        await SaveAsync(consents, cancellationToken);
+        return true;
+    }
+
+    private async Task SaveAsync(HashSet<string> consents, CancellationToken cancellationToken)
     {
         if (store is null)
         {
             return;
         }
 
-        var consents = new HashSet<string>(await ReadAsync(cancellationToken), StringComparer.Ordinal) { consent };
         await store.SaveAsync(
             new AppLinkSharedSection
             {

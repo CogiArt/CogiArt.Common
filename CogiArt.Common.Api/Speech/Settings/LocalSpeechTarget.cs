@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Core.Endpoints;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Speech.Cloud;
 using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Speech.Settings;
@@ -31,7 +32,17 @@ public sealed class LocalSpeechTarget(IOptions<CogiArtCommonOptions> options)
     public bool LocalAvailable { get; } = options.Value.Speech.LocalSttAvailable || options.Value.Speech.SettingsOnly;
 
     /// <param name="stored">The stored row; null when nothing is stored</param>
-    public EffectiveSpeechSettings Resolve(SpeechSetting? stored) =>
+    public EffectiveSpeechSettings Resolve(SpeechSetting? stored)
+    {
+        var settings = Stored(stored);
+
+        // Without a local service speech is on only with a cloud model the owner chose: none is ever taken by itself.
+        return LocalAvailable || CloudSpeechModels.Find(settings.RecognitionModel) is not null
+            ? settings
+            : settings with { Engine = SpeechEngine.None };
+    }
+
+    private EffectiveSpeechSettings Stored(SpeechSetting? stored) =>
         stored is null
             ? new EffectiveSpeechSettings(SpeechEngine.LocalStt, IsOnThisMachine(), SpeechVoiceIds.Default)
             : new EffectiveSpeechSettings(

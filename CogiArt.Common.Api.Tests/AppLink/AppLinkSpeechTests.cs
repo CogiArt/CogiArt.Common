@@ -50,7 +50,7 @@ public class AppLinkSpeechTests
             _providers, _logs, _time, configure: options => options.Speech.Enabled = true,
             services: services =>
             {
-                services.AddSingleton<ICloudSpeechProviderSource>(new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId));
+                services.AddSingleton<ICloudSpeechProviderSource>(new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId) { Handler = new HttpClientHandler() });
                 services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile { Picture = TestPictures.Jpeg() });
             });
         _app = await AppLinkLinkedHost.StartAsync<AppLinkSpeechLinkedTestDbContext>(
@@ -65,7 +65,9 @@ public class AppLinkSpeechTests
                 app.MapCogiArtCommonAppLinkLinked(
                     TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
                 app.MapCogiArtCommonSpeech((_, _) => { });
-            });
+            },
+            services: services => services.AddSingleton<ICloudSpeechProviderSource>(
+                new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId) { Handler = new HttpClientHandler() }));
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -138,7 +140,8 @@ public class AppLinkSpeechTests
         var before = await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Settings);
         before.GetProperty("recognitionModel").GetString().ShouldBe(SpeechModelIds.Recognition);
         var question = before.GetProperty("cloudQuestions")[0];
-        question.GetProperty("service").GetString().ShouldBe(cloud.ConsentName);
+        question.GetProperty("service").GetString().ShouldBe(cloud.ServiceName);
+        question.GetProperty("host").GetString().ShouldBe("cloud.test");
         (await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Status)).GetProperty("cloudConsentNeeded").GetBoolean()
             .ShouldBeTrue();
 

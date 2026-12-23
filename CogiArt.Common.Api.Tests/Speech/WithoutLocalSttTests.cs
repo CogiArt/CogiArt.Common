@@ -60,45 +60,42 @@ public class WithoutLocalSttTests
     }
 
     [Test]
-    public async Task The_settings_name_no_local_models_and_answer_the_first_usable_cloud_model_when_nothing_is_stored()
+    public async Task The_settings_name_no_local_models_and_leave_speech_off_when_nothing_is_stored()
     {
         var summary = await SettingsService(CloudSpeechModels.MistralProviderId, CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None);
 
         summary.LocalModelsAvailable.ShouldBeFalse();
-        summary.RecognitionModel.ShouldBe(SpeechModelIds.CloudMistral);
+        summary.Engine.ShouldBe(SpeechEngine.None);
+        summary.RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
         summary.UsableCloudModels.ShouldBe([SpeechModelIds.CloudMistral, SpeechModelIds.CloudGroq]);
         summary.SpokenReplies.ShouldBeFalse();
     }
 
     [Test]
-    public async Task A_stored_local_model_is_answered_as_the_first_usable_cloud_model_and_a_stored_cloud_model_is_kept()
+    public async Task A_stored_local_model_is_not_replaced_by_a_cloud_model_and_a_stored_cloud_model_applies()
     {
         _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.Ribbon };
-        (await SettingsService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None)).RecognitionModel
-            .ShouldBe(SpeechModelIds.CloudGroq);
+        var local = await SettingsService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None);
+        (local.Engine, local.RecognitionModel).ShouldBe((SpeechEngine.None, SpeechModelIds.Ribbon));
 
         _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.CloudOpenAi };
-        (await SettingsService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None)).RecognitionModel
-            .ShouldBe(SpeechModelIds.CloudOpenAi);
+        var cloud = await SettingsService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None);
+        (cloud.Engine, cloud.RecognitionModel).ShouldBe((SpeechEngine.LocalStt, SpeechModelIds.CloudOpenAi));
     }
 
     [Test]
-    public async Task Without_a_usable_provider_the_first_cloud_model_applies_and_the_status_says_its_key_is_missing()
+    public async Task With_nothing_chosen_the_status_says_there_is_no_local_service()
     {
-        (await SettingsService().GetAsync(CancellationToken.None)).RecognitionModel.ShouldBe(CloudSpeechModels.All[0].Id);
+        var status = await StatusService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None);
 
-        var status = await StatusService().GetAsync(CancellationToken.None);
-
-        status.Ready.ShouldBeFalse();
-        status.Reason.ShouldBe(SpeechFailureKind.CloudKeyMissing);
-        status.ChosenModel.ShouldBe(SpeechModelInstallState.NotNeeded);
+        (status.Ready, status.Reason).ShouldBe((false, SpeechFailureKind.NoLocalService));
         await _sttClient.DidNotReceiveWithAnyArgs().CheckHealthAsync(default!, default);
-        await _modelsClient.DidNotReceiveWithAnyArgs().ListInstalledAsync(default!, default);
     }
 
     [Test]
     public async Task With_a_usable_provider_the_status_is_ready_without_asking_the_local_service()
     {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.CloudGroq };
         var status = await StatusService(CloudSpeechModels.GroqProviderId).GetAsync(CancellationToken.None);
 
         status.Ready.ShouldBeTrue();
@@ -118,16 +115,15 @@ public class WithoutLocalSttTests
     }
 
     [Test]
-    public async Task A_stored_local_model_transcribes_with_the_first_usable_cloud_model_and_never_locally()
+    public async Task A_stored_local_model_is_transcribed_nowhere()
     {
         _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.Recognition };
 
         var result = await TranscriptionService(CloudSpeechModels.GroqProviderId)
             .TranscribeAsync(TestWav.Pcm16Mono(), "de", false, CancellationToken.None);
 
-        result.Text.ShouldBe("Hallo");
-        await _cloudClient.Received(1).TranscribeAsync(
-            CloudSpeechModels.GroqProviderId, CloudSpeechModels.Find(SpeechModelIds.CloudGroq)!, Arg.Any<byte[]>(), "de", Arg.Any<CancellationToken>());
+        result.Text.ShouldBeNull();
+        await _cloudClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
         await _sttClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
     }
 

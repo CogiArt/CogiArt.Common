@@ -10,4 +10,5 @@ namespace CogiArt.Common.Api.Llm.Providers;
 /// <param name="Provider">The configured provider client</param>
 /// <param name="ApiModelId">The provider-side model id</param>
 /// <param name="LocalCandidateBaseUrl">The base URL a local rule may judge, or null</param>
-public sealed record ConfiguredLlm(ILLMProvider Provider, string ApiModelId, string? LocalCandidateBaseUrl = null, string? ProviderName = null);
+public sealed record ConfiguredLlm(ILLMProvider Provider, string ApiModelId, string? LocalCandidateBaseUrl = null, string? ProviderName = null,
+    string? ProviderAddress = null);

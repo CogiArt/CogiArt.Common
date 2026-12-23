@@ -2,6 +2,16 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (cloud use: provider and host, nothing by itself)
+
+- **Behaviour change:** without a local speech service no cloud model is taken by itself any more, not on a new installation, not
+  after disconnecting or when sharing ends. Speech stays off until the owner chooses a cloud model.
+- Shared settings: a cloud service is its provider and the host of its stored address, no model. Every one of them waits for the
+  owner's consent in this app, also one the app already used itself. **Existing connections with cloud recognition are asked again.**
+- New routes: `POST api/speech/settings/cloud-consent` (agree) and `DELETE api/speech/settings/cloud-consent` (take back), both
+  "Write". Apps update their route tables. Questions and agreed services carry `host`.
+- `ISpeechCorrectionModel.CloudService` is now a `SpeechCloudService(Name, Host)`.
+
 ## Unreleased (hand-over)
 
 - A recognition given up while forwarding (cancel, language change) counts as lost: the typed part is no longer sent alone.

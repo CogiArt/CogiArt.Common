@@ -48,7 +48,7 @@ public class SharedSpeechConsentTests
         var found = await FindAsync();
 
         (found.Engine, found.RecognitionModel).ShouldBe((engine, SpeechModelIds.Recognition));
-        (await Questions()).ShouldBe([new SpeechCloudQuestion(SpeechCloudKinds.Recognition, First.ConsentName)]);
+        (await Questions()).ShouldBe([Question(First)]);
     }
 
     [Test]
@@ -72,7 +72,7 @@ public class SharedSpeechConsentTests
     {
         Share(First.Id);
 
-        (await Gate().ConsentAsync(new(SpeechCloudKinds.Recognition, First.ConsentName), Shared(), _own.Stored, CancellationToken.None))
+        (await Gate().ConsentAsync(Question(First), Shared(), _own.Stored, CancellationToken.None))
             .ShouldBeTrue();
 
         (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
@@ -80,7 +80,7 @@ public class SharedSpeechConsentTests
 
         Share(Second.Id);
         (await FindAsync()).RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
-        (await Questions()).ShouldBe([new SpeechCloudQuestion(SpeechCloudKinds.Recognition, Second.ConsentName)]);
+        (await Questions()).ShouldBe([Question(Second)]);
     }
 
     [Test]
@@ -88,20 +88,56 @@ public class SharedSpeechConsentTests
     {
         Share(First.Id);
 
-        (await Gate().ConsentAsync(new(SpeechCloudKinds.Recognition, Second.ConsentName), Shared(), _own.Stored, CancellationToken.None))
+        (await Gate().ConsentAsync(Question(Second), Shared(), _own.Stored, CancellationToken.None))
             .ShouldBeFalse();
     }
 
     [Test]
-    public async Task An_app_already_at_this_service_follows_and_one_at_another_stays()
+    public async Task An_app_that_chose_the_same_provider_itself_is_asked_once_and_keeps_its_own_meanwhile()
     {
         _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, RecognitionModel = First.Id };
         Share(First.Id);
-        (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
-        (await Questions()).ShouldBeEmpty();
 
-        Share(Second.Id);
         (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
+        (await Questions()).ShouldBe([Question(First)]);
+    }
+
+    [Test]
+    public async Task The_same_name_at_another_host_is_asked_again_while_the_own_correction_is_on()
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = true };
+        _model = FakeCorrectionModel.Says(string.Empty);
+        _model.CloudService = new SpeechCloudService("Cloud", "a.example.com");
+        Share(SpeechModelIds.Recognition);
+        await Gate().ConsentAsync((await Questions()).Single(), Shared(), _own.Stored, CancellationToken.None);
+        (await FindAsync()).AiCorrection.ShouldBe(true);
+
+        _model.CloudService = new SpeechCloudService("Cloud", "b.example.com");
+
+        (await FindAsync()).AiCorrection.ShouldBe(false);
+        (await Questions()).ShouldBe([new SpeechCloudQuestion(SpeechCloudKinds.Correction, "Cloud", "b.example.com")]);
+    }
+
+    [Test]
+    public async Task A_correction_never_chosen_is_asked_for_a_cloud_model()
+    {
+        _model = FakeCorrectionModel.Says(string.Empty);
+        Share(SpeechModelIds.Recognition);
+
+        (await FindAsync()).AiCorrection.ShouldBe(false);
+        (await Questions()).ShouldHaveSingleItem().Kind.ShouldBe(SpeechCloudKinds.Correction);
+    }
+
+    [Test]
+    public async Task A_consent_taken_back_asks_again()
+    {
+        Share(First.Id);
+        await Gate().ConsentAsync(Question(First), Shared(), _own.Stored, CancellationToken.None);
+        (await Gate().ApplyAsync(Shared(), _own.Stored, CancellationToken.None)).Agreed.ShouldBe([Question(First)]);
+
+        (await Gate().WithdrawAsync(Question(First), CancellationToken.None)).ShouldBeTrue();
+
+        (await Questions()).ShouldBe([Question(First)]);
     }
 
     [Test]
@@ -130,6 +166,9 @@ public class SharedSpeechConsentTests
         (await FindAsync()).AiCorrection.ShouldBe(true);
     }
 
+    private static SpeechCloudQuestion Question(CloudSpeechModel model) =>
+        new(SpeechCloudKinds.Recognition, model.ServiceName, "cloud.test");
+
     private void Share(string model) =>
         _content.Sections[AppLinkProtocol.SpeechSection] = JsonSerializer.SerializeToUtf8Bytes(
             new SharedSpeechSettings(SpeechEngine.LocalStt, true, "supertonic:F1", true, true, model, 800), AppLinkJson.Options);
@@ -141,7 +180,8 @@ public class SharedSpeechConsentTests
         var resolver = new AppSpeechCorrectionModelResolver(_model);
         return new SharedSpeechGate(
             target ?? TestSpeechTarget.Create(), new SpeechCloudConsents(_content, new FakeSharedSectionStore(_content)), resolver,
-            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions()));
+            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions()),
+            new FakeCloudSpeechProviderSource(First.ProviderId, Second.ProviderId) { Handler = new HttpClientHandler() });
     }
 
     private async Task<SpeechSetting> FindAsync(LocalSpeechTarget? target = null) =>

@@ -13,8 +13,8 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// route of the configured speech service is asked and, when it answers, the list of its models is refreshed
 /// (<see cref="SpeechModelInventory"/>) so the answer says whether the chosen recognition model is installed; with speech switched off
 /// the answer is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is asked. With a cloud model the answer says whether the app
-/// names its provider as usable; neither the provider nor the local service is asked. Without a local speech service the cloud model
-/// that applies is always one (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>), so the local service is never asked.
+/// names its provider as usable; neither the provider nor the local service is asked. Without a local speech service speech is only on with a chosen cloud model
+/// (<see cref="LocalSpeechTarget.Resolve"/>), so the local service is never asked.
 /// </summary>
 /// <param name="repository">Reads the speech settings</param>
 /// <param name="target">Supplies the address and the defaults</param>
@@ -46,14 +46,14 @@ public sealed class SpeechStatusService(
     {
         if (settings.Engine != SpeechEngine.LocalStt)
         {
-            var missing = await shared.ReadAsync(cancellationToken) is { } fromSource && shared.LocalServiceMissing(fromSource);
+            var missing = !target.LocalAvailable
+                || (await shared.ReadAsync(cancellationToken) is { } fromSource && shared.LocalServiceMissing(fromSource));
             return new SpeechStatus(
                 settings.Engine, false, missing ? SpeechFailureKind.NoLocalService : SpeechFailureKind.NotConfigured,
                 SpeechModelInstallState.NotNeeded);
         }
 
-        var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
-            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
+        var recognitionModel = settings.RecognitionModel;
         if (CloudSpeechModels.Find(recognitionModel) is { } cloudModel)
         {
             var usable = await cloudProviders.FindUsableAsync(cloudModel, cancellationToken);

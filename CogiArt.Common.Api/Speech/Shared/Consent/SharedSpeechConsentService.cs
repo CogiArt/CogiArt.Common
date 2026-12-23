@@ -11,9 +11,16 @@ namespace CogiArt.Common.Api.Speech.Shared.Consent;
 public sealed class SharedSpeechConsentService(ISpeechSettingsRepository own, SharedSpeechReader shared, SharedSpeechGate gate)
 {
     public async Task<IReadOnlyList<SpeechCloudQuestion>> PendingAsync(CancellationToken cancellationToken) =>
+        (await VerdictAsync(cancellationToken))?.Questions ?? [];
+
+    /// <returns>Null without shared settings</returns>
+    public async Task<SharedSpeechVerdict?> VerdictAsync(CancellationToken cancellationToken) =>
         await shared.ReadAsync(cancellationToken) is { } offered
-            ? (await gate.ApplyAsync(offered, await own.FindAsync(cancellationToken), cancellationToken)).Questions
-            : [];
+            ? await gate.ApplyAsync(offered, await own.FindAsync(cancellationToken), cancellationToken)
+            : null;
+
+    public Task<bool> WithdrawAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
+        gate.WithdrawAsync(answer, cancellationToken);
 
     public async Task<bool> ConsentAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
         await shared.ReadAsync(cancellationToken) is { } offered

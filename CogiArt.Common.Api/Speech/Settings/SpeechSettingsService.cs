@@ -22,7 +22,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// system time. A saved change wakes the installation of the speech models (<see cref="SpeechModelInstallTrigger"/>), so a newly chosen
 /// local model or a switched-on engine is installed at once; the save itself never waits for it. An app without a local speech service (<see cref="LocalSpeechTarget.LocalAvailable"/>)
 /// offers and accepts only cloud models and answers the cloud model that applies
-/// (<see cref="CloudSpeechProviders.EffectiveRecognitionModelAsync"/>).
+/// (<see cref="LocalSpeechTarget.Resolve"/>).
 /// </summary>
 /// <param name="repository">Reads and stores the single settings row</param>
 /// <param name="target">Supplies the defaults</param>
@@ -51,8 +51,7 @@ public sealed class SpeechSettingsService(
         var stored = await repository.FindAsync(cancellationToken);
         var fromSource = await shared.ReadAsync(cancellationToken);
         var settings = target.Resolve(stored);
-        var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
-            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
+        var verdict = consent is null ? null : await consent.VerdictAsync(cancellationToken);
         return new SpeechSettingsSummary(
             settings.Engine,
             settings.SpokenReplies,
@@ -61,7 +60,7 @@ public sealed class SpeechSettingsService(
             settings.Cleanup,
             await CleanupServiceAsync(cancellationToken),
             slowness.OftenSlow,
-            recognitionModel,
+            settings.RecognitionModel,
             await cloudProviders.ListUsableAsync(cancellationToken),
             target.LocalAvailable,
             options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged,
@@ -69,7 +68,8 @@ public sealed class SpeechSettingsService(
             fromSource is not null,
             fromSource is not null && shared.LocalServiceMissing(fromSource),
             options.Value.Speech.SettingsOnly,
-            await CloudQuestionsAsync(cancellationToken));
+            verdict?.Questions is { Count: > 0 } questions ? questions : null,
+            verdict?.Agreed is { Count: > 0 } agreed ? agreed : null);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
@@ -101,9 +101,6 @@ public sealed class SpeechSettingsService(
         installTrigger.Request();
         return UpdateSpeechSettingsResult.Updated;
     }
-
-    private async Task<IReadOnlyList<SpeechCloudQuestion>?> CloudQuestionsAsync(CancellationToken cancellationToken) =>
-        consent is not null && await consent.PendingAsync(cancellationToken) is { Count: > 0 } questions ? questions : null;
 
     private async Task<SpeechCleanupServiceState> CleanupServiceAsync(CancellationToken cancellationToken)
     {

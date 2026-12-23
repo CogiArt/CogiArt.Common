@@ -22,8 +22,7 @@ public sealed class SpeechSectionSource(
     {
         var own = await repository.FindAsync(cancellationToken);
         var settings = target.Resolve(own);
-        var model = await cloudProviders.EffectiveRecognitionModelAsync(
-            settings.RecognitionModel, target.LocalAvailable, cancellationToken);
+        var model = settings.RecognitionModel;
         return JsonSerializer.SerializeToUtf8Bytes(
             new SharedSpeechSettings(
                 settings.Engine, settings.SpokenReplies, settings.ReplyVoice, settings.AiCorrection, settings.Cleanup,

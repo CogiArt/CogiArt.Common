@@ -88,7 +88,7 @@ public sealed class LlmProviderFactory(
         }
 
         var provider = Build(stored!, apiKey, httpClientFactory.CreateClient(LlmHttpClientNames.Llm));
-        return new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null, stored!.ProviderName);
+        return new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null, stored!.ProviderName, stored!.BaseUrl);
     }
 
     private ILLMProvider Build(LlmProviderSetting stored, string? apiKey, HttpClient httpClient)

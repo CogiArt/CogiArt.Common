@@ -17,8 +17,12 @@ public sealed class LlmSpeechCorrectionModel(ConfiguredLlm llm) : ISpeechCorrect
 {
     public string ModelId => llm.ApiModelId;
 
-    public string? CloudService =>
-        AppLinkLocalModelRule.IsLocal(llm.LocalCandidateBaseUrl) ? null : llm.ProviderName is { } provider ? $"{provider} ({llm.ApiModelId})" : llm.ApiModelId;
+    public SpeechCloudService? CloudService =>
+        AppLinkLocalModelRule.IsLocal(llm.LocalCandidateBaseUrl)
+            ? null
+            : new SpeechCloudService(
+                llm.ProviderName ?? llm.ApiModelId,
+                Uri.TryCreate(llm.ProviderAddress, UriKind.Absolute, out var address) ? address.Authority : string.Empty);
 
     public bool MasksText => false;
 

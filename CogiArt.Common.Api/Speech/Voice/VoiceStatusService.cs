@@ -33,15 +33,15 @@ public sealed class VoiceStatusService(
     public async Task<VoiceStatus> GetAsync(CancellationToken cancellationToken)
     {
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
-        if (settings.Engine != SpeechEngine.LocalStt)
-        {
-            return new VoiceStatus(false, SpeechFailureKind.NotConfigured, settings.SpokenReplies, settings.ReplyVoice, models.Current);
-        }
-
         if (!target.LocalAvailable)
         {
             return new VoiceStatus(
                 false, SpeechFailureKind.NoLocalService, settings.SpokenReplies, settings.ReplyVoice, SpeechModelInstallState.NotNeeded);
+        }
+
+        if (settings.Engine != SpeechEngine.LocalStt)
+        {
+            return new VoiceStatus(false, SpeechFailureKind.NotConfigured, settings.SpokenReplies, settings.ReplyVoice, models.Current);
         }
 
         var refresh = inventory.RefreshAsync(cancellationToken);

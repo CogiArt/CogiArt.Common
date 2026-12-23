@@ -15,7 +15,7 @@ public interface ISpeechCorrectionModel
     /// The name of the service when the text leaves this machine or network for it, masked or not; null when it stays. A model that
     /// does not say counts as such a service.
     /// </summary>
-    string? CloudService => ModelId;
+    SpeechCloudService? CloudService => new(ModelId);
 
     /// <summary>True when the text is masked on its way to the model (a cloud model); then no name of the name source goes along.</summary>
     bool MasksText { get; }

@@ -41,14 +41,14 @@ public sealed class SpeechSynthesisService(
     public async Task<SpeechSynthesisResult> SynthesizeAsync(string text, string language, CancellationToken cancellationToken)
     {
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
-        if (settings.Engine != SpeechEngine.LocalStt)
-        {
-            return Logged(SpeechSynthesisResult.Failed(SpeechFailureKind.NotConfigured), TimeSpan.Zero, 0, settings.ReplyVoice);
-        }
-
         if (!target.LocalAvailable)
         {
             return Logged(SpeechSynthesisResult.Failed(SpeechFailureKind.NoLocalService), TimeSpan.Zero, 0, settings.ReplyVoice);
+        }
+
+        if (settings.Engine != SpeechEngine.LocalStt)
+        {
+            return Logged(SpeechSynthesisResult.Failed(SpeechFailureKind.NotConfigured), TimeSpan.Zero, 0, settings.ReplyVoice);
         }
 
         var prepared = preparer.Prepare(text, language);

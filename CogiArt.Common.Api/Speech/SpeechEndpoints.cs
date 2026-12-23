@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net.Mime;
@@ -90,6 +91,23 @@ public static class SpeechEndpoints
                     }
 
                     await CloudConsentLog.RecordAsync(http);
+                    Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
+                    return Results.NoContent();
+                })
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
+            KcEndpointKind.Write);
+
+        configure(
+            routes.MapDelete(SpeechRoutes.CloudConsent, async (
+                    [FromBody] SpeechCloudQuestion answer, HttpContext http, SharedSpeechConsentService service,
+                    CancellationToken cancellationToken) =>
+                {
+                    if (!await service.WithdrawAsync(answer, cancellationToken))
+                    {
+                        return Results.NotFound();
+                    }
+
+                    Log(http).LogInformation("Cloud use withdrawn: {Kind} at {Host}", answer.Kind, answer.Host);
                     return Results.NoContent();
                 })
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
@@ -147,6 +165,9 @@ public static class SpeechEndpoints
 
         return routes;
     }
+
+    private static ILogger Log(HttpContext http) =>
+        http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("CogiArt.Common.Api.Speech.CloudConsent");
 
     private static async Task<IResult> UpdateSettingsAsync(
         HttpRequest request, SpeechSettingsService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)

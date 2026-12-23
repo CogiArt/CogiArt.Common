@@ -10,8 +10,4 @@ namespace CogiArt.Common.Api.Speech.Cloud;
 /// <param name="ServiceName">The name the owner knows the provider by</param>
 /// <param name="ApiModelId">The id of the model at the provider</param>
 /// <param name="LanguageField">The form field the provider takes the language in</param>
-public sealed record CloudSpeechModel(string Id, string ProviderId, string ServiceName, string ApiModelId, string LanguageField)
-{
-    /// <summary>What the owner agrees to: the provider and its model.</summary>
-    public string ConsentName => $"{ServiceName} ({ApiModelId})";
-}
+public sealed record CloudSpeechModel(string Id, string ProviderId, string ServiceName, string ApiModelId, string LanguageField);

@@ -131,6 +131,7 @@ public class SharedSpeechTests
     public async Task A_source_without_a_local_service_shares_the_cloud_model_it_really_uses()
     {
         _own.Stored!.Engine = SpeechEngine.LocalStt;
+        _own.Stored.RecognitionModel = CloudModel;
 
         var bytes = await Source(TestSpeechTarget.WithoutLocalStt()).ReadAsync(CancellationToken.None);
 
@@ -175,5 +176,6 @@ public class SharedSpeechTests
     private SharedSpeechSettingsRepository Repository(LocalSpeechTarget target) =>
         new(_own, new SharedSpeechReader(_content, target), new SharedSpeechGate(
             target, new SpeechCloudConsents(_content, new FakeSharedSectionStore(_content)), new NoSpeechCorrectionModel(),
-            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions())));
+            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions()),
+            new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId) { Handler = new HttpClientHandler() }));
 }

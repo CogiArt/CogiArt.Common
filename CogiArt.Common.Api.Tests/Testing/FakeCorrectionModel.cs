@@ -23,7 +23,7 @@ internal sealed partial class FakeCorrectionModel(
 
     public string ModelId => Id;
 
-    public string? CloudService { get; set; } = Id;
+    public SpeechCloudService? CloudService { get; set; } = new(Id);
 
     public bool MasksText => maskedNames.Length > 0;
 
