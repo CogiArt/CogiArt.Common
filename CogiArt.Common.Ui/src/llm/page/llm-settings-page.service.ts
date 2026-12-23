@@ -22,6 +22,8 @@
  * The update of one provider (syncProviderModels, which the provider card starts right after a key was saved) works the same
  * way and shares the one-at-a-time rule, but while an update runs it gives the text "an update already runs" instead of nothing,
  * so the owner learns why the models of the new key did not come.
+ * The model fetch after an import runs on its own; why it failed for a provider (the request, or the update skipped it) stays
+ * in fetchFailures until a later update reaches the provider, or the provider is saved or deleted.
  * A failure gives the i18n key. The log of the updates loads on its own, when the page asks for it, and its failure does not
  * count as a failure of the three lists. Whether the IT locked the AI providers (a company server) loads on its own as well, when
  * the page asks for it; a failed load counts as not locked in the UI only (the API still refuses every provider change).
@@ -50,6 +52,7 @@
  * or deleted; also true once a provider change answered the lock (until the page ends)
  * @param allowKeyOverPlainHttp - The app's switch for a key over plain http to another computer, from the administration
  * answer; null until it answered (the address rule of the forms then stays strict and the readiness does not judge the address)
+ * @param fetchFailures - Per provider id the i18n key of why the model fetch after an import failed
  * @param loading - True while any of the three lists loads
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
  * @param defaultModelProblem - Why the default model cannot be used; null when it can or while providers or models are
@@ -78,6 +81,8 @@ import { LlmModel } from '../shared/llm-model.interface';
 import { LlmProvider } from '../shared/llm-provider.interface';
 import { ModelSyncLogEntry } from '../shared/model-sync-log-entry.interface';
 import { ModelSyncResult } from '../shared/model-sync-result.interface';
+import { ModelSyncProviderResult } from '../shared/model-sync-provider-result.interface';
+import { skippedTextKey } from '../shared/model-sync-text-keys.helper';
 import { ProviderCandidate } from '../shared/provider-candidate.interface';
 import { ProviderAddForm } from '../shared/provider-add-form.interface';
 import { ProviderForm } from '../shared/provider-form.interface';
@@ -104,6 +109,10 @@ import { ProviderDiscoveryOutcome } from '../shared/provider-discovery-outcome.i
 import { ProviderSaveOutcome } from '../shared/provider-save-outcome.interface';
 
 const NO_WEB_SEARCH: WebSearchAvailability = 'NotAvailable';
+const PARTLY_TESTED = 'TestLimitReached';
+
+const fetchFailureKey = (provider: ModelSyncProviderResult): string | null =>
+  provider.skipped === null || provider.skipped === PARTLY_TESTED ? null : skippedTextKey(provider.skipped);
 
 const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
   result.sessionEnded || result.handledByApp === true
@@ -147,6 +156,9 @@ export class LlmSettingsPageService {
 
   private readonly sourceCardTitleKey = signal<string | null>(null);
 
+  private readonly failedFetches = signal<ReadonlyMap<string, string>>(new Map());
+
+  readonly fetchFailures = this.failedFetches.asReadonly();
   readonly managedSource = this.linkedSource.asReadonly();
 
   readonly providers = this.providerList.value;
@@ -212,7 +224,10 @@ export class LlmSettingsPageService {
       this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
       PROVIDER_UPDATE_ERROR_KEYS,
       () => this.reloadProvidersAndModels(),
-    ).pipe(map(outcomeOf));
+    ).pipe(
+      map(outcomeOf),
+      tap((outcome) => (outcome.saved ? this.setFetchFailure(provider.providerId, null) : undefined)),
+    );
   }
 
   addProvider(form: ProviderAddForm): Observable<ProviderSaveOutcome> {
@@ -266,7 +281,9 @@ export class LlmSettingsPageService {
   }
 
   deleteProvider(providerId: string): Observable<string | null> {
-    return this.write(this.llm.deleteProvider(providerId), PROVIDER_DELETE_ERROR_KEYS, () => this.reloadProvidersAndModels());
+    return this.write(this.llm.deleteProvider(providerId), PROVIDER_DELETE_ERROR_KEYS, () => this.reloadProvidersAndModels()).pipe(
+      tap((key) => (key === null ? this.setFetchFailure(providerId, null) : undefined)),
+    );
   }
 
   addModel(request: AddLlmModelRequest): Observable<string | null> {
@@ -305,7 +322,12 @@ export class LlmSettingsPageService {
     return defer(() => {
       this.syncRunning.set(true);
       return call.pipe(
-        tap(() => this.reloadModelsAndSyncLog()),
+        tap((result) => {
+          result.providers
+            .filter((provider) => fetchFailureKey(provider) === null)
+            .forEach((provider) => this.setFetchFailure(provider.providerId, null));
+          this.reloadModelsAndSyncLog();
+        }),
         map((result): ModelSyncOutcome => ({ result, errorKey: null, sessionEnded: false })),
         catchError((error: unknown) => {
           const status = statusOf(error);
@@ -339,8 +361,21 @@ export class LlmSettingsPageService {
 
   private fetchModels(providerIds: readonly string[]): void {
     from(providerIds)
-      .pipe(concatMap((providerId) => this.syncProviderModels(providerId)))
-      .subscribe();
+      .pipe(concatMap((providerId) => this.syncProviderModels(providerId).pipe(map((outcome) => ({ providerId, outcome })))))
+      .subscribe(({ providerId, outcome }) => {
+        if (outcome.sessionEnded) return;
+        const skipped = outcome.result?.providers.find((provider) => provider.providerId === providerId);
+        this.setFetchFailure(providerId, outcome.errorKey ?? (skipped ? fetchFailureKey(skipped) : null));
+      });
+  }
+
+  private setFetchFailure(providerId: string, reasonKey: string | null): void {
+    this.failedFetches.update((failures) => {
+      const next = new Map(failures);
+      if (reasonKey === null) next.delete(providerId);
+      else next.set(providerId, reasonKey);
+      return next;
+    });
   }
 
   private importProvider(candidate: ProviderCandidate): Observable<CandidateImportResult> {

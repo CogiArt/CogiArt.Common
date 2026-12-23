@@ -18,6 +18,7 @@
  * update may have made a model the default), the card tells the app that the AI step may be done (KC_LLM_HOOKS.afterAiStep, e.g. a
  * setup guide that may open now); never while the result dialog is still open. A confirmation (deleted) goes to KC_NOTIFIER.success when
  * the app offers one. Dialogs open through KC_DIALOG_OPENER.
+ * Why the models of an imported provider could not be fetched stands below its address.
  * A shared provider (managed at a linked source) is read-only: no pencil, no trash, a note with the source's name that links to it,
  * and an unreadable key is plain text.
  * While the provider settings are locked (KcLlmOptions.ProviderSettingsLocked on the server), the card shows only the list and a note: no plus, no magnifier,

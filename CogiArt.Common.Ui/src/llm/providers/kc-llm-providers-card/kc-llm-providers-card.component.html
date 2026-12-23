@@ -59,6 +59,9 @@
                   }
                 </small>
               }
+              @if (page.fetchFailures().get(provider.providerId); as reason) {
+                <small class="fetch-failed" role="status">{{ 'ai-settings.provider.fetch-failed' | translate: { reason: (reason | translate) } }}</small>
+              }
               @if (provider.keyUnreadable) {
                 @if (page.providerSettingsLocked() || provider.isShared) {
                   <small class="key-unreadable-note">{{ 'ai-settings.provider.key-unreadable' | translate }}</small>

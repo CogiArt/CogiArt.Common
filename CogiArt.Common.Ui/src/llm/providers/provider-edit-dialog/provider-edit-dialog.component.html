@@ -87,9 +87,14 @@
         #address
         [value]="baseUrl()"
         [attr.maxlength]="addressMaxLength"
-        aria-describedby="kc-provider-edit-address-hint"
+        aria-describedby="kc-provider-edit-address-hint kc-provider-edit-address-plain"
         (input)="baseUrl.set(address.value)"
       />
+      <div class="form-text" id="kc-provider-edit-address-plain" role="status">
+        @if (unencrypted()) {
+          {{ 'ai-settings.provider.address-unencrypted' | translate }}
+        }
+      </div>
       @if (provider()?.baseUrl === null) {
         <div class="form-text" id="kc-provider-edit-address-hint">{{ 'ai-settings.provider.address-required-hint' | translate }}</div>
       } @else {

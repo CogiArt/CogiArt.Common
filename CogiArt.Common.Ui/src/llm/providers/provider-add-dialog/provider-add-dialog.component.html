@@ -50,9 +50,14 @@
         #address
         [value]="baseUrl()"
         [attr.maxlength]="addressMaxLength"
-        aria-describedby="kc-provider-add-address-hint kc-provider-add-error"
+        aria-describedby="kc-provider-add-address-hint kc-provider-add-error kc-provider-add-address-plain"
         (input)="baseUrl.set(address.value)"
       />
+      <div class="form-text" id="kc-provider-add-address-plain" role="status">
+        @if (unencrypted()) {
+          {{ 'ai-settings.provider.address-unencrypted' | translate }}
+        }
+      </div>
       <kc-explanation
         explanationId="kc-provider-add-address-hint"
         [explainTopic]="'ai-providers'"

@@ -20,6 +20,7 @@
  * @param apiKey - The text of the key field; never kept after a save
  * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
  * @param baseUrl - The text of the address field
+ * @param unencrypted - That address is plain http to another computer of the network; a sentence says what that means
  * @param apiVersion - The text of the API version field
  * @param priorityText - The text of the priority field; parsed when it is sent
  * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed
@@ -40,7 +41,7 @@ import { PROVIDER_ADDRESS_REQUIRED_KEY } from '../../shared/llm-error-keys.const
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderSaveOutcome } from '../../shared/provider-save-outcome.interface';
 import { LlmLimits } from '../../shared/llm-limits.constants';
-import { endpointChanged } from '../../shared/provider-address.helper';
+import { endpointChanged, isUnencryptedNetworkAddress } from '../../shared/provider-address.helper';
 import { parsePriority, providerAddressErrorKey, providerCommonErrorKey } from '../../shared/provider-entry.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { LlmProvider } from '../../shared/llm-provider.interface';
@@ -101,6 +102,7 @@ export class KcLlmProviderEditDialogComponent {
 
   readonly showKeyDeleteHint = computed(() => this.provider()?.hasApiKey === true && !this.requiresApiKey());
   readonly keyTyped = computed(() => this.requiresApiKey() && !this.clearKey() && this.apiKey().trim() !== '');
+  readonly unencrypted = computed(() => isUnencryptedNetworkAddress(this.baseUrl()));
   readonly addressHintKey = computed(() =>
     this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
   );

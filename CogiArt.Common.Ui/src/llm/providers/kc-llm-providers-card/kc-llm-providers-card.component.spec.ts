@@ -678,6 +678,34 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(host.querySelector('.locked-note')).toBeNull();
     });
   });
+
+  it('shows at the provider why its models were not fetched after the discovery', async () => {
+    await open([providerOf({ providerId: 'ollama', providerName: 'Ollama' })]);
+    const page = TestBed.inject(LlmSettingsPageService);
+    page
+      .importProviders([
+        {
+          providerId: 'ollama',
+          providerName: 'Ollama',
+          baseUrl: 'http://localhost:11434/v1/',
+          apiVersion: null,
+          requiresApiKey: false,
+          docsUrl: null,
+          source: 'catalog',
+          connectivity: 'Reachable',
+        },
+      ])
+      .subscribe();
+    http.expectOne({ method: 'POST', url: '/api/llm/providers' }).flush(null, NO_CONTENT);
+    http.expectOne('/api/llm/providers/ollama/models/sync').flush(null, { status: 500, statusText: 'x' });
+    http
+      .match((request) => request.method === 'GET')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush(request.request.url === '/api/llm/providers' ? [providerOf({ providerId: 'ollama', providerName: 'Ollama' })] : []));
+    await settle(fixture);
+
+    expect(textOf(rows()[0].querySelector('.fetch-failed'))).toBe('The models were not fetched: That did not work. Please try again.');
+  });
 });
 
 describe('KcLlmProvidersCardComponent with the real edit dialog', () => {

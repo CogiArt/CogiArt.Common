@@ -10,7 +10,8 @@
  * stays on this computer or in a private network (10/8, 172.16/12, 192.168/16, fc00::/7); such a provider is taken to need no
  * key when it is added, which changes nothing about what is allowed. isThisComputer: localhost,
  * 127.x.x.x or [::1], i.e. the computer running the app (the texts say so; the name stays for the callers).
- * storedAddressLength: the length the server counts, because it appends a trailing slash.
+ * isUnencryptedNetworkAddress: plain http to another computer of a private network (the forms say that the text can be read
+ * on the way; it changes nothing about what is allowed). storedAddressLength: the length the server counts, because it appends a trailing slash.
  * @param storedBaseUrl - The address stored today; null when there is none
  * @param typedBaseUrl - What the owner typed (blank = keep the stored address)
  * @param value - The address of a provider as typed
@@ -95,4 +96,9 @@ export function endpointChanged(storedBaseUrl: string | null, typedBaseUrl: stri
     return true;
   }
   return stored.protocol !== typed.protocol || stored.hostname !== typed.hostname || stored.port !== typed.port;
+}
+
+export function isUnencryptedNetworkAddress(value: string): boolean {
+  const url = parse(value);
+  return url !== null && url.protocol === HTTP && !isThisComputer(url.hostname) && isLocalNetworkAddress(value);
 }

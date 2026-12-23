@@ -1404,4 +1404,66 @@ describe('LlmSettingsPageService', () => {
       expect(service.providerSettingsLocked()).toBe(true);
     });
   });
+
+  describe('the model fetch after an import', () => {
+    const SYNC_URL = '/api/llm/providers/ollama/models/sync';
+    const found: ProviderCandidate = {
+      providerId: 'ollama',
+      providerName: 'Ollama',
+      baseUrl: 'http://localhost:11434/v1/',
+      apiVersion: null,
+      requiresApiKey: false,
+      docsUrl: null,
+      source: 'catalog',
+      connectivity: 'Reachable',
+    };
+    const reload = (): void => {
+      http.match((request) => request.method === 'GET').forEach((request) => request.flush([]));
+    };
+    const imported = (): TestRequest => {
+      service.importProviders([found]).subscribe();
+      one('POST', '/api/llm/providers').flush(null, NO_CONTENT);
+      const sync = one('POST', SYNC_URL);
+      reload();
+      return sync;
+    };
+    const skippedAnswer = (skipped: string | null): ModelSyncResult => ({
+      syncedAt: '2026-12-17T10:00:00Z',
+      providers: [{ providerId: 'ollama', newModelsCount: 0, failedModelsCount: 0, deactivatedModelsCount: 0, skipped, listIncomplete: false }],
+    });
+
+    it('keeps the reason at the provider when the request fails', () => {
+      reply(imported(), 500);
+      reload();
+
+      expect(service.fetchFailures().get('ollama')).toBe('errors.generic');
+    });
+
+    it('keeps the reason at the provider when the update skipped it', () => {
+      imported().flush(skippedAnswer('Unreachable'));
+      reload();
+
+      expect(service.fetchFailures().get('ollama')).toBe('ai-settings.sync.skipped.unreachable');
+    });
+
+    it('keeps nothing for a fetch that worked, that only reached the test limit, or for an ended session', () => {
+      imported().flush(skippedAnswer(null));
+      reload();
+      imported().flush(skippedAnswer('TestLimitReached'));
+      reload();
+      reply(imported(), 401);
+
+      expect(service.fetchFailures().size).toBe(0);
+    });
+
+    it('drops the reason once a later update reaches the provider', () => {
+      reply(imported(), 500);
+      reload();
+      service.syncModels().subscribe();
+      one('POST', '/api/llm/models/sync').flush(skippedAnswer(null));
+      reload();
+
+      expect(service.fetchFailures().size).toBe(0);
+    });
+  });
 });

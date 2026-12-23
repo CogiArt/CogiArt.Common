@@ -729,4 +729,30 @@ describe('KcLlmProviderAddDialogComponent', () => {
       expect(toastTexts()).toEqual([]);
     });
   });
+
+  describe('an address on the network without encryption', () => {
+    const SENTENCE = 'On your own network, but without encryption: anyone reading along on the network sees the text.';
+    const sentence = (): HTMLElement => field<HTMLElement>('kc-provider-add-address-plain');
+    const type = async (value: string): Promise<void> => {
+      typeInto(addressField(), value);
+      await settle(fixture);
+    };
+
+    it('says so under the address field for http to another computer of the network, and ties it to the field', async () => {
+      await open();
+      for (const address of ['http://192.168.1.20:11434/v1/', 'http://10.0.0.5/v1/', 'http://[fd12::1]:8080/v1/']) {
+        await type(address);
+        expect(textOf(sentence())).toBe(SENTENCE);
+      }
+      expect(addressField().getAttribute('aria-describedby')).toContain('kc-provider-add-address-plain');
+    });
+
+    it('says nothing for https, for this computer and for a public address', async () => {
+      await open();
+      for (const address of ['https://192.168.1.20/v1/', 'http://localhost:11434/v1/', 'http://127.0.0.1/v1/', 'http://api.example.org/v1/', '']) {
+        await type(address);
+        expect(textOf(sentence())).toBe('');
+      }
+    });
+  });
 });

@@ -5,6 +5,7 @@ import {
   isAbsoluteHttpUrl,
   isAllowedProviderAddress,
   isThisComputer,
+  isUnencryptedNetworkAddress,
   storedAddressLength,
 } from './provider-address.helper';
 
@@ -121,5 +122,16 @@ describe('storedAddressLength', () => {
     expect(storedAddressLength('https://a.example.org')).toBe('https://a.example.org/'.length);
     expect(storedAddressLength('https://a.example.org/')).toBe('https://a.example.org/'.length);
     expect(storedAddressLength('  https://a.example.org  ')).toBe('https://a.example.org/'.length);
+  });
+});
+
+describe('isUnencryptedNetworkAddress', () => {
+  it('is true for http to another computer of a private network only', () => {
+    expect(isUnencryptedNetworkAddress(' http://192.168.1.20:11434/v1/ ')).toBe(true);
+    expect(isUnencryptedNetworkAddress('http://172.16.0.9/')).toBe(true);
+    expect(isUnencryptedNetworkAddress('https://192.168.1.20/')).toBe(false);
+    expect(isUnencryptedNetworkAddress('http://localhost:11434/')).toBe(false);
+    expect(isUnencryptedNetworkAddress('http://example.org/')).toBe(false);
+    expect(isUnencryptedNetworkAddress('not an address')).toBe(false);
   });
 });

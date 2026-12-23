@@ -22,6 +22,7 @@
  * @param apiKey - The text of the key field; never kept after a save
  * @param keyTyped - A key is typed that the save will store
  * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it, else on without a key
+ * @param unencrypted - The typed address is plain http to another computer of the network; a sentence says what that means
  * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
  */
@@ -35,7 +36,7 @@ import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderSaveOutcome } from '../../shared/provider-save-outcome.interface';
 import { LlmLimits } from '../../shared/llm-limits.constants';
 import { parsePriority, providerAddErrorKey } from '../../shared/provider-entry.helper';
-import { isLocalNetworkAddress } from '../../shared/provider-address.helper';
+import { isLocalNetworkAddress, isUnencryptedNetworkAddress } from '../../shared/provider-address.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER } from '../../../core';
@@ -84,6 +85,7 @@ export class KcLlmProviderAddDialogComponent {
 
   readonly identity = computed(() => apiKeyIdentity(this.providerId().trim()));
   readonly keyTyped = computed(() => this.requiresApiKey() && this.apiKey().trim() !== '');
+  readonly unencrypted = computed(() => isUnencryptedNetworkAddress(this.baseUrl()));
   readonly addressHintKey = computed(() =>
     this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
   );
