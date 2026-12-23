@@ -58,6 +58,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         configure?.Invoke(probe);
         var llmEnabled = probe.Llm.Enabled;
         var speechEnabled = probe.Speech.Enabled;
+        var speechSettingsOnly = probe.Speech.SettingsOnly;
         var mcpEnabled = probe.Mcp.Enabled;
         var authEnabled = probe.Auth.Enabled;
         var devicesEnabled = probe.Devices.Enabled;
@@ -78,6 +79,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(
                 value => !value.Speech.Enabled || KcSpeechOptions.AreAdditionalModelIdsValid(value.Speech.AdditionalModelIds),
                 KcSpeechOptions.InvalidAdditionalModelIdMessage)
+            .Validate(value => value.Speech.SettingsOnly == speechSettingsOnly, KcSpeechOptions.SettingsOnlyOutsideCallbackMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
@@ -171,7 +173,7 @@ public static class CogiArtCommonServiceCollectionExtensions
 
         if (speechEnabled)
         {
-            services.AddCogiArtCommonSpeech<TContext>();
+            services.AddCogiArtCommonSpeech<TContext>(speechSettingsOnly);
         }
 
         if (mcpEnabled)

@@ -52,6 +52,15 @@ public sealed partial class KcSpeechOptions
     /// </summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// True for an app that only holds the speech settings and the glossary (for linked apps): no recognition and no read-aloud route
+    /// is mapped and no speech model is installed. Set it in the <c>AddCogiArtCommon</c> callback.
+    /// </summary>
+    public bool SettingsOnly { get; set; }
+
+    public const string SettingsOnlyOutsideCallbackMessage =
+        "CogiArtCommonOptions.Speech.SettingsOnly must be set in the AddCogiArtCommon callback.";
+
     public const string MissingAppCorrectionResolverMessage =
         "Speech RequireAppCorrectionResolver is set, but no ISpeechCorrectionModelResolver of the app is registered: the library's default would decide the correction model.";
 

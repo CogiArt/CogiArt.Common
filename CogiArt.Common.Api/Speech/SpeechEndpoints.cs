@@ -49,7 +49,8 @@ namespace CogiArt.Common.Api.Speech;
 /// Enums are read and written with
 /// the app's JSON options (the app registers <c>JsonStringEnumConverter</c>). The library sets no policy: the app's callback attaches
 /// its own to each endpoint by its <see cref="KcEndpointKind"/>. It maps only when the speech area is on
-/// (<see cref="KcSpeechOptions.Enabled"/>), else it stops with <see cref="KcSpeechOptions.AreaNotEnabledMessage"/>.
+/// (<see cref="KcSpeechOptions.Enabled"/>), else it stops with <see cref="KcSpeechOptions.AreaNotEnabledMessage"/>. With
+/// <see cref="KcSpeechOptions.SettingsOnly"/> the transcription and synthesis routes are not mapped.
 /// </summary>
 public static class SpeechEndpoints
 {
@@ -60,7 +61,8 @@ public static class SpeechEndpoints
         Action<IEndpointConventionBuilder, KcEndpointKind> configure)
     {
         configure = KcOwnerEndpoints.Marked(configure);
-        if (!routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Speech.Enabled)
+        var speech = routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Speech;
+        if (!speech.Enabled)
         {
             throw new InvalidOperationException(KcSpeechOptions.AreaNotEnabledMessage);
         }
@@ -75,10 +77,13 @@ public static class SpeechEndpoints
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
-        configure(
-            routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
-            KcEndpointKind.Write);
+        if (!speech.SettingsOnly)
+        {
+            configure(
+                routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync)
+                    .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
+                KcEndpointKind.Write);
+        }
 
         configure(
             routes.MapGet(SpeechRoutes.Status, (SpeechStatusService service, CancellationToken cancellationToken) =>
@@ -104,10 +109,13 @@ public static class SpeechEndpoints
             routes.MapDelete(SpeechRoutes.GlossaryEntry, DeleteGlossaryEntryAsync),
             KcEndpointKind.Destructive);
 
-        configure(
-            routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
-            KcEndpointKind.Write);
+        if (!speech.SettingsOnly)
+        {
+            configure(
+                routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync)
+                    .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
+                KcEndpointKind.Write);
+        }
 
         configure(
             routes.MapGet(SpeechRoutes.Voice, (VoiceStatusService service, CancellationToken cancellationToken) =>

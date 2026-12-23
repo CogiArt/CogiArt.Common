@@ -26,11 +26,12 @@ namespace CogiArt.Common.Api.Speech;
 /// <see cref="ICloudSpeechProviderSource"/> gets its default only when the app registered none; so do the ports of the post-processing
 /// (<see cref="ISpeechCorrectionModelResolver"/> and <see cref="ISpeechPostProcessModelResolver"/>: no model, <see cref="ISpeechGlossaryNameSource"/>: no names, <see cref="ILlmUsageMeter"/>:
 /// no budget) and of the voice (<see cref="ISpokenTextFilter"/>: no filter). The background installation of the speech models
-/// (<see cref="SpeechModelInstallService"/>) is a hosted service of the area, so it runs in every host that has the area.
+/// (<see cref="SpeechModelInstallService"/>) is a hosted service of the area, so it runs in every host that has the area, except one that
+/// only holds the settings (<see cref="KcSpeechOptions.SettingsOnly"/>).
 /// </summary>
 internal static class SpeechServiceCollectionExtensions
 {
-    internal static IServiceCollection AddCogiArtCommonSpeech<TContext>(this IServiceCollection services)
+    internal static IServiceCollection AddCogiArtCommonSpeech<TContext>(this IServiceCollection services, bool settingsOnly)
         where TContext : DbContext
     {
         services.TryAddScoped<ICloudSpeechProviderSource, NoCloudSpeechProviders>();
@@ -55,7 +56,11 @@ internal static class SpeechServiceCollectionExtensions
         services.AddSingleton<SpeechModelInstallRetryHint>();
         services.AddSingleton<SpeechModelInventory>();
         services.AddScoped<SpeechModelInstaller>();
-        services.AddHostedService<SpeechModelInstallService>();
+        if (!settingsOnly)
+        {
+            services.AddHostedService<SpeechModelInstallService>();
+        }
+
         services.AddScoped<CloudSpeechProviders>();
         services.TryAddScoped<IAppLinkSharedContent, NoAppLinkSharedContent>();
         services.AddScoped<SharedSpeechReader>();
