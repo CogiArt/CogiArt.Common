@@ -36,8 +36,8 @@ export class DataMcpService {
     return this.http.post<CreatedMcpToken>(this.url(McpRoutes.TOKENS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.mcpTokenCreate, body.label) });
   }
 
-  revokeToken(tokenId: string): Observable<void> {
-    return this.http.delete<void>(this.url(mcpTokenRoute(tokenId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.mcpTokenRevoke) });
+  revokeToken(tokenId: string, label = ''): Observable<void> {
+    return this.http.delete<void>(this.url(mcpTokenRoute(tokenId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.mcpTokenRevoke, label) });
   }
 
   private url(route: string): string {

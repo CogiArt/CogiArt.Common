@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
@@ -18,7 +19,7 @@ namespace CogiArt.Common.Api.Llm.Audit;
 internal static class LlmUnprovenChangeLog
 {
     private const string Category = "CogiArt.Common.Api.Llm.UnprovenChange";
-    private const string Message = "An AI setting was changed without an own proof: {Method} {Route}";
+    private const string Message = "An AI setting was changed without an own proof: {Route}";
 
     internal static async Task RecordAsync(HttpContext http)
     {
@@ -29,7 +30,7 @@ internal static class LlmUnprovenChangeLog
         }
 
         http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(Category)
-            .LogInformation(Message, http.Request.Method, http.Request.Path.Value);
+            .LogInformation(Message, OwnProofRouteKey.Of(http));
         await http.RequestServices.GetRequiredService<SignInEventRecorder>().RecordAsync(
             SignInEventKind.AiSettingChanged, SignInEventOutcome.Succeeded, null, SignInDeviceReader.Read(http),
             OwnerSessionFeature.Of(http)?.Id);

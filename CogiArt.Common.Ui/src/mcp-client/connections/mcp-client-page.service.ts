@@ -93,12 +93,12 @@ export class McpClientPageService {
     return this.write(this.api.changeEndpoint(connectionId, baseUrl.trim(), secret), connectionId);
   }
 
-  replaceSecret(connectionId: string, secret: string): Observable<McpClientWriteResult> {
-    return this.write(this.api.replaceSecret(connectionId, secret), null);
+  replaceSecret(connectionId: string, secret: string, name = ''): Observable<McpClientWriteResult> {
+    return this.write(this.api.replaceSecret(connectionId, secret, name), null);
   }
 
-  remove(connectionId: string): Observable<McpClientWriteResult> {
-    return this.write(this.api.deleteConnection(connectionId), null).pipe(
+  remove(connectionId: string, name = ''): Observable<McpClientWriteResult> {
+    return this.write(this.api.deleteConnection(connectionId, name), null).pipe(
       tap((result) => {
         const deleted = result.errorKey === null && !result.sessionEnded && result.handledByApp !== true;
         if (deleted && this.openToolsId() === connectionId) this.openToolsId.set(null);
@@ -115,7 +115,7 @@ export class McpClientPageService {
   }
 
   setPolicy(tool: McpClientTool, policy: McpClientToolPolicy): Observable<McpClientWriteResult> {
-    return this.write(this.api.setPolicy(tool.id, policy, tool.seenFingerprint), this.openToolsId());
+    return this.write(this.api.setPolicy(tool.id, policy, tool.seenFingerprint, tool.name), this.openToolsId());
   }
 
   private toolsOfOpen(): Observable<McpClientToolList> {

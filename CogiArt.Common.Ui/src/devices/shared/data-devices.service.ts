@@ -14,6 +14,8 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext } from '../../core';
+import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { CreatePairingCodeRequest } from './create-pairing-code-request.interface';
 import { CreatedPairingCode } from './created-pairing-code.interface';
 import { DeviceEvent } from './device-event.interface';
@@ -36,7 +38,7 @@ export class DataDevicesService {
   }
 
   createCode(body: CreatePairingCodeRequest): Observable<CreatedPairingCode> {
-    return this.http.post<CreatedPairingCode>(this.url(DevicesRoutes.PAIRING_CODE), body);
+    return this.http.post<CreatedPairingCode>(this.url(DevicesRoutes.PAIRING_CODE), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.devicePair, body.label) });
   }
 
   codeStatus(): Observable<PairingCodeStatus> {

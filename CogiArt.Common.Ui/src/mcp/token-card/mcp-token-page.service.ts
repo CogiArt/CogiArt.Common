@@ -53,8 +53,8 @@ export class McpTokenPageService {
     return this.write(this.api.createToken(body).pipe(map((created): McpWriteResult => ({ ...MCP_WRITE_OK, created }))));
   }
 
-  revokeToken(tokenId: string): Observable<McpWriteResult> {
-    return this.write(this.api.revokeToken(tokenId).pipe(map(() => MCP_WRITE_OK)));
+  revokeToken(tokenId: string, label = ''): Observable<McpWriteResult> {
+    return this.write(this.api.revokeToken(tokenId, label).pipe(map(() => MCP_WRITE_OK)));
   }
 
   private write(call: Observable<McpWriteResult>): Observable<McpWriteResult> {

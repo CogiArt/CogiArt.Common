@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Tests.Architecture;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Accounts;
 using Microsoft.AspNetCore.Routing;
@@ -598,6 +599,10 @@ public class OwnProofTests
             .ToList();
 
         demanding.ShouldNotBeEmpty();
+        var known = ActionRoutes();
+        demanding.Select(endpoint => endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0] + " " + endpoint.RoutePattern.RawText!.TrimStart('/'))
+            .Where(route => !known.Contains(route))
+            .ShouldBeEmpty("a route that demands a proof needs an action text in kc-own-proof-routes.constants.ts");
         foreach (var endpoint in demanding)
         {
             var path = "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "\\{[^}]+\\}", "6f9619ff-8b86-d011-b42d-00c04fc964ff");
@@ -674,6 +679,26 @@ public class OwnProofTests
 
         (second > first).ShouldBe(longer, $"{first} then {second}");
     }
+
+    [Test]
+    public async Task The_server_log_names_the_route_of_a_proven_and_of_a_refused_action_never_the_address_typed()
+    {
+        await EnrolledAsync();
+        _logs.Clear();
+
+        await SendAsync(HttpMethod.Post, Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings", new { }, Proof(AuthTestHost.Password, NextCode()));
+        await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+
+        _logs.Messages.ShouldContain("Own proof accepted: POST api/app-link/clients/{clientId:guid}/shared-settings");
+        _logs.Messages.ShouldContain("Own proof refused: POST api/app-link/codes");
+    }
+
+    private static IReadOnlySet<string> ActionRoutes() =>
+        Regex.Matches(
+                File.ReadAllText(Path.Combine(RepositoryPaths.RepositoryRoot(), "CogiArt.Common.Ui", "src", "auth", "own-proof", "kc-own-proof-routes.constants.ts")),
+                "'((?:GET|POST|PUT|DELETE) [^']+)'")
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
 
     private static object BodyFor(string path) => path == McpPolicy ? new { policy = 1, fingerprint = "f" } : new { };
 

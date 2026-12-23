@@ -6,6 +6,7 @@ using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
 namespace CogiArt.Common.Api.Auth.OwnProof;
 
@@ -20,10 +21,14 @@ namespace CogiArt.Common.Api.Auth.OwnProof;
 /// <param name="events">The sign-in log</param>
 /// <param name="flood">The flood limit</param>
 /// <param name="time">The clock</param>
+/// <param name="logger">Names the route of a proven and of a refused action</param>
 public sealed class OwnProofGate(
     IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, StepUpCodeCheck check, SignInEventRecorder events,
-    OwnProofFloodGate flood, TimeProvider time)
+    OwnProofFloodGate flood, TimeProvider time, ILogger<OwnProofGate> logger)
 {
+    private const string AcceptedMessage = "Own proof accepted: {Route}";
+    private const string RefusedMessage = "Own proof refused: {Route}";
+
     /// <returns>Null when the request carries a right proof, otherwise the answer</returns>
     public async Task<IResult?> RefusalAsync(HttpContext http)
     {
@@ -64,6 +69,7 @@ public sealed class OwnProofGate(
             session.AuthMethod == OwnerAuthMethod.Linked);
         if (await check.CheckAsync(owner, attempt, time.GetUtcNow().UtcDateTime) is { } failed)
         {
+            logger.LogInformation(RefusedMessage, OwnProofRouteKey.Of(http));
             return Marked(http, failed.Result == SecondFactorResult.Locked
                 ? AuthResults.TooManyAttempts(http, failed.RetryAfter ?? TimeSpan.Zero)
                 : failed.Result == SecondFactorResult.CodeUsed
@@ -73,6 +79,7 @@ public sealed class OwnProofGate(
 
         await events.RecordAsync(
             SignInEventKind.ActionConfirmed, SignInEventOutcome.Succeeded, StepUpCodeCheck.MethodOf(attempt), device, session.Id);
+        logger.LogInformation(AcceptedMessage, OwnProofRouteKey.Of(http));
         return null;
     }
 

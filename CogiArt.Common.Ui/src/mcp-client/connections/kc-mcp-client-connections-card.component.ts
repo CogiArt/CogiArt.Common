@@ -296,7 +296,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     dialog.result.then(
       () => {
         focusCardHeading(this.focusRoot);
-        this.send(this.page.remove(connection.id), () => this.notifier.success?.(DELETED_KEY));
+        this.send(this.page.remove(connection.id, connection.name), () => this.notifier.success?.(DELETED_KEY));
       },
       () => this.busy.set(false),
     );

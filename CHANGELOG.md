@@ -9,6 +9,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (own proof: review fixes)
 
 - A sign-out closes the proof dialog and gives up waiting requests.
+- The server log names the route of a proven or refused action. Revoking and removing name their target in the dialog; pairing a device has its own words.
 - A code used already is named as such (`codeUsed`, only after the right password); it still counts as a failed attempt.
 - A request is proven once, also when several parts ask. `Auth.OwnProofPerAction` without `Auth.Enabled` stops the start.
 - A missing or given-up proof says "proof needed" everywhere, also when adding an AI provider (no longer "already exists"); an import

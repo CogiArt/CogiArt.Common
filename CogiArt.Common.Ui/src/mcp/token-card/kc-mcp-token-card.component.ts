@@ -222,7 +222,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   }
 
   private sendRevoke(token: McpToken): void {
-    this.send(this.page.revokeToken(token.id), () => this.notifier.success?.(REVOKED_KEY));
+    this.send(this.page.revokeToken(token.id, token.label), () => this.notifier.success?.(REVOKED_KEY));
   }
 
   private send(write: Observable<McpWriteResult>, onSuccess: (result: McpWriteResult) => void): void {

@@ -34,6 +34,7 @@ import {
   mcpClientToolsRoute,
 } from './mcp-client-routes.constants';
 import { McpClientSettings } from './mcp-client-settings.interface';
+import { MCP_CLIENT_POLICY_KEYS } from './mcp-client-text-keys.constants';
 import { McpClientToolPolicy } from './mcp-client-tool-policy.type';
 import { McpClientTool } from './mcp-client-tool.interface';
 
@@ -64,12 +65,12 @@ export class DataMcpClientService {
     return this.http.put<void>(this.url(mcpClientEndpointRoute(connectionId)), { baseUrl, token: secret }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionUpdate, ownProofTarget('', baseUrl)) });
   }
 
-  replaceSecret(connectionId: string, secret: string): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientSecretRoute(connectionId)), { token: secret }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionSecret) });
+  replaceSecret(connectionId: string, secret: string, name = ''): Observable<void> {
+    return this.http.put<void>(this.url(mcpClientSecretRoute(connectionId)), { token: secret }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionSecret, name) });
   }
 
-  deleteConnection(connectionId: string): Observable<void> {
-    return this.http.delete<void>(this.url(mcpClientConnectionRoute(connectionId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionDelete) });
+  deleteConnection(connectionId: string, name = ''): Observable<void> {
+    return this.http.delete<void>(this.url(mcpClientConnectionRoute(connectionId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionDelete, name) });
   }
 
   test(connectionId: string): Observable<McpClientCheckResult> {
@@ -84,8 +85,8 @@ export class DataMcpClientService {
     return this.http.get<readonly McpClientTool[]>(this.url(mcpClientToolsRoute(connectionId)));
   }
 
-  setPolicy(toolId: string, policy: McpClientToolPolicy, fingerprint: string | null): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientPolicyRoute(toolId)), { policy, fingerprint }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.toolPolicy) });
+  setPolicy(toolId: string, policy: McpClientToolPolicy, fingerprint: string | null, toolName = ''): Observable<void> {
+    return this.http.put<void>(this.url(mcpClientPolicyRoute(toolId)), { policy, fingerprint }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.toolPolicy, toolName, [MCP_CLIENT_POLICY_KEYS[policy]]) });
   }
 
   audit(page: number, pageSize: number, connectionId: string | null): Observable<McpClientAuditPage> {

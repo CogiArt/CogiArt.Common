@@ -75,7 +75,7 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
     this.entryFilled.set(false);
     const id = this.connection().id;
     const write: Observable<McpClientWriteResult> =
-      this.mode() === 'address' ? this.page.changeEndpoint(id, this.address(), secret) : this.page.replaceSecret(id, secret);
+      this.mode() === 'address' ? this.page.changeEndpoint(id, this.address(), secret) : this.page.replaceSecret(id, secret, this.connection().name);
     this.busy.set(true);
     this.result.set(null);
     write
