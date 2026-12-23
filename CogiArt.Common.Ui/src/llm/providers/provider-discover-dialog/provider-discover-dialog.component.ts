@@ -30,6 +30,7 @@
  * @param selectedIds - The ids of the chosen providers
  * @param results - What happened to each provider, in the order they were created; empty before the creating
  */
+import { kcDisplayAddress } from '../../../core/address/kc-display-address.helper';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -89,6 +90,7 @@ const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcLlmProviderDiscoverDialogComponent {
+  protected readonly displayAddress = kcDisplayAddress;
   private readonly page = inject(LlmSettingsPageService);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);

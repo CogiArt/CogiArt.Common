@@ -22,6 +22,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   "Write". Apps update their route tables. Questions and agreed services carry `host`.
 - The proof dialog and the default-model question show the host on a line of its own (`KcOwnProofAction.host`; `ownProofTarget` returns name and host apart); `POST api/app-link/source/default` expects `host`. Connecting a source names the host of the link code; a refused pairing code for a missing proof says so.
 - The bar says on the microphone that speech input needs the owner's permission and leads to the settings; the card shows the host, takes consent back and offers the cloud services where there is no local one.
+- Where the own choice goes to the same cloud provider and nobody agreed to its host, speech is off (also after taking consent back). Consents are kept over a disconnect. Hosts and addresses shown for a confirmation are in their ASCII form (`KcDisplayHost`, `kcDisplayAddress`). Disconnecting does not adopt a cloud model nobody agreed to.
+- `IAppLinkSharedSectionStore` has `ReadLocalAsync`; `ClearAsync` keeps the local sections.
 - An own cloud recognition choice is bound to the provider and its host. In an app linked to a source, another host (a background sync can change it) switches speech off until the owner agrees; existing own cloud choices are asked once.
 - `ISpeechCorrectionModel.CloudService` is now a `SpeechCloudService(Name, Host)`.
 

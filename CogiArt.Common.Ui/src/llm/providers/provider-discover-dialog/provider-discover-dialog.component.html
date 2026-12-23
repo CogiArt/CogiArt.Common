@@ -96,7 +96,7 @@
             />
             <label class="candidate-text" [for]="boxId">
               <span class="name">{{ candidate.providerName }}</span>
-              <small class="address">{{ candidate.baseUrl }}</small>
+              <small class="address">{{ displayAddress(candidate.baseUrl) }}</small>
             </label>
             <span class="candidate-state" [id]="boxId + '-state'">
               @if (candidate.source === webSource) {

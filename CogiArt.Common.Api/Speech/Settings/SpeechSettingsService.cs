@@ -93,6 +93,12 @@ public sealed class SpeechSettingsService(
         await repository.SaveAsync(
             input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, input.Cleanup, input.RecognitionModel,
             time.GetUtcNow().UtcDateTime, cancellationToken);
+        // The owner's explicit choice is the permission for this provider at its present host; no other write records one.
+        if (input.RecognitionModel is { } chosen && consent is not null)
+        {
+            await consent.RememberAsync(chosen, cancellationToken);
+        }
+
         if (input.PauseMs is { } pauseMs)
         {
             await repository.UpdatePauseAsync(pauseMs, cancellationToken);

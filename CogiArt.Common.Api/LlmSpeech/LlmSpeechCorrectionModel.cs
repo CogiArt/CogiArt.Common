@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Sync;
@@ -22,7 +23,7 @@ public sealed class LlmSpeechCorrectionModel(ConfiguredLlm llm) : ISpeechCorrect
             ? null
             : new SpeechCloudService(
                 llm.ProviderName ?? llm.ApiModelId,
-                Uri.TryCreate(llm.ProviderAddress, UriKind.Absolute, out var address) ? address.Authority : string.Empty);
+                KcDisplayHost.Of(llm.ProviderAddress));
 
     public bool MasksText => false;
 

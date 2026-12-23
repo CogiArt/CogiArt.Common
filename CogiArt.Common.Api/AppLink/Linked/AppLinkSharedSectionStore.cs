@@ -40,5 +40,12 @@ public sealed class AppLinkSharedSectionStore<TContext>(TContext context) : IApp
         context.Set<AppLinkSharedSection>().Where(row => row.Section == section).ExecuteDeleteAsync(cancellationToken);
 
     public Task ClearAsync(CancellationToken cancellationToken) =>
-        context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(cancellationToken);
+        context.Set<AppLinkSharedSection>().Where(row => row.Section != AppLinkLocalSections.SpeechCloudConsent)
+            .ExecuteDeleteAsync(cancellationToken);
+
+    public async Task<byte[]?> ReadLocalAsync(string section, CancellationToken cancellationToken) =>
+        await context.Set<AppLinkSharedSection>().AsNoTracking()
+            .Where(row => row.Section == section && row.State == AppLinkSharedSectionState.Held)
+            .Select(row => row.Content)
+            .FirstOrDefaultAsync(cancellationToken);
 }

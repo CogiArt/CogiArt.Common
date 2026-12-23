@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Profile;
@@ -27,7 +29,8 @@ public sealed class AppLinkSharedAdopter(
     ISpeechSettingsRepository? speechSettings = null,
     SharedGlossaryReader? sharedNames = null,
     ISpeechGlossaryRepository? names = null,
-    IOwnerProfileStore? profiles = null)
+    IOwnerProfileStore? profiles = null,
+    SharedSpeechConsentService? consent = null)
 {
     public async Task CopyAsync(CancellationToken cancellationToken)
     {
@@ -45,9 +48,17 @@ public sealed class AppLinkSharedAdopter(
 
         // What applies here now stays: reading aloud is the device's own switch, and what still waits for consent is not taken.
         var effective = await speechSettings.FindAsync(cancellationToken);
+        var model = effective?.RecognitionModel ?? shared.RecognitionModel;
+        // A cloud model nobody agreed to does not become the own choice.
+        if (CloudSpeechModels.Find(model) is not null && consent is not null
+            && (await consent.VerdictAsync(cancellationToken))?.Agreed.Any(agreed => agreed.Kind == SpeechCloudKinds.Recognition) != true)
+        {
+            model = SpeechModelIds.Recognition;
+        }
+
         await speechSettings.SaveAsync(
             effective?.Engine ?? shared.Engine, effective?.SpokenReplies ?? shared.SpokenReplies, shared.ReplyVoice,
-            effective?.AiCorrection ?? shared.AiCorrection, shared.Cleanup, effective?.RecognitionModel ?? shared.RecognitionModel,
+            effective?.AiCorrection ?? shared.AiCorrection, shared.Cleanup, model,
             time.GetUtcNow().UtcDateTime, cancellationToken);
         if (shared.PauseMs is { } pause)
         {

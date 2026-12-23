@@ -95,13 +95,33 @@ public class SharedSpeechConsentTests
     }
 
     [Test]
-    public async Task An_app_that_chose_the_same_provider_itself_is_asked_once_and_keeps_its_own_meanwhile()
+    public async Task An_own_choice_of_the_same_provider_nobody_agreed_to_leaves_speech_off()
     {
         _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, RecognitionModel = First.Id };
         Share(First.Id);
 
-        (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
+        (await FindAsync()).Engine.ShouldBe(SpeechEngine.None);
         (await Questions()).ShouldBe([Question(First)]);
+    }
+
+    [Test]
+    public async Task A_consent_taken_back_stops_speech_although_the_own_choice_is_the_same_provider()
+    {
+        await ChooseAsync(First.Id);
+        Share(First.Id);
+        (await FindAsync()).Engine.ShouldBe(SpeechEngine.LocalStt);
+
+        (await Gate().WithdrawAsync(Question(First), CancellationToken.None)).ShouldBeTrue();
+
+        (await FindAsync()).Engine.ShouldBe(SpeechEngine.None);
+    }
+
+    [Test]
+    public async Task Saving_alone_records_no_agreement()
+    {
+        await Repository().SaveAsync(SpeechEngine.LocalStt, null, null, null, null, First.Id, DateTime.UtcNow, CancellationToken.None);
+
+        (await Pending()).ShouldBe([Question(First)]);
     }
 
     [Test]
@@ -186,6 +206,15 @@ public class SharedSpeechConsentTests
     }
 
     [Test]
+    public async Task A_host_with_letters_of_another_script_is_named_in_its_ascii_form()
+    {
+        _address = "https://api.\u043Epenai.com/v1/";
+        Share(First.Id);
+
+        (await Questions()).ShouldHaveSingleItem().Host.ShouldStartWith("api.xn--");
+    }
+
+    [Test]
     public async Task An_own_local_choice_is_never_asked_about()
     {
         await ChooseAsync(SpeechModelIds.Recognition);
@@ -195,8 +224,12 @@ public class SharedSpeechConsentTests
         (await Pending()).ShouldBeEmpty();
     }
 
-    private Task ChooseAsync(string model) =>
-        Repository().SaveAsync(SpeechEngine.LocalStt, null, null, null, null, model, DateTime.UtcNow, CancellationToken.None);
+    // What the settings service does when the owner chooses.
+    private async Task ChooseAsync(string model)
+    {
+        await Repository().SaveAsync(SpeechEngine.LocalStt, null, null, null, null, model, DateTime.UtcNow, CancellationToken.None);
+        await Consents().RememberAsync(model, CancellationToken.None);
+    }
 
     private async Task<SpeechSetting> OwnAsync() => (await Repository().FindAsync(CancellationToken.None))!;
 

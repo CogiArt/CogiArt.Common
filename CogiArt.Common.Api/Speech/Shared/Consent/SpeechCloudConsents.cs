@@ -14,14 +14,16 @@ namespace CogiArt.Common.Api.Speech.Shared.Consent;
 /// <param name="store">Writes it; null in an app that is not linked</param>
 public sealed class SpeechCloudConsents(IAppLinkSharedContent content, IAppLinkSharedSectionStore? store = null)
 {
-    private const string Section = "speech-cloud-consent";
+    private const string Section = AppLinkLocalSections.SpeechCloudConsent;
 
     /// <summary>False where the app has no store for them: no background sync changes an address there, and nothing is asked.</summary>
     public bool CanKeep => store is not null;
 
     public async Task<IReadOnlySet<string>> ReadAsync(CancellationToken cancellationToken)
     {
-        var kept = await content.ReadAsync(Section, cancellationToken);
+        var kept = store is null
+            ? await content.ReadAsync(Section, cancellationToken)
+            : await store.ReadLocalAsync(Section, cancellationToken);
         return kept is null ? new HashSet<string>() : JsonSerializer.Deserialize<HashSet<string>>(kept)!;
     }
 

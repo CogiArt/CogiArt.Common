@@ -20,7 +20,7 @@
   "settings.speech.cloud-consent.agree": "Acconsenti a {{service}}",
   "settings.speech.cloud-consent.correction": "Le impostazioni comuni invierebbero il testo riconosciuto al servizio cloud {{service}} per la correzione. Finché non acconsenti, resta non corretto.",
   "settings.speech.cloud-consent.outdated": "Le impostazioni comuni sono cambiate. Controlla di nuovo il servizio.",
-  "settings.speech.cloud-consent.recognition": "Le impostazioni comuni invierebbero le tue registrazioni al servizio cloud {{service}}. Finché non acconsenti, qui vale la tua scelta.",
+  "settings.speech.cloud-consent.recognition": "Le impostazioni comuni invierebbero le tue registrazioni al servizio cloud {{service}}. Finché non acconsenti, qui vale la tua scelta. Se va allo stesso servizio, l’immissione vocale resta disattivata.",
   "settings.speech.cloud-consent.withdraw": "Ritirare il permesso",
   "settings.speech.cloud-moved": "Questo indirizzo di {{service}} non è ancora autorizzato. Finché non acconsenti, l’immissione vocale resta disattivata.",
   "settings.speech.engine": "Voce",

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
@@ -78,6 +79,9 @@ public class SharedSpeechTests
         _own.Stored!.Engine = SpeechEngine.LocalStt;
         _own.Stored.RecognitionModel = CloudModel;
         Share(CloudModel);
+        // The owner agreed to this provider at its host before.
+        _content.Sections[AppLinkLocalSections.SpeechCloudConsent] = JsonSerializer.SerializeToUtf8Bytes(
+            new[] { $"{SpeechCloudKinds.Recognition}\n{CloudSpeechModels.All[0].ServiceName}\ncloud.test" });
 
         var found = await Repository(TestSpeechTarget.WithoutLocalStt()).FindAsync(CancellationToken.None);
 

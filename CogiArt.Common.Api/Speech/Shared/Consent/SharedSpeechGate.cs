@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Correction;
@@ -50,7 +51,9 @@ public sealed class SharedSpeechGate(
             && !Agreed(agreed, recognition, questions, given))
         {
             var mine = target.Resolve(own);
-            applies = applies with { Engine = mine.Engine, RecognitionModel = mine.RecognitionModel };
+            // The own choice stands in only where it needs no permission itself: the same provider nobody agreed to leaves speech off.
+            var mineWaits = (await OwnAsync(own, cancellationToken))?.Questions is { Count: > 0 };
+            applies = applies with { Engine = mineWaits ? SpeechEngine.None : mine.Engine, RecognitionModel = mine.RecognitionModel };
         }
 
         if (shared.AiCorrection && await CorrectionServiceAsync(cancellationToken) is { } service
@@ -134,7 +137,7 @@ public sealed class SharedSpeechGate(
 
         using var client = await providers.CreateClientAsync(cloud.ProviderId, cancellationToken);
         return client?.BaseAddress is { } address
-            ? new SpeechCloudQuestion(SpeechCloudKinds.Recognition, cloud.ServiceName, address.Authority)
+            ? new SpeechCloudQuestion(SpeechCloudKinds.Recognition, cloud.ServiceName, KcDisplayHost.Of(address))
             : null;
     }
 

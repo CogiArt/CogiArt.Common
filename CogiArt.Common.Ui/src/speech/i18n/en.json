@@ -20,7 +20,7 @@
   "settings.speech.cloud-consent.agree": "Agree to {{service}}",
   "settings.speech.cloud-consent.correction": "The shared settings would send your recognised text to the cloud service {{service}} for correction. Until you agree, it stays uncorrected.",
   "settings.speech.cloud-consent.outdated": "The shared settings have changed. Check the service again.",
-  "settings.speech.cloud-consent.recognition": "The shared settings would send your recordings to the cloud service {{service}}. Until you agree, your own choice applies here.",
+  "settings.speech.cloud-consent.recognition": "The shared settings would send your recordings to the cloud service {{service}}. Until you agree, your own choice applies here. If it goes to the same service, speech input stays off.",
   "settings.speech.cloud-consent.withdraw": "Take the permission back",
   "settings.speech.cloud-moved": "This address of {{service}} has not been allowed yet. Until you agree, speech input stays off.",
   "settings.speech.engine": "Speech",

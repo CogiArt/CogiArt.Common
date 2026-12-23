@@ -1104,6 +1104,20 @@ public class AppLinkLinkedTests
             providerId, key, models: models.Select(model => FakeSharedProviders.Model(model)).ToArray()));
     }
 
+    [Test]
+    public async Task A_cloud_consent_of_this_device_is_read_without_a_source_and_kept_over_a_disconnect()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>();
+        await store.SaveAsync(
+            new AppLinkSharedSection { Section = AppLinkLocalSections.SpeechCloudConsent, State = AppLinkSharedSectionState.Held, Content = [1, 2] },
+            CancellationToken.None);
+
+        await store.ClearAsync(CancellationToken.None);
+
+        (await store.ReadLocalAsync(AppLinkLocalSections.SpeechCloudConsent, CancellationToken.None)).ShouldBe(new byte[] { 1, 2 });
+    }
+
     private async Task<string> CreateCodeAsync()
     {
         using var response = await _sourceOwner.PostAsync(AppLinkRoutes.Codes, null);

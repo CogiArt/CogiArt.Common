@@ -45,7 +45,7 @@
           <li class="row provider-row">
             <span class="row-text">
               <span class="name">{{ provider.providerName }}</span>
-              <small class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</small>
+              <small class="address">{{ provider.baseUrl ? displayAddress(provider.baseUrl) : ('ai-settings.provider.address-none' | translate) }}</small>
               @if (provider.isShared) {
                 <small class="managed-note">
                   @if (page.managedSource(); as source) {

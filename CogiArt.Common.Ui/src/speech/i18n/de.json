@@ -20,7 +20,7 @@
   "settings.speech.cloud-consent.agree": "{{service}} zustimmen",
   "settings.speech.cloud-consent.correction": "Die gemeinsamen Einstellungen würden deinen erkannten Text zur Korrektur an den Cloud-Dienst {{service}} schicken. Bis du zustimmst, bleibt er unkorrigiert.",
   "settings.speech.cloud-consent.outdated": "Die gemeinsamen Einstellungen haben sich geändert. Prüfe den Dienst noch einmal.",
-  "settings.speech.cloud-consent.recognition": "Die gemeinsamen Einstellungen würden deine Aufnahmen an den Cloud-Dienst {{service}} schicken. Bis du zustimmst, gilt hier deine bisherige Wahl.",
+  "settings.speech.cloud-consent.recognition": "Die gemeinsamen Einstellungen würden deine Aufnahmen an den Cloud-Dienst {{service}} schicken. Bis du zustimmst, gilt hier deine bisherige Wahl; geht sie an denselben Dienst, bleibt die Spracheingabe aus.",
   "settings.speech.cloud-consent.withdraw": "Erlaubnis zurücknehmen",
   "settings.speech.cloud-moved": "Für {{service}} ist diese Adresse noch nicht erlaubt. Bis du zustimmst, bleibt die Spracheingabe aus.",
   "settings.speech.engine": "Sprache",

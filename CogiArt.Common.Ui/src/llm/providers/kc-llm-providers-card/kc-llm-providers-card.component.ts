@@ -30,6 +30,7 @@
  * @param defaultProviderIds - The ids of the providers that own the default model
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
+import { kcDisplayAddress } from '../../../core/address/kc-display-address.helper';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal } from '@angular/core';
 import { focusCardHeading } from '../../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -72,6 +73,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcLlmProvidersCardComponent {
+  protected readonly displayAddress = kcDisplayAddress;
   protected readonly page = inject(LlmSettingsPageService);
   protected readonly icons = PROVIDER_ICONS;
   private readonly dialogs = inject(KC_DIALOG_OPENER);

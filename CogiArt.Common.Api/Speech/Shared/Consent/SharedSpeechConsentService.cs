@@ -26,6 +26,10 @@ public sealed class SharedSpeechConsentService(ISpeechSettingsRepository own, Sh
         return new SpeechCloudVerdict(verdict.Questions, verdict.Agreed);
     }
 
+    /// <summary>Records the host of a recognition model the owner chose here.</summary>
+    public Task RememberAsync(string recognitionModel, CancellationToken cancellationToken) =>
+        gate.RememberAsync(recognitionModel, cancellationToken);
+
     public Task<bool> WithdrawAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
         gate.WithdrawAsync(answer, cancellationToken);
 

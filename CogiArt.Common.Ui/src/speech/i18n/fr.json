@@ -20,7 +20,7 @@
   "settings.speech.cloud-consent.agree": "Accepter {{service}}",
   "settings.speech.cloud-consent.correction": "Les réglages communs enverraient votre texte reconnu au service cloud {{service}} pour correction. Sans votre accord, il reste non corrigé.",
   "settings.speech.cloud-consent.outdated": "Les réglages communs ont changé. Vérifiez à nouveau le service.",
-  "settings.speech.cloud-consent.recognition": "Les réglages communs enverraient vos enregistrements au service cloud {{service}}. Sans votre accord, votre propre choix reste en vigueur ici.",
+  "settings.speech.cloud-consent.recognition": "Les réglages communs enverraient vos enregistrements au service cloud {{service}}. Sans votre accord, votre propre choix reste en vigueur ici. S’il s’agit du même service, la saisie vocale reste désactivée.",
   "settings.speech.cloud-consent.withdraw": "Retirer l’autorisation",
   "settings.speech.cloud-moved": "Cette adresse de {{service}} n’est pas encore autorisée. Jusqu’à votre accord, la saisie vocale reste désactivée.",
   "settings.speech.engine": "Voix",

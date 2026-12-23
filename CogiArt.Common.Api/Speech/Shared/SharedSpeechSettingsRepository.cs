@@ -38,16 +38,10 @@ public sealed class SharedSpeechSettingsRepository(
         };
     }
 
-    public async Task SaveAsync(
+    public Task SaveAsync(
         SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, string? recognitionModel,
-        DateTime updatedUtc, CancellationToken cancellationToken)
-    {
-        await own.SaveAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, recognitionModel, updatedUtc, cancellationToken);
-        if (recognitionModel is not null)
-        {
-            await gate.RememberAsync(recognitionModel, cancellationToken);
-        }
-    }
+        DateTime updatedUtc, CancellationToken cancellationToken) =>
+        own.SaveAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, recognitionModel, updatedUtc, cancellationToken);
 
     // A background sync may move the chosen provider to another host: speech stays off until the owner agrees to it.
     private async Task<SpeechSetting?> OwnAsync(CancellationToken cancellationToken)

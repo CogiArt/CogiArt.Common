@@ -13,5 +13,9 @@ public interface IAppLinkSharedSectionStore
 
     Task RemoveAsync(string section, CancellationToken cancellationToken);
 
+    /// <summary>Removes every section of the source; those of <see cref="AppLinkLocalSections"/> stay.</summary>
     Task ClearAsync(CancellationToken cancellationToken);
+
+    /// <returns>The content of a section of <see cref="AppLinkLocalSections"/>, with or without a source; null when there is none</returns>
+    Task<byte[]?> ReadLocalAsync(string section, CancellationToken cancellationToken);
 }

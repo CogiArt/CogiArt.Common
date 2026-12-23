@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Llm;
@@ -263,15 +264,13 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         if (plan.Notes.OwnDefault is { } own && plan.Notes.DefaultInCloud)
         {
             plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(
-                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName, HostOf(provider.BaseUrl));
+                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName, KcDisplayHost.Of(provider.BaseUrl));
             return;
         }
 
         plan.NewDefault = model;
         plan.Notes.DefaultNow = model.ModelName;
     }
-
-    private static string HostOf(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri.Authority : string.Empty;
 
     private static void SwitchOff(LlmProviderSetting provider)
     {

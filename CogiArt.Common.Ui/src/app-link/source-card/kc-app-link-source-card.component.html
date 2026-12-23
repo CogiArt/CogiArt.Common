@@ -71,7 +71,7 @@
         @if (preview(); as shown) {
           <p class="preview-source" id="kc-app-link-preview-source">
             <strong>{{ shown.sourceName }}</strong>
-            <span class="preview-address">{{ shown.sourceAddress }}</span>
+            <span class="preview-address">{{ displayAddress(shown.sourceAddress) }}</span>
           </p>
           <p class="note">{{ 'app-link.source.preview-intro' | translate: { name: shown.sourceName } }}</p>
           <ng-container *ngTemplateOutlet="notes; context: { entries: shown.notes.providers, data: shown.notes, source: shown.sourceName }" />
@@ -177,7 +177,7 @@
       <li class="line address-change">
         {{
           'app-link.source.address-change'
-            | translate: { name: change.providerName, from: change.oldAddress, to: change.newAddress, time: (change.changedUtc | kcTimestamp: language()) }
+            | translate: { name: change.providerName, from: displayAddress(change.oldAddress), to: displayAddress(change.newAddress), time: (change.changedUtc | kcTimestamp: language()) }
         }}
       </li>
     }
