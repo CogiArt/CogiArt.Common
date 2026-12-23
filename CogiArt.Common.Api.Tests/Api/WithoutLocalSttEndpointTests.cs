@@ -39,18 +39,24 @@ public class WithoutLocalSttEndpointTests
     public Task SetUp() => TestDatabase.ResetAsync();
 
     [Test]
-    public async Task The_settings_offer_no_local_model_and_name_the_usable_cloud_model()
+    public async Task The_settings_offer_no_local_model_name_the_usable_cloud_model_and_take_none_by_themselves()
     {
         var settings = await ReadAsync("/api/speech/settings");
 
         settings.GetProperty("localModelsAvailable").GetBoolean().ShouldBeFalse();
-        settings.GetProperty("recognitionModel").GetString().ShouldBe(SpeechModelIdsOf(CloudSpeechModels.GroqProviderId));
+        settings.GetProperty("engine").GetString().ShouldBe("None");
+        settings.GetProperty("usableCloudModels").EnumerateArray().Select(model => model.GetString()).ShouldBe([SpeechModelIdsOf(CloudSpeechModels.GroqProviderId)]);
         settings.GetProperty("spokenReplies").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
-    public async Task The_status_is_ready_with_the_cloud_model_and_never_unreachable()
+    public async Task The_status_is_ready_with_a_cloud_model_the_owner_chose_and_never_unreachable()
     {
+        (await ReadAsync("/api/speech/status")).GetProperty("ready").GetBoolean().ShouldBeFalse();
+
+        var chosen = await _host.Client.PutAsJsonAsync(
+            "/api/speech/settings", new { engine = "LocalStt", recognitionModel = SpeechModelIdsOf(CloudSpeechModels.GroqProviderId) });
+        chosen.EnsureSuccessStatusCode();
         var status = await ReadAsync("/api/speech/status");
 
         status.GetProperty("ready").GetBoolean().ShouldBeTrue();
