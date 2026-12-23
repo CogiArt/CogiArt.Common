@@ -176,6 +176,15 @@ describe('SpeechInputController', () => {
     TestBed.resetTestingModule();
   });
 
+  it('says that consent is what speech input waits for, only while it is off', () => {
+    microphone.refresh();
+    statusAnswer.next({ ...READY, ready: false, cloudConsentNeeded: true });
+    expect(microphone.consentNeeded()).toBe(true);
+
+    ready();
+    expect(microphone.consentNeeded()).toBe(false);
+  });
+
   describe('when the shell folds the bar', () => {
     const fold = (): void => folded.forEach((listener) => listener({ type: 'folded' }));
 

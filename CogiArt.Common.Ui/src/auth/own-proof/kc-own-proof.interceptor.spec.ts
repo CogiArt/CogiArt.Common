@@ -13,6 +13,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { throwError } from 'rxjs';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { SIGNED_OUT, SESSION_URL } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
 import { KC_OWN_PROOF_ACTIONS } from './kc-own-proof-actions.constants';
@@ -233,5 +235,27 @@ describe('kcOwnProofInterceptor', () => {
 
     expect(asked).toEqual([]);
     expect(failure?.status).toBe(403);
+  });
+});
+
+describe('kcOwnProofInterceptor with the real dialog', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.querySelectorAll('ngb-modal-window, ngb-modal-backdrop').forEach((element) => element.remove());
+  });
+
+  it('shows the action of the request and its host in the dialog', async () => {
+    TestBed.configureTestingModule({
+      providers: [kcTestConfig(), kcTestTranslation(), provideHttpClient(withInterceptors([kcOwnProofInterceptor])), provideHttpClientTesting()],
+    });
+    useEnglish();
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerAdd, { target: 'My AI', host: 'api.example.org' });
+    TestBed.inject(HttpClient).post('/api/llm/providers', {}, { context }).subscribe({ error: () => undefined });
+    TestBed.inject(HttpTestingController).expectOne('/api/llm/providers').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+
+    expect(document.body.querySelector('#kc-own-proof-action')?.textContent).toContain('My AI');
+    expect(document.body.querySelector('#kc-own-proof-host')?.textContent).toContain('api.example.org');
   });
 });

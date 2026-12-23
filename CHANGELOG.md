@@ -5,7 +5,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (house: neutral frame, unknown apps, bar and card inputs, strict CSP)
 
 - `kc-app-frame`: `role` is optional; without it the frame is neutral (no role colour, no app icon).
-- `parseShellMessage` keeps a roles entry of an app this version does not know, so its reported name can be shown (`KcShellRole.role` is any string).
+- `parseShellMessage`: narrow `KcShellRole.role` with `isKcShellAppRole` before using it as a bar role. It keeps a roles entry of an app this version does not know, so its reported name can be shown (`KcShellRole.role` is any string).
 - `kc-bar`: new input `showSend` (default true); `showConversation` hides the conversation button.
 - `kc-app-link-source-card`: new input `showCodeInput` (default true).
 - Font Awesome writes no style element any more (`autoAddCss` off); its rules are part of `kc-global.scss`. An app that does not load `kc-global.scss` must load them itself.

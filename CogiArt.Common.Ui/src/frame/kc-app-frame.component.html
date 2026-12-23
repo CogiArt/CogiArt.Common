@@ -1,6 +1,6 @@
 <div class="kc-frame" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
   <header class="kc-frame-header">
-    @if (logoPath(); as start) {
+    @if (logoIcon() && logoPath(); as start) {
       <a
         class="kc-frame-logo"
         [routerLink]="start"
