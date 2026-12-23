@@ -13,7 +13,7 @@ import { SectionsPageComponent } from './sections-page.component';
 import { parseSectionsPageParams } from './sections-page-params.helper';
 
 describe('SectionsPageComponent', () => {
-  const render = async (variant: 'rows' | 'silent' | 'plain'): Promise<HTMLElement> => {
+  const render = async (variant: 'rows' | 'silent' | 'plain', view: 'settings' | 'profile' = 'settings'): Promise<HTMLElement> => {
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [SectionsPageComponent],
@@ -25,7 +25,7 @@ describe('SectionsPageComponent', () => {
     });
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     const fixture = TestBed.createComponent(SectionsPageComponent);
-    fixture.componentRef.setInput('params', { active: true, theme: 'light', variant });
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', variant, view });
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -34,8 +34,8 @@ describe('SectionsPageComponent', () => {
 
   it('reads the variant and the theme from the address', () => {
     expect(parseSectionsPageParams('').active).toBe(false);
-    expect(parseSectionsPageParams('?page=sections')).toEqual({ active: true, theme: 'light', variant: 'rows' });
-    expect(parseSectionsPageParams('?page=sections&theme=dark&variant=plain')).toEqual({ active: true, theme: 'dark', variant: 'plain' });
+    expect(parseSectionsPageParams('?page=sections')).toEqual({ active: true, theme: 'light', variant: 'rows', view: 'settings' });
+    expect(parseSectionsPageParams('?page=sections&theme=dark&variant=plain')).toEqual({ active: true, theme: 'dark', variant: 'plain', view: 'settings' });
   });
 
   it('shows two rows around the own section', async () => {
@@ -50,6 +50,16 @@ describe('SectionsPageComponent', () => {
 
     expect(host.querySelector('.kc-sections-silent')).not.toBeNull();
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('shows the cards of all apps and of the own app in the card grid, on both pages', async () => {
+    for (const view of ['settings', 'profile'] as const) {
+      TestBed.resetTestingModule();
+      const host = await render('rows', view);
+
+      expect(host.querySelectorAll('#kc-section-all .container-profilline kc-settings-card, #kc-section-all kc-appearance-card').length).toBeGreaterThan(0);
+      expect(host.querySelectorAll('#kc-section-write .container-profilline kc-settings-card').length).toBeGreaterThan(0);
+    }
   });
 
   it('shows the plain browser without rows', async () => {
