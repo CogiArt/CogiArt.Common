@@ -12,6 +12,7 @@
   "auth.error.setup-code": "Il codice di configurazione non è corretto o è scaduto.",
   "auth.error.too-many": "Troppi tentativi. Attendi {{seconds}} secondi, poi riprova.",
   "auth.error.wrong": "L'accesso non è riuscito. Controlla password e codice.",
+  "auth.linked.back": "Torna all'accesso comune",
   "auth.linked.emergency-hint": "Questa password propria apre solo questa app.",
   "auth.linked.emergency-title": "Password d'emergenza",
   "auth.linked.kept-continue": "Continua",

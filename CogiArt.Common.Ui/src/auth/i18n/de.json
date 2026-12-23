@@ -12,6 +12,7 @@
   "auth.error.setup-code": "Der Einrichtungscode stimmt nicht oder ist abgelaufen.",
   "auth.error.too-many": "Zu viele Versuche. Warte {{seconds}} Sekunden und versuche es dann erneut.",
   "auth.error.wrong": "Die Anmeldung hat nicht geklappt. Prüfe Passwort und Code.",
+  "auth.linked.back": "Zurück zur gemeinsamen Anmeldung",
   "auth.linked.emergency-hint": "Dieses eigene Passwort öffnet nur diese App.",
   "auth.linked.emergency-title": "Notfall-Passwort",
   "auth.linked.kept-continue": "Weiter",

@@ -39,7 +39,7 @@ export class KcLinkedSignInComponent {
   );
   protected readonly showsOwnSignIn = computed(() => {
     const phase = this.phase();
-    if (phase === KcSignInPhase.OWN_SIGN_IN || phase === KcSignInPhase.SOURCE_UNREACHABLE) return true;
+    if (phase === KcSignInPhase.OWN_SIGN_IN || phase === KcSignInPhase.OWN_CHOSEN || phase === KcSignInPhase.SOURCE_UNREACHABLE) return true;
     return this.linked.connection() === null && (phase === KcSignInPhase.NEEDS_PERSON || phase === KcSignInPhase.WAITING);
   });
   protected readonly name = computed(() => this.sourceName() ?? this.linked.sourceName());
@@ -59,6 +59,11 @@ export class KcLinkedSignInComponent {
   protected useOwnPassword(event: Event): void {
     event.preventDefault();
     this.linked.useOwnPassword();
+  }
+
+  protected backToShared(event: Event): void {
+    event.preventDefault();
+    this.signIn();
   }
 
   protected onFocus(): void {

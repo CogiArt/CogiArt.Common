@@ -79,7 +79,7 @@ export class KcLinkedSignInService {
 
   useOwnPassword(): void {
     this.cancel();
-    this.current.set(KcSignInPhase.OWN_SIGN_IN);
+    this.current.set(KcSignInPhase.OWN_CHOSEN);
   }
 
   takesPart(): boolean {

@@ -131,4 +131,8 @@ describe('the app frame', () => {
     expect(narrow).toMatch(/\.kc-frame-header\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(narrow).toMatch(/\.kc-frame-nav\s*\{[^}]*flex-direction:\s*row/);
   });
+
+  it('mirrors the way back in a right-to-left language', () => {
+    expect(stylesheet).toMatch(/\.kc-frame-nav-back svg:dir\(rtl\)\s*\{[^}]*scaleX\(-1\)/);
+  });
 });

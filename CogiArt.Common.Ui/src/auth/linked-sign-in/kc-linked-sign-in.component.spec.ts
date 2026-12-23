@@ -4,6 +4,7 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { textOf } from '../../testing/dom.testing';
 import { KcLinkedSignInComponent } from './kc-linked-sign-in.component';
+import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
 import { KcSignedOutNoticeComponent } from './kc-signed-out-notice.component';
 import {
@@ -204,6 +205,24 @@ describe('KcLinkedSignInComponent', () => {
     await answerStart(context.http);
     await post(context.shell, { type: 'sign-in-result', status: 'refused' });
   });
+
+  it('leads back to the shared sign-in after the person chose the own password', async () => {
+    await create();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    fixture.detectChanges();
+    host.querySelector<HTMLAnchorElement>('#kc-linked-own-password')?.click();
+    await render();
+    expect(TestBed.inject(KcLinkedSignInService).phase()).toBe('own-chosen');
+
+    host.querySelector<HTMLAnchorElement>('#kc-linked-back')?.click();
+    await answerStart(context.http);
+    fixture.detectChanges();
+
+    expect(signInAddresses(context.shell).at(-1)).toBe(VISIBLE_ADDRESS);
+    expect(password()).toBeNull();
+    await post(context.shell, { type: 'sign-in-result', status: 'refused' });
+  });
 });
 
 describe('KcSignedOutNoticeComponent', () => {
@@ -226,5 +245,6 @@ describe('KcSignedOutNoticeComponent', () => {
     expect(textOf(fixture.nativeElement as HTMLElement)).toContain('You are signed out.');
     expect(release).toHaveBeenCalledTimes(1);
   });
+
 
 });

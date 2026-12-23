@@ -12,6 +12,7 @@
   "auth.error.setup-code": "Le code de configuration n'est pas correct ou a expiré.",
   "auth.error.too-many": "Trop de tentatives. Attendez {{seconds}} secondes, puis réessayez.",
   "auth.error.wrong": "La connexion n'a pas abouti. Vérifiez le mot de passe et le code.",
+  "auth.linked.back": "Retour à la connexion commune",
   "auth.linked.emergency-hint": "Ce mot de passe propre n'ouvre que cette application.",
   "auth.linked.emergency-title": "Mot de passe de secours",
   "auth.linked.kept-continue": "Continuer",

@@ -7,7 +7,13 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ### Behaviour changes
 
 - **Sign-in of a linked app:** while it waits for the person it offers "Use your own password"; without any link the password
-  field shows at once and is no longer called "emergency password".
+  field shows at once and is no longer called "emergency password". The person's own choice is the new phase
+  `KcSignInPhase.OWN_CHOSEN` (not `OWN_SIGN_IN`, which still means the source cannot be used) with a way back.
+- **Step-up of a session of the shared sign-in:** all such sessions also share one brake (`stepup:linked`), and a wrong own
+  password also counts on the password way (`pw:global`, `pw:ip`).
+- **Routes that appear on their own** (not opt-in) with the maps an app already calls: `GET api/app-link/sign-in/source`
+  (anonymous, part of `MapCogiArtCommonSignInLinked`) and `POST api/app-link/source/adopt` (fresh sign-in, part of
+  `MapCogiArtCommonAppLinkLinked`).
 - **AI dialogs:** add, edit and web-search adoption ask for the confirmation inline and go on with the inputs kept.
 - **Adding and redirecting an AI provider needs a fresh sign-in.** With the library's Auth area, `POST api/llm/providers` and a
   `PUT api/llm/providers/{providerId}` that sends a new key or a different address answer 403 with `X-Kc-Fresh-Sign-In: required`
@@ -24,13 +30,28 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `group: "settings"`, and house and app show one outline with the common points and the sections of the app in focus. Such an app
   no longer needs its own settings as a rail page. `KcHouseFront` has `sections` and `items` holds pages only. Labels with
   reading-direction marks are refused.
-- **Adopt** (`POST api/app-link/source/adopt`, part of the linked side, fresh sign-in): for an app without usable providers of its
-  own that takes over the source's place. The chosen copies, named with the address shown, become own entries; other copies are
-  deleted (a default model among them moves to a kept one; task choices on them fall away); speech settings, names and profile go into the own stores; the link is removed and signed off.
+- **Adopt** (`POST api/app-link/source/adopt`, body `{"providers":[{"providerId","address"}]}`): for an app without usable providers
+  of its own that takes over the source's place. The chosen copies, named with the address shown, become own entries; the other
+  copies are deleted (a default model among them moves to a usable kept one; task choices on them fall away); speech settings
+  (without the device's switch for reading aloud), names and profile go into the own stores; the link is removed and signed off.
+  All in one transaction. Answers like disconnect: 204, or 200 `{"stillListedAtSource":true}`. An empty choice is refused while
+  there are copies.
 - **Profile area** (`options.Profile.Enabled = true`, `CogiArtCommonAreas.Profile`, `MapCogiArtCommonProfile`): stores name and
-  picture, offers them as the source's profile section (an app's own `ISharedProfileReader` stays). Adds the table `owner_profile`,
+  picture, offers them as the source's profile section (an app's own `ISharedProfileReader` stays). Adds the table `owner_profile_setting`,
   so switching it on needs a migration. Default off.
 - **Speech settings only** (`options.Speech.SettingsOnly = true`): settings, glossary, status and voice stay (the answer says `settingsOnly`, the settings card then shows no status; a house does not place the voice and microphone test cards); no recognition and no
   read-aloud route is mapped and no speech model is installed. Default off.
-- **Source name before sign-in**: `GET api/app-link/sign-in/source` (part of `MapCogiArtCommonSignInLinked`, anonymous) answers only
-  `{"name": "…"}`, or `{"name": null}` without a usable link.
+
+### API of the libraries
+
+- `KcShellBridgeService` has `hasHouse()` and `nav` (stand-ins need them).
+- `KcLinkedSignInService` has `connection`, `loadSource()` and `useOwnPassword()` (stand-ins need them).
+- `KcShellRoleName` and `KcBarRoleName` include `research`.
+- Now nullable: `KcHandOver.from`, and `from`, `self`, `section`, `role` of the shell messages.
+- `IAppLinkLinkedStore` has two new required methods: `Remove(providers, models)` and `BeginTransactionAsync`.
+- `safe-web-address.helper` moved from `llm/shared` to `core/web-address`.
+
+### When raising an app
+
+- **Dictor:** `AnonymousEndpointGuardTests` (the new anonymous route) and the stand-in `linked` in `login.component.spec.ts`.
+- **Ratio:** `hasHouse` in `fake-shell-bridge.testing.ts`.

@@ -68,7 +68,7 @@
   "app-link.source.default-question": "{{source}} nutzt «{{name}}» als Standardmodell. Hier ist es bisher das lokale Modell «{{own}}». Übernehmen? Deine Texte gehen dann an einen Dienst im Internet.",
   "app-link.source.default-question-off": "{{source}} nutzt «{{name}}» als Standardmodell. Dein lokales Modell «{{own}}» ist jetzt ausgeschaltet. «{{name}}» übernehmen? Deine Texte gehen dann an einen Dienst im Internet. Mit «Selbst wählen» bestimmst du das Standardmodell danach bei den Modellen.",
   "app-link.source.disconnect": "Verbindung trennen",
-  "app-link.source.disconnect-message": "Die Einträge bleiben hier als eigene dieser App. {{name}} ändert sie dann nicht mehr.",
+  "app-link.source.disconnect-message": "Die Einträge bleiben hier samt Schlüssel als eigene dieser App. {{name}} ändert sie dann nicht mehr.",
   "app-link.source.disconnect-title": "Verbindung trennen?",
   "app-link.source.dismiss-revoked": "Hinweis entfernen",
   "app-link.source.entry.address-refused": "{{name}}: Die Adresse wird hier nicht akzeptiert, der Anbieter wird nicht übernommen.",

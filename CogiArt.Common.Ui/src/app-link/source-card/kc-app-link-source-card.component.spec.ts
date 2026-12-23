@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { readFileSync } from 'fs';
+import { dirname, join, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component, Provider } from '@angular/core';
@@ -49,6 +52,8 @@ const FRESH = { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sig
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class HostComponent {}
+
+const SOURCE_I18N = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'i18n');
 
 describe('KcAppLinkSourceCardComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
@@ -799,5 +804,16 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(unsaved()).toBe(false);
       expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
     });
+  });
+
+  it.each([
+    ['de', 'samt Schlüssel'],
+    ['en', 'with their keys'],
+    ['fr', 'avec leurs clés'],
+    ['it', 'con le loro chiavi'],
+  ])('says in %s that the entries stay with their keys', (language, words) => {
+    const texts = JSON.parse(readFileSync(join(SOURCE_I18N, `${language}.json`), 'utf8')) as Record<string, string>;
+
+    expect(texts['app-link.source.disconnect-message']).toContain(words);
   });
 });

@@ -788,7 +788,6 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       expect(unsaved()).toBe(true);
     });
   });
-
   describe('adopting that needs a fresh sign-in', () => {
     it('stops at the refusal and goes on with the rest after the confirmation', async () => {
       await openWith([wireOf('aa', { requiresApiKey: true }), wireOf('bb', { requiresApiKey: true })]);
@@ -818,6 +817,35 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       expect(resultRows()).toHaveLength(2);
       expect(closeButton()).not.toBeNull();
       expect(host.querySelector('#kc-step-up')).toBeNull();
+    });
+
+    it('goes on with what is chosen at the moment of the confirmation', async () => {
+      await openWith([wireOf('aa'), wireOf('bb'), wireOf('cc')]);
+      await choose(0);
+      await choose(1);
+      await adopt();
+      createRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      await choose(1);
+      await choose(2);
+
+      typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'owner-password');
+      await settle(fixture);
+      (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+      http.expectOne('/api/session/step-up').flush(null, NO_CONTENT);
+      await settle(fixture);
+
+      const first = createRequest();
+      expect(first.request.body.providerId).toBe('aa');
+      first.flush(null, NO_CONTENT);
+      await settle(fixture);
+      const second = createRequest();
+      expect(second.request.body.providerId).toBe('cc');
+      second.flush(null, NO_CONTENT);
+      await settle(fixture);
+      settleReloads();
     });
   });
 });

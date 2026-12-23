@@ -12,6 +12,7 @@
   "auth.error.setup-code": "The setup code is not right or has expired.",
   "auth.error.too-many": "Too many attempts. Wait {{seconds}} seconds, then try again.",
   "auth.error.wrong": "The sign-in did not work. Check the password and the code.",
+  "auth.linked.back": "Back to the shared sign-in",
   "auth.linked.emergency-hint": "This own password opens only this app.",
   "auth.linked.emergency-title": "Emergency password",
   "auth.linked.kept-continue": "Continue",

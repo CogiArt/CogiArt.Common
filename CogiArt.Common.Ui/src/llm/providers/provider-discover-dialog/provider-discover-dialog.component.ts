@@ -97,7 +97,7 @@ export class KcLlmProviderDiscoverDialogComponent {
 
   readonly activeModal = inject(NgbActiveModal);
   readonly stepUp = inject(ProviderStepUpService);
-  private waiting: readonly ProviderCandidate[] = [];
+  private waiting = false;
   private readonly webSearchProviders = inject(KC_LLM_WEB_SEARCH);
   readonly webSearchOffered = this.webSearchProviders.length > 0;
 
@@ -218,28 +218,27 @@ export class KcLlmProviderDiscoverDialogComponent {
     this.import(chosen);
   }
 
+  /** After the confirmation the series goes on with what is chosen now; what exists already is skipped. */
   steppedUp(): void {
-    const remaining = this.waiting;
-    this.waiting = [];
-    if (remaining.length > 0 && !this.busy()) this.import(remaining);
+    if (this.waiting) this.adopt();
   }
 
   private import(chosen: readonly ProviderCandidate[]): void {
-    this.waiting = [];
+    this.waiting = false;
     this.stepUp.close();
     this.searchErrorKey.set(null);
     this.busy.set(true);
     const subscription = this.page.importProviders(chosen).subscribe({
       next: (result) => {
         if (result.freshSignInRequired) {
-          this.waiting = chosen.slice(chosen.findIndex((candidate) => candidate.providerId === result.providerId));
+          this.waiting = true;
           return;
         }
         this.results.update((list) => [...list, result]);
       },
       complete: () => {
         this.busy.set(false);
-        if (this.waiting.length === 0) {
+        if (!this.waiting) {
           this.finish();
           return;
         }
