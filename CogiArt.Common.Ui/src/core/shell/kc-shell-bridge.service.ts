@@ -29,7 +29,8 @@ import {
 } from './kc-shell-bridge.constants';
 import { KcShellMessageType } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
-import { KcShellPlaceName } from './kc-shell-place-name.type';
+import { isKcShellAppRole } from './kc-shell-app-role.helper';
+import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { parseShellMessage } from './parse-shell-message.helper';
 
@@ -44,7 +45,7 @@ export class KcShellBridgeService {
   private readonly started = signal(false);
   private readonly waitingForListen: (() => void)[] = [];
   private announced = false;
-  private readonly selfValue = signal<KcShellPlaceName | null>(null);
+  private readonly selfValue = signal<KcShellRoleName | null>(null);
   private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
   private readonly navValue = signal<Extract<KcShellMessage, { type: 'nav' }> | null>(null);
 
@@ -121,7 +122,7 @@ export class KcShellBridgeService {
     const message = parseShellMessage(data);
     if (message === null) return;
     if (message.type === KcShellMessageType.ROLES) {
-      this.selfValue.set(message.self);
+      this.selfValue.set(isKcShellAppRole(message.self) ? message.self : null);
       this.rolesValue.set(message.roles);
     }
     if (message.type === KcShellMessageType.NAV) this.navValue.set(message);

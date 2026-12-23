@@ -140,10 +140,11 @@ describe('KcHandOverService', () => {
     expect(service.switchableRoles()).toEqual(['write', 'research']);
   });
 
-  it('offers nothing on a page of the house', async () => {
+  it('offers nothing on a page of the house, which is no app', async () => {
     setup(fakeShell(2, true, true));
     await settle(300);
     shell.post({ kc: 2, type: 'roles', self: 'home', roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] });
+    expect(TestBed.inject(KcShellBridgeService).self()).toBeNull();
 
     expect(service.availableRoles()).toEqual([]);
     expect(service.switchableRoles()).toEqual([]);
