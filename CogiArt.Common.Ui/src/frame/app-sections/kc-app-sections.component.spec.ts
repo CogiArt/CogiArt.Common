@@ -29,11 +29,13 @@ describe('KcAppSectionsComponent', () => {
   let listeners: Set<(message: KcShellMessage) => void>;
   let navigations: string[];
   let requested: number;
+  let house = false;
   const listening = signal(true);
   const roles = signal<readonly KcShellRole[] | null>(null);
   const bridge = {
     listening,
     roles,
+    hasHouse: () => house,
     start: () => undefined,
     requestRoles: () => requested++,
     navigate: (path: string) => navigations.push(path),
@@ -62,6 +64,7 @@ describe('KcAppSectionsComponent', () => {
     listeners = new Set();
     navigations = [];
     requested = 0;
+    house = false;
     listening.set(true);
     roles.set(ALL);
     TestBed.configureTestingModule({
@@ -94,6 +97,18 @@ describe('KcAppSectionsComponent', () => {
       expect(heading.classList, role).toContain('section-role-' + role);
     }
     expect(row('all')!.querySelector('h2 svg')).toBeNull();
+  });
+
+  it.each(['settings', 'profile'] as const)('with a house shows only the part of the own app on %s', (page) => {
+    house = true;
+    render();
+    fixture.componentInstance.page.set(page);
+    fixture.detectChanges();
+
+    expect(headings()).toEqual(['Beta']);
+    expect(row('all')).toBeNull();
+    expect(host.querySelector('.kc-sections-row, .kc-sections-pointer')).toBeNull();
+    expect(host.querySelector('.own-field')).not.toBeNull();
   });
 
   it('wraps the own content, so a heading inside it can be one step smaller', () => {

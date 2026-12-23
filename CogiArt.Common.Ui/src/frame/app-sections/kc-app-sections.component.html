@@ -2,17 +2,19 @@
   <p class="kc-sections-failure kc-sections-refused" role="alert">{{ key | translate }}</p>
 }
 
-<div class="kc-sections-block" [id]="sectionId(allApps)">
-  <kc-section-header [heading]="(inShell() ? 'frame.sections-all-apps' : 'frame.sections-general') | translate" />
-  <ng-content select="[kcSectionAll]">
-    @if (page() === settingsPage) {
-      <p class="kc-sections-pointer">
-        {{ 'frame.sections-theme-language' | translate }}
-        <a [routerLink]="profilePath">{{ 'frame.profile' | translate }}</a>
-      </p>
-    }
-  </ng-content>
-</div>
+@if (!withHouse()) {
+  <div class="kc-sections-block" [id]="sectionId(allApps)">
+    <kc-section-header [heading]="(inShell() ? 'frame.sections-all-apps' : 'frame.sections-general') | translate" />
+    <ng-content select="[kcSectionAll]">
+      @if (page() === settingsPage) {
+        <p class="kc-sections-pointer">
+          {{ 'frame.sections-theme-language' | translate }}
+          <a [routerLink]="profilePath">{{ 'frame.profile' | translate }}</a>
+        </p>
+      }
+    </ng-content>
+  </div>
+}
 
 @for (entry of entries(); track entry.role) {
   @if (entry.own) {

@@ -56,6 +56,7 @@
  * @param notificationsSelected - Click on the bell
  * @param signOutSelected - Click on sign out; asking first is up to the app
  */
+import { DOCUMENT } from '@angular/common';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -196,6 +197,7 @@ export class KcAppFrameComponent {
     () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.outline() !== null,
   );
   private readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
+  private readonly document = inject(DOCUMENT);
   /** The app in focus and its sections; null where the frame shows no outline. */
   protected readonly outline = computed(() => {
     if (!this.house) return null;
@@ -263,7 +265,10 @@ export class KcAppFrameComponent {
   private openSection(id: string): boolean {
     const section = this.settingsSections().find((entry) => entry.id === id);
     if (section === undefined) return false;
-    void this.router.navigate([section.path], { fragment: section.fragment });
+    const target = section.fragment === undefined ? section.path : `${section.path}#${section.fragment}`;
+    // The router ignores a navigation to the address it shows, so a second click on a section scrolls by itself.
+    if (this.url() === target) this.document.getElementById(section.fragment ?? '')?.scrollIntoView();
+    else void this.router.navigate([section.path], { fragment: section.fragment });
     return true;
   }
 

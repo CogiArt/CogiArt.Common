@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one outline with a house)
+
+- With a house, `kc-app-sections` shows only the own section: the shared part ("For all apps", `kcSectionAll`) and the rows of
+  the other apps are gone there, so appearance and language are only in the house. Without a house nothing changes. The
+  projected `kcSectionAll` content is still created (not shown).
+- A second click on the settings section that is already open scrolls to it again.
+
 ## Unreleased (S1: own proof per action)
 
 Everything below needs the new option `Auth.OwnProofPerAction` (default off), with one exception. See README section 7/8.

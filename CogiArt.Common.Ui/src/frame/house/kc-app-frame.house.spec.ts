@@ -203,6 +203,24 @@ describe('the frame with a house', () => {
       expect(TestBed.inject(Router).url).toBe('/settings#dictation');
     });
 
+    it('scrolls to the section again on a second click', async () => {
+      await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
+      await go('/settings');
+      const block = document.createElement('div');
+      block.id = 'style';
+      block.scrollIntoView = vi.fn();
+      document.body.append(block);
+
+      entry('app-style')?.click();
+      await settle();
+      expect(block.scrollIntoView).not.toHaveBeenCalled();
+      entry('app-style')?.click();
+      await settle();
+
+      expect(block.scrollIntoView).toHaveBeenCalledTimes(1);
+      block.remove();
+    });
+
     it('gives a section on a page of its own the same plain head and marks the gear', async () => {
       await setup(withHouse(), { sharedInHouse: true, settingsSections: [{ id: 'style', path: '/letters', label: 'Style' }] });
       expect(head()).toBe(true);
