@@ -4,7 +4,7 @@
  * The frame page of the demo: the real kc-app-frame with neutral sample pages, filter, count, footer links and content, in the
  * theme and role of the address. Search and filter are hidden on profile and settings, as an app would do. It is the page the
  * screenshot script (npm run frame-gallery) photographs.
- * @param params - The settings read from the address: theme (light or dark), role, and whether the own header parts of the frame
+ * @param params - The settings read from the address: theme (light, dark or warm), role, and whether the own header parts of the frame
  * (bell panel, header control, picture, room for a bar) show, the panel is open and the bell reports a problem
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';

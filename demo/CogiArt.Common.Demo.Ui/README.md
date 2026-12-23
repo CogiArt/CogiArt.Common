@@ -25,7 +25,7 @@ npm run frame-gallery
 npm run frame-gallery -- --out <folder> --skip-build
 ```
 
-Photographs the page `/?page=frame` (the real `kc-app-frame` with neutral sample texts; `theme=dark`, `role=write|conduct` select the variants, `parts=on` shows the own header parts of an app, with `panel=open` the bell panel, `problem=on` the problem state of the bell) light and
+Photographs the page `/?page=frame` (the real `kc-app-frame` with neutral sample texts; `theme=dark|warm`, `role=write|conduct` select the variants, `parts=on` shows the own header parts of an app, with `panel=open` the bell panel, `problem=on` the problem state of the bell) light and
 dark, wide (1200px) and narrow (420px, inside an iframe so the media queries apply). Output, default `artifacts/frame-gallery` (git-ignored).
 
 ## Sections gallery: screenshots of the section outline
@@ -34,4 +34,4 @@ dark, wide (1200px) and narrow (420px, inside an iframe so the media queries app
 npm run sections-gallery -- --out <folder>
 ```
 
-Photographs `/?page=sections` (`kc-app-sections` with a stand-in shell; `variant=rows|silent|plain`, `theme=dark`) light and dark, wide (1200px) and narrow (420px). Default output `artifacts/sections-gallery` (git-ignored).
+Photographs `/?page=sections` (`kc-app-sections` with a stand-in shell; `variant=rows|silent|plain`, `view=profile` for the profile page, `theme=dark|warm`) light and dark, wide (1200px) and narrow (420px). Default output `artifacts/sections-gallery` (git-ignored).

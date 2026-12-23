@@ -55,6 +55,19 @@ describe('KcSectionHeaderComponent', () => {
     expect(toggled).toHaveBeenCalledTimes(2);
   });
 
+  it('wears the icon and the colour of the role it belongs to', () => {
+    render({ role: 'write' });
+
+    expect(host().querySelector('h2 .section-header')?.classList).toContain('section-role-write');
+    expect(host().querySelector('h2 .section-icon svg')).not.toBeNull();
+  });
+
+  it('has no role colour without a role', () => {
+    render({});
+
+    expect(host().querySelector('h2 .section-header')?.className).not.toContain('section-role-');
+  });
+
   it('shows the icon the app passes in, and none without it', () => {
     render({});
     expect(host().querySelector('kc-icon-notes')).toBeNull();

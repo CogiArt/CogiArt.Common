@@ -53,7 +53,7 @@
   &:focus,
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--primaryActionColor) 30%, transparent);
+    box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--kcActionFill) 30%, transparent);
   }
 }
 
@@ -70,35 +70,35 @@
   }
 }
 
-/* Primary — blue, save/confirm */
+/* Primary — save/confirm */
 .btn-primary,
 .btn.btn-primary {
   @extend %btn-klacks-base;
-  background-color: var(--primaryActionColor);
-  color: var(--onAccent);
-  border-color: var(--primaryActionColor);
+  background-color: var(--kcActionFill);
+  color: var(--kcActionText);
+  border-color: var(--kcActionEdge);
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--primaryActionHoverColor);
-    border-color: var(--primaryActionHoverColor);
-    color: var(--onAccent);
+    background-color: var(--kcActionHover);
+    border-color: var(--kcActionEdge);
+    color: var(--kcActionText);
   }
 }
 
-/* Success — green, add new */
+/* Success — add new */
 .btn-success,
 .btn.btn-success {
   @extend %btn-klacks-base;
-  background-color: var(--accentColor);
-  color: var(--onAccent);
-  border-color: var(--accentColor);
+  background-color: var(--kcAddFill);
+  color: var(--kcAddText);
+  border-color: var(--kcAddFill);
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--accentHoverColor);
-    border-color: var(--accentHoverColor);
-    color: var(--onAccent);
+    background-color: var(--kcAddHover);
+    border-color: var(--kcAddHover);
+    color: var(--kcAddText);
   }
 }
 
@@ -141,13 +141,13 @@
 .btn.btn-outline-primary {
   @extend %btn-klacks-base;
   background-color: transparent;
-  color: var(--primaryActionColor);
-  border-color: var(--primaryActionColor);
+  color: var(--kcActionMark);
+  border-color: var(--kcActionMark);
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--primaryActionColor);
-    color: var(--onAccent);
+    background-color: var(--kcActionFill);
+    color: var(--kcActionText);
   }
 }
 
@@ -155,13 +155,13 @@
 .btn.btn-outline-success {
   @extend %btn-klacks-base;
   background-color: transparent;
-  color: var(--accentColor);
-  border-color: var(--accentColor);
+  color: var(--kcAddMark);
+  border-color: var(--kcAddMark);
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--accentColor);
-    color: var(--onAccent);
+    background-color: var(--kcAddFill);
+    color: var(--kcAddText);
   }
 }
 

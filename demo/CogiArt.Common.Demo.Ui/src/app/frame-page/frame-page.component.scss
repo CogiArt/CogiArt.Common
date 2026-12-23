@@ -1,29 +1,7 @@
-.demo-frame-notes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: var(--spaceLg);
-}
-
 .demo-frame-panel {
   margin: 0 0 var(--spaceMd);
   padding: 0;
   list-style: none;
-}
-
-.demo-frame-todo {
-  margin: 0;
-  font-weight: 600;
-}
-
-.demo-frame-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space2xl);
-}
-
-.demo-frame-settings-card {
-  width: min(460px, 100%);
 }
 
 .demo-frame-note {

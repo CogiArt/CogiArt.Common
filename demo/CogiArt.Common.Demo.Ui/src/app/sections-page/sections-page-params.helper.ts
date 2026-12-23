@@ -10,8 +10,10 @@ const PAGE = 'sections';
 const PAGE_PARAM = 'page';
 const THEME_PARAM = 'theme';
 const VARIANT_PARAM = 'variant';
-const THEMES: readonly SectionsPageParams['theme'][] = ['light', 'dark'];
+const VIEW_PARAM = 'view';
+const THEMES: readonly SectionsPageParams['theme'][] = ['light', 'dark', 'warm'];
 const VARIANTS: readonly SectionsPageParams['variant'][] = ['rows', 'silent', 'plain'];
+const VIEWS: readonly SectionsPageParams['view'][] = ['settings', 'profile'];
 
 export function parseSectionsPageParams(search: string): SectionsPageParams {
   const query = new URLSearchParams(search);
@@ -19,5 +21,6 @@ export function parseSectionsPageParams(search: string): SectionsPageParams {
     active: query.get(PAGE_PARAM) === PAGE,
     theme: THEMES.find((theme) => theme === query.get(THEME_PARAM)) ?? THEMES[0],
     variant: VARIANTS.find((variant) => variant === query.get(VARIANT_PARAM)) ?? VARIANTS[0],
+    view: VIEWS.find((view) => view === query.get(VIEW_PARAM)) ?? VIEWS[0],
   };
 }
