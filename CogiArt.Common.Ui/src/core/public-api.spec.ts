@@ -29,6 +29,10 @@ describe('public API of @cogiart/common/core', () => {
     expect(exported['KC_SHELL_MARKER']).toBeDefined();
   });
 
+  it('exports the refusal of held keys, so an app can guard its own confirmations', () => {
+    expect(exported['KcRefuseHeldKeyDirective']).toBeDefined();
+  });
+
   it('re-exports nothing of its secondary entries forms, dialog, explanation and icons (tree-shaking of the first bundle)', () => {
     expect(MOVED_TO_SECONDARY_ENTRIES.filter((name) => name in exported)).toEqual([]);
   });

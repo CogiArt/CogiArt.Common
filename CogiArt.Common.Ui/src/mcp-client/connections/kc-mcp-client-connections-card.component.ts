@@ -21,7 +21,20 @@
  * @param busy - A write is running or its question is open
  * @param errorKey - i18n key of a refusal; null when there is none
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -68,6 +81,7 @@ const MENU_LABEL_KEYS = {
 
 @Component({
   selector: 'kc-mcp-client-connections-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [
     TranslateModule,
     FaIconComponent,
@@ -85,6 +99,7 @@ const MENU_LABEL_KEYS = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcMcpClientConnectionsCardComponent implements OnInit {
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly page = inject(McpClientPageService);
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = MCP_CLIENT_ICONS;
@@ -186,8 +201,23 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   }
 
   protected onAdded(): void {
-    this.adding.set(false);
+    this.closeAdd();
     this.notifier.success?.(ADDED_KEY);
+  }
+
+  protected closeAdd(): void {
+    this.adding.set(false);
+    this.focus('#kc-mcp-client-add');
+  }
+
+  protected closeCredentials(): void {
+    const open = this.credentials();
+    this.credentials.set(null);
+    if (open !== null) this.focusMenu(open.connectionId);
+  }
+
+  private focusMenu(connectionId: string): void {
+    this.focus(`[data-connection="${connectionId}"] .actions-menu-trigger`);
   }
 
   protected openCredentials(connection: McpClientConnection, mode: McpClientCredentialEdit['mode']): void {
@@ -196,7 +226,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   }
 
   protected onCredentialsSaved(): void {
-    this.credentials.set(null);
+    this.closeCredentials();
     this.notifier.success?.(COMMON_SAVED_KEY);
   }
 
@@ -217,12 +247,18 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   }
 
   protected cancelRename(): void {
-    this.editingId.set(null);
+    this.closeRename();
   }
 
   protected saveRename(connection: McpClientConnection): void {
     if (this.busy()) return;
-    this.send(this.page.update(connection, this.editName(), connection.enabled), () => this.editingId.set(null));
+    this.send(this.page.update(connection, this.editName(), connection.enabled), () => this.closeRename());
+  }
+
+  private closeRename(): void {
+    const id = this.editingId();
+    this.editingId.set(null);
+    if (id !== null) this.focusMenu(id);
   }
 
   protected test(connection: McpClientConnection): void {
@@ -287,5 +323,9 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     const key = result.errorKey ?? result.fieldErrorKeys.Name ?? null;
     this.errorKey.set(key);
     return key !== null;
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.injector, this.focusRoot, selector);
   }
 }

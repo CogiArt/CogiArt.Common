@@ -11,7 +11,20 @@
  * @param closed - Emits when the owner closes the form
  * @param address - The text of the address field
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+  Injector,
+} from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
@@ -40,6 +53,10 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
   protected readonly address = signal('');
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
+
+  constructor() {
+    focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
+  }
 
   ngOnInit(): void {
     this.address.set(this.connection().baseUrl);

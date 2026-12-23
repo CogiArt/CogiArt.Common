@@ -16,7 +16,7 @@
     }
 
     @if (recoveryCodes(); as codes) {
-      <kc-recovery-codes [codes]="codes" (dismissed)="recoveryCodes.set(null)" />
+      <kc-recovery-codes [codes]="codes" (dismissed)="dismissCodes()" />
     } @else if (status(); as current) {
       @if (current.totpEnabled) {
         <p class="state" id="kc-totp-state">

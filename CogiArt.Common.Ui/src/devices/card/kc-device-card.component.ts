@@ -15,7 +15,9 @@
  * @param busy - A write is running or its question is open
  * @param errorKey - i18n key of a refusal; null when there is none
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, OnInit, signal, ElementRef } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -48,6 +50,7 @@ const PLATFORM_SEPARATOR = ' · ';
 
 @Component({
   selector: 'kc-device-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcTimestampPipe, KcPairingDialogComponent],
   providers: [DevicePageService],
   templateUrl: './kc-device-card.component.html',
@@ -55,6 +58,7 @@ const PLATFORM_SEPARATOR = ' · ';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcDeviceCardComponent implements OnInit {
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly page = inject(DevicePageService);
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = DEVICES_ICONS;
@@ -108,13 +112,19 @@ export class KcDeviceCardComponent implements OnInit {
     this.editLabel.set(device.label ?? '');
   }
 
-  protected cancelRename(): void {
+  private closeRename(): void {
+    const id = this.editingId();
     this.editingId.set(null);
+    if (id !== null) this.focus(`[data-device="${id}"] .device-rename`);
+  }
+
+  protected cancelRename(): void {
+    this.closeRename();
   }
 
   protected saveRename(device: PairedDevice): void {
     if (this.busy()) return;
-    this.send(this.page.rename(device.id, this.editLabel()), () => this.editingId.set(null));
+    this.send(this.page.rename(device.id, this.editLabel()), () => this.closeRename());
   }
 
   protected revoke(device: PairedDevice): void {
@@ -151,5 +161,9 @@ export class KcDeviceCardComponent implements OnInit {
         this.errorKey.set(key);
         if (key === null) onSuccess();
       });
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.injector, this.focusRoot, selector);
   }
 }

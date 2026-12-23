@@ -13,7 +13,9 @@
  * @param keyTyped - True once the owner typed a key, so the name no longer suggests one
  * @param address - The text of the address field
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, output, signal, viewChild, Injector } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -30,6 +32,7 @@ const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
 
 @Component({
   selector: 'kc-mcp-client-add-panel',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
   templateUrl: './kc-mcp-client-add-panel.component.html',
   styleUrl: './kc-mcp-client-add-panel.component.scss',
@@ -53,6 +56,10 @@ export class KcMcpClientAddPanelComponent {
   protected readonly address = signal('');
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
+
+  constructor() {
+    focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
+  }
 
   protected connectionHint(): string | null {
     const text: unknown = this.translate.instant(CONNECTION_HINT_KEY);

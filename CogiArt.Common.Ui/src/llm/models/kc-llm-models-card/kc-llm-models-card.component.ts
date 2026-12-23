@@ -35,6 +35,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -67,6 +68,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 
 @Component({
   selector: 'kc-llm-models-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent],
   templateUrl: './kc-llm-models-card.component.html',
   styleUrl: './kc-llm-models-card.component.scss',

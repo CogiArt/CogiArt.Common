@@ -281,4 +281,17 @@ describe('KcDeviceCardComponent', () => {
       expect(textOf(field('kc-pairing-error'))).toContain('maximum number of active devices');
     });
   });
+
+  describe('focus of an opened part', () => {
+    it('returns to the rename button of the device when renaming ends', async () => {
+      await create();
+      const rename = (): HTMLElement => rows()[0].querySelector('.device-rename') as HTMLElement;
+
+      await click(rename());
+      (rows()[0].querySelector('.rename-input') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(rename());
+    });
+  });
 });

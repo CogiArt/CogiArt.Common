@@ -576,4 +576,69 @@ describe('KcAppLinkSourceCardComponent', () => {
     alone.detectChanges();
     http.expectOne({ method: 'GET', url: SOURCE_URL }).flush(NONE);
   });
+
+  describe('focus after a command of the card', () => {
+    const focused = (): Element | null => document.activeElement;
+    const press = async (id: string): Promise<void> => {
+      byId(id).focus();
+      await click(byId(id));
+    };
+
+    it('takes no focus when the card loads', async () => {
+      await createPreview();
+
+      expect(focused()).toBe(document.body);
+    });
+
+    it('goes to Apply after connecting and to Refresh after applying', async () => {
+      await create();
+      typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), CODE);
+      await press('kc-app-link-connect');
+      await answer(http.expectOne({ method: 'POST', url: SOURCE_URL }), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), PREVIEW);
+      expect(focused()).toBe(byId('kc-app-link-apply'));
+
+      await click(byId('kc-app-link-apply'));
+      await answer(http.expectOne(APPLY_URL), ACTIVE);
+
+      expect(focused()).toBe(byId('kc-app-link-refresh'));
+    });
+
+    it('goes to the code field after disconnecting', async () => {
+      await createActive();
+      mockModal(Promise.resolve(true));
+
+      await press('kc-app-link-disconnect');
+      http.expectOne({ method: 'DELETE', url: SOURCE_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      await answer(http.expectOne({ method: 'GET', url: SOURCE_URL }), NONE);
+
+      expect(focused()).toBe(byId('kc-app-link-code-input'));
+    });
+
+    it('goes back to the code field when the step-up is cancelled', async () => {
+      await create();
+      (await connect(CODE)).flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), { totpEnabled: false });
+
+      await press('kc-app-link-connect-cancel');
+
+      expect(focused()).toBe(byId('kc-app-link-code-input'));
+    });
+
+    it('goes to Apply when a step-up for it is confirmed', async () => {
+      await createPreview();
+      await press('kc-app-link-apply');
+      http.expectOne(APPLY_URL).flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), { totpEnabled: false });
+      typeInto(byId<HTMLInputElement>('kc-step-up-password'), 'secret');
+
+      await press('kc-step-up-submit');
+      await answer(http.expectOne('/api/session/step-up'), null);
+
+      expect(focused()).toBe(byId('kc-app-link-apply'));
+    });
+  });
 });

@@ -6,7 +6,9 @@
  * values only in its signals and clears them after every answer.
  * @param needsCode - The owner has an authenticator, so the form asks for its code
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, signal, ElementRef, Injector } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -17,6 +19,7 @@ import { DataAuthService } from '../shared/data-auth.service';
 
 @Component({
   selector: 'kc-step-up-form',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule],
   templateUrl: './kc-step-up-form.component.html',
   styleUrl: './kc-step-up-form.component.scss',
@@ -32,6 +35,10 @@ export class KcStepUpFormComponent {
   protected readonly inputValue = inputValue;
   private readonly api = inject(DataAuthService);
   private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
+  }
 
   protected submit(): void {
     if (this.busy() || this.password() === '') return;

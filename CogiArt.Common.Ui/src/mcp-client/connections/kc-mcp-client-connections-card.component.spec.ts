@@ -749,4 +749,83 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(host.querySelectorAll('.tool-row')).toHaveLength(1);
     });
   });
+
+  describe('focus of an opened part', () => {
+    it('goes into the first field of the add panel and back to its button when it closes', async () => {
+      await create();
+
+      await click(field('kc-mcp-client-add'));
+      expect(document.activeElement).toBe(field('kc-mcp-client-add-name'));
+      await click(field('kc-mcp-client-add-close'));
+
+      expect(document.activeElement).toBe(field('kc-mcp-client-add'));
+    });
+
+    it.each(['.rename-cancel', '.rename-input'])('returns to the menu of the row when renaming ends through %s', async (selector) => {
+      await create();
+
+      await choose('.connection-rename');
+      const element = inRow(selector);
+      if (element.matches('input')) await press(element, 'Escape');
+      else await click(element);
+
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it.each([
+      ['.connection-replace-secret', '.credentials-secret'],
+      ['.connection-change-address', '.credentials-address'],
+    ])('goes into the first field after %s and back to the menu on cancel', async (choice, first) => {
+      await create();
+
+      await choose(choice);
+      expect(document.activeElement).toBe(inRow(first));
+      await click(inRow('.credentials-cancel'));
+
+      expect(document.activeElement).toBe(trigger());
+    });
+  });
+
+  describe('focus after a finished write', () => {
+    it('returns to the menu of the row once a new name is saved', async () => {
+      await create();
+      await choose('.connection-rename');
+      typeInto(inRow<HTMLInputElement>('.rename-input'), 'Mails');
+
+      await click(inRow('.rename-save'));
+      http.expectOne((request) => request.method === 'PUT').flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([{ ...CONNECTION, name: 'Mails' }]);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it('returns to the menu of the row once a new secret is saved', async () => {
+      await create();
+      await choose('.connection-replace-secret');
+      inRow<HTMLInputElement>('.credentials-secret').value = SECRET;
+
+      await click(inRow('.credentials-save'));
+      http.expectOne((request) => request.method === 'PUT').flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it('returns to the add button once a connection is added', async () => {
+      await create();
+      await click(field('kc-mcp-client-add'));
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-name'), 'Mail Reader 2');
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-address'), 'http://127.0.0.1:5200');
+      field<HTMLInputElement>('kc-mcp-client-add-token').value = SECRET;
+
+      await click(field('kc-mcp-client-add-submit'));
+      http.expectOne((request) => request.method === 'POST').flush(CONNECTION);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(field('kc-mcp-client-add'));
+    });
+  });
 });

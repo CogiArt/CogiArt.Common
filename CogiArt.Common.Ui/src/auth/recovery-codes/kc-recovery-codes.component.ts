@@ -6,7 +6,9 @@
  * dismissed). The codes live only in the input of this component, never in a storage or a log.
  * @param codes - The recovery codes to show
  */
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output, signal, ElementRef, inject, Injector } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcIconCommandDirective } from '../../core';
@@ -17,6 +19,7 @@ const LINE_BREAK = '\n';
 
 @Component({
   selector: 'kc-recovery-codes',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
   templateUrl: './kc-recovery-codes.component.html',
   styleUrl: './kc-recovery-codes.component.scss',
@@ -27,6 +30,10 @@ export class KcRecoveryCodesComponent {
   readonly dismissed = output<void>();
   protected readonly icons = AUTH_ICONS;
   protected readonly copied = signal(false);
+
+  constructor() {
+    focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'button');
+  }
 
   protected async copy(): Promise<void> {
     this.copied.set(await copyText(this.codes().join(LINE_BREAK)));

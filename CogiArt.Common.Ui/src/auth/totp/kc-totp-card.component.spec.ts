@@ -105,4 +105,65 @@ describe('KcTotpCardComponent', () => {
       'This session is restricted because you signed in with a recovery code. Sign in with your password and a code from your authenticator app instead. If the app is lost, ask the person who runs the server to reset the sign-in; you then set it up again.',
     );
   });
+
+  describe('focus of an opened part', () => {
+    it('goes to the code field of the started set-up and back to its button on cancel', async () => {
+      await create(OFF);
+
+      await click('kc-totp-start');
+      http.expectOne('/api/session/totp/enrolment').flush(ENROLMENT);
+      await settle(fixture);
+      expect(document.activeElement).toBe(host.querySelector('#kc-totp-confirm-code'));
+      await click('kc-totp-cancel');
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-totp-start'));
+    });
+
+    it('goes to the shown recovery codes and, once they are dismissed, to the first command of the new state', async () => {
+      await create(ON);
+
+      await click('kc-totp-renew');
+      http.expectOne('/api/session/recovery-codes').flush({ recoveryCodes: ['AAAAA-BBBBB'] });
+      http.expectOne(STATUS_URL).flush(ON);
+      await settle(fixture);
+      const codes = host.querySelector('kc-recovery-codes') as HTMLElement;
+      expect(codes.contains(document.activeElement)).toBe(true);
+      const buttons = codes.querySelectorAll('button');
+      buttons[buttons.length - 1].click();
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-totp-renew'));
+    });
+
+    it('goes to the password field of a step-up that opens', async () => {
+      await create(OFF);
+
+      await click('kc-totp-start');
+      http
+        .expectOne('/api/session/totp/enrolment')
+        .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-step-up-password'));
+    });
+  });
+
+  describe('focus after a step-up', () => {
+    it('returns to the command that asked for the step-up once it is confirmed', async () => {
+      await create(ON);
+      await click('kc-totp-renew');
+      http
+        .expectOne('/api/session/recovery-codes')
+        .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+
+      await type('kc-step-up-password', 'secret');
+      await type('kc-step-up-code', '111111');
+      await click('kc-step-up-submit');
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-totp-renew'));
+    });
+  });
 });

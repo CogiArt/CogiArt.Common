@@ -9,6 +9,7 @@
  * @param confirmKey - Translation key of the confirm button
  */
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../refuse-held-key/kc-refuse-held-key.directive';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
@@ -17,6 +18,7 @@ import { KcConfirmDialogOptions } from './kc-confirm-dialog-options.interface';
 
 @Component({
   selector: 'kc-confirm-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   templateUrl: './kc-confirm-dialog.component.html',
   styleUrl: './kc-confirm-dialog.component.scss',
   imports: [TranslateModule, FontAwesomeModule],

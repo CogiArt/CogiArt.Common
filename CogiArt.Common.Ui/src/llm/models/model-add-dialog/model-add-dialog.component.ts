@@ -13,6 +13,7 @@
  * @param typedModelId - The id the owner typed; ignored while the id was not touched
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
@@ -25,6 +26,7 @@ import { modelFormErrorKey, suggestModelId } from '../../shared/model-form.helpe
 
 @Component({
   selector: 'kc-llm-model-add-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, KcExplanationComponent],
   templateUrl: './model-add-dialog.component.html',
   styleUrl: './model-add-dialog.component.scss',

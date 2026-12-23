@@ -43,6 +43,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
@@ -75,6 +76,7 @@ const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 
 @Component({
   selector: 'kc-llm-provider-discover-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcExplanationComponent, KcIconCommandDirective],
   templateUrl: './provider-discover-dialog.component.html',
   styleUrl: './provider-discover-dialog.component.scss',

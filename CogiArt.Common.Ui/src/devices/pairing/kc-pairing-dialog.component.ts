@@ -18,6 +18,7 @@
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -44,6 +45,7 @@ const STILL_WAITING: ReadonlySet<PairingCodeState> = new Set<PairingCodeState>([
 
 @Component({
   selector: 'kc-pairing-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
   templateUrl: './kc-pairing-dialog.component.html',
   styleUrl: './kc-pairing-dialog.component.scss',

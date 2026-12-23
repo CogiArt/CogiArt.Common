@@ -502,4 +502,21 @@ describe('KcMcpTokenCardComponent', () => {
       expect(TestBed.inject(KC_MCP_PUBLIC_BASE_URL)).toBe(window.location.origin);
     });
   });
+
+  describe('focus of an opened part', () => {
+    it('goes to the new token and back to the name field once it is dismissed', async () => {
+      await create();
+      await typeLabel('Phone');
+      await click(field('kc-mcp-create-button'));
+      http.expectOne((request) => request.method === 'POST').flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle(fixture);
+      http.expectOne((request) => request.method === 'GET' && request.url === TOKENS_URL).flush([ACTIVE]);
+      await settle(fixture);
+      expect(document.activeElement).toBe(field('kc-mcp-created-token'));
+
+      await click(field('kc-mcp-dismiss'));
+
+      expect(document.activeElement).toBe(field('kc-mcp-label'));
+    });
+  });
 });

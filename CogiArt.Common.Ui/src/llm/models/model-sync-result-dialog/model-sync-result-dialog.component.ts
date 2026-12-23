@@ -15,6 +15,7 @@
  * @param switchedOffNames - The names of the providers that hold a key but are switched off
  */
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
@@ -28,6 +29,7 @@ import { MODEL_SYNC_ICONS } from './model-sync-icons.constants';
 
 @Component({
   selector: 'kc-llm-model-sync-result-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcTimestampPipe],
   templateUrl: './model-sync-result-dialog.component.html',
   styleUrl: './model-sync-result-dialog.component.scss',

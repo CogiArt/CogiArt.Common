@@ -17,7 +17,21 @@
  * @param busy - A write is running or its question is open
  * @param errorKey - i18n key of a refusal; null when there is none
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, OnInit, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  untracked,
+  ElementRef,
+} from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -59,6 +73,7 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
 
 @Component({
   selector: 'kc-app-link-clients-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
   providers: [AppLinkStepUpService],
   templateUrl: './kc-app-link-clients-card.component.html',
@@ -66,6 +81,7 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcAppLinkClientsCardComponent implements OnInit {
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly api = inject(DataAppLinkService);
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
@@ -142,6 +158,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
       .subscribe({
         next: (created) => {
           this.createdCode.set(created);
+          this.focus('#kc-app-link-code');
           this.codeTimer = setTimeout(() => this.forgetCode(), CODE_SHOWN_MS);
           this.clientList.load();
         },
@@ -157,6 +174,11 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.codeTimer = null;
     this.createdCode.set(null);
     this.copied.set(false);
+  }
+
+  protected dismissCode(): void {
+    this.forgetCode();
+    this.focus('#kc-app-link-create');
   }
 
   protected copyCode(): void {
@@ -227,6 +249,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected steppedUp(): void {
     this.stepUp.close();
     this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+    this.focus('#kc-app-link-create');
   }
 
   private showFailure(error: unknown): void {
@@ -238,5 +261,9 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private clearCopiedTimer(): void {
     if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
     this.copiedTimer = null;
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.injector, this.focusRoot, selector);
   }
 }

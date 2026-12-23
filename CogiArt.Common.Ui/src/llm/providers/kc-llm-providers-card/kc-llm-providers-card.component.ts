@@ -30,6 +30,7 @@
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -61,6 +62,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 
 @Component({
   selector: 'kc-llm-providers-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
   templateUrl: './kc-llm-providers-card.component.html',
   styleUrl: './kc-llm-providers-card.component.scss',

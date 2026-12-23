@@ -28,7 +28,9 @@
  * the scope changes or a token was created)
  * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal, ElementRef } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -68,6 +70,7 @@ const CREATED_KEY = 'mcp-settings.created-done';
 
 @Component({
   selector: 'kc-mcp-token-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcTimestampPipe],
   providers: [McpTokenPageService],
   templateUrl: './kc-mcp-token-card.component.html',
@@ -82,6 +85,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected readonly tokenPlaceholder = MCP_TOKEN_PLACEHOLDER;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly publicBaseUrl = inject(KC_MCP_PUBLIC_BASE_URL);
@@ -144,6 +148,7 @@ export class KcMcpTokenCardComponent implements OnInit {
     this.send(this.page.createToken(label, this.scope(), this.needsConfirmation() && this.scopeConfirmed()), (result) => {
       if (result.created === null) return;
       this.createdToken.set(result.created);
+      this.focus('#kc-mcp-created-token');
       this.copied.set(null);
       this.label.set('');
       this.scopeConfirmed.set(false);
@@ -171,6 +176,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected dismissToken(): void {
     this.createdToken.set(null);
     this.copied.set(null);
+    this.focus('#kc-mcp-label');
   }
 
   protected copyToken(): void {
@@ -245,5 +251,9 @@ export class KcMcpTokenCardComponent implements OnInit {
     this.labelErrorKey.set(null);
     this.scopeErrorKey.set(null);
     this.errorKey.set(null);
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.injector, this.focusRoot, selector);
   }
 }

@@ -8,7 +8,9 @@
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
  * card, never in a storage or a log.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -32,12 +34,15 @@ const DISABLED_KEY = 'auth.totp.disabled-done';
 
 @Component({
   selector: 'kc-totp-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcQrCodeComponent, KcRecoveryCodesComponent, KcStepUpFormComponent],
   templateUrl: './kc-totp-card.component.html',
   styleUrl: './kc-totp-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcTotpCardComponent implements OnInit {
+  private readonly focusInjector = inject(Injector);
+  private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly api = inject(DataAuthService);
   private readonly session = inject(SessionStateService);
   private readonly notifier = inject(KC_NOTIFIER);
@@ -55,6 +60,8 @@ export class KcTotpCardComponent implements OnInit {
   protected readonly error = signal<AuthErrorText | null>(null);
   protected readonly inputValue = inputValue;
 
+  private stepUpTrigger = '';
+
   ngOnInit(): void {
     this.statusResource.load();
   }
@@ -64,13 +71,17 @@ export class KcTotpCardComponent implements OnInit {
   }
 
   protected start(): void {
-    this.send(this.api.startTotp(undefined), (enrolment) => this.enrolment.set(enrolment));
+    this.send(this.api.startTotp(undefined), (enrolment) => {
+      this.enrolment.set(enrolment);
+      this.focus('#kc-totp-confirm-code');
+    }, '#kc-totp-start');
   }
 
   protected cancel(): void {
     this.enrolment.set(null);
     this.code.set('');
     this.error.set(null);
+    this.focus('#kc-totp-start');
   }
 
   protected confirm(): void {
@@ -79,7 +90,7 @@ export class KcTotpCardComponent implements OnInit {
       this.recoveryCodes.set(answer.recoveryCodes);
       this.notifier.success?.(ENABLED_KEY);
       this.changed();
-    });
+    }, '#kc-totp-confirm');
   }
 
   protected renew(): void {
@@ -87,19 +98,25 @@ export class KcTotpCardComponent implements OnInit {
     this.send(this.api.renewRecoveryCodes(currentCode), (answer) => {
       this.recoveryCodes.set(answer.recoveryCodes);
       this.statusResource.load();
-    });
+    }, '#kc-totp-renew');
   }
 
   protected disable(): void {
     this.send(this.api.disableTotp(this.code().trim()), () => {
       this.notifier.success?.(DISABLED_KEY);
       this.changed();
-    });
+    }, '#kc-totp-disable');
+  }
+
+  protected dismissCodes(): void {
+    this.recoveryCodes.set(null);
+    this.focus('#kc-totp-renew, #kc-totp-start');
   }
 
   protected steppedUp(): void {
     this.stepUp.set(false);
     this.error.set({ key: 'auth.step-up.done', params: {} });
+    this.focus(this.stepUpTrigger);
   }
 
   private changed(): void {
@@ -107,8 +124,9 @@ export class KcTotpCardComponent implements OnInit {
     this.session.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
   }
 
-  private send<T>(call: Observable<T>, onSuccess: (answer: T) => void): void {
+  private send<T>(call: Observable<T>, onSuccess: (answer: T) => void, trigger: string): void {
     if (this.busy()) return;
+    this.stepUpTrigger = trigger;
     this.busy.set(true);
     this.error.set(null);
     call
@@ -127,5 +145,9 @@ export class KcTotpCardComponent implements OnInit {
           this.error.set(authErrorText(failure));
         },
       });
+  }
+
+  private focus(selector: string): void {
+    focusAfterRender(this.focusInjector, this.focusRoot, selector);
   }
 }

@@ -24,6 +24,7 @@
  * @param busy - True while the save runs
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
@@ -43,6 +44,7 @@ const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain
 
 @Component({
   selector: 'kc-llm-provider-add-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, KcPasswordInputComponent, KcUsernameHintComponent, KcExplanationComponent],
   templateUrl: './provider-add-dialog.component.html',
   styleUrl: './provider-add-dialog.component.scss',

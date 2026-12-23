@@ -46,7 +46,7 @@
         </p>
       </div>
       @if (adding()) {
-        <kc-mcp-client-add-panel (added)="onAdded()" (closed)="adding.set(false)" />
+        <kc-mcp-client-add-panel (added)="onAdded()" (closed)="closeAdd()" />
       } @else {
         <button
           type="button"
@@ -228,7 +228,7 @@
                     [connection]="connection"
                     [mode]="edit.mode"
                     (done)="onCredentialsSaved()"
-                    (closed)="credentials.set(null)"
+                    (closed)="closeCredentials()"
                   />
                 }
               }

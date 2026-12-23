@@ -18,7 +18,8 @@
  * @param errorKey - i18n key of a failure; null when there is none
  * @param heldCode - The code of the connect that waits for a fresh sign-in or is running; null otherwise
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
@@ -77,8 +78,18 @@ const DISCONNECT_DIALOG = {
   confirmKey: 'app-link.source.disconnect',
 };
 
+const FOCUS_ORDER: readonly string[] = [
+  '#kc-step-up-password',
+  '#kc-app-link-code-input',
+  '#kc-app-link-apply',
+  '#kc-app-link-show-preview',
+  '#kc-app-link-preview-reload',
+  '#kc-app-link-refresh',
+];
+
 @Component({
   selector: 'kc-app-link-source-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, NgTemplateOutlet, KcTimestampPipe, KcStepUpFormComponent],
   providers: [AppLinkStepUpService],
   templateUrl: './kc-app-link-source-card.component.html',
@@ -121,6 +132,9 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 
+  private followsFocus = false;
+  private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
   ngOnInit(): void {
     this.page?.setSourceCard(TITLE_KEY);
     this.destroyRef.onDestroy(() => {
@@ -143,6 +157,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   protected connect(input: HTMLInputElement): void {
     if (this.busy()) return;
+    this.followsFocus = true;
     const code = input.value.trim();
     input.value = '';
     this.errorKey.set(null);
@@ -154,6 +169,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   }
 
   protected cancelConnect(): void {
+    this.followsFocus = true;
+    this.keepFocus();
     this.dropCode();
     this.stepUp.close();
     this.errorKey.set(null);
@@ -181,6 +198,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected apply(): void {
     const preview = this.preview();
     if (preview === null || this.busy()) return;
+    this.followsFocus = true;
     this.errorKey.set(null);
     this.dropCode();
     this.stepUp.close();
@@ -212,12 +230,14 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   protected refresh(): void {
     if (this.busy()) return;
+    this.followsFocus = true;
     this.errorKey.set(null);
     this.check();
   }
 
   protected disconnect(): void {
     if (this.busy()) return;
+    this.followsFocus = true;
     this.busy.set(true);
     this.errorKey.set(null);
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
@@ -251,14 +271,28 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   }
 
   protected steppedUp(): void {
+    this.followsFocus = true;
     this.stepUp.close();
     const code = this.heldCode();
     if (code === null) {
       this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
+      this.keepFocus();
       return;
     }
     this.errorKey.set(null);
     this.sendConnect(code);
+  }
+
+  private keepFocus(): void {
+    if (!this.followsFocus) return;
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (active !== null && active !== document.body) return;
+        FOCUS_ORDER.map((selector) => this.root.querySelector<HTMLElement>(selector)).find((element) => element !== null)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private dropCode(): void {
@@ -310,6 +344,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
         finalize(() => {
           this.busy.set(false);
           after();
+          this.keepFocus();
         }),
         takeUntilDestroyed(this.destroyRef),
       )

@@ -260,4 +260,16 @@ describe('KcAppLinkClientsCardComponent', () => {
 
     expect(host.querySelector('.older-entry')).toBeNull();
   });
+
+  describe('focus of an opened part', () => {
+    it('goes to the shown code and back to the create button once it is dismissed', async () => {
+      await create();
+      await createCode();
+      expect(document.activeElement).toBe(byId('kc-app-link-code'));
+
+      await click(byId('kc-app-link-dismiss'));
+
+      expect(document.activeElement).toBe(byId('kc-app-link-create'));
+    });
+  });
 });
