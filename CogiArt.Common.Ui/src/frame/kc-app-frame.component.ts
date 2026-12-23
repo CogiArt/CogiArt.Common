@@ -19,13 +19,14 @@
  * @param profilePath - Route of the profile page; default KC_SECTIONS_CONFIG.paths.profile, else /profile
  * @param settingsPath - Route of the settings page; default KC_SECTIONS_CONFIG.paths.settings, else /settings
  * @param footerLinks - Links of the footer, in display order
- * @param showSearch - False on pages without a search (profile, settings)
+ * @param showSearch - False in an app or on a page that never has a search; pages that only sit between pages with one (profile,
+ * settings) use searchHidden
  * @param searchPlaceholder - Placeholder and accessible name of the search field; empty uses "Search"
  * @param searchHidden - Keeps the search field in its place but invisible and out of reach, so that the head does not move
  * between pages with and without it (default false)
  * @param filterHidden - The same for the filter; it keeps its place also without options (default false)
  * @param searchValue - Text of the search field; two-way, so (searchValueChange) reports every input
- * @param showFilter - False on pages without a filter; without options no filter shows either
+ * @param showFilter - False where there is never a filter (profile and settings use filterHidden); without options no filter shows either
  * @param filterOptions - Choices of the filter pull-down
  * @param filterValue - Chosen value of the filter; two-way
  * @param filterLabel - Accessible name of the filter; empty uses "Filter"
