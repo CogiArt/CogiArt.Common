@@ -1,13 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withNavigationErrorHandler } from '@angular/router';
 import { KcUnsavedInputService } from '../core';
 import { KC_SECTIONS_CONFIG } from '../frame/app-sections/kc-sections-config.token';
+import { KcLeaveAnswerService } from '../frame/leave-guard/kc-leave-answer.service';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import { KC_PAGE_LOADER } from './kc-page-loader.token';
 import { KC_RELOAD_MARKS_KEY } from './kc-reload.constants';
+import { kcReloadOnCatalogueError } from './kc-reload-on-catalogue-error.helper';
 import { kcReloadOnChunkError } from './kc-reload-on-chunk-error.helper';
 
 const ORIGIN = 'https://app.example.com';
@@ -108,6 +110,53 @@ describe('kcReloadOnChunkError', () => {
     expect(notice()).not.toBeNull();
   });
 
+  it('offers only Reload while no page is on screen yet', async () => {
+    reachable = false;
+
+    await fail(start(), '/settings');
+
+    expect(notice()!.querySelector('[data-kc-action="stay"]')).toBeNull();
+    expect(button('reload')).not.toBeNull();
+  });
+
+  it('offers to stay once a page is on screen', async () => {
+    reachable = false;
+    const router = start();
+    await router.navigateByUrl('/');
+
+    await fail(router, '/settings');
+
+    expect(button('stay')).not.toBeNull();
+  });
+
+  it('does not ask again when the owner already agreed to discard for this navigation', async () => {
+    const router = start();
+    router.resetConfig([
+      { path: '', component: PageComponent, canDeactivate: [() => (inject(KcLeaveAnswerService).remember(), true)] },
+      { path: 'settings', loadComponent: () => Promise.reject(new TypeError(CHROMIUM)) },
+    ]);
+    await router.navigateByUrl('/');
+    appUnsaved = true;
+
+    await fail(router, '/settings');
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(notice()).toBeNull();
+  });
+
+  it('loads the page again and hands back the texts of the message when the library texts cannot be loaded', async () => {
+    start();
+    const failed = TestBed.runInInjectionContext(() => kcReloadOnCatalogueError());
+
+    expect(failed(new Error('no network'), 'de')).toBeNull();
+    const texts = failed(new TypeError(CHROMIUM), 'de');
+    await settle();
+    await settle();
+
+    expect(texts?.['reload.reload']).toBe('Neu laden');
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
   it('loads again after a later update', async () => {
     sessionStorage.setItem(KC_RELOAD_MARKS_KEY, JSON.stringify({ [`${ORIGIN}/settings`]: Date.now() - 3_600_000 }));
 
@@ -140,7 +189,10 @@ describe('kcReloadOnChunkError', () => {
 
   it('asks for unsaved input of the app as well, and stays on the answer', async () => {
     appUnsaved = true;
-    await fail(start(), '/settings');
+    const router = start();
+    await router.navigateByUrl('/');
+
+    await fail(router, '/settings');
 
     button('stay').click();
     TestBed.tick();

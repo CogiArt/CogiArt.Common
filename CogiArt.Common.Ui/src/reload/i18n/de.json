@@ -1,6 +1,8 @@
 {
   "reload.failed": "Ein Teil der App konnte nicht geladen werden. Lade die Seite neu. Hilft das nicht, läuft der Server vielleicht nicht.",
+  "reload.failed-short": "Laden fehlgeschlagen. Neu laden?",
   "reload.reload": "Neu laden",
   "reload.stay": "Hier bleiben",
-  "reload.unsaved": "Die App wurde aktualisiert und muss neu geladen werden. Nicht gespeicherte Eingaben und nur einmal angezeigte Werte gehen dabei verloren."
+  "reload.unsaved": "Die App wurde aktualisiert und muss neu geladen werden. Nicht gespeicherte Eingaben und nur einmal angezeigte Werte gehen dabei verloren.",
+  "reload.unsaved-short": "Neu laden? Ungespeichertes geht verloren."
 }

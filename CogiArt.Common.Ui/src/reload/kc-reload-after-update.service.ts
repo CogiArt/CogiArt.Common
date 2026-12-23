@@ -4,13 +4,18 @@
  * Brings the page to an address whose part of the app could not be loaded, by loading it in full, once. It does not load by itself
  * while something unsaved would be lost, when the same address was already loaded this way a moment ago (no loop), when the
  * address does not answer (the browser would show its own error page instead of the app) or when it cannot remember the attempt;
- * then a message stands over the page. Its Reload button is the owner's word: it loads without any of these checks.
- * @param open - Takes the router address of the failed navigation
+ * then a message stands over the page. Its Reload button is the owner's word: it loads without any of these checks. The owner who
+ * already agreed to discard input for this navigation is not asked again, and the browser does not ask either. Without a page on
+ * screen yet, staying would leave an empty window, so only Reload is offered.
+ * @param open - Takes the router address of the failed navigation and the id of that navigation
+ * @param openCurrent - The same for the page on screen, e.g. when texts cannot be loaded
  */
 import { LocationStrategy } from '@angular/common';
 import { ApplicationRef, ComponentRef, createComponent, EnvironmentInjector, inject, Injectable } from '@angular/core';
-import { KcUnsavedInputService } from '../core';
+import { Router } from '@angular/router';
+import { KcKeepPageService, KcUnsavedInputService } from '../core';
 import { KC_SECTIONS_CONFIG } from '../frame/app-sections/kc-sections-config.token';
+import { KcLeaveAnswerService } from '../frame/leave-guard/kc-leave-answer.service';
 import { KC_PAGE_LOADER } from './kc-page-loader.token';
 import { KcReloadNoticeComponent } from './kc-reload-notice.component';
 import { KcReloadReason } from './kc-reload-reason.type';
@@ -24,22 +29,34 @@ export class KcReloadAfterUpdateService {
   private readonly sections = inject(KC_SECTIONS_CONFIG);
   private readonly app = inject(ApplicationRef);
   private readonly injector = inject(EnvironmentInjector);
+  private readonly router = inject(Router);
+  private readonly keptPage = inject(KcKeepPageService);
+  private readonly answer = inject(KcLeaveAnswerService);
   private notice: ComponentRef<KcReloadNoticeComponent> | null = null;
   private target = '';
 
-  open(routerUrl: string): void {
+  openCurrent(): void {
+    this.open(this.location.path(true) || '/');
+  }
+
+  open(routerUrl: string, navigationId: number | null = null): void {
     const target = new URL(this.location.prepareExternalUrl(routerUrl), this.loader.baseUri);
     if (target.origin !== this.loader.origin) return;
     this.target = target.href;
-    if (this.unsaved.hasUnsavedInput() || this.sections.hasUnsavedInput?.() === true) this.show('unsaved');
+    const unsaved = this.unsaved.hasUnsavedInput() || this.sections.hasUnsavedInput?.() === true;
+    if (unsaved && !this.answer.given(navigationId)) this.show('unsaved');
     else if (this.loadedJustNow(this.target)) this.show('failed');
     else void this.load();
   }
 
   private async load(): Promise<void> {
     const target = this.target;
-    if ((await this.loader.reachable(target)) && this.remember(target)) this.loader.assign(target);
+    if ((await this.loader.reachable(target)) && this.remember(target)) this.assign(target);
     else this.show('failed');
+  }
+
+  private assign(target: string): void {
+    this.keptPage.run(() => this.loader.assign(target));
   }
 
   private marks(): Record<string, number> {
@@ -72,7 +89,8 @@ export class KcReloadAfterUpdateService {
 
   private create(): ComponentRef<KcReloadNoticeComponent> {
     const notice = createComponent(KcReloadNoticeComponent, { environmentInjector: this.injector });
-    notice.instance.reload.subscribe(() => this.loader.assign(this.target));
+    notice.setInput('canStay', this.router.navigated);
+    notice.instance.reload.subscribe(() => this.assign(this.target));
     notice.instance.stay.subscribe(() => this.close());
     this.app.attachView(notice.hostView);
     document.body.appendChild(notice.location.nativeElement as HTMLElement);

@@ -1,5 +1,11 @@
 <div class="alert alert-warning kc-reload-notice" role="alert">
-  <p class="mb-0">{{ (reason() === 'unsaved' ? 'reload.unsaved' : 'reload.failed') | translate }}</p>
+  @let key = reason() === 'unsaved' ? 'reload.unsaved' : 'reload.failed';
+  <p class="mb-0" [title]="key | translate">
+    <span class="full">{{ key | translate }}</span>
+    <span class="short">{{ key + '-short' | translate }}</span>
+  </p>
   <button type="button" class="btn btn-primary btn-sm" data-kc-action="reload" (click)="reload.emit()">{{ 'reload.reload' | translate }}</button>
-  <button type="button" class="btn btn-sm cancel-btn" data-kc-action="stay" (click)="stay.emit()">{{ 'reload.stay' | translate }}</button>
+  @if (canStay()) {
+    <button type="button" class="btn btn-sm cancel-btn" data-kc-action="stay" (click)="stay.emit()">{{ 'reload.stay' | translate }}</button>
+  }
 </div>

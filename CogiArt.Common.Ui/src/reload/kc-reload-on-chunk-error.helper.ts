@@ -12,5 +12,5 @@ import { kcIsChunkLoadError } from './kc-is-chunk-load-error.helper';
 import { KcReloadAfterUpdateService } from './kc-reload-after-update.service';
 
 export function kcReloadOnChunkError(error: NavigationError): void {
-  if (kcIsChunkLoadError(error.error)) inject(KcReloadAfterUpdateService).open(error.url);
+  if (kcIsChunkLoadError(error.error)) inject(KcReloadAfterUpdateService).open(error.url, error.id);
 }

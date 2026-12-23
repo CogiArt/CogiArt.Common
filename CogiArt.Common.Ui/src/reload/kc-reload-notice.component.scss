@@ -12,3 +12,35 @@
   margin: 0;
   border-radius: 0;
 }
+
+.short {
+  display: none;
+}
+
+@media (max-height: 120px) {
+  .full {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .kc-reload-notice {
+    flex-wrap: nowrap;
+    gap: var(--spaceSm);
+    padding-block: var(--spaceXs);
+
+    p {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    button {
+      flex-shrink: 0;
+    }
+  }
+}

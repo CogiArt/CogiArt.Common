@@ -1,6 +1,8 @@
 {
   "reload.failed": "Une partie de l’application n’a pas pu être chargée. Rechargez la page. Si cela ne suffit pas, le serveur est peut-être arrêté.",
+  "reload.failed-short": "Échec du chargement. Recharger ?",
   "reload.reload": "Recharger",
   "reload.stay": "Rester ici",
-  "reload.unsaved": "L’application a été mise à jour et doit être rechargée. Les saisies non enregistrées et les valeurs affichées une seule fois seront perdues."
+  "reload.unsaved": "L’application a été mise à jour et doit être rechargée. Les saisies non enregistrées et les valeurs affichées une seule fois seront perdues.",
+  "reload.unsaved-short": "Recharger ? La saisie non enregistrée sera perdue."
 }

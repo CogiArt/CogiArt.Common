@@ -46,6 +46,7 @@ export * from './shell/kc-shell-run.interface';
 export * from './shell/kc-shell-host.helper';
 export * from './shell/kc-shell-host.service';
 export * from './shell/kc-shell.constants';
+export * from './translations/kc-catalogue-failure-handler.type';
 export * from './translations/kc-translate-loader';
 export * from './translations/merge-catalogues.helper';
 export * from './translations/translation-catalogue.type';

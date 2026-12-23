@@ -1,6 +1,8 @@
 {
   "reload.failed": "A part of the app could not be loaded. Reload the page. If that does not help, the server may not be running.",
+  "reload.failed-short": "Loading failed. Reload?",
   "reload.reload": "Reload",
   "reload.stay": "Stay here",
-  "reload.unsaved": "The app was updated and has to be reloaded. Input that is not saved and values shown only once will be lost."
+  "reload.unsaved": "The app was updated and has to be reloaded. Input that is not saved and values shown only once will be lost.",
+  "reload.unsaved-short": "Reload? Unsaved input is lost."
 }

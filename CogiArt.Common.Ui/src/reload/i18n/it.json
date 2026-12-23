@@ -1,6 +1,8 @@
 {
   "reload.failed": "Non è stato possibile caricare una parte dell’app. Ricarica la pagina. Se non basta, forse il server non è in esecuzione.",
+  "reload.failed-short": "Caricamento non riuscito. Ricaricare?",
   "reload.reload": "Ricarica",
   "reload.stay": "Resta qui",
-  "reload.unsaved": "L’app è stata aggiornata e deve essere ricaricata. I dati non salvati e i valori mostrati una sola volta andranno persi."
+  "reload.unsaved": "L’app è stata aggiornata e deve essere ricaricata. I dati non salvati e i valori mostrati una sola volta andranno persi.",
+  "reload.unsaved-short": "Ricaricare? I dati non salvati vanno persi."
 }
