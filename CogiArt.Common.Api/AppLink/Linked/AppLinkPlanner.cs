@@ -16,7 +16,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// so task choices survive. Nothing is deleted: what the source no longer shares is switched off and loses its key. Every address is
 /// checked again here; a key stored here is only replaced by a usable entry of the source. A provider this app uses as its own is
 /// only taken over when the owner confirms; a check that runs by itself names it and leaves it. What could not be created here
-/// by hand is not taken over either.
+/// by hand is not taken over either. The default model follows the source, except that a local default is never replaced by one that
+/// is not local without the owner's word.
 /// </summary>
 /// <param name="protector">The app's protector of provider keys</param>
 /// <param name="endpointPolicy">The app's own endpoint rule</param>
@@ -26,9 +27,12 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     /// <param name="local">The app's rows; changed in place</param>
     /// <param name="content">The source's content</param>
     /// <param name="confirmedByOwner">True only for the preview and "use these"</param>
-    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner)
+    /// <param name="declinedDefault">The offered default the owner declined, carried over from the last copy</param>
+    public AppLinkPlan Plan(
+        AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null)
     {
         var plan = new AppLinkPlan();
+        plan.Notes.DefaultDeclined = declinedDefault;
         plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
         var incomingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var incoming in content.Providers)
@@ -216,10 +220,27 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        if (!model.IsDefault)
+        if (model.IsDefault)
         {
-            plan.NewDefault = model;
+            plan.Notes.DefaultNow = model.ModelName;
+            return;
         }
+
+        var current = local.Models.FirstOrDefault(known => known.IsDefault);
+        var currentProvider = current is { IsEnabled: true }
+            ? local.Providers.FirstOrDefault(known => IsOf(current, known))
+            : null;
+        if (currentProvider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(currentProvider.BaseUrl)
+            && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
+        {
+            plan.Notes.DefaultQuestion = string.Equals(plan.Notes.DefaultDeclined, defaultModelId, StringComparison.Ordinal)
+                ? null
+                : new AppLinkDefaultQuestion(model.ModelId, model.ModelName, current!.ModelName);
+            return;
+        }
+
+        plan.NewDefault = model;
+        plan.Notes.DefaultNow = model.ModelName;
     }
 
     private static void SwitchOff(LlmProviderSetting provider)

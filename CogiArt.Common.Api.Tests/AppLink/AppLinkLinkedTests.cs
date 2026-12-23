@@ -37,6 +37,8 @@ public class AppLinkLinkedTests
     private const string LocalAddress = "https://own.example.com/v1/";
 
     private readonly FakeSharedProviders _providers = new();
+    private const string OwnModel = "home-model";
+
     private readonly LogCapture _logs = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private readonly List<string> _answers = [];
@@ -369,6 +371,75 @@ public class AppLinkLinkedTests
 
         (await DefaultModelIdAsync()).ShouldBe(before);
         (await StatusAsync()).Notes!.DefaultNotUsable.ShouldBe("model-only-at-source");
+    }
+
+    [Test]
+    public async Task A_local_default_is_not_replaced_by_a_cloud_model_without_asking()
+    {
+        await ConnectWithLocalDefaultAsync();
+
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+        var question = (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull();
+        question.ModelId.ShouldBe("gpt");
+        question.OwnName.ShouldBe(OwnModel);
+    }
+
+    [Test]
+    public async Task The_owner_can_take_the_source_default_instead_of_the_local_one()
+    {
+        await ConnectWithLocalDefaultAsync();
+
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = true });
+
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await DefaultModelIdAsync()).ShouldBe("gpt");
+        var notes = (await StatusAsync()).Notes!;
+        notes.DefaultQuestion.ShouldBeNull();
+        notes.DefaultNow.ShouldBe("gpt name");
+    }
+
+    [Test]
+    public async Task A_kept_local_default_is_asked_about_once_per_offered_model()
+    {
+        await ConnectWithLocalDefaultAsync();
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = false });
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
+        await RefreshAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldBeNull();
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+
+        _providers.DefaultModelId = "gpt-mini";
+        await RefreshAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().ModelId.ShouldBe("gpt-mini");
+    }
+
+    [Test]
+    public async Task An_answer_to_a_question_that_is_not_open_changes_nothing()
+    {
+        await ConnectAndApplyAsync();
+
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt-mini", adopt = true });
+
+        answered.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await DefaultModelIdAsync()).ShouldBe("gpt");
+    }
+
+    [Test]
+    public async Task The_status_says_which_default_applies_from_the_source()
+    {
+        await ConnectAndApplyAsync();
+
+        (await StatusAsync()).Notes!.DefaultNow.ShouldBe("gpt name");
+    }
+
+    private async Task ConnectWithLocalDefaultAsync()
+    {
+        await AddOwnAsync("home", OwnModel, requiresApiKey: false);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        await SqlAsync("UPDATE llm_provider_setting SET base_url = 'http://localhost:11434/v1/' WHERE provider_id = 'home'");
+        await ConnectAndApplyAsync();
     }
 
     [Test]

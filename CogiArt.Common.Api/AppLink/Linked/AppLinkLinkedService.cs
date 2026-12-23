@@ -138,7 +138,7 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
         var local = await store.LoadAsync(tracked: false, cancellationToken);
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
-        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true);
+        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true, ReadNotes(source.Notes)?.DefaultDeclined);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -173,6 +173,49 @@ public sealed class AppLinkLinkedService(
         }
 
         return stored;
+    }
+
+    /// <summary>
+    /// The owner's answer to the open question about the default model: the source's replaces the local one, or the local one stays
+    /// and this offered model is not asked about again.
+    /// </summary>
+    /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when this question is no longer open</returns>
+    public async Task<AppLinkOutcome> AnswerDefaultAsync(string modelId, bool adopt, CancellationToken cancellationToken)
+    {
+        using var lease = await gate.EnterAsync(cancellationToken);
+        var source = await store.OpenAsync(cancellationToken);
+        if (source is not { State: AppLinkLinkState.Active })
+        {
+            return AppLinkOutcome.NotConnected;
+        }
+
+        var notes = ReadNotes(source.Notes);
+        if (notes?.DefaultQuestion is not { } question || question.ModelId != modelId)
+        {
+            return AppLinkOutcome.PreviewOutdated;
+        }
+
+        using var sync = syncGate.TryEnter();
+        if (sync is null)
+        {
+            return AppLinkOutcome.Busy;
+        }
+
+        var local = await store.LoadAsync(tracked: true, cancellationToken);
+        var model = adopt ? local.Models.FirstOrDefault(known => known.ModelId == modelId && known.IsEnabled) : null;
+        if (adopt && model is null)
+        {
+            return AppLinkOutcome.PreviewOutdated;
+        }
+
+        notes.DefaultQuestion = null;
+        notes.DefaultDeclined = adopt ? null : modelId;
+        notes.DefaultNow = model?.ModelName;
+        source.Notes = JsonSerializer.Serialize(notes, AppLinkJson.Options);
+        await (model is null
+            ? store.SaveAsync(cancellationToken)
+            : store.SaveWithDefaultAsync(model, cancellationToken));
+        return AppLinkOutcome.Done;
     }
 
     /// <summary>Asks the source once: applies changed content of an active link, learns a revocation, records the result.</summary>
@@ -381,7 +424,7 @@ public sealed class AppLinkLinkedService(
                 return AppLinkOutcome.PreviewOutdated;
             }
 
-            var plan = planner.Plan(local, answer.Content!, confirmedByOwner);
+            var plan = planner.Plan(local, answer.Content!, confirmedByOwner, ReadNotes(source.Notes)?.DefaultDeclined);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;

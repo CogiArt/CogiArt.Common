@@ -27,6 +27,7 @@ public static class AppLinkRoutes
     public const string SourcePreview = "api/app-link/source/preview";
     public const string SourceApply = "api/app-link/source/apply";
     public const string SourceRefresh = "api/app-link/source/refresh";
+    public const string SourceDefault = "api/app-link/source/default";
     public const string SourcePicture = "api/app-link/source/picture";
 
     public const string RequestNumberHeader = "X-Kc-Link-Request";

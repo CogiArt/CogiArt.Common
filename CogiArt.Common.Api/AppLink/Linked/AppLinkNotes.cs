@@ -21,4 +21,13 @@ public sealed class AppLinkNotes
 
     /// <summary>The source's default model when it cannot be used here, so the app keeps its own.</summary>
     public string? DefaultNotUsable { get; set; }
+
+    /// <summary>The source's default model while it applies here.</summary>
+    public string? DefaultNow { get; set; }
+
+    /// <summary>Set while the app keeps its local default and the owner has not said whether the source's replaces it.</summary>
+    public AppLinkDefaultQuestion? DefaultQuestion { get; set; }
+
+    /// <summary>The offered model the owner declined; it is not asked about again.</summary>
+    public string? DefaultDeclined { get; set; }
 }

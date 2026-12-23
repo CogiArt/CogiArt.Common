@@ -18,7 +18,7 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// Maps the linked side: status, the copied picture, connect with a code, preview, apply, refresh and disconnect, all pinned to the owner scheme.
+/// Maps the linked side: status, the copied picture, connect with a code, preview, apply, the answer about the default model, refresh and disconnect, all pinned to the owner scheme.
 /// Connect and apply decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
 /// <see cref="KcEndpointKind"/>. Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
 /// or a code, and every answer carries <c>Cache-Control: no-store</c>.
@@ -68,6 +68,10 @@ public static class AppLinkLinkedEndpoints
         configure(apply, KcEndpointKind.Destructive);
         apply.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(apply, freshSignIn);
+
+        var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync);
+        configure(answerDefault, KcEndpointKind.Write);
+        answerDefault.AddEndpointFilter<ProviderSettingsLockFilter>();
 
         configure(
             routes.MapPost(AppLinkRoutes.SourceRefresh, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
@@ -129,6 +133,21 @@ public static class AppLinkLinkedEndpoints
         }
 
         var outcome = await service.ApplyAsync(input.ContentTag, cancellationToken);
+        return outcome == AppLinkOutcome.Done
+            ? Results.Ok(await service.StatusAsync(cancellationToken))
+            : Refused(outcome);
+    }
+
+    private static async Task<IResult> AnswerDefaultAsync(
+        HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<AppLinkDefaultInput>(request, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Adopt!.Value, cancellationToken);
         return outcome == AppLinkOutcome.Done
             ? Results.Ok(await service.StatusAsync(cancellationToken))
             : Refused(outcome);
