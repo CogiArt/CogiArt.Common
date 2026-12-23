@@ -3,7 +3,7 @@
 /// One joined input group for a search field: the input with rounded corners on the start side and a filled button with the
 /// magnifier attached to its end, same height, no gap. Markup: a wrapper with the classes `container-search input-group`, a
 /// `form-control` input and a `button.container-search-button` holding the icon. Bootstrap's input-group joins the corners; this
-/// file gives the button its colour from the theme's primary action token and the states hover, focus and disabled.
+/// file gives the button its colour in the colour of the action (the role's in an app of a role) and the states hover, focus and disabled.
 
 .container-search {
   flex-wrap: nowrap;
@@ -21,14 +21,14 @@
   padding-inline: var(--spaceLg);
   border: none;
   border-radius: var(--radiusMd);
-  background-color: var(--primaryActionColor);
-  color: var(--onAccent);
+  background-color: var(--kcActionFill);
+  color: var(--kcActionText);
   font-size: var(--fontSizeLabel);
   font-weight: normal;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background-color: var(--primaryActionHoverColor);
+    background-color: var(--kcActionHover);
   }
 
   &:focus-visible {

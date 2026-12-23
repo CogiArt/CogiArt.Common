@@ -64,26 +64,59 @@
   }
 }
 
+/// The colours of commands: the theme's own without a role, the role's inside an app of a role. The body rule reaches dialogs and
+/// panels that are attached to the body, outside the frame.
 :root {
   --kcActionFill: var(--primaryActionColor);
   --kcActionText: var(--onAccent);
   --kcActionEdge: var(--primaryActionColor);
+  --kcActionHover: var(--primaryActionHoverColor);
+  --kcActionMark: var(--primaryActionColor);
+  --kcAddFill: var(--accentColor);
+  --kcAddText: var(--onAccent);
+  --kcAddHover: var(--accentHoverColor);
+  --kcAddMark: var(--accentColor);
+  --kcCheckFill: var(--bootstrapPrimaryColor);
 }
 
+body:has(.kc-frame.kc-bar-role-listen),
 .kc-bar-role-listen {
   --kcActionFill: var(--kcRoleFillListen);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeListen);
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--qrCodeDark));
+  --kcActionMark: var(--kcRoleMarkListen);
+  --kcAddFill: var(--kcRoleFillListen);
+  --kcAddText: var(--kcRoleFillText);
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--qrCodeDark));
+  --kcAddMark: var(--kcRoleMarkListen);
+  --kcCheckFill: var(--kcRoleFillListen);
 }
 
+body:has(.kc-frame.kc-bar-role-write),
 .kc-bar-role-write {
   --kcActionFill: var(--kcRoleFillWrite);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeWrite);
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--qrCodeDark));
+  --kcActionMark: var(--kcRoleMarkWrite);
+  --kcAddFill: var(--kcRoleFillWrite);
+  --kcAddText: var(--kcRoleFillText);
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--qrCodeDark));
+  --kcAddMark: var(--kcRoleMarkWrite);
+  --kcCheckFill: var(--kcRoleFillWrite);
 }
 
+body:has(.kc-frame.kc-bar-role-conduct),
 .kc-bar-role-conduct {
   --kcActionFill: var(--kcRoleFillConduct);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeConduct);
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--qrCodeDark));
+  --kcActionMark: var(--kcRoleMarkConduct);
+  --kcAddFill: var(--kcRoleFillConduct);
+  --kcAddText: var(--kcRoleFillText);
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--qrCodeDark));
+  --kcAddMark: var(--kcRoleMarkConduct);
+  --kcCheckFill: var(--kcRoleFillConduct);
 }
