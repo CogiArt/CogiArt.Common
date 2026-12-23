@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
+import { KC_SHELL_ITEM_PAGE } from '../../core/shell/kc-shell-item.constants';
 import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
 import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
@@ -42,7 +43,7 @@ export class KcSectionJumpService {
 
   constructor() {
     this.bridge.onMessage((message) => {
-      if (message.type === KcShellMessageType.OPEN) this.receive(message);
+      if (message.type === KcShellMessageType.OPEN && message.page !== KC_SHELL_ITEM_PAGE) this.receive(message);
     });
     this.router.events
       .pipe(
@@ -64,7 +65,7 @@ export class KcSectionJumpService {
     this.refusal.set(null);
   }
 
-  private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open' }>): void {
+  private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open'; top: number }>): void {
     this.refusal.set(null);
     this.waiting.set({ page, section: section ?? KC_SECTION_ALL_APPS, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
     const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];

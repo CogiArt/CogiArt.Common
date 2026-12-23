@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (jump to one entry of an app)
+
+- `KcItemJumpService` (`@cogiart/common/frame`): `offered()` and `jump(role, item)` ask the shell for an entry of another app (only with
+  the marker property `openItem`; `item` is a GUID in lower-case hex). An app that shows entries calls
+  `receive(item => address, { signedIn })` in its main window: the library keeps the last entry over an in-app sign-in (shown after the
+  next navigation made signed in) and leaves the page where unsaved input is.
+- `KcShellMessage` of type `open` also has `page: 'item'` with `item` and no `top`; code that reads `open` messages narrows by `page`.
+
 ## Unreleased (house: neutral frame, unknown apps, bar and card inputs, strict CSP)
 
 - `kc-app-frame`: `role` is optional; without it the frame is neutral (no role colour, no app icon).

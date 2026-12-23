@@ -6,6 +6,7 @@
  * roles stays with its reported name; an origin this page does not know counts as Foreign, never as the owner's words.
  * @param data - The data of the message event
  */
+import { KC_SHELL_ITEM_PAGE, KC_SHELL_ITEM_PATTERN } from './kc-shell-item.constants';
 import { KC_SHELL_PROTOCOL } from './kc-shell-bridge.constants';
 import {
   KC_SHELL_FAILED,
@@ -93,6 +94,10 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return isId(id) && (status === KcShellHandOverStatus.TAKEN || status === KcShellHandOverStatus.REFUSED) ? { type, id, status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.OPEN: {
       const top = data['top'];
+      if (page === KC_SHELL_ITEM_PAGE) {
+        const item = data['item'];
+        return typeof item === 'string' && KC_SHELL_ITEM_PATTERN.test(item) ? { type, page, section: roleOrNull(section), item } : null;
+      }
       if ((page !== KcShellPage.SETTINGS && page !== KcShellPage.PROFILE) || !Number.isInteger(top)) return null;
       return { type, page, section: roleOrNull(section), top: top as number };
     }

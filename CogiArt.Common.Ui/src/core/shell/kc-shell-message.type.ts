@@ -30,5 +30,6 @@ export type KcShellMessage =
   | { readonly type: 'nav-open'; readonly id: string }
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
   | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName | null; readonly top: number }
+  | { readonly type: 'open'; readonly page: 'item'; readonly section: KcShellRoleName | null; readonly item: string }
   | { readonly type: 'open-result'; readonly role: KcShellPlaceName | null; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'switch-result'; readonly to: KcShellRoleName | null; readonly status: 'failed'; readonly reason: string | null };

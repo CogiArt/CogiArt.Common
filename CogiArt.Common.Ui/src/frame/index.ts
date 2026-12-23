@@ -25,6 +25,8 @@ export * from './icons/kc-icon-sign-out.component';
 export * from './icons/kc-icon-tray.component';
 export * from './icons/kc-icon-user.component';
 export * from './app-sections/kc-app-sections.component';
+export * from './item-jump/kc-item-jump.service';
+export * from './item-jump/kc-item-jump-options.interface';
 export * from './app-sections/kc-section-address.helper';
 export * from './app-sections/kc-section-jump.interface';
 export * from './app-sections/kc-section-jump.service';

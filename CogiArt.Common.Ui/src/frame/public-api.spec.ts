@@ -28,6 +28,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconSignOutComponent',
   'KcIconTrayComponent',
   'KcIconUserComponent',
+  'KcItemJumpService',
   'KcNoteCardComponent',
   'KcPageTitleComponent',
   'KcSectionHeaderComponent',
