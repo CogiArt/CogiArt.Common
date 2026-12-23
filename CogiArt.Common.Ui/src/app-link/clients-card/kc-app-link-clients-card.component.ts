@@ -254,7 +254,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.busy.set(true);
     this.errorKey.set(null);
     this.stepUp.close();
-    (wanted ? this.api.shareSettings(client.id) : this.api.stopSharingSettings(client.id))
+    (wanted ? this.api.shareSettings(client.id, client.label) : this.api.stopSharingSettings(client.id))
       .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.clientList.load(),
@@ -281,7 +281,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.errorKey.set(null);
     this.stepUp.close();
     this.api
-      .setSignIn(client.id, wanted)
+      .setSignIn(client.id, wanted, client.label)
       .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.clientList.load(),
@@ -359,7 +359,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
 
   private send(client: AppLinkClient): void {
     this.api
-      .revoke(client.id)
+      .revoke(client.id, client.label)
       .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

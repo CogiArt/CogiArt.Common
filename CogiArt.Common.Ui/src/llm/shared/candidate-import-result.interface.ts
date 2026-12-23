@@ -16,4 +16,6 @@ export interface CandidateImportResult {
   readonly apiUnreachable: boolean;
   /** The series stopped here: the owner confirms the sign-in first. */
   readonly freshSignInRequired?: boolean;
+  /** The own proof was refused or given up: the series ends here. */
+  readonly proofRefused?: boolean;
 }

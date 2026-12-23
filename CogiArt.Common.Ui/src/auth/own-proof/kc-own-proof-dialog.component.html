@@ -6,12 +6,15 @@
     @switch (question().mode) {
       @case ('confirm') {
         <p>{{ 'auth.proof.hint' | translate }}</p>
-        @if (question().lines.length > 0) {
-          <ul id="kc-own-proof-lines">
-            @for (line of question().lines; track line) {
-              <li>{{ line | translate }}</li>
-            }
-          </ul>
+        @if (question().action; as action) {
+          <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target } }}</p>
+          @if (action.lines?.length) {
+            <ul id="kc-own-proof-lines">
+              @for (line of action.lines; track line) {
+                <li>{{ line | translate }}</li>
+              }
+            </ul>
+          }
         }
         <div class="field">
           <label class="form-label" for="kc-own-proof-password">{{ 'auth.password' | translate }}</label>
@@ -21,6 +24,7 @@
             id="kc-own-proof-password"
             name="current-password"
             autocomplete="current-password"
+            [attr.aria-describedby]="question().errorKey ? 'kc-own-proof-error' : null"
             [value]="password()"
             (input)="password.set(inputValue($event))"
           />
@@ -60,7 +64,7 @@
     </button>
     @if (question().mode === 'confirm') {
       <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === ''">
-        {{ 'auth.step-up.confirm' | translate }}
+        {{ (question().action?.button ?? 'auth.step-up.confirm') | translate }}
       </button>
     }
   </div>

@@ -19,6 +19,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { DataMcpService } from '../shared/data-mcp.service';
 import { McpSettings } from '../shared/mcp-settings.interface';
 import { McpToken } from '../shared/mcp-token.interface';
@@ -61,6 +63,7 @@ export class McpTokenPageService {
       catchError((error: unknown) => {
         if (this.handledByApp(error)) return of<McpWriteResult>({ ...MCP_WRITE_OK, handledByApp: true });
         const status = statusOf(error);
+        if (authFailure(error).errorKey === AuthErrorKeys.PROOF_NEEDED) return of<McpWriteResult>({ ...MCP_WRITE_OK, errorKey: AuthErrorKeys.PROOF_NEEDED });
         if (status === HttpStatus.NOT_FOUND) this.tokenResource.load();
         return of(mcpWriteFailure(status, error instanceof HttpErrorResponse ? error.error : null));
       }),

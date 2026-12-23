@@ -7,6 +7,8 @@
  * @param page - The page of the sign-in log, counted from 1
  * @param pageSize - Rows per page
  */
+import { KC_OWN_PROOF_ACTIONS } from '../own-proof/kc-own-proof-actions.constants';
+import { ownProofContext } from '../own-proof/kc-own-proof-context.helper';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -58,7 +60,7 @@ export class DataAuthService {
   }
 
   startTotp(currentCode: string | undefined): Observable<TotpEnrolment> {
-    return this.http.post<TotpEnrolment>(this.url(AuthRoutes.TOTP_ENROLMENT), { currentCode });
+    return this.http.post<TotpEnrolment>(this.url(AuthRoutes.TOTP_ENROLMENT), { currentCode }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.totpStart) });
   }
 
   confirmTotp(code: string): Observable<RecoveryCodes> {
@@ -66,11 +68,11 @@ export class DataAuthService {
   }
 
   disableTotp(code: string | undefined): Observable<void> {
-    return this.http.post<void>(this.url(AuthRoutes.TOTP_DISABLE), { code });
+    return this.http.post<void>(this.url(AuthRoutes.TOTP_DISABLE), { code }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.totpDisable) });
   }
 
   renewRecoveryCodes(currentCode: string | undefined): Observable<RecoveryCodes> {
-    return this.http.post<RecoveryCodes>(this.url(AuthRoutes.RECOVERY_CODES), { currentCode });
+    return this.http.post<RecoveryCodes>(this.url(AuthRoutes.RECOVERY_CODES), { currentCode }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.recoveryCodes) });
   }
 
   events(page: number, pageSize: number): Observable<SignInEventPage> {

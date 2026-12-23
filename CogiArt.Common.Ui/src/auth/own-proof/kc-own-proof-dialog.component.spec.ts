@@ -1,0 +1,79 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KC_OWN_PROOF_ACTIONS } from './kc-own-proof-actions.constants';
+import { KcOwnProofDialogComponent } from './kc-own-proof-dialog.component';
+import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
+
+describe('KcOwnProofDialogComponent', () => {
+  let fixture: ComponentFixture<KcOwnProofDialogComponent>;
+  let host: HTMLElement;
+  let closed: unknown[];
+
+  const create = async (question: Partial<KcOwnProofQuestion> = {}): Promise<void> => {
+    closed = [];
+    TestBed.configureTestingModule({
+      providers: [
+        kcTestTranslation(),
+        { provide: NgbActiveModal, useValue: { close: (value: unknown) => closed.push(value), dismiss: () => undefined } },
+      ],
+    });
+    useEnglish();
+    fixture = TestBed.createComponent(KcOwnProofDialogComponent);
+    host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    fixture.componentInstance.configure({ mode: 'confirm', action: null, errorKey: null, ...question });
+    await settle(fixture);
+  };
+
+  afterEach(() => host.remove());
+
+  const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
+  const password = () => field<HTMLInputElement>('kc-own-proof-password');
+  const submit = () => host.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+  it('focuses the password and closes with both on Enter, keeping neither', async () => {
+    await create();
+    expect(document.activeElement).toBe(password());
+
+    typeInto(password(), 'secret');
+    typeInto(field<HTMLInputElement>('kc-own-proof-code'), ' 123456 ');
+    await settle(fixture);
+    submit();
+    await settle(fixture);
+
+    expect(closed).toEqual([{ password: 'secret', code: '123456' }]);
+    expect(password().value).toBe('');
+    expect(field<HTMLInputElement>('kc-own-proof-code').value).toBe('');
+  });
+
+  it('sends no code when the field is empty and nothing without a password', async () => {
+    await create();
+    submit();
+    expect(closed).toEqual([]);
+
+    typeInto(password(), 'secret');
+    submit();
+
+    expect(closed).toEqual([{ password: 'secret', code: undefined }]);
+  });
+
+  it('names the action with its target on the button and links the error to the password', async () => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.providerAdd, target: 'My AI (api.example.org)' }, errorKey: 'auth.proof.wrong' });
+
+    expect(textOf(field('kc-own-proof-action'))).toContain('My AI (api.example.org)');
+    expect(textOf(field('kc-own-proof-submit'))).toBe('Add provider');
+    expect(password().getAttribute('aria-describedby')).toBe('kc-own-proof-error');
+  });
+
+  it.each(['locked', 'no-authenticator'] as const)('only offers to close when %s', async (mode) => {
+    await create({ mode });
+
+    expect(password()).toBeNull();
+    expect(field('kc-own-proof-submit')).toBeNull();
+    expect(document.activeElement).toBe(field('kc-own-proof-cancel'));
+  });
+});

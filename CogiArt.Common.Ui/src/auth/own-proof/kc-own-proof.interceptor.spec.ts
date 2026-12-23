@@ -98,6 +98,54 @@ describe('kcOwnProofInterceptor', () => {
     expect(failure?.status).toBe(403);
   });
 
+  it('opens one dialog at a time', async () => {
+    const waiting: ((value: unknown) => void)[] = [];
+    const opener = TestBed.inject(KC_DIALOG_OPENER) as unknown as { open: (...args: unknown[]) => unknown };
+    let opened = 0;
+    opener.open = () => {
+      opened += 1;
+      return { result: new Promise((resolve) => waiting.push(resolve)), dismiss: () => undefined };
+    };
+    http().post(URL_PATH, { first: true }).subscribe();
+    http().post(URL_PATH, { second: true }).subscribe();
+
+    const [first, second] = controller().match(URL_PATH);
+    first.flush(null, { status: 403, statusText: 'no', headers: PROOF_HEADERS });
+    second.flush(null, { status: 403, statusText: 'no', headers: PROOF_HEADERS });
+    await settle();
+    expect(opened).toBe(1);
+
+    waiting[0]({ password: 'a', code: '1' });
+    await settle();
+    expect(opened).toBe(2);
+    controller().expectOne(URL_PATH).flush(null);
+  });
+
+  it('gives the error that follows a right proof as it is', async () => {
+    answers = [{ password: 'a', code: '1' }];
+    let failure: HttpErrorResponse | undefined;
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    refuse(403);
+    await settle();
+    controller().expectOne(URL_PATH).flush(null, { status: 500, statusText: 'no' });
+    await settle();
+
+    expect(failure?.status).toBe(500);
+  });
+
+  it('gives the first refusal when the dialog is closed from outside', async () => {
+    answers = [null];
+    let failure: HttpErrorResponse | undefined;
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    refuse(403);
+    await settle();
+
+    expect(failure?.status).toBe(403);
+    controller().verify();
+  });
+
   it('leaves every other answer alone', async () => {
     let failure: HttpErrorResponse | undefined;
     http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });

@@ -83,6 +83,7 @@
   "ai-settings.provider.discover-result-created": "aggiunto",
   "ai-settings.provider.discover-result-exists": "esiste già",
   "ai-settings.provider.discover-result-skipped": "non provato, {{appName}} non risponde",
+  "ai-settings.provider.discover-result-unproven": "non aggiunto, non confermato",
   "ai-settings.provider.discover-search": "Cerca altri fornitori sul web",
   "ai-settings.provider.discover-search-done": "Nuovi fornitori dal web: {{count}}. Si trovano alla fine dell'elenco.",
   "ai-settings.provider.discover-search-failed": "La ricerca web non è riuscita. I fornitori noti restano nell'elenco.",

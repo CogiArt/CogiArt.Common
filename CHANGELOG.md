@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (own proof: review fixes)
+
+- A missing or given-up proof says "proof needed" everywhere, also when adding an AI provider (no longer "already exists"); an import
+  ends at the first such refusal.
+- The proof dialog names the action and its target, and its button carries the action's name. `KC_OWN_PROOF_ACTION` now holds a
+  `KcOwnProofAction` (`text`, `button`, `target`, `lines`), see `KC_OWN_PROOF_ACTIONS` and `ownProofContext`; only one dialog is
+  open at a time.
+
 ## Unreleased (shared speech needs consent for a new cloud service)
 
 - A linked app no longer takes a cloud recognition model or a cloud correction model from the shared speech settings by itself. If it

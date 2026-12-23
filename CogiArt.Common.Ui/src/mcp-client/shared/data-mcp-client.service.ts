@@ -13,6 +13,8 @@
  * @param page - The audit page, counted from 1
  * @param pageSize - The rows per audit page (the API caps it at 100)
  */
+import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext, ownProofTarget } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -51,23 +53,23 @@ export class DataMcpClientService {
   }
 
   addConnection(body: AddMcpClientConnectionRequest): Observable<McpClientConnection> {
-    return this.http.post<McpClientConnection>(this.url(McpClientRoutes.CONNECTIONS), body);
+    return this.http.post<McpClientConnection>(this.url(McpClientRoutes.CONNECTIONS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionAdd, ownProofTarget(body.name, body.baseUrl)) });
   }
 
   updateConnection(connectionId: string, name: string, enabled: boolean): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientConnectionRoute(connectionId)), { name, enabled });
+    return this.http.put<void>(this.url(mcpClientConnectionRoute(connectionId)), { name, enabled }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionUpdate, name) });
   }
 
   changeEndpoint(connectionId: string, baseUrl: string, secret: string): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientEndpointRoute(connectionId)), { baseUrl, token: secret });
+    return this.http.put<void>(this.url(mcpClientEndpointRoute(connectionId)), { baseUrl, token: secret }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionUpdate, ownProofTarget('', baseUrl)) });
   }
 
   replaceSecret(connectionId: string, secret: string): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientSecretRoute(connectionId)), { token: secret });
+    return this.http.put<void>(this.url(mcpClientSecretRoute(connectionId)), { token: secret }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionSecret) });
   }
 
   deleteConnection(connectionId: string): Observable<void> {
-    return this.http.delete<void>(this.url(mcpClientConnectionRoute(connectionId)));
+    return this.http.delete<void>(this.url(mcpClientConnectionRoute(connectionId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionDelete) });
   }
 
   test(connectionId: string): Observable<McpClientCheckResult> {
@@ -83,7 +85,7 @@ export class DataMcpClientService {
   }
 
   setPolicy(toolId: string, policy: McpClientToolPolicy, fingerprint: string | null): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientPolicyRoute(toolId)), { policy, fingerprint });
+    return this.http.put<void>(this.url(mcpClientPolicyRoute(toolId)), { policy, fingerprint }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.toolPolicy) });
   }
 
   audit(page: number, pageSize: number, connectionId: string | null): Observable<McpClientAuditPage> {

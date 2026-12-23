@@ -3,7 +3,7 @@
 /**
  * Modal body of the own proof: password and authenticator code for exactly the request that waits; it closes with both and keeps
  * neither. The other modes only tell why the request cannot be confirmed now.
- * @param question - Mode, the lines that name what is confirmed, and the error of the last try
+ * @param question - Mode, the action that names what is confirmed, and the error of the last try
  */
 import { ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
@@ -26,7 +26,7 @@ export class KcOwnProofDialogComponent {
   protected readonly activeModal = inject(NgbActiveModal);
   private readonly injector = inject(Injector);
   private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  protected readonly question = signal<KcOwnProofQuestion>({ mode: 'confirm', lines: [], errorKey: null });
+  protected readonly question = signal<KcOwnProofQuestion>({ mode: 'confirm', action: null, errorKey: null });
   protected readonly password = signal('');
   protected readonly code = signal('');
   protected readonly inputValue = inputValue;

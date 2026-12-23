@@ -12,6 +12,8 @@
  * @param taskKey - The key of a declared task
  * @param modelId - The model id for the task, or null for the default model
  */
+import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext, ownProofTarget } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
@@ -58,15 +60,15 @@ export class DataLlmSettingsService {
   }
 
   addProvider(body: AddLlmProviderRequest): Observable<void> {
-    return this.http.post<void>(this.url(LlmRoutes.PROVIDERS), body);
+    return this.http.post<void>(this.url(LlmRoutes.PROVIDERS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerAdd, ownProofTarget(body.providerName, body.baseUrl)) });
   }
 
   updateProvider(providerId: string, body: UpdateLlmProviderRequest): Observable<void> {
-    return this.http.put<void>(this.url(llmProviderRoute(providerId)), body);
+    return this.http.put<void>(this.url(llmProviderRoute(providerId)), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerUpdate, ownProofTarget(body.providerName ?? providerId, body.baseUrl)) });
   }
 
   deleteProvider(providerId: string): Observable<void> {
-    return this.http.delete<void>(this.url(llmProviderRoute(providerId)));
+    return this.http.delete<void>(this.url(llmProviderRoute(providerId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, providerId) });
   }
 
   discoverProviders(webSearch = false): Observable<ProviderDiscovery> {

@@ -15,6 +15,7 @@ import { FRESH_SIGN_IN_HEADER } from '../shared/auth-routes.constants';
 import { KC_OWN_PROOF_ACTION } from './kc-own-proof-action.token';
 import { KcOwnProofDialogComponent } from './kc-own-proof-dialog.component';
 import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
+import { KcOwnProofTurns } from './kc-own-proof-turns.service';
 import { isOwnOrigin, ownProofHeaderValue } from './kc-own-proof-request.helper';
 import { OWN_PROOF_HEADER, OWN_PROOF_VALUE } from './kc-own-proof.constants';
 import { KcOwnProof } from './kc-own-proof.interface';
@@ -27,14 +28,15 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
   const dialogs = inject(KC_DIALOG_OPENER);
   const injector = inject(Injector);
   const backend = inject(HttpBackend);
-  const lines = request.context.get(KC_OWN_PROOF_ACTION);
+  const action = request.context.get(KC_OWN_PROOF_ACTION);
+  const turns = inject(KcOwnProofTurns);
 
-  const ask = (question: Omit<KcOwnProofQuestion, 'lines'>): Observable<KcOwnProof | null> =>
+  const open = (question: Omit<KcOwnProofQuestion, 'action'>): Observable<KcOwnProof | null> =>
     new Observable((subscriber) => {
       const dialog = dialogs.open(KcOwnProofDialogComponent, {
         injector,
         titleId: 'kc-own-proof-title',
-        configure: (component) => component.configure({ ...question, lines }),
+        configure: (component) => component.configure({ ...question, action }),
       });
       const answer = (proof: KcOwnProof | null): void => {
         subscriber.next(proof);
@@ -43,6 +45,8 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
       dialog.result.then(answer, () => answer(null));
       return () => dialog.dismiss();
     });
+
+  const ask = (question: Omit<KcOwnProofQuestion, 'action'>): Observable<KcOwnProof | null> => turns.take(() => open(question));
 
   const handle = (error: unknown, first: unknown): Observable<never> | ReturnType<typeof next> => {
     if (!(error instanceof HttpErrorResponse) || error.headers.get(FRESH_SIGN_IN_HEADER) !== OWN_PROOF_VALUE) {

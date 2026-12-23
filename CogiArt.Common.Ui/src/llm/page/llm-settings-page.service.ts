@@ -90,6 +90,8 @@ import { ProviderAddForm } from '../shared/provider-add-form.interface';
 import { ProviderForm } from '../shared/provider-form.interface';
 import { WebSearchAvailability } from '../shared/web-search-availability.type';
 import { LlmTask } from '../shared/llm-task.interface';
+import { FRESH_SIGN_IN_HEADER } from '../../auth/shared/auth-routes.constants';
+import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { DataLlmSettingsService } from '../shared/data-llm-settings.service';
 import {
   MODEL_ADD_ERROR_KEYS,
@@ -115,6 +117,9 @@ const PARTLY_TESTED = 'TestLimitReached';
 
 const fetchFailureKey = (provider: ModelSyncProviderResult): string | null =>
   provider.skipped === null || provider.skipped === PARTLY_TESTED ? null : skippedTextKey(provider.skipped);
+
+const isOwnProofRefusal = (error: unknown): boolean =>
+  error instanceof HttpErrorResponse && error.headers.get(FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE;
 
 const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
   result.sessionEnded || result.handledByApp === true
@@ -263,14 +268,19 @@ export class LlmSettingsPageService {
       const readyIds: string[] = [];
       let sessionEnded = false;
       let apiUnreachable = false;
+      let proofRefused = false;
       return from(candidates).pipe(
-        concatMap((candidate) => (apiUnreachable ? of(importResultOf(candidate, 'skipped')) : this.importProvider(candidate))),
+        concatMap((candidate) => {
+          if (proofRefused) return of(importResultOf(candidate, 'unproven'));
+          return apiUnreachable ? of(importResultOf(candidate, 'skipped')) : this.importProvider(candidate);
+        }),
         tap((result) => {
           if (result.status === 'created') {
             created += 1;
             if (isSwitchedOnAtImport(candidates, result.providerId)) readyIds.push(result.providerId);
           }
           if (result.apiUnreachable) apiUnreachable = true;
+          if (result.proofRefused) proofRefused = true;
           if (result.sessionEnded) sessionEnded = true;
         }),
         takeWhile((result) => !result.sessionEnded && !result.freshSignInRequired, true),
@@ -393,6 +403,7 @@ export class LlmSettingsPageService {
           errorKey: sessionEnded ? null : errorKey,
           sessionEnded,
           apiUnreachable: status === HttpStatus.UNREACHABLE,
+          ...(isOwnProofRefusal(error) ? { proofRefused: true } : {}),
           ...(errorKey === AuthErrorKeys.FRESH_SIGN_IN ? { freshSignInRequired: true } : {}),
         });
       }),
@@ -400,7 +411,8 @@ export class LlmSettingsPageService {
   }
 
   private lockErrorKey(error: unknown, status: number): string | null {
-    if (authFailure(error).freshSignInRequired) return AuthErrorKeys.FRESH_SIGN_IN;
+    const failure = authFailure(error);
+    if (failure.freshSignInRequired || failure.errorKey === AuthErrorKeys.PROOF_NEEDED) return failure.errorKey;
     const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
     const key = providerLockErrorKey(status, body);
     if (key === null) return managedElsewhereErrorKey(status, body);

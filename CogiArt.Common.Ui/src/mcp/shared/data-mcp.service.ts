@@ -7,6 +7,8 @@
  * @param body - The label and the optional scope of the new token
  * @param tokenId - The id of a token
  */
+import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -31,11 +33,11 @@ export class DataMcpService {
   }
 
   createToken(body: CreateMcpTokenRequest): Observable<CreatedMcpToken> {
-    return this.http.post<CreatedMcpToken>(this.url(McpRoutes.TOKENS), body);
+    return this.http.post<CreatedMcpToken>(this.url(McpRoutes.TOKENS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.mcpTokenCreate, body.label) });
   }
 
   revokeToken(tokenId: string): Observable<void> {
-    return this.http.delete<void>(this.url(mcpTokenRoute(tokenId)));
+    return this.http.delete<void>(this.url(mcpTokenRoute(tokenId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.mcpTokenRevoke) });
   }
 
   private url(route: string): string {

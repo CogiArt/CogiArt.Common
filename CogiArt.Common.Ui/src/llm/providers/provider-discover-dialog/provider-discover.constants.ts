@@ -40,6 +40,7 @@ export const IMPORT_STATUS_ICONS: Readonly<Record<CandidateImportStatus, IconDef
   exists: faCircleQuestion,
   failed: faCircleXmark,
   skipped: faCircleMinus,
+  unproven: faCircleMinus,
 };
 
 export const IMPORT_STATUS_TEXT_KEYS: Readonly<Record<CandidateImportStatus, string | null>> = {
@@ -47,6 +48,7 @@ export const IMPORT_STATUS_TEXT_KEYS: Readonly<Record<CandidateImportStatus, str
   exists: 'ai-settings.provider.discover-result-exists',
   failed: null,
   skipped: 'ai-settings.provider.discover-result-skipped',
+  unproven: 'ai-settings.provider.discover-result-unproven',
 };
 
 export const CONNECTIVITY_ICONS: Readonly<Record<ProviderConnectivity, IconDefinition>> = {

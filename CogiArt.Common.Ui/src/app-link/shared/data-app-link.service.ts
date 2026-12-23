@@ -14,9 +14,10 @@
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
  */
-import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
+import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { appLinkRightKey } from './app-link-right-keys.constants';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext, KcLinkedSourceService } from '../../core';
@@ -42,13 +43,13 @@ export class DataAppLinkService {
 
   createCode(sections: readonly string[], signIn = false): Observable<AppLinkCodeCreated> {
     const rights = signIn ? [...sections, SIGN_IN_RIGHT] : sections;
-    const context = new HttpContext().set(KC_OWN_PROOF_ACTION, [...rights.map(appLinkRightKey), RIGHTS_NOTE_KEY]);
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.appCode, '', [...rights.map(appLinkRightKey), RIGHTS_NOTE_KEY]);
     const body = signIn ? { sections, signIn } : { sections };
     return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), body, { context });
   }
 
-  shareSettings(clientId: string): Observable<void> {
-    return this.http.post<void>(this.url(appLinkSharedSettingsRoute(clientId)), null);
+  shareSettings(clientId: string, appName = ''): Observable<void> {
+    return this.http.post<void>(this.url(appLinkSharedSettingsRoute(clientId)), null, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appShare, appName) });
   }
 
   stopSharingSettings(clientId: string): Observable<void> {
@@ -61,13 +62,13 @@ export class DataAppLinkService {
       .pipe(map((answer) => (typeof answer?.allowed === 'boolean' ? answer.allowed : null)));
   }
 
-  setSignIn(clientId: string, allowed: boolean): Observable<void> {
+  setSignIn(clientId: string, allowed: boolean, appName = ''): Observable<void> {
     const url = this.url(appLinkSignInRoute(clientId));
-    return allowed ? this.http.put<void>(url, null) : this.http.delete<void>(url);
+    return allowed ? this.http.put<void>(url, null, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appSignIn, appName) }) : this.http.delete<void>(url);
   }
 
-  revoke(clientId: string): Observable<void> {
-    return this.http.delete<void>(this.url(appLinkClientRoute(clientId)));
+  revoke(clientId: string, appName = ''): Observable<void> {
+    return this.http.delete<void>(this.url(appLinkClientRoute(clientId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appRevoke, appName) });
   }
 
   status(): Observable<AppLinkStatus> {
@@ -75,7 +76,7 @@ export class DataAppLinkService {
   }
 
   connect(code: string): Observable<AppLinkStatus> {
-    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.sourceConnect) }));
   }
 
   preview(): Observable<AppLinkPreview> {
@@ -83,7 +84,7 @@ export class DataAppLinkService {
   }
 
   apply(contentTag: string): Observable<AppLinkStatus> {
-    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.sourceApply) }));
   }
 
   answerDefault(modelId: string, provider: string, adopt: boolean): Observable<AppLinkStatus> {
