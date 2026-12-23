@@ -35,6 +35,14 @@ describe('the bar shrinks in a narrow container', () => {
     expect(parseInt(tokens.get(TARGET_TOKEN) ?? '0', 10)).toBeGreaterThanOrEqual(MINIMUM_TARGET_PIXELS);
   });
 
+  it('shows only the button of the speech notice below the narrow breakpoint, in the normal font size', () => {
+    const hint = readFileSync(join(SOURCE, 'speech', 'input', 'kc-speech-local-unreachable-hint.component.scss'), 'utf8');
+
+    expect(hint).toMatch(/@container \(max-width: #\{layout\.\$narrow-breakpoint\}\) \{\s*\.kc-speech-unreachable-actionable \.kc-speech-unreachable-text \{[^}]*clip-path:\s*inset\(50%\)/);
+    expect(hint).toMatch(/\.kc-speech-local-unreachable-choose \{[^}]*font-size:\s*var\(--fontSizeBase\)/);
+    expect(styles).toMatch(/@container \(max-width: #\{layout\.\$narrow-breakpoint\}\) \{\s*\.kc-bar-speech-line \{\s*min-width: 0;/);
+  });
+
   it('narrows the inner padding of the field', () => {
     expect(narrow).toMatch(/textarea\.kc-bar-field\.kc-bar-field\s*\{\s*padding-inline:\s*var\(--spaceMd\);/);
   });

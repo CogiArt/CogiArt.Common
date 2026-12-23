@@ -1,10 +1,21 @@
 {
   "frame.filter": "Filter",
+  "frame.logo-start-page": "{{name}}: start page",
   "frame.navigation": "Main navigation",
   "frame.notifications": "Notifications",
   "frame.notifications-count": "Notifications, {{count}} new",
   "frame.profile": "Profile",
   "frame.search": "Search",
+  "frame.sections-all-apps": "For all apps",
+  "frame.sections-failed": "Could not open {{name}}. Try again.",
+  "frame.sections-failed-unavailable": "{{name}} could not be opened because it does not answer.",
+  "frame.sections-general": "General",
+  "frame.sections-open": "Open",
+  "frame.sections-silent": "{{name}} does not answer",
+  "frame.sections-theme-language": "Theme and language: see",
+  "frame.sections-try-again": "Try again",
+  "frame.sections-unsaved": "There is unsaved input here, so this page stays. Save it first, then open the section again.",
   "frame.settings": "Settings",
-  "frame.sign-out": "Sign out"
+  "frame.sign-out": "Sign out",
+  "frame.start-page": "Start page"
 }

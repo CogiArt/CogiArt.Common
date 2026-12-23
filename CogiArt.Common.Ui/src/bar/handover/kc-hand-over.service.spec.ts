@@ -438,6 +438,7 @@ describe('KcHandOverService', () => {
       await settle();
 
       expect(service.failureKey()).toBe(key);
+      expect(service.failureDetailKey()).toBe(key + '-detail');
       expect(service.failureParams()).toEqual({ name: 'LISTEN' });
     });
 

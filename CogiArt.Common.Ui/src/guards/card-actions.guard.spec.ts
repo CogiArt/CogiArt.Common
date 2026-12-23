@@ -67,6 +67,24 @@ describe('the filled action of a card', () => {
     }
   });
 
+  it('gives every primary button below a role class the role colour, also outside a card body', () => {
+    const interior = read('standard-card-interior.scss');
+
+    expect(interior).toMatch(/:is\(\.kc-bar-role-listen, \.kc-bar-role-write, \.kc-bar-role-conduct\) \.btn\.btn-primary/);
+    expect(interior).not.toMatch(/\.btn-(danger|secondary)/);
+  });
+
+  it('draws the focus ring of the bar around every button of a card, also outside a card body and below a role class', () => {
+    const interior = read('standard-card-interior.scss');
+    const ring = /((?:[^{}]*:focus-visible,?\s*)+)\{([^}]*)\}/.exec(interior);
+
+    expect(ring?.[1]).toContain('.card .btn:focus-visible');
+    expect(ring?.[1]).toContain('.card-body .btn:focus-visible');
+    expect(ring?.[1]).toContain(':is(.kc-bar-role-listen, .kc-bar-role-write, .kc-bar-role-conduct) .btn:focus-visible');
+    expect(ring?.[2]).toMatch(/outline:\s*var\(--focusRingWidth\) solid var\(--colorFocus\)/);
+    expect(ring?.[2]).toMatch(/box-shadow:\s*none/);
+  });
+
   it('makes card buttons small but leaves form submits and link buttons alone', () => {
     const interior = read('standard-card-interior.scss');
 

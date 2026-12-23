@@ -55,7 +55,7 @@
       } @else {
         <ul class="entry-list" id="kc-glossary-list" aria-labelledby="kc-glossary-title">
           @for (entry of glossary.own; track entry.id) {
-            <li class="entry-row">
+            <li class="entry-row" [attr.data-entry]="entry.id">
               @if (editingId() === entry.id) {
                 <ng-container [ngTemplateOutlet]="editor" />
               } @else {

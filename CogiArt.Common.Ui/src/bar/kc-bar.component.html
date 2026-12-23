@@ -70,7 +70,7 @@
     }
   }
   @if (hintLine()) {
-    <kc-speech-local-unreachable-hint class="kc-bar-speech-line" singleLine [id]="hintId" />
+    <kc-speech-local-unreachable-hint class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
   }
   <ng-content select="[kcBarSegments]" />
   <ng-content />

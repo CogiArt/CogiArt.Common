@@ -8,6 +8,10 @@
  * @param role - Role of the app; it gives the colour and the default logo icon
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
  * @param logoLabel - Accessible name of the logo, usually the app name; without it the logo is decoration
+ * @param logoPath - Route of the app's start page; given, the logo is a link to it
+ * @param showNotifications - False renders no information bell (default true)
+ * @param showProfile - False renders no profile link in the rail (default true)
+ * @param signOutBusy - True while signing out runs; the button is disabled meanwhile
  * @param pages - Pages of the app for the top of the rail, in display order
  * @param profilePath - Route of the profile page
  * @param settingsPath - Route of the settings page
@@ -76,6 +80,10 @@ export class KcAppFrameComponent {
   readonly filterValue = model('');
   readonly filterLabel = input('');
   readonly notificationCount = input(0);
+  readonly showNotifications = input(true);
+  readonly showProfile = input(true);
+  readonly signOutBusy = input(false);
+  readonly logoPath = input('');
 
   readonly searchSubmitted = output<string>();
   readonly notificationsSelected = output<void>();

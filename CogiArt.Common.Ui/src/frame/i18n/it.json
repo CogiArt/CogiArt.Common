@@ -1,10 +1,21 @@
 {
   "frame.filter": "Filtro",
+  "frame.logo-start-page": "{{name}}: pagina iniziale",
   "frame.navigation": "Navigazione principale",
   "frame.notifications": "Notifiche",
   "frame.notifications-count": "Notifiche, {{count}} nuove",
   "frame.profile": "Profilo",
   "frame.search": "Cerca",
+  "frame.sections-all-apps": "Per tutte le app",
+  "frame.sections-failed": "Impossibile aprire {{name}}. Riprova.",
+  "frame.sections-failed-unavailable": "Impossibile aprire {{name}} perché non risponde.",
+  "frame.sections-general": "Generale",
+  "frame.sections-open": "Apri",
+  "frame.sections-silent": "{{name}} non risponde",
+  "frame.sections-theme-language": "Tema e lingua: vedi",
+  "frame.sections-try-again": "Riprova",
+  "frame.sections-unsaved": "Ci sono dati non salvati, quindi questa pagina resta aperta. Salva prima, poi apri di nuovo la sezione.",
   "frame.settings": "Impostazioni",
-  "frame.sign-out": "Esci"
+  "frame.sign-out": "Esci",
+  "frame.start-page": "Pagina iniziale"
 }

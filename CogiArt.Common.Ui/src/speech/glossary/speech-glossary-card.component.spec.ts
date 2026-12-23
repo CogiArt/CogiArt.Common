@@ -333,4 +333,25 @@ describe('SpeechGlossaryCardComponent', () => {
       expect(textOf(field('kc-glossary-error'))).toContain('TestApp does not answer');
     });
   });
+
+  describe('focus of an opened part', () => {
+    it('returns to the plus when the editor of a new entry closes', async () => {
+      await create();
+
+      await click(field('kc-glossary-add'));
+      await click(field('kc-glossary-cancel'));
+
+      expect(document.activeElement).toBe(field('kc-glossary-add'));
+    });
+
+    it('returns to the edit button of the entry when its editor closes', async () => {
+      await create();
+      const edit = (): HTMLButtonElement => host.querySelectorAll<HTMLButtonElement>('.entry-edit')[1];
+
+      await click(edit());
+      await click(field('kc-glossary-cancel'));
+
+      expect(document.activeElement).toBe(edit());
+    });
+  });
 });

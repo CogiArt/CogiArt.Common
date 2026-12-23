@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { Component, Type } from '@angular/core';
+import { readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -258,6 +261,60 @@ describe('KcAppFrameComponent', () => {
     expect(events).toEqual(['bell', 'out']);
     expect(one('.kc-frame-sign-out').getAttribute('aria-label')).toBe('Sign out');
     expect(router.url).toBe(url);
+  });
+
+  it('renders the bell and the profile link only when the app offers them', () => {
+    create({ showNotifications: false, showProfile: false, notificationCount: 3 });
+
+    expect(host.querySelector('.kc-frame-bell')).toBeNull();
+    expect(host.querySelector('.kc-frame-badge')).toBeNull();
+    expect(all('.kc-frame-nav-foot a').map((link) => link.getAttribute('aria-label'))).toEqual(['Settings']);
+    expect(one('.kc-frame-sign-out')).not.toBeNull();
+  });
+
+  it('disables sign-out while it runs and says it is busy', () => {
+    create({ signOutBusy: true });
+    const events: string[] = [];
+    fixture.componentInstance.signOutSelected.subscribe(() => events.push('out'));
+    const button = one<HTMLButtonElement>('.kc-frame-sign-out');
+
+    button.click();
+
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(events).toEqual([]);
+    set('signOutBusy', false);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('keeps the logo a plain picture without a start page', () => {
+    create({ logoLabel: 'Sample' });
+
+    expect(host.querySelector('.kc-frame-header a')).toBeNull();
+  });
+
+  it('makes the logo a link to the start page, named for assistive technology', () => {
+    create({ logoPath: '/inbox', logoLabel: 'Sample' });
+    const logo = one<HTMLAnchorElement>('a.kc-frame-logo');
+
+    expect(logo.getAttribute('href')).toBe('/inbox');
+    expect(logo.getAttribute('aria-label')).toBe('Sample: start page');
+    expect(logo.getAttribute('role')).toBeNull();
+    expect(header()[0]).toBe('kc-frame-logo');
+    expect(logo.querySelector('kc-icon-ear')).not.toBeNull();
+  });
+
+  it('names a logo link without label "Start page"', () => {
+    create({ logoPath: '/inbox' });
+
+    expect(one('a.kc-frame-logo').getAttribute('aria-label')).toBe('Start page');
+  });
+
+  it('is as high as the dynamic viewport, with the old height as fallback', () => {
+    const styles = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kc-app-frame.component.scss'), 'utf8');
+
+    expect(styles).toMatch(/height:\s*100vh;\s*height:\s*100dvh;/);
   });
 
   it('shows the footer links of the app: inside the app as router links, outside in a new tab', () => {

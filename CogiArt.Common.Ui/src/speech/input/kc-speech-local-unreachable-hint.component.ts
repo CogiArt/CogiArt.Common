@@ -6,6 +6,8 @@
  * the app's KC_SPEECH_SETTINGS_OPENER it offers a "Choose model" button that calls it, without it the hint is text only.
  * @param singleLine - True draws the hint as one line that never wraps: the text is shortened with an ellipsis (full text in its title),
  *   the button stays whole (default false, a paragraph)
+ * @param compact - True shows only the button of that line; the text stays for screen readers and in the button's title. A bar
+ *   narrower than the narrow breakpoint shows only the button by itself
  */
 import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
@@ -17,10 +19,15 @@ import { LocalUnreachableKeys, SpeechErrorKeys } from '../shared/speech-error-ke
   imports: [TranslateModule],
   template: `
     @if (singleLine()) {
-      <span class="kc-speech-unreachable-line">
-        <span class="kc-speech-unreachable-text" role="status" [attr.title]="textKey | translate">{{ textKey | translate }}</span>
+      <span class="kc-speech-unreachable-line" [class.kc-speech-unreachable-actionable]="openSettings !== null">
+        <span class="kc-speech-unreachable-text" role="status" [class.sr-only]="compact()" [attr.title]="textKey | translate">{{ textKey | translate }}</span>
         @if (openSettings; as open) {
-          <button type="button" class="btn btn-sm btn-link kc-speech-local-unreachable-choose" (click)="open()">
+          <button
+            type="button"
+            class="btn btn-sm btn-link kc-speech-local-unreachable-choose"
+            [attr.title]="textKey | translate"
+            (click)="open()"
+          >
             {{ chooseKey | translate }}
           </button>
         }
@@ -41,6 +48,7 @@ import { LocalUnreachableKeys, SpeechErrorKeys } from '../shared/speech-error-ke
 })
 export class KcSpeechLocalUnreachableHintComponent {
   readonly singleLine = input(false, { transform: booleanAttribute });
+  readonly compact = input(false, { transform: booleanAttribute });
   protected readonly openSettings = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true });
   protected readonly textKey = SpeechErrorKeys.LOCAL_UNREACHABLE;
   protected readonly chooseKey = LocalUnreachableKeys.CHOOSE_MODEL;

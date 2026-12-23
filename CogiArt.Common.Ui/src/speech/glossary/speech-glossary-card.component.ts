@@ -18,7 +18,20 @@
  * @param mishearingsErrorKey - i18n key of the refusal of the mishearings; null when there is none
  * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -49,6 +62,7 @@ export class SpeechGlossaryCardComponent implements OnInit {
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly icons = SPEECH_GLOSSARY_ICONS;
   protected readonly textMaxLength = SpeechGlossaryLimits.TEXT_MAX_LENGTH;
@@ -140,6 +154,8 @@ export class SpeechGlossaryCardComponent implements OnInit {
   }
 
   private close(clear = true): void {
+    const id = this.editingId();
+    focusAfterRender(this.injector, this.host, id === null ? '#kc-glossary-add' : `[data-entry="${id}"] .entry-edit`);
     this.adding.set(false);
     this.editingId.set(null);
     this.draftTerm.set('');

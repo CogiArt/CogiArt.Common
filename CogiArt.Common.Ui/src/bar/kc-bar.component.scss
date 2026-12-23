@@ -1,3 +1,5 @@
+@use "../core/styles/layout";
+
 :host {
   display: block;
   container-type: inline-size;
@@ -106,6 +108,12 @@
   max-width: 45%;
 }
 
+.kc-bar-speech-line.kc-bar-speech-line-compact {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+
 .kc-bar-row-multiline > .kc-bar-speech-line {
   min-height: var(--controlHeight);
 }
@@ -132,11 +140,18 @@
   color: var(--colorInactive);
 }
 
-@container (max-width: 479px) {
+@container (max-width: #{layout.$narrow-breakpoint}) {
   .kc-bar-speech-line {
-    min-width: calc(var(--space6xl) * 3);
+    min-width: 0;
   }
 
+  .kc-bar-speech-line.kc-bar-speech-line-action {
+    flex: none;
+    max-width: none;
+  }
+}
+
+@container (max-width: 479px) {
   .kc-bar-row {
     gap: var(--space2xs);
     padding: var(--spaceXs) var(--spaceMd);

@@ -1,0 +1,14 @@
+<kc-app-frame role="write" logoLabel="Beta" [pages]="pages" [showSearch]="false" [showFilter]="false">
+  <kc-page-title heading="Settings" />
+  <kc-app-sections page="settings" role="write">
+    <div kcSectionOwn class="demo-sections-cards">
+      <kc-settings-card class="demo-sections-card" heading="Sample dictation">
+        <p>Microphone: default. Pause: 2 seconds.</p>
+        <input class="form-control" aria-label="Sample sender" value="Sample sender" />
+      </kc-settings-card>
+      <kc-settings-card class="demo-sections-card" heading="Sample access">
+        <p>Access for AI tools of this app.</p>
+      </kc-settings-card>
+    </div>
+  </kc-app-sections>
+</kc-app-frame>

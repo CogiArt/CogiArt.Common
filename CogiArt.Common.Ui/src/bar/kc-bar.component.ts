@@ -41,15 +41,15 @@
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot.
  * handOut, takeOver and release pass text with its origins between this bar and another one (see KcHandOverService): handOut gives the
- * runs of the field, takeOver appends runs to it and release removes what was handed over.
- * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it
+ * runs of the field, awaitEnterRelease makes the next Enter send on its release (for an app that shows the bar while Enter may still be held), takeOver appends runs to it and release removes what was handed over.
+ * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it. While the field has text and there is a button to offer, that line shows only the button (the text stays in its title and for screen readers); in a bar narrower than the narrow breakpoint it does so with an empty field too
  */
 import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, KcIconCommandDirective, KcShellHostService } from '../core';
+import { COMMAND_ICONS, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
@@ -90,7 +90,7 @@ let nextBarInstance = 0;
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onDocumentKeyDown($event)', '(document:click)': 'onDocumentClick($event)' },
+  host: { '[class]': 'roleStyle().stripeClass', '(document:keydown)': 'onDocumentKeyDown($event)', '(document:click)': 'onDocumentClick($event)' },
 })
 export class KcBarComponent {
   readonly role = input.required<KcBarRoleName>();
@@ -140,6 +140,8 @@ export class KcBarComponent {
   protected readonly hintShown = computed(() => this.ownSpeechMessage() && this.speech()?.localUnreachable() === true);
   private readonly shellHost = inject(KcShellHostService);
   protected readonly hintLine = computed(() => this.hintShown() && this.shellHost.isHosted());
+  protected readonly speechSettingsOffered = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true }) !== null;
+  protected readonly hintCompact = computed(() => this.speechSettingsOffered && (this.fieldDirective()?.kcBarField() ?? '') !== '');
   private readonly hintHover = signal(false);
   private readonly hintFocus = signal(false);
   private readonly hintPinned = signal(false);
@@ -237,6 +239,10 @@ export class KcBarComponent {
 
   handOut(): readonly KcBarRun[] {
     return this.fieldDirective()?.takeSubmission() ?? [];
+  }
+
+  awaitEnterRelease(): void {
+    this.fieldDirective()?.awaitEnterRelease();
   }
 
   takeOver(runs: readonly KcBarRun[]): void {

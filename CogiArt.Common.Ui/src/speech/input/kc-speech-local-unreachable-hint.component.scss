@@ -1,3 +1,5 @@
+@use "../../core/styles/layout";
+
 .kc-speech-unreachable-line {
   display: flex;
   align-items: center;
@@ -15,5 +17,16 @@
 .kc-speech-unreachable-line .kc-speech-local-unreachable-choose {
   flex: none;
   padding-block: 0;
+  font-size: var(--fontSizeBase);
   white-space: nowrap;
+}
+
+@container (max-width: #{layout.$narrow-breakpoint}) {
+  .kc-speech-unreachable-actionable .kc-speech-unreachable-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }

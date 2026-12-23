@@ -1369,6 +1369,16 @@ describe('KcBarFieldDirective (held Enter)', () => {
   const sends = () => fixture.componentInstance.sends;
   const handOver = (id = 'area') => directive(id).takeOver([{ origin: KcBarOrigin.TYPED, text: 'handed over' }]);
 
+  it.each(['line', 'area'])('sends on the release after the app armed the guard of %s, without any text taken over', (id) => {
+    directive(id).awaitEnterRelease();
+
+    dispatch(id, 'keydown');
+    expect(sends()).toEqual([]);
+    dispatch(id, 'keyup');
+
+    expect(sends()).toHaveLength(1);
+  });
+
   it.each(['line', 'area'])('does not send for a repeated Enter in %s, and still lets no line break through', (id) => {
     const event = dispatch(id, 'keydown', { repeat: true });
 

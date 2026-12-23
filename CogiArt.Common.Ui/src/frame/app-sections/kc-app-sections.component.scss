@@ -1,0 +1,80 @@
+:host {
+  display: block;
+}
+
+.kc-sections-pointer {
+  margin: 0;
+  color: var(--colorLabel);
+
+  a {
+    color: var(--standartTextColor);
+    text-decoration: underline;
+  }
+}
+
+.kc-sections-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin-top: var(--space4xl);
+  margin-bottom: var(--space2xl);
+}
+
+.kc-sections-heading {
+  flex: 1 1 0;
+  min-width: 60%;
+  margin: 0;
+  font-size: inherit;
+}
+
+.kc-sections-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  width: 100%;
+  padding: 0 0 var(--spaceXs);
+  border: none;
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+  background: transparent;
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  text-align: start;
+  color: var(--colorLabel);
+}
+
+.kc-sections-open {
+  cursor: pointer;
+
+  &:hover {
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+.kc-sections-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  letter-spacing: var(--letterSpacingCaps);
+  text-transform: uppercase;
+}
+
+.kc-sections-state {
+  margin-inline-start: auto;
+  font-size: var(--fontSizeSmall);
+  font-weight: 400;
+}
+
+.kc-sections-silent .kc-sections-line {
+  color: var(--colorInactive);
+}
+
+.kc-sections-failure {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--colorInvalid);
+}

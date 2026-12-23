@@ -23,15 +23,16 @@
   white-space: normal;
 }
 
-.card-body .btn {
-  &:focus-visible {
-    box-shadow: none;
-    outline: var(--focusRingWidth) solid var(--colorFocus);
-    outline-offset: var(--focusRingOffset);
-  }
+.card .btn:focus-visible,
+.card-body .btn:focus-visible,
+:is(.kc-bar-role-listen, .kc-bar-role-write, .kc-bar-role-conduct) .btn:focus-visible {
+  box-shadow: none;
+  outline: var(--focusRingWidth) solid var(--colorFocus);
+  outline-offset: var(--focusRingOffset);
 }
 
-.card-body .btn.btn-primary {
+.card-body .btn.btn-primary,
+:is(.kc-bar-role-listen, .kc-bar-role-write, .kc-bar-role-conduct) .btn.btn-primary {
   background-color: var(--kcActionFill);
   border-color: var(--kcActionEdge);
   color: var(--kcActionText);

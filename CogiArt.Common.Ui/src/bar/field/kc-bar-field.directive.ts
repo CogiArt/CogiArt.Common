@@ -20,6 +20,7 @@
  * @param talkStart - Holding the key began to talk
  * @param talkEnd - The key was let go or the window lost the focus
  * @param talkCancel - Esc was pressed while talking
+ * awaitEnterRelease arms the same wait without any text: an Enter pressed from now on sends on its release.
  * takeOver appends runs handed over from elsewhere with their origins and overwrites nothing; release removes a sent text the field
  * still starts with and leaves any other field alone. Both write the field themselves and emit textChange, so the app keeps its text.
  * Why a send waits for the release after the window gained the focus (the shell shows a bar before it commits a hand-over) or a take over: an Enter that is still held from the sending bar can reach this field as a first
@@ -245,6 +246,10 @@ export class KcBarFieldDirective implements OnDestroy {
     if (pressed) {
       this.sendRequested.emit();
     }
+  }
+
+  awaitEnterRelease(): void {
+    this.awaitRelease();
   }
 
   protected awaitRelease(): void {

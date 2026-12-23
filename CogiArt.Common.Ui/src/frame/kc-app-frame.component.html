@@ -1,8 +1,18 @@
 <div class="kc-frame" [class]="roleStyle().stripeClass">
   <header class="kc-frame-header">
-    <div class="kc-frame-logo" [attr.role]="logoLabel() ? 'img' : null" [attr.aria-label]="logoLabel() || null">
-      <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
-    </div>
+    @if (logoPath(); as start) {
+      <a
+        class="kc-frame-logo"
+        [routerLink]="start"
+        [attr.aria-label]="logoLabel() ? ('frame.logo-start-page' | translate: { name: logoLabel() }) : ('frame.start-page' | translate)"
+      >
+        <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
+      </a>
+    } @else {
+      <div class="kc-frame-logo" [attr.role]="logoLabel() ? 'img' : null" [attr.aria-label]="logoLabel() || null">
+        <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
+      </div>
+    }
     @if (showSearch()) {
       <div class="kc-frame-search container-search input-group" role="search">
         <input
@@ -36,21 +46,25 @@
       </div>
     }
     <div class="kc-frame-actions">
-      <button
-        type="button"
-        class="kc-frame-bell"
-        [attr.aria-label]="(notificationCount() > 0 ? 'frame.notifications-count' : 'frame.notifications') | translate: { count: notificationCount() }"
-        [attr.title]="'frame.notifications' | translate"
-        (click)="notificationsSelected.emit()"
-      >
-        <kc-icon-notification />
-        @if (notificationCount() > 0) {
-          <span class="kc-frame-badge" aria-hidden="true">{{ badge() }}</span>
-        }
-      </button>
+      @if (showNotifications()) {
+        <button
+          type="button"
+          class="kc-frame-bell"
+          [attr.aria-label]="(notificationCount() > 0 ? 'frame.notifications-count' : 'frame.notifications') | translate: { count: notificationCount() }"
+          [attr.title]="'frame.notifications' | translate"
+          (click)="notificationsSelected.emit()"
+        >
+          <kc-icon-notification />
+          @if (notificationCount() > 0) {
+            <span class="kc-frame-badge" aria-hidden="true">{{ badge() }}</span>
+          }
+        </button>
+      }
       <button
         type="button"
         class="kc-frame-sign-out"
+        [disabled]="signOutBusy()"
+        [attr.aria-busy]="signOutBusy() ? 'true' : null"
         [attr.aria-label]="'frame.sign-out' | translate"
         [attr.title]="'frame.sign-out' | translate"
         (click)="signOutSelected.emit()"
@@ -78,17 +92,19 @@
       }
     </div>
     <div class="kc-frame-nav-foot">
-      <a
-        class="kc-frame-nav-link"
-        [id]="'kc-frame-nav-' + fixed.PROFILE.id"
-        [routerLink]="profilePath()"
-        routerLinkActive="kc-frame-nav-active"
-        ariaCurrentWhenActive="page"
-        [attr.aria-label]="'frame.profile' | translate"
-        [attr.title]="'frame.profile' | translate"
-      >
-        <kc-icon-user />
-      </a>
+      @if (showProfile()) {
+        <a
+          class="kc-frame-nav-link"
+          [id]="'kc-frame-nav-' + fixed.PROFILE.id"
+          [routerLink]="profilePath()"
+          routerLinkActive="kc-frame-nav-active"
+          ariaCurrentWhenActive="page"
+          [attr.aria-label]="'frame.profile' | translate"
+          [attr.title]="'frame.profile' | translate"
+        >
+          <kc-icon-user />
+        </a>
+      }
       <a
         class="kc-frame-nav-link"
         [id]="'kc-frame-nav-' + fixed.SETTINGS.id"

@@ -9,7 +9,8 @@
  * @param mode - send (Enter) or move (click on the role icon)
  * @param targetName - The name of the other app for the failure text, when the shell's list does not carry it
  * @param pending - A hand-over is running; the app keeps Enter from sending meanwhile
- * @param failureKey - i18n key of why the last hand-over did not happen, or null
+ * @param failureKey - i18n key of why the last hand-over did not happen, short enough for the bar, or null
+ * @param failureDetailKey - i18n key of the long form of that text, for the title and for screen readers, or null
  * @param failureParams - The values of that text (the name of the other app)
  * @param availableRoles - The roles a text can go to, this page's own first, for guessRole; empty before the shell listed them
  * @param switchableRoles - The roles the shell can switch to without a text: every answering one, this page's own first, also
@@ -26,7 +27,7 @@ import { KcBarRoleName } from '../kc-bar-role.type';
 import { KC_BAR_PHASE_IDLE, KC_BAR_PHASE_RECORDING, KC_BAR_PHASE_STARTING } from '../kc-bar.constants';
 import { runsText } from '../provenance/kc-bar-run-text.helper';
 import { handOverAddress, withinHandOverLimits } from './hand-over-address.helper';
-import { KC_HANDOVER_DICTATION_TIMEOUT_MS, KC_HANDOVER_RESULT_TIMEOUT_MS, KC_SWITCH_PATH, KC_SWITCH_TO_PARAM } from './kc-hand-over.constants';
+import { KC_FAILURE_DETAIL_SUFFIX, KC_HANDOVER_DICTATION_TIMEOUT_MS, KC_HANDOVER_RESULT_TIMEOUT_MS, KC_SWITCH_PATH, KC_SWITCH_TO_PARAM } from './kc-hand-over.constants';
 import { KC_SWITCH_FAILED_KEY, KC_SWITCH_FAILURE_KEYS, KC_SWITCH_NAMELESS_KEY } from './kc-switch-failure-keys.constants';
 import { KC_HANDOVER_FAILURE_KEYS, KC_HANDOVER_NAMELESS_KEY, KC_HANDOVER_NAMELESS_REASONS } from './kc-hand-over-failure-keys.constants';
 import { KC_HANDOVER_ID } from './kc-hand-over-id.token';
@@ -50,6 +51,10 @@ export class KcHandOverService {
   readonly pending = this.running.asReadonly();
   readonly failureKey = this.failure.asReadonly();
   readonly failureParams = this.params.asReadonly();
+  readonly failureDetailKey = computed(() => {
+    const key = this.failure();
+    return key === null ? null : `${key}${KC_FAILURE_DETAIL_SUFFIX}`;
+  });
   readonly availableRoles = computed<readonly KcBarRoleName[]>(() => {
     const self = this.bridge.self();
     const roles = this.bridge.roles();

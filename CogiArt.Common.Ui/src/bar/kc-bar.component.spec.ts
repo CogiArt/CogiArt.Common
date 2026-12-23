@@ -1778,7 +1778,8 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
 
     expect(openSpeechSettings).toHaveBeenCalledTimes(1);
     expect(button.closest('[role="status"]')).toBeNull();
-    expect(button.closest('[title]')).toBeNull();
+    expect(button.parentElement!.closest('[title]')).toBeNull();
+    expect(button.getAttribute('title')).toBe(part(LINE + ' [role="status"]')!.textContent?.trim());
   });
 
   it('does not swallow Escape for a card that does not exist when hosted', () => {
@@ -1789,6 +1790,60 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
     part(MIC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     expect(host.escaped).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only the button of the hosted line while the field has text', () => {
+    const { part, host, settle } = setup(true, { openSpeechSettings: vi.fn() });
+    const full = part<HTMLElement>(LINE + ' [role="status"]')!.textContent!.trim();
+
+    host.text.set('a letter');
+    settle();
+
+    const status = part<HTMLElement>(LINE + ' [role="status"]')!;
+    expect(status.classList).toContain('sr-only');
+    expect(status.textContent?.trim()).toBe(full);
+    expect(part(LINE + ' button')!.getAttribute('title')).toBe(full);
+    expect(part(LINE)!.classList).toContain('kc-bar-speech-line-compact');
+    host.text.set('');
+    settle();
+    expect(part<HTMLElement>(LINE + ' [role="status"]')!.classList).not.toContain('sr-only');
+  });
+
+  it('keeps the shortened text with a full field when there is no button to show instead', () => {
+    const { part, host, settle } = setup(true);
+
+    host.text.set('a letter');
+    settle();
+
+    expect(part<HTMLElement>(LINE + ' [role="status"]')!.classList).not.toContain('sr-only');
+  });
+
+  it('marks the hosted line that has a button, so a narrow bar can show the button alone', () => {
+    const { part } = setup(true, { openSpeechSettings: vi.fn() });
+
+    expect(part(LINE)!.classList).toContain('kc-bar-speech-line-action');
+    expect(part(LINE + ' .kc-speech-unreachable-line')!.classList).toContain('kc-speech-unreachable-actionable');
+  });
+
+  it('gives everything it projects, also outside the row, the role class', () => {
+    const { part } = setup(true);
+
+    expect(part('kc-bar')!.classList).toContain('kc-bar-role-write');
+  });
+
+  it('lets the app arm the Enter guard of its field through the bar', () => {
+    const { part, host } = setup(true);
+    const sent = vi.fn();
+    host.bar().submitted.subscribe(sent);
+    const field = part<HTMLInputElement>('#field')!;
+    const press = (type: string) => field.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true }));
+
+    host.bar().awaitEnterRelease();
+    press('keydown');
+    expect(sent).not.toHaveBeenCalled();
+    press('keyup');
+
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 
   it('draws no hosted line when the app draws its own message', () => {

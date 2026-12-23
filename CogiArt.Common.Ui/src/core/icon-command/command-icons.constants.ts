@@ -17,11 +17,13 @@
  * - microphone: a microphone; starts or stops speaking
  * - spinner: a spinner (turns while shown); something is starting or being sent and nothing can be done yet
  * - close: a cross; closes the panel
+ * - remove: a cross in a circle; takes one entry out of a list or a field (label common.remove)
  * - clear: a bin; clears the conversation of the panel to begin a new one
  */
 import {
   faAngleRight,
   faBackwardStep,
+  faCircleXmark,
   faCloudArrowDown,
   faComments,
   faCompass,
@@ -51,4 +53,5 @@ export const COMMAND_ICONS = {
   spinner: faSpinner,
   close: faXmark,
   clear: faTrash,
+  remove: faCircleXmark,
 } as const;

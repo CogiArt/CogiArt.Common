@@ -1,0 +1,56 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The jumps the client shell asks this page to make. It keeps the latest one until the page with the section outline takes it,
+ * and goes to that page; unsaved input on another page keeps this page and is said with a toast. An app calls start once in
+ * its main window, not in the bar, so that the shell can reach a window that never showed settings or profile.
+ * @param pending - The jump that waits for its page, or null
+ * @param take - The page shows this jump now
+ */
+import { DOCUMENT } from '@angular/common';
+import { inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
+import { KcSectionJump } from './kc-section-jump.interface';
+import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
+import { KC_SECTION_DEFAULT_PATHS } from './kc-sections.constants';
+
+const QUERY_OR_FRAGMENT = /[?#]/;
+
+@Injectable({ providedIn: 'root' })
+export class KcSectionJumpService {
+  private readonly bridge = inject(KcShellBridgeService);
+  private readonly router = inject(Router);
+  private readonly config = inject(KC_SECTIONS_CONFIG);
+  private readonly notifier = inject(KC_NOTIFIER, { optional: true });
+  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly waiting = signal<KcSectionJump | null>(null);
+
+  readonly pending = this.waiting.asReadonly();
+
+  constructor() {
+    this.bridge.onMessage((message) => {
+      if (message.type === KcShellMessageType.OPEN) this.receive(message);
+    });
+  }
+
+  start(): void {
+    this.bridge.start();
+  }
+
+  take(jump: KcSectionJump): void {
+    this.waiting.update((current) => (current === jump ? null : current));
+  }
+
+  private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open' }>): void {
+    this.waiting.set({ page, section, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
+    const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];
+    if (this.router.url.split(QUERY_OR_FRAGMENT)[0] === path) return;
+    if (this.config.hasUnsavedInput?.()) {
+      this.waiting.set(null);
+      this.notifier?.error('frame.sections-unsaved');
+      return;
+    }
+    void this.router.navigateByUrl(path);
+  }
+}

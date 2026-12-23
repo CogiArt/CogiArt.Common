@@ -1,0 +1,221 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { KC_APP_NAME, KcShellBridgeService, KcShellMessage, KcShellRole } from '../../core';
+import en from '../i18n/en.json';
+import { KcAppSectionsComponent } from './kc-app-sections.component';
+import { KcSectionJumpService } from './kc-section-jump.service';
+import { KcSectionPage } from './kc-section-page.type';
+
+const role = (name: KcShellRole['role'], label: string, state: KcShellRole['state'] = 'answers'): KcShellRole => ({ role: name, name: label, state, handover: true });
+const ALL = [role('conduct', 'Gamma'), role('write', 'Beta'), role('listen', 'Alpha')];
+
+@Component({
+  imports: [KcAppSectionsComponent],
+  template: '<kc-app-sections [page]="page()" [role]="own"><div kcSectionOwn><input class="own-field" /></div></kc-app-sections>',
+})
+class HostComponent {
+  readonly page = signal<KcSectionPage>('settings');
+  own: KcShellRole['role'] = 'write';
+}
+
+describe('KcAppSectionsComponent', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HTMLElement;
+  let listeners: Set<(message: KcShellMessage) => void>;
+  let navigations: string[];
+  let requested: number;
+  const listening = signal(true);
+  const roles = signal<readonly KcShellRole[] | null>(null);
+  const bridge = {
+    listening,
+    roles,
+    start: () => undefined,
+    requestRoles: () => requested++,
+    navigate: (path: string) => navigations.push(path),
+    onMessage: (listener: (message: KcShellMessage) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const post = (message: KcShellMessage): void => {
+    listeners.forEach((listener) => listener(message));
+    fixture.detectChanges();
+  };
+
+  const headings = (): string[] => [...host.querySelectorAll('h2')].map((element) => (element.querySelector('.kc-sections-name') ?? element).textContent!.trim());
+  const row = (key: string): HTMLElement | null => host.querySelector('#kc-section-' + key);
+  const jumpButton = (key: string): HTMLButtonElement | null => row(key)!.querySelector('button.kc-sections-open');
+
+  const render = (own: KcShellRole['role'] = 'write'): void => {
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.own = own;
+    fixture.detectChanges();
+    host = fixture.nativeElement as HTMLElement;
+  };
+
+  beforeEach(() => {
+    listeners = new Set();
+    navigations = [];
+    requested = 0;
+    listening.set(true);
+    roles.set(ALL);
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: KcShellBridgeService, useValue: bridge },
+        { provide: KC_APP_NAME, useValue: 'Own app' },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', en);
+    translate.use('en');
+  });
+
+  it.each(['listen', 'write', 'conduct'] as const)('has the same order for every role: %s', (own) => {
+    render(own);
+
+    expect(headings()).toEqual(['For all apps', 'Alpha', 'Beta', 'Gamma']);
+    expect(row(own)!.querySelector('.own-field')).not.toBeNull();
+    expect(host.querySelectorAll('button.kc-sections-open')).toHaveLength(2);
+  });
+
+  it('gives a missing app no row', () => {
+    roles.set([role('listen', 'Alpha'), role('write', 'Beta')]);
+    render();
+
+    expect(headings()).toEqual(['For all apps', 'Alpha', 'Beta']);
+    expect(row('conduct')).toBeNull();
+    expect(document.querySelector('#kc-section-conduct')).toBeNull();
+  });
+
+  it('shows a row as a real button with name and state', () => {
+    render();
+
+    const button = jumpButton('listen')!;
+    expect(button.getAttribute('type')).toBe('button');
+    expect(button.textContent).toContain('Alpha');
+    expect(button.textContent).toContain('Open');
+  });
+
+  it('shows an app that does not answer without a jump, with "Try again"', () => {
+    roles.set([role('listen', 'Alpha', 'silent'), role('write', 'Beta')]);
+    render();
+
+    expect(jumpButton('listen')).toBeNull();
+    expect(row('listen')!.textContent).toContain('Alpha does not answer');
+    row('listen')!.querySelector('button')!.click();
+    expect(requested).toBe(1);
+    expect(navigations).toEqual([]);
+  });
+
+  it('asks the shell to open the other section at the height of its row', () => {
+    render();
+    row('listen')!.getBoundingClientRect = () => ({ top: 239.6 }) as DOMRect;
+
+    jumpButton('listen')!.click();
+
+    expect(navigations).toEqual(['/__shell/open?role=listen&page=settings&top=240']);
+  });
+
+  it('keeps the height inside the window', () => {
+    render();
+    row('listen')!.getBoundingClientRect = () => ({ top: -80 }) as DOMRect;
+    jumpButton('listen')!.click();
+    row('listen')!.getBoundingClientRect = () => ({ top: 99999 }) as DOMRect;
+    jumpButton('listen')!.click();
+
+    expect(navigations.map((path) => path.split('top=')[1])).toEqual(['0', String(window.innerHeight)]);
+  });
+
+  it('asks for the profile page on the profile page', () => {
+    render();
+    fixture.componentInstance.page.set('profile');
+    fixture.detectChanges();
+
+    jumpButton('conduct')!.click();
+
+    expect(navigations[0]).toContain('page=profile');
+  });
+
+  it('shows a failed jump in its row, also after the roles that follow, until the next try', () => {
+    render();
+
+    post({ type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
+    roles.set([...ALL]);
+    fixture.detectChanges();
+
+    expect(row('listen')!.querySelector('[role="alert"]')?.textContent).toContain('Alpha could not be opened');
+    expect(row('conduct')!.querySelector('[role="alert"]')).toBeNull();
+    jumpButton('listen')!.click();
+    fixture.detectChanges();
+    expect(row('listen')!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows no rows in a plain browser and calls the first section "General"', () => {
+    listening.set(false);
+    roles.set(null);
+    render();
+
+    expect(headings()).toEqual(['General', 'Own app']);
+  });
+
+  it('says "For all apps" in the shell before the apps are listed', () => {
+    roles.set(null);
+    render();
+
+    expect(headings()).toEqual(['For all apps', 'Own app']);
+  });
+
+  it('keeps unsaved input of the own section when the apps are listed later', () => {
+    roles.set(null);
+    render();
+    host.querySelector<HTMLInputElement>('.own-field')!.value = 'typed';
+
+    roles.set(ALL);
+    fixture.detectChanges();
+
+    expect(host.querySelector<HTMLInputElement>('.own-field')!.value).toBe('typed');
+  });
+
+  it('points from the empty first settings section to the profile', () => {
+    render();
+
+    expect(row('all')!.textContent).toContain('Theme and language');
+    expect(row('all')!.querySelector('a')?.getAttribute('href')).toBe('/profile');
+    fixture.componentInstance.page.set('profile');
+    fixture.detectChanges();
+    expect(row('all')!.querySelector('a')).toBeNull();
+  });
+
+  it('takes a waiting jump for its page and focuses the heading', () => {
+    render();
+    const jumps = TestBed.inject(KcSectionJumpService);
+
+    post({ type: 'open', page: 'settings', section: 'write', top: 120 });
+    TestBed.tick();
+
+    expect(jumps.pending()).toBeNull();
+    expect(document.activeElement?.textContent?.trim()).toBe('Beta');
+  });
+
+  it('leaves a jump for the other page waiting', () => {
+    render();
+
+    post({ type: 'open', page: 'profile', section: 'write', top: 120 });
+
+    expect(TestBed.inject(KcSectionJumpService).pending()?.page).toBe('profile');
+  });
+
+  it('moves to the section named in the address', async () => {
+    await TestBed.inject(Router).navigateByUrl('/settings#kc-section-write');
+    render();
+    await fixture.whenStable();
+
+    expect(document.activeElement?.textContent?.trim()).toBe('Beta');
+  });
+});
