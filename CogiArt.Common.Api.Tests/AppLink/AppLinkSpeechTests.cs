@@ -126,7 +126,7 @@ public class AppLinkSpeechTests
         await UseAsync(_source, async (SpeechSettingsService settings) =>
             await settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, PauseMs = 900 }, CancellationToken.None));
         await UseAsync(_source, async (SpeechGlossaryService glossary) =>
-            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Fundus", Mishearings = ["fun dus"] }, CancellationToken.None));
+            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Ledger", Mishearings = ["led ger"] }, CancellationToken.None));
         await ConnectAndApplyAsync();
         // Both test apps use one database: the source's rows are removed, so only the held copy can bring the values back.
         await UseAsync(_app, async (AppLinkSpeechLinkedTestDbContext context) =>
@@ -139,7 +139,7 @@ public class AppLinkSpeechTests
         speech.Managed.ShouldBeFalse();
         speech.PauseMs.ShouldBe(900);
         var names = await UseAsync(_app, (ISpeechGlossaryRepository glossary) => glossary.ListAsync(CancellationToken.None));
-        names.ShouldHaveSingleItem().Term.ShouldBe("Fundus");
+        names.ShouldHaveSingleItem().Term.ShouldBe("Ledger");
         var profile = await UseAsync(_app, (IOwnerProfileStore store) => store.FindAsync(CancellationToken.None));
         profile!.Name.ShouldBe("Alex Example");
         profile.Picture.ShouldBe(TestPictures.Jpeg());
@@ -151,7 +151,7 @@ public class AppLinkSpeechTests
         await UseAsync(_source, async (SpeechSettingsService settings) =>
             await settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, PauseMs = 900 }, CancellationToken.None));
         await UseAsync(_source, async (SpeechGlossaryService glossary) =>
-            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Fundus", Mishearings = ["fun dus"] }, CancellationToken.None));
+            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Ledger", Mishearings = ["led ger"] }, CancellationToken.None));
         await ConnectAndApplyAsync();
         await SqlAsync("TRUNCATE speech_setting, speech_glossary_entry");
         await SqlAsync(
