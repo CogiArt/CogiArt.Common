@@ -1,0 +1,78 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.Sections;
+using CogiArt.Common.Api.AppLink.Wire;
+using Microsoft.Extensions.Logging;
+
+namespace CogiArt.Common.Api.AppLink.Linked;
+
+/// <summary>
+/// Brings the shared sections of an active link up to date, one after the other. A section that fails keeps what it has and stops
+/// none of the others; none of them records a problem on the link.
+/// </summary>
+/// <param name="consumers">The sections this app takes</param>
+/// <param name="store">Where they are kept</param>
+/// <param name="client">Talks to the source</param>
+/// <param name="protector">Opens token and link key</param>
+/// <param name="logger">Receives section names and failure kinds, never content</param>
+public sealed class AppLinkSharedSectionSync(
+    IEnumerable<IAppLinkSectionConsumer> consumers,
+    IAppLinkSharedSectionStore store,
+    AppLinkSourceClient client,
+    AppLinkSecretProtector protector,
+    ILogger<AppLinkSharedSectionSync> logger)
+{
+    public async Task RunAsync(AppLinkSource source, CancellationToken cancellationToken)
+    {
+        if (protector.Unprotect(source.ProtectedToken) is not { } token
+            || protector.Unprotect(source.ProtectedLinkKey) is not { } linkKey)
+        {
+            return;
+        }
+
+        var held = (await store.ListAsync(cancellationToken)).ToDictionary(row => row.Section, StringComparer.Ordinal);
+        foreach (var consumer in consumers)
+        {
+            try
+            {
+                var fetched = await client.FetchSectionAsync(
+                    source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey, consumer.Section,
+                    held.GetValueOrDefault(consumer.Section)?.Tag, cancellationToken);
+                await TakeAsync(consumer, fetched, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(
+                    "The shared section {Section} could not be taken ({ExceptionType})", consumer.Section, exception.GetType().Name);
+            }
+        }
+    }
+
+    private async Task TakeAsync(
+        IAppLinkSectionConsumer consumer, AppLinkSectionFetchResult fetched, CancellationToken cancellationToken)
+    {
+        if (fetched.NotOffered)
+        {
+            await store.RemoveAsync(consumer.Section, cancellationToken);
+        }
+        else if (fetched.NotGranted)
+        {
+            await store.SaveAsync(
+                new AppLinkSharedSection { Section = consumer.Section, State = AppLinkSharedSectionState.NotGranted }, cancellationToken);
+        }
+        else if (fetched.Answer is { State: AppLinkAnswerStates.Content } answer)
+        {
+            if (answer.Content is { } content && answer.ContentTag is { Length: <= AppLinkLimits.HashLength } tag
+                && consumer.Accepts(content))
+            {
+                await store.SaveAsync(
+                    new AppLinkSharedSection { Section = consumer.Section, State = AppLinkSharedSectionState.Held, Content = content, Tag = tag },
+                    cancellationToken);
+            }
+            else
+            {
+                await store.RemoveAsync(consumer.Section, cancellationToken);
+            }
+        }
+    }
+}

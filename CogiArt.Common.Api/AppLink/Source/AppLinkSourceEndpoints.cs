@@ -55,10 +55,18 @@ public static class AppLinkSourceEndpoints
 
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
-        LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.ProfilePictureSection, FetchPictureAsync));
+        Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
         return endpoints;
     }
+
+    private static void Shared(IEndpointRouteBuilder endpoints, string route, string section) =>
+        LinkTokenOnly(endpoints.MapGet(
+            route,
+            (HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+                SectionAsync(
+                    context, json,
+                    (linkId, number, tag) => service.FetchSharedAsync(linkId, section, number, tag, cancellationToken))));
 
     private static void LinkTokenOnly(RouteHandlerBuilder builder) =>
         builder.WithMetadata(AppLinkEndpointMetadata.Instance)
@@ -160,10 +168,6 @@ public static class AppLinkSourceEndpoints
         HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
         SectionAsync(
             context, json, async (linkId, number, tag) => await service.FetchAiProvidersAsync(linkId, number, tag, cancellationToken));
-
-    private static Task<IResult> FetchPictureAsync(
-        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
-        SectionAsync(context, json, (linkId, number, tag) => service.FetchPictureAsync(linkId, number, tag, cancellationToken));
 
     private static async Task<IResult> SectionAsync(
         HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSectionOutcome?>> fetch)

@@ -21,18 +21,18 @@ describe('KcLinkedPictureService', () => {
     const { service, http } = setup();
 
     service.load();
-    answer(http, { picture: 'Present', pictureVersion: 'a b' });
+    answer(http, { pictureVersion: 'a b' });
 
     expect(service.url()).toBe('/api/app-link/source/picture?v=a%20b');
   });
 
-  it.each(['None', 'ReconnectNeeded'])('has no address for %s', (picture) => {
+  it('has no address once the picture is gone', () => {
     const { service, http } = setup();
     service.load();
-    answer(http, { picture: 'Present', pictureVersion: 'one' });
+    answer(http, { pictureVersion: 'one' });
 
     service.load();
-    answer(http, { picture, pictureVersion: null });
+    answer(http, { pictureVersion: null });
 
     expect(service.url()).toBe('');
   });
@@ -40,7 +40,7 @@ describe('KcLinkedPictureService', () => {
   it('keeps what it has when the status cannot be read', () => {
     const { service, http } = setup();
     service.load();
-    answer(http, { picture: 'Present', pictureVersion: 'one' });
+    answer(http, { pictureVersion: 'one' });
 
     service.load();
     http.expectOne('/api/app-link/source').flush(null, { status: 503, statusText: 'Unavailable' });

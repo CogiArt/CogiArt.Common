@@ -3,6 +3,7 @@
 using System.Buffers.Text;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Text;
@@ -24,7 +25,8 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="options">Address, name, token prefix and the plain-http switch</param>
 /// <param name="time">The clock</param>
 /// <param name="logger">Receives link ids and states, never a secret</param>
-/// <param name="picture">The app's profile picture; null when it shares none</param>
+/// <param name="librarySections">The shared settings of the library's own areas</param>
+/// <param name="profile">The app's profile; null when it shares none</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -34,14 +36,18 @@ public sealed class AppLinkSourceService(
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
     ILogger<AppLinkSourceService> logger,
-    ISharedProfilePictureReader? picture = null)
+    IEnumerable<IAppLinkSectionSource> librarySections,
+    ISharedProfileReader? profile = null)
 {
-    /// <param name="sections">The rights the owner chose; null takes what a link gets without a choice</param>
+    private readonly IReadOnlyList<IAppLinkSectionSource> sections =
+        [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
+
+    /// <param name="chosen">The rights the owner chose; null takes what a link gets without a choice</param>
     /// <param name="cancellationToken">Cancels</param>
     public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(
-        IReadOnlyList<string?>? sections, CancellationToken cancellationToken)
+        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken)
     {
-        var granted = AppLinkSections.Grant(sections, picture is not null);
+        var granted = AppLinkSections.Grant(chosen, sections.Select(source => source.Section));
         if (granted is null)
         {
             return (AppLinkCodeOutcome.UnknownSection, null);
@@ -145,20 +151,21 @@ public sealed class AppLinkSourceService(
             linkKey => ContentAnswerAsync(linkKey, contentTag, cancellationToken),
             new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
 
-    /// <summary>The sealed answer of the profile picture section, under the same rules as the providers.</summary>
+    /// <summary>The sealed answer of a section of shared settings, under the same rules as the providers.</summary>
     /// <param name="linkId">The link of the presented token</param>
+    /// <param name="section">The section</param>
     /// <param name="requestNumber">The fresh number of this request</param>
-    /// <param name="contentTag">The tag of the picture the linked app holds, if any</param>
+    /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <param name="cancellationToken">Cancels</param>
-    /// <returns>Null when this app shares no picture</returns>
-    public async Task<AppLinkSectionOutcome?> FetchPictureAsync(
-        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
-        picture is null
+    /// <returns>Null when this app does not offer the section</returns>
+    public async Task<AppLinkSectionOutcome?> FetchSharedAsync(
+        Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
+        sections.FirstOrDefault(source => source.Section == section) is not { } offered
             ? null
             : await AnswerAsync(
-                linkId, AppLinkProtocol.ProfilePictureSection, requestNumber,
-                linkKey => PictureAnswerAsync(picture, linkKey, contentTag, cancellationToken),
-                new AppLinkPictureAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
+                linkId, section, requestNumber,
+                linkKey => SharedAnswerAsync(offered, linkKey, contentTag, cancellationToken),
+                new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
 
     private async Task<AppLinkSectionOutcome> AnswerAsync<TAnswer>(
         Guid linkId, string section, byte[] requestNumber, Func<byte[], Task<TAnswer>> content, TAnswer revoked,
@@ -236,19 +243,19 @@ public sealed class AppLinkSourceService(
             : new AppLinkSectionAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content };
     }
 
-    private static async Task<AppLinkPictureAnswer> PictureAnswerAsync(
-        ISharedProfilePictureReader source, byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
+    private static async Task<AppLinkSharedAnswer> SharedAnswerAsync(
+        IAppLinkSectionSource source, byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
     {
         var content = await source.ReadAsync(cancellationToken);
-        if (content is null || !SharedPictureRules.IsAcceptable(content))
+        if (content is null)
         {
-            return new AppLinkPictureAnswer { State = AppLinkAnswerStates.Content };
+            return new AppLinkSharedAnswer { State = AppLinkAnswerStates.Content };
         }
 
         var tag = Base64Url.EncodeToString(AppLinkCrypto.ContentTag(linkKey, content));
         return string.Equals(tag, heldTag, StringComparison.Ordinal)
-            ? new AppLinkPictureAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
-            : new AppLinkPictureAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Picture = content };
+            ? new AppLinkSharedAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
+            : new AppLinkSharedAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content };
     }
 
     private Task PurgeAsync(DateTime now, CancellationToken cancellationToken) =>

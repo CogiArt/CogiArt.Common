@@ -23,5 +23,5 @@ public static class AppLinkProtocol
     public const string ContentTagLabel = "cogiart/app-link/v1/content-tag";
 
     public const string AiProvidersSection = "ai-providers";
-    public const string ProfilePictureSection = "profile-picture";
+    public const string ProfileSection = "profile";
 }

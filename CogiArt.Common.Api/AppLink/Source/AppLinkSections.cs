@@ -14,12 +14,10 @@ internal static class AppLinkSections
 
     /// <summary>The list to store, or null when the choice names an unknown section or leaves out the providers, the base of a link.</summary>
     /// <param name="requested">The owner's choice; null takes what a link gets without one</param>
-    /// <param name="offersPicture">Whether this app has a profile picture to share</param>
-    internal static string? Grant(IReadOnlyList<string?>? requested, bool offersPicture)
+    /// <param name="shared">The sections of shared settings this app offers besides the providers</param>
+    internal static string? Grant(IReadOnlyList<string?>? requested, IEnumerable<string> shared)
     {
-        string[] offered = offersPicture
-            ? [AppLinkProtocol.AiProvidersSection, AppLinkProtocol.ProfilePictureSection]
-            : [AppLinkProtocol.AiProvidersSection];
+        string[] offered = [AppLinkProtocol.AiProvidersSection, .. shared];
         if (requested is null)
         {
             return string.Join(Separator, offered);

@@ -8,7 +8,6 @@ import {
   APP_LINK_CLIENT_STATES,
   APP_LINK_ENTRY_KINDS,
   APP_LINK_LINK_STATES,
-  APP_LINK_PICTURE_STATES,
   APP_LINK_PROBLEMS,
 } from './app-link-names.constants';
 import { appLinkName } from './app-link-name.helper';
@@ -56,7 +55,8 @@ export function normalizeAppLinkStatus(wire: unknown): AppLinkStatus {
     lastSuccessUtc: textOrNull(status['lastSuccessUtc']),
     problem: appLinkName(status['problem'], APP_LINK_PROBLEMS, 'None'),
     notes: notesOf(status['notes']),
-    picture: appLinkName(status['picture'], APP_LINK_PICTURE_STATES, 'None'),
+    missingSections: textsOf(status['missingSections']),
+    profileName: textOrNull(status['profileName']),
     pictureVersion: textOrNull(status['pictureVersion']),
   };
 }

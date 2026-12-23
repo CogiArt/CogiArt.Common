@@ -28,6 +28,17 @@
       @if (data.linked) {
         <p class="note">{{ 'app-link.clients.linked' | translate }}</p>
       }
+      <div class="form-check">
+        <input
+          #shares
+          class="form-check-input"
+          type="checkbox"
+          id="kc-app-link-share-settings"
+          [checked]="sharesSettings()"
+          (change)="sharesSettings.set(shares.checked)"
+        />
+        <label class="form-check-label" for="kc-app-link-share-settings">{{ 'app-link.clients.share-settings' | translate }}</label>
+      </div>
       <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
         {{ 'app-link.clients.create' | translate }}
       </button>

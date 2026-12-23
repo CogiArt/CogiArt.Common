@@ -23,7 +23,7 @@ export class KcLinkedPictureService {
   }
 
   accept(status: AppLinkStatus): void {
-    const version = status.picture === 'Present' ? status.pictureVersion : null;
+    const version = status.pictureVersion;
     this.address.set(version === null ? '' : `${this.apiBase}${AppLinkRoutes.PICTURE}?v=${encodeURIComponent(version)}`);
   }
 }

@@ -11,5 +11,6 @@ public sealed record AppLinkStatus(
     DateTime? LastSuccessUtc,
     AppLinkProblem Problem,
     AppLinkNotes? Notes,
-    AppLinkPictureState Picture = AppLinkPictureState.None,
+    IReadOnlyList<string>? MissingSections = null,
+    string? ProfileName = null,
     string? PictureVersion = null);

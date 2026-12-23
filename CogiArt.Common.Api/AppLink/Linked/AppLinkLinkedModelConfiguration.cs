@@ -9,6 +9,12 @@ internal static class AppLinkLinkedModelConfiguration
 {
     internal static void Apply(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AppLinkSharedSection>(entity =>
+        {
+            entity.ToTable(AppLinkTables.SharedSection);
+            entity.HasKey(section => section.Section);
+            entity.Property(section => section.State).HasConversion<string>().HasMaxLength(AppLinkLimits.StateLength);
+        });
         modelBuilder.Entity<AppLinkSource>(entity =>
         {
             entity.ToTable(AppLinkTables.Source);

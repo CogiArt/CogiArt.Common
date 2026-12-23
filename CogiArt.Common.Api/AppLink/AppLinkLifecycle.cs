@@ -25,6 +25,11 @@ public static class AppLinkLifecycle
             await context.Set<AppLinkSource>().ExecuteDeleteAsync(none);
         }
 
+        if (context.Model.FindEntityType(typeof(AppLinkSharedSection)) is not null)
+        {
+            await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(none);
+        }
+
         if (context.Model.FindEntityType(typeof(LlmProviderSetting)) is not null)
         {
             await context.Set<LlmProviderSetting>().Where(provider => provider.IsShared).ExecuteDeleteAsync(none);

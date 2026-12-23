@@ -7,4 +7,5 @@ public static class AppLinkTables
 {
     public const string Client = "app_link_client";
     public const string Source = "app_link_source";
+    public const string SharedSection = "app_link_shared_section";
 }

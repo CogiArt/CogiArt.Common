@@ -2,9 +2,10 @@
 
 /**
  * HTTP client of the AppLink routes below the app's API base (KC_API_BASE), through the app's HttpClient. Source side: list the
- * connected apps, create a one-time code (no body), revoke one. Linked side: status, connect with the code (only in the body),
+ * connected apps, create a one-time code (no body for every shared setting, else the sections), revoke one. Linked side: status, connect with the code (only in the body),
  * preview, apply the previewed content, check now, disconnect (true when the source could not be told and still lists this app). Every write is sent once, with no retry.
  * @param code - The link code the owner pasted
+ * @param sections - The rights of the new link; null takes every setting the app shares
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
  */
@@ -28,8 +29,8 @@ export class DataAppLinkService {
     return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
   }
 
-  createCode(): Observable<AppLinkCodeCreated> {
-    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), null);
+  createCode(sections: readonly string[] | null = null): Observable<AppLinkCodeCreated> {
+    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), sections === null ? null : { sections });
   }
 
   revoke(clientId: string): Observable<void> {

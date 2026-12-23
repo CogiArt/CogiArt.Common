@@ -11,7 +11,11 @@ public static class AppLinkRoutes
 {
     public const string Exchange = "api/app-link/exchange";
     public const string AiProvidersSection = "api/app-link/sections/ai-providers";
-    public const string ProfilePictureSection = "api/app-link/sections/profile-picture";
+    public const string ProfileSection = "api/app-link/sections/profile";
+
+    private const string SectionPrefix = "api/app-link/sections/";
+
+    public static string SectionOf(string section) => SectionPrefix + section;
     public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";

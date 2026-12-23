@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Sections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -20,6 +21,10 @@ internal static class AppLinkLinkedServiceCollectionExtensions
         services.AddScoped<AppLinkSourceClient>();
         services.AddScoped<AppLinkPlanner>();
         services.AddScoped<AppLinkLinkedService>();
+        services.AddScoped<IAppLinkSharedSectionStore, AppLinkSharedSectionStore<TContext>>();
+        services.AddScoped<IAppLinkSharedContent, AppLinkSharedSectionStore<TContext>>();
+        services.AddScoped<AppLinkSharedSectionSync>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, ProfileSectionConsumer>());
         services.AddHostedService<AppLinkScheduleService>();
         return services;
     }

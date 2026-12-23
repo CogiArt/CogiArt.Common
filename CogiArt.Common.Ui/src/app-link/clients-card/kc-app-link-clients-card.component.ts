@@ -48,6 +48,7 @@ import { AppLinkCodeCreated } from '../shared/app-link-code-created.interface';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
 import { APP_LINK_CLIENT_GONE_KEY } from '../shared/app-link-error-keys.constants';
 import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
+import { APP_LINK_BASE_SECTIONS } from '../shared/app-link-routes.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
@@ -103,6 +104,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly copied = signal(false);
   protected readonly busy = signal(false);
   private readonly creating = signal(false);
+  protected readonly sharesSettings = signal(true);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keysKeptBy = signal<string | null>(null);
   protected readonly canCreate = computed(() => {
@@ -158,7 +160,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.forgetCode();
     this.creating.set(true);
     this.api
-      .createCode()
+      .createCode(this.sharesSettings() ? null : APP_LINK_BASE_SECTIONS)
       .pipe(
         finalize(() => {
           this.busy.set(false);

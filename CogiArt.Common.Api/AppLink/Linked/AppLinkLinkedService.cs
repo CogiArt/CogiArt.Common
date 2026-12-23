@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Text;
@@ -26,6 +27,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="options">This app's name</param>
 /// <param name="time">The clock</param>
 /// <param name="logger">Receives states and failure kinds, never a secret</param>
+/// <param name="shared">The shared sections held</param>
+/// <param name="sharedSync">Brings them up to date</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -35,23 +38,33 @@ public sealed class AppLinkLinkedService(
     AppLinkGate gate,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
-    ILogger<AppLinkLinkedService> logger)
+    ILogger<AppLinkLinkedService> logger,
+    IAppLinkSharedSectionStore shared,
+    AppLinkSharedSectionSync sharedSync)
 {
     private const int DisconnectAttempts = 3;
 
     public async Task<AppLinkStatus> StatusAsync(CancellationToken cancellationToken)
     {
         var source = await store.ReadAsync(cancellationToken);
-        return source is null
-            ? new AppLinkStatus(AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null)
-            : new AppLinkStatus(
-                source.State, source.SourceName, source.SourceAddress, source.LastCheckUtc, source.LastSuccessUtc, source.Problem,
-                ReadNotes(source.Notes), PictureStateOf(source), source.Picture is null ? null : source.PictureTag);
+        if (source is null)
+        {
+            return new AppLinkStatus(AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null);
+        }
+
+        var sections = await shared.ListAsync(cancellationToken);
+        var profile = ProfileOf(sections);
+        return new AppLinkStatus(
+            source.State, source.SourceName, source.SourceAddress, source.LastCheckUtc, source.LastSuccessUtc, source.Problem,
+            ReadNotes(source.Notes),
+            sections.Where(row => row.State == AppLinkSharedSectionState.NotGranted).Select(row => row.Section).Order().ToList(),
+            profile?.Name is { Length: > 0 } name ? name : null,
+            profile?.Picture is null ? null : sections.First(row => row.Section == AppLinkProtocol.ProfileSection).Tag);
     }
 
     /// <summary>The copy of the source's profile picture, or null.</summary>
     public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
-        (await store.ReadAsync(cancellationToken))?.Picture;
+        ProfileOf(await shared.ListAsync(cancellationToken))?.Picture;
 
     public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
@@ -92,7 +105,7 @@ public sealed class AppLinkLinkedService(
         source.Problem = AppLinkProblem.None;
         source.ContentTag = null;
         source.Notes = null;
-        ForgetPicture(source);
+        await shared.ClearAsync(cancellationToken);
         if (existing is null)
         {
             store.Add(source);
@@ -153,7 +166,7 @@ public sealed class AppLinkLinkedService(
         var stored = await StoreCopyAsync(source, answer, previewedTag, cancellationToken);
         if (stored == AppLinkOutcome.Done)
         {
-            await CheckPictureAsync(cancellationToken);
+            await CheckSharedAsync(cancellationToken);
         }
 
         return stored;
@@ -168,7 +181,7 @@ public sealed class AppLinkLinkedService(
             if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active })
             {
                 await CheckAsync(source, cancellationToken);
-                await CheckPictureAsync(cancellationToken);
+                await CheckSharedAsync(cancellationToken);
             }
         }
 
@@ -210,6 +223,7 @@ public sealed class AppLinkLinkedService(
                 continue;
             }
 
+            await shared.ClearAsync(cancellationToken);
             var stillListed = atSource
                 && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
             logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
@@ -239,62 +253,17 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Brings the picture of an active link up to date. It never records a problem: a source that cannot be asked leaves the copy.
-    /// </summary>
-    private async Task CheckPictureAsync(CancellationToken cancellationToken)
+    private async Task CheckSharedAsync(CancellationToken cancellationToken)
     {
-        var source = await store.OpenAsync(cancellationToken);
-        if (source is not { State: AppLinkLinkState.Active }
-            || protector.Unprotect(source.ProtectedToken) is not { } token
-            || protector.Unprotect(source.ProtectedLinkKey) is not { } linkKey)
+        if (await store.OpenAsync(cancellationToken) is { State: AppLinkLinkState.Active } source)
         {
-            return;
-        }
-
-        var fetched = await client.FetchPictureAsync(
-            source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey,
-            source.Picture is null ? null : source.PictureTag, cancellationToken);
-        if (fetched.NotGranted || fetched.NotOffered)
-        {
-            ForgetPicture(source);
-            source.PictureNeedsReconnect = fetched.NotGranted;
-        }
-        else if (fetched.Answer is { State: AppLinkAnswerStates.Content } answer)
-        {
-            ForgetPicture(source);
-            if (answer.Picture is { } content && SharedPictureRules.IsAcceptable(content) && answer.ContentTag is { Length: <= AppLinkLimits.HashLength })
-            {
-                source.Picture = content;
-                source.PictureTag = answer.ContentTag;
-            }
-        }
-        else
-        {
-            return;
-        }
-
-        try
-        {
-            await store.SaveAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception)
-        {
-            logger.LogWarning("The source's picture could not be stored ({ExceptionType})", exception.GetType().Name);
+            await sharedSync.RunAsync(source, cancellationToken);
         }
     }
 
-    private static void ForgetPicture(AppLinkSource source)
-    {
-        source.Picture = null;
-        source.PictureTag = null;
-        source.PictureNeedsReconnect = false;
-    }
-
-    private static AppLinkPictureState PictureStateOf(AppLinkSource source) =>
-        source.PictureNeedsReconnect ? AppLinkPictureState.ReconnectNeeded
-        : source.Picture is null ? AppLinkPictureState.None
-        : AppLinkPictureState.Present;
+    private static SharedProfile? ProfileOf(IReadOnlyList<AppLinkSharedSection> sections) =>
+        ProfileSectionConsumer.Read(sections.FirstOrDefault(row =>
+            row is { Section: AppLinkProtocol.ProfileSection, State: AppLinkSharedSectionState.Held })?.Content);
 
     private bool CanOpenSecrets(AppLinkSource source) =>
         protector.Unprotect(source.ProtectedToken) is not null && protector.Unprotect(source.ProtectedLinkKey) is not null;
@@ -358,7 +327,7 @@ public sealed class AppLinkLinkedService(
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
         source.Notes = null;
-        ForgetPicture(source);
+        await shared.ClearAsync(cancellationToken);
         source.Problem = AppLinkProblem.None;
         try
         {

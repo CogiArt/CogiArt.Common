@@ -66,6 +66,20 @@ describe('KcAppLinkClientsCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('shares only the AI providers when the shared settings are unticked', async () => {
+    await create();
+    const box = byId<HTMLInputElement>('kc-app-link-share-settings');
+    expect(box.checked).toBe(true);
+
+    await click(box);
+    await click(byId('kc-app-link-create'));
+
+    const post = http.expectOne(CODES_URL);
+    expect(post.request.body).toEqual({ sections: ['ai-providers'] });
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    http.expectOne(CLIENTS_URL).flush(list([WAITING]));
+  });
+
   it('lists the connected apps by their name from the data, the waiting code and the disconnected ones without a button', async () => {
     await create(list([WAITING, ACTIVE, REVOKED]));
 

@@ -97,28 +97,29 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <param name="token">The link token</param>
     /// <param name="linkId">The link</param>
     /// <param name="linkKey">The link key</param>
-    /// <param name="contentTag">The tag of the picture held, so an unchanged source sends none</param>
+    /// <param name="section">The section of shared settings</param>
+    /// <param name="contentTag">The tag of the content held, so an unchanged source sends none</param>
     /// <param name="cancellationToken">Cancels</param>
-    public async Task<AppLinkPictureFetchResult> FetchPictureAsync(
-        string address, string token, Guid linkId, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
+    public async Task<AppLinkSectionFetchResult> FetchSectionAsync(
+        string address, string token, Guid linkId, byte[] linkKey, string section, string? contentTag,
+        CancellationToken cancellationToken)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
-        using var request = SectionRequest(address, AppLinkRoutes.ProfilePictureSection, token, requestNumber, contentTag);
+        using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag);
         var (body, _, status) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
-            return new AppLinkPictureFetchResult(
+            return new AppLinkSectionFetchResult(
                 null, NotGranted: status == HttpStatusCode.Forbidden, NotOffered: status == HttpStatusCode.NotFound);
         }
 
         try
         {
-            return new AppLinkPictureFetchResult(
-                Open<AppLinkPictureAnswer>(body, linkId, linkKey, AppLinkProtocol.ProfilePictureSection, requestNumber));
+            return new AppLinkSectionFetchResult(Open<AppLinkSharedAnswer>(body, linkId, linkKey, section, requestNumber));
         }
         catch (Exception exception) when (IsDamaged(exception))
         {
-            return new AppLinkPictureFetchResult(null);
+            return new AppLinkSectionFetchResult(null);
         }
     }
 

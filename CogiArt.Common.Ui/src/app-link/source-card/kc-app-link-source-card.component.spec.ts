@@ -107,18 +107,18 @@ describe('KcAppLinkSourceCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  describe('profile picture', () => {
+  describe('shared settings', () => {
     it('hands the address of the copy to the frame', async () => {
-      await createActive({ ...ACTIVE, picture: 'Present', pictureVersion: 'v1' });
+      await createActive({ ...ACTIVE, pictureVersion: 'v1' });
 
       expect(TestBed.inject(KcLinkedPictureService).url()).toBe('/api/app-link/source/picture?v=v1');
-      expect(byId('kc-app-link-picture-reconnect')).toBeNull();
+      expect(byId('kc-app-link-missing-sections')).toBeNull();
     });
 
-    it('says that the link has to be made again when it may not fetch the picture', async () => {
-      await createActive({ ...ACTIVE, picture: 'ReconnectNeeded' });
+    it('says that the link has to be made again for settings it may not fetch', async () => {
+      await createActive({ ...ACTIVE, missingSections: ['profile'] });
 
-      expect(textOf(byId('kc-app-link-picture-reconnect'))).toContain('Hub');
+      expect(textOf(byId('kc-app-link-missing-sections'))).toContain('Hub');
     });
   });
 

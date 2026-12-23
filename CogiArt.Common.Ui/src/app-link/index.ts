@@ -12,7 +12,6 @@ export * from './shared/app-link-entry-kind.type';
 export * from './shared/app-link-entry.interface';
 export * from './shared/app-link-link-state.type';
 export * from './shared/app-link-notes.interface';
-export * from './shared/app-link-picture-state.type';
 export * from './shared/kc-linked-picture.service';
 export * from './shared/app-link-preview.interface';
 export * from './shared/app-link-problem.type';

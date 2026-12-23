@@ -90,8 +90,8 @@
       }
 
       @if (view() === 'active') {
-        @if (status()?.picture === 'ReconnectNeeded') {
-          <p class="note" id="kc-app-link-picture-reconnect">{{ 'app-link.source.picture-reconnect' | translate: { name: sourceName() } }}</p>
+        @if (status()?.missingSections?.length) {
+          <p class="note" id="kc-app-link-missing-sections">{{ 'app-link.source.missing-sections' | translate: { name: sourceName() } }}</p>
         }
         @if (status()?.lastCheckUtc; as time) {
           <p class="meta">{{ 'app-link.source.last-check' | translate }}: {{ time | kcTimestamp: language() }}</p>

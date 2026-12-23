@@ -32,11 +32,12 @@ describe('app link normalizers', () => {
     expect(clients).toEqual(['Waiting', 'Active', 'Revoked']);
   });
 
-  it('reads the state of the picture and its version', () => {
-    const read = normalizeAppLinkStatus({ picture: 'ReconnectNeeded', pictureVersion: 'v1' });
+  it('reads the shared profile and the sections the link may not have', () => {
+    const read = normalizeAppLinkStatus({ missingSections: ['profile'], profileName: 'Alex Example', pictureVersion: 'v1' });
 
-    expect([read.picture, read.pictureVersion]).toEqual(['ReconnectNeeded', 'v1']);
-    expect(normalizeAppLinkStatus({}).picture).toBe('None');
+    expect(read.missingSections).toEqual(['profile']);
+    expect([read.profileName, read.pictureVersion]).toEqual(['Alex Example', 'v1']);
+    expect(normalizeAppLinkStatus({}).missingSections).toEqual([]);
     expect(normalizeAppLinkStatus({}).pictureVersion).toBeNull();
   });
 

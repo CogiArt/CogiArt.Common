@@ -13,6 +13,7 @@ public static class AppLinkLimits
     public const int ProtectedSecretLength = 2000;
     public const int StateLength = 20;
     public const int SectionsLength = 200;
+    public const int SectionNameLength = 40;
     public const int MaxExchangeBodyBytes = 4096;
     public const int MaxExchangeFieldLength = 512;
     public const int MaxLinkResponseBytes = 2 * 1024 * 1024;

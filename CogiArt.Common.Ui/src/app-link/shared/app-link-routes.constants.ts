@@ -13,4 +13,7 @@ export const AppLinkRoutes = {
   SOURCE: '/app-link/source',
 } as const;
 
+/** The section every link has; a code for it alone shares no other settings. */
+export const APP_LINK_BASE_SECTIONS: readonly string[] = ['ai-providers'];
+
 export const appLinkClientRoute = (clientId: string): string => `${AppLinkRoutes.CLIENTS}/${encodeURIComponent(clientId)}`;
