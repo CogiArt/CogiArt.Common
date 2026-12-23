@@ -240,7 +240,10 @@ export class SpeechInputController {
     }
   }
 
-  /** How often a recording of this controller was lost: no recording, or no recognition. An empty text is not counted. */
+  /**
+   * How often a recording of this controller was lost: no recording, no recognition, or given up before its text
+   * arrived. An empty text is not counted.
+   */
   failures(): number {
     return this.failureCount;
   }
@@ -261,7 +264,10 @@ export class SpeechInputController {
     this.clearTimer();
     this.request?.unsubscribe();
     this.request = null;
-    if (this.phaseValue() !== 'idle') this.capture.release();
+    if (this.phaseValue() !== 'idle') {
+      this.failureCount++;
+      this.capture.release();
+    }
     this.levelValue.set(0);
     this.phaseValue.set('idle');
   }

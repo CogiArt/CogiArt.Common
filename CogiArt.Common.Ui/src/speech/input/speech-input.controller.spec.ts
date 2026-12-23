@@ -301,6 +301,15 @@ describe('SpeechInputController', () => {
     });
   });
 
+  it('counts a recording given up as lost, and cancelling while idle as nothing', async () => {
+    microphone.cancel();
+    const idle = microphone.failures();
+    await record();
+    microphone.cancel();
+
+    expect([idle, microphone.failures()]).toEqual([0, 1]);
+  });
+
   it('is available only while the recognition is ready', () => {
     expect(microphone.available()).toBe(false);
 

@@ -78,7 +78,10 @@ describe('KcHandOverService', () => {
       phase,
       transcripts,
       toggle,
-      cancel: () => phase.set('idle'),
+      cancel: () => {
+        if (phase() !== 'idle') failures++;
+        phase.set('idle');
+      },
       talk: () => undefined,
       endTalk: () => undefined,
       available: signal(true),
@@ -333,6 +336,40 @@ describe('KcHandOverService', () => {
     expect(shell.navigations).toHaveLength(before);
     expect(service.failureKey()).toBe('bar.handover-speech-failed');
     expect(element.value).toBe('Say ');
+  });
+
+  it('counts a recognition given up while forwarding as a loss, not sending the typed part alone', async () => {
+    setup();
+    await settle(300);
+    const speech = microphone();
+    host.speech.set(speech);
+    TestBed.tick();
+    type('Say ');
+    phase.set('sending');
+    const before = shell.navigations.length;
+
+    const outcome = service.send(host.bar(), 'listen', 'send');
+    await settle(500);
+    speech.cancel();
+    await settle(500);
+
+    await expect(outcome).resolves.toBe('speech-failed');
+    expect(shell.navigations).toHaveLength(before);
+    expect(element.value).toBe('Say ');
+  });
+
+  it('does not count giving up a microphone that has not started yet', async () => {
+    setup();
+    await settle(300);
+    host.speech.set(microphone());
+    TestBed.tick();
+    type('Say ');
+    phase.set('starting');
+
+    void service.send(host.bar(), 'listen', 'send');
+    await settle(500);
+
+    expect(sent().runs).toEqual([{ origin: KcBarOrigin.TYPED, text: 'Say ' }]);
   });
 
   it('keeps everything here when ending the recording fails at once', async () => {

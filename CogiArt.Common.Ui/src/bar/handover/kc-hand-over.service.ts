@@ -153,9 +153,10 @@ export class KcHandOverService {
 
   /** Ends a running recording and waits for its text. A reason means the spoken part would be missing, so nothing is handed over. */
   private async dictationLost(speech: SpeechInputController): Promise<KcHandOverReason | null> {
+    // A microphone that has not started yet has heard nothing: giving it up here is no loss.
+    if (speech.phase() === KC_BAR_PHASE_STARTING) speech.cancel();
     const failuresBefore = speech.failures();
     if (speech.phase() === KC_BAR_PHASE_RECORDING) speech.toggle();
-    else if (speech.phase() === KC_BAR_PHASE_STARTING) speech.cancel();
     if (speech.phase() !== KC_BAR_PHASE_IDLE && !(await this.idle(speech))) return KcHandOverReasons.SPEECH_TIMEOUT;
     if (speech.failures() !== failuresBefore) return KcHandOverReasons.SPEECH_FAILED;
     await new Promise((resolve) => setTimeout(resolve));

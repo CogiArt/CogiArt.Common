@@ -2,6 +2,10 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (hand-over)
+
+- A recognition given up while forwarding (cancel, language change) counts as lost: the typed part is no longer sent alone.
+
 ## Unreleased (own proof: review fixes)
 
 - A code used already is named as such (`codeUsed`, only after the right password); it still counts as a failed attempt.
