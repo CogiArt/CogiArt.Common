@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.PostProcess;
@@ -30,6 +31,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="cloudProviders">Knows which cloud models have a usable provider</param>
 /// <param name="installTrigger">Wakes the installation of the speech models after a change</param>
 /// <param name="time">Names the time of a change</param>
+/// <param name="shared">The settings taken from a linked source</param>
 public sealed class SpeechSettingsService(
     ISpeechSettingsRepository repository,
     LocalSpeechTarget target,
@@ -38,11 +40,14 @@ public sealed class SpeechSettingsService(
     SpeechCleanupSlownessTally slowness,
     CloudSpeechProviders cloudProviders,
     SpeechModelInstallTrigger installTrigger,
-    TimeProvider time)
+    TimeProvider time,
+    SharedSpeechReader shared)
 {
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
     {
-        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        var stored = await repository.FindAsync(cancellationToken);
+        var fromSource = await shared.ReadAsync(cancellationToken);
+        var settings = target.Resolve(stored);
         var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(
             settings.RecognitionModel, target.LocalAvailable, cancellationToken);
         return new SpeechSettingsSummary(
@@ -56,12 +61,20 @@ public sealed class SpeechSettingsService(
             recognitionModel,
             await cloudProviders.ListUsableAsync(cancellationToken),
             target.LocalAvailable,
-            options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged);
+            options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged,
+            stored?.SpeechPauseMs,
+            fromSource is not null,
+            fromSource is not null && shared.LocalServiceMissing(fromSource));
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
     public async Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
     {
+        if (await shared.ReadAsync(cancellationToken) is not null)
+        {
+            return UpdateSpeechSettingsResult.ManagedElsewhere;
+        }
+
         if (input.ReplyVoice is not null && !SpeechVoiceIds.All.Contains(input.ReplyVoice, StringComparer.Ordinal))
         {
             return UpdateSpeechSettingsResult.ReplyVoiceNotAllowed;
@@ -75,6 +88,11 @@ public sealed class SpeechSettingsService(
         await repository.SaveAsync(
             input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, input.Cleanup, input.RecognitionModel,
             time.GetUtcNow().UtcDateTime, cancellationToken);
+        if (input.PauseMs is { } pauseMs)
+        {
+            await repository.UpdatePauseAsync(pauseMs, cancellationToken);
+        }
+
         installTrigger.Request();
         return UpdateSpeechSettingsResult.Updated;
     }

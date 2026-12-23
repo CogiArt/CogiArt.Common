@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Speech.Stt;
 
 namespace CogiArt.Common.Api.Speech.Status;
@@ -26,14 +27,24 @@ public sealed class SpeechStatusService(
     ILocalSttClient client,
     CloudSpeechProviders cloudProviders,
     SpeechModelInstallStatus models,
-    SpeechModelInventory inventory)
+    SpeechModelInventory inventory,
+    SharedSpeechReader shared)
 {
     public async Task<SpeechStatus> GetAsync(CancellationToken cancellationToken)
     {
-        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        var stored = await repository.FindAsync(cancellationToken);
+        var status = await StatusOfAsync(target.Resolve(stored), cancellationToken);
+        return status with { PauseMs = stored?.SpeechPauseMs };
+    }
+
+    private async Task<SpeechStatus> StatusOfAsync(EffectiveSpeechSettings settings, CancellationToken cancellationToken)
+    {
         if (settings.Engine != SpeechEngine.LocalStt)
         {
-            return new SpeechStatus(settings.Engine, false, SpeechFailureKind.NotConfigured, SpeechModelInstallState.NotNeeded);
+            var missing = await shared.ReadAsync(cancellationToken) is { } fromSource && shared.LocalServiceMissing(fromSource);
+            return new SpeechStatus(
+                settings.Engine, false, missing ? SpeechFailureKind.NoLocalService : SpeechFailureKind.NotConfigured,
+                SpeechModelInstallState.NotNeeded);
         }
 
         var recognitionModel = await cloudProviders.EffectiveRecognitionModelAsync(

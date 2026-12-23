@@ -24,4 +24,5 @@ public static class AppLinkProtocol
 
     public const string AiProvidersSection = "ai-providers";
     public const string ProfileSection = "profile";
+    public const string SpeechSection = "speech";
 }

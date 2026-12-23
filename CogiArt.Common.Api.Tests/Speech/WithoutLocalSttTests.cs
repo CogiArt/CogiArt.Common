@@ -4,7 +4,9 @@ using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Install;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Speech.Status;
 using CogiArt.Common.Api.Speech.Stt;
 using CogiArt.Common.Api.Speech.Synthesis;
@@ -178,7 +180,8 @@ public class WithoutLocalSttTests
             new SpeechCleanupSlownessTally(),
             new CloudSpeechProviders(new FakeCloudSpeechProviderSource(usable)),
             new SpeechModelInstallTrigger(),
-            new ManualTimeProvider(Now));
+            new ManualTimeProvider(Now),
+            new SharedSpeechReader(new NoAppLinkSharedContent(), target));
 
     private SpeechStatusService StatusService(params string[] usable) =>
         new(
@@ -187,7 +190,8 @@ public class WithoutLocalSttTests
             _sttClient,
             new CloudSpeechProviders(new FakeCloudSpeechProviderSource(usable)),
             _models,
-            new SpeechModelInventory(_modelsClient, _target, _models, new SpeechModelInstallTrigger(), new ManualTimeProvider(Now)));
+            new SpeechModelInventory(_modelsClient, _target, _models, new SpeechModelInstallTrigger(), new ManualTimeProvider(Now)),
+            new SharedSpeechReader(new NoAppLinkSharedContent(), _target));
 
     private SpeechTranscriptionService TranscriptionService(params string[] usable)
     {

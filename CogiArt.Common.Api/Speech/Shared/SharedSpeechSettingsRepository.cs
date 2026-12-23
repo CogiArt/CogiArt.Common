@@ -1,0 +1,47 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Speech.Settings;
+
+namespace CogiArt.Common.Api.Speech.Shared;
+
+/// <summary>
+/// Lays the shared settings over the app's own row: whoever reads sees what applies, the own row stays as it was and applies again
+/// after a disconnect. Writes go to the own row; the services refuse them while shared settings apply.
+/// </summary>
+/// <param name="own">The app's own row</param>
+/// <param name="shared">The settings taken from the source</param>
+public sealed class SharedSpeechSettingsRepository(ISpeechSettingsRepository own, SharedSpeechReader shared) : ISpeechSettingsRepository
+{
+    public async Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken)
+    {
+        if (await shared.ReadAsync(cancellationToken) is not { } settings)
+        {
+            return await own.FindAsync(cancellationToken);
+        }
+
+        return new SpeechSetting
+        {
+            Id = SpeechFieldLimits.SingleRowId,
+            Engine = shared.LocalServiceMissing(settings) ? SpeechEngine.None : settings.Engine,
+            SpokenReplies = settings.SpokenReplies,
+            ReplyVoice = settings.ReplyVoice,
+            AiCorrection = settings.AiCorrection,
+            Cleanup = settings.Cleanup,
+            RecognitionModel = settings.RecognitionModel,
+            SpeechPauseMs = settings.PauseMs,
+        };
+    }
+
+    public Task SaveAsync(
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, string? recognitionModel,
+        DateTime updatedUtc, CancellationToken cancellationToken) =>
+        own.SaveAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, recognitionModel, updatedUtc, cancellationToken);
+
+    public Task UpdatePauseAsync(int pauseMs, CancellationToken cancellationToken) => own.UpdatePauseAsync(pauseMs, cancellationToken);
+
+    public Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        own.UpdateSpokenRepliesAsync(spokenReplies, updatedUtc, cancellationToken);
+
+    public Task<bool> UpdateReplyVoiceAsync(string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        own.UpdateReplyVoiceAsync(replyVoice, updatedUtc, cancellationToken);
+}

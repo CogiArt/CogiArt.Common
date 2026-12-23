@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Speech.Settings;
@@ -147,5 +149,6 @@ public class SpeechStatusServiceTests
     }
 
     private SpeechStatusService Service(ICloudSpeechProviderSource? source = null) =>
-        new(_repository, TestSpeechTarget.Create(), _client, new CloudSpeechProviders(source ?? new NoCloudSpeechProviders()), _models, _inventory);
+        new(_repository, TestSpeechTarget.Create(), _client, new CloudSpeechProviders(source ?? new NoCloudSpeechProviders()), _models, _inventory,
+            new SharedSpeechReader(new NoAppLinkSharedContent(), TestSpeechTarget.Create()));
 }

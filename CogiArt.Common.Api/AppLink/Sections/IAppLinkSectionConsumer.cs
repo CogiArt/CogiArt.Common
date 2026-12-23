@@ -9,4 +9,9 @@ public interface IAppLinkSectionConsumer
 
     /// <summary>Whether received content may be stored; it is refused whole otherwise.</summary>
     bool Accepts(byte[] content);
+
+    /// <summary>Called after new content of the section was stored.</summary>
+    void Taken()
+    {
+    }
 }

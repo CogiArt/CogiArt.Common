@@ -130,6 +130,8 @@ public static class SpeechEndpoints
         return await service.UpdateAsync(input, cancellationToken) switch
         {
             UpdateSpeechSettingsResult.Updated => Results.NoContent(),
+            UpdateSpeechSettingsResult.ManagedElsewhere => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: SpeechErrorTexts.ManagedElsewhereTitle),
             UpdateSpeechSettingsResult.RecognitionModelNotAllowed =>
                 Refused(SpeechErrorTexts.RecognitionModelKey, SpeechErrorTexts.RecognitionModelNotAllowed),
             _ => Refused(SpeechErrorTexts.ReplyVoiceKey, SpeechErrorTexts.ReplyVoiceNotAllowed),

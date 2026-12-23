@@ -17,6 +17,9 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="LocalModelsAvailable">False when the app runs without a local speech service: only cloud models can be chosen</param>
 /// <param name="PostProcessMerged">True when the app post-processes with one merged call (smoothing and correction) of the model chosen
 /// for it in place of the local cleanup and the AI correction; the AI correction switch then starts that call</param>
+/// <param name="PauseMs">The quiet time that ends a recording; null when never chosen</param>
+/// <param name="Managed">True while the settings come from a linked app; they cannot be changed here</param>
+/// <param name="LocalServiceMissing">The linked app recognises speech locally and this device has no local speech service</param>
 public sealed record SpeechSettingsSummary(
     SpeechEngine Engine,
     bool SpokenReplies,
@@ -28,4 +31,7 @@ public sealed record SpeechSettingsSummary(
     string RecognitionModel,
     IReadOnlyList<string> UsableCloudModels,
     bool LocalModelsAvailable,
-    bool PostProcessMerged = false);
+    bool PostProcessMerged = false,
+    int? PauseMs = null,
+    bool Managed = false,
+    bool LocalServiceMissing = false);

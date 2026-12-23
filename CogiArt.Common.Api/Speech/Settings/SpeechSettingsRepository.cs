@@ -85,6 +85,11 @@ public sealed class SpeechSettingsRepository<TContext>(TContext context) : ISpee
                 },
                 cancellationToken) == 1;
 
+    public Task UpdatePauseAsync(int pauseMs, CancellationToken cancellationToken) =>
+        context.Set<SpeechSetting>()
+            .Where(setting => setting.Id == SpeechFieldLimits.SingleRowId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(setting => setting.SpeechPauseMs, pauseMs), cancellationToken);
+
     public async Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken) =>
         await context.Set<SpeechSetting>()
             .Where(setting => setting.Id == SpeechFieldLimits.SingleRowId)

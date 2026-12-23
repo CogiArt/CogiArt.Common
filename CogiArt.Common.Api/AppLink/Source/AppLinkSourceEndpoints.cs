@@ -56,6 +56,7 @@ public static class AppLinkSourceEndpoints
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
+        Shared(endpoints, AppLinkRoutes.SpeechSection, AppLinkProtocol.SpeechSection);
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
         return endpoints;
     }

@@ -68,6 +68,7 @@ public sealed class AppLinkSharedSectionSync(
                 await store.SaveAsync(
                     new AppLinkSharedSection { Section = consumer.Section, State = AppLinkSharedSectionState.Held, Content = content, Tag = tag },
                     cancellationToken);
+                consumer.Taken();
             }
             else
             {

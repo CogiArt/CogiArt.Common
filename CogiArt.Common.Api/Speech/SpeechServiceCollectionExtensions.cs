@@ -13,6 +13,8 @@ using CogiArt.Common.Api.Speech.Stt;
 using CogiArt.Common.Api.Speech.Synthesis;
 using CogiArt.Common.Api.Speech.Transcription;
 using CogiArt.Common.Api.Speech.Voice;
+using CogiArt.Common.Api.AppLink.Sections;
+using CogiArt.Common.Api.Speech.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -55,7 +57,13 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<SpeechModelInstaller>();
         services.AddHostedService<SpeechModelInstallService>();
         services.AddScoped<CloudSpeechProviders>();
-        services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository<TContext>>();
+        services.TryAddScoped<IAppLinkSharedContent, NoAppLinkSharedContent>();
+        services.AddScoped<SharedSpeechReader>();
+        services.AddScoped<SpeechSettingsRepository<TContext>>();
+        services.AddScoped<ISpeechSettingsRepository>(provider => new SharedSpeechSettingsRepository(
+            provider.GetRequiredService<SpeechSettingsRepository<TContext>>(), provider.GetRequiredService<SharedSpeechReader>()));
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionSource, SpeechSectionSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, SpeechSectionConsumer>());
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
         services.AddScoped<SpeechSettingsService>();
         services.AddScoped<SpeechStatusService>();

@@ -12,6 +12,7 @@ public static class AppLinkRoutes
     public const string Exchange = "api/app-link/exchange";
     public const string AiProvidersSection = "api/app-link/sections/ai-providers";
     public const string ProfileSection = "api/app-link/sections/profile";
+    public const string SpeechSection = "api/app-link/sections/speech";
 
     private const string SectionPrefix = "api/app-link/sections/";
 

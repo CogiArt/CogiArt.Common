@@ -1,5 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.AppLink.Protocol;
+using System.Text.Json;
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Install;
@@ -27,6 +32,7 @@ public class SpeechSettingsServiceTests
     private static readonly DateTimeOffset Now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
 
     private FakeSpeechSettingsRepository _repository = null!;
+    private FakeSharedContent _shared = null!;
     private ILocalCleanupClient _cleanupClient = null!;
     private SpeechCleanupSlownessTally _slowness = null!;
     private ICloudSpeechProviderSource _cloud = null!;
@@ -39,6 +45,7 @@ public class SpeechSettingsServiceTests
     public void SetUp()
     {
         _repository = new FakeSpeechSettingsRepository();
+        _shared = new FakeSharedContent();
         _cleanupClient = Substitute.For<ILocalCleanupClient>();
         _slowness = new SpeechCleanupSlownessTally();
         _cloud = new FakeCloudSpeechProviderSource(CloudSpeechModels.GroqProviderId);
@@ -307,6 +314,21 @@ public class SpeechSettingsServiceTests
         (await GetAsync()).PostProcessMerged.ShouldBe(merged);
     }
 
+    [Test]
+    public async Task Shared_settings_are_reported_as_managed_and_cannot_be_saved()
+    {
+        _shared.Sections[AppLinkProtocol.SpeechSection] = JsonSerializer.SerializeToUtf8Bytes(
+            new SharedSpeechSettings(SpeechEngine.LocalStt, false, "supertonic:F1", true, false, SpeechModelIds.Recognition, 900),
+            AppLinkJson.Options);
+
+        var summary = await Service().GetAsync(CancellationToken.None);
+        var result = await Service().UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.None }, CancellationToken.None);
+
+        (summary.Managed, summary.LocalServiceMissing).ShouldBe((true, false));
+        result.ShouldBe(UpdateSpeechSettingsResult.ManagedElsewhere);
+        _repository.SaveCount.ShouldBe(0);
+    }
+
     private SpeechSettingsService Service() =>
         new(
             _repository,
@@ -316,7 +338,8 @@ public class SpeechSettingsServiceTests
             _slowness,
             new CloudSpeechProviders(_cloud),
             _trigger,
-            new ManualTimeProvider(Now));
+            new ManualTimeProvider(Now),
+            new SharedSpeechReader(_shared, TestSpeechTarget.Create(_address)));
 
     private async Task<bool> WokenAsync()
     {

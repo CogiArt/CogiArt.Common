@@ -15,5 +15,6 @@ public static class SpeechErrorTexts
     public const string ReplyVoiceNotAllowed = "The field ReplyVoice is not an allowed voice.";
     public const string RecognitionModelNotAllowed = "The field RecognitionModel is not an allowed model.";
     public const string TextKey = "Text";
+    public const string ManagedElsewhereTitle = "speechManagedElsewhere";
     public const string TextTooLong = "The field Text is too long once it is prepared for the voice.";
 }

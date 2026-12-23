@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Speech.Voice;
 using CogiArt.Common.Api.Tests.Testing;
 using Shouldly;
@@ -24,7 +26,9 @@ public class SpeechVoiceSettingsServiceTests
     public void SetUp()
     {
         _speech = new FakeSpeechSettingsRepository();
-        _service = new SpeechVoiceSettingsService(_speech, TestSpeechTarget.Create(), new ManualTimeProvider(new DateTimeOffset(Now)));
+        _service = new SpeechVoiceSettingsService(
+            _speech, TestSpeechTarget.Create(), new ManualTimeProvider(new DateTimeOffset(Now)),
+            new SharedSpeechReader(new NoAppLinkSharedContent(), TestSpeechTarget.Create()));
     }
 
     [Test]

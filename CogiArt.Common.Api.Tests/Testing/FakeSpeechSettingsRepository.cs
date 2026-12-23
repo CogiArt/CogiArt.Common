@@ -29,8 +29,19 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
             AiCorrection = aiCorrection ?? Stored?.AiCorrection,
             Cleanup = cleanup ?? Stored?.Cleanup,
             RecognitionModel = recognitionModel ?? Stored?.RecognitionModel,
+            SpeechPauseMs = Stored?.SpeechPauseMs,
             UpdatedUtc = updatedUtc,
         };
+        return Task.CompletedTask;
+    }
+
+    public Task UpdatePauseAsync(int pauseMs, CancellationToken cancellationToken)
+    {
+        if (Stored is not null)
+        {
+            Stored.SpeechPauseMs = pauseMs;
+        }
+
         return Task.CompletedTask;
     }
 

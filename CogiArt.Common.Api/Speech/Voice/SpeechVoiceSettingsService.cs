@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared;
 
 namespace CogiArt.Common.Api.Speech.Voice;
 
@@ -14,9 +15,11 @@ namespace CogiArt.Common.Api.Speech.Voice;
 /// <param name="repository">Reads and writes the single speech settings row</param>
 /// <param name="target">Supplies the defaults</param>
 /// <param name="time">Names the time of the change</param>
-public sealed class SpeechVoiceSettingsService(ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time)
+public sealed class SpeechVoiceSettingsService(
+    ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time, SharedSpeechReader shared)
 {
     public const string VoiceNotOffered = "The voice is not one of the offered voices.";
+    public const string ManagedElsewhere = "The speech settings are managed by the linked app.";
 
     /// <param name="replyVoice">One of <see cref="SpeechVoiceIds.All"/></param>
     /// <param name="cancellationToken">Cancels the work</param>
@@ -27,6 +30,8 @@ public sealed class SpeechVoiceSettingsService(ISpeechSettingsRepository reposit
         {
             throw new ArgumentException(VoiceNotOffered, nameof(replyVoice));
         }
+
+        await RefuseSharedAsync(cancellationToken);
 
         var current = target.Resolve(await repository.FindAsync(cancellationToken));
         var now = time.GetUtcNow().UtcDateTime;
@@ -43,6 +48,7 @@ public sealed class SpeechVoiceSettingsService(ISpeechSettingsRepository reposit
     /// <returns>The switch that applied before the change</returns>
     public async Task<bool> SetSpokenRepliesAsync(bool spokenReplies, CancellationToken cancellationToken)
     {
+        await RefuseSharedAsync(cancellationToken);
         var current = target.Resolve(await repository.FindAsync(cancellationToken));
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateSpokenRepliesAsync(spokenReplies, now, cancellationToken))
@@ -51,5 +57,13 @@ public sealed class SpeechVoiceSettingsService(ISpeechSettingsRepository reposit
         }
 
         return current.SpokenReplies;
+    }
+
+    private async Task RefuseSharedAsync(CancellationToken cancellationToken)
+    {
+        if (await shared.ReadAsync(cancellationToken) is not null)
+        {
+            throw new InvalidOperationException(ManagedElsewhere);
+        }
     }
 }

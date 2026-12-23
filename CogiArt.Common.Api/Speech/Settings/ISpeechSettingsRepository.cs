@@ -27,6 +27,9 @@ public interface ISpeechSettingsRepository
     /// <summary>
     /// Changes the switch for spoken replies only, when a row is stored. Returns false when there is none (nothing is written then).
     /// </summary>
+    /// <summary>Stores the pause on the existing row.</summary>
+    Task UpdatePauseAsync(int pauseMs, CancellationToken cancellationToken);
+
     Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken);
 
     /// <summary>

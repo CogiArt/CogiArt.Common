@@ -28,6 +28,9 @@ public sealed class SpeechSettingsInput
 
     public bool? Cleanup { get; set; }
 
+    [Range(SpeechFieldLimits.MinPauseMs, SpeechFieldLimits.MaxPauseMs)]
+    public int? PauseMs { get; set; }
+
     [MaxLength(SpeechFieldLimits.RecognitionModelLength)]
     public string? RecognitionModel { get; set; }
 }

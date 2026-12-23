@@ -32,6 +32,7 @@ public class SpeechModelNameTests
         Column(entity, nameof(SpeechSetting.AiCorrection), table).ShouldBe(("ai_correction", "boolean", true));
         Column(entity, nameof(SpeechSetting.Cleanup), table).ShouldBe(("cleanup", "boolean", true));
         Column(entity, nameof(SpeechSetting.RecognitionModel), table).ShouldBe(("recognition_model", "character varying(40)", true));
+        Column(entity, nameof(SpeechSetting.SpeechPauseMs), table).ShouldBe(("speech_pause_ms", "integer", true));
         Column(entity, nameof(SpeechSetting.UpdatedUtc), table).ShouldBe(("updated_utc", "timestamp with time zone", false));
         entity.FindProperty(nameof(SpeechSetting.Id))!.ValueGenerated.ShouldBe(ValueGenerated.Never);
         entity.GetForeignKeys().ShouldBeEmpty();

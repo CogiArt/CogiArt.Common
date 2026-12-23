@@ -32,5 +32,8 @@ public class SpeechSetting
     [MaxLength(SpeechFieldLimits.RecognitionModelLength)]
     public string? RecognitionModel { get; set; }
 
+    /// <summary>The quiet time that ends a recording; null when never chosen.</summary>
+    public int? SpeechPauseMs { get; set; }
+
     public DateTime UpdatedUtc { get; set; }
 }
