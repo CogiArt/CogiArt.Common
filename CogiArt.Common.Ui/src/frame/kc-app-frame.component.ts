@@ -21,6 +21,9 @@
  * @param footerLinks - Links of the footer, in display order
  * @param showSearch - False on pages without a search (profile, settings)
  * @param searchPlaceholder - Placeholder and accessible name of the search field; empty uses "Search"
+ * @param searchHidden - Keeps the search field in its place but invisible and out of reach, so that the head does not move
+ * between pages with and without it (default false)
+ * @param filterHidden - The same for the filter; it keeps its place also without options (default false)
  * @param searchValue - Text of the search field; two-way, so (searchValueChange) reports every input
  * @param showFilter - False on pages without a filter; without options no filter shows either
  * @param filterOptions - Choices of the filter pull-down
@@ -113,9 +116,11 @@ export class KcAppFrameComponent {
   readonly settingsPath = input<string>(this.sections.paths?.settings ?? KC_FRAME_FIXED_PAGE.SETTINGS.path);
   readonly footerLinks = input<readonly KcFrameLink[]>([]);
   readonly showSearch = input(true);
+  readonly searchHidden = input(false);
   readonly searchPlaceholder = input('');
   readonly searchValue = model('');
   readonly showFilter = input(true);
+  readonly filterHidden = input(false);
   readonly filterOptions = input<readonly KcFrameFilterOption[]>([]);
   readonly filterValue = model('');
   readonly filterLabel = input('');

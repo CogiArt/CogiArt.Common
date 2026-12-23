@@ -580,6 +580,46 @@ describe('KcAppFrameComponent', () => {
     expect(links).not.toContain('/profile');
     expect(links).not.toContain('/settings');
   });
+
+  describe('concealed search and filter', () => {
+    const search = (): HTMLElement | null => host.querySelector('.kc-frame-search');
+    const filter = (): HTMLElement | null => host.querySelector('.kc-frame-filter');
+    const concealed = (element: HTMLElement | null): boolean =>
+      element !== null && element.classList.contains('kc-frame-concealed') && element.hasAttribute('inert');
+
+    it('shows both as usual by default', () => {
+      create({ filterOptions: OPTIONS });
+
+      expect(concealed(search())).toBe(false);
+      expect(concealed(filter())).toBe(false);
+    });
+
+    it('keeps them in place but out of reach when asked', () => {
+      create({ filterOptions: OPTIONS, searchHidden: true, filterHidden: true });
+
+      expect(concealed(search())).toBe(true);
+      expect(concealed(filter())).toBe(true);
+    });
+
+    it('keeps the place of the filter also without options', () => {
+      create({ filterHidden: true });
+
+      expect(concealed(filter())).toBe(true);
+    });
+
+    it('takes no place for what a page does not have at all', () => {
+      create({ showSearch: false, searchHidden: true, showFilter: false, filterHidden: true });
+
+      expect(search()).toBeNull();
+      expect(filter()).toBeNull();
+    });
+
+    it('hides them by visibility, so the head keeps its size', () => {
+      const styles = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kc-app-frame.component.scss'), 'utf8');
+
+      expect(styles).toMatch(/\.kc-frame-concealed\s*\{\s*visibility: hidden;\s*\}/);
+    });
+  });
 });
 
 describe('KcAppFrameComponent and closing the page', () => {

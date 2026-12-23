@@ -32,6 +32,8 @@ export const FRAME_PAGE_PANEL_PARAM = 'panel';
 export const FRAME_PAGE_PANEL_OPEN = 'open';
 export const FRAME_PAGE_PROBLEM_PARAM = 'problem';
 export const FRAME_PAGE_PROBLEM_ON = 'on';
+export const FRAME_PAGE_CONCEALED_PARAM = 'concealed';
+export const FRAME_PAGE_CONCEALED_ON = 'on';
 export const FRAME_PAGE_PICTURE =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"%3E%3Crect width="40" height="40" fill="slategray"/%3E%3Ccircle cx="20" cy="16" r="8" fill="white"/%3E%3C/svg%3E';
 export const FRAME_PAGE_PANEL_LINES: readonly string[] = ['2 notes are due today', '1 account needs a new sign-in'];

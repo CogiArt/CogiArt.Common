@@ -7,6 +7,8 @@
 import { KcBarRole } from '@cogiart/common/bar';
 import {
   FRAME_PAGE,
+  FRAME_PAGE_CONCEALED_ON,
+  FRAME_PAGE_CONCEALED_PARAM,
   FRAME_PAGE_DEFAULT_ROLE,
   FRAME_PAGE_DEFAULT_THEME,
   FRAME_PAGE_PAGE_PARAM,
@@ -31,5 +33,6 @@ export function parseFramePageParams(search: string): FramePageParams {
     parts: query.get(FRAME_PAGE_PARTS_PARAM) === FRAME_PAGE_PARTS_ON,
     panelOpen: query.get(FRAME_PAGE_PANEL_PARAM) === FRAME_PAGE_PANEL_OPEN,
     problem: query.get(FRAME_PAGE_PROBLEM_PARAM) === FRAME_PAGE_PROBLEM_ON,
+    concealed: query.get(FRAME_PAGE_CONCEALED_PARAM) === FRAME_PAGE_CONCEALED_ON,
   };
 }

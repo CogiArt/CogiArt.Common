@@ -17,7 +17,7 @@
       </div>
     }
     @if (showSearch()) {
-      <div class="kc-frame-search container-search input-group" role="search" [attr.aria-label]="'frame.search-region' | translate">
+      <div class="kc-frame-search container-search input-group" role="search" [class.kc-frame-concealed]="searchHidden()" [attr.inert]="searchHidden() ? '' : null" [attr.aria-label]="'frame.search-region' | translate">
         <input
           type="search"
           class="form-control"
@@ -42,8 +42,8 @@
     @if (headerSlot(); as slot) {
       <div class="kc-frame-slot"><ng-container *ngTemplateOutlet="slot" /></div>
     }
-    @if (showFilter() && filterOptions().length > 0) {
-      <div class="kc-frame-filter">
+    @if (showFilter() && (filterOptions().length > 0 || filterHidden())) {
+      <div class="kc-frame-filter" [class.kc-frame-concealed]="filterHidden()" [attr.inert]="filterHidden() ? '' : null">
         <select class="form-select" [attr.aria-label]="filterLabel() || ('frame.filter' | translate)" (change)="filterValue.set(select.value)" #select>
           @for (option of filterOptions(); track option.value) {
             <option [value]="option.value" [selected]="option.value === filterValue()">{{ option.label }}</option>

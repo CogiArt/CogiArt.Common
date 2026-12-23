@@ -10,4 +10,5 @@ export interface FramePageParams {
   readonly parts: boolean;
   readonly panelOpen: boolean;
   readonly problem: boolean;
+  readonly concealed: boolean;
 }
