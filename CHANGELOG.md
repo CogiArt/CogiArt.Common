@@ -10,6 +10,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   owner's consent in this app, also one the app already used itself. **Existing connections with cloud recognition are asked again.**
 - New routes: `POST api/speech/settings/cloud-consent` (agree) and `DELETE api/speech/settings/cloud-consent` (take back), both
   "Write". Apps update their route tables. Questions and agreed services carry `host`.
+- The proof dialog and the default-model question show the host on a line of its own (`KcOwnProofAction.host`; `ownProofTarget` returns name and host apart); `POST api/app-link/source/default` expects `host`. Connecting a source names the host of the link code; a refused pairing code for a missing proof says so.
 - The bar says on the microphone that speech input needs the owner's permission and leads to the settings; the card shows the host, takes consent back and offers the cloud services where there is no local one.
 - `ISpeechCorrectionModel.CloudService` is now a `SpeechCloudService(Name, Host)`.
 

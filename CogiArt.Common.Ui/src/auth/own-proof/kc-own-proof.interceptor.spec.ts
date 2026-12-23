@@ -15,6 +15,8 @@ import { throwError } from 'rxjs';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
 import { SIGNED_OUT, SESSION_URL } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
+import { KC_OWN_PROOF_ACTIONS } from './kc-own-proof-actions.constants';
+import { ownProofContext } from './kc-own-proof-context.helper';
 import { kcOwnProofInterceptor } from './kc-own-proof.interceptor';
 
 const URL_PATH = '/api/app-link/codes';
@@ -209,6 +211,17 @@ describe('kcOwnProofInterceptor', () => {
     await settle();
 
     expect([sent, asked.length, failure?.status]).toEqual([1, 0, 403]);
+  });
+
+  it('hands the action of the request to the dialog', async () => {
+    answers = [null];
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.appRevoke, 'Home App');
+    http().post(URL_PATH, {}, { context }).subscribe({ error: () => undefined });
+
+    refuse(403);
+    await settle();
+
+    expect((asked[0] as { action?: unknown }).action).toMatchObject({ text: KC_OWN_PROOF_ACTIONS.appRevoke.text, target: 'Home App' });
   });
 
   it('leaves every other answer alone', async () => {

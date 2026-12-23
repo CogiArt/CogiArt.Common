@@ -9,6 +9,8 @@
  * @param scope - The scope of the device to come, null for the default
  * @param deviceId - The id of a device
  */
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
@@ -83,6 +85,7 @@ export class DevicePageService {
 
   private failure(error: unknown): DevicesWriteResult {
     if (this.handledByApp(error)) return { ...DEVICES_WRITE_OK, handledByApp: true };
+    if (authFailure(error).errorKey === AuthErrorKeys.PROOF_NEEDED) return { ...DEVICES_WRITE_OK, errorKey: AuthErrorKeys.PROOF_NEEDED };
     return devicesWriteFailure(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
   }
 }

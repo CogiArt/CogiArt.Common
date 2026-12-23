@@ -18,6 +18,11 @@ public sealed class AppLinkDefaultInput
     [StringLength(LlmProviderRules.NameMaxLength)]
     public string Provider { get; init; } = string.Empty;
 
+    /// <summary>The host the question showed; the same provider name at another host is another question.</summary>
+    [Required(AllowEmptyStrings = true)]
+    [StringLength(LlmFieldLimits.UrlLength)]
+    public string Host { get; init; } = string.Empty;
+
     [Required]
     public bool? Adopt { get; init; }
 }

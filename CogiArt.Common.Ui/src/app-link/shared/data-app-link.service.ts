@@ -14,6 +14,7 @@
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
  */
+import { appLinkCodeHost } from './app-link-code-host.helper';
 import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
 import { ownProofContext } from '../../auth/own-proof/kc-own-proof-context.helper';
 import { appLinkRightKey } from './app-link-right-keys.constants';
@@ -76,7 +77,7 @@ export class DataAppLinkService {
   }
 
   connect(code: string): Observable<AppLinkStatus> {
-    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.sourceConnect) }));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.sourceConnect, { target: '', host: appLinkCodeHost(code) }) }));
   }
 
   preview(): Observable<AppLinkPreview> {
@@ -87,8 +88,8 @@ export class DataAppLinkService {
     return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.sourceApply) }));
   }
 
-  answerDefault(modelId: string, provider: string, adopt: boolean): Observable<AppLinkStatus> {
-    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, provider, adopt }));
+  answerDefault(modelId: string, provider: string, host: string, adopt: boolean): Observable<AppLinkStatus> {
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, provider, host, adopt }));
   }
 
   refresh(background = false): Observable<AppLinkStatus> {

@@ -309,7 +309,16 @@ describe('KcDeviceCardComponent', () => {
 
       http.expectNone((request) => request.method === 'DELETE');
     });
+
 
+    it('says that a proof is needed, not that there are too many devices', async () => {
+      await create();
+      await showCode();
+      http.expectOne(CODE_URL).flush({ title: 'authenticatorRequired' }, { status: 409, statusText: 'Conflict', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+      await settle(fixture);
+
+      expect(textOf(field('kc-pairing-error'))).toContain('Not confirmed');
+    });
     it('shows the refusal of a full device list', async () => {
       await create();
       await showCode();

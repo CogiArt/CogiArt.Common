@@ -263,13 +263,15 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         if (plan.Notes.OwnDefault is { } own && plan.Notes.DefaultInCloud)
         {
             plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(
-                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName);
+                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName, HostOf(provider.BaseUrl));
             return;
         }
 
         plan.NewDefault = model;
         plan.Notes.DefaultNow = model.ModelName;
     }
+
+    private static string HostOf(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri.Authority : string.Empty;
 
     private static void SwitchOff(LlmProviderSetting provider)
     {

@@ -8,6 +8,9 @@
         <p>{{ 'auth.proof.hint' | translate }}</p>
         @if (question().action; as action) {
           <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target } }}</p>
+          @if (action.host) {
+            <p class="host" id="kc-own-proof-host">{{ action.host }}</p>
+          }
           @if (action.lines?.length) {
             <ul id="kc-own-proof-lines">
               @for (line of action.lines; track line) {

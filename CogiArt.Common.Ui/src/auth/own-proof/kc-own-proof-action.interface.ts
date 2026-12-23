@@ -5,5 +5,7 @@ export interface KcOwnProofAction {
   readonly text: string;
   readonly button: string;
   readonly target?: string;
+  /** Shown on a line of its own: the freely chosen name never says where data goes. */
+  readonly host?: string;
   readonly lines?: readonly string[];
 }

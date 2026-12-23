@@ -3,20 +3,20 @@
 /**
  * The context of a request that may ask for an own proof: what the dialog then names.
  * @param action - One of KC_OWN_PROOF_ACTIONS
- * @param target - The name the action is about, shown as text
+ * @param target - What the action is about: the freely chosen name, and the host of its address shown on its own
  * @param lines - Further translation keys
  */
 import { HttpContext } from '@angular/common/http';
 import { KcOwnProofAction } from './kc-own-proof-action.interface';
 import { KC_OWN_PROOF_ACTION } from './kc-own-proof-action.token';
+import { KcOwnProofTarget } from './kc-own-proof-target.interface';
 
-export function ownProofContext(action: KcOwnProofAction, target = '', lines: readonly string[] = []): HttpContext {
-  return new HttpContext().set(KC_OWN_PROOF_ACTION, { ...action, target, lines });
+export function ownProofContext(action: KcOwnProofAction, target: string | KcOwnProofTarget = '', lines: readonly string[] = []): HttpContext {
+  const named = typeof target === 'string' ? { target } : target;
+  return new HttpContext().set(KC_OWN_PROOF_ACTION, { ...action, ...named, lines });
 }
 
-/** "Name (host)", or whichever of both there is. */
-export function ownProofTarget(name: string, address: string | null | undefined): string {
+export function ownProofTarget(name: string, address: string | null | undefined): KcOwnProofTarget {
   const host = address ? (URL.canParse(address) ? new URL(address).host : address) : '';
-  if (name && host) return `${name} (${host})`;
-  return name || host;
+  return { target: name, host };
 }

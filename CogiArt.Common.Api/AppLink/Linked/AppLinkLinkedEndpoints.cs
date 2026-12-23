@@ -177,7 +177,7 @@ public static class AppLinkLinkedEndpoints
             return refusal!;
         }
 
-        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Provider, input.Adopt!.Value, cancellationToken);
+        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Provider, input.Host, input.Adopt!.Value, cancellationToken);
         if (outcome == AppLinkOutcome.Done && input.Adopt.Value)
         {
             await CloudConsentLog.RecordAsync(request.HttpContext);

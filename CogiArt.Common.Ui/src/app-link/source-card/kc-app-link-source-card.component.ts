@@ -250,7 +250,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     this.followsFocus = true;
     this.errorKey.set(null);
     this.run(
-      this.api.answerDefault(question.modelId, question.provider, adopt),
+      this.api.answerDefault(question.modelId, question.provider, question.host, adopt),
       (status) => {
         this.accept(status);
         this.page?.load();

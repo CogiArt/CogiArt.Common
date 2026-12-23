@@ -61,6 +61,13 @@ describe('KcOwnProofDialogComponent', () => {
     expect(closed).toEqual([{ password: 'secret', code: undefined }]);
   });
 
+  it('shows the host on its own line, never in the text with the name', async () => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.providerAdd, target: 'My AI', host: 'api.example.org' } });
+
+    expect(textOf(field('kc-own-proof-host'))).toBe('api.example.org');
+    expect(textOf(field('kc-own-proof-action'))).not.toContain('api.example.org');
+  });
+
   it('names the action with its target on the button and links the error to the password', async () => {
     await create({ action: { ...KC_OWN_PROOF_ACTIONS.providerAdd, target: 'My AI (api.example.org)' }, errorKey: 'auth.proof.wrong' });
 

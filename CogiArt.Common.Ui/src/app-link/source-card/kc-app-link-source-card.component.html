@@ -82,6 +82,9 @@
                   | translate: { source: shown.sourceName, name: question.provider ? question.name + ' (' + question.provider + ')' : question.name, own: question.ownName }
               }}
             </p>
+            @if (question.host) {
+              <p class="cloud-host">{{ question.host }}</p>
+            }
           }
           @if (shown.notes.defaultInCloud) {
             <p class="note" id="kc-app-link-preview-cloud">{{ 'app-link.source.default-cloud' | translate: { source: shown.sourceName } }}</p>
@@ -110,6 +113,9 @@
                   | translate: { source: sourceName(), name: question.provider ? question.name + ' (' + question.provider + ')' : question.name, own: question.ownName }
               }}
             </p>
+            @if (question.host) {
+              <p class="cloud-host">{{ question.host }}</p>
+            }
             <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question, true)">
               {{ 'app-link.source.default-adopt' | translate }}
             </button>

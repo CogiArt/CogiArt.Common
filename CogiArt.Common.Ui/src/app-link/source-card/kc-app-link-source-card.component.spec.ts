@@ -273,16 +273,17 @@ describe('KcAppLinkSourceCardComponent', () => {
       ['kc-app-link-default-adopt', true],
       ['kc-app-link-default-keep', false],
     ])('asks before a local default is replaced and sends the answer of %s', async (button, adopt) => {
-      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', provider: 'Big Cloud' };
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', provider: 'Big Cloud', host: 'ai.example.com' };
       await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
       const question = textOf(byId('kc-app-link-default-question'));
       expect(question).toContain('Big Model (Big Cloud)');
+      expect(textOf(host.querySelector('#kc-app-link-default-question .cloud-host'))).toBe('ai.example.com');
       expect(question).toContain('Home Model');
       load.mockClear();
 
       await click(byId(button));
       const post = http.expectOne({ method: 'POST', url: SOURCE_URL + '/default' });
-      expect(post.request.body).toEqual({ modelId: 'big', provider: 'Big Cloud', adopt });
+      expect(post.request.body).toEqual({ modelId: 'big', provider: 'Big Cloud', host: 'ai.example.com', adopt });
       await answer(post, { ...ACTIVE, notes: NOTES });
 
       expect(byId('kc-app-link-default-question')).toBeNull();
