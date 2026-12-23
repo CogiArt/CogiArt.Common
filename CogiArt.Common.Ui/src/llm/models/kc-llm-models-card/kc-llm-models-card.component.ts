@@ -42,7 +42,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
-import { IconCommandTone, KC_LLM_HOOKS, KcIconCommandDirective } from '../../../core';
+import { IconCommandTone, KC_LLM_HOOKS, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KcIconStarComponent } from '../../../core/icons';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
@@ -72,7 +72,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 @Component({
   selector: 'kc-llm-models-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent],
+  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent, KcLinkedSourceLinkComponent],
   templateUrl: './kc-llm-models-card.component.html',
   styleUrl: './kc-llm-models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,6 +93,10 @@ export class KcLlmModelsCardComponent {
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
+  constructor() {
+    kcOnLinkedRefresh(() => this.page.load());
+  }
+
   protected readonly defaultShared = computed(() =>
     this.page.models().some((model) => model.isDefault && this.providerIsShared(model.providerId)),
   );

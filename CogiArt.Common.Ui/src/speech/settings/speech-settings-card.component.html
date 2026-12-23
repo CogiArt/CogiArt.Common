@@ -29,6 +29,7 @@
 
     @if (page.settings()?.managed) {
       <p class="note managed-note" id="kc-speech-managed" role="status">{{ 'settings.speech.managed' | translate }}</p>
+      <kc-linked-source-link />
     }
     @if (page.settings()?.localServiceMissing) {
       <p class="alert alert-warning" id="kc-speech-local-missing" role="alert">{{ 'settings.speech.local-missing' | translate }}</p>

@@ -14,3 +14,7 @@ export const KC_SHELL_CONTRACT_PROPERTY = 'contract';
 export const KC_SHELL_MIN_CONTRACT = 1;
 export const KC_SHELL_SWITCHES_ROLE_PROPERTY = 'switchesRole';
 export const KC_SHELL_APPEARANCE_PROPERTY = 'appearance';
+export const KC_SECTION_OPEN_PATH = '/__shell/open';
+export const KC_SECTION_OPEN_ROLE_PARAM = 'role';
+export const KC_SECTION_OPEN_PAGE_PARAM = 'page';
+export const KC_SECTION_OPEN_TOP_PARAM = 'top';

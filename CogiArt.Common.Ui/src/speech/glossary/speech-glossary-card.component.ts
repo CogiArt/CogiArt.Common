@@ -40,7 +40,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { SpeechGlossaryPageService } from './speech-glossary-page.service';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective } from '../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
 import { SpeechGlossaryErrorKeys } from '../shared/speech-glossary-error-keys.constants';
 import { SPEECH_GLOSSARY_LIST_SEPARATOR, SpeechGlossaryLimits } from '../shared/speech-glossary.constants';
@@ -55,7 +55,7 @@ const DELETED_KEY = 'settings.speech.glossary.deleted';
 @Component({
   selector: 'kc-speech-glossary-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, NgTemplateOutlet],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, NgTemplateOutlet],
   providers: [SpeechGlossaryPageService],
   templateUrl: './speech-glossary-card.component.html',
   styleUrl: './speech-glossary-card.component.scss',
@@ -90,6 +90,7 @@ export class SpeechGlossaryCardComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.editorChanged() });
+    kcOnLinkedRefresh(() => this.page.load());
   }
 
   ngOnInit(): void {

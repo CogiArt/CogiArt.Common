@@ -2,6 +2,7 @@
   "common.cancel": "Annuler",
   "common.close": "Fermer",
   "common.delete": "Supprimer",
+  "common.linked-open": "Modifier dans {{name}}",
   "common.loading": "Chargement…",
   "common.no": "Non",
   "common.password-hide": "Masquer le mot de passe",

@@ -2,6 +2,7 @@
   "common.cancel": "Annulla",
   "common.close": "Chiudi",
   "common.delete": "Elimina",
+  "common.linked-open": "Modifica in {{name}}",
   "common.loading": "Caricamento …",
   "common.no": "No",
   "common.password-hide": "Nascondi password",

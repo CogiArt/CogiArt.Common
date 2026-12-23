@@ -32,7 +32,7 @@ import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-re
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 import { SpeechPause } from '../shared/speech-input.constants';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective } from '../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
 import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine } from '../shared/speech.constants';
 import { recognitionModelHintKey } from '../shared/recognition-model-hint.helper';
@@ -42,7 +42,7 @@ import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 
 @Component({
   selector: 'kc-speech-settings-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent],
   providers: [SpeechSettingsPageService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',
@@ -78,6 +78,7 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   constructor() {
     effect(() => this.preferences.adopt(this.page.settings()?.pauseMs));
+    kcOnLinkedRefresh(() => this.page.load());
   }
 
   ngOnInit(): void {
