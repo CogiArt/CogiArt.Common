@@ -2,10 +2,12 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { KcShellBridgeService, KcUnsavedInputService } from '../../core';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
+import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
+import { KcSignInAnswerService } from './kc-sign-in-answer.service';
 import { configureLinkedSignIn, LinkedSignInContext, LinkedSignInShell, LISTEN, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
 
 const SIGNED_OUT = '/__shell/signed-out';
@@ -46,6 +48,7 @@ describe('KcShellSignOutService', () => {
     expect(context.shell.navigations).toEqual([LISTEN]);
 
     expect(await service.signOut()).toBe(true);
+    await tickShell();
 
     expect([ended, shown]).toEqual([1, 1]);
     expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
@@ -165,6 +168,137 @@ describe('KcShellSignOutService', () => {
     service.release();
     service.release();
     expect(service.holding()).toBe(false);
+    await tickShell();
     expect(shown).toBe(1);
+  });
+
+  describe('the app is shown as signed out in a later task than the signal', () => {
+    const notBefore = async (): Promise<void> => {
+      expect(shown).toBe(0);
+      await vi.advanceTimersByTimeAsync(KC_SHOW_SIGNED_OUT_DELAY_MS - 1);
+      expect(shown).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(shown).toBe(1);
+    };
+
+    it('after its own sign-out', async () => {
+      await create();
+
+      await service.signOut();
+
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+      await notBefore();
+    });
+
+    it('after a sign-out elsewhere', async () => {
+      await create();
+
+      context.shell.post({ kc: 2, type: 'signed-out', ref: '12' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+      await notBefore();
+    });
+
+    it('after release', async () => {
+      await create();
+      TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+      await service.signOut();
+      await tickShell();
+
+      service.release();
+
+      await notBefore();
+    });
+
+    it('not before the signal when release comes while the session is still being ended', async () => {
+      await create();
+      TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+      const logout = new Subject<void>();
+      session = () => logout;
+      const done = service.signOut();
+
+      service.release();
+      await tickShell();
+      expect(shown).toBe(0);
+
+      logout.next();
+      logout.complete();
+      await done;
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+      await notBefore();
+    });
+  });
+
+  describe('when the server cannot be reached on signed-out', () => {
+    const signedOut = (ref = '12'): Promise<void> => post(context.shell, { type: 'signed-out', ref });
+    const later = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    };
+    const unreachable = async (failures: number): Promise<void> => {
+      await create();
+      session = () => (ended <= failures ? failure(0) : of(undefined));
+    };
+
+    it('tries again by itself and confirms only after success', async () => {
+      await unreachable(2);
+
+      await signedOut();
+      expect(signInAddresses(context.shell)).toEqual([]);
+      await later();
+
+      expect([ended, shown]).toEqual([3, 1]);
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+    });
+
+    it('gives up after a few times and tries again on the next message', async () => {
+      await unreachable(Number.POSITIVE_INFINITY);
+
+      await signedOut();
+      await later();
+      expect(ended).toBe(1 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+      expect(signInAddresses(context.shell)).toEqual([]);
+
+      await signedOut('13');
+      expect(ended).toBe(2 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+    });
+
+    it('does not run the retries twice when the shell posts again', async () => {
+      await unreachable(Number.POSITIVE_INFINITY);
+
+      await signedOut();
+      await signedOut('13');
+      await later();
+
+      expect(ended).toBe(2 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+    });
+
+    it('stops the retries after its own sign-out', async () => {
+      await unreachable(1);
+      await signedOut();
+
+      await service.signOut();
+      await later();
+
+      expect(ended).toBe(2);
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+    });
+
+    it.each<[string, () => unknown]>([
+      ['the app reports an own sign-in', () => TestBed.inject(KcLinkedSignInService).signedIn()],
+      ['the sign-in page opens', () => TestBed.inject(KcLinkedSignInService).open()],
+      ['the button is clicked', () => TestBed.inject(KcLinkedSignInService).signIn()],
+      ['a 401 asks again', () => TestBed.inject(KcLinkedSignInService).afterUnauthorized()],
+      ['the source app reports an own sign-in', () => TestBed.inject(KcSignInAnswerService).signedIn()],
+    ])('never ends a session opened afterwards: %s', async (_name, opened) => {
+      await unreachable(Number.POSITIVE_INFINITY);
+      await signedOut();
+
+      opened();
+      await later();
+
+      expect(ended).toBe(1);
+      context.http.match(START_URL);
+    });
   });
 });

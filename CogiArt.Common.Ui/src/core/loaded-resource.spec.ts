@@ -71,4 +71,16 @@ describe('LoadedResource', () => {
     expect(resource.errorKey()).toBeNull();
     expect(resource.value()).toBe(9);
   });
+
+  it('tells the fetch whether it is a quiet request, so it can be marked as background', () => {
+    const asked: boolean[] = [];
+    const fresh = TestBed.runInInjectionContext(
+      () => new LoadedResource<number>((quiet) => (asked.push(quiet), of(1)), 0, TestBed.inject(DestroyRef)),
+    );
+
+    fresh.load();
+    fresh.refresh();
+
+    expect(asked).toEqual([false, true]);
+  });
 });

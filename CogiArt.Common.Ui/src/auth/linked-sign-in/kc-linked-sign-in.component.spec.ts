@@ -101,6 +101,46 @@ describe('KcLinkedSignInComponent', () => {
     expect(password()).not.toBeNull();
   });
 
+  const refuse = async (reason: string): Promise<void> => {
+    context.http.expectOne(START_URL).flush({ reason }, { status: 409, statusText: 'Conflict' });
+    await render();
+  };
+  const roles = async (): Promise<void> => {
+    await post(context.shell, { type: 'roles', self: 'write', roles: [{ role: 'listen', name: 'Alpha', state: 'silent', handover: true }] });
+    fixture.detectChanges();
+  };
+
+  it('shows the button for a pending sign-out, and after the click the form with the source named as unreachable', async () => {
+    await create();
+    await refuse('sign-out-pending');
+    expect(password()).toBeNull();
+
+    button()?.click();
+    await refuse('sign-out-pending');
+    await roles();
+
+    expect(textOf(host)).toContain('Alpha cannot be reached right now.');
+    expect(textOf(host)).toContain('Emergency password');
+    expect(password()).not.toBeNull();
+    expect(button()).toBeNull();
+  });
+
+  it('says it without a name when the shell has named none', async () => {
+    await create();
+    await refuse('unreachable');
+
+    expect(textOf(host)).toContain('The sign-in cannot be reached right now.');
+    expect(password()).not.toBeNull();
+  });
+
+  it.each(['not-linked', 'no-right'])('says nothing about reaching anything for %s', async (reason) => {
+    await create();
+    await refuse(reason);
+
+    expect(textOf(host)).not.toContain('cannot be reached');
+    expect(password()).not.toBeNull();
+  });
+
   it('labels it too inside an older shell, without any sign-in address', async () => {
     await create({ signIn: false });
 

@@ -161,7 +161,7 @@ export class SpeechOutputController {
 
   refreshQuietly(): void {
     this.statusRequest?.unsubscribe();
-    this.statusRequest = this.api.voiceStatus().subscribe({
+    this.statusRequest = this.api.voiceStatus(true).subscribe({
       next: (status) => this.statusValue.set(status),
       error: () => undefined,
     });

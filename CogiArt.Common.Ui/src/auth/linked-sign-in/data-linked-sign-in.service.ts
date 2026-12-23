@@ -5,12 +5,13 @@
  * app approve. Request and release values pass through and are never kept or logged here.
  * @param attemptId - The attempt the app's server opened
  * @param release - The value that came back to this window with the answer
+ * @param background - No click caused the call (silent attempt), so the server does not count it as use
  * @param request - What the asking app's server made, passed on by the shell
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { KC_API_BASE } from '../../core';
+import { KC_API_BASE, kcBackgroundContext } from '../../core';
 import { KcLinkedSignInRoutes } from './kc-linked-sign-in.constants';
 import { KcSignInApproval } from './kc-sign-in-approval.interface';
 import { KcSignInStart } from './kc-sign-in-start.interface';
@@ -20,16 +21,16 @@ export class DataLinkedSignInService {
   private readonly http = inject(HttpClient);
   private readonly apiBase = inject(KC_API_BASE);
 
-  start(): Observable<KcSignInStart> {
-    return this.http.post<KcSignInStart>(this.url(KcLinkedSignInRoutes.START), null);
+  start(background: boolean): Observable<KcSignInStart> {
+    return this.http.post<KcSignInStart>(this.url(KcLinkedSignInRoutes.START), null, { context: kcBackgroundContext(background) });
   }
 
-  finish(attemptId: string, release: string): Observable<void> {
-    return this.http.post<void>(this.url(KcLinkedSignInRoutes.FINISH), { attemptId, release });
+  finish(attemptId: string, release: string, background: boolean): Observable<void> {
+    return this.http.post<void>(this.url(KcLinkedSignInRoutes.FINISH), { attemptId, release }, { context: kcBackgroundContext(background) });
   }
 
-  approve(request: string): Observable<KcSignInApproval> {
-    return this.http.post<KcSignInApproval>(this.url(KcLinkedSignInRoutes.APPROVE), { request });
+  approve(request: string, background: boolean): Observable<KcSignInApproval> {
+    return this.http.post<KcSignInApproval>(this.url(KcLinkedSignInRoutes.APPROVE), { request }, { context: kcBackgroundContext(background) });
   }
 
   private url(route: string): string {

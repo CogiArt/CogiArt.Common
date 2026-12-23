@@ -17,7 +17,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { HttpStatus, KC_API_BASE, UiLanguage } from '../../core';
+import { HttpStatus, KC_API_BASE, UiLanguage, kcBackgroundContext } from '../../core';
 import { SPEECH_CORRECT_PARAMETER, SPEECH_LANGUAGE_PARAMETER, WAV_MEDIA_TYPE } from './speech.constants';
 import { SpeechRoutes } from './speech-routes.constants';
 import { SpeechSettings } from './speech-settings.interface';
@@ -41,8 +41,8 @@ export class DataSpeechService {
     return this.http.put<void>(`${this.apiBase}${SpeechRoutes.SETTINGS}`, body);
   }
 
-  status(): Observable<SpeechStatus> {
-    return this.http.get<SpeechStatus>(`${this.apiBase}${SpeechRoutes.STATUS}`);
+  status(background = false): Observable<SpeechStatus> {
+    return this.http.get<SpeechStatus>(`${this.apiBase}${SpeechRoutes.STATUS}`, { context: kcBackgroundContext(background) });
   }
 
   transcribe(wav: Blob, language: UiLanguage, correct = false): Observable<TranscriptionResult> {
@@ -62,7 +62,7 @@ export class DataSpeechService {
       );
   }
 
-  voiceStatus(): Observable<VoiceStatus> {
-    return this.http.get<VoiceStatus>(`${this.apiBase}${SpeechRoutes.VOICE}`);
+  voiceStatus(background = false): Observable<VoiceStatus> {
+    return this.http.get<VoiceStatus>(`${this.apiBase}${SpeechRoutes.VOICE}`, { context: kcBackgroundContext(background) });
   }
 }

@@ -6,6 +6,9 @@
  * then the session is ended and only then reported. The shell's signed-out (also in the app that signed out, also without a session) ends the session here and
  * confirms it at once, without reporting another sign-out. After either sign-out a page that holds unsaved input is not
  * replaced: holding stays true, the notice says so, and the app's own 401 handling must leave the page alone until release.
+ * The app is shown as signed out only a moment after the signal, because a reload or a new document in the same task would
+ * swallow the signal and the source would stay signed in. When the own server cannot be reached on signed-out, the session is
+ * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
  * @param start - The app's session: endSession completes when the server ended it (a 401 means there was none), showSignedOut
  *   shows the app as signed out; returns the function that removes it
  * @param signOut - The person signs out here; false when the server could not be reached and nothing changed
@@ -18,6 +21,7 @@ import { HttpStatus, KcShellBridgeService, KcShellMessageType, KcUnsavedInputSer
 import { KC_SHELL_DONE_PARAM, KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { KC_SECTIONS_CONFIG } from '../../frame/app-sections/kc-sections-config.token';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
+import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
 import { KcShellSignOutHost } from './kc-shell-sign-out-host.interface';
 import { KcSignInAnswerService } from './kc-sign-in-answer.service';
 
@@ -32,6 +36,8 @@ export class KcShellSignOutService {
   private host: KcShellSignOutHost | null = null;
   private early: string | null = null;
   private endings = 0;
+  private round = 0;
+  private retry: ReturnType<typeof setTimeout> | null = null;
 
   readonly holding = this.held.asReadonly();
 
@@ -55,6 +61,7 @@ export class KcShellSignOutService {
   async signOut(): Promise<boolean> {
     const host = this.host;
     if (host === null) return false;
+    this.stopRetrying();
     this.abortSignIns();
     this.holdUnsaved();
     if (!(await this.end(host))) {
@@ -63,31 +70,63 @@ export class KcShellSignOutService {
       return false;
     }
     if (this.bridge.passesSignIn()) this.bridge.signal(KC_SHELL_SIGNED_OUT_PATH);
-    if (!this.held()) host.showSignedOut();
+    if (!this.held()) this.show(host);
     return true;
   }
 
   release(): void {
     if (!this.held()) return;
     this.held.set(false);
-    this.host?.showSignedOut();
+    if (this.endings === 0 && this.host !== null) this.show(this.host);
   }
 
   private async follow(ref: string): Promise<void> {
     if (!this.bridge.passesSignIn()) return;
+    this.stopRetrying();
     this.abortSignIns();
     const host = this.host;
     if (host === null) {
       this.early = ref;
       return;
     }
+    await this.confirm(host, ref, this.round, this.sessionUses(), 0);
+  }
+
+  private async confirm(host: KcShellSignOutHost, ref: string, round: number, uses: number, retries: number): Promise<void> {
     this.holdUnsaved();
     if (!(await this.end(host))) {
       this.held.set(false);
+      if (round === this.round) this.retryLater(ref, round, uses, retries);
       return;
     }
     this.bridge.signal(`${KC_SHELL_SIGNED_OUT_PATH}?${KC_SHELL_DONE_PARAM}=${encodeURIComponent(ref)}`);
-    if (!this.held()) host.showSignedOut();
+    if (!this.held()) this.show(host);
+  }
+
+  private retryLater(ref: string, round: number, uses: number, retries: number): void {
+    const delay = KC_SIGNED_OUT_RETRY_DELAYS_MS[retries];
+    if (delay === undefined) return;
+    this.retry = setTimeout(() => {
+      const host = this.host;
+      if (host === null || uses !== this.sessionUses()) return;
+      this.abortSignIns();
+      void this.confirm(host, ref, round, uses, retries + 1);
+    }, delay);
+  }
+
+  private stopRetrying(): void {
+    this.round++;
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
+  }
+
+  private sessionUses(): number {
+    return this.linked.sessionUses() + this.answering.sessionUses();
+  }
+
+  private show(host: KcShellSignOutHost): void {
+    if (this.bridge.passesSignIn()) setTimeout(() => host.showSignedOut(), KC_SHOW_SIGNED_OUT_DELAY_MS);
+    else host.showSignedOut();
   }
 
   private abortSignIns(): void {

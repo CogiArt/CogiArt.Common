@@ -65,6 +65,7 @@ describe('SpeechOutputController', () => {
     await settle();
   };
   const context = (): FakeAudioContext => FakeAudioContext.instances[0];
+  const statusAsked: boolean[] = [];
 
   const configure = (tokenPrefixes: readonly string[] = []): void => {
     TestBed.configureTestingModule({
@@ -73,7 +74,12 @@ describe('SpeechOutputController', () => {
         provideHttpClientTesting(),
         {
           provide: DataSpeechService,
-          useValue: { voiceStatus: () => statusAnswer.asObservable(), synthesize, settings, updateSettings },
+          useValue: {
+            voiceStatus: (background?: boolean) => (statusAsked.push(background === true), statusAnswer.asObservable()),
+            synthesize,
+            settings,
+            updateSettings,
+          },
         },
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: tokenPrefixes },
@@ -233,6 +239,16 @@ describe('SpeechOutputController', () => {
       expect(speech.refreshing()).toBe(false);
       statusAnswer.error(new Error('no answer'));
       expect(speech.status()?.reason).toBe('ModelsInstalling');
+    });
+
+    it('marks only the quiet question as a background request', () => {
+      enable(READY);
+      statusAsked.length = 0;
+
+      speech.refresh();
+      speech.refreshQuietly();
+
+      expect(statusAsked).toEqual([false, true]);
     });
 
     it('takes the answer of a quiet question', () => {

@@ -3,4 +3,4 @@
 /**
  * Where a session came from: the source of the shared sign-in, or the app's own password.
  */
-export const SessionOpenedByValue = { SOURCE: 'source', PASSWORD: 'password' } as const;
+export const SessionSignedInViaValue = { SOURCE: 'Source', PASSWORD: 'Password' } as const;

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { TestBed } from '@angular/core/testing';
+import { KC_BACKGROUND_REQUEST } from '../../core';
 import { KcSignInAnswerService } from './kc-sign-in-answer.service';
 import {
   APPROVE_URL,
@@ -65,6 +66,20 @@ describe('KcSignInAnswerService', () => {
     await approve(body, status);
 
     expect(signInAddresses(context.shell)).toEqual([result(expected)]);
+  });
+
+  it.each([
+    ['silent', true],
+    ['visible', false],
+  ])('marks the approve of a %s request as background: %s', async (mode, background) => {
+    await create();
+    await post(context.shell, request(mode));
+
+    const call = context.http.expectOne(APPROVE_URL);
+
+    expect(call.request.context.get(KC_BACKGROUND_REQUEST)).toBe(background);
+    call.flush({ status: 'refused' });
+    await tickShell();
   });
 
   it('takes a number only once per document', async () => {

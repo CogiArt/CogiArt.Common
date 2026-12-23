@@ -19,6 +19,8 @@
   "auth.linked.needs-you": "Accedi per continuare.",
   "auth.linked.opening": "Apertura con il tuo accesso {{name}} …",
   "auth.linked.opening-generic": "Apertura con il tuo accesso …",
+  "auth.linked.unreachable": "{{name}} al momento non è raggiungibile. Accedi con la tua password.",
+  "auth.linked.unreachable-generic": "L'accesso al momento non è raggiungibile. Accedi con la tua password.",
   "auth.linked.waiting": "In attesa del tuo accesso …",
   "auth.log.current": "Questa sessione",
   "auth.log.device-unknown": "Dispositivo sconosciuto",

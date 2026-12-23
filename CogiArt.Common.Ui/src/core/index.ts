@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './background/kc-background-context.helper';
+export * from './background/kc-background-request.token';
+export * from './background/kc-background.constants';
+export * from './background/kc-background.interceptor';
 export * from './common-keys.constants';
 export * from './error-key.helper';
 export * from './explanation-state/explanation-state.service';

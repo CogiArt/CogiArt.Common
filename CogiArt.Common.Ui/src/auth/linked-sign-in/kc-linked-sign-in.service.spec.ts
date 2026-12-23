@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { TestBed } from '@angular/core/testing';
+import { KC_BACKGROUND_REQUEST } from '../../core';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import {
   answerStart,
@@ -77,16 +78,73 @@ describe('KcLinkedSignInService', () => {
     expect(context.shell.navigations).toEqual([]);
   });
 
-  it.each(['not-linked', 'no-right', 'sign-out-pending', 'unreachable'])('leaves only the own sign-in when start refuses with %s', async (reason) => {
-    create();
-
-    const done = service.open();
+  const refuse = async (reason: string): Promise<void> => {
     context.http.expectOne(START_URL).flush({ reason }, { status: 409, statusText: 'Conflict' });
     await tickShell();
+  };
 
-    expect(await done).toBe(false);
-    expect(service.phase()).toBe('own-sign-in');
-    expect(context.shell.navigations).toEqual([]);
+  it.each<[string, string, string]>([
+    ['not-linked', 'own-sign-in', 'own-sign-in'],
+    ['no-right', 'own-sign-in', 'own-sign-in'],
+    ['unreachable', 'source-unreachable', 'source-unreachable'],
+    ['sign-out-pending', 'needs-person', 'source-unreachable'],
+    ['something-new', 'own-sign-in', 'own-sign-in'],
+  ])('after a start refused with %s stands at %s silently and at %s after a click', async (reason, silent, visible) => {
+    create();
+    const first = service.open();
+    await refuse(reason);
+    expect(await first).toBe(false);
+    expect(service.phase()).toBe(silent);
+
+    const second = service.signIn();
+    await refuse(reason);
+    expect(await second).toBe(false);
+    expect(service.phase()).toBe(visible);
+    expect(signInAddresses(context.shell)).toEqual([]);
+  });
+
+  it('asks nothing again by itself after a click that found the source unreachable', async () => {
+    create();
+    const done = service.signIn();
+    await refuse('sign-out-pending');
+    await done;
+
+    await service.open();
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    context.http.expectNone(START_URL);
+    expect(service.phase()).toBe('source-unreachable');
+  });
+
+  it.each<['open' | 'signIn' | 'afterUnauthorized', boolean]>([
+    ['open', true],
+    ['afterUnauthorized', true],
+    ['signIn', false],
+  ])('marks start and finish of %s as background: %s', async (call, background) => {
+    create();
+    const done = service[call]();
+    const start = context.http.expectOne(START_URL);
+    expect(start.request.context.get(KC_BACKGROUND_REQUEST)).toBe(background);
+    start.flush({ attemptId: ATTEMPT, request: 'REQUEST_sentinel~1.a' });
+    await tickShell();
+    await post(context.shell, { type: 'sign-in-result', status: 'done', release: RELEASE });
+    const finish = context.http.expectOne(FINISH_URL);
+    expect(finish.request.context.get(KC_BACKGROUND_REQUEST)).toBe(background);
+    finish.flush(null, { status: 204, statusText: 'x' });
+    await done;
+  });
+
+  it('keeps the form when a quiet retry is refused', async () => {
+    create();
+    const first = service.open();
+    await refuse('unreachable');
+    await first;
+
+    const retry = service.retryQuietly();
+    await refuse('sign-out-pending');
+
+    expect(await retry).toBe(false);
+    expect(service.phase()).toBe('source-unreachable');
   });
 
   it('leaves only the own sign-in when finish refuses', async () => {
@@ -98,7 +156,7 @@ describe('KcLinkedSignInService', () => {
     await tickShell();
 
     expect(await done).toBe(false);
-    expect(service.phase()).toBe('own-sign-in');
+    expect(service.phase()).toBe('source-unreachable');
   });
 
   it.each<[Record<string, unknown>, string]>([

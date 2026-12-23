@@ -1,5 +1,15 @@
 @switch (phase()) {
-  @case (phases.OWN_SIGN_IN) {
+  @case (phases.OWN_SIGN_IN)
+  @case (phases.SOURCE_UNREACHABLE) {
+    @if (phase() === phases.SOURCE_UNREACHABLE) {
+      <p class="status" role="status">
+        @if (name(); as appName) {
+          {{ 'auth.linked.unreachable' | translate: { name: appName } }}
+        } @else {
+          {{ 'auth.linked.unreachable-generic' | translate }}
+        }
+      </p>
+    }
     @if (labelled()) {
       <div class="emergency">
         <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>

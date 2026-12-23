@@ -19,6 +19,8 @@
   "auth.linked.needs-you": "Connectez-vous pour continuer.",
   "auth.linked.opening": "Ouverture avec votre connexion {{name}} …",
   "auth.linked.opening-generic": "Ouverture avec votre connexion …",
+  "auth.linked.unreachable": "{{name}} n'est pas joignable pour le moment. Connectez-vous avec votre propre mot de passe.",
+  "auth.linked.unreachable-generic": "La connexion n'est pas joignable pour le moment. Connectez-vous avec votre propre mot de passe.",
   "auth.linked.waiting": "En attente de votre connexion …",
   "auth.log.current": "Cette session",
   "auth.log.device-unknown": "Appareil inconnu",

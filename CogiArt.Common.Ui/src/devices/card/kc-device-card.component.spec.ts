@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import type { Mock } from 'vitest';
-import { RECOVERY_RESTRICTED, RECOVERY_RESTRICTED_HEADER } from '../../core';
+import { KC_BACKGROUND_REQUEST, RECOVERY_RESTRICTED, RECOVERY_RESTRICTED_HEADER } from '../../core';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
@@ -218,7 +218,9 @@ describe('KcDeviceCardComponent', () => {
       await settle(fixture);
 
       vi.advanceTimersByTime(2000);
-      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
+      const poll = http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL);
+      expect(poll.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+      poll.flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
       await settle(fixture);
       http.expectOne(DEVICES_URL).flush([ACTIVE]);
       await settle(fixture);
@@ -240,7 +242,9 @@ describe('KcDeviceCardComponent', () => {
       expect(field('kc-pairing-ended')).toBeNull();
 
       vi.advanceTimersByTime(2000);
-      http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL).flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
+      const poll = http.expectOne((request) => request.method === 'GET' && request.url === CODE_URL);
+      expect(poll.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+      poll.flush({ state: 'Paired', expiresUtc: null, deviceId: ID });
       await settle(fixture);
       http.expectOne(DEVICES_URL).flush([ACTIVE]);
       await settle(fixture);

@@ -8,6 +8,7 @@
  * @param pending - A visible request waits for the person to sign in
  * @param start - Begin to answer the shell
  * @param signedIn - The person signed in without a new document
+ * @param sessionUses - Grows with every own sign-in of the person
  * @param drop - A sign-out: the running approve call is aborted, nothing of an earlier request is answered any more
  */
 import { computed, inject, Injectable, signal } from '@angular/core';
@@ -43,6 +44,10 @@ export class KcSignInAnswerService {
     this.bridge.start();
   }
 
+  sessionUses(): number {
+    return this.signIns;
+  }
+
   signedIn(): void {
     this.signIns++;
     const request = this.waiting();
@@ -68,7 +73,7 @@ export class KcSignInAnswerService {
   private async approve(message: SignInRequestMessage): Promise<void> {
     const signInsBefore = this.signIns;
     const generation = this.generation;
-    const approval = await this.ask(message.request);
+    const approval = await this.ask(message.request, message.mode === KcShellSignInMode.SILENT);
     if (generation !== this.generation) return;
     if (approval.status === KcShellSignInStatus.DONE && isSignInRelease(approval.release)) {
       this.reply(message.ref, KcShellSignInStatus.DONE, approval.release);
@@ -83,9 +88,9 @@ export class KcSignInAnswerService {
     }
   }
 
-  private async ask(request: string): Promise<KcSignInApproval> {
+  private async ask(request: string, background: boolean): Promise<KcSignInApproval> {
     try {
-      return await firstValueFrom(this.api.approve(request).pipe(takeUntil(this.aborted)));
+      return await firstValueFrom(this.api.approve(request, background).pipe(takeUntil(this.aborted)));
     } catch (error) {
       const signedOut = statusOf(error) === HttpStatus.UNAUTHORIZED;
       return { status: signedOut ? KcShellSignInStatus.SIGNED_OUT : KcShellSignInStatus.REFUSED };

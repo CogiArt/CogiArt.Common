@@ -341,6 +341,13 @@ What an app wires itself; the library cannot do it from inside a card.
 - **Reserved addresses of the shell:** an app that loads one itself runs the navigation through `KcKeepPageService.run(() => …)`
   (`@cogiart/common/core`), so the window does not ask about unsaved input for a navigation that keeps the page.
 
+### 4b. Angular: background requests
+
+Register `kcBackgroundInterceptor` (`provideHttpClient(withInterceptors([..., kcBackgroundInterceptor]))`) and give every request of
+your own that runs without the person doing anything (polling, sync, the bell) `{ context: kcBackgroundContext() }`: it then carries
+`X-Kc-Background: 1` and the server does not count it as use. Clicks and input never carry it. Without the interceptor the library's
+own marks have no effect.
+
 ### 5. .NET: project, database, services, endpoints
 
 ```xml
@@ -2514,7 +2521,14 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
 - **Unsaved input.** After any sign-out (here or elsewhere) the session ends at once, but a page with input reported to `KcUnsavedInputService`
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
-- **Session origin.** `SessionState.openedBy` (`'source'` or `'password'`, optional) is read with `isLinkedSession`; no value counts as
+- **Session origin.** `SessionState.signedInVia` (`'Source'` or `'Password'`, optional) is read with `isLinkedSession`; no value counts as
   the own password.
 - The request and release values are never logged, stored or put into an error.
+- **Shown as signed out a moment later.** `showSignedOut` is called `KC_SHOW_SIGNED_OUT_DELAY_MS` after the signal to the shell
+  (also after `release()`): a reload or a new document in the same task would swallow the signal, and the source would stay signed
+  in. Inside `showSignedOut` nothing further is needed.
+- **Own server unreachable on signed-out.** The session is ended again after 2, 5 and 15 seconds, then on the shell's next message.
+  A sign-in page, a 401 handled by `afterUnauthorized` or a `signedIn()` ends those retries, so a new session is never ended.
+- **Source unreachable.** A 409 `unreachable` shows the own sign-in with a sentence saying so; `sign-out-pending` does the same
+  after a click and only shows the button after a silent attempt.
 
