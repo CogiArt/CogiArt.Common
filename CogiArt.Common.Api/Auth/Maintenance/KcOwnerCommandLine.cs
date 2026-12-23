@@ -26,6 +26,9 @@ public static class KcOwnerCommandLine
 
     private const int ConfirmIndex = 1;
 
+    private const string AppLinksNotice =
+        "A reset also ends every link to another CogiArt app: providers taken over from one are deleted here with their keys and models, and apps connected to this one are disconnected.";
+
     private const string KeptNotice =
         "A reset keeps every other setting and the sign-in log. After the new setup check what a stranger who was signed in may have changed.";
 
@@ -57,6 +60,7 @@ public static class KcOwnerCommandLine
                 await output.WriteLineAsync(await reset.OwnerExistsAsync(CancellationToken.None)
                     ? $"An owner exists. Run again with {ResetSwitch} {ConfirmSwitch} to remove the password, the authenticator, the recovery codes, every session and every MCP token, and to lift every lock."
                     : "No owner exists; the next start asks for the setup.");
+                await output.WriteLineAsync(AppLinksNotice);
                 await output.WriteLineAsync(KeptNotice);
                 return SucceededExitCode;
             }
@@ -70,6 +74,7 @@ public static class KcOwnerCommandLine
 
             var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime);
             await output.WriteLineAsync(existed ? "The owner was removed, every MCP token revoked and every lock lifted." : "No owner existed; every lock was lifted.");
+            await output.WriteLineAsync(AppLinksNotice);
             await output.WriteLineAsync(KeptNotice);
             await output.WriteLineAsync($"Restart the app now. Where a setup code is needed the start writes a new one; run the app with {SetupLinkSwitch} to show the setup link.");
             return SucceededExitCode;
