@@ -24,7 +24,7 @@ namespace CogiArt.Common.Api.Tests.Hosting;
 /// A web host in the server mode with everything the start check needs: public origin <see cref="PublicOrigin"/>, a key ring in its own
 /// temporary folder protected by a test certificate, the Production environment, speech off, the database port closed (only the model
 /// is read). By default it runs on the test server (whose connections have no client address, like the Unix socket) with the socket URL
-/// in <c>urls</c>, so the socket is the trusted proxy; <c>kestrel</c> runs it on real Kestrel instead. The test maps its routes and may
+/// in <c>urls</c> (outside Windows in a folder of its own, which the start check demands), so the socket is the trusted proxy; <c>kestrel</c> runs it on real Kestrel instead. The test maps its routes and may
 /// add middleware in front of them; a configuration and hosting changes are applied last. With <c>mcp</c> the MCP area is on over the real test
 /// database (one owner, the test owner scheme for the owner routes).
 /// </summary>
@@ -33,6 +33,9 @@ internal sealed class ServerModeHost : IAsyncDisposable
     internal const string PublicOrigin = "https://app.example.org";
     internal const string PublicHost = "app.example.org";
     internal const string SocketUrl = "http://unix:/run/app/api.sock";
+
+    private const string SocketFolderName = "run";
+    private const string SocketFileName = "api.sock";
 
     private readonly string _folder;
 
@@ -64,7 +67,7 @@ internal sealed class ServerModeHost : IAsyncDisposable
         if (!kestrel)
         {
             builder.WebHost.UseTestServer();
-            builder.Configuration["urls"] = SocketUrl;
+            builder.Configuration["urls"] = OperatingSystem.IsWindows() ? SocketUrl : StandInSocketUrl(folder);
         }
 
         webHost?.Invoke(builder.WebHost);
@@ -148,6 +151,14 @@ internal sealed class ServerModeHost : IAsyncDisposable
     {
         await App.DisposeAsync();
         DeleteFolder(_folder);
+    }
+
+    /// <summary>The test server creates no socket; an empty file stands where Kestrel would, so that the start check finds it.</summary>
+    private static string StandInSocketUrl(string folder)
+    {
+        var socket = Path.Combine(TestSocketFolder.Create(Path.Combine(folder, SocketFolderName)), SocketFileName);
+        File.WriteAllBytes(socket, []);
+        return "http://unix:" + socket;
     }
 
     private static void DeleteFolder(string folder)

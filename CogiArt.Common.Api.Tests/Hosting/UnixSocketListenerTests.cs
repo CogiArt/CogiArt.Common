@@ -23,19 +23,20 @@ public class UnixSocketListenerTests
     private const string NoAddress = "no-address";
     private const int ReadBufferBytes = 4096;
 
+    private const string FolderProblemStart = "The folder of the Unix socket";
+
+    private string _folder = null!;
     private string _socket = null!;
 
     [SetUp]
-    public void SetUp() => _socket = Path.Combine(Path.GetTempPath(), $"kc-{Guid.NewGuid():N}.sock");
+    public void SetUp()
+    {
+        _folder = TestSocketFolder.Create(Path.Combine(Path.GetTempPath(), $"kc-{Guid.NewGuid():N}"));
+        _socket = Path.Combine(_folder, "api.sock");
+    }
 
     [TearDown]
-    public void TearDown()
-    {
-        if (File.Exists(_socket))
-        {
-            File.Delete(_socket);
-        }
-    }
+    public void TearDown() => Directory.Delete(_folder, recursive: true);
 
     [Test]
     public async Task The_api_answers_on_the_socket_with_no_client_address()
@@ -60,6 +61,7 @@ public class UnixSocketListenerTests
             kestrel: true));
 
         failure.Message.ShouldContain(KcHostingConfigurationCheck.MixedListenersProblem);
+        failure.Message.ShouldNotContain(FolderProblemStart);
     }
 
     [Test]
@@ -71,6 +73,7 @@ public class UnixSocketListenerTests
             webHost: web => web.ConfigureKestrel(kestrel => kestrel.Listen(System.Net.IPAddress.Loopback, 0))));
 
         failure.Message.ShouldContain(KcHostingConfigurationCheck.CodeListenerProblem);
+        failure.Message.ShouldNotContain(FolderProblemStart);
     }
 
     [Test]
@@ -83,6 +86,7 @@ public class UnixSocketListenerTests
             webHost: web => web.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(_socket))));
 
         failure.Message.ShouldContain(KcHostingConfigurationCheck.CodeListenerProblem);
+        failure.Message.ShouldNotContain(FolderProblemStart);
     }
     private static async Task<string> SendOverSocketAsync(string path, string request)
     {
