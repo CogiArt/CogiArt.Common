@@ -85,6 +85,23 @@ describe('KcAppSectionsComponent', () => {
     expect(host.querySelectorAll('button.kc-sections-open')).toHaveLength(2);
   });
 
+  it('gives every app heading the icon and the colour of its role', () => {
+    render();
+
+    for (const role of ['listen', 'write', 'conduct']) {
+      const heading = row(role)!.querySelector('h2 .section-header, h2 .kc-sections-line')!;
+      expect(heading.querySelector('svg:not([data-icon])'), role).not.toBeNull();
+      expect(heading.classList, role).toContain('section-role-' + role);
+    }
+    expect(row('all')!.querySelector('h2 svg')).toBeNull();
+  });
+
+  it('wraps the own content, so a heading inside it can be one step smaller', () => {
+    render();
+
+    expect(host.querySelector('.kc-sections-own .own-field')).not.toBeNull();
+  });
+
   it('gives a missing app no row', () => {
     roles.set([role('listen', 'Alpha'), role('write', 'Beta')]);
     render();
