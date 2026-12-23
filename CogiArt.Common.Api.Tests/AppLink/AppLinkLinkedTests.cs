@@ -438,6 +438,24 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task After_keeping_a_switched_off_default_the_owner_can_choose_another_one()
+    {
+        await AddOwnAsync("openai", OwnModel, requiresApiKey: false);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        await SqlAsync("UPDATE llm_provider_setting SET base_url = 'http://localhost:11434/v1/' WHERE provider_id = 'openai'");
+        await ConnectAndApplyAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeTrue();
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = false });
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var scope = _app.Services.CreateScope();
+        var models = scope.ServiceProvider.GetRequiredService<LlmModelService>();
+
+        (await models.SetDefaultAsync("gpt-mini", CancellationToken.None)).ShouldBe(SetDefaultLlmModelResult.Done);
+        (await DefaultModelIdAsync()).ShouldBe("gpt-mini");
+    }
+
+    [Test]
     public async Task An_answer_to_a_question_that_is_not_open_changes_nothing()
     {
         await ConnectAndApplyAsync();

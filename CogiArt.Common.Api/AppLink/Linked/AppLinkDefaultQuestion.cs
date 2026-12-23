@@ -2,4 +2,9 @@
 
 namespace CogiArt.Common.Api.AppLink.Linked;
 
-public sealed record AppLinkDefaultQuestion(string ModelId, string Name, string OwnName);
+/// <summary>The question whether the source's default model replaces the own local one.</summary>
+/// <param name="ModelId">The offered model</param>
+/// <param name="Name">Its name</param>
+/// <param name="OwnName">The name of the own default model</param>
+/// <param name="OwnOff">True when the own one cannot be kept as it is: switched off, or no longer local</param>
+public sealed record AppLinkDefaultQuestion(string ModelId, string Name, string OwnName, bool OwnOff = false);

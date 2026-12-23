@@ -231,6 +231,7 @@ describe('KcAppLinkClientsCardComponent', () => {
       await answer(true);
 
       expect(byId<HTMLInputElement>('kc-app-link-code').value).toBe(CODE);
+      expect(byId<HTMLInputElement>('kc-app-link-sign-in').checked).toBe(false);
       expect(textOf(byId('kc-app-link-clients-error'))).toBe('');
     });
 

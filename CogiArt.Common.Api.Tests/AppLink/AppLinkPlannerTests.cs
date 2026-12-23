@@ -110,6 +110,39 @@ public class AppLinkPlannerTests
     }
 
     [Test]
+    public void A_local_default_whose_provider_is_switched_off_is_still_not_replaced_without_asking()
+    {
+        var (provider, model) = OwnLocalDefault();
+        provider.IsEnabled = false;
+        var content = new AppLinkAiContent
+        {
+            Providers = [Entry("cloud", models: [FakeSharedProviders.Model("cloud-model")])],
+            DefaultModelId = "cloud-model",
+        };
+
+        var plan = Planner(Protector()).Plan(new AppLinkLocalSettings([provider], [model]), content, confirmedByOwner: true);
+
+        plan.NewDefault.ShouldBeNull();
+        plan.Notes.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeTrue();
+        plan.Notes.DefaultInCloud.ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_local_default_that_stays_usable_can_be_kept()
+    {
+        var (provider, model) = OwnLocalDefault();
+        var content = new AppLinkAiContent
+        {
+            Providers = [Entry("cloud", models: [FakeSharedProviders.Model("cloud-model")])],
+            DefaultModelId = "cloud-model",
+        };
+
+        var plan = Planner(Protector()).Plan(new AppLinkLocalSettings([provider], [model]), content, confirmedByOwner: true);
+
+        plan.Notes.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeFalse();
+    }
+
+    [Test]
     public void The_question_is_asked_again_while_the_replaced_default_is_still_unanswered()
     {
         var (plan, own) = PlanOverOwnLocalDefault(declined: null);
@@ -135,7 +168,7 @@ public class AppLinkPlannerTests
         plan.Notes.OwnDefault.ShouldBeNull();
     }
 
-    private static (AppLinkPlan Plan, LlmModelSetting Own) PlanOverOwnLocalDefault(string? declined)
+    private static (LlmProviderSetting Provider, LlmModelSetting Model) OwnLocalDefault()
     {
         var provider = new LlmProviderSetting
         {
@@ -147,6 +180,12 @@ public class AppLinkPlannerTests
             Id = Guid.NewGuid(), ModelId = "local-model", ModelName = "Local model", ProviderId = "own", IsEnabled = true,
             IsDefault = true,
         };
+        return (provider, model);
+    }
+
+    private static (AppLinkPlan Plan, LlmModelSetting Own) PlanOverOwnLocalDefault(string? declined)
+    {
+        var (provider, model) = OwnLocalDefault();
         var plan = Planner(Protector()).Plan(
             new AppLinkLocalSettings([provider], [model]), CloudContent(), confirmedByOwner: true, declinedDefault: declined);
         return (plan, model);

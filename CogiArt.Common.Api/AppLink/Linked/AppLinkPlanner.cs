@@ -219,7 +219,16 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         }
 
         var provider = local.Providers.FirstOrDefault(known => IsOf(current, known));
-        return provider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current.ModelName : null;
+        return provider is not null && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current.ModelName : null;
+    }
+
+    /// <summary>True while the own default model is switched on at a switched-on local service; read after the plan.</summary>
+    private static bool CanBeKept(AppLinkLocalSettings local)
+    {
+        var current = local.Models.FirstOrDefault(known => known.IsDefault);
+        return current is { IsEnabled: true }
+            && local.Providers.FirstOrDefault(known => IsOf(current, known)) is { IsEnabled: true } provider
+            && AppLinkLocalModelRule.IsLocal(provider.BaseUrl);
     }
 
     private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
@@ -239,6 +248,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
+        plan.Notes.DefaultInCloud = !AppLinkLocalModelRule.IsLocal(provider.BaseUrl);
         if (model.IsDefault)
         {
             plan.Notes.DefaultNow = model.ModelName;
@@ -250,9 +260,9 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        if (plan.Notes.OwnDefault is { } own && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
+        if (plan.Notes.OwnDefault is { } own && plan.Notes.DefaultInCloud)
         {
-            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, own);
+            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, own, !CanBeKept(local));
             return;
         }
 

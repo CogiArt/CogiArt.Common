@@ -77,8 +77,14 @@
           <ng-container *ngTemplateOutlet="notes; context: { entries: shown.notes.providers, data: shown.notes, source: shown.sourceName }" />
           @if (shown.notes.defaultQuestion; as question) {
             <p class="note" id="kc-app-link-preview-default">
-              {{ 'app-link.source.default-later' | translate: { source: shown.sourceName, name: question.name, own: question.ownName } }}
+              {{
+                (question.ownOff ? 'app-link.source.default-later-off' : 'app-link.source.default-later')
+                  | translate: { source: shown.sourceName, name: question.name, own: question.ownName }
+              }}
             </p>
+          }
+          @if (shown.notes.defaultInCloud) {
+            <p class="note" id="kc-app-link-preview-cloud">{{ 'app-link.source.default-cloud' | translate: { source: shown.sourceName } }}</p>
           }
           <p class="note" id="kc-app-link-preview-speech">{{ 'app-link.source.speech-follows' | translate: { source: shown.sourceName } }}</p>
           @if (locked()) {
@@ -98,12 +104,17 @@
       @if (view() === 'active') {
         @if (status()?.notes?.defaultQuestion; as question) {
           <div class="alert alert-warning default-question" id="kc-app-link-default-question" role="group">
-            <p>{{ 'app-link.source.default-question' | translate: { source: sourceName(), name: question.name, own: question.ownName } }}</p>
+            <p>
+              {{
+                (question.ownOff ? 'app-link.source.default-question-off' : 'app-link.source.default-question')
+                  | translate: { source: sourceName(), name: question.name, own: question.ownName }
+              }}
+            </p>
             <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, true)">
               {{ 'app-link.source.default-adopt' | translate }}
             </button>
             <button type="button" class="btn btn-secondary" id="kc-app-link-default-keep" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, false)">
-              {{ 'app-link.source.default-keep' | translate }}
+              {{ (question.ownOff ? 'app-link.source.default-choose' : 'app-link.source.default-keep') | translate }}
             </button>
           </div>
         }

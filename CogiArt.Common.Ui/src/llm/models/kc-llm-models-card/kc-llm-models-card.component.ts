@@ -98,7 +98,7 @@ export class KcLlmModelsCardComponent {
   }
 
   protected readonly defaultShared = computed(() =>
-    this.page.models().some((model) => model.isDefault && this.providerIsShared(model.providerId)),
+    this.page.models().some((model) => model.isDefault && model.isEnabled && this.providerIsShared(model.providerId)),
   );
   protected readonly defaultTasks = computed(() => this.page.tasks().filter((task) => task.fallbackToDefault !== false));
   protected readonly tasksWithoutOwnModel = computed(() =>

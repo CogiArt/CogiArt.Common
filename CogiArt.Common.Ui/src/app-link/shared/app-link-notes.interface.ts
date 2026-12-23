@@ -9,6 +9,7 @@ export interface AppLinkNotes {
   readonly defaultNotUsable: string | null;
   readonly defaultNow: string | null;
   readonly defaultQuestion: AppLinkDefaultQuestion | null;
+  readonly defaultInCloud: boolean;
   readonly skippedModels: readonly string[];
   readonly switchedOffModels: readonly string[];
   readonly onlyAtSource: readonly string[];

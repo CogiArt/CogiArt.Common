@@ -4,4 +4,5 @@ export interface AppLinkDefaultQuestion {
   readonly modelId: string;
   readonly name: string;
   readonly ownName: string;
+  readonly ownOff: boolean;
 }

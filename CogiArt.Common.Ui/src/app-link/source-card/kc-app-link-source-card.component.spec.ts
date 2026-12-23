@@ -284,6 +284,28 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(load).toHaveBeenCalled();
     });
 
+    it('offers to choose oneself, not to keep the local model, when that one is switched off', async () => {
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', ownOff: true };
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
+
+      expect(textOf(byId('kc-app-link-default-question'))).toContain('switched off');
+      expect(textOf(byId('kc-app-link-default-keep'))).toBe('Choose myself');
+    });
+
+    it('says in the preview that a cloud default model runs on the internet', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, notes: { ...NOTES, defaultNow: 'Big Model', defaultInCloud: true } });
+
+      expect(textOf(byId('kc-app-link-preview-cloud'))).toContain('internet');
+    });
+
+    it('says nothing of the internet for a local default model', async () => {
+      await createPreview();
+
+      expect(byId('kc-app-link-preview-cloud')).toBeNull();
+    });
+
     it('says before Use these that speech follows the source and audio may go to its service', async () => {
       await createPreview();
 

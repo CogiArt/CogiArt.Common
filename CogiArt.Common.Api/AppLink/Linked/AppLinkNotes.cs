@@ -25,6 +25,9 @@ public sealed class AppLinkNotes
     /// <summary>The source's default model while it applies here.</summary>
     public string? DefaultNow { get; set; }
 
+    /// <summary>True when the source's default model that applies or is asked about does not run on this machine or network.</summary>
+    public bool DefaultInCloud { get; set; }
+
     /// <summary>Set while the app keeps its local default and the owner has not said whether the source's replaces it.</summary>
     public AppLinkDefaultQuestion? DefaultQuestion { get; set; }
 

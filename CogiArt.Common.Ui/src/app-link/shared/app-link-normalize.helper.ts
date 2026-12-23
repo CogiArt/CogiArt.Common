@@ -28,7 +28,7 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 function questionOf(value: unknown): AppLinkDefaultQuestion | null {
   const question = objectOf(value);
   const modelId = textOf(question['modelId']);
-  return modelId === '' ? null : { modelId, name: textOf(question['name']), ownName: textOf(question['ownName']) };
+  return modelId === '' ? null : { modelId, name: textOf(question['name']), ownName: textOf(question['ownName']), ownOff: question['ownOff'] === true };
 }
 
 function notesOf(value: unknown): AppLinkNotes {
@@ -43,6 +43,7 @@ function notesOf(value: unknown): AppLinkNotes {
     defaultNotUsable: textOrNull(notes['defaultNotUsable']),
     defaultNow: textOrNull(notes['defaultNow']),
     defaultQuestion: questionOf(notes['defaultQuestion']),
+    defaultInCloud: notes['defaultInCloud'] === true,
     skippedModels: textsOf(notes['skippedModels']),
     switchedOffModels: textsOf(notes['switchedOffModels']),
     onlyAtSource: textsOf(notes['onlyAtSource']),

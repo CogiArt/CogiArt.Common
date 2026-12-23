@@ -184,6 +184,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
       .subscribe({
         next: (created) => {
           this.createdCode.set(created);
+          this.sharesSignIn.set(false);
           this.focus('#kc-app-link-code');
           this.codeTimer = setTimeout(() => this.forgetCode(), CODE_SHOWN_MS);
           if (withSignIn) {
