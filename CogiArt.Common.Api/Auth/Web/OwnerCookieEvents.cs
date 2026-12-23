@@ -21,7 +21,10 @@ namespace CogiArt.Common.Api.Auth.Web;
 /// <param name="validator">Checks the session id against the session rows</param>
 /// <param name="owners">Reads whether the owner has an authenticator (server mode)</param>
 /// <param name="options">The Auth options: the scheme and the claim type</param>
-public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOwnerAccountRepository owners, IOptions<CogiArtCommonOptions> options)
+/// <param name="gates">Further conditions on a session, for example the shared sign-in's</param>
+public sealed class OwnerCookieEvents(
+    OwnerSessionValidator validator, IOwnerAccountRepository owners, IOptions<CogiArtCommonOptions> options,
+    IEnumerable<IOwnerSessionGate> gates)
     : CookieAuthenticationEvents
 {
     public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
@@ -41,7 +44,8 @@ public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOwnerAcc
         var auth = options.Value.Auth;
         var token = context.Principal?.FindFirstValue(auth.SessionClaimType);
         var session = await validator.ValidateAsync(token, context.HttpContext.RequestAborted);
-        if (session is not null && await SecondFactorRuleHoldsAsync(context.HttpContext.RequestAborted))
+        if (session is not null && await SecondFactorRuleHoldsAsync(context.HttpContext.RequestAborted)
+            && await GatesHoldAsync(session, context.HttpContext.RequestAborted))
         {
             context.HttpContext.Features.Set(new OwnerSessionFeature(session));
             return;
@@ -49,6 +53,19 @@ public sealed class OwnerCookieEvents(OwnerSessionValidator validator, IOwnerAcc
 
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(auth.SchemeName);
+    }
+
+    private async Task<bool> GatesHoldAsync(ValidatedOwnerSession session, CancellationToken cancellationToken)
+    {
+        foreach (var gate in gates)
+        {
+            if (!await gate.HoldsAsync(session, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task<bool> SecondFactorRuleHoldsAsync(CancellationToken cancellationToken)

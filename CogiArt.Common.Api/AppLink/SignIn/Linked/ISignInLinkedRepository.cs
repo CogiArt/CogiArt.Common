@@ -1,0 +1,37 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>Stores the linked side's sign-in rows and reads the owner sessions they need. Every call commits at once.</summary>
+public interface ISignInLinkedRepository
+{
+    Task AddSessionAsync(SignInDerivedSession row);
+
+    Task<SignInDerivedSession?> FindSessionAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    Task<SignInDerivedSession?> FindSessionByAttemptAsync(Guid attemptId, CancellationToken cancellationToken);
+
+    /// <summary>Claims the next question of a derived session in one conditional statement.</summary>
+    Task<bool> ClaimSessionAskAsync(Guid sessionId, DateTime nowUtc, TimeSpan interval);
+
+    Task ConfirmSessionAsync(Guid sessionId, DateTime confirmedUtc, DateTime sourceEndsUtc);
+
+    Task<SignInLinkMark?> ReadMarkAsync(CancellationToken cancellationToken);
+
+    /// <summary>Claims the next question without a reference.</summary>
+    Task<bool> ClaimLinkAskAsync(DateTime nowUtc, TimeSpan interval);
+
+    Task MarkRevocationAppliedAsync(Guid linkId);
+
+    /// <summary>Revokes every active owner session that has a derived mark.</summary>
+    Task EndDerivedAsync(DateTime nowUtc);
+
+    /// <summary>Revokes every active owner session opened at or before <paramref name="createdUntilUtc"/>.</summary>
+    Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc);
+
+    Task AddSignOffAsync(SignInPendingSignOff signOff);
+
+    Task<List<SignInPendingSignOff>> ListSignOffsAsync(CancellationToken cancellationToken);
+
+    Task RemoveSignOffAsync(Guid id);
+}

@@ -12,6 +12,7 @@ namespace CogiArt.Common.Api.Auth.Endpoints;
 /// <param name="SecondFactorRequired">True when the sign-in (or the setup in the server mode) needs an authenticator code</param>
 /// <param name="PasskeysEnabled">True when passkeys can be used (not yet offered by the library)</param>
 /// <param name="ServerMode">True in the server mode</param>
+/// <param name="SignedInVia">One of <see cref="SessionSignInWays"/> while signed in, else null</param>
 public sealed record SessionStateSummary(
     string State,
     int PasswordMinLength,
@@ -19,4 +20,5 @@ public sealed record SessionStateSummary(
     bool SetupCodeRequired,
     bool SecondFactorRequired,
     bool PasskeysEnabled,
-    bool ServerMode);
+    bool ServerMode,
+    string? SignedInVia = null);
