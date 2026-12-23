@@ -32,6 +32,7 @@ import { McpClientPageService } from '../connections/mcp-client-page.service';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { McpClientCredentialEdit } from '../connections/mcp-client-credential-edit.interface';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 @Component({
   selector: 'kc-mcp-client-credentials-form',
@@ -50,11 +51,13 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly secretInput = viewChild<ElementRef<HTMLInputElement>>('secretInput');
 
+  protected readonly typed = signal(false);
   protected readonly address = signal('');
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
 
   constructor() {
+    kcReportUnsavedInput({ input: () => this.typed() });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
 

@@ -11,6 +11,7 @@ import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.t
 import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderDiscoverDialogComponent } from './provider-discover-dialog.component';
+import { KcUnsavedInputService } from '../../../core';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const DISCOVER_URL = '/api/llm/providers/discover';
@@ -770,6 +771,20 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       expect(host.querySelector('#kc-provider-discover-empty')).toBeNull();
       expect(adoptButton().disabled).toBe(true);
       expect(host.querySelector('.modal-body')?.getAttribute('aria-busy')).toBe('false');
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+
+    it('reports chosen providers until they are adopted', async () => {
+      await openWith([{ providerId: 'a', providerName: 'A', baseUrl: 'https://a.example.org', requiresApiKey: true, connectivity: 'Reachable' } as ProviderCandidateWire]);
+      expect(unsaved()).toBe(false);
+
+      boxOf(rows()[0]).click();
+      await settle(fixture);
+      expect(unsaved()).toBe(true);
     });
   });
 });

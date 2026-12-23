@@ -12,6 +12,7 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { DevicesSettings } from '../shared/devices-settings.interface';
 import { PairedDevice } from '../shared/paired-device.interface';
 import { KcDeviceCardComponent } from './kc-device-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const SETTINGS_URL = '/api/devices/settings';
 const DEVICES_URL = '/api/devices';
@@ -325,6 +326,39 @@ describe('KcDeviceCardComponent', () => {
       await settle(fixture);
 
       expect(document.activeElement).toBe(rename());
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports a changed name in the rename field, not an untouched one', async () => {
+      await create();
+      await click(rows()[0].querySelector('.device-rename') as HTMLElement);
+      expect(unsaved()).toBe(false);
+
+      typeInto(rows()[0].querySelector('.rename-input') as HTMLInputElement, 'Another name');
+      expect(unsaved()).toBe(true);
+    });
+
+    it('reports the typed name of a new device, then the pairing code until the panel is closed', async () => {
+      await create();
+      await click(field('kc-devices-connect'));
+      expect(unsaved()).toBe(false);
+      typeInto(field<HTMLInputElement>('kc-pairing-label'), 'Laptop');
+      expect(unsaved()).toBe(true);
+      expect(once()).toBe(false);
+
+      await click(field('kc-pairing-show-code'));
+      http.expectOne({ method: 'POST', url: CODE_URL }).flush({ code: 'ABCD-EFGH', expiresUtc: '2999-01-01T00:00:00Z', link: null });
+      await settle(fixture);
+      expect(once()).toBe(true);
+
+      await click(field('kc-pairing-close'));
+      http.expectOne({ method: 'DELETE', url: CODE_URL }).flush(null);
+      expect(unsaved()).toBe(false);
     });
   });
 });

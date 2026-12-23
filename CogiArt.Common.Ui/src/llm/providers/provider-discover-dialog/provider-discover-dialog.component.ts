@@ -71,6 +71,7 @@ import {
 } from './provider-discover.constants';
 import { COMMON_SAVED_KEY, KC_LLM_WEB_SEARCH, KC_NOTIFIER, KcIconCommandDirective } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
+import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 
@@ -128,6 +129,7 @@ export class KcLlmProviderDiscoverDialogComponent {
 
   constructor() {
     this.focusCloseWhenFinished();
+    kcReportUnsavedInput({ input: () => this.selectedCount() > 0 && !this.finished() });
     this.page
       .discoverProviders()
       .pipe(takeUntilDestroyed(this.destroyRef))

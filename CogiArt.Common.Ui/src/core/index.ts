@@ -49,4 +49,7 @@ export * from './translations/merge-catalogues.helper';
 export * from './translations/translation-catalogue.type';
 export * from './ui-language.type';
 export * from './ui-languages.constants';
+export * from './unsaved-input/kc-report-unsaved-input.helper';
+export * from './unsaved-input/kc-unsaved-input.service';
+export * from './unsaved-input/kc-unsaved-report.interface';
 export * from './write-result.interface';

@@ -6,7 +6,8 @@
  * answer's recovery codes are shown once. On: new recovery codes (with a current code, unless this session signed in with a recovery
  * code) and, where the API allows it (not in the server mode), the removal with a code. When the API asks for a fresh sign-in first,
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
- * card, never in a storage or a log.
+ * card, never in a storage or a log. After a set-up is confirmed the session state is read again only once the codes are dismissed,
+ * so an app that switches its view by that state cannot take them away.
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
@@ -28,6 +29,7 @@ import { DataAuthService } from '../shared/data-auth.service';
 import { SecondFactorStatus } from '../shared/second-factor-status.interface';
 import { SessionStateService } from '../shared/session-state.service';
 import { TotpEnrolment } from '../shared/totp-enrolment.interface';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const ENABLED_KEY = 'auth.totp.enabled-done';
 const DISABLED_KEY = 'auth.totp.disabled-done';
@@ -61,6 +63,11 @@ export class KcTotpCardComponent implements OnInit {
   protected readonly inputValue = inputValue;
 
   private stepUpTrigger = '';
+  private sessionReloadDue = false;
+
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.code() !== '', once: () => this.enrolment() !== null });
+  }
 
   ngOnInit(): void {
     this.statusResource.load();
@@ -89,7 +96,8 @@ export class KcTotpCardComponent implements OnInit {
       this.enrolment.set(null);
       this.recoveryCodes.set(answer.recoveryCodes);
       this.notifier.success?.(ENABLED_KEY);
-      this.changed();
+      this.sessionReloadDue = true;
+      this.statusResource.load();
     }, '#kc-totp-confirm');
   }
 
@@ -111,6 +119,7 @@ export class KcTotpCardComponent implements OnInit {
   protected dismissCodes(): void {
     this.recoveryCodes.set(null);
     this.focus('#kc-totp-renew, #kc-totp-start');
+    if (this.sessionReloadDue) this.reloadSession();
   }
 
   protected steppedUp(): void {
@@ -121,6 +130,11 @@ export class KcTotpCardComponent implements OnInit {
 
   private changed(): void {
     this.statusResource.load();
+    this.reloadSession();
+  }
+
+  private reloadSession(): void {
+    this.sessionReloadDue = false;
     this.session.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
   }
 

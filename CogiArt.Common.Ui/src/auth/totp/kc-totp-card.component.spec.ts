@@ -6,6 +6,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { AuthTestContext, configureAuthTest, SESSION_URL, SIGNED_OUT } from '../shared/auth-test-setup.testing';
 import { SecondFactorStatus } from '../shared/second-factor-status.interface';
 import { KcTotpCardComponent } from './kc-totp-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const STATUS_URL = '/api/session/second-factor';
 const OFF: SecondFactorStatus = { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false };
@@ -58,13 +59,15 @@ describe('KcTotpCardComponent', () => {
     expect(confirm.request.body).toEqual({ code: '123456' });
     confirm.flush({ recoveryCodes: ['AAAAA-BBBBB'] });
     http.expectOne(STATUS_URL).flush(ON);
-    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn', secondFactorRequired: true });
+    http.expectNone(SESSION_URL);
     await settle(fixture);
 
     expect(textOf(host.querySelector('#kc-recovery-list'))).toBe('AAAAA-BBBBB');
     expect(host.querySelector('#kc-totp-secret')).toBeNull();
     expect(context.notifier.success).toHaveBeenCalledWith('auth.totp.enabled-done');
     await click('kc-recovery-dismiss');
+    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn', secondFactorRequired: true });
+    await settle(fixture);
     expect(textOf(host.querySelector('#kc-totp-left'))).toContain('10');
   });
 
@@ -164,6 +167,42 @@ describe('KcTotpCardComponent', () => {
       await settle(fixture);
 
       expect(document.activeElement).toBe(host.querySelector('#kc-totp-renew'));
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports the typed code, the secret of a set-up and the recovery codes until they are confirmed', async () => {
+      await create(OFF);
+      expect(unsaved()).toBe(false);
+      await click('kc-totp-start');
+      http.expectOne('/api/session/totp/enrolment').flush(ENROLMENT);
+      await settle(fixture);
+      expect(once()).toBe(true);
+
+      await type('kc-totp-confirm-code', '123456');
+      await click('kc-totp-confirm');
+      http.expectOne('/api/session/totp').flush({ recoveryCodes: ['AAAAA-BBBBB'] });
+      http.expectOne(STATUS_URL).flush(ON);
+      http.expectNone(SESSION_URL);
+      await settle(fixture);
+      expect(once()).toBe(true);
+
+      await click('kc-recovery-dismiss');
+      http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn', secondFactorRequired: true });
+      await settle(fixture);
+      expect(unsaved()).toBe(false);
+    });
+
+    it('reports a typed code as input', async () => {
+      await create(ON);
+      await type('kc-totp-code', '123');
+
+      expect(unsaved()).toBe(true);
+      expect(once()).toBe(false);
     });
   });
 });

@@ -12,6 +12,7 @@ import { providerOf } from '../../../testing/llm-settings.testing';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { KcLlmModelAddDialogComponent } from './model-add-dialog.component';
+import { KcUnsavedInputService } from '../../../core';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const PROVIDERS = [providerOf(), providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' })];
@@ -242,5 +243,18 @@ describe('KcLlmModelAddDialogComponent', () => {
 
     expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
     http.expectNone('/api/llm/models');
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+
+    it('reports typed entries, not the untouched dialog', async () => {
+      await open();
+      expect(unsaved()).toBe(false);
+
+      typeInto(name(), 'DeepSeek Chat');
+      expect(unsaved()).toBe(true);
+    });
   });
 });

@@ -48,6 +48,7 @@ import { joinMishearings, splitMishearings } from '../shared/speech-glossary-mis
 import { SpeechGlossaryEntry } from '../shared/speech-glossary-entry.interface';
 import { SpeechGlossaryWriteResult } from '../shared/speech-glossary-write-result.interface';
 import { SPEECH_GLOSSARY_ICONS } from './speech-glossary-icons.constants';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const DELETED_KEY = 'settings.speech.glossary.deleted';
 
@@ -87,8 +88,19 @@ export class SpeechGlossaryCardComponent implements OnInit {
 
   private readonly termInput = viewChild<ElementRef<HTMLInputElement>>('termInput');
 
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.editorChanged() });
+  }
+
   ngOnInit(): void {
     this.page.load();
+  }
+
+  private editorChanged(): boolean {
+    if (!this.editorOpen()) return false;
+    const stored = this.page.glossary()?.own.find((entry) => entry.id === this.editingId());
+    const mishearings = stored === undefined ? '' : joinMishearings(stored.mishearings);
+    return this.draftTerm() !== (stored?.term ?? '') || this.draftMishearings() !== mishearings;
   }
 
   protected mishearingsOf(entry: SpeechGlossaryEntry): string {

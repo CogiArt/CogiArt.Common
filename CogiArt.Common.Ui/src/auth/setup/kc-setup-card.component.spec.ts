@@ -6,6 +6,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { configureAuthTest, SESSION_URL, SIGNED_OUT } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
 import { KcSetupCardComponent } from './kc-setup-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const SETUP_URL = '/api/session/setup';
 const AUTHENTICATOR_URL = '/api/session/setup/authenticator';
@@ -95,5 +96,32 @@ describe('KcSetupCardComponent', () => {
     await settle(fixture);
     expect(done).toBe(1);
     expect(host.querySelector('#kc-recovery-list')).toBeNull();
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports a typed password, then the recovery codes, and nothing once they are confirmed', async () => {
+      await create({ ...SIGNED_OUT, state: 'SetupRequired' });
+      expect(unsaved()).toBe(false);
+      await type('kc-setup-password', PASSWORD);
+      expect(unsaved()).toBe(true);
+      expect(once()).toBe(false);
+
+      await type('kc-setup-repeat', PASSWORD);
+      await click('kc-setup-submit');
+      http.expectOne(SETUP_URL).flush({ recoveryCodes: ['AAAAA-BBBBB'] });
+      await settle(fixture);
+      expect(once()).toBe(true);
+
+      let atDone: boolean | null = null;
+      fixture.componentInstance.done.subscribe(() => (atDone = unsaved()));
+      await click('kc-recovery-dismiss');
+      http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn' });
+      await settle(fixture);
+      expect(atDone).toBe(false);
+    });
   });
 });

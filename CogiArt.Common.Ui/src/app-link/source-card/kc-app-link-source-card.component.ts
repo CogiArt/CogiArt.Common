@@ -45,6 +45,7 @@ import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 type View = 'loading' | 'connect' | 'reconnect' | 'preview' | 'active';
 
@@ -115,6 +116,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   private readonly heldCode = signal<string | null>(null);
   protected readonly holdsCode = computed(() => this.heldCode() !== null);
   protected readonly locked = computed(() => this.page?.providerSettingsLocked() === true);
+  protected readonly codeTyped = signal(false);
   protected readonly view = computed<View>(() => {
     const status = this.status();
     if (status === null) return 'loading';
@@ -132,8 +134,14 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 
+  private readonly asksForCode = computed(() => !this.locked() && (this.view() === 'connect' || this.view() === 'reconnect'));
+
   private followsFocus = false;
   private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.heldCode() !== null || (this.codeTyped() && this.asksForCode()) });
+  }
 
   ngOnInit(): void {
     this.page?.setSourceCard(TITLE_KEY);
@@ -160,6 +168,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     this.followsFocus = true;
     const code = input.value.trim();
     input.value = '';
+    this.codeTyped.set(false);
     this.errorKey.set(null);
     if (code === '') {
       this.errorKey.set(APP_LINK_CODE_MISSING_KEY);

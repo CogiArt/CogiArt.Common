@@ -23,6 +23,7 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { LlmLimits } from '../../shared/llm-limits.constants';
 import { modelFormErrorKey, suggestModelId } from '../../shared/model-form.helper';
+import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 @Component({
   selector: 'kc-llm-model-add-dialog',
@@ -53,6 +54,10 @@ export class KcLlmModelAddDialogComponent {
 
   readonly providerId = computed(() => (this.providerChoice() !== '' ? this.providerChoice() : (this.providers()[0]?.providerId ?? '')));
   readonly modelId = computed(() => this.typedModelId() ?? suggestModelId(this.apiModelId()));
+
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.apiModelId() !== '' || this.modelName() !== '' || this.typedModelId() !== null });
+  }
 
   submit(event: Event): void {
     event.preventDefault();

@@ -9,6 +9,7 @@ import { settle, textOf } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcAppLinkClientsCardComponent } from './kc-app-link-clients-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const CLIENTS_URL = '/api/app-link/clients';
 const CODES_URL = '/api/app-link/codes';
@@ -286,6 +287,22 @@ describe('KcAppLinkClientsCardComponent', () => {
       await click(byId('kc-app-link-dismiss'));
 
       expect(document.activeElement).toBe(byId('kc-app-link-create'));
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports the connection code until it is hidden', async () => {
+      await create();
+      expect(unsaved()).toBe(false);
+      await createCode();
+      expect(once()).toBe(true);
+
+      await click(byId('kc-app-link-dismiss'));
+      expect(unsaved()).toBe(false);
     });
   });
 });

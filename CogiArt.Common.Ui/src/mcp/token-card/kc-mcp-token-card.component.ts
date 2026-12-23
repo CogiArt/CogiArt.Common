@@ -52,6 +52,7 @@ import { KC_MCP_PUBLIC_BASE_URL } from '../shared/mcp-tokens';
 import { McpWriteResult } from '../shared/mcp-write-result.interface';
 import { MCP_ICONS } from './mcp-icons.constants';
 import { McpTokenPageService } from './mcp-token-page.service';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 type CopyTarget = 'token' | 'json' | 'cli';
 
@@ -128,6 +129,7 @@ export class KcMcpTokenCardComponent implements OnInit {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearCopiedTimer());
+    kcReportUnsavedInput({ input: () => this.label().trim() !== '' || this.scopeConfirmed(), once: () => this.createdToken() !== null });
   }
 
   ngOnInit(): void {
@@ -135,7 +137,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   }
 
   protected create(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.createdToken() !== null) return;
     const label = this.label().trim();
     this.clearErrors();
     if (label === '') {

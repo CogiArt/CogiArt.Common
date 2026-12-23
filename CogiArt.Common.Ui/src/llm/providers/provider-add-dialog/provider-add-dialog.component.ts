@@ -42,6 +42,7 @@ import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
+import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint-add';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain-http';
@@ -92,6 +93,13 @@ export class KcLlmProviderAddDialogComponent {
   readonly enabledShown = computed(() => this.keyTyped() || (this.enabledChoice() ?? !this.requiresApiKey()));
 
   constructor() {
+    kcReportUnsavedInput({
+      input: () =>
+        [this.providerId(), this.providerName(), this.baseUrl(), this.apiVersion(), this.apiKey()].some((text) => text !== '') ||
+        this.priorityText() !== String(LlmLimits.PRIORITY_DEFAULT) ||
+        this.requiresKeyChoice() !== null ||
+        this.enabledChoice() !== null,
+    });
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
   }
 

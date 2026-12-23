@@ -1,14 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Router guard for pages with input that is saved by a command: while KC_SECTIONS_CONFIG.hasUnsavedInput answers true, leaving
- * the page asks "Discard changes?". An app adds it to the routes of those pages as canDeactivate. It does not act when the
- * program or the browser tab is closed.
+ * Router guard for pages with input that is saved by a command: while a card reports unsaved input or a value shown only once, or
+ * KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, leaving the page asks "Discard changes?". An app adds it to the routes
+ * of those pages as canDeactivate. It does not act when the program or the browser tab is closed.
  */
 import { inject } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
-import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
+import { injectKcUnsavedState } from './kc-inject-unsaved-state.helper';
 import { KcLeaveQuestionService } from './kc-leave-question.service';
 
-export const kcUnsavedInputGuard: CanDeactivateFn<unknown> = () =>
-  inject(KC_SECTIONS_CONFIG).hasUnsavedInput?.() ? inject(KcLeaveQuestionService).ask() : true;
+export const kcUnsavedInputGuard: CanDeactivateFn<unknown> = () => {
+  const question = inject(KcLeaveQuestionService);
+  const state = injectKcUnsavedState()();
+  return state === null ? true : question.ask(state === 'once');
+};

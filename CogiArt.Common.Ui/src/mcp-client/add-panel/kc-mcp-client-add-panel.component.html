@@ -1,4 +1,4 @@
-<div class="panel" id="kc-mcp-client-add-panel" role="group" aria-labelledby="kc-mcp-client-add-title">
+<div class="panel" id="kc-mcp-client-add-panel" role="group" aria-labelledby="kc-mcp-client-add-title" (input)="typed.set(true)">
   <div class="panel-head">
     <h4 class="panel-title" id="kc-mcp-client-add-title">{{ 'mcp-client.add.title' | translate }}</h4>
     <button kcIconCommand type="button" id="kc-mcp-client-add-close" [label]="'common.close' | translate" (click)="close()">

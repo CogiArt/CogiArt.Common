@@ -32,6 +32,7 @@ import { DevicesLimits } from '../shared/devices-limits.constants';
 import { DevicesSettings } from '../shared/devices-settings.interface';
 import { PairingCodeState } from '../shared/pairing-code-state.type';
 import { formatRemaining, remainingSeconds } from './remaining-time.helper';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const SCOPE_NAME_KEY_PREFIX = 'devices.scope-name.';
 const LINK_SEPARATOR = '://';
@@ -94,6 +95,7 @@ export class KcPairingDialogComponent {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    kcReportUnsavedInput({ input: () => this.created() === null && this.label().trim() !== '', once: () => this.isWaiting() });
     this.destroyRef.onDestroy(() => {
       if (this.isWaiting()) this.page.cancelCode().subscribe();
       this.stopTimers();
@@ -150,6 +152,7 @@ export class KcPairingDialogComponent {
     const waiting = this.isWaiting();
     this.stopTimers();
     this.created.set(null);
+    this.label.set('');
     if (waiting) this.page.cancelCode().subscribe();
     this.closed.emit();
   }
@@ -181,6 +184,7 @@ export class KcPairingDialogComponent {
         if (status.state === 'Paired' && status.deviceId !== null) {
           this.stopTimers();
           this.created.set(null);
+          this.label.set('');
           this.paired.emit(status.deviceId);
           return;
         }

@@ -34,6 +34,7 @@ import { PairedDevice } from '../shared/paired-device.interface';
 import { KcPairingDialogComponent } from '../pairing/kc-pairing-dialog.component';
 import { DevicePageService } from './device-page.service';
 import { DEVICES_ICONS } from './devices-icons.constants';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const STATE_KEYS: Readonly<Record<DeviceState, string>> = {
   Active: 'devices.state.active',
@@ -75,6 +76,10 @@ export class KcDeviceCardComponent implements OnInit {
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
 
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.renameChanged() });
+  }
+
   ngOnInit(): void {
     this.page.load();
   }
@@ -111,6 +116,11 @@ export class KcDeviceCardComponent implements OnInit {
     this.errorKey.set(null);
     this.editingId.set(device.id);
     this.editLabel.set(device.label ?? '');
+  }
+
+  private renameChanged(): boolean {
+    const device = this.page.devices().find((candidate) => candidate.id === this.editingId());
+    return device !== undefined && this.editLabel().trim() !== (device.label ?? '');
   }
 
   private closeRename(): void {

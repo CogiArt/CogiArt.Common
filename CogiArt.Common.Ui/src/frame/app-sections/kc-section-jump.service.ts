@@ -11,6 +11,7 @@ import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
+import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
 import { KC_SECTION_DEFAULT_PATHS } from './kc-sections.constants';
@@ -22,6 +23,7 @@ export class KcSectionJumpService {
   private readonly bridge = inject(KcShellBridgeService);
   private readonly router = inject(Router);
   private readonly config = inject(KC_SECTIONS_CONFIG);
+  private readonly unsavedState = injectKcUnsavedState();
   private readonly notifier = inject(KC_NOTIFIER, { optional: true });
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly waiting = signal<KcSectionJump | null>(null);
@@ -46,9 +48,10 @@ export class KcSectionJumpService {
     this.waiting.set({ page, section, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
     const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];
     if (this.router.url.split(QUERY_OR_FRAGMENT)[0] === path) return;
-    if (this.config.hasUnsavedInput?.()) {
+    const unsaved = this.unsavedState();
+    if (unsaved !== null) {
       this.waiting.set(null);
-      this.notifier?.error('frame.sections-unsaved');
+      this.notifier?.error(unsaved === 'once' ? 'frame.sections-unsaved-once' : 'frame.sections-unsaved');
       return;
     }
     void this.router.navigateByUrl(path);

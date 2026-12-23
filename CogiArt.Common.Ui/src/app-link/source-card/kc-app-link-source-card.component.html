@@ -152,6 +152,7 @@
       data-form-type="other"
       spellcheck="false"
       [disabled]="busy()"
+      (input)="codeTyped.set(codeInput.value !== '')"
       (keydown.enter)="connect(codeInput)"
     />
     <button type="button" class="btn btn-primary" id="kc-app-link-connect" [disabled]="busy()" (click)="connect(codeInput)">

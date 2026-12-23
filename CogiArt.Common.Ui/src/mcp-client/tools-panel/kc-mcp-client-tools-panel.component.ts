@@ -34,6 +34,7 @@ import { McpClientToolHints } from '../shared/mcp-client-tool-hints.interface';
 import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
 import { McpClientToolState } from '../shared/mcp-client-tool-state.type';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const POLICIES: readonly McpClientToolPolicy[] = ['Off', 'Confirm', 'Allowed'];
 const OFF: McpClientToolPolicy = 'Off';
@@ -64,6 +65,10 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly choices = signal<ReadonlyMap<string, McpClientToolPolicy>>(new Map());
   protected readonly savingId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
+
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.page.tools().some((tool) => this.canSave(tool)) });
+  }
 
   protected stateKey(tool: McpClientTool): string {
     return MCP_CLIENT_TOOL_STATE_KEYS[tool.state] ?? tool.state;

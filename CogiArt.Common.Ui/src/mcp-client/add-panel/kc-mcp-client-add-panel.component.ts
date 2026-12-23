@@ -27,6 +27,7 @@ import { MCP_CLIENT_OPTIONAL_APP_KEYS } from '../required-app-keys.constants';
 import { McpClientLimits } from '../shared/mcp-client-limits.constants';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { suggestConnectionKey } from '../shared/suggest-connection-key.helper';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
 
@@ -50,6 +51,7 @@ export class KcMcpClientAddPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly secretInput = viewChild<ElementRef<HTMLInputElement>>('secretInput');
 
+  protected readonly typed = signal(false);
   protected readonly name = signal('');
   protected readonly key = signal('');
   protected readonly keyTyped = signal(false);
@@ -58,6 +60,7 @@ export class KcMcpClientAddPanelComponent {
   protected readonly result = signal<McpClientWriteResult | null>(null);
 
   constructor() {
+    kcReportUnsavedInput({ input: () => this.typed() });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
 

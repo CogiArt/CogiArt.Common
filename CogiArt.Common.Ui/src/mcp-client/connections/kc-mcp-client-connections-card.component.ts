@@ -60,6 +60,7 @@ import { MCP_CLIENT_CONNECTION_ACTIONS } from './mcp-client-connection-actions.c
 import { McpClientCredentialEdit } from './mcp-client-credential-edit.interface';
 import { MCP_CLIENT_ICONS } from './mcp-client-icons.constants';
 import { McpClientPageService } from './mcp-client-page.service';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const DELETE_TITLE_KEY = 'mcp-client.delete-title';
 const DELETE_MESSAGE_KEY = 'mcp-client.delete-message';
@@ -119,6 +120,10 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly lastCheck = signal<{ readonly connectionId: string; readonly check: McpClientCheckResult } | null>(null);
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+
+  constructor() {
+    kcReportUnsavedInput({ input: () => this.renameChanged() });
+  }
 
   ngOnInit(): void {
     this.page.load();
@@ -254,6 +259,11 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected saveRename(connection: McpClientConnection): void {
     if (this.busy()) return;
     this.send(this.page.update(connection, this.editName(), connection.enabled), () => this.closeRename());
+  }
+
+  private renameChanged(): boolean {
+    const connection = this.page.connections().find((candidate) => candidate.id === this.editingId());
+    return connection !== undefined && this.editName().trim() !== connection.name;
   }
 
   private closeRename(): void {

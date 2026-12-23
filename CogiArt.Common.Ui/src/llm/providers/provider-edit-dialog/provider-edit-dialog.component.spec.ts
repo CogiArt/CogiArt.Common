@@ -13,6 +13,7 @@ import { expectPasswordManagerOptOut, expectUsernameHint } from '../username-hin
 import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderEditDialogComponent } from './provider-edit-dialog.component';
+import { KcUnsavedInputService } from '../../../core';
 
 const SECRET_KEY = 'sk-secret-value-12345';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
@@ -823,6 +824,19 @@ describe('KcLlmProviderEditDialogComponent', () => {
         await type(address);
         expect(textOf(sentence())).toBe('');
       }
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+
+    it('reports a change to the stored provider, not the untouched dialog', async () => {
+      await open();
+      expect(unsaved()).toBe(false);
+
+      typeInto(nameField(), 'Renamed');
+      expect(unsaved()).toBe(true);
     });
   });
 });

@@ -17,7 +17,7 @@
     >
       <fa-icon [icon]="copied() ? icons.copied : icons.copy" aria-hidden="true" />
     </button>
-    <button type="button" class="btn btn-secondary" id="kc-recovery-dismiss" (click)="dismissed.emit()">
+    <button type="button" class="btn btn-secondary" id="kc-recovery-dismiss" (click)="dismiss()">
       {{ 'auth.recovery.dismiss' | translate }}
     </button>
   </div>

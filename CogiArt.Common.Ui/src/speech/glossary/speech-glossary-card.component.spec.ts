@@ -11,6 +11,7 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { SpeechGlossaryCardComponent } from './speech-glossary-card.component';
 import { KC_ERROR_HANDLED_BY_APP } from '../../core';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
+import { KcUnsavedInputService } from '../../core';
 
 const URL = '/api/speech/glossary';
 const ID = '6f1c2b8e-1d2a-4c55-9a7e-0b1f2e3d4c5a';
@@ -374,6 +375,26 @@ describe('SpeechGlossaryCardComponent', () => {
       await click(field('kc-glossary-cancel'));
 
       expect(document.activeElement).toBe(edit());
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+
+    it('reports the editor only while it differs from what is stored', async () => {
+      await create();
+      await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+      expect(unsaved()).toBe(false);
+      await type('kc-glossary-term', 'Gasparoli X');
+      expect(unsaved()).toBe(true);
+      await click(field('kc-glossary-cancel'));
+      expect(unsaved()).toBe(false);
+
+      await click(field('kc-glossary-add'));
+      expect(unsaved()).toBe(false);
+      await type('kc-glossary-mishearings', 'x');
+      expect(unsaved()).toBe(true);
     });
   });
 });

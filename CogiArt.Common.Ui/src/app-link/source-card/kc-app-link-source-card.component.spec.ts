@@ -14,6 +14,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const SOURCE_URL = '/api/app-link/source';
 const PREVIEW_URL = SOURCE_URL + '/preview';
@@ -639,6 +640,28 @@ describe('KcAppLinkSourceCardComponent', () => {
       await answer(http.expectOne('/api/session/step-up'), null);
 
       expect(focused()).toBe(byId('kc-app-link-apply'));
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports a typed code and the code held while it is sent', async () => {
+      await create();
+      expect(unsaved()).toBe(false);
+      typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), 'abc-123');
+      expect(unsaved()).toBe(true);
+      expect(once()).toBe(false);
+
+      await click(byId('kc-app-link-connect'));
+      const request = http.expectOne({ method: 'POST', url: SOURCE_URL });
+      expect(unsaved()).toBe(true);
+
+      request.flush(null, { status: 400, statusText: 'x' });
+      await settle(fixture);
+      expect(unsaved()).toBe(false);
     });
   });
 });

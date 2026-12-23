@@ -1,6 +1,7 @@
 {
   "frame.discard-confirm": "Verwerfen",
   "frame.discard-message": "Die nicht gespeicherten Eingaben auf dieser Seite gehen verloren.",
+  "frame.discard-once-message": "Hier steht etwas, das nur einmal angezeigt wird. Wenn du die Seite verlässt, kann es nicht noch einmal angezeigt werden.",
   "frame.discard-title": "Änderungen verwerfen?",
   "frame.filter": "Filter",
   "frame.logo-start-page": "{{name}}: Startseite",
@@ -19,6 +20,7 @@
   "frame.sections-theme-language": "Darstellung und Sprache: siehe",
   "frame.sections-try-again": "Erneut versuchen",
   "frame.sections-unsaved": "Hier gibt es ungespeicherte Eingaben, darum bleibt diese Seite stehen. Speichere zuerst und öffne den Abschnitt dann noch einmal.",
+  "frame.sections-unsaved-once": "Hier steht etwas, das nur einmal angezeigt wird, darum bleibt diese Seite stehen. Notiere es, blende es aus und öffne den Abschnitt dann noch einmal.",
   "frame.settings": "Einstellungen",
   "frame.sign-out": "Abmelden",
   "frame.start-page": "Startseite"

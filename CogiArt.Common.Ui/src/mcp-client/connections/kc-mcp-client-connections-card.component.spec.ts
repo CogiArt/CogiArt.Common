@@ -15,6 +15,7 @@ import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientSettings } from '../shared/mcp-client-settings.interface';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
 import { KcMcpClientConnectionsCardComponent } from './kc-mcp-client-connections-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const SETTINGS_URL = '/api/mcp-client/settings';
 const CONNECTIONS_URL = '/api/mcp-client/connections';
@@ -839,6 +840,52 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
 
       expect(document.activeElement).toBe(field('kc-mcp-client-add'));
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+
+    it('reports a changed name in the rename field, not an untouched one', async () => {
+      await create();
+      await choose('.connection-rename');
+      expect(unsaved()).toBe(false);
+
+      typeInto(inRow<HTMLInputElement>('.rename-input'), 'Other name');
+      expect(unsaved()).toBe(true);
+    });
+
+    it('reports the add panel once something was typed, also into the token field', async () => {
+      await create();
+      await click(field('kc-mcp-client-add'));
+      expect(unsaved()).toBe(false);
+
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-token'), SECRET);
+      expect(unsaved()).toBe(true);
+
+      await click(field('kc-mcp-client-add-close'));
+      expect(unsaved()).toBe(false);
+    });
+
+    it('reports the credentials form once something was typed', async () => {
+      await create();
+      await choose('.connection-replace-secret');
+      expect(unsaved()).toBe(false);
+
+      typeInto(inRow<HTMLInputElement>('.credentials-secret'), SECRET);
+      expect(unsaved()).toBe(true);
+    });
+
+    it('reports a tool choice that is not saved', async () => {
+      await create();
+      await click(inRow('.connection-tools'));
+      http.expectOne(TOOLS_URL).flush([TOOL]);
+      await settle(fixture);
+      expect(unsaved()).toBe(false);
+
+      await click(host.querySelector('input[value="Confirm"]') as HTMLInputElement);
+      expect(unsaved()).toBe(true);
     });
   });
 });

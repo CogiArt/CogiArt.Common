@@ -1,6 +1,7 @@
 {
   "frame.discard-confirm": "Abandonner",
   "frame.discard-message": "La saisie non enregistrée de cette page sera perdue.",
+  "frame.discard-once-message": "Cette page affiche quelque chose qui n’est montré qu’une seule fois. Si vous la quittez, cela ne pourra plus être affiché.",
   "frame.discard-title": "Abandonner les modifications ?",
   "frame.filter": "Filtre",
   "frame.logo-start-page": "{{name}} : page d’accueil",
@@ -19,6 +20,7 @@
   "frame.sections-theme-language": "Thème et langue : voir",
   "frame.sections-try-again": "Réessayer",
   "frame.sections-unsaved": "Des saisies ne sont pas enregistrées, cette page reste donc affichée. Enregistrez d’abord, puis ouvrez de nouveau la section.",
+  "frame.sections-unsaved-once": "Cette page affiche quelque chose qui n’est montré qu’une seule fois, elle reste donc ouverte. Notez-le, masquez-le, puis ouvrez de nouveau la section.",
   "frame.settings": "Paramètres",
   "frame.sign-out": "Se déconnecter",
   "frame.start-page": "Page d’accueil"

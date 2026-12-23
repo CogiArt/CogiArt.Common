@@ -1,6 +1,7 @@
 {
   "frame.discard-confirm": "Ignora",
   "frame.discard-message": "I dati non salvati di questa pagina andranno persi.",
+  "frame.discard-once-message": "Questa pagina mostra qualcosa che viene visualizzato una sola volta. Se esci, non potrà essere mostrato di nuovo.",
   "frame.discard-title": "Ignorare le modifiche?",
   "frame.filter": "Filtro",
   "frame.logo-start-page": "{{name}}: pagina iniziale",
@@ -19,6 +20,7 @@
   "frame.sections-theme-language": "Tema e lingua: vedi",
   "frame.sections-try-again": "Riprova",
   "frame.sections-unsaved": "Ci sono dati non salvati, quindi questa pagina resta aperta. Salva prima, poi apri di nuovo la sezione.",
+  "frame.sections-unsaved-once": "Questa pagina mostra qualcosa che viene visualizzato una sola volta, quindi resta aperta. Annotalo, nascondilo, poi apri di nuovo la sezione.",
   "frame.settings": "Impostazioni",
   "frame.sign-out": "Esci",
   "frame.start-page": "Pagina iniziale"

@@ -52,6 +52,7 @@ import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const CODE_SHOWN_MS = 10 * 60 * 1000;
 const COPIED_RESET_MS = 2000;
@@ -125,6 +126,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    kcReportUnsavedInput({ once: () => this.createdCode() !== null });
     effect(() => {
       const list = this.list();
       const created = untracked(() => this.createdCode());

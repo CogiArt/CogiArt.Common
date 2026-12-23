@@ -1,6 +1,7 @@
 {
   "frame.discard-confirm": "Discard",
   "frame.discard-message": "The unsaved input on this page is lost.",
+  "frame.discard-once-message": "Something on this page is shown only once. If you leave, it cannot be shown again.",
   "frame.discard-title": "Discard changes?",
   "frame.filter": "Filter",
   "frame.logo-start-page": "{{name}}: start page",
@@ -19,6 +20,7 @@
   "frame.sections-theme-language": "Theme and language: see",
   "frame.sections-try-again": "Try again",
   "frame.sections-unsaved": "There is unsaved input here, so this page stays. Save it first, then open the section again.",
+  "frame.sections-unsaved-once": "Something on this page is shown only once, so the page stays. Note it down, hide it, then open the section again.",
   "frame.settings": "Settings",
   "frame.sign-out": "Sign out",
   "frame.start-page": "Start page"

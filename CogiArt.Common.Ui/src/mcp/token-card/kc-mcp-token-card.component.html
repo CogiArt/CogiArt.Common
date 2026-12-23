@@ -118,7 +118,7 @@
           </div>
         }
 
-        <button type="button" class="btn btn-primary create-btn" id="kc-mcp-create-button" [disabled]="busy()" (click)="create()">
+        <button type="button" class="btn btn-primary create-btn" id="kc-mcp-create-button" [disabled]="busy() || createdToken() !== null" (click)="create()">
           {{ 'mcp-settings.create' | translate }}
         </button>
       </div>

@@ -22,6 +22,7 @@ import { DataAuthService } from '../shared/data-auth.service';
 import { SessionStateService } from '../shared/session-state.service';
 import { takeSetupLinkCode } from '../shared/setup-link-code.helper';
 import { TotpEnrolment } from '../shared/totp-enrolment.interface';
+import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 @Component({
   selector: 'kc-setup-card',
@@ -48,6 +49,13 @@ export class KcSetupCardComponent implements OnInit {
   protected readonly state = this.session.state;
   protected readonly needsSetupCode = computed(() => this.state()?.setupCodeRequired === true);
   protected readonly needsAuthenticator = computed(() => this.state()?.secondFactorRequired === true);
+
+  constructor() {
+    kcReportUnsavedInput({
+      input: () => this.password() !== '' || this.repeat() !== '' || this.setupCode() !== '',
+      once: () => this.enrolment() !== null,
+    });
+  }
 
   ngOnInit(): void {
     const view = this.document.defaultView;
@@ -81,6 +89,7 @@ export class KcSetupCardComponent implements OnInit {
     this.send(this.api.setUp(body), (answer) => {
       this.password.set('');
       this.repeat.set('');
+      this.setupCode.set('');
       this.enrolment.set(null);
       if (answer !== null && answer.recoveryCodes.length > 0) {
         this.recoveryCodes.set(answer.recoveryCodes);

@@ -14,6 +14,7 @@ import { McpSettings } from '../shared/mcp-settings.interface';
 import { McpToken } from '../shared/mcp-token.interface';
 import { KC_MCP_PUBLIC_BASE_URL } from '../shared/mcp-tokens';
 import { KcMcpTokenCardComponent } from './kc-mcp-token-card.component';
+import { KcUnsavedInputService } from '../../core';
 
 const SETTINGS_URL = '/api/mcp/settings';
 const TOKENS_URL = '/api/mcp/tokens';
@@ -533,6 +534,37 @@ describe('KcMcpTokenCardComponent', () => {
       await click(field('kc-mcp-dismiss'));
 
       expect(document.activeElement).toBe(field('kc-mcp-label'));
+    });
+  });
+
+
+  describe('unsaved input', () => {
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('reports the typed name, then the new token until it is hidden', async () => {
+      await create();
+      expect(unsaved()).toBe(false);
+      await typeLabel('My tool');
+      expect(unsaved()).toBe(true);
+      expect(once()).toBe(false);
+
+      await click(field('kc-mcp-create-button'));
+      http.expectOne({ method: 'POST', url: TOKENS_URL }).flush({ ...ACTIVE, id: 'new', label: 'My tool', token: 'kc_secret_token' });
+      await settle(fixture);
+      http.expectOne(TOKENS_URL).flush([ACTIVE]);
+      await settle(fixture);
+      expect(once()).toBe(true);
+
+      await typeLabel('Second tool');
+      expect(field<HTMLButtonElement>('kc-mcp-create-button').disabled).toBe(true);
+      field('kc-mcp-label').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle(fixture);
+      http.expectNone({ method: 'POST', url: TOKENS_URL });
+      await typeLabel('');
+
+      await click(field('kc-mcp-dismiss'));
+      expect(unsaved()).toBe(false);
     });
   });
 });

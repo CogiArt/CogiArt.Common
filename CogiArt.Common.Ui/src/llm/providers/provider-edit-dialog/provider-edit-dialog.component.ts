@@ -50,6 +50,7 @@ import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
+import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-plain-http';
@@ -109,7 +110,23 @@ export class KcLlmProviderEditDialogComponent {
   readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
+    kcReportUnsavedInput({ input: () => this.changed() });
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
+  }
+
+  private changed(): boolean {
+    const stored = this.provider();
+    if (stored === null) return false;
+    return (
+      this.apiKey() !== '' ||
+      this.clearKey() ||
+      this.providerName() !== stored.providerName ||
+      this.baseUrl() !== (stored.baseUrl ?? '') ||
+      this.apiVersion() !== (stored.apiVersion ?? '') ||
+      this.priorityText() !== String(stored.priority) ||
+      this.requiresApiKey() !== stored.requiresApiKey ||
+      this.isEnabled() !== stored.isEnabled
+    );
   }
 
   configure(provider: LlmProvider): void {

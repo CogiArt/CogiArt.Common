@@ -3,7 +3,8 @@
 /**
  * Asks "Discard changes?" with the library's confirm dialog. While the question is open, another navigation waits for the same
  * answer instead of opening a second dialog.
- * @param ask - Resolves true when the owner discards, false when the dialog is cancelled or dismissed
+ * @param ask - Resolves true when the owner discards, false when the dialog is cancelled or dismissed; once: a value that cannot be
+ * shown again is on the page, and the question says so
  */
 import { inject, Injectable, Injector } from '@angular/core';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
@@ -13,6 +14,7 @@ const DISCARD_DIALOG = {
   messageKey: 'frame.discard-message',
   confirmKey: 'frame.discard-confirm',
 };
+const DISCARD_ONCE_MESSAGE_KEY = 'frame.discard-once-message';
 
 @Injectable({ providedIn: 'root' })
 export class KcLeaveQuestionService {
@@ -20,12 +22,12 @@ export class KcLeaveQuestionService {
   private readonly injector = inject(Injector);
   private open: Promise<boolean> | null = null;
 
-  ask(): Promise<boolean> {
+  ask(once = false): Promise<boolean> {
     this.open ??= this.dialogs
       .open(KcConfirmDialogComponent, {
         injector: this.injector,
         titleId: KC_CONFIRM_DIALOG_TITLE_ID,
-        configure: (confirm) => confirm.configure(DISCARD_DIALOG),
+        configure: (confirm) => confirm.configure(once ? { ...DISCARD_DIALOG, messageKey: DISCARD_ONCE_MESSAGE_KEY } : DISCARD_DIALOG),
       })
       .result.then(
         () => true,

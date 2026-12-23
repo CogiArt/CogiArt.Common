@@ -9,6 +9,7 @@ import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
 import { kcUnsavedInputGuard } from './kc-unsaved-input.guard';
+import { KcUnsavedInputService } from '../../core';
 
 @Component({ template: 'page' })
 class PageComponent {}
@@ -114,5 +115,29 @@ describe('kcUnsavedInputGuard', () => {
     await settle();
 
     expect(dialogs().length).toBe(1);
+  });
+
+
+  it('asks before leaving while a card reports unsaved input', async () => {
+    await start();
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+
+    void TestBed.inject(Router).navigateByUrl('/other');
+    await settle();
+
+    await vi.waitFor(() => expect(dialogs()[0].textContent).toContain('The unsaved input on this page is lost.'));
+    expect(url()).toBe('/form');
+  });
+
+  it('says that a value shown once cannot be shown again', async () => {
+    await start();
+    TestBed.inject(KcUnsavedInputService).register({ once: () => true });
+
+    void TestBed.inject(Router).navigateByUrl('/other');
+    await settle();
+
+    await vi.waitFor(() => expect(dialogs()[0].textContent).toContain('cannot be shown again'));
+    await press('.cancel-btn');
+    expect(url()).toBe('/form');
   });
 });

@@ -8,6 +8,7 @@ import { FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KcSectionJumpService } from './kc-section-jump.service';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
 import { KcSectionsConfig } from './kc-sections-config.interface';
+import { KcUnsavedInputService } from '../../core';
 
 const open = (page: string, top = 240) => ({ kc: 2, type: 'open', page, section: 'write', top });
 
@@ -103,5 +104,29 @@ describe('KcSectionJumpService', () => {
     expect(url()).toBe('/settings?x=1');
     expect(notified).toEqual([]);
     expect(service.pending()?.top).toBe(240);
+  });
+
+
+  it('stays while a card reports unsaved input, although the app says none', async () => {
+    const service = await create({ hasUnsavedInput: () => false });
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+
+    shell.post(open('settings'));
+    await settle();
+
+    expect(url()).toBe('/notes');
+    expect(notified).toEqual(['frame.sections-unsaved']);
+    expect(service.pending()).toBeNull();
+  });
+
+  it('stays while a value shown once is on the page and names it', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).register({ once: () => true });
+
+    shell.post(open('settings'));
+    await settle();
+
+    expect(url()).toBe('/notes');
+    expect(notified).toEqual(['frame.sections-unsaved-once']);
   });
 });
