@@ -15,6 +15,7 @@ const THEMES_FILE = join(STYLES, 'color-themes.scss');
 const COLORS_FILE = join(STYLES, 'colors.scss');
 const AA_TEXT_RATIO = 4.5;
 const FRAME_STYLESHEET = join(SRC_ROOT, 'frame', 'kc-app-frame.component.scss');
+const LIST_SEARCH_STYLESHEET = join(STYLES, 'standard-search-input.scss');
 const HEADER_BACKGROUND = '--backgroundColorHeaderNav';
 const FIELD_BACKGROUND = '--standartTextBackground';
 const GREY_FIELD_BACKGROUND = '--standartTextBackgroundReadOnly';
@@ -30,6 +31,7 @@ const TEXT_TOKENS: readonly string[] = [
   '--colorInvalid',
   '--colorInactive',
   '--searchPlaceholderColor',
+  '--colorPlaceholder',
 ];
 const BACKGROUND_TOKENS: readonly string[] = ['--backgroundColorWorkplace', '--backgroundColorCard', '--standartTextBackground'];
 const EXEMPT_TOKENS: ReadonlyMap<string, string> = new Map([
@@ -70,9 +72,11 @@ describe('text contrast of the colour themes (shared guard)', () => {
 
   const headerSearchPlaceholder = (): string =>
     /\.kc-frame-search \{[\s\S]*?input::placeholder \{\s*color: var\((--[\w-]+)\);/.exec(readFileSync(FRAME_STYLESHEET, 'utf8'))?.[1] ?? '';
-  const placeholderFailures = (theme: string, backgrounds: readonly string[]): string[] => {
+  const listSearchPlaceholder = (): string =>
+    /\.container-search ::placeholder \{[^}]*?color: var\((--[\w-]+)\);/.exec(readFileSync(LIST_SEARCH_STYLESHEET, 'utf8'))?.[1] ?? '';
+  const placeholderFailures = (theme: string, backgrounds: readonly string[], token = headerSearchPlaceholder()): string[] => {
     const declarations = blocks.get(theme) ?? root;
-    const colour = resolveColour(headerSearchPlaceholder(), declarations, root, variables);
+    const colour = resolveColour(token, declarations, root, variables);
     return backgrounds.flatMap((background) => {
       const ratio = contrast(colour, resolveColour(background, declarations, root, variables));
       return ratio < AA_TEXT_RATIO ? [`${theme}: placeholder on ${background} is ${ratio.toFixed(2)}:1, needs ${AA_TEXT_RATIO}:1`] : [];
@@ -87,6 +91,16 @@ describe('text contrast of the colour themes (shared guard)', () => {
 
   it.each(GREY_FIELD_THEMES)('keeps the search placeholder of the header at 4.5:1 also on the grey field background in the %s theme', (theme) => {
     expect(placeholderFailures(theme, [GREY_FIELD_BACKGROUND])).toEqual([]);
+  });
+
+  for (const theme of blocks.keys()) {
+    it(`keeps the placeholder of a list search at ${AA_TEXT_RATIO}:1 on the field, the card and the workplace in the ${theme} theme`, () => {
+      expect(placeholderFailures(theme, BACKGROUND_TOKENS, listSearchPlaceholder())).toEqual([]);
+    });
+  }
+
+  it.each(GREY_FIELD_THEMES)('keeps the placeholder of a list search at 4.5:1 also on the grey field background in the %s theme', (theme) => {
+    expect(placeholderFailures(theme, [GREY_FIELD_BACKGROUND], listSearchPlaceholder())).toEqual([]);
   });
 
   it('lists only exempt tokens that really fall below the AA ratio somewhere (shrink-only)', () => {

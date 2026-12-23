@@ -65,7 +65,7 @@
   --backgroundColorContributionTypeName: #eafaf1;
   --backgroundColorContributionTypeVat: #fef9e7;
 
-  --colorPlaceholder: #e5e7e9;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #e5eaee;
   --bColorMenuDisabled: #464e5f;
@@ -235,7 +235,7 @@ body {
   --backgroundColorContributionTypeName: #0bb7af;
   --backgroundColorContributionTypeVat: orange;
 
-  --colorPlaceholder: #283747;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: dimgray;
   --bColorMenuDisabled: #464e5f;
@@ -371,7 +371,7 @@ body {
   --backgroundColorContributionTypeName: #d4edda;
   --backgroundColorContributionTypeVat: #fff3cd;
 
-  --colorPlaceholder: #767676;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #e0e0e0;
   --bColorMenuDisabled: #000000;
@@ -516,7 +516,7 @@ body {
   --backgroundColorContributionTypeName: #e6fffa;
   --backgroundColorContributionTypeVat: #fefcbf;
 
-  --colorPlaceholder: #cbd5e0;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #dce4ee;
   --bColorMenuDisabled: #4a5568;
@@ -661,7 +661,7 @@ body {
   --backgroundColorContributionTypeName: #f0e8d8;
   --backgroundColorContributionTypeVat: #fef5e7;
 
-  --colorPlaceholder: #d0c4b4;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #ebe5d9;
   --bColorMenuDisabled: #5d4e42;
@@ -808,7 +808,7 @@ body {
   --backgroundColorContributionTypeName: #0a1a18;
   --backgroundColorContributionTypeVat: #1a1500;
 
-  --colorPlaceholder: #333333;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #1a1a1a;
   --bColorMenuDisabled: #666666;
@@ -955,7 +955,7 @@ body {
   --backgroundColorContributionTypeName: #1a3a38;
   --backgroundColorContributionTypeVat: #3d3520;
 
-  --colorPlaceholder: #485460;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #3a4149;
   --bColorMenuDisabled: #808080;
@@ -1100,7 +1100,7 @@ body {
   --backgroundColorContributionTypeName: #e3f1ef;
   --backgroundColorContributionTypeVat: #fdf0d2;
 
-  --colorPlaceholder: #e5e7e9;
+  --colorPlaceholder: var(--searchPlaceholderColor);
 
   --backgroundColorMenuDisabled: #e1e9e8;
   --bColorMenuDisabled: #464e5f;
