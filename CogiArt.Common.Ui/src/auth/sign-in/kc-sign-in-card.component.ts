@@ -3,12 +3,13 @@
 /**
  * Card "Sign in": the password and, when the owner has an authenticator (or the API asks for one, 400), its current code or, after a
  * switch, one of the recovery codes. A success loads the session state again and emits signedIn; a refusal shows its text (for 429 with
- * the seconds to wait). Typed values live only in the signals of the card and are cleared after every answer; the card stores nothing.
+ * the seconds to wait). A sign-out posted by the client shell aborts a running sign-in. Typed values live only in the signals of the card and are cleared after every answer; the card stores nothing.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize, switchMap } from 'rxjs';
+import { finalize, Subject, switchMap, takeUntil } from 'rxjs';
+import { KcShellBridgeService, KcShellMessageType } from '../../core';
 import { AuthErrorKeys } from '../shared/auth-error-keys.constants';
 import { authFailure } from '../shared/auth-failure.helper';
 import { AuthErrorText } from '../shared/auth-error-text.interface';
@@ -36,7 +37,15 @@ export class KcSignInCardComponent {
   private readonly api = inject(DataAuthService);
   private readonly session = inject(SessionStateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly signedOutByShell = new Subject<void>();
   protected readonly needsCode = computed(() => this.codeAsked() || this.session.state()?.secondFactorRequired === true);
+
+  constructor() {
+    const forget = inject(KcShellBridgeService).onMessage((message) => {
+      if (message.type === KcShellMessageType.SIGNED_OUT) this.signedOutByShell.next();
+    });
+    this.destroyRef.onDestroy(forget);
+  }
 
   protected toggleRecoveryCode(): void {
     this.useRecoveryCode.update((value) => !value);
@@ -51,6 +60,7 @@ export class KcSignInCardComponent {
       .signIn(this.request())
       .pipe(
         switchMap(() => this.session.load()),
+        takeUntil(this.signedOutByShell),
         finalize(() => {
           this.busy.set(false);
           this.password.set('');

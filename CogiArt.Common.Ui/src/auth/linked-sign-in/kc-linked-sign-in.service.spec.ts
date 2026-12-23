@@ -235,12 +235,12 @@ describe('KcLinkedSignInService', () => {
     const running = service.open();
     await answerStart(context.http);
 
-    service.signedOut();
+    service.signOutStarted();
+    service.signOutEnded();
     await post(context.shell, { type: 'sign-in-result', status: 'done', release: RELEASE });
     context.http.expectNone(FINISH_URL);
     await service.open();
     await service.afterUnauthorized();
-    await service.retryQuietly();
     context.http.expectNone(START_URL);
 
     expect(await running).toBe(false);
@@ -253,8 +253,8 @@ describe('KcLinkedSignInService', () => {
 
   it('retries quietly again once the sign-out was reported, so a later sign-in at the source opens the bar', async () => {
     create();
-    service.signedOut();
-    service.signOutReported();
+    service.signOutStarted();
+    service.signOutEnded();
     await service.open();
     await service.afterUnauthorized();
     context.http.expectNone(START_URL);

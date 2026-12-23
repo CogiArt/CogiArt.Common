@@ -8,9 +8,10 @@
  * @param pending - A visible request waits for the person to sign in
  * @param start - Begin to answer the shell
  * @param signedIn - The person signed in without a new document
+ * @param drop - A sign-out: the running approve call is aborted, nothing of an earlier request is answered any more
  */
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject, takeUntil } from 'rxjs';
 import { HttpStatus, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus, statusOf } from '../../core';
 import { KC_SHELL_REF_PARAM, KC_SHELL_SIGN_IN_RESULT_PATH, KC_SHELL_STATUS_PARAM } from '../../core/shell/kc-shell-bridge.constants';
 import { isSignInRelease } from '../../core/shell/kc-shell-sign-in-value.helper';
@@ -25,7 +26,9 @@ export class KcSignInAnswerService {
   private readonly api = inject(DataLinkedSignInService);
   private readonly waiting = signal<SignInRequestMessage | null>(null);
   private readonly taken = new Set<string>();
+  private readonly aborted = new Subject<void>();
   private active = false;
+  private generation = 0;
   private signIns = 0;
 
   readonly pending = computed(() => this.waiting() !== null);
@@ -48,8 +51,14 @@ export class KcSignInAnswerService {
     void this.approve(request);
   }
 
+  drop(): void {
+    this.generation++;
+    this.aborted.next();
+    this.waiting.set(null);
+  }
+
   private receive(message: KcShellMessage): void {
-    if (message.type === KcShellMessageType.SIGNED_OUT) this.waiting.set(null);
+    if (message.type === KcShellMessageType.SIGNED_OUT) this.drop();
     if (message.type !== KcShellMessageType.SIGN_IN_REQUEST || !this.active || this.taken.has(message.ref)) return;
     this.taken.add(message.ref);
     if (message.mode === KcShellSignInMode.VISIBLE) this.waiting.set(null);
@@ -58,7 +67,9 @@ export class KcSignInAnswerService {
 
   private async approve(message: SignInRequestMessage): Promise<void> {
     const signInsBefore = this.signIns;
+    const generation = this.generation;
     const approval = await this.ask(message.request);
+    if (generation !== this.generation) return;
     if (approval.status === KcShellSignInStatus.DONE && isSignInRelease(approval.release)) {
       this.reply(message.ref, KcShellSignInStatus.DONE, approval.release);
     } else if (approval.status !== KcShellSignInStatus.SIGNED_OUT) {
@@ -74,7 +85,7 @@ export class KcSignInAnswerService {
 
   private async ask(request: string): Promise<KcSignInApproval> {
     try {
-      return await firstValueFrom(this.api.approve(request));
+      return await firstValueFrom(this.api.approve(request).pipe(takeUntil(this.aborted)));
     } catch (error) {
       const signedOut = statusOf(error) === HttpStatus.UNAUTHORIZED;
       return { status: signedOut ? KcShellSignInStatus.SIGNED_OUT : KcShellSignInStatus.REFUSED };
