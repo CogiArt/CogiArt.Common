@@ -1,7 +1,8 @@
 /// For an app that keeps its own tokens and themes: the one file it loads beside them, after its other global styles. It brings the
 /// role colours, the action colours, the shared rules of buttons, search, icon commands, accents, card buttons, chips and the looks
-/// of kc-shared-looks.scss. It overrides no token of the app and adds only the one the frame needs beyond the usual app set. The app takes its
-/// own copies of these partials out.
+/// of kc-shared-looks.scss. Of the app's tokens only the role colours change: kc-role-tokens.scss sets the role stripes (and fills) of
+/// every theme. Beside them it adds the one token the frame needs beyond the usual app set. The app takes its own copies of these
+/// partials out, also the ones a component includes.
 @use "kc-role-tokens.scss";
 @use "kc-action-tokens.scss";
 @use "standard-search-input.scss";
@@ -30,8 +31,14 @@ body .modal .save-btn-ok {
   background-color: var(--kcActionFill);
   color: var(--kcActionText);
 
+  &:focus:not(:disabled) {
+    background-color: var(--kcActionFill);
+    color: var(--kcActionText);
+  }
+
   &:hover:not(:disabled) {
     background-color: var(--kcActionHover);
+    color: var(--kcActionText);
   }
 }
 
@@ -40,7 +47,13 @@ body .modal .edit-btn {
   background-color: var(--kcAddFill);
   color: var(--kcAddText);
 
+  &:focus:not(:disabled) {
+    background-color: var(--kcAddFill);
+    color: var(--kcAddText);
+  }
+
   &:hover:not(:disabled) {
     background-color: var(--kcAddHover);
+    color: var(--kcAddText);
   }
 }

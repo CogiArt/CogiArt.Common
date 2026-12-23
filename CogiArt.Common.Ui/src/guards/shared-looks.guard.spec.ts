@@ -43,7 +43,7 @@ describe('the looks every app shares', () => {
     },
   );
 
-  it('brings an app with its own tokens everything in one file, without defining tokens of the app', () => {
+  it('brings an app with its own tokens everything in one file, which itself defines no token but the search placeholder', () => {
     const adopt = read(...STYLES, 'kc-adopt.scss');
 
     for (const file of ['kc-role-tokens', 'kc-action-tokens', 'standard-search-input', 'standard-button', 'standard-chip', 'kc-shared-looks']) {
