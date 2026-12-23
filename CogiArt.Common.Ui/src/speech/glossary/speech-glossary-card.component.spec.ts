@@ -85,6 +85,18 @@ describe('SpeechGlossaryCardComponent', () => {
   });
 
   describe('the card', () => {
+    it('lists the names of a linked app read-only and marks own entries it replaces', async () => {
+      await create({
+        builtIn: [],
+        own: [{ id: '1', term: 'Ada', mishearings: ['Aida'], overridden: true }],
+        shared: [{ term: 'Ada', mishearings: ['Eder'] }],
+      });
+
+      expect(host.querySelectorAll('#kc-glossary-shared li').length).toBe(1);
+      expect(host.querySelectorAll('#kc-glossary-shared button').length).toBe(0);
+      expect(textOf(host.querySelector('#kc-glossary-list .entry-overridden'))).toContain('linked app');
+    });
+
     it('has the title, the intro, the built-in names in one line and the own entries', async () => {
       await create();
 

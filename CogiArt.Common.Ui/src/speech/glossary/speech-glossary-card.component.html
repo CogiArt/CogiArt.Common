@@ -64,6 +64,9 @@
                   @if (entry.mishearings.length > 0) {
                     <span class="entry-mishearings">{{ mishearingsOf(entry) }}</span>
                   }
+                  @if (entry.overridden) {
+                    <span class="form-text entry-overridden">{{ 'settings.speech.glossary.overridden' | translate }}</span>
+                  }
                 </div>
                 <div class="entry-commands">
                   <button
@@ -89,6 +92,24 @@
                   </button>
                 </div>
               }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    @if (page.glossary()?.shared; as shared) {
+      @if (shared.length > 0) {
+        <p class="form-text" id="kc-glossary-shared-title">{{ 'settings.speech.glossary.shared' | translate }}</p>
+        <ul class="entry-list" id="kc-glossary-shared" aria-labelledby="kc-glossary-shared-title">
+          @for (entry of shared; track entry.term) {
+            <li class="entry-row">
+              <div class="entry-text">
+                <strong class="entry-term">{{ entry.term }}</strong>
+                @if (entry.mishearings.length > 0) {
+                  <span class="entry-mishearings">{{ mishearingsOf(entry) }}</span>
+                }
+              </div>
             </li>
           }
         </ul>

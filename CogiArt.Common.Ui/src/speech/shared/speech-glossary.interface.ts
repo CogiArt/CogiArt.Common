@@ -6,4 +6,5 @@ import { SpeechGlossaryEntry } from './speech-glossary-entry.interface';
 export interface SpeechGlossary {
   readonly builtIn: readonly SpeechGlossaryBuiltInEntry[];
   readonly own: readonly SpeechGlossaryEntry[];
+  readonly shared?: readonly SpeechGlossaryBuiltInEntry[];
 }

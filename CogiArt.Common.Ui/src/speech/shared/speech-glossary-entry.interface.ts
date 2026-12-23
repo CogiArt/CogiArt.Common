@@ -4,4 +4,5 @@ export interface SpeechGlossaryEntry {
   readonly id: string;
   readonly term: string;
   readonly mishearings: readonly string[];
+  readonly overridden?: boolean;
 }

@@ -103,7 +103,7 @@ export class SpeechGlossaryCardComponent implements OnInit {
     return this.draftTerm() !== (stored?.term ?? '') || this.draftMishearings() !== mishearings;
   }
 
-  protected mishearingsOf(entry: SpeechGlossaryEntry): string {
+  protected mishearingsOf(entry: { readonly mishearings: readonly string[] }): string {
     return joinMishearings(entry.mishearings);
   }
 
