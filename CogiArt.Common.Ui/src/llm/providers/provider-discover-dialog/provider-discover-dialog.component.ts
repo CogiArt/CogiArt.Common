@@ -73,12 +73,17 @@ import { COMMON_SAVED_KEY, KC_LLM_WEB_SEARCH, KC_NOTIFIER, KcIconCommandDirectiv
 import { KcExplanationComponent } from '../../../core/explanation';
 import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
+import { KcStepUpFormComponent } from '../../../auth/step-up/kc-step-up-form.component';
+import { ProviderStepUpService } from '../step-up/provider-step-up.service';
+
 const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 
 @Component({
   selector: 'kc-llm-provider-discover-dialog',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcExplanationComponent, KcIconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, KcExplanationComponent, KcIconCommandDirective, KcStepUpFormComponent],
+  providers: [ProviderStepUpService],
   templateUrl: './provider-discover-dialog.component.html',
   styleUrl: './provider-discover-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,6 +96,8 @@ export class KcLlmProviderDiscoverDialogComponent {
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
   readonly activeModal = inject(NgbActiveModal);
+  readonly stepUp = inject(ProviderStepUpService);
+  private waiting: readonly ProviderCandidate[] = [];
   private readonly webSearchProviders = inject(KC_LLM_WEB_SEARCH);
   readonly webSearchOffered = this.webSearchProviders.length > 0;
 
@@ -205,12 +212,35 @@ export class KcLlmProviderDiscoverDialogComponent {
     if (this.busy() || this.searching() || this.finished()) return;
     const chosen = this.candidates().filter((candidate) => this.isSelectable(candidate) && this.isSelected(candidate.providerId));
     if (chosen.length === 0) return;
+    this.import(chosen);
+  }
+
+  steppedUp(): void {
+    const remaining = this.waiting;
+    this.waiting = [];
+    if (remaining.length > 0 && !this.busy()) this.import(remaining);
+  }
+
+  private import(chosen: readonly ProviderCandidate[]): void {
+    this.stepUp.close();
+    this.searchErrorKey.set(null);
     this.busy.set(true);
     const subscription = this.page.importProviders(chosen).subscribe({
-      next: (result) => this.results.update((list) => [...list, result]),
+      next: (result) => {
+        if (result.freshSignInRequired) {
+          this.waiting = chosen.slice(chosen.findIndex((candidate) => candidate.providerId === result.providerId));
+          return;
+        }
+        this.results.update((list) => [...list, result]);
+      },
       complete: () => {
         this.busy.set(false);
-        this.finish();
+        if (this.waiting.length === 0) {
+          this.finish();
+          return;
+        }
+        this.searchErrorKey.set(AuthErrorKeys.FRESH_SIGN_IN);
+        this.stepUp.offer();
       },
     });
     this.destroyRef.onDestroy(() => subscription.unsubscribe());

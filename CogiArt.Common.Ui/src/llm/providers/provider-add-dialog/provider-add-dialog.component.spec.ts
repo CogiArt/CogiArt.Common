@@ -11,6 +11,7 @@ import { expectPasswordManagerOptOut, expectUsernameHint } from '../username-hin
 import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderAddDialogComponent } from './provider-add-dialog.component';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../../auth/shared/auth-routes.constants';
 import { KcUnsavedInputService } from '../../../core';
 
 const SECRET_KEY = 'sk-secret-value-12345';
@@ -796,5 +797,46 @@ describe('KcLlmProviderAddDialogComponent', () => {
         expect(textOf(host)).not.toContain(SENTENCE);
       },
     );
+  });
+
+  describe('a save that needs a fresh sign-in', () => {
+    const refuse = async (): Promise<void> => {
+      await fillRequired();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      await submit();
+      createRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+    };
+
+    it('keeps the inputs, asks for the confirmation and saves again with the same key', async () => {
+      await open();
+      await refuse();
+
+      expect(keyField().value).toBe(SECRET_KEY);
+      expect(idField().value).toBe('my-ai');
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'owner-password');
+      await settle(fixture);
+      field<HTMLButtonElement>('kc-step-up-submit').click();
+      http.expectOne('/api/session/step-up').flush(null, NO_CONTENT);
+      await settle(fixture);
+
+      const repeated = createRequest();
+      expect(repeated.request.body.apiKey).toBe(SECRET_KEY);
+      repeated.flush(null, NO_CONTENT);
+      await settle(fixture);
+      flushReloads();
+      expect(activeModal.close).toHaveBeenCalled();
+    });
+
+    it('forgets the kept key on cancel', async () => {
+      await open();
+      await refuse();
+
+      field<HTMLButtonElement>('kc-provider-add-cancel').click();
+
+      expect(fixture.componentInstance.apiKey()).toBe('');
+    });
   });
 });

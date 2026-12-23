@@ -31,6 +31,8 @@
  * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
  * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
+ * A save the API refuses for want of a fresh sign-in shows the step-up form below the dialog form; the typed key stays in its
+ * field for this case only, and a confirmed step-up saves again.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -53,13 +55,18 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
 import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
+import { KcStepUpFormComponent } from '../../../auth/step-up/kc-step-up-form.component';
+import { ProviderStepUpService } from '../step-up/provider-step-up.service';
+
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-plain-http';
 
 @Component({
   selector: 'kc-llm-provider-edit-dialog',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, KcPasswordInputComponent, KcUsernameHintComponent, KcExplanationComponent],
+  imports: [TranslateModule, KcPasswordInputComponent, KcUsernameHintComponent, KcExplanationComponent, KcStepUpFormComponent],
+  providers: [ProviderStepUpService],
   templateUrl: './provider-edit-dialog.component.html',
   styleUrl: './provider-edit-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,6 +78,7 @@ export class KcLlmProviderEditDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly activeModal = inject(NgbActiveModal);
+  readonly stepUp = inject(ProviderStepUpService);
 
   readonly keyMaxLength = LlmLimits.API_KEY_MAX_LENGTH;
   readonly addressMaxLength = LlmLimits.BASE_URL_MAX_LENGTH;
@@ -159,6 +167,16 @@ export class KcLlmProviderEditDialogComponent {
     }
   }
 
+  steppedUp(): void {
+    this.submit(new Event('submit'));
+  }
+
+  private keepForRepeat(typedKey: string): void {
+    this.apiKey.set(typedKey);
+    this.keyEmptied.set(false);
+    this.stepUp.offer();
+  }
+
   cancel(): void {
     this.apiKey.set('');
     this.activeModal.dismiss();
@@ -187,8 +205,10 @@ export class KcLlmProviderEditDialogComponent {
     const keySavedFor = form.apiKey.trim() !== '' && !form.clearApiKey ? provider.providerId : null;
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
+    this.stepUp.close();
     this.busy.set(true);
     this.errorKey.set(null);
+    const typedKey = form.apiKey;
     this.page
       .saveProvider(provider, form)
       .pipe(
@@ -197,6 +217,7 @@ export class KcLlmProviderEditDialogComponent {
       )
       .subscribe((outcome) => {
         this.busy.set(false);
+        if (outcome.errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.keepForRepeat(typedKey);
         this.finish(outcome, keySavedFor);
       });
   }

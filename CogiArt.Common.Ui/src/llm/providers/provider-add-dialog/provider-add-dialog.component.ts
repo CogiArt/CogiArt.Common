@@ -26,6 +26,8 @@
  * @param unencryptedKey - The sentence for a typed address with plain http to another computer; null when there is none
  * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
+ * A save the API refuses for want of a fresh sign-in shows the step-up form below the dialog form; the typed key stays in its
+ * field for this case only, and a confirmed step-up saves again.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -45,13 +47,18 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core/forms';
 import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
+import { KcStepUpFormComponent } from '../../../auth/step-up/kc-step-up-form.component';
+import { ProviderStepUpService } from '../step-up/provider-step-up.service';
+
 const ADDRESS_HINT_KEY = 'ai-settings.provider.address-hint-add';
 const ADDRESS_HINT_PLAIN_HTTP_KEY = 'ai-settings.provider.address-hint-add-plain-http';
 
 @Component({
   selector: 'kc-llm-provider-add-dialog',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, KcPasswordInputComponent, KcUsernameHintComponent, KcExplanationComponent],
+  imports: [TranslateModule, KcPasswordInputComponent, KcUsernameHintComponent, KcExplanationComponent, KcStepUpFormComponent],
+  providers: [ProviderStepUpService],
   templateUrl: './provider-add-dialog.component.html',
   styleUrl: './provider-add-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +70,7 @@ export class KcLlmProviderAddDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly activeModal = inject(NgbActiveModal);
+  readonly stepUp = inject(ProviderStepUpService);
 
   readonly idMaxLength = LlmLimits.PROVIDER_ID_MAX_LENGTH;
   readonly nameMaxLength = LlmLimits.PROVIDER_NAME_MAX_LENGTH;
@@ -152,8 +160,10 @@ export class KcLlmProviderAddDialogComponent {
     if (form.apiKey !== '') this.requiresKeyChoice.set(true);
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
+    this.stepUp.close();
     this.busy.set(true);
     this.errorKey.set(null);
+    const typedKey = form.apiKey;
     this.page
       .addProvider(form)
       .pipe(
@@ -162,8 +172,19 @@ export class KcLlmProviderAddDialogComponent {
       )
       .subscribe((outcome) => {
         this.busy.set(false);
+        if (outcome.errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.keepForRepeat(typedKey);
         this.finish(outcome, keySavedFor);
       });
+  }
+
+  steppedUp(): void {
+    this.submit(new Event('submit'));
+  }
+
+  private keepForRepeat(typedKey: string): void {
+    this.apiKey.set(typedKey);
+    this.keyEmptied.set(false);
+    this.stepUp.offer();
   }
 
   /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */

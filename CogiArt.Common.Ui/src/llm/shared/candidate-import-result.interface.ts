@@ -14,4 +14,6 @@ export interface CandidateImportResult {
   readonly errorKey: string | null;
   readonly sessionEnded: boolean;
   readonly apiUnreachable: boolean;
+  /** The series stopped here: the owner confirms the sign-in first. */
+  readonly freshSignInRequired?: boolean;
 }

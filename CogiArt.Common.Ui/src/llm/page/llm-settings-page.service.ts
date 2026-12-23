@@ -63,6 +63,8 @@
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { catchError, concatMap, defer, EMPTY, filter, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
 import { LlmLimits } from '../shared/llm-limits.constants';
 import { errorKeyFor, HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf, WriteResult } from '../../core';
@@ -271,7 +273,7 @@ export class LlmSettingsPageService {
           if (result.apiUnreachable) apiUnreachable = true;
           if (result.sessionEnded) sessionEnded = true;
         }),
-        takeWhile((result) => !result.sessionEnded, true),
+        takeWhile((result) => !result.sessionEnded && !result.freshSignInRequired, true),
         tap({ complete: () => (sessionEnded ? undefined : this.fetchModels(readyIds)) }),
         finalize(() => {
           if (created > 0) this.reloadProvidersAndModels();
@@ -391,12 +393,14 @@ export class LlmSettingsPageService {
           errorKey: sessionEnded ? null : errorKey,
           sessionEnded,
           apiUnreachable: status === HttpStatus.UNREACHABLE,
+          ...(errorKey === AuthErrorKeys.FRESH_SIGN_IN ? { freshSignInRequired: true } : {}),
         });
       }),
     );
   }
 
   private lockErrorKey(error: unknown, status: number): string | null {
+    if (authFailure(error).freshSignInRequired) return AuthErrorKeys.FRESH_SIGN_IN;
     const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
     const key = providerLockErrorKey(status, body);
     if (key === null) return managedElsewhereErrorKey(status, body);
