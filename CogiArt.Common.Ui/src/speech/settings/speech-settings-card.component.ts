@@ -7,8 +7,9 @@
  * change is saved at once. The engine is saved as soon as it is chosen (the model the same way; until a newly chosen one is loaded a hint says that Parakeet stands in), one save at a time (the select is busy and disabled while it
  * runs); a refusal puts the select back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app
  * offers one) and reloads the settings and the state. The
- * slider of the speech pause (the silence that ends a recording of the assistant microphone) is a preference of this browser, not
- * of the server: it is stored when the slider is let go, never per step. When Klacks.Stt does not answer, the state says in words
+ * slider of the speech pause (the silence that ends a recording of the assistant microphone) is stored at the server and in this
+ * browser when the slider is let go, never per step. While the settings come from a linked app (managed) every control is read-only
+ * and a note says so; when that app recognises speech locally and this device has no local service, the card says that speech input is off. When Klacks.Stt does not answer, the state says in words
  * that the speech recognition is not running and how the app starts it (speech.status.unreachable, a text of the app). The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
  * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
@@ -22,7 +23,7 @@
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -75,6 +76,10 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected readonly cloudChosen = computed(() => CLOUD_RECOGNITION_MODELS.some((model) => model.id === this.page.settings()?.recognitionModel));
 
+  constructor() {
+    effect(() => this.preferences.adopt(this.page.settings()?.pauseMs));
+  }
+
   ngOnInit(): void {
     this.page.load();
   }
@@ -123,6 +128,10 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected savePause(value: string): void {
     this.preferences.setPauseMs(Number(value));
+    const stored = this.page.settings();
+    if (stored !== null && stored.managed !== true) {
+      this.save({ engine: stored.engine, pauseMs: clampPauseMs(Number(value)) }, () => undefined);
+    }
   }
 
   private save(request: UpdateSpeechSettingsRequest, revert: () => void): void {

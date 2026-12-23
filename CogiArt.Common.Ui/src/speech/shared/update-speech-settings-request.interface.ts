@@ -10,4 +10,5 @@ export interface UpdateSpeechSettingsRequest {
   readonly aiCorrection?: boolean;
   readonly cleanup?: boolean;
   readonly recognitionModel?: RecognitionModelId;
+  readonly pauseMs?: number;
 }

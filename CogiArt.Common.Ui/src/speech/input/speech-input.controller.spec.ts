@@ -51,6 +51,7 @@ describe('SpeechInputController', () => {
     bargeIn: WritableSignal<boolean>;
     talkMode: WritableSignal<boolean>;
     switchTalkMode: ReturnType<typeof vi.fn>;
+    adopt: ReturnType<typeof vi.fn>;
   };
   let onBlock: (rms: number, blockMs: number) => void;
   let storage: { read: ReturnType<typeof vi.fn> };
@@ -129,6 +130,7 @@ describe('SpeechInputController', () => {
       pauseMs: signal(1000),
       bargeIn: signal(false),
       talkMode: signal(false),
+      adopt: vi.fn(),
       switchTalkMode: vi.fn(async (on: boolean) => {
         preferences.talkMode.set(on);
         return 'ok';

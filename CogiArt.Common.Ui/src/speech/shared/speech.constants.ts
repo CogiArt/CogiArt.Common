@@ -34,6 +34,7 @@ export const SpeechReason = {
   UNREACHABLE: 'Unreachable',
   REFUSED: 'Refused',
   CLOUD_KEY_MISSING: 'CloudKeyMissing',
+  NO_LOCAL_SERVICE: 'NoLocalService',
 } as const;
 
 export const SpeechFailureKind = {

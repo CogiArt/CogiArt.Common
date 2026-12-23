@@ -16,4 +16,7 @@ export interface SpeechSettings {
   readonly usableCloudModels: readonly RecognitionModelId[];
   readonly localModelsAvailable?: boolean;
   readonly postProcessMerged?: boolean;
+  readonly pauseMs?: number | null;
+  readonly managed?: boolean;
+  readonly localServiceMissing?: boolean;
 }

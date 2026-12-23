@@ -197,6 +197,7 @@ export class SpeechInputController {
     this.statusRequest = this.api.status().subscribe({
       next: (status) => {
         this.statusValue.set(status);
+        this.preferences.adopt(status.pauseMs);
         this.markLocalDown(status.reason === SpeechReason.UNREACHABLE);
       },
       error: () => {

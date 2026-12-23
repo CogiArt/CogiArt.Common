@@ -9,4 +9,5 @@ export interface SpeechStatus {
   readonly ready: boolean;
   readonly reason: SpeechReasonName | null;
   readonly chosenModel: SpeechModelInstallStateName;
+  readonly pauseMs?: number | null;
 }

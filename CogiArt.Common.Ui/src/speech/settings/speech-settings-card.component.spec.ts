@@ -86,6 +86,24 @@ describe('SpeechSettingsCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  describe('settings of a linked app', () => {
+    it('are shown read-only with the pause of the source', async () => {
+      await create({ ...LOCAL, managed: true, pauseMs: 900 });
+
+      const controls = Array.from(host.querySelectorAll<HTMLInputElement>('select, input'));
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.every((control) => control.disabled)).toBe(true);
+      expect(host.querySelector<HTMLInputElement>('#kc-speech-pause')?.value).toBe('900');
+      expect(textOf(host.querySelector('#kc-speech-managed'))).toContain('linked app');
+    });
+
+    it('say that speech input is off when this device has no local service', async () => {
+      await create({ ...LOCAL, engine: 'None', managed: true, localServiceMissing: true });
+
+      expect(textOf(host.querySelector('#kc-speech-local-missing'))).toContain('off');
+    });
+  });
+
   describe('the card', () => {
     it('has the title, one sentence on privacy and no browser engine', async () => {
       await create();
@@ -611,7 +629,7 @@ describe('SpeechSettingsCardComponent', () => {
       expect(textOf(field('kc-speech-pause-hint'))).toContain('this browser only');
     });
 
-    it('stores the pause in this browser when the slider is let go, without a request', async () => {
+    it('stores the pause in this browser and at the server when the slider is let go', async () => {
       await create();
       const slider = field<HTMLInputElement>('kc-speech-pause');
 
@@ -625,7 +643,12 @@ describe('SpeechSettingsCardComponent', () => {
       await settle(fixture);
 
       expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBe('1800');
-      http.expectNone((request) => request.method === 'PUT');
+      const request = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
+      expect(request.request.body).toEqual({ engine: 'LocalStt', pauseMs: 1800 });
+      request.flush(null, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, pauseMs: 1800 });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
     });
 
     it('starts from the pause stored in this browser', async () => {

@@ -45,6 +45,13 @@ export class SpeechInputPreferencesService {
     this.storage.write(PAUSE_KEY, `${pauseMs}`);
   }
 
+  /** Takes the pause the server holds; null or absent keeps the one of this browser. */
+  adopt(serverPauseMs: number | null | undefined): void {
+    if (typeof serverPauseMs === 'number') {
+      this.pause.set(clampPauseMs(serverPauseMs));
+    }
+  }
+
   async switchBargeIn(on: boolean): Promise<boolean> {
     const run = ++this.switchRun;
     const allowed = !on || (await this.access.probe(null)) === MICROPHONE_ALLOWED;

@@ -45,4 +45,5 @@ export const SpeechStatusKeys = {
   REFUSED: 'speech.status.refused',
   CLOUD_READY: 'speech.status.cloud-ready',
   CLOUD_KEY_MISSING: 'speech.status.cloud-key-missing',
+  NO_LOCAL_SERVICE: 'speech.status.no-local-service',
 } as const;

@@ -27,7 +27,15 @@
       </div>
     }
 
+    @if (page.settings()?.managed) {
+      <p class="note managed-note" id="kc-speech-managed" role="status">{{ 'settings.speech.managed' | translate }}</p>
+    }
+    @if (page.settings()?.localServiceMissing) {
+      <p class="alert alert-warning" id="kc-speech-local-missing" role="alert">{{ 'settings.speech.local-missing' | translate }}</p>
+    }
+
     @if (page.settings(); as stored) {
+      @let managed = stored.managed === true;
       <div class="field">
         <label class="form-label" for="kc-speech-engine">{{ 'settings.speech.engine' | translate }}</label>
         <select
@@ -36,7 +44,7 @@
           name="speech-engine"
           #engineSelect
           aria-describedby="kc-speech-engine-hint kc-speech-error"
-          [disabled]="busy()"
+          [disabled]="busy() || managed"
           [attr.aria-busy]="busy()"
           (change)="onEngine(engineSelect)"
         >
@@ -57,7 +65,7 @@
             name="speech-model"
             #modelSelect
             aria-describedby="kc-speech-model-hint kc-speech-model-state kc-speech-error"
-            [disabled]="busy()"
+            [disabled]="busy() || managed"
             [attr.aria-busy]="busy()"
             (change)="onModel(modelSelect)"
           >
@@ -109,7 +117,7 @@
           id="kc-speech-ai-correction"
           name="speech-ai-correction"
           [checked]="stored.aiCorrection"
-          [disabled]="busy()"
+          [disabled]="busy() || managed"
           [attr.aria-busy]="busy()"
           [attr.aria-describedby]="merged ? 'kc-speech-post-process-note kc-speech-ai-correction-hint kc-speech-error' : 'kc-speech-ai-correction-hint kc-speech-error'"
           (change)="onAiCorrection(aiCorrection)"
@@ -138,7 +146,7 @@
             id="kc-speech-cleanup"
             name="speech-cleanup"
             [checked]="stored.cleanup"
-            [disabled]="busy() || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
+            [disabled]="busy() || managed || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
             [attr.aria-busy]="busy()"
             aria-describedby="kc-speech-cleanup-hint kc-speech-cleanup-state kc-speech-error"
             (change)="onCleanup(cleanup)"
@@ -176,6 +184,7 @@
           [max]="pauseLimits.MAX_MS"
           [step]="pauseLimits.STEP_MS"
           [value]="pauseMs()"
+          [disabled]="page.settings()?.managed === true"
           [attr.aria-valuetext]="'settings.speech.pause-value' | translate: pauseParams()"
           aria-describedby="kc-speech-pause-hint"
           (input)="previewPause(pauseInput.value)"
