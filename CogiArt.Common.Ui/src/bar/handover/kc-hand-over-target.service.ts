@@ -10,6 +10,7 @@
  */
 import { inject, Injectable } from '@angular/core';
 import { KcShellBridgeService, KcShellHandOverStatus, KcShellMessage, KcShellMessageType } from '../../core';
+import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
 import { runsText } from '../provenance/kc-bar-run-text.helper';
 import {
   KC_HANDOVER_COMMIT_TIMEOUT_MS,
@@ -28,6 +29,7 @@ import { KcHandOverService } from './kc-hand-over.service';
 export class KcHandOverTargetService {
   private readonly bridge = inject(KcShellBridgeService);
   private readonly source = inject(KcHandOverService);
+  private readonly appearance = inject(KcShellAppearanceService);
   private receiver: KcHandOverReceiver | null = null;
   private waiting: KcHandOver | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;

@@ -7,8 +7,10 @@
  * @param KC_SHELL_CONTRACT_PROPERTY - Name of the property of the marker object that carries the contract version
  * @param KC_SHELL_MIN_CONTRACT - Lowest contract version a page accepts as a valid marker
  * @param KC_SHELL_SWITCHES_ROLE_PROPERTY - Name of the property that is true when the shell can switch the role on request
+ * @param KC_SHELL_APPEARANCE_PROPERTY - Name of the property that is true when the shell shares theme and language between the apps
  */
 export const KC_SHELL_MARKER = '__KC_SHELL__';
 export const KC_SHELL_CONTRACT_PROPERTY = 'contract';
 export const KC_SHELL_MIN_CONTRACT = 1;
 export const KC_SHELL_SWITCHES_ROLE_PROPERTY = 'switchesRole';
+export const KC_SHELL_APPEARANCE_PROPERTY = 'appearance';

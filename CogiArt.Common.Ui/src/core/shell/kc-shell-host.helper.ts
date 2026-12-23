@@ -3,10 +3,11 @@
 /**
  * Reads the contract version of the client shell from a window-like object, or null when the page is not hosted by a shell.
  * Valid only when the marker global is an object whose contract is an integer of at least KC_SHELL_MIN_CONTRACT; never throws.
- * kcShellSwitchesRole says whether a valid marker also announces that the shell switches the role on request.
+ * kcShellSwitchesRole says whether a valid marker also announces that the shell switches the role on request, kcShellSharesAppearance
+ * whether it announces that it shares theme and language between the apps.
  * @param view - The window (or a stand-in) to read the marker from; null or undefined means no window
  */
-import { KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
+import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
 
 export function kcShellContract(view: object | null | undefined): number | null {
   try {
@@ -20,12 +21,20 @@ export function kcShellContract(view: object | null | undefined): number | null 
   }
 }
 
-export function kcShellSwitchesRole(view: object | null | undefined): boolean {
+function announces(view: object | null | undefined, property: string): boolean {
   try {
     if (kcShellContract(view) === null) return false;
     const marker = Reflect.get(view as object, KC_SHELL_MARKER) as object;
-    return Reflect.get(marker, KC_SHELL_SWITCHES_ROLE_PROPERTY) === true;
+    return Reflect.get(marker, property) === true;
   } catch {
     return false;
   }
+}
+
+export function kcShellSwitchesRole(view: object | null | undefined): boolean {
+  return announces(view, KC_SHELL_SWITCHES_ROLE_PROPERTY);
+}
+
+export function kcShellSharesAppearance(view: object | null | undefined): boolean {
+  return announces(view, KC_SHELL_APPEARANCE_PROPERTY);
 }

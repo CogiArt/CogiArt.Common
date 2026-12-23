@@ -8,12 +8,14 @@
  * @param showNew - True shows the bin command that asks for a new conversation
  * @param cleared - The new-conversation command was used
  * @param closed - The close cross was used, or Escape was pressed inside the panel outside an input-method composition
+ * Inside a client shell that shares the appearance the panel listens to it and shows the shell's theme and language.
  * The scroll area follows new content to its end as long as the person has not scrolled up by more than KC_PANEL_FOLLOW_THRESHOLD pixels; scrolling back near the end follows again.
  */
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, input, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
+import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
 import { COMMAND_ICONS, KcIconCommandDirective } from '../../core';
 import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { KC_BAR_ROLE_STYLES } from '../kc-bar-role.constants';
@@ -55,6 +57,7 @@ export class KcPanelFrameComponent {
   private following = true;
 
   constructor() {
+    inject(KcShellAppearanceService).listenOnly();
     effect((onCleanup) => {
       const scroll = this.scrollRef().nativeElement;
       const observer = new MutationObserver(() => this.followEnd());

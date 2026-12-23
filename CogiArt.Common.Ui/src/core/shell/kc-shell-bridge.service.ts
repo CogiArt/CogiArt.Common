@@ -10,13 +10,16 @@
  * @param self - The role of this page's app as the shell last named it, or null before the first roles message
  * @param roles - The installed apps as the shell last listed them, or null before the first roles message
  * @param switchesRole - The shell announced that it switches the role on request
- * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell
+ * @param sharesAppearance - The shell announced that it shares theme and language between the apps
+ * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell. navigate needs start;
+ *   signal also works in a window that does not listen
+ * @param run - Given to afterListen: runs once the shell was told that this page listens, never in the same task as that
  * @param listener - Receives every known message until the returned function is called
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from './kc-keep-page.service';
-import { kcShellContract, kcShellSwitchesRole } from './kc-shell-host.helper';
+import { kcShellContract, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
@@ -39,6 +42,8 @@ export class KcShellBridgeService {
   private readonly keptPage = inject(KcKeepPageService);
   private readonly listeners = new Set<MessageListener>();
   private readonly started = signal(false);
+  private readonly waitingForListen: (() => void)[] = [];
+  private announced = false;
   private readonly selfValue = signal<KcShellRoleName | null>(null);
   private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
 
@@ -51,11 +56,24 @@ export class KcShellBridgeService {
     if (this.started() || webview === null) return;
     webview.addEventListener(KC_SHELL_MESSAGE_EVENT, (event) => this.receive((event as MessageEvent).data));
     this.started.set(true);
-    setTimeout(() => this.navigate(KC_SHELL_LISTEN_PATH), KC_SHELL_LISTEN_DELAY_MS);
+    setTimeout(() => {
+      this.navigate(KC_SHELL_LISTEN_PATH);
+      this.announced = true;
+      this.waitingForListen.splice(0).forEach((run) => this.later(run));
+    }, KC_SHELL_LISTEN_DELAY_MS);
+  }
+
+  afterListen(run: () => void): void {
+    if (this.announced) this.later(run);
+    else this.waitingForListen.push(run);
   }
 
   requestRoles(): void {
     this.navigate(KC_SHELL_ROLES_PATH);
+  }
+
+  sharesAppearance(): boolean {
+    return this.webview() !== null && kcShellSharesAppearance(this.view);
   }
 
   switchesRole(): boolean {
@@ -63,7 +81,11 @@ export class KcShellBridgeService {
   }
 
   navigate(path: string): void {
-    if (this.started()) this.keptPage.run(() => this.view?.location.assign(path));
+    if (this.started()) this.signal(path);
+  }
+
+  signal(path: string): void {
+    if (this.webview() !== null) this.keptPage.run(() => this.view?.location.assign(path));
   }
 
   origin(): string {
@@ -73,6 +95,10 @@ export class KcShellBridgeService {
   onMessage(listener: MessageListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  private later(run: () => void): void {
+    setTimeout(run, KC_SHELL_LISTEN_DELAY_MS);
   }
 
   private webview(): Webview | null {

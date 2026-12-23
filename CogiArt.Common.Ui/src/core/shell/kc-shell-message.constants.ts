@@ -12,6 +12,7 @@ export const KcShellMessageType = {
   OPEN: 'open',
   OPEN_RESULT: 'open-result',
   SWITCH_RESULT: 'switch-result',
+  APPEARANCE: 'appearance',
 } as const;
 
 export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct' } as const;

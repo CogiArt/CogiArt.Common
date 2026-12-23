@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
+import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
 import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
@@ -27,6 +28,7 @@ const QUERY_OR_FRAGMENT = /[?#]/;
 export class KcSectionJumpService {
   private readonly bridge = inject(KcShellBridgeService);
   private readonly router = inject(Router);
+  private readonly appearance = inject(KcShellAppearanceService);
   private readonly config = inject(KC_SECTIONS_CONFIG);
   private readonly unsavedState = injectKcUnsavedState();
   private readonly notifier = inject(KC_NOTIFIER, { optional: true });

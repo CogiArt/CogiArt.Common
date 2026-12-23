@@ -6,6 +6,7 @@
  * @param contract - Contract version of the marker; null leaves the marker out
  * @param withWebview - False leaves out window.chrome.webview
  * @param switchesRole - Value of the marker's switchesRole property; omitted leaves it out
+ * @param appearance - Value of the marker's appearance property; omitted leaves it out
  * @param documentWithShell - The real document with the fake window as its defaultView, for specs that replace DOCUMENT
  */
 import { KC_SHELL_MARKER } from '../core/shell/kc-shell.constants';
@@ -20,7 +21,7 @@ export interface FakeShell {
   post(data: unknown): void;
 }
 
-export function fakeShell(contract: number | null = 2, withWebview = true, switchesRole?: unknown): FakeShell {
+export function fakeShell(contract: number | null = 2, withWebview = true, switchesRole?: unknown, appearance?: unknown): FakeShell {
   const listeners = new Set<(event: { data: unknown }) => void>();
   const navigations: string[] = [];
   const events: string[] = [];
@@ -39,7 +40,9 @@ export function fakeShell(contract: number | null = 2, withWebview = true, switc
       },
     },
   };
-  if (contract !== null) view[KC_SHELL_MARKER] = Object.freeze(switchesRole === undefined ? { contract } : { contract, switchesRole });
+  if (contract !== null) {
+    view[KC_SHELL_MARKER] = Object.freeze({ contract, ...(switchesRole === undefined ? {} : { switchesRole }), ...(appearance === undefined ? {} : { appearance }) });
+  }
   if (withWebview) {
     view['chrome'] = {
       webview: {

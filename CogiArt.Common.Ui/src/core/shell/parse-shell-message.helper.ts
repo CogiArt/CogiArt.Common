@@ -51,10 +51,12 @@ function runsOf(value: unknown): KcShellRun[] | null {
 
 export function parseShellMessage(data: unknown): KcShellMessage | null {
   if (!isFields(data) || data['kc'] !== KC_SHELL_PROTOCOL) return null;
-  const { type, id, self, from, to, mode, status, page, section, role } = data;
+  const { type, id, self, from, to, mode, status, page, section, role, theme, language } = data;
   switch (type) {
     case KcShellMessageType.FOLDED:
       return { type };
+    case KcShellMessageType.APPEARANCE:
+      return typeof theme === 'string' && typeof language === 'string' ? { type, theme, language } : null;
     case KcShellMessageType.ROLES:
       return isRole(self) && Array.isArray(data['roles']) ? { type, self, roles: data['roles'].flatMap(roleOf) } : null;
     case KcShellMessageType.HANDOVER: {

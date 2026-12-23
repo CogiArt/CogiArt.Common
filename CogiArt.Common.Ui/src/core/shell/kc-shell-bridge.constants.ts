@@ -9,5 +9,6 @@ export const KC_SHELL_MESSAGE_CONTRACT = 2;
 export const KC_SHELL_PROTOCOL = 2;
 export const KC_SHELL_LISTEN_PATH = '/__shell/listen?contract=2';
 export const KC_SHELL_ROLES_PATH = '/__shell/roles';
+export const KC_SHELL_APPEARANCE_PATH = '/__shell/appearance';
 export const KC_SHELL_LISTEN_DELAY_MS = 250;
 export const KC_SHELL_MESSAGE_EVENT = 'message';

@@ -18,6 +18,7 @@ export type KcShellMessage =
   | { readonly type: 'handover-commit'; readonly id: string }
   | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
   | { readonly type: 'folded' }
+  | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
   | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName; readonly top: number }
   | { readonly type: 'open-result'; readonly role: KcShellRoleName; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'switch-result'; readonly to: KcShellRoleName | null; readonly status: 'failed'; readonly reason: string | null };

@@ -12,7 +12,10 @@
  * by the next load instead of being replaced by the server's older value. The queues keep their state across a sign-out, which is
  * right for the one owner of an installation; several members per installation would need a reset at the sign-out.
  * A failed load or write is shown through the app's notifier (KC_NOTIFIER) with the i18n key of its error text, and failures emits the
- * same key; a 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
+ * same key.
+ * Inside a client shell that shares the appearance (KcShellAppearanceService) a choice is also reported to the shell, and a loaded
+ * value only shows while the shell has none of its own; nothing is then written that the owner did not choose here.
+ * A 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
  * (KC_ERROR_HANDLED_BY_APP). The app does not wire failures to its notifier itself.
  * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
  * @param load - Reads the stored values, takes them over or queues the missing ones
@@ -26,6 +29,7 @@ import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
 import { DataPreferencesService } from './data-preferences.service';
 import { OwnerPreferences } from './owner-preferences.interface';
+import { KcShellAppearanceService } from './kc-shell-appearance.service';
 import { PreferenceWriteQueue } from './preference-write-queue';
 
 const LOAD_ERROR_KEY = 'profile.settings.preferences-load-error';
@@ -37,6 +41,7 @@ export class PreferenceSyncService {
   private readonly themeService = inject(ThemeService);
   private readonly languageService = inject(LanguageService);
   private readonly notifier = inject(KC_NOTIFIER);
+  private readonly shared = inject(KcShellAppearanceService);
   private readonly handledByApp = injectErrorHandledByApp();
   private readonly failureKeys = new Subject<string>();
   private loads = 0;
@@ -68,20 +73,32 @@ export class PreferenceSyncService {
   changeTheme(theme: ThemeMode): void {
     this.themeService.setTheme(theme);
     this.themeWrites.enqueue(theme);
+    this.reportChoice();
   }
 
   changeLanguage(language: UiLanguage): void {
     this.languageService.setLanguage(language);
     this.languageWrites.enqueue(language);
+    this.reportChoice();
+  }
+
+  private reportChoice(): void {
+    this.shared.report(this.themeService.theme(), this.languageService.language());
   }
 
   private reconcile(stored: OwnerPreferences, themeMark: number | null, languageMark: number | null): void {
     const theme = THEME_OPTIONS.find((option) => option.value === stored.theme)?.value;
     const language = this.languageService.supported(stored.language);
-    this.themeWrites.adopt(themeMark, stored.theme, theme, this.themeService.theme(), (value) => this.themeService.setTheme(value));
-    this.languageWrites.adopt(languageMark, stored.language, language, this.languageService.language(), (value) =>
-      this.languageService.setLanguage(value),
-    );
+    const adopt = (display: boolean, shared: boolean): void => {
+      this.themeWrites.adopt(themeMark, stored.theme, theme, this.themeService.theme(), (value) => {
+        if (display) this.themeService.setTheme(value);
+      }, shared);
+      this.languageWrites.adopt(languageMark, stored.language, language, this.languageService.language(), (value) => {
+        if (display) this.languageService.setLanguage(value);
+      }, shared);
+    };
+    if (this.shared.follows()) this.shared.offerStored(theme, language, (display) => adopt(display, true));
+    else adopt(true, false);
   }
 
   private report(error: unknown, key: string): void {

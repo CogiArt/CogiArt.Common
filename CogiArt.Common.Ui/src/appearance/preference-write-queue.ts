@@ -8,6 +8,8 @@
  * the write, also when it has already finished); the current value is sent again when the last write failed (the owner's choice
  * wins, also over a value the UI does not know) or the server holds no value yet; a value the server holds and the UI knows is
  * applied; a value the UI does not know (written by a newer version) is otherwise neither shown nor overwritten.
+ * While the client shell shares the appearance (shared), a missing value is not sent, and a failed write sends the owner's last
+ * choice again instead of the value on display, which may be the shell's.
  * @param send - Sends one value to the server
  * @param onFailure - Receives the error of a failed write; the value is sent again by the next load
  * @param markLoad - The mark a load keeps from the moment its request leaves; null while a write is under way
@@ -19,6 +21,7 @@ export class PreferenceWriteQueue<T> {
   private pending = 0;
   private failed = false;
   private queued = 0;
+  private last: T | undefined;
 
   constructor(send: (value: T) => Observable<void>, onFailure: (error: unknown) => void) {
     this.values
@@ -45,13 +48,18 @@ export class PreferenceWriteQueue<T> {
   enqueue(value: T): void {
     this.queued++;
     this.pending++;
+    this.last = value;
     this.values.next(value);
   }
 
-  adopt(mark: number | null, stored: string | null, known: T | undefined, current: T, apply: (value: T) => void): void {
+  adopt(mark: number | null, stored: string | null, known: T | undefined, current: T, apply: (value: T) => void, shared = false): void {
     if (mark === null || this.pending > 0 || this.queued !== mark) return;
-    if (this.failed || stored === null) {
-      this.enqueue(current);
+    if (this.failed) {
+      this.enqueue(shared ? (this.last ?? current) : current);
+      return;
+    }
+    if (stored === null) {
+      if (!shared) this.enqueue(current);
       return;
     }
     if (known !== undefined) apply(known);
