@@ -3,7 +3,8 @@
 /**
  * The frame of the shared input bar: a pill row with a thin border in the role colour and the role icon, grip, fold, the slots the app fills, the app's own field in the
  * default slot (drawn as a pill field over the app's own reset of border and background) and the conversation toggle. It never writes the text of the app's field, moves nothing itself and calls no server;
- * every decision is an output the app handles. The row is exposed through rowElement so the app can measure and place it.
+ * every decision is an output the app handles, with one exception: a text that only asks for another app (kcSwitchCommandTarget) is
+ * not submitted; inside a client shell that can switch, the frame switches to that app and takes the text out of the field. The row is exposed through rowElement so the app can measure and place it.
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
@@ -49,15 +50,18 @@ import { ChangeDetectionStrategy, Component, computed, contentChild, effect, Ele
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellHostService } from '../core';
+import { COMMAND_ICONS, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellBridgeService, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { kcSwitchCommandTarget } from './handover/kc-switch-command.helper';
+import { KcHandOverService } from './handover/kc-hand-over.service';
 import { isCompositionKey } from './kc-bar-composition-key.helper';
 import { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
 import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
+import { KcBarOrigin } from './provenance/kc-bar-origin.constants';
 import { dictationOrigin } from './provenance/dictation-origin.helper';
 import { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 import { KcBarMove } from './kc-bar-move.interface';
@@ -139,6 +143,8 @@ export class KcBarComponent {
   protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
   protected readonly hintShown = computed(() => this.ownSpeechMessage() && this.speech()?.localUnreachable() === true);
   private readonly shellHost = inject(KcShellHostService);
+  private readonly handOver = inject(KcHandOverService);
+  private readonly bridge = inject(KcShellBridgeService);
   protected readonly hintLine = computed(() => this.hintShown() && this.shellHost.isHosted());
   protected readonly speechSettingsOffered = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true }) !== null;
   protected readonly hintCompact = computed(() => this.speechSettingsOffered && (this.fieldDirective()?.kcBarField() ?? '') !== '');
@@ -259,7 +265,7 @@ export class KcBarComponent {
 
   protected send(): void {
     const field = this.fieldDirective();
-    if (field === undefined || !this.canSend() || this.busy()) {
+    if (field === undefined || this.switchByCommand(field) || !this.canSend() || this.busy()) {
       return;
     }
     const runs = field.takeSubmission();
@@ -391,6 +397,25 @@ export class KcBarComponent {
       return;
     }
     this.escaped.emit();
+  }
+
+  private switchByCommand(field: KcBarFieldDirective): boolean {
+    const switchable = this.handOver.switchableRoles();
+    if (switchable.length === 0 || this.handOver.pending()) {
+      return false;
+    }
+    const runs = field.takeSubmission();
+    if (runs.some((run) => run.origin === KcBarOrigin.FOREIGN)) {
+      return false;
+    }
+    const apps = (this.bridge.roles() ?? []).filter((app) => switchable.includes(app.role));
+    const target = kcSwitchCommandTarget(runs.map((run) => run.text).join(''), apps);
+    if (target === null || target === this.bridge.self()) {
+      return false;
+    }
+    field.release(runs);
+    this.handOver.switchTo(target);
+    return true;
   }
 
   private toggleHint(): void {
