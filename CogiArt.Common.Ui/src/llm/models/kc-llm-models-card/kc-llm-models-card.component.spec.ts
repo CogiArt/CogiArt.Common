@@ -266,6 +266,20 @@ describe('KcLlmModelsCardComponent', () => {
       expect(host.querySelector('.default-shared')).toBeNull();
     });
 
+    it('offers another default once the provider of the shared one is switched off', async () => {
+      await open(
+        MODELS,
+        PROVIDERS.map((provider) => ({
+          ...provider,
+          isShared: provider.providerId === MODELS[0].providerId,
+          isEnabled: provider.providerId !== MODELS[0].providerId,
+        })),
+      );
+
+      expect(rows().some((row) => buttonOf(row, 'Use as default') !== undefined)).toBe(true);
+      expect(host.querySelector('.default-shared')).toBeNull();
+    });
+
     it('sends PUT .../default and reloads the models', async () => {
       await open();
 

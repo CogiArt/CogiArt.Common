@@ -98,7 +98,7 @@ export class KcLlmModelsCardComponent {
   }
 
   protected readonly defaultShared = computed(() =>
-    this.page.models().some((model) => model.isDefault && model.isEnabled && this.providerIsShared(model.providerId)),
+    this.page.models().some((model) => model.isDefault && model.isEnabled && this.sharedProviderIsOn(model.providerId)),
   );
   protected readonly defaultTasks = computed(() => this.page.tasks().filter((task) => task.fallbackToDefault !== false));
   protected readonly tasksWithoutOwnModel = computed(() =>
@@ -112,6 +112,10 @@ export class KcLlmModelsCardComponent {
 
   protected providerName(providerId: string): string {
     return this.page.providers().find((provider) => provider.providerId === providerId)?.providerName ?? providerId;
+  }
+
+  private sharedProviderIsOn(providerId: string): boolean {
+    return this.page.providers().some((provider) => provider.providerId === providerId && provider.isShared && provider.isEnabled);
   }
 
   protected providerIsShared(providerId: string): boolean {

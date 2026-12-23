@@ -110,7 +110,8 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
     public async Task<SetDefaultLlmModelResult> SetDefaultAsync(string modelId, CancellationToken cancellationToken)
     {
         var current = await repository.FindDefaultModelAsync(cancellationToken);
-        if (current is { IsEnabled: true } && current.ModelId != modelId && await IsSharedAsync(current, cancellationToken))
+        if (current is { IsEnabled: true } && current.ModelId != modelId
+            && await repository.FindProviderAsync(current.ProviderId, cancellationToken) is { IsShared: true, IsEnabled: true })
         {
             return SetDefaultLlmModelResult.ManagedElsewhere;
         }

@@ -456,6 +456,20 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task A_shared_default_whose_provider_is_switched_off_leaves_the_choice_to_the_owner()
+    {
+        await ConnectAndApplyAsync();
+        await AddOwnAsync("home", OwnModel, requiresApiKey: false);
+        await SqlAsync("UPDATE llm_provider_setting SET is_enabled = false WHERE provider_id = 'openai'");
+
+        using var scope = _app.Services.CreateScope();
+        var models = scope.ServiceProvider.GetRequiredService<LlmModelService>();
+
+        (await models.SetDefaultAsync(OwnModel, CancellationToken.None)).ShouldBe(SetDefaultLlmModelResult.Done);
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+    }
+
+    [Test]
     public async Task An_answer_to_a_question_that_is_not_open_changes_nothing()
     {
         await ConnectAndApplyAsync();
