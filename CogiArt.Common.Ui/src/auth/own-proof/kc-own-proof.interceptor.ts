@@ -23,6 +23,8 @@ import { KcOwnProof } from './kc-own-proof.interface';
 const UNPROCESSABLE = 422;
 const AUTHENTICATOR_REQUIRED_TITLE = 'authenticatorRequired';
 const WRONG_KEY = 'auth.proof.wrong';
+const CODE_USED_TITLE = 'codeUsed';
+const CODE_USED_KEY = 'auth.proof.code-used';
 
 export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
   const dialogs = inject(KC_DIALOG_OPENER);
@@ -59,7 +61,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
     }
     const asks = error.status === HttpStatus.FORBIDDEN || error.status === UNPROCESSABLE;
     if (!asks || backend instanceof HttpXhrBackend || !isOwnOrigin(request.url)) return throwError(() => error);
-    return ask({ mode: 'confirm', errorKey: error.status === UNPROCESSABLE ? WRONG_KEY : null }).pipe(
+    return ask({ mode: 'confirm', errorKey: error.status !== UNPROCESSABLE ? null : problemTitle(error.error) === CODE_USED_TITLE ? CODE_USED_KEY : WRONG_KEY }).pipe(
       switchMap((proof) => {
         if (proof === null) return throwError(() => first);
         const proven = request.clone({ setHeaders: { [OWN_PROOF_HEADER]: ownProofHeaderValue(proof) }, redirect: 'error' });

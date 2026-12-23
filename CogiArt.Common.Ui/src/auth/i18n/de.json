@@ -105,6 +105,7 @@
   "auth.proof.button.totp-disable": "Entfernen",
   "auth.proof.button.totp-start": "Einrichten",
   "auth.proof.code-hint": "Ohne eingerichtete Authenticator-App bleibt das Feld leer.",
+  "auth.proof.code-used": "Dieser Code wurde schon benutzt. Warte auf den nächsten Code deiner Authenticator-App.",
   "auth.proof.hint": "Gib dein Passwort und den Code aus der Authenticator-App ein. Das gilt nur für diese eine Aktion.",
   "auth.proof.locked": "Zu viele Fehlversuche. Melde dich ab und wieder an, oder warte und versuche es später noch einmal.",
   "auth.proof.needed": "Nicht bestätigt, es wurde nichts geändert.",

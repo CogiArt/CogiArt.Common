@@ -105,6 +105,7 @@
   "auth.proof.button.totp-disable": "Supprimer",
   "auth.proof.button.totp-start": "Configurer",
   "auth.proof.code-hint": "Laissez vide si aucune application d’authentification n’est configurée.",
+  "auth.proof.code-used": "Ce code a déjà été utilisé. Attendez le prochain code de votre application d’authentification.",
   "auth.proof.hint": "Saisissez votre mot de passe et le code de l’application d’authentification. Cela ne vaut que pour cette action.",
   "auth.proof.locked": "Trop de tentatives incorrectes. Déconnectez-vous puis reconnectez-vous, ou réessayez plus tard.",
   "auth.proof.needed": "Non confirmé, rien n’a été modifié.",

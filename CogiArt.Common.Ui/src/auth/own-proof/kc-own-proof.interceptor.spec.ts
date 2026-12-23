@@ -146,6 +146,18 @@ describe('kcOwnProofInterceptor', () => {
     controller().verify();
   });
 
+  it('says that the code was used already, not that it is wrong', async () => {
+    answers = [{ password: 'a', code: '1' }, null];
+    http().post(URL_PATH, {}).subscribe({ error: () => undefined });
+
+    refuse(403);
+    await settle();
+    refuse(422, 'codeUsed');
+    await settle();
+
+    expect(asked.map((question) => question.errorKey)).toEqual([null, 'auth.proof.code-used']);
+  });
+
   it('leaves every other answer alone', async () => {
     let failure: HttpErrorResponse | undefined;
     http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });

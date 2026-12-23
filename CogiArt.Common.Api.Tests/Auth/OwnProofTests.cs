@@ -112,6 +112,8 @@ public class OwnProofTests
 
         first.StatusCode.ShouldBe(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
         ShouldAsk(again, HttpStatusCode.UnprocessableEntity);
+        (await again.Content.ReadAsStringAsync()).ShouldContain(OwnProofTexts.CodeUsedTitle);
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(1);
         (await SignedInAtAsync()).ShouldBe(before);
         (await CountAsync("sign_in_event WHERE kind = 10001 AND outcome = 0")).ShouldBeGreaterThan(0);
     }
@@ -126,6 +128,21 @@ public class OwnProofTests
             SendAsync(HttpMethod.Post, Codes, new { }, proof), SendAsync(HttpMethod.Post, Codes, new { }, proof));
 
         answers.Count(answer => answer.IsSuccessStatusCode).ShouldBe(1);
+        (await answers.Single(answer => !answer.IsSuccessStatusCode).Content.ReadAsStringAsync())
+            .ShouldContain(OwnProofTexts.CodeUsedTitle);
+    }
+
+    [Test]
+    public async Task A_used_code_is_named_only_after_the_right_password()
+    {
+        await EnrolledAsync();
+        var code = NextCode();
+        await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, code));
+
+        var answer = await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", code));
+
+        ShouldAsk(answer, HttpStatusCode.UnprocessableEntity);
+        (await answer.Content.ReadAsStringAsync()).ShouldNotContain(OwnProofTexts.CodeUsedTitle);
     }
 
     [TestCase("wrong password here", null)]

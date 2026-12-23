@@ -66,7 +66,9 @@ public sealed class OwnProofGate(
         {
             return Marked(http, failed.Result == SecondFactorResult.Locked
                 ? AuthResults.TooManyAttempts(http, failed.RetryAfter ?? TimeSpan.Zero)
-                : Results.UnprocessableEntity());
+                : failed.Result == SecondFactorResult.CodeUsed
+                    ? Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: OwnProofTexts.CodeUsedTitle)
+                    : Results.UnprocessableEntity());
         }
 
         await events.RecordAsync(

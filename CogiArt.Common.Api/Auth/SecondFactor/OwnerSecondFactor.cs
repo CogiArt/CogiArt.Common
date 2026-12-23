@@ -26,7 +26,12 @@ public sealed class OwnerSecondFactor(
     ILogger<OwnerSecondFactor> logger)
 {
     /// <returns>The step the code belongs to, not yet stored; null when it is wrong, used already or no authenticator is set up</returns>
-    public long? MatchTotp(OwnerAccount owner, string? code, DateTime nowUtc)
+    public long? MatchTotp(OwnerAccount owner, string? code, DateTime nowUtc) => Match(owner, code, nowUtc, owner.TotpLastStep);
+
+    /// <summary>True when the code is the authenticator's for this moment, whether it was used already or not.</summary>
+    public bool IsTotpCode(OwnerAccount owner, string? code, DateTime nowUtc) => Match(owner, code, nowUtc, null) is not null;
+
+    private long? Match(OwnerAccount owner, string? code, DateTime nowUtc, long? lastAcceptedStep)
     {
         if (!owner.HasTotp)
         {
@@ -36,7 +41,7 @@ public sealed class OwnerSecondFactor(
         try
         {
             return Base32.TryDecode(secrets.Unprotect(owner.ProtectedTotpSecret!), out var secret)
-                ? Totp.Match(secret, code, nowUtc, owner.TotpLastStep)
+                ? Totp.Match(secret, code, nowUtc, lastAcceptedStep)
                 : null;
         }
         catch (CryptographicException exception)

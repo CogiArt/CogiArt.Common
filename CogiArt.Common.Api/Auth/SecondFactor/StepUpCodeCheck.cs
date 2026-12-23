@@ -49,7 +49,8 @@ public sealed class StepUpCodeCheck(
         if (!otherRight || !codeRight)
         {
             await events.RecordFailureAsync(attempt.Kind, MethodOf(attempt), attempt.Device, attempt.SessionId, reservation);
-            return new SecondFactorOutcome(SecondFactorResult.Refused);
+            var used = otherRight && attempt.OtherSecretRight is not null && secondFactor.IsTotpCode(owner, attempt.Code, nowUtc);
+            return new SecondFactorOutcome(used ? SecondFactorResult.CodeUsed : SecondFactorResult.Refused);
         }
 
         await throttle.ClearAsync(counters);

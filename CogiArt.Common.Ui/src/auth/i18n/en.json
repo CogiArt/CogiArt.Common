@@ -105,6 +105,7 @@
   "auth.proof.button.totp-disable": "Remove",
   "auth.proof.button.totp-start": "Set up",
   "auth.proof.code-hint": "Leave empty if no authenticator app is set up.",
+  "auth.proof.code-used": "This code has been used already. Wait for the next code of your authenticator app.",
   "auth.proof.hint": "Enter your password and the code from the authenticator app. This counts for this one action only.",
   "auth.proof.locked": "Too many wrong attempts. Sign out and sign in again, or wait and try again later.",
   "auth.proof.needed": "Not confirmed, nothing was changed.",

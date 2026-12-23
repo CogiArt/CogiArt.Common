@@ -13,5 +13,8 @@ public static class OwnProofTexts
 
     public const string AuthenticatorRequiredTitle = "authenticatorRequired";
 
+    /// <summary>Title of the 422 for a code that was right and has been used already; only after the right password.</summary>
+    public const string CodeUsedTitle = "codeUsed";
+
     public const int MaxHeaderLength = 1024;
 }

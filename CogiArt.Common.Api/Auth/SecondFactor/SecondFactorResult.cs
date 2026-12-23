@@ -11,4 +11,5 @@ public enum SecondFactorResult
     CodeMissing = 3,
     NotPossible = 4,
     NoPendingEnrolment = 5,
+    CodeUsed = 6,
 }
