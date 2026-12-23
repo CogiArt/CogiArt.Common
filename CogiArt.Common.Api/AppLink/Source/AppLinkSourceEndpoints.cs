@@ -20,9 +20,9 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
-/// Maps the source side. The owner's routes (list, create a code, disconnect) are pinned to the app's owner scheme, carry the recovery
+/// Maps the source side. The owner's routes (list, create a code, add or take away the shared settings of a link, disconnect) are pinned to the app's owner scheme, carry the recovery
 /// gate and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is <see cref="KcEndpointKind.SecretWrite"/> and needs a fresh,
-/// unrestricted sign-in, see <see cref="KcAppLinkFreshSignIn"/>). <c>exchange</c> is
+/// unrestricted sign-in, see <see cref="KcAppLinkFreshSignIn"/>, and so does adding the shared settings). <c>exchange</c> is
 /// anonymous and proves itself with the code, the section and the leave route accept the link token only. Both refuse a request with an
 /// <c>Origin</c> header, and every answer carries <c>Cache-Control: no-store</c>. A linked app that leaves ends its own link with the
 /// same token (<see cref="AppLinkRoutes.Link"/>); the entry stays in the list as revoked.
@@ -129,11 +129,19 @@ public static class AppLinkSourceEndpoints
 
     private static async Task<IResult> ShareSettingsAsync(
         Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-        await service.SetSharedSettingsAsync(clientId, share: true, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        Shared(await service.SetSharedSettingsAsync(clientId, share: true, cancellationToken));
 
     private static async Task<IResult> StopSharingSettingsAsync(
         Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-        await service.SetSharedSettingsAsync(clientId, share: false, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        Shared(await service.SetSharedSettingsAsync(clientId, share: false, cancellationToken));
+
+    private static IResult Shared(AppLinkShareOutcome outcome) => outcome switch
+    {
+        AppLinkShareOutcome.Done => Results.NoContent(),
+        AppLinkShareOutcome.IsLinked => Conflict(AppLinkErrorTexts.IsLinkedTitle),
+        AppLinkShareOutcome.SettingsLocked => Conflict(AppLinkErrorTexts.SettingsLockedTitle),
+        _ => Results.NotFound(),
+    };
 
     private static async Task<IResult> ExchangeAsync(
         HttpRequest request, AppLinkSourceService service, AppLinkExchangeBrake brake, IAppLinkEvents events,

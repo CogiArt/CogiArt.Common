@@ -75,7 +75,7 @@
   "app-link.source.last-check": "Last checked",
   "app-link.source.last-success": "Last successful check",
   "app-link.source.managed-in": "Managed in {{name}}",
-  "app-link.source.missing-sections": "Not all common settings are part of this connection. To have them here, disconnect and connect again with a code from {{name}}.",
+  "app-link.source.missing-sections": "Not all common settings are part of this connection. To have them here, tick «Shared settings» for this connection in {{name}}; no new code is needed.",
   "app-link.source.only-at-source": "Only works where {{source}} runs: {{names}}",
   "app-link.source.preview-intro": "This happens when you use the settings of {{name}}:",
   "app-link.source.preview-reload": "Load preview again",

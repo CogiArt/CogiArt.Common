@@ -149,6 +149,20 @@ public class AppLinkProfileTests
         late.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Test]
+    public async Task Setting_the_tick_is_refused_like_a_new_code_while_the_settings_are_locked()
+    {
+        await CreateCodeAsync(body: null);
+        var route = await SharedSettingsRouteAsync();
+        _providers.Locked = true;
+
+        using var shared = await _sourceOwner.PostAsync(route, null);
+        using var taken = await _sourceOwner.DeleteAsync(route);
+
+        shared.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        taken.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [TestCase(AppLinkLinkState.Preview)]
     [TestCase(AppLinkLinkState.Revoked)]
     public async Task A_copy_without_an_active_link_counts_for_nothing(AppLinkLinkState state)
@@ -285,7 +299,7 @@ public class AppLinkProfileTests
     }
 
     [Test]
-    public async Task A_link_without_the_right_keeps_its_providers_and_says_to_connect_again()
+    public async Task A_link_without_the_right_keeps_its_providers_and_names_what_is_missing()
     {
         await ConnectAndApplyAsync();
         await InSourceAsync(context => context.Set<AppLinkClient>()
@@ -302,7 +316,7 @@ public class AppLinkProfileTests
     }
 
     [Test]
-    public async Task A_source_that_shares_no_picture_is_not_a_reason_to_connect_again()
+    public async Task A_source_that_shares_no_picture_reports_nothing_missing()
     {
         await TearDown();
         await TestDatabase.ResetAsync();

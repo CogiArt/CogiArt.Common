@@ -7,6 +7,8 @@
  * A connected app is disconnected only after a question that says a lost PC also needs new keys at the providers; a waiting code is
  * cancelled with a question of its own. No code can be created while the AI settings are locked or the app is itself linked.
  * An app switches the card on by placing it (its API maps the source routes of AppLink).
+ * Each connection that is not revoked has one tick for the shared settings, set and taken back without a new code (setting it
+ * may ask for a fresh sign-in); further rights of a connection belong below it.
  * For an app the revocation cannot reach (revocationDeliverable false) the question and a lasting notice say that it keeps the
  * keys and that they must be replaced at the providers.
  * A creation refused for a missing fresh sign-in shows the step-up form of the library. Of several connected apps with one name,

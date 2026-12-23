@@ -2,7 +2,8 @@
 
 /**
  * HTTP client of the speech routes below the app's API base (KC_API_BASE), through the app's HttpClient: the settings (read and
- * save), the status of the recognition, the transcription, the voice and its status. transcribe sends the raw WAV bytes as the body (no multipart, no
+ * save), the status of the recognition, the transcription, the voice and its status, and the switch for spoken
+ * replies of this app. transcribe sends the raw WAV bytes as the body (no multipart, no
  * JSON) with the media type audio/wav and the language as a query parameter; with correct it also asks for the AI correction (the
  * query parameter correct=true; the server decides whether it runs, falls back to the recognised text on its own and says in
  * correction how it went). It is sent once, with no retry, because a repeated request would send the audio again. synthesize sends

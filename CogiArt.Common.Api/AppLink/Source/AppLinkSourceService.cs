@@ -224,27 +224,37 @@ public sealed class AppLinkSourceService(
     }
 
     /// <summary>Adds the shared settings to an existing link or takes them away; the linked app notices at its next fetch.</summary>
-    /// <returns>False when there is no such link that could still be used</returns>
-    public async Task<bool> SetSharedSettingsAsync(Guid id, bool share, CancellationToken cancellationToken)
+    /// <returns>Adding is refused like a new code while the settings are locked or this app is linked itself; taking away never is</returns>
+    public async Task<AppLinkShareOutcome> SetSharedSettingsAsync(Guid id, bool share, CancellationToken cancellationToken)
     {
+        if (share && await reader.IsLockedAsync(cancellationToken))
+        {
+            return AppLinkShareOutcome.SettingsLocked;
+        }
+
+        if (share && await upstream.IsLinkedAsync(cancellationToken))
+        {
+            return AppLinkShareOutcome.IsLinked;
+        }
+
         var offered = sections.Select(source => source.Section).ToList();
         for (var attempt = 1; attempt <= AppLinkLimits.SharedSettingsAttempts; attempt++)
         {
             var client = await repository.FindAsync(id, cancellationToken);
             if (client is null || client.State == AppLinkClientState.Revoked)
             {
-                return false;
+                return AppLinkShareOutcome.NotFound;
             }
 
             var next = AppLinkSections.WithShared(client.AllowedSections, offered, share);
             if (await repository.ReplaceSectionsAsync(id, client.AllowedSections, next, cancellationToken))
             {
                 logger.LogInformation("The shared settings of link {LinkId} were changed (shared: {Shared})", id, share);
-                return true;
+                return AppLinkShareOutcome.Done;
             }
         }
 
-        return false;
+        return AppLinkShareOutcome.NotFound;
     }
 
     public async Task<bool> RevokeAsync(Guid id, CancellationToken cancellationToken)

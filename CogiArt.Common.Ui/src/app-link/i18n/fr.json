@@ -75,7 +75,7 @@
   "app-link.source.last-check": "Dernière vérification",
   "app-link.source.last-success": "Dernière vérification réussie",
   "app-link.source.managed-in": "Géré dans {{name}}",
-  "app-link.source.missing-sections": "Tous les réglages communs ne font pas partie de cette connexion. Pour les avoir ici, déconnectez puis reconnectez avec un code de {{name}}.",
+  "app-link.source.missing-sections": "Tous les réglages communs ne font pas partie de cette connexion. Pour les avoir ici, cochez «Réglages communs» pour cette connexion dans {{name}} ; aucun nouveau code n’est nécessaire.",
   "app-link.source.only-at-source": "Fonctionne uniquement là où {{source}} tourne : {{names}}",
   "app-link.source.preview-intro": "Voici ce qui se passe si vous utilisez les réglages de {{name}} :",
   "app-link.source.preview-reload": "Recharger l'aperçu",

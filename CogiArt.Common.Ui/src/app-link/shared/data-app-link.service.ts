@@ -2,10 +2,13 @@
 
 /**
  * HTTP client of the AppLink routes below the app's API base (KC_API_BASE), through the app's HttpClient. Source side: list the
- * connected apps, create a one-time code (no body for every shared setting, else the sections), revoke one. Linked side: status, connect with the code (only in the body),
- * preview, apply the previewed content, check now, disconnect (true when the source could not be told and still lists this app). Every write is sent once, with no retry.
+ * connected apps, create a one-time code with the chosen sections, add the shared settings to a connection or take them away, revoke one.
+ * Linked side: status, connect with the code (only in the body), preview, apply the previewed content, answer the question about the
+ * default model, check now, disconnect (true when the source could not be told and still lists this app). Every write is sent once, with no retry.
  * @param code - The link code the owner pasted
- * @param sections - The rights of the new link; null takes every setting the app shares
+ * @param sections - The rights of the new link
+ * @param modelId - The offered default model the question was about
+ * @param adopt - True takes it, false keeps the local one
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
  */

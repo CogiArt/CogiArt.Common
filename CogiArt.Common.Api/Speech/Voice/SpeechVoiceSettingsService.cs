@@ -7,8 +7,8 @@ using CogiArt.Common.Api.Speech.Shared;
 namespace CogiArt.Common.Api.Speech.Voice;
 
 /// <summary>
-/// The two narrow writes an app's assistant skills call (no route of its own): the voice that reads the answers and the switch for
-/// spoken replies. Each changes only its own column of a stored row; without one a row is stored with the engine of
+/// The two narrow writes: the voice that reads the answers (called by an app's assistant skills, refused while the settings come
+/// from a linked app) and the switch for spoken replies, which belongs to this app also while linked and has its own route. Each changes only its own column of a stored row; without one a row is stored with the engine of
 /// <see cref="LocalSpeechTarget"/> and the one new value, the other left unset so its default keeps applying. Each returns the value
 /// that applied before the change. A voice outside <see cref="SpeechVoiceIds.All"/> is refused with an exception and nothing is
 /// written. The time of the change is the UTC system time.
@@ -16,6 +16,8 @@ namespace CogiArt.Common.Api.Speech.Voice;
 /// <param name="repository">Reads and writes the single speech settings row</param>
 /// <param name="target">Supplies the defaults</param>
 /// <param name="time">Names the time of the change</param>
+/// <param name="shared">Tells whether the settings come from a linked app</param>
+/// <param name="installTrigger">Asks for missing speech models after the switch changed</param>
 public sealed class SpeechVoiceSettingsService(
     ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time, SharedSpeechReader shared,
     SpeechModelInstallTrigger installTrigger)

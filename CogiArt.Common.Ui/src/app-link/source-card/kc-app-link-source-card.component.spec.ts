@@ -115,7 +115,7 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(byId('kc-app-link-missing-sections')).toBeNull();
     });
 
-    it('says that the link has to be made again for settings it may not fetch', async () => {
+    it('names the source for settings it may not fetch, where the owner ticks them', async () => {
       await createActive({ ...ACTIVE, missingSections: ['profile'] });
 
       expect(textOf(byId('kc-app-link-missing-sections'))).toContain('Hub');

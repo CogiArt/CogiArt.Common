@@ -2,5 +2,5 @@
 
 namespace CogiArt.Common.Api.AppLink.Source;
 
-/// <summary>The connected apps and why no new code can be created, if so.</summary>
+/// <summary>The connected apps, why no new code can be created, if so, and the sections of shared settings this app offers.</summary>
 public sealed record AppLinkClientList(bool Locked, bool Linked, IReadOnlyList<AppLinkClientSummary> Clients, IReadOnlyList<string> OfferedSharedSections);

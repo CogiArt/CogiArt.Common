@@ -6,7 +6,8 @@ namespace CogiArt.Common.Api.Speech.Shared;
 
 /// <summary>
 /// Lays the shared settings over the app's own row: whoever reads sees what applies, the own row stays as it was and applies again
-/// after a disconnect. Writes go to the own row; the services refuse them while shared settings apply.
+/// after a disconnect. Writes go to the own row; the services refuse them while shared settings apply, except the switch for spoken replies: it is this
+/// app's own, and the source's value applies only until it was set here.
 /// </summary>
 /// <param name="own">The app's own row</param>
 /// <param name="shared">The settings taken from the source</param>

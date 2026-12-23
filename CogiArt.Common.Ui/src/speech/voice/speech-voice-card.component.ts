@@ -4,7 +4,8 @@
  * The voice card of the app's speech settings: the switch that lets the app read its answers aloud (on by default), the choice of
  * the voice among the ten voices, the label "computer-generated voice", the state of the voice (ready, not set up, voice model not
  * installed, the service does not answer) with an icon command to ask again, and an icon command that plays a sample sentence (it
- * works with the switch off, as soon as the voice is ready). The switch and the voice are saved at once, one at a time; a refusal
+ * works with the switch off, as soon as the voice is ready). The switch and the voice are saved at once, one at a time; while the settings
+ * come from a linked app the voice is read only and the switch stays usable, since it belongs to this app. a refusal
  * puts the control back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app offers it).
  * The text of a sample goes only to the service of the recognition card, like every spoken text. The card provides the page
  * service. The switch for speech interruption (speaking over a spoken reply stops it and starts a recording; off by default) is a

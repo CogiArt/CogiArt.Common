@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Speech.Cloud;
@@ -41,7 +45,13 @@ public class AppLinkSpeechTests
             _providers, _logs, _time, configure: options => options.Speech.Enabled = true);
         _app = await AppLinkLinkedHost.StartAsync<AppLinkSpeechLinkedTestDbContext>(
             () => new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
-            configure: options => options.Speech.Enabled = true);
+            configure: options => options.Speech.Enabled = true,
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkLinked(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonSpeech((_, _) => { });
+            });
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -80,6 +90,23 @@ public class AppLinkSpeechTests
         disconnected.EnsureSuccessStatusCode();
 
         (await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None))).Managed.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Reading_aloud_is_switched_here_while_the_voice_stays_the_sources()
+    {
+        await ConnectAndApplyAsync();
+        using var before = await _linked.GetAsync(SpeechRoutes.Voice);
+        var shared = await before.Content.ReadFromJsonAsync<JsonElement>();
+
+        using var switched = await _linked.PutAsJsonAsync(SpeechRoutes.SpokenReplies, new { spokenReplies = false });
+
+        switched.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var voice = await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Voice);
+        voice.GetProperty("spokenReplies").GetBoolean().ShouldBeFalse();
+        voice.GetProperty("replyVoice").GetString().ShouldBe(shared.GetProperty("replyVoice").GetString());
+        using var refused = await _linked.PutAsJsonAsync(SpeechRoutes.Settings, new { engine = "None" });
+        refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
     [Test]

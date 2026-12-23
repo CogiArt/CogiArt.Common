@@ -4,7 +4,8 @@ namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
 /// A connected app as the owner sees it. <c>RevocationDeliverable</c> is false when the link key cannot be opened any more: then a
-/// revocation never reaches that app, and the owner has to change the provider keys it received.
+/// revocation never reaches that app, and the owner has to change the provider keys it received. <c>SharedSections</c> are the
+/// sections of shared settings the link may read.
 /// </summary>
 public sealed record AppLinkClientSummary(
     Guid Id,

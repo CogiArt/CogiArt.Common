@@ -29,6 +29,9 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="logger">Receives states and failure kinds, never a secret</param>
 /// <param name="shared">The shared sections held</param>
 /// <param name="sharedSync">Brings them up to date</param>
+/// <param name="brake">Lets questions in quick succession reach the source once</param>
+/// <param name="sharedContent">The content that counts while the link is active</param>
+/// <param name="profiles">Remembers what the status says about the held profile</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
