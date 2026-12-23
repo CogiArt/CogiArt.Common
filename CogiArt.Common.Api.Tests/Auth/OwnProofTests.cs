@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.Accounts;
 using Microsoft.AspNetCore.Routing;
 using System.Text.RegularExpressions;
 using System.Buffers.Text;
@@ -619,10 +621,58 @@ public class OwnProofTests
         var answer = await SendAsync(HttpMethod.Post, Codes, new { }, proof);
 
         var encoded = proof[(OwnProofTexts.Scheme.Length + 1)..];
-        var text = string.Join('\n', _logs.AllText) + await answer.Content.ReadAsStringAsync() + answer.Headers;
+        // Read the log before the database is searched: that search writes the secrets into the log itself.
+        var logged = _logs.AllText.ToList();
+        logged.ShouldNotBeEmpty();
+        foreach (var secret in new[] { password, encoded, code })
+        {
+            (await CountAsync($"sign_in_event row_value WHERE strpos(row_value::text, '{secret}') > 0")).ShouldBe(0);
+            (await CountAsync($"auth_throttle row_value WHERE strpos(row_value::text, '{secret}') > 0")).ShouldBe(0);
+        }
+
+        var text = string.Join('\n', logged) + await answer.Content.ReadAsStringAsync() + answer.Headers;
         text.ShouldNotContain(password);
         text.ShouldNotContain(encoded);
         text.ShouldNotContain(code);
+    }
+
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    public async Task The_step_up_check_lengthens_its_locks_only_for_the_proof_in_the_server_mode(bool server, bool ownProof, bool longer)
+    {
+        var host = await StartAsync(ownProof: ownProof);
+        await host.SetUpOwnerAsync();
+        if (server)
+        {
+            SwitchToServerMode();
+        }
+
+        var session = Guid.NewGuid();
+
+        async Task<TimeSpan> LockAsync()
+        {
+            while (true)
+            {
+                await using var scope = host.App.Services.CreateAsyncScope();
+                var owner = await scope.ServiceProvider.GetRequiredService<IOwnerAccountRepository>().FindAsync(CancellationToken.None);
+                var outcome = await scope.ServiceProvider.GetRequiredService<StepUpCodeCheck>().CheckAsync(
+                    owner!,
+                    new StepUpCodeAttempt(
+                        session, new SignInDevice(default, default, null), SignInEventKind.StepUp, null, false, () => false),
+                    _time.GetUtcNow().UtcDateTime);
+                if (outcome!.Result == SecondFactorResult.Locked)
+                {
+                    return outcome.RetryAfter!.Value;
+                }
+            }
+        }
+
+        var first = await LockAsync();
+        _time.Advance(first + TimeSpan.FromSeconds(1));
+        var second = await LockAsync();
+
+        (second > first).ShouldBe(longer, $"{first} then {second}");
     }
 
     private static object BodyFor(string path) => path == McpPolicy ? new { policy = 1, fingerprint = "f" } : new { };
