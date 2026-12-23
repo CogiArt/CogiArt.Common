@@ -15,7 +15,8 @@ public static class AppLinkHostRule
 {
     private const char LabelSeparator = '.';
 
-    private static readonly string[] LocalSuffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
+    private static readonly string[] LocalSuffixes =
+        [".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa", ".localdomain", ".fritz.box"];
 
     /// <returns>True also for an address that cannot be read</returns>
     public static bool IsLocalToItsMachine(string? baseUrl)
@@ -36,9 +37,16 @@ public static class AppLinkHostRule
             return KcAddressRanges.Restricted(address) is not null;
         }
 
+        return IsLocalName(host);
+    }
+
+    /// <summary>A single-label name, a name below a local suffix or such a suffix itself; also a name that cannot be read.</summary>
+    /// <param name="host">A host that is no address literal</param>
+    internal static bool IsLocalName(string host)
+    {
         var name = KcHostNames.Normalize(host);
         return name is null
             || !name.Contains(LabelSeparator)
-            || LocalSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal));
+            || LocalSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal) || name == suffix[1..]);
     }
 }

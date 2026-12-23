@@ -10,20 +10,19 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public sealed class AppLinkRefreshBrake(TimeProvider time)
 {
     private readonly Lock _gate = new();
-    private DateTimeOffset? _asked;
+    private long? _asked;
 
     /// <returns>True when the source is to be asked now; the pause starts with it</returns>
     public bool TryPass()
     {
         lock (_gate)
         {
-            var now = time.GetUtcNow();
-            if (_asked is { } asked && now - asked < TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds))
+            if (_asked is { } asked && time.GetElapsedTime(asked) < TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds))
             {
                 return false;
             }
 
-            _asked = now;
+            _asked = time.GetTimestamp();
             return true;
         }
     }

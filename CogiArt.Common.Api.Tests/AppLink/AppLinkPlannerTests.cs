@@ -25,6 +25,9 @@ public class AppLinkPlannerTests
     [TestCase("https://[fd00::1]/v1/", "sk-test-shared", true)]
     [TestCase("https://modelbox/v1/", "sk-test-shared", true)]
     [TestCase("http://models.example.com/v1/", "sk-test-shared", true)]
+    [TestCase("https://modelbox.fritz.box/v1/", "sk-test-shared", true)]
+    [TestCase("https://modelbox.home/v1/", "sk-test-shared", true)]
+    [TestCase("https://modelbox.localdomain/v1/", "sk-test-shared", true)]
     public void A_refused_address_is_named_and_stored_nowhere(string address, string? key, bool requiresApiKey)
     {
         var protector = Protector();
@@ -80,6 +83,54 @@ public class AppLinkPlannerTests
         plan.Notes.SkippedModels.Count.ShouldBe(2);
         plan.Notes.Providers.Count(entry => entry.Kind == AppLinkEntryKind.NotAccepted).ShouldBe(4);
     }
+
+    [Test]
+    public void Replacing_the_own_local_provider_still_asks_before_its_default_model_is_replaced()
+    {
+        var (plan, _) = PlanOverOwnLocalDefault(declined: null);
+
+        plan.NewDefault.ShouldBeNull();
+        var question = plan.Notes.DefaultQuestion.ShouldNotBeNull();
+        question.ModelId.ShouldBe("cloud-model");
+        question.OwnName.ShouldBe("Local model");
+    }
+
+    [Test]
+    public void A_declined_default_is_not_taken_once_the_own_default_model_is_switched_off()
+    {
+        var (plan, own) = PlanOverOwnLocalDefault(declined: null);
+        own.IsEnabled.ShouldBeFalse();
+
+        var next = Planner(Protector()).Plan(
+            new AppLinkLocalSettings([.. plan.NewProviders], [own, .. plan.NewModels]), CloudContent(), confirmedByOwner: true,
+            declinedDefault: "cloud-model");
+
+        next.NewDefault.ShouldBeNull();
+        next.Notes.DefaultQuestion.ShouldBeNull();
+    }
+
+    private static (AppLinkPlan Plan, LlmModelSetting Own) PlanOverOwnLocalDefault(string? declined)
+    {
+        var provider = new LlmProviderSetting
+        {
+            Id = Guid.NewGuid(), ProviderId = "own", ProviderName = "own", BaseUrl = "http://localhost:11434/v1/",
+            RequiresApiKey = false, IsEnabled = true,
+        };
+        var model = new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = "local-model", ModelName = "Local model", ProviderId = "own", IsEnabled = true,
+            IsDefault = true,
+        };
+        var plan = Planner(Protector()).Plan(
+            new AppLinkLocalSettings([provider], [model]), CloudContent(), confirmedByOwner: true, declinedDefault: declined);
+        return (plan, model);
+    }
+
+    private static AppLinkAiContent CloudContent() => new()
+    {
+        Providers = [Entry("own", models: [FakeSharedProviders.Model("cloud-model")])],
+        DefaultModelId = "cloud-model",
+    };
 
     private static SharedAiProvider Entry(
         string id, string? apiVersion = "v1", string? baseUrl = null, int priority = 1, SharedAiModel[]? models = null) => new()

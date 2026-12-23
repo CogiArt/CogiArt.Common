@@ -31,6 +31,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     public AppLinkPlan Plan(
         AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null)
     {
+        var ownLocalDefault = LocalDefaultName(local);
         var plan = new AppLinkPlan();
         plan.Notes.DefaultDeclined = declinedDefault;
         plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
@@ -57,7 +58,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             }
         }
 
-        TakeDefault(plan, local, content.DefaultModelId);
+        TakeDefault(plan, local, content.DefaultModelId, ownLocalDefault);
 
         return plan;
     }
@@ -203,7 +204,18 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         }
     }
 
-    private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
+    /// <summary>The name of the own default model when it runs locally; read before the plan changes the providers and models.</summary>
+    private static string? LocalDefaultName(AppLinkLocalSettings local)
+    {
+        var current = local.Models.FirstOrDefault(known => known.IsDefault);
+        var provider = current is { IsEnabled: true }
+            ? local.Providers.FirstOrDefault(known => IsOf(current, known))
+            : null;
+        return provider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current!.ModelName : null;
+    }
+
+    private static void TakeDefault(
+        AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId, string? ownLocalDefault)
     {
         if (defaultModelId is null)
         {
@@ -226,16 +238,14 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        var current = local.Models.FirstOrDefault(known => known.IsDefault);
-        var currentProvider = current is { IsEnabled: true }
-            ? local.Providers.FirstOrDefault(known => IsOf(current, known))
-            : null;
-        if (currentProvider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(currentProvider.BaseUrl)
-            && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
+        if (string.Equals(plan.Notes.DefaultDeclined, defaultModelId, StringComparison.Ordinal))
         {
-            plan.Notes.DefaultQuestion = string.Equals(plan.Notes.DefaultDeclined, defaultModelId, StringComparison.Ordinal)
-                ? null
-                : new AppLinkDefaultQuestion(model.ModelId, model.ModelName, current!.ModelName);
+            return;
+        }
+
+        if (ownLocalDefault is not null && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
+        {
+            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, ownLocalDefault);
             return;
         }
 
