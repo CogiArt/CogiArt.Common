@@ -6,12 +6,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderCandidateWire } from '../../shared/provider-candidate-wire.interface';
-import { settle, textOf } from '../../../testing/dom.testing';
+import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
 import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderDiscoverDialogComponent } from './provider-discover-dialog.component';
 import { KcUnsavedInputService } from '../../../core';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../../auth/shared/auth-routes.constants';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const DISCOVER_URL = '/api/llm/providers/discover';
@@ -785,6 +786,38 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       boxOf(rows()[0]).click();
       await settle(fixture);
       expect(unsaved()).toBe(true);
+    });
+  });
+
+  describe('adopting that needs a fresh sign-in', () => {
+    it('stops at the refusal and goes on with the rest after the confirmation', async () => {
+      await openWith([wireOf('aa', { requiresApiKey: true }), wireOf('bb', { requiresApiKey: true })]);
+      await choose(0);
+      await choose(1);
+      await adopt();
+      createRequest().flush(null, NO_CONTENT);
+      await settle(fixture);
+      createRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      settleReloads();
+      expect(resultRows()).toHaveLength(1);
+
+      typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'owner-password');
+      await settle(fixture);
+      (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+      http.expectOne('/api/session/step-up').flush(null, NO_CONTENT);
+      await settle(fixture);
+
+      const repeated = createRequest();
+      expect(repeated.request.body.providerId).toBe('bb');
+      repeated.flush(null, NO_CONTENT);
+      await settle(fixture);
+      settleReloads();
+      expect(resultRows()).toHaveLength(2);
+      expect(closeButton()).not.toBeNull();
+      expect(host.querySelector('#kc-step-up')).toBeNull();
     });
   });
 });

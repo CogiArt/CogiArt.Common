@@ -14,6 +14,8 @@ import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderEditDialogComponent } from './provider-edit-dialog.component';
 import { KcUnsavedInputService } from '../../../core';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../../auth/shared/auth-routes.constants';
+import { SessionStateService } from '../../../auth/shared/session-state.service';
 
 const SECRET_KEY = 'sk-secret-value-12345';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
@@ -866,5 +868,43 @@ describe('KcLlmProviderEditDialogComponent', () => {
         expect(textOf(host)).not.toContain(SENTENCE);
       },
     );
+  });
+
+  describe('a save that needs a fresh sign-in', () => {
+    it('keeps the key, asks for the confirmation and saves again with it', async () => {
+      await open();
+      typeInto(keyField(), 'sk-new-key');
+      await settle(fixture);
+      await submit();
+      updateRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      expect(keyField().value).toBe('sk-new-key');
+
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'owner-password');
+      await settle(fixture);
+      field<HTMLButtonElement>('kc-step-up-submit').click();
+      http.expectOne('/api/session/step-up').flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+
+      const repeated = updateRequest();
+      expect(repeated.request.body.apiKey).toBe('sk-new-key');
+      repeated.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      flushReloads();
+      expect(activeModal.close).toHaveBeenCalled();
+    });
+
+    it('explains to a session of the shared sign-in that the own password is needed', async () => {
+      await open();
+      TestBed.inject(SessionStateService).load().subscribe();
+      http.expectOne('/api/session').flush({ signedInVia: 'Source' });
+      await submit();
+      updateRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+
+      expect(textOf(field('kc-provider-step-up-linked'))).toContain('own password');
+    });
   });
 });

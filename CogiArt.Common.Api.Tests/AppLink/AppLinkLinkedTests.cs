@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Text;
+using System.Security.Cryptography;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -531,6 +532,12 @@ public class AppLinkLinkedTests
 
             (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
             Unprotect((await ProvidersAsync()).Single()).ShouldBe(ApiKey);
+
+            // Proof that the restarts really use the key ring: with another one the stored key cannot be read.
+            var otherRing = keyRing.CreateSubdirectory("other");
+            await RestartAsync(otherRing);
+            var stored = (await ProvidersAsync()).Single();
+            Should.Throw<CryptographicException>(() => Unprotect(stored));
         }
         finally
         {
@@ -547,6 +554,26 @@ public class AppLinkLinkedTests
             services: services => services.AddSingleton<IDataProtectionProvider>(DataProtectionProvider.Create(keyRing)));
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+    }
+
+    [Test]
+    public async Task Dropping_the_copy_with_the_default_model_moves_the_default_to_a_kept_one_and_drops_its_task_choice()
+    {
+        Share("other", ApiKey, "other-model");
+        await ConnectAndApplyAsync();
+        await SqlAsync("UPDATE llm_model_setting SET is_default = false");
+        await SqlAsync("UPDATE llm_model_setting SET is_default = true WHERE model_id = 'other-model'");
+        await SqlAsync(
+            "INSERT INTO llm_task_model (task_key, model_setting_id, updated_utc) "
+            + "SELECT 'speech-correction', id, now() FROM llm_model_setting WHERE model_id = 'other-model'");
+        var chosen = (await ProvidersAsync()).Single(provider => provider.ProviderId == "openai");
+
+        using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var models = await ModelsAsync();
+        models.Select(model => model.ModelId).ShouldNotContain("other-model");
+        models.Count(model => model.IsDefault).ShouldBe(1);
     }
 
     [Test]

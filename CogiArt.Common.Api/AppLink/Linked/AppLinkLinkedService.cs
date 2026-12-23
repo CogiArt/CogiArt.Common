@@ -321,14 +321,21 @@ public sealed class AppLinkLinkedService(
         var dropped = local.Providers
             .Where(provider => provider.IsShared && !chosen.Any(choice => IsChoice(provider, choice)))
             .ToList();
-        store.Remove(
-            dropped,
-            local.Models.Where(model => dropped.Any(provider =>
-                string.Equals(provider.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase))).ToList());
-        foreach (var provider in local.Providers.Except(dropped))
+        var kept = local.Providers.Except(dropped).ToList();
+        foreach (var provider in kept)
         {
             provider.IsShared = false;
         }
+
+        var droppedModels = local.Models.Where(model => dropped.Any(provider => Owns(provider, model))).ToList();
+        if (droppedModels.Any(model => model.IsDefault)
+            && local.Models.Except(droppedModels).FirstOrDefault(model =>
+                model.IsEnabled && kept.Any(provider => provider.IsEnabled && Owns(provider, model))) is { } successor)
+        {
+            successor.IsDefault = true;
+        }
+
+        store.Remove(dropped, droppedModels);
 
         try
         {
@@ -342,6 +349,9 @@ public sealed class AppLinkLinkedService(
         logger.LogInformation("Took over {Count} copies as own entries and removed the link", chosen.Count);
         return AppLinkOutcome.Done;
     }
+
+    private static bool Owns(LlmProviderSetting provider, LlmModelSetting model) =>
+        string.Equals(provider.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsChoice(LlmProviderSetting provider, AppLinkAdoptedProvider choice) =>
         string.Equals(provider.ProviderId, choice.ProviderId, StringComparison.OrdinalIgnoreCase)

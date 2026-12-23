@@ -222,6 +222,7 @@ export class KcLlmProviderDiscoverDialogComponent {
   }
 
   private import(chosen: readonly ProviderCandidate[]): void {
+    this.waiting = [];
     this.stepUp.close();
     this.searchErrorKey.set(null);
     this.busy.set(true);

@@ -7,6 +7,8 @@ using CogiArt.Common.Api.Tests.Api;
 using CogiArt.Common.Api.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Net.Http.Json;
+using CogiArt.Common.Api.Speech.Settings;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Speech;
@@ -14,6 +16,24 @@ namespace CogiArt.Common.Api.Tests.Speech;
 [TestFixture]
 public class SpeechSettingsOnlyTests
 {
+    [Test]
+    public async Task A_house_without_a_local_service_keeps_a_chosen_local_model()
+    {
+        await TestDatabase.ResetAsync();
+        await using var host = await TestHost.StartSpeechAsync(speech =>
+        {
+            speech.SettingsOnly = true;
+            speech.LocalSttAvailable = false;
+        });
+
+        using var saved = await host.Client.PutAsJsonAsync(
+            "/api/speech/settings", new { engine = "LocalStt", recognitionModel = SpeechModelIds.Recognition });
+
+        saved.IsSuccessStatusCode.ShouldBeTrue(await saved.Content.ReadAsStringAsync());
+        (await host.Client.GetStringAsync("/api/speech/settings"))
+            .ShouldContain($"\"recognitionModel\":\"{SpeechModelIds.Recognition}\"");
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task Settings_only_maps_no_recognition_and_no_read_aloud(bool settingsOnly)

@@ -25,9 +25,10 @@ public sealed class LocalSpeechTarget(IOptions<CogiArtCommonOptions> options)
         ?? throw new InvalidOperationException(KcSpeechOptions.InvalidAddressMessage);
 
     /// <summary>
-    /// False when the app runs without a local speech service (<see cref="KcSpeechOptions.LocalSttAvailable"/>).
+    /// False when the app runs without a local speech service (<see cref="KcSpeechOptions.LocalSttAvailable"/>). An app that only holds
+    /// the settings offers the local models whatever it has itself: they are for the apps that recognise speech.
     /// </summary>
-    public bool LocalAvailable { get; } = options.Value.Speech.LocalSttAvailable;
+    public bool LocalAvailable { get; } = options.Value.Speech.LocalSttAvailable || options.Value.Speech.SettingsOnly;
 
     /// <param name="stored">The stored row; null when nothing is stored</param>
     public EffectiveSpeechSettings Resolve(SpeechSetting? stored) =>
