@@ -307,9 +307,10 @@ public class SpeechTranscriptRefinerTests
 
             (await call.WaitAsync(WaitLimit)).Correction.ShouldBe(SpeechCorrectionOutcomes.UncorrectedTimeout);
             await stepEnded[run].WaitAsync(WaitLimit);
+            await WaitUntilAsync(() => usage.Added.Count > run);
         }
 
-        await WaitUntilAsync(() => usage.Added.Count == SpeechCleanupServiceLimits.SlowThreshold);
+        usage.Added.Count.ShouldBe(SpeechCleanupServiceLimits.SlowThreshold);
         await WaitUntilAsync(() => tally.OftenSlow);
     }
 
