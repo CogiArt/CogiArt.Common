@@ -7,6 +7,14 @@ import { THEME_OPTIONS } from './theme-options.constants';
 import { ThemeService } from './theme.service';
 
 const SISTER_PRODUCT_ORDER = ['light', 'klacks', 'dark', 'high-contrast', 'blue', 'warm', 'oled', 'dimmed'];
+const ORIGINAL_MATCH_MEDIA = Object.getOwnPropertyDescriptor(document.defaultView as Window, 'matchMedia');
+
+/** The window is shared with the specs that run after this one, so a stub must not stay on it. */
+function restoreMatchMedia(): void {
+  const view = document.defaultView as Window;
+  if (ORIGINAL_MATCH_MEDIA) Object.defineProperty(view, 'matchMedia', ORIGINAL_MATCH_MEDIA);
+  else delete (view as { matchMedia?: unknown }).matchMedia;
+}
 
 describe('ThemeService', () => {
   const setup = (stored: string | null, systemPrefersDark: boolean | null) => {
@@ -27,6 +35,7 @@ describe('ThemeService', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    restoreMatchMedia();
     document.documentElement.removeAttribute('data-theme');
     TestBed.resetTestingModule();
   });
@@ -104,6 +113,7 @@ describe('ThemeService following another window', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    restoreMatchMedia();
     view.localStorage.clear();
     view.sessionStorage.clear();
     document.documentElement.removeAttribute('data-theme');
