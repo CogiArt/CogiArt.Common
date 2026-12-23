@@ -46,6 +46,8 @@
   "app-link.error.settings-locked": "Aucun code ne peut être créé tant que les réglages d'IA sont verrouillés.",
   "app-link.error.source-answer-not-valid": "La réponse de l'autre application n'a pas pu être lue.",
   "app-link.error.source-unreachable": "L'autre application est injoignable.",
+  "app-link.profile.note": "Le nom et l’image ne se modifient que là-bas.",
+  "app-link.profile.title": "De l’application connectée",
   "app-link.source.address-change": "{{name}} : l'adresse est passée de {{from}} à {{to}} ({{time}}).",
   "app-link.source.apply": "Utiliser ceux-ci",
   "app-link.source.code": "Code de liaison de l'autre application",

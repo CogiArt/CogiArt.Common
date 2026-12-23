@@ -46,6 +46,8 @@
   "app-link.error.settings-locked": "Non si possono creare codici finché le impostazioni IA sono bloccate.",
   "app-link.error.source-answer-not-valid": "Non è stato possibile leggere la risposta dell'altra app.",
   "app-link.error.source-unreachable": "L'altra app non è raggiungibile.",
+  "app-link.profile.note": "Nome e immagine si modificano solo lì.",
+  "app-link.profile.title": "Dall’app collegata",
   "app-link.source.address-change": "{{name}}: l'indirizzo è cambiato da {{from}} a {{to}} ({{time}}).",
   "app-link.source.apply": "Usa questi",
   "app-link.source.code": "Codice di collegamento dell'altra app",

@@ -46,6 +46,8 @@
   "app-link.error.settings-locked": "Solange die KI-Einstellungen gesperrt sind, kann kein Code erstellt werden.",
   "app-link.error.source-answer-not-valid": "Die Antwort der anderen App konnte nicht gelesen werden.",
   "app-link.error.source-unreachable": "Die andere App ist nicht erreichbar.",
+  "app-link.profile.note": "Name und Bild lassen sich nur dort ändern.",
+  "app-link.profile.title": "Aus der verbundenen App",
   "app-link.source.address-change": "{{name}}: Die Adresse wurde geändert von {{from}} zu {{to}} ({{time}}).",
   "app-link.source.apply": "Diese übernehmen",
   "app-link.source.code": "Verbindungscode der anderen App",

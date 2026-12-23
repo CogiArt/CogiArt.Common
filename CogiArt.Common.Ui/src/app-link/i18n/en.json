@@ -46,6 +46,8 @@
   "app-link.error.settings-locked": "No code can be created while the AI settings are locked.",
   "app-link.error.source-answer-not-valid": "The answer of the other app could not be read.",
   "app-link.error.source-unreachable": "The other app cannot be reached.",
+  "app-link.profile.note": "Name and picture can only be changed there.",
+  "app-link.profile.title": "From the linked app",
   "app-link.source.address-change": "{{name}}: the address changed from {{from}} to {{to}} ({{time}}).",
   "app-link.source.apply": "Use these",
   "app-link.source.code": "Link code of the other app",
