@@ -6,7 +6,7 @@ namespace CogiArt.Common.Api.Auth.OwnProof;
 /// Marks the route that sets up an authenticator: an owner without one proves with the password alone. Every other proven route
 /// demands the authenticator.
 /// </summary>
-public sealed class KcOwnProofPasswordAloneMetadata
+internal sealed class KcOwnProofPasswordAloneMetadata
 {
     public static readonly KcOwnProofPasswordAloneMetadata Instance = new();
 

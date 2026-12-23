@@ -132,6 +132,15 @@ public class KcAuthOptionsTests
         Value(_ => { }, enabled: false, hosting: hosting => hosting.OriginRuleCookieNames = ["app_session"]).Hosting.OriginRuleCookieNames
             .ShouldBe(["app_session"]);
 
+    [Test]
+    public void The_own_proof_without_the_auth_area_is_refused_at_start()
+    {
+        using var services = Services(options => options.OwnProofPerAction = true, enabled: false).BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value)
+            .Message.ShouldContain(KcAuthOptions.OwnProofWithoutAuthMessage);
+    }
+
     internal static void Valid(KcAuthOptions options)
     {
         options.SecretPurpose = TestPurpose;

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.AspNetCore.Routing;
+using System.Text.RegularExpressions;
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Json;
@@ -66,6 +68,7 @@ public class OwnProofTests
     private delegate Task<AuthTestHost> Starter(
         bool ownProof, bool mapSignIn, Action<WebApplication>? map, bool linked);
 
+    private readonly LogCapture _logs = new();
     private AuthTestHost? _host;
     private ManualTimeProvider _time = null!;
     private byte[] _secret = [];
@@ -500,6 +503,7 @@ public class OwnProofTests
                 auth.OwnProofPerAction = ownProof;
             },
             _time,
+            logs: _logs,
             common: options =>
             {
                 options.Llm.Enabled = true;
@@ -564,6 +568,62 @@ public class OwnProofTests
                 app.MapCogiArtCommonDevices((endpoint, _) => Guard(endpoint));
             },
             services: services => services.WithoutModelInstaller());
+
+    [Test]
+    public async Task A_request_that_is_asked_twice_is_proven_once()
+    {
+        const string Twice = "/api/test/twice";
+        await StartAsync(map: app => app.MapPost(Twice, () => Results.NoContent())
+            .RequireScheme(KcAuthOptions.DefaultSchemeName).RequireFreshOwnerSignIn().RequireFreshOwnerSignIn());
+        _cookie = await _host!.SetUpOwnerAsync();
+        await EnrolAsync();
+
+        var answer = await SendAsync(HttpMethod.Post, Twice, new { }, Proof(AuthTestHost.Password, NextCode()));
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.NoContent, await answer.Content.ReadAsStringAsync());
+        (await CountAsync("sign_in_event WHERE kind = 10001 AND outcome = 1")).ShouldBe(0);
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task Every_route_that_demands_a_fresh_sign_in_demands_the_proof(bool linked, bool areas)
+    {
+        await EnrolledAsync(linked: linked, areas: areas);
+        var demanding = _host!.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
+                && endpoint.Metadata.GetMetadata<KcOwnProofExemptMetadata>() is null)
+            .ToList();
+
+        demanding.ShouldNotBeEmpty();
+        foreach (var endpoint in demanding)
+        {
+            var path = "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "\\{[^}]+\\}", "6f9619ff-8b86-d011-b42d-00c04fc964ff");
+            var method = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0];
+            var answer = await SendAsync(new HttpMethod(method), path, BodyFor(path));
+
+            answer.Headers.TryGetValues(KcFreshSignIn.HeaderName, out var values).ShouldBeTrue($"{method} {path} {answer.StatusCode}");
+            values!.Single().ShouldBe(OwnProofTexts.HeaderValue, $"{method} {path}");
+        }
+    }
+
+    [TestCase(AuthTestHost.Password)]
+    [TestCase("wrong password here")]
+    public async Task Nothing_of_the_proof_reaches_a_log_or_an_answer(string password)
+    {
+        await EnrolledAsync();
+        _logs.Clear();
+        var code = NextCode();
+        var proof = Proof(password, code);
+
+        var answer = await SendAsync(HttpMethod.Post, Codes, new { }, proof);
+
+        var encoded = proof[(OwnProofTexts.Scheme.Length + 1)..];
+        var text = string.Join('\n', _logs.AllText) + await answer.Content.ReadAsStringAsync() + answer.Headers;
+        text.ShouldNotContain(password);
+        text.ShouldNotContain(encoded);
+        text.ShouldNotContain(code);
+    }
 
     private static object BodyFor(string path) => path == McpPolicy ? new { policy = 1, fingerprint = "f" } : new { };
 

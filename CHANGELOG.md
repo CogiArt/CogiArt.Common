@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (own proof: review fixes)
 
+- A code used already is named as such (`codeUsed`, only after the right password); it still counts as a failed attempt.
+- A request is proven once, also when several parts ask. `Auth.OwnProofPerAction` without `Auth.Enabled` stops the start.
 - A missing or given-up proof says "proof needed" everywhere, also when adding an AI provider (no longer "already exists"); an import
   ends at the first such refusal.
 - The proof dialog names the action and its target, and its button carries the action's name. `KC_OWN_PROOF_ACTION` now holds a

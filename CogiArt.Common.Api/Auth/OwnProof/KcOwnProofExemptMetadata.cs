@@ -6,7 +6,7 @@ namespace CogiArt.Common.Api.Auth.OwnProof;
 /// Marks the step that finishes what an earlier proven request of the same session began (confirming a new authenticator): with
 /// <see cref="KcAuthOptions.OwnProofPerAction"/> it needs neither a proof nor a fresh sign-in.
 /// </summary>
-public sealed class KcOwnProofExemptMetadata
+internal sealed class KcOwnProofExemptMetadata
 {
     public static readonly KcOwnProofExemptMetadata Instance = new();
 

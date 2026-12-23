@@ -1,8 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpBackend,
+  HttpClient,
+  HttpErrorResponse,
+  HttpHeaders,
+  HttpXhrBackend,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { throwError } from 'rxjs';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
 import { kcOwnProofInterceptor } from './kc-own-proof.interceptor';
 
@@ -156,6 +165,24 @@ describe('kcOwnProofInterceptor', () => {
     await settle();
 
     expect(asked.map((question) => question.errorKey)).toEqual([null, 'auth.proof.code-used']);
+  });
+
+  it('sends no proof over XMLHttpRequest, which would follow redirects', async () => {
+    const refusal = new HttpErrorResponse({ status: 403, headers: new HttpHeaders(PROOF_HEADERS), url: URL_PATH });
+    let sent = 0;
+    const xhr = Object.assign(Object.create(HttpXhrBackend.prototype) as HttpXhrBackend, {
+      handle: () => {
+        sent += 1;
+        return throwError(() => refusal);
+      },
+    });
+    TestBed.overrideProvider(HttpBackend, { useValue: xhr });
+    let failure: HttpErrorResponse | undefined;
+
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+    await settle();
+
+    expect([sent, asked.length, failure?.status]).toEqual([1, 0, 403]);
   });
 
   it('leaves every other answer alone', async () => {

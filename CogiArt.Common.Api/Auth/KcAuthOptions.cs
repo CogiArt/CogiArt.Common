@@ -100,6 +100,9 @@ public sealed class KcAuthOptions
     /// </summary>
     public bool OwnProofPerAction { get; set; }
 
+    internal const string OwnProofWithoutAuthMessage =
+        "Auth.OwnProofPerAction is set, but the Auth area is not enabled: nothing could check a proof.";
+
     internal static bool IsIssuerValid(string? issuer) =>
         !string.IsNullOrWhiteSpace(issuer) && issuer.Length <= MaxIssuerLength && !issuer.Contains(IssuerSeparator);
 

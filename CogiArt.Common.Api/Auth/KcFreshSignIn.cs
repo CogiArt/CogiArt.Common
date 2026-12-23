@@ -23,6 +23,8 @@ public static class KcFreshSignIn
     public const string HeaderName = "X-Kc-Fresh-Sign-In";
     public const string HeaderValue = "required";
 
+    private static readonly object Proven = new();
+
     /// <param name="builder">The route (or group) that needs a fresh sign-in</param>
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
@@ -39,9 +41,19 @@ public static class KcFreshSignIn
             return Refusal(http);
         }
 
-        return http.GetEndpoint()?.Metadata.GetMetadata<KcOwnProofExemptMetadata>() is not null
-            ? null
-            : await http.RequestServices.GetRequiredService<OwnProofGate>().RefusalAsync(http);
+        // A code works once: a request several parts ask about is proven once.
+        if (http.Items.ContainsKey(Proven) || http.GetEndpoint()?.Metadata.GetMetadata<KcOwnProofExemptMetadata>() is not null)
+        {
+            return null;
+        }
+
+        var refusal = await http.RequestServices.GetRequiredService<OwnProofGate>().RefusalAsync(http);
+        if (refusal is null)
+        {
+            http.Items[Proven] = true;
+        }
+
+        return refusal;
     }
 
     /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>

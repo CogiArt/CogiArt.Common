@@ -110,7 +110,7 @@
   "auth.proof.locked": "Trop de tentatives incorrectes. Déconnectez-vous puis reconnectez-vous, ou réessayez plus tard.",
   "auth.proof.needed": "Non confirmé, rien n’a été modifié.",
   "auth.proof.no-authenticator": "Il faut d’abord une application d’authentification. Configurez-la dans les réglages de connexion.",
-  "auth.proof.title": "Confirme cette modification",
+  "auth.proof.title": "Confirmez cette modification",
   "auth.proof.wrong": "Le mot de passe ou le code est incorrect. Un code ne vaut qu’une fois : attendez le suivant si nécessaire.",
   "auth.recovery-code": "Code de récupération",
   "auth.recovery.dismiss": "J'ai mis les codes en lieu sûr",

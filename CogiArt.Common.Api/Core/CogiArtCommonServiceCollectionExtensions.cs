@@ -84,6 +84,7 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcSpeechOptions.InvalidAdditionalModelIdMessage)
             .Validate(value => value.Speech.SettingsOnly == speechSettingsOnly, KcSpeechOptions.SettingsOnlyOutsideCallbackMessage)
             .Validate(value => value.Profile.Enabled == profileEnabled, KcProfileOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.Auth.OwnProofPerAction || value.Auth.Enabled, KcAuthOptions.OwnProofWithoutAuthMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
