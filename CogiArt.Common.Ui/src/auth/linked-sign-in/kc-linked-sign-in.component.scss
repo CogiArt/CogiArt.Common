@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.status {
+  margin: 0 0 var(--spaceMd);
+  color: var(--colorLabel);
+}
+
+.emergency {
+  margin-bottom: var(--spaceMd);
+}
+
+.emergency-title {
+  margin: 0 0 var(--spaceXs);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.emergency-hint {
+  margin: 0;
+  color: var(--colorLabel);
+}

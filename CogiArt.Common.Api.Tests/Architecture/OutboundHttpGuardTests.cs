@@ -10,13 +10,13 @@ namespace CogiArt.Common.Api.Tests.Architecture;
 /// request (<c>IHttpClientFactory</c>, <c>HttpRequestMessage</c>, <c>new HttpClient</c>, <c>.SendAsync(</c>) must be named
 /// <c>*SttClient</c>, <c>*SpeechProviderClient</c>, <c>*CleanupClient</c>, <c>*TtsClient</c>, <c>*LlmProviderClient</c> or <c>*McpServerClient</c> (the McpClient area's remote client); the exceptions are
 /// the key handler of the named client of the speech service, the observing handler of the model update client and the size cap handler
-/// of the model client, the session-end bound and the tool-call send marker of the McpClient area (all <c>DelegatingHandler</c>s that pass the request on) and the LLM provider factory (it creates named clients and sends nothing).
+/// of the model client, the session-end bound and the tool-call send marker of the McpClient area (all <c>DelegatingHandler</c>s that pass the request on) and the LLM provider factory (it creates named clients and sends nothing); the client of the shared sign-in to the linked source.
 /// </summary>
 [TestFixture]
 public partial class OutboundHttpGuardTests
 {
     private static readonly string[] AllowedSuffixes = ["SttClient", "SpeechProviderClient", "CleanupClient", "TtsClient", "LlmProviderClient", "McpServerClient"];
-    private static readonly string[] AllowedFiles = ["AppLinkSourceClient", "LocalSttApiKeyHandler", "LlmProviderFactory", "McpClientCallSendHandler", "McpClientSessionEndHandler", "ResponseObservingHandler", "ResponseSizeCapHandler"];
+    private static readonly string[] AllowedFiles = ["AppLinkSourceClient", "LocalSttApiKeyHandler", "LlmProviderFactory", "McpClientCallSendHandler", "McpClientSessionEndHandler", "ResponseObservingHandler", "ResponseSizeCapHandler", "SignInSourceClient"];
 
     [Test]
     public void Only_classes_with_an_allowed_client_suffix_send_http()
@@ -46,7 +46,8 @@ public partial class OutboundHttpGuardTests
             "LlmProviderFactory", "LocalCleanupClient", "LocalSttApiKeyHandler", "LocalSttClient", "LocalTtsClient", "McpClientCallSendHandler", "McpClientSessionEndHandler",
             "MistralLlmProviderClient",
             "ModelEndpointLlmProviderClient",
-            "OpenAiCompatibleLlmProviderClient", "RemoteMcpServerClient", "ResponseObservingHandler", "ResponseSizeCapHandler", "StoredKeyCloudSpeechProviderClient",
+            "OpenAiCompatibleLlmProviderClient", "RemoteMcpServerClient", "ResponseObservingHandler", "ResponseSizeCapHandler", "SignInSourceClient",
+            "StoredKeyCloudSpeechProviderClient",
         ]);
     }
 

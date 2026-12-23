@@ -15,5 +15,6 @@ public sealed class FullTestDbContext(DbContextOptions<FullTestDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyCogiArtCommonConfigurations(
             CogiArtCommonAreas.Llm | CogiArtCommonAreas.Mcp | CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices | CogiArtCommonAreas.McpClient
-            | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.AppLinkLinked);
+            | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.AppLinkLinked
+            | CogiArtCommonAreas.SignInSource | CogiArtCommonAreas.SignInLinked);
 }

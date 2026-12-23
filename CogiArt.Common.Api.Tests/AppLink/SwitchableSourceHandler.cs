@@ -10,8 +10,18 @@ internal sealed class SwitchableSourceHandler(HttpMessageHandler source) : Deleg
 {
     internal Func<HttpRequestMessage, HttpResponseMessage>? Instead { get; set; }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Instead is null ? ToTestServer(request, cancellationToken) : Task.FromResult(Instead(request));
+    /// <summary>Runs while a request is on its way, before the source sees it.</summary>
+    internal Func<HttpRequestMessage, Task>? Before { get; set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Before is not null)
+        {
+            await Before(request);
+        }
+
+        return Instead is null ? await ToTestServer(request, cancellationToken) : Instead(request);
+    }
 
     private Task<HttpResponseMessage> ToTestServer(HttpRequestMessage request, CancellationToken cancellationToken)
     {

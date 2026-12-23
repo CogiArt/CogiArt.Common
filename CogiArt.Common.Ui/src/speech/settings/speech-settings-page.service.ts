@@ -37,7 +37,7 @@ export class SpeechSettingsPageService {
   private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly settingsResource = new LoadedResource<SpeechSettings | null>(() => this.api.settings(), null, this.destroyRef);
-  private readonly statusResource = new LoadedResource<SpeechStatus | null>(() => this.api.status(), null, this.destroyRef);
+  private readonly statusResource = new LoadedResource<SpeechStatus | null>((quiet) => this.api.status(quiet), null, this.destroyRef);
 
   readonly settings = this.settingsResource.value;
   readonly settingsLoading = this.settingsResource.loading;

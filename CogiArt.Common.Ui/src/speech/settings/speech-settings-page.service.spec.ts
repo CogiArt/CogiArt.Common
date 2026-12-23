@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, Subject } from 'rxjs';
 import { SpeechSaveErrorKeys } from '../shared/speech-error-keys.constants';
-import { GENERIC_ERROR_KEY, KC_WAIT, UNREACHABLE_ERROR_KEY } from '../../core';
+import { GENERIC_ERROR_KEY, KC_BACKGROUND_REQUEST, KC_WAIT, UNREACHABLE_ERROR_KEY } from '../../core';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 
 const SETTINGS = '/api/speech/settings';
@@ -62,7 +62,9 @@ describe('SpeechSettingsPageService', () => {
   it('loads only the status again on request', () => {
     page.loadStatus();
 
-    http.expectOne(STATUS).flush({ engine: 'LocalStt', ready: false, reason: 'Refused' });
+    const call = http.expectOne(STATUS);
+    expect(call.request.context.get(KC_BACKGROUND_REQUEST)).toBe(false);
+    call.flush({ engine: 'LocalStt', ready: false, reason: 'Refused' });
     http.expectNone(SETTINGS);
     expect(page.status()?.reason).toBe('Refused');
   });
@@ -77,7 +79,9 @@ describe('SpeechSettingsPageService', () => {
     expect(page.statusLoading()).toBe(false);
     http.expectOne(STATUS).error(new ProgressEvent('error'));
     wait.next();
-    http.expectOne(STATUS).flush({ ...pending, chosenModel: 'Ready' });
+    const poll = http.expectOne(STATUS);
+    expect(poll.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+    poll.flush({ ...pending, chosenModel: 'Ready' });
     TestBed.tick();
 
     expect(page.status()?.chosenModel).toBe('Ready');

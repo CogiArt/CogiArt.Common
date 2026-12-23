@@ -13,6 +13,9 @@ export const KcShellMessageType = {
   OPEN_RESULT: 'open-result',
   SWITCH_RESULT: 'switch-result',
   APPEARANCE: 'appearance',
+  SIGN_IN_REQUEST: 'sign-in-request',
+  SIGN_IN_RESULT: 'sign-in-result',
+  SIGNED_OUT: 'signed-out',
 } as const;
 
 export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct' } as const;
@@ -22,3 +25,5 @@ export const KcShellHandOverStatus = { TAKEN: 'taken', REFUSED: 'refused' } as c
 export const KcShellOrigin = { TYPED: 'Typed', DICTATED: 'Dictated', FOREIGN: 'Foreign' } as const;
 export const KcShellPage = { SETTINGS: 'settings', PROFILE: 'profile' } as const;
 export const KC_SHELL_FAILED = 'failed';
+export const KcShellSignInMode = { SILENT: 'silent', VISIBLE: 'visible' } as const;
+export const KcShellSignInStatus = { DONE: 'done', SIGNED_OUT: 'signed-out', REFUSED: 'refused', FAILED: 'failed' } as const;

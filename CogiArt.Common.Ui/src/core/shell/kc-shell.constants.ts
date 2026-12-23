@@ -8,6 +8,7 @@
  * @param KC_SHELL_MIN_CONTRACT - Lowest contract version a page accepts as a valid marker
  * @param KC_SHELL_SWITCHES_ROLE_PROPERTY - Name of the property that is true when the shell can switch the role on request
  * @param KC_SHELL_APPEARANCE_PROPERTY - Name of the property that is true when the shell shares theme and language between the apps
+ * @param KC_SHELL_SIGN_IN_PROPERTY - Name of the property that is true when the shell passes a sign-in on between the apps
  */
 export const KC_SHELL_MARKER = '__KC_SHELL__';
 export const KC_SHELL_CONTRACT_PROPERTY = 'contract';
@@ -18,3 +19,4 @@ export const KC_SECTION_OPEN_PATH = '/__shell/open';
 export const KC_SECTION_OPEN_ROLE_PARAM = 'role';
 export const KC_SECTION_OPEN_PAGE_PARAM = 'page';
 export const KC_SECTION_OPEN_TOP_PARAM = 'top';
+export const KC_SHELL_SIGN_IN_PROPERTY = 'signIn';

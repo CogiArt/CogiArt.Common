@@ -15,11 +15,14 @@ import {
   KcShellPage,
   KcShellRoleNames,
   KcShellRoleState,
+  KcShellSignInMode,
+  KcShellSignInStatus,
 } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { KcShellRun } from './kc-shell-run.interface';
+import { isSignInRef, isSignInRelease, isSignInRequest } from './kc-shell-sign-in-value.helper';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -59,6 +62,19 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return typeof theme === 'string' && typeof language === 'string' ? { type, theme, language } : null;
     case KcShellMessageType.ROLES:
       return isRole(self) && Array.isArray(data['roles']) ? { type, self, roles: data['roles'].flatMap(roleOf) } : null;
+    case KcShellMessageType.SIGN_IN_REQUEST: {
+      const { ref, request } = data;
+      if (!isSignInRef(ref) || !isRole(from) || (mode !== KcShellSignInMode.SILENT && mode !== KcShellSignInMode.VISIBLE) || !isSignInRequest(request)) return null;
+      return { type, ref, from, mode, request };
+    }
+    case KcShellMessageType.SIGN_IN_RESULT: {
+      const { release } = data;
+      if (status === KcShellSignInStatus.DONE) return isSignInRelease(release) ? { type, status, release } : null;
+      if (status === KcShellSignInStatus.SIGNED_OUT || status === KcShellSignInStatus.REFUSED) return { type, status };
+      return status === KcShellSignInStatus.FAILED ? { type, status, reason: textOrNull(data['reason']) } : null;
+    }
+    case KcShellMessageType.SIGNED_OUT:
+      return isSignInRef(data['ref']) ? { type, ref: data['ref'] } : null;
     case KcShellMessageType.HANDOVER: {
       const runs = runsOf(data['runs']);
       if (!isId(id) || !isRole(from) || (mode !== KcShellHandOverMode.SEND && mode !== KcShellHandOverMode.MOVE) || runs === null) return null;

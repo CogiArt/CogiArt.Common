@@ -6,8 +6,9 @@ namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
 /// The rights of a link, one per section: chosen when its code is created, stored as a list and checked at every fetch. A code
-/// without a choice grants the providers only, a section this app does not offer is refused, and the only rights the owner can add to
-/// or take from an existing link are the shared settings (<see cref="Shared"/>), never another entry of the list.
+/// without a choice grants the providers only, a section this app does not offer is refused, and the rights the owner can add to
+/// or take from an existing link are the shared settings (<see cref="Shared"/>) here and, on its own route, the sign-in right; each
+/// change rewrites its own entries and keeps the others.
 /// </summary>
 internal static class AppLinkSections
 {

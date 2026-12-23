@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './background/kc-background-context.helper';
+export * from './background/kc-background-request.token';
+export * from './background/kc-background.constants';
+export * from './background/kc-background.interceptor';
 export * from './common-keys.constants';
 export * from './error-key.helper';
 export * from './explanation-state/explanation-state.service';
@@ -43,6 +47,7 @@ export * from './shell/kc-shell-message.type';
 export * from './shell/kc-shell-role-name.type';
 export * from './shell/kc-shell-role.interface';
 export * from './shell/kc-shell-run.interface';
+export * from './shell/kc-shell-sign-in-mode.type';
 export * from './shell/kc-shell-host.helper';
 export * from './shell/kc-shell-host.service';
 export * from './shell/kc-shell.constants';

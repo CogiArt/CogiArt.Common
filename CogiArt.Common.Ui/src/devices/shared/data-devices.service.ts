@@ -13,7 +13,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { KC_API_BASE } from '../../core';
+import { KC_API_BASE, kcBackgroundContext } from '../../core';
 import { CreatePairingCodeRequest } from './create-pairing-code-request.interface';
 import { CreatedPairingCode } from './created-pairing-code.interface';
 import { DeviceEvent } from './device-event.interface';
@@ -40,7 +40,7 @@ export class DataDevicesService {
   }
 
   codeStatus(): Observable<PairingCodeStatus> {
-    return this.http.get<PairingCodeStatus>(this.url(DevicesRoutes.PAIRING_CODE));
+    return this.http.get<PairingCodeStatus>(this.url(DevicesRoutes.PAIRING_CODE), { context: kcBackgroundContext() });
   }
 
   cancelCode(): Observable<void> {

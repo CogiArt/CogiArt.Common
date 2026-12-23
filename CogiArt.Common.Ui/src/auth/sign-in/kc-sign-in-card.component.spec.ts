@@ -2,6 +2,7 @@
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { KcShellBridgeService, KcShellMessage } from '../../core';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { configureAuthTest, SESSION_URL, SIGNED_OUT } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
@@ -15,9 +16,17 @@ describe('KcSignInCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let signedIn: number;
+  let post: (message: unknown) => void;
 
   const create = async (secondFactorRequired = false): Promise<void> => {
     http = configureAuthTest(KcSignInCardComponent).http;
+    const bridge = TestBed.inject(KcShellBridgeService);
+    const listeners: ((message: KcShellMessage) => void)[] = [];
+    vi.spyOn(bridge, 'onMessage').mockImplementation((listener) => {
+      listeners.push(listener);
+      return () => undefined;
+    });
+    post = (message) => listeners.forEach((listener) => listener(message as KcShellMessage));
     TestBed.inject(SessionStateService).load().subscribe();
     http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, secondFactorRequired });
     fixture = TestBed.createComponent(KcSignInCardComponent);
@@ -39,6 +48,21 @@ describe('KcSignInCardComponent', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  it('aborts a running sign-in when the shell signs out, and reports no success', async () => {
+    await create();
+    await type('kc-sign-in-password', PASSWORD);
+    await submit();
+    const login = http.expectOne(LOGIN_URL);
+
+    post({ kc: 2, type: 'signed-out', ref: 'r1' });
+    await settle(fixture);
+
+    expect(login.cancelled).toBe(true);
+    expect(signedIn).toBe(0);
+    expect(field('kc-sign-in-password').value).toBe('');
+    expect(field('kc-sign-in-password').disabled).toBe(false);
   });
 
   it('signs in with the password alone, loads the session state again, emits and clears the field', async () => {

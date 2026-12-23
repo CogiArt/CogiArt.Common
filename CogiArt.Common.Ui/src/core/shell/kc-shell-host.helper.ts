@@ -4,10 +4,10 @@
  * Reads the contract version of the client shell from a window-like object, or null when the page is not hosted by a shell.
  * Valid only when the marker global is an object whose contract is an integer of at least KC_SHELL_MIN_CONTRACT; never throws.
  * kcShellSwitchesRole says whether a valid marker also announces that the shell switches the role on request, kcShellSharesAppearance
- * whether it announces that it shares theme and language between the apps.
+ * whether it announces that it shares theme and language between the apps, kcShellPassesSignIn whether it passes a sign-in on.
  * @param view - The window (or a stand-in) to read the marker from; null or undefined means no window
  */
-import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
+import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_SIGN_IN_PROPERTY, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
 
 export function kcShellContract(view: object | null | undefined): number | null {
   try {
@@ -37,4 +37,8 @@ export function kcShellSwitchesRole(view: object | null | undefined): boolean {
 
 export function kcShellSharesAppearance(view: object | null | undefined): boolean {
   return announces(view, KC_SHELL_APPEARANCE_PROPERTY);
+}
+
+export function kcShellPassesSignIn(view: object | null | undefined): boolean {
+  return announces(view, KC_SHELL_SIGN_IN_PROPERTY);
 }

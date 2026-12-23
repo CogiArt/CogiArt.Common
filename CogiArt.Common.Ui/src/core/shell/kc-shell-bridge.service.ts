@@ -19,7 +19,7 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from './kc-keep-page.service';
-import { kcShellContract, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
+import { kcShellContract, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
@@ -74,6 +74,10 @@ export class KcShellBridgeService {
 
   sharesAppearance(): boolean {
     return this.webview() !== null && kcShellSharesAppearance(this.view);
+  }
+
+  passesSignIn(): boolean {
+    return this.webview() !== null && kcShellPassesSignIn(this.view);
   }
 
   switchesRole(): boolean {

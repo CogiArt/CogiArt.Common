@@ -1,0 +1,193 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { textOf } from '../../testing/dom.testing';
+import { KcLinkedSignInComponent } from './kc-linked-sign-in.component';
+import { KcShellSignOutService } from './kc-shell-sign-out.service';
+import { KcSignedOutNoticeComponent } from './kc-signed-out-notice.component';
+import {
+  answerStart,
+  configureLinkedSignIn,
+  FINISH_URL,
+  LinkedSignInContext,
+  LinkedSignInShell,
+  post,
+  RELEASE,
+  SILENT_ADDRESS,
+  signInAddresses,
+  START_URL,
+  tickShell,
+  VISIBLE_ADDRESS,
+} from './linked-sign-in.testing';
+
+@Component({
+  imports: [KcLinkedSignInComponent],
+  template: `<kc-linked-sign-in retryOnFocus (signedIn)="count = count + 1">
+    <ng-template><input type="password" id="own-password" /></ng-template>
+  </kc-linked-sign-in>`,
+})
+class HostComponent {
+  count = 0;
+}
+
+describe('KcLinkedSignInComponent', () => {
+  let context: LinkedSignInContext;
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HTMLElement;
+
+  const render = async (): Promise<void> => {
+    await tickShell();
+    fixture.detectChanges();
+  };
+  const create = async (shell?: LinkedSignInShell): Promise<void> => {
+    context = configureLinkedSignIn(shell);
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await render();
+  };
+  const password = (): Element | null => host.querySelector('#own-password');
+  const button = (): HTMLButtonElement | null => host.querySelector('#kc-linked-sign-in');
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    context.http.verify();
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('shows the waiting text and never the password form while it asks, then tells the app', async () => {
+    await create();
+    expect(textOf(host)).toBe('Opening with your sign-in …');
+    expect(password()).toBeNull();
+
+    await answerStart(context.http);
+    await post(context.shell, { type: 'roles', self: 'write', roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] });
+    fixture.detectChanges();
+    expect(textOf(host)).toBe('Opening with your Alpha sign-in …');
+    await post(context.shell, { type: 'sign-in-result', status: 'done', release: RELEASE });
+    context.http.expectOne(FINISH_URL).flush(null, { status: 204, statusText: 'x' });
+    await render();
+
+    expect(fixture.componentInstance.count).toBe(1);
+    expect(password()).toBeNull();
+  });
+
+  it('offers the button when the person is needed, and asks visibly on it', async () => {
+    await create();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    fixture.detectChanges();
+    expect(password()).toBeNull();
+
+    button()?.click();
+    await answerStart(context.http);
+    fixture.detectChanges();
+
+    expect(signInAddresses(context.shell)).toEqual([SILENT_ADDRESS, VISIBLE_ADDRESS]);
+    expect(button()).not.toBeNull();
+    await post(context.shell, { type: 'sign-in-result', status: 'refused' });
+    fixture.detectChanges();
+    expect(password()).not.toBeNull();
+  });
+
+  it('shows the own sign-in as emergency password when the app is not linked', async () => {
+    await create();
+    context.http.expectOne(START_URL).flush({ reason: 'not-linked' }, { status: 409, statusText: 'Conflict' });
+    await render();
+
+    expect(textOf(host)).toContain('Emergency password');
+    expect(password()).not.toBeNull();
+  });
+
+  const refuse = async (reason: string): Promise<void> => {
+    context.http.expectOne(START_URL).flush({ reason }, { status: 409, statusText: 'Conflict' });
+    await render();
+  };
+  const roles = async (): Promise<void> => {
+    await post(context.shell, { type: 'roles', self: 'write', roles: [{ role: 'listen', name: 'Alpha', state: 'silent', handover: true }] });
+    fixture.detectChanges();
+  };
+
+  it('shows the button for a pending sign-out, and after the click the form with the source named as unreachable', async () => {
+    await create();
+    await refuse('sign-out-pending');
+    expect(password()).toBeNull();
+
+    button()?.click();
+    await refuse('sign-out-pending');
+    await roles();
+
+    expect(textOf(host)).toContain('Alpha cannot be reached right now.');
+    expect(textOf(host)).toContain('Emergency password');
+    expect(password()).not.toBeNull();
+    expect(button()).toBeNull();
+  });
+
+  it('says it without a name when the shell has named none', async () => {
+    await create();
+    await refuse('unreachable');
+
+    expect(textOf(host)).toContain('The sign-in cannot be reached right now.');
+    expect(password()).not.toBeNull();
+  });
+
+  it.each(['not-linked', 'no-right'])('says nothing about reaching anything for %s', async (reason) => {
+    await create();
+    await refuse(reason);
+
+    expect(textOf(host)).not.toContain('cannot be reached');
+    expect(password()).not.toBeNull();
+  });
+
+  it('labels it too inside an older shell, without any sign-in address', async () => {
+    await create({ signIn: false });
+
+    expect(textOf(host)).toContain('Emergency password');
+    expect(password()).not.toBeNull();
+    expect(context.shell.navigations).toEqual([]);
+  });
+
+  it('shows the own sign-in unchanged in a plain browser', async () => {
+    await create({ contract: null });
+
+    expect(textOf(host)).toBe('');
+    expect(password()).not.toBeNull();
+  });
+
+  it('asks again quietly when the window gets the focus', async () => {
+    await create();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+
+    expect(button()).not.toBeNull();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+  });
+});
+
+describe('KcSignedOutNoticeComponent', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('shows nothing until a sign-out holds the page, then the notice with its button', async () => {
+    configureLinkedSignIn();
+    const signOut = TestBed.inject(KcShellSignOutService);
+    const release = vi.spyOn(signOut, 'release');
+    const holding = vi.spyOn(signOut, 'holding').mockReturnValue(false);
+    const empty = TestBed.createComponent(KcSignedOutNoticeComponent);
+    empty.detectChanges();
+    expect(textOf(empty.nativeElement as HTMLElement)).toBe('');
+
+    holding.mockReturnValue(true);
+    const fixture = TestBed.createComponent(KcSignedOutNoticeComponent);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#kc-signed-out-continue')?.click();
+
+    expect(textOf(fixture.nativeElement as HTMLElement)).toContain('You are signed out.');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});

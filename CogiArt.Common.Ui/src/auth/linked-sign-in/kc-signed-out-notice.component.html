@@ -1,0 +1,8 @@
+@if (signOut.holding()) {
+  <div class="notice" role="alert">
+    <p>{{ 'auth.linked.kept-notice' | translate }}</p>
+    <button type="button" class="btn btn-primary" id="kc-signed-out-continue" (click)="signOut.release()">
+      {{ 'auth.linked.kept-continue' | translate }}
+    </button>
+  </div>
+}

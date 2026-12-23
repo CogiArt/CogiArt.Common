@@ -1,0 +1,38 @@
+@switch (phase()) {
+  @case (phases.OWN_SIGN_IN)
+  @case (phases.SOURCE_UNREACHABLE) {
+    @if (phase() === phases.SOURCE_UNREACHABLE) {
+      <p class="status" role="status">
+        @if (name(); as appName) {
+          {{ 'auth.linked.unreachable' | translate: { name: appName } }}
+        } @else {
+          {{ 'auth.linked.unreachable-generic' | translate }}
+        }
+      </p>
+    }
+    @if (labelled()) {
+      <div class="emergency">
+        <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>
+        <p class="emergency-hint">{{ 'auth.linked.emergency-hint' | translate }}</p>
+      </div>
+    }
+    <ng-container [ngTemplateOutlet]="ownSignIn()" />
+  }
+  @case (phases.NEEDS_PERSON) {
+    <p class="status">{{ 'auth.linked.needs-you' | translate }}</p>
+    <button type="button" class="btn btn-primary" id="kc-linked-sign-in" (click)="signIn()">{{ 'auth.sign-in.submit' | translate }}</button>
+  }
+  @case (phases.WAITING) {
+    <p class="status" role="status">{{ 'auth.linked.waiting' | translate }}</p>
+    <button type="button" class="btn btn-primary" id="kc-linked-sign-in" (click)="signIn()">{{ 'auth.sign-in.submit' | translate }}</button>
+  }
+  @default {
+    <p class="status" role="status">
+      @if (name(); as appName) {
+        {{ 'auth.linked.opening' | translate: { name: appName } }}
+      } @else {
+        {{ 'auth.linked.opening-generic' | translate }}
+      }
+    </p>
+  }
+}

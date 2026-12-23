@@ -1,0 +1,30 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Sessions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>
+/// Registers the linked side of the sign-in, after <c>AddCogiArtCommon</c> with the Auth area and the linked side of AppLink on. The
+/// app's model needs <see cref="Core.CogiArtCommonAreas.SignInLinked"/> next to the Auth area.
+/// </summary>
+public static class SignInLinkedServiceCollectionExtensions
+{
+    public static IServiceCollection AddCogiArtCommonSignInLinked<TContext>(this IServiceCollection services)
+        where TContext : DbContext
+    {
+        services.AddSingleton<SignInAttemptStore>();
+        services.AddSingleton<SignInUseStore>();
+        services.AddSingleton<SignInFloodGate>();
+        services.AddScoped<ISignInLinkedRepository, SignInLinkedRepository<TContext>>();
+        services.AddScoped<SignInLinkReader>();
+        services.AddScoped<SignInSourceClient>();
+        services.AddScoped<SignInSessionKeeper>();
+        services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
+        services.AddScoped<SignInLinkedService>();
+        services.AddHostedService<SignInDeliveryService>();
+        return services;
+    }
+}

@@ -1,0 +1,9 @@
+:host {
+  display: block;
+}
+
+.notice {
+  padding: var(--spaceLg);
+  border: var(--borderWidthThick) solid var(--colorFocus);
+  color: var(--colorLabel);
+}

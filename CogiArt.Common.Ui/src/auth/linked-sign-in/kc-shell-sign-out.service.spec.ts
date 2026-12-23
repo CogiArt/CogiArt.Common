@@ -1,0 +1,304 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { KcShellBridgeService, KcUnsavedInputService } from '../../core';
+import { KcLinkedSignInService } from './kc-linked-sign-in.service';
+import { KcShellSignOutService } from './kc-shell-sign-out.service';
+import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
+import { KcSignInAnswerService } from './kc-sign-in-answer.service';
+import { configureLinkedSignIn, LinkedSignInContext, LinkedSignInShell, LISTEN, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
+
+const SIGNED_OUT = '/__shell/signed-out';
+const failure = (status: number): Observable<never> => throwError(() => new HttpErrorResponse({ status }));
+
+describe('KcShellSignOutService', () => {
+  let context: LinkedSignInContext;
+  let service: KcShellSignOutService;
+  let session: () => Observable<unknown>;
+  let ended: number;
+  let shown: number;
+
+  const create = async (shell?: LinkedSignInShell): Promise<void> => {
+    context = configureLinkedSignIn(shell);
+    service = TestBed.inject(KcShellSignOutService);
+    session = () => of(undefined);
+    ended = 0;
+    shown = 0;
+    service.start({
+      endSession: () => {
+        ended++;
+        return session();
+      },
+      showSignedOut: () => shown++,
+    });
+    await tickShell();
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    context.http.verify();
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('listens, ends the own session first and then reports the sign-out', async () => {
+    await create();
+    expect(context.shell.navigations).toEqual([LISTEN]);
+
+    expect(await service.signOut()).toBe(true);
+    await tickShell();
+
+    expect([ended, shown]).toEqual([1, 1]);
+    expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+  });
+
+  it('reports nothing when the server could not be reached', async () => {
+    await create();
+    session = () => failure(0);
+
+    expect(await service.signOut()).toBe(false);
+
+    expect(shown).toBe(0);
+    expect(signInAddresses(context.shell)).toEqual([]);
+  });
+
+  it('keeps the page after its own sign-out too while input is unsaved', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+
+    expect(await service.signOut()).toBe(true);
+
+    expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+    expect(service.holding()).toBe(true);
+    expect(shown).toBe(0);
+  });
+
+  it('asks nothing silently after its own sign-out', async () => {
+    await create();
+    await service.signOut();
+
+    await TestBed.inject(KcLinkedSignInService).afterUnauthorized();
+
+    context.http.expectNone(START_URL);
+  });
+
+  it.each<[string, LinkedSignInShell]>([
+    ['a plain browser', { contract: null }],
+    ['a shell without signIn', { signIn: false }],
+  ])('signs out without any shell address in %s', async (_name, shell) => {
+    await create(shell);
+
+    expect(await service.signOut()).toBe(true);
+
+    expect(shown).toBe(1);
+    expect(context.shell.navigations).toEqual([]);
+  });
+
+  it.each([
+    ['a session', () => of(undefined)],
+    ['no session', () => failure(401)],
+  ])('follows a sign-out elsewhere with %s and confirms it', async (_name, end) => {
+    await create();
+    session = end;
+
+    await post(context.shell, { type: 'signed-out', ref: '12' });
+
+    expect(shown).toBe(1);
+    expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+  });
+
+  it('only confirms when the shell tells the app that signed out itself, so there is no loop', async () => {
+    await create();
+    await service.signOut();
+    session = () => failure(401);
+
+    await post(context.shell, { type: 'signed-out', ref: 'k9Qx' });
+    await post(context.shell, { type: 'signed-out', ref: 'm2Zr' });
+
+    expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT, `${SIGNED_OUT}?done=k9Qx`, `${SIGNED_OUT}?done=m2Zr`]);
+  });
+
+  it('returns a random ref unchanged', async () => {
+    await create();
+
+    await post(context.shell, { type: 'signed-out', ref: 'Zq+9/x=_-7f' });
+
+    const [address] = signInAddresses(context.shell);
+    expect(new URL(address, 'http://127.0.0.1').searchParams.get('done')).toBe('Zq+9/x=_-7f');
+  });
+
+  it('follows a sign-out that came before the app had started the service', async () => {
+    context = configureLinkedSignIn();
+    service = TestBed.inject(KcShellSignOutService);
+    TestBed.inject(KcShellBridgeService).start();
+    await tickShell();
+    await post(context.shell, { type: 'signed-out', ref: 'early' });
+
+    service.start({ endSession: () => of(undefined), showSignedOut: () => undefined });
+    await tickShell();
+
+    expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=early`]);
+  });
+
+  it.each([0, 500])('does not confirm when ending the session fails with %s', async (status) => {
+    await create();
+    session = () => failure(status);
+
+    await post(context.shell, { type: 'signed-out', ref: '12' });
+
+    expect(shown).toBe(0);
+    expect(service.holding()).toBe(false);
+    expect(signInAddresses(context.shell)).toEqual([]);
+  });
+
+  it('confirms but keeps the page while input is unsaved, without asking the browser question', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+    TestBed.tick();
+
+    await post(context.shell, { type: 'signed-out', ref: '12' });
+
+    expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+    expect(context.shell.asked).toEqual([]);
+    expect(service.holding()).toBe(true);
+    expect(shown).toBe(0);
+
+    service.release();
+    service.release();
+    expect(service.holding()).toBe(false);
+    await tickShell();
+    expect(shown).toBe(1);
+  });
+
+  describe('the app is shown as signed out in a later task than the signal', () => {
+    const notBefore = async (): Promise<void> => {
+      expect(shown).toBe(0);
+      await vi.advanceTimersByTimeAsync(KC_SHOW_SIGNED_OUT_DELAY_MS - 1);
+      expect(shown).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(shown).toBe(1);
+    };
+
+    it('after its own sign-out', async () => {
+      await create();
+
+      await service.signOut();
+
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+      await notBefore();
+    });
+
+    it('after a sign-out elsewhere', async () => {
+      await create();
+
+      context.shell.post({ kc: 2, type: 'signed-out', ref: '12' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+      await notBefore();
+    });
+
+    it('after release', async () => {
+      await create();
+      TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+      await service.signOut();
+      await tickShell();
+
+      service.release();
+
+      await notBefore();
+    });
+
+    it('not before the signal when release comes while the session is still being ended', async () => {
+      await create();
+      TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+      const logout = new Subject<void>();
+      session = () => logout;
+      const done = service.signOut();
+
+      service.release();
+      await tickShell();
+      expect(shown).toBe(0);
+
+      logout.next();
+      logout.complete();
+      await done;
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+      await notBefore();
+    });
+  });
+
+  describe('when the server cannot be reached on signed-out', () => {
+    const signedOut = (ref = '12'): Promise<void> => post(context.shell, { type: 'signed-out', ref });
+    const later = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    };
+    const unreachable = async (failures: number): Promise<void> => {
+      await create();
+      session = () => (ended <= failures ? failure(0) : of(undefined));
+    };
+
+    it('tries again by itself and confirms only after success', async () => {
+      await unreachable(2);
+
+      await signedOut();
+      expect(signInAddresses(context.shell)).toEqual([]);
+      await later();
+
+      expect([ended, shown]).toEqual([3, 1]);
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+    });
+
+    it('gives up after a few times and tries again on the next message', async () => {
+      await unreachable(Number.POSITIVE_INFINITY);
+
+      await signedOut();
+      await later();
+      expect(ended).toBe(1 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+      expect(signInAddresses(context.shell)).toEqual([]);
+
+      await signedOut('13');
+      expect(ended).toBe(2 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+    });
+
+    it('does not run the retries twice when the shell posts again', async () => {
+      await unreachable(Number.POSITIVE_INFINITY);
+
+      await signedOut();
+      await signedOut('13');
+      await later();
+
+      expect(ended).toBe(2 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+    });
+
+    it('stops the retries after its own sign-out', async () => {
+      await unreachable(1);
+      await signedOut();
+
+      await service.signOut();
+      await later();
+
+      expect(ended).toBe(2);
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+    });
+
+    it.each<[string, () => unknown]>([
+      ['the app reports an own sign-in', () => TestBed.inject(KcLinkedSignInService).signedIn()],
+      ['the sign-in page opens', () => TestBed.inject(KcLinkedSignInService).open()],
+      ['the button is clicked', () => TestBed.inject(KcLinkedSignInService).signIn()],
+      ['a 401 asks again', () => TestBed.inject(KcLinkedSignInService).afterUnauthorized()],
+      ['the source app reports an own sign-in', () => TestBed.inject(KcSignInAnswerService).signedIn()],
+    ])('never ends a session opened afterwards: %s', async (_name, opened) => {
+      await unreachable(Number.POSITIVE_INFINITY);
+      await signedOut();
+
+      opened();
+      await later();
+
+      expect(ended).toBe(1);
+      context.http.match(START_URL);
+    });
+  });
+});

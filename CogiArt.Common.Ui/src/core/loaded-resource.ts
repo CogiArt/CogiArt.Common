@@ -37,7 +37,7 @@ export class LoadedResource<TValue> {
   readonly answered = this.ok.asReadonly();
 
   constructor(
-    private readonly fetch: () => Observable<TValue>,
+    private readonly fetch: (quiet: boolean) => Observable<TValue>,
     initial: TValue,
     destroyRef: DestroyRef,
   ) {
@@ -45,7 +45,7 @@ export class LoadedResource<TValue> {
     this.value = this.current.asReadonly();
     this.requests
       .pipe(
-        switchMap((quiet) => toLoadAnswer(this.fetch(), this.handledByApp).pipe(map((answer) => ({ answer, quiet })))),
+        switchMap((quiet) => toLoadAnswer(this.fetch(quiet), this.handledByApp).pipe(map((answer) => ({ answer, quiet })))),
         takeUntilDestroyed(destroyRef),
       )
       .subscribe(({ answer, quiet }) => this.accept(answer, quiet));

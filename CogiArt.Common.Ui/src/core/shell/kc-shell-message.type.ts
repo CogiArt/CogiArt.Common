@@ -4,6 +4,7 @@ import { KcShellHandOverModeName } from './kc-shell-hand-over-mode.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { KcShellRun } from './kc-shell-run.interface';
+import { KcShellSignInModeName } from './kc-shell-sign-in-mode.type';
 
 export type KcShellMessage =
   | { readonly type: 'roles'; readonly self: KcShellRoleName; readonly roles: readonly KcShellRole[] }
@@ -18,6 +19,11 @@ export type KcShellMessage =
   | { readonly type: 'handover-commit'; readonly id: string }
   | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
   | { readonly type: 'folded' }
+  | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName; readonly mode: KcShellSignInModeName; readonly request: string }
+  | { readonly type: 'sign-in-result'; readonly status: 'done'; readonly release: string }
+  | { readonly type: 'sign-in-result'; readonly status: 'signed-out' | 'refused' }
+  | { readonly type: 'sign-in-result'; readonly status: 'failed'; readonly reason: string | null }
+  | { readonly type: 'signed-out'; readonly ref: string }
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
   | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName; readonly top: number }
   | { readonly type: 'open-result'; readonly role: KcShellRoleName; readonly status: 'failed'; readonly reason: string | null }
