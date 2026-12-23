@@ -58,6 +58,10 @@ import appLinkDe from '../app-link/i18n/de.json';
 import appLinkEn from '../app-link/i18n/en.json';
 import appLinkFr from '../app-link/i18n/fr.json';
 import appLinkIt from '../app-link/i18n/it.json';
+import reloadDe from '../reload/i18n/de.json';
+import reloadEn from '../reload/i18n/en.json';
+import reloadFr from '../reload/i18n/fr.json';
+import reloadIt from '../reload/i18n/it.json';
 
 export const TEST_APP_NAME = 'TestApp';
 
@@ -194,10 +198,10 @@ export const TEST_APP_CATALOGUES: Readonly<Record<string, TranslationCatalogue>>
 };
 
 const LIBRARY: Readonly<Record<string, readonly TranslationCatalogue[]>> = {
-  de: [coreDe, themeDe, frameDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe, mcpClientDe, barDe, appLinkDe],
-  en: [coreEn, themeEn, frameEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn, mcpClientEn, barEn, appLinkEn],
-  fr: [coreFr, themeFr, frameFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr, mcpClientFr, barFr, appLinkFr],
-  it: [coreIt, themeIt, frameIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt, mcpClientIt, barIt, appLinkIt],
+  de: [coreDe, themeDe, frameDe, appearanceDe, speechDe, llmDe, mcpDe, authDe, devicesDe, mcpClientDe, barDe, appLinkDe, reloadDe],
+  en: [coreEn, themeEn, frameEn, appearanceEn, speechEn, llmEn, mcpEn, authEn, devicesEn, mcpClientEn, barEn, appLinkEn, reloadEn],
+  fr: [coreFr, themeFr, frameFr, appearanceFr, speechFr, llmFr, mcpFr, authFr, devicesFr, mcpClientFr, barFr, appLinkFr, reloadFr],
+  it: [coreIt, themeIt, frameIt, appearanceIt, speechIt, llmIt, mcpIt, authIt, devicesIt, mcpClientIt, barIt, appLinkIt, reloadIt],
 };
 
 export class KcBundledTranslateLoader implements TranslateLoader {

@@ -1,0 +1,14 @@
+:host {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2000;
+}
+
+.kc-reload-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceMd);
+  margin: 0;
+  border-radius: 0;
+}

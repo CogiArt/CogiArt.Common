@@ -1,0 +1,6 @@
+{
+  "reload.failed": "Non è stato possibile caricare una parte dell’app. Ricarica la pagina. Se non basta, forse il server non è in esecuzione.",
+  "reload.reload": "Ricarica",
+  "reload.stay": "Resta qui",
+  "reload.unsaved": "L’app è stata aggiornata e deve essere ricaricata. I dati non salvati e i valori mostrati una sola volta andranno persi."
+}
