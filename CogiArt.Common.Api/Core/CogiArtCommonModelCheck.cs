@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Profile;
 using Microsoft.EntityFrameworkCore.Metadata;
 using CogiArt.Common.Api.Devices.Store;
 using CogiArt.Common.Api.McpClient.Store;
@@ -96,6 +97,16 @@ public static class CogiArtCommonModelCheck
         "The linked side of AppLink is off (CogiArtCommonOptions.AppLink.LinkedEnabled = false) but the app's model has the source table: " +
         "call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.AppLinkLinked, or switch it on in the AddCogiArtCommon callback.";
 
+    public const string ProfileWithoutTablesMessage =
+        "The profile area is on (CogiArtCommonOptions.Profile.Enabled = true) but the app's model has no profile table: pass " +
+        "CogiArtCommonAreas.Profile to ApplyCogiArtCommonConfigurations, or leave the profile area off.";
+
+    public const string ProfileTablesWithoutAreaMessage =
+        "The profile area is off (CogiArtCommonOptions.Profile.Enabled = false) but the app's model has the profile table: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Profile, or switch it on in the AddCogiArtCommon callback.";
+
+    private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
+
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
 
     private static readonly Type[] AppLinkSourceEntities = [typeof(AppLinkClient)];
@@ -127,7 +138,8 @@ public static class CogiArtCommonModelCheck
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
-        bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false)
+        bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
+        bool profileEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -140,6 +152,7 @@ public static class CogiArtCommonModelCheck
             mismatches, model, AppLinkSourceEntities, appLinkSourceEnabled, AppLinkSourceWithoutTablesMessage, AppLinkSourceTablesWithoutAreaMessage);
         AddMismatch(
             mismatches, model, AppLinkLinkedEntities, appLinkLinkedEnabled, AppLinkLinkedWithoutTablesMessage, AppLinkLinkedTablesWithoutAreaMessage);
+        AddMismatch(mismatches, model, ProfileEntities, profileEnabled, ProfileWithoutTablesMessage, ProfileTablesWithoutAreaMessage);
         return mismatches;
     }
 

@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Preferences;
+using CogiArt.Common.Api.Profile;
 using CogiArt.Common.Api.Speech;
 using Microsoft.EntityFrameworkCore;
 using CogiArt.Common.Api.Devices;
@@ -84,6 +85,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.SignInLinked))
         {
             SignInLinkedModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.Profile))
+        {
+            ProfileModelConfiguration.Apply(modelBuilder);
         }
 
         return modelBuilder;

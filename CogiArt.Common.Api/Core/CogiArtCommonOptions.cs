@@ -7,6 +7,7 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Preferences;
+using CogiArt.Common.Api.Profile;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.McpClient;
@@ -25,6 +26,7 @@ namespace CogiArt.Common.Api.Core;
 /// <param name="McpClient">The MCP client of other apps' MCP servers (connections, tool acceptance, calls, audit); off by default, needs Auth</param>
 /// <param name="OutboundAddressGuard">The opt-in guard of the model and cloud speech clients against private and internal addresses; off by default</param>
 /// <param name="AppLink">Settings entered in one app and pulled by linked apps: the source side and the linked side, both off by default</param>
+/// <param name="Profile">The owner's name and picture; off by default</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
 public sealed class CogiArtCommonOptions
 {
@@ -47,4 +49,6 @@ public sealed class CogiArtCommonOptions
     public KcOutboundAddressGuardOptions OutboundAddressGuard { get; set; } = new();
 
     public KcAppLinkOptions AppLink { get; set; } = new();
+
+    public KcProfileOptions Profile { get; set; } = new();
 }

@@ -15,6 +15,8 @@ using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Correction;
+using CogiArt.Common.Api.Profile;
+using CogiArt.Common.Api.AppLink.Sections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,6 +68,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var hostingMode = probe.Hosting.Mode;
         var appLinkSourceEnabled = probe.AppLink.SourceEnabled;
         var appLinkLinkedEnabled = probe.AppLink.LinkedEnabled;
+        var profileEnabled = probe.Profile.Enabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
         if (configure is not null)
@@ -80,6 +83,7 @@ public static class CogiArtCommonServiceCollectionExtensions
                 value => !value.Speech.Enabled || KcSpeechOptions.AreAdditionalModelIdsValid(value.Speech.AdditionalModelIds),
                 KcSpeechOptions.InvalidAdditionalModelIdMessage)
             .Validate(value => value.Speech.SettingsOnly == speechSettingsOnly, KcSpeechOptions.SettingsOnlyOutsideCallbackMessage)
+            .Validate(value => value.Profile.Enabled == profileEnabled, KcProfileOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
@@ -174,6 +178,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         if (speechEnabled)
         {
             services.AddCogiArtCommonSpeech<TContext>(speechSettingsOnly);
+        }
+
+        if (profileEnabled)
+        {
+            services.AddScoped<IOwnerProfileStore, OwnerProfileStore<TContext>>();
+            services.TryAddScoped<ISharedProfileReader, OwnerProfileStore<TContext>>();
         }
 
         if (mcpEnabled)

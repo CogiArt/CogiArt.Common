@@ -16,6 +16,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Library source ports** (`services.AddCogiArtCommonLibrarySourcePorts()`): a source that keeps its providers in the library's tables
   and uses the Auth area needs no own `ISharedAiProviderReader` and `IAppLinkEvents`. A connecting app is written to the sign-in log
   as the new kind `AppConnected` (10000).
+- **Profile area** (`options.Profile.Enabled = true`, `CogiArtCommonAreas.Profile`, `MapCogiArtCommonProfile`): stores name and
+  picture, offers them as the source's profile section (an app's own `ISharedProfileReader` stays). Adds the table `owner_profile`,
+  so switching it on needs a migration. Default off.
 - **Speech settings only** (`options.Speech.SettingsOnly = true`): settings, glossary, status and voice stay; no recognition and no
   read-aloud route is mapped and no speech model is installed. Default off.
 - **Source name before sign-in**: `GET api/app-link/sign-in/source` (part of `MapCogiArtCommonSignInLinked`, anonymous) answers only
