@@ -64,7 +64,8 @@ public sealed class SpeechSettingsService(
             options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged,
             stored?.SpeechPauseMs,
             fromSource is not null,
-            fromSource is not null && shared.LocalServiceMissing(fromSource));
+            fromSource is not null && shared.LocalServiceMissing(fromSource),
+            options.Value.Speech.SettingsOnly);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>

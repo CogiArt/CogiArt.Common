@@ -104,6 +104,15 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('in an app that only holds the settings', () => {
+    it('shows no status of a recognition that is not there', async () => {
+      await create({ ...LOCAL, settingsOnly: true });
+
+      expect(host.querySelector('#kc-speech-status')).toBeNull();
+      expect(host.querySelector('#kc-speech-engine')).not.toBeNull();
+    });
+  });
+
   describe('the card', () => {
     it('has the title, one sentence on privacy and no browser engine', async () => {
       await create();

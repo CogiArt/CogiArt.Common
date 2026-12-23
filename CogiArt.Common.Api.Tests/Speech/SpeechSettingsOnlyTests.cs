@@ -19,6 +19,7 @@ public class SpeechSettingsOnlyTests
     public async Task Settings_only_maps_no_recognition_and_no_read_aloud(bool settingsOnly)
     {
         await using var host = await TestHost.StartSpeechAsync(speech => speech.SettingsOnly = settingsOnly);
+        (await host.Client.GetStringAsync("/api/speech/settings")).ShouldContain($"\"settingsOnly\":{(settingsOnly ? "true" : "false")}");
 
         var routes = host.SpeechKindsByRoute.Select(entry => entry.Route).ToList();
 

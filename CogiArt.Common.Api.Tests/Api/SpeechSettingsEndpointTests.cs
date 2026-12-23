@@ -59,7 +59,7 @@ public class SpeechSettingsEndpointTests
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         settings.EnumerateObject().Select(property => property.Name).ShouldBe(
             ["engine", "spokenReplies", "replyVoice", "aiCorrection", "cleanup", "cleanupService", "cleanupOftenSlow", "recognitionModel",
-                "usableCloudModels", "localModelsAvailable", "postProcessMerged", "pauseMs", "managed", "localServiceMissing"],
+                "usableCloudModels", "localModelsAvailable", "postProcessMerged", "pauseMs", "managed", "localServiceMissing", "settingsOnly"],
             ignoreOrder: true);
         settings.GetProperty("postProcessMerged").GetBoolean().ShouldBeFalse();
         settings.GetProperty("engine").GetString().ShouldBe("LocalStt");

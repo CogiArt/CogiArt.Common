@@ -23,6 +23,9 @@ public class OwnerEndpointCheckTests
     private AuthTestHost? _host;
     private string? _folder;
 
+    [SetUp]
+    public Task SetUp() => TestDatabase.ResetAsync();
+
     [TearDown]
     public async Task TearDown()
     {

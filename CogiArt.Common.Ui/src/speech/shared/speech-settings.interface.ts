@@ -19,4 +19,6 @@ export interface SpeechSettings {
   readonly pauseMs?: number | null;
   readonly managed?: boolean;
   readonly localServiceMissing?: boolean;
+  /** The app only holds the settings; it neither recognises speech nor reads aloud. */
+  readonly settingsOnly?: boolean;
 }

@@ -20,6 +20,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="PauseMs">The quiet time that ends a recording; null when never chosen</param>
 /// <param name="Managed">True while the settings come from a linked app; they cannot be changed here</param>
 /// <param name="LocalServiceMissing">The linked app recognises speech locally and this device has no local speech service</param>
+/// <param name="SettingsOnly">The app holds the settings and neither recognises nor reads aloud, so there is no status to show</param>
 public sealed record SpeechSettingsSummary(
     SpeechEngine Engine,
     bool SpokenReplies,
@@ -34,4 +35,5 @@ public sealed record SpeechSettingsSummary(
     bool PostProcessMerged = false,
     int? PauseMs = null,
     bool Managed = false,
-    bool LocalServiceMissing = false);
+    bool LocalServiceMissing = false,
+    bool SettingsOnly = false);

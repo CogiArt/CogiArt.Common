@@ -25,7 +25,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Profile area** (`options.Profile.Enabled = true`, `CogiArtCommonAreas.Profile`, `MapCogiArtCommonProfile`): stores name and
   picture, offers them as the source's profile section (an app's own `ISharedProfileReader` stays). Adds the table `owner_profile`,
   so switching it on needs a migration. Default off.
-- **Speech settings only** (`options.Speech.SettingsOnly = true`): settings, glossary, status and voice stay; no recognition and no
+- **Speech settings only** (`options.Speech.SettingsOnly = true`): settings, glossary, status and voice stay (the answer says `settingsOnly`, the settings card then shows no status; a house does not place the voice and microphone test cards); no recognition and no
   read-aloud route is mapped and no speech model is installed. Default off.
 - **Source name before sign-in**: `GET api/app-link/sign-in/source` (part of `MapCogiArtCommonSignInLinked`, anonymous) answers only
   `{"name": "…"}`, or `{"name": null}` without a usable link.

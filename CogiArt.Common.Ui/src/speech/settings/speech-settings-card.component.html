@@ -201,20 +201,22 @@
       />
     </div>
 
-    <div class="status-row">
-      <p class="status-line" id="kc-speech-status" role="status" aria-live="polite">
-        @if (page.statusLoading()) {
-          <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
-          {{ 'common.loading' | translate }}
-        } @else if (statusTextKey(); as key) {
-          <fa-icon [icon]="statusReady() ? icons.ready : icons.notReady" aria-hidden="true" />
-          {{ key | translate }}
-        }
-      </p>
-      <button kcIconCommand type="button" id="kc-speech-status-refresh" [label]="'settings.speech.refresh' | translate" (click)="page.loadStatus()">
-        <fa-icon [icon]="icons.reload" aria-hidden="true" />
-      </button>
-    </div>
+    @if (page.settings()?.settingsOnly !== true) {
+      <div class="status-row">
+        <p class="status-line" id="kc-speech-status" role="status" aria-live="polite">
+          @if (page.statusLoading()) {
+            <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
+            {{ 'common.loading' | translate }}
+          } @else if (statusTextKey(); as key) {
+            <fa-icon [icon]="statusReady() ? icons.ready : icons.notReady" aria-hidden="true" />
+            {{ key | translate }}
+          }
+        </p>
+        <button kcIconCommand type="button" id="kc-speech-status-refresh" [label]="'settings.speech.refresh' | translate" (click)="page.loadStatus()">
+          <fa-icon [icon]="icons.reload" aria-hidden="true" />
+        </button>
+      </div>
+    }
 
     <div class="field-error" id="kc-speech-error" role="alert" aria-live="assertive">
       @if (errorKey(); as key) {
