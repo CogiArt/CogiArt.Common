@@ -184,6 +184,19 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
+    public async Task The_sign_in_page_learns_the_name_of_the_source_and_nothing_else()
+    {
+        using var linked = await _linked.GetAsync("/api/app-link/sign-in/source");
+
+        (await linked.Content.ReadAsStringAsync()).ShouldBe($"{{\"name\":\"{AppLinkSourceHost.SourceName}\"}}");
+        linked.Headers.CacheControl!.NoStore.ShouldBeTrue();
+
+        (await _linked.SendAsync(HttpMethod.Delete, "/api/app-link/source", cookie: _ownCookie)).IsSuccessStatusCode.ShouldBeTrue();
+        using var alone = await _linked.GetAsync("/api/app-link/sign-in/source");
+        (await alone.Content.ReadAsStringAsync()).ShouldBe("{\"name\":null}");
+    }
+
+    [Test]
     public async Task A_step_up_with_the_own_password_makes_it_fresh_but_leaves_it_derived()
     {
         var cookie = await SignInAsync();

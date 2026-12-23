@@ -16,3 +16,5 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Library source ports** (`services.AddCogiArtCommonLibrarySourcePorts()`): a source that keeps its providers in the library's tables
   and uses the Auth area needs no own `ISharedAiProviderReader` and `IAppLinkEvents`. A connecting app is written to the sign-in log
   as the new kind `AppConnected` (10000).
+- **Source name before sign-in**: `GET api/app-link/sign-in/source` (part of `MapCogiArtCommonSignInLinked`, anonymous) answers only
+  `{"name": "…"}`, or `{"name": null}` without a usable link.

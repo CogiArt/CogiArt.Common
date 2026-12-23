@@ -12,6 +12,9 @@ public static class SignInRoutes
 {
     public const string Start = "api/app-link/sign-in/start";
     public const string Finish = "api/app-link/sign-in/finish";
+    /// <summary>Anonymous at the linked app: the name of the source, for the sign-in page.</summary>
+    public const string SourceName = "api/app-link/sign-in/source";
+
     public const string Approve = "api/app-link/sign-in/approve";
     public const string Collect = "api/app-link/sign-in/collect";
     public const string Status = "api/app-link/sign-in/status";

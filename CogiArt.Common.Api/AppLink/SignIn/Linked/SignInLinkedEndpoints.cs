@@ -13,8 +13,9 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>
-/// Maps start and finish of the linked app. Both are anonymous (there is no session yet) behind their own flood limit; the app's
-/// callback attaches its write guard to them.
+/// Maps start, finish and the source's name of the linked app. All are anonymous (there is no session yet) behind a flood limit; the
+/// app's callback attaches its write guard to start and finish. The name route answers <c>{"name": …}</c>, null without a usable link,
+/// and nothing else about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
 /// </summary>
 public static class SignInLinkedEndpoints
 {
@@ -30,6 +31,10 @@ public static class SignInLinkedEndpoints
         var flood = endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>();
         Anonymous(endpoints.MapPost(SignInRoutes.Start, StartAsync), flood, configure);
         Anonymous(endpoints.MapPost(SignInRoutes.Finish, FinishAsync), flood, configure);
+        var nameFlood = new SignInFloodGate();
+        var name = endpoints.MapGet(SignInRoutes.SourceName, SourceNameAsync);
+        name.AllowAnonymous().AddEndpointFilter(nameFlood.FilterAsync);
+        configure(name, KcEndpointKind.Read);
         return endpoints;
     }
 
@@ -55,6 +60,15 @@ public static class SignInLinkedEndpoints
 
         SignInAttemptCookie.Write(context, options.Value.Hosting.Mode, outcome.Answer.AttemptId, outcome.Verifier!);
         return Results.Json(outcome.Answer, json.Value.SerializerOptions);
+    }
+
+    private static async Task<IResult> SourceNameAsync(
+        HttpContext context, SignInLinkReader links, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+        var source = await links.ReadAsync(cancellationToken);
+        var name = links.Open(source) is null ? null : source!.SourceName;
+        return Results.Json(new SignInSourceName(name), json.Value.SerializerOptions);
     }
 
     private static async Task<IResult> FinishAsync(
