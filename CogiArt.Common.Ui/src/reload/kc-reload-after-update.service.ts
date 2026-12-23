@@ -4,7 +4,7 @@
  * Brings the page to an address whose part of the app could not be loaded, by loading it in full, once. It does not load by itself
  * while something unsaved would be lost, when the same address was already loaded this way a moment ago (no loop), when the
  * address does not answer (the browser would show its own error page instead of the app) or when it cannot remember the attempt;
- * then a message stands over the page.
+ * then a message stands over the page. Its Reload button is the owner's word: it loads without any of these checks.
  * @param open - Takes the router address of the failed navigation
  */
 import { LocationStrategy } from '@angular/common';
@@ -72,7 +72,7 @@ export class KcReloadAfterUpdateService {
 
   private create(): ComponentRef<KcReloadNoticeComponent> {
     const notice = createComponent(KcReloadNoticeComponent, { environmentInjector: this.injector });
-    notice.instance.reload.subscribe(() => void this.load());
+    notice.instance.reload.subscribe(() => this.loader.assign(this.target));
     notice.instance.stay.subscribe(() => this.close());
     this.app.attachView(notice.hostView);
     document.body.appendChild(notice.location.nativeElement as HTMLElement);

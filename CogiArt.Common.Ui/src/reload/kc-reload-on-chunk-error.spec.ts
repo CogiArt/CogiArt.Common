@@ -149,6 +149,16 @@ describe('kcReloadOnChunkError', () => {
     expect(notice()).toBeNull();
   });
 
+  it('loads when the owner asks for it, although the address did not answer', async () => {
+    reachable = false;
+    await fail(start(), '/settings');
+
+    button('reload').click();
+    await settle();
+
+    expect(assign).toHaveBeenCalledExactlyOnceWith(`${ORIGIN}/settings`);
+  });
+
   it('shows one message however often it fails', async () => {
     reachable = false;
     const router = start();

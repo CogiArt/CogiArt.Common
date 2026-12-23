@@ -17,7 +17,7 @@ export const KC_PAGE_LOADER = new InjectionToken<KcPageLoader>('KC_PAGE_LOADER',
       baseUri: document.baseURI,
       assign: (url) => view.location.assign(url),
       reachable: (url) =>
-        view.fetch(url, { method: 'HEAD', cache: 'no-store' }).then(
+        view.fetch(url, { cache: 'no-store' }).then(
           (response) => response.ok,
           () => false,
         ),
