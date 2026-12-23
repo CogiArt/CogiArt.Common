@@ -25,6 +25,8 @@
   "bar.handover-old-page-detail": "{{name}} deve essere aggiornato prima di poter prendere del testo.",
   "bar.handover-signed-out": "Prima accedi lì.",
   "bar.handover-signed-out-detail": "Accedi prima a {{name}}, il testo resta qui.",
+  "bar.handover-speech-failed": "Registrazione non riuscita.",
+  "bar.handover-speech-failed-detail": "La registrazione non è stata riconosciuta, quindi non è stato passato nulla. Il testo digitato resta qui.",
   "bar.handover-speech-timeout": "Registrazione non capita.",
   "bar.handover-speech-timeout-detail": "La registrazione non è stata riconosciuta in tempo, quindi non è stato passato nulla.",
   "bar.handover-timeout": "Nessuna risposta.",

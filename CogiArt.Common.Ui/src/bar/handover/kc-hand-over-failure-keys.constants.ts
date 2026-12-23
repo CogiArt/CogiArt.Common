@@ -10,6 +10,7 @@ export const KC_HANDOVER_NAMELESS_KEY = 'bar.handover-not-handed-over';
 export const KC_HANDOVER_NAMELESS_REASONS: ReadonlySet<KcHandOverReason> = new Set<KcHandOverReason>([
   KcHandOverReasons.TOO_LONG,
   KcHandOverReasons.SPEECH_TIMEOUT,
+  KcHandOverReasons.SPEECH_FAILED,
 ]);
 
 export const KC_HANDOVER_FAILURE_KEYS: Readonly<Record<KcHandOverReason, string>> = {
@@ -25,5 +26,6 @@ export const KC_HANDOVER_FAILURE_KEYS: Readonly<Record<KcHandOverReason, string>
   'signed-out': 'bar.handover-signed-out',
   'not-ready': 'bar.handover-not-ready',
   'speech-timeout': 'bar.handover-speech-timeout',
+  'speech-failed': 'bar.handover-speech-failed',
   failed: 'bar.handover-failed',
 };

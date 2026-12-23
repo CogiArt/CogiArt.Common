@@ -25,6 +25,8 @@
   "bar.handover-old-page-detail": "{{name}} doit être mis à jour avant de pouvoir reprendre du texte.",
   "bar.handover-signed-out": "Connectez-vous là d’abord.",
   "bar.handover-signed-out-detail": "Connectez-vous d’abord à {{name}}, votre texte reste ici.",
+  "bar.handover-speech-failed": "Échec de l'enregistrement.",
+  "bar.handover-speech-failed-detail": "L'enregistrement n'a pas pu être reconnu, rien n'a donc été transmis. Votre texte saisi reste ici.",
   "bar.handover-speech-timeout": "Enregistrement non reconnu.",
   "bar.handover-speech-timeout-detail": "L’enregistrement n’a pas été reconnu à temps, rien n’a donc été transmis.",
   "bar.handover-timeout": "Pas de réponse.",

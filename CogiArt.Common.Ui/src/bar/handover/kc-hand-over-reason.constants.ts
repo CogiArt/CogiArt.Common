@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Why a hand-over did not happen (the fixed words of the shell, plus the page's own failed and speech-timeout) and the other
+ * Why a hand-over did not happen (the fixed words of the shell, plus the page's own failed, speech-timeout and speech-failed) and the other
  * ways a hand-over can end.
  */
 export const KcHandOverReasons = {
@@ -17,6 +17,7 @@ export const KcHandOverReasons = {
   SIGNED_OUT: 'signed-out',
   NOT_READY: 'not-ready',
   SPEECH_TIMEOUT: 'speech-timeout',
+  SPEECH_FAILED: 'speech-failed',
   FAILED: 'failed',
 } as const;
 

@@ -121,6 +121,7 @@ export class SpeechInputController {
   private statusRequest: Subscription | null = null;
   private run = 0;
   private micLost = false;
+  private failureCount = 0;
   private lastLanguage: UiLanguage | null = null;
   private activity: VoiceActivityState = VOICE_ACTIVITY_START;
   private voice: RecordingVoiceState = RECORDING_VOICE_START;
@@ -237,6 +238,11 @@ export class SpeechInputController {
     } else if (this.phaseValue() !== 'sending') {
       this.cancel();
     }
+  }
+
+  /** How often a recording of this controller was lost: no recording, or no recognition. An empty text is not counted. */
+  failures(): number {
+    return this.failureCount;
   }
 
   clearMessage(): void {
@@ -426,6 +432,7 @@ export class SpeechInputController {
     this.clearTimer();
     this.capture.release();
     this.levelValue.set(0);
+    this.failureCount++;
     this.phaseValue.set('idle');
     this.setMessage(MicrophoneRecordKeys.LOST);
   }
@@ -436,6 +443,7 @@ export class SpeechInputController {
     this.clearTimer();
     this.capture.release();
     this.levelValue.set(0);
+    this.failureCount++;
     this.phaseValue.set('idle');
     this.say(this.fellBack ? missingMicrophoneMessage(this.storedLabel(), true) : mutedMicrophoneMessage());
   }
@@ -471,12 +479,14 @@ export class SpeechInputController {
     this.levelValue.set(0);
     const recording = this.capture.stop();
     if (recording === null) {
+      this.failureCount++;
       this.phaseValue.set('idle');
       this.setMessage(MicrophoneRecordKeys.NOTHING_RECORDED);
       return;
     }
     const wav = encodeWav(recording.samples, recording.sampleRate);
     if (wav.byteLength > SpeechLimits.MAX_AUDIO_BYTES) {
+      this.failureCount++;
       this.phaseValue.set('idle');
       this.setMessage(SpeechErrorKeys.TOO_LARGE);
       return;
@@ -496,6 +506,7 @@ export class SpeechInputController {
       },
       error: (failure: unknown) => {
         this.request = null;
+        this.failureCount++;
         this.phaseValue.set('idle');
         if (this.handledByApp(failure)) {
           this.setMessage(null);

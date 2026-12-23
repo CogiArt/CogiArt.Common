@@ -25,6 +25,8 @@
   "bar.handover-old-page-detail": "{{name}} muss aktualisiert werden, bevor es Text übernehmen kann.",
   "bar.handover-signed-out": "Dort erst anmelden.",
   "bar.handover-signed-out-detail": "Melde dich zuerst bei {{name}} an, dein Text bleibt hier.",
+  "bar.handover-speech-failed": "Aufnahme fehlgeschlagen.",
+  "bar.handover-speech-failed-detail": "Die Aufnahme konnte nicht erkannt werden, darum wurde nichts übergeben. Dein getippter Text bleibt hier.",
   "bar.handover-speech-timeout": "Aufnahme nicht erkannt.",
   "bar.handover-speech-timeout-detail": "Die Aufnahme wurde nicht rechtzeitig erkannt, darum wurde nichts übergeben.",
   "bar.handover-timeout": "Keine Antwort.",

@@ -3,7 +3,8 @@
 /**
  * Hands the text of this page's bar over to the bar of another app through the client shell, one hand-over at a time. A running
  * recording ends first and its text is waited for; the limits are checked before anything is loaded; the field keeps its text
- * until the shell reports that the other bar took it, and then loses only what was sent. A plain browser sends nothing.
+ * until the shell reports that the other bar took it, and then loses only what was sent. A recording that fails while it is waited
+ * for stops the hand-over (an empty recognition does not). A plain browser sends nothing.
  * @param source - The bar (KcBarComponent) whose text goes
  * @param to - The role that shall take it
  * @param mode - send (Enter) or move (click on the role icon)
@@ -90,9 +91,9 @@ export class KcHandOverService {
     if (to !== this.bridge.self() && this.switchableRoles().includes(to)) {
       const takesNoText = this.bridge.roles()?.find((entry) => entry.role === to)?.handover === false;
       const empty = takesNoText ? true : await this.fieldEmpty(source);
-      if (empty === null) {
-        this.fail(KcHandOverReasons.SPEECH_TIMEOUT, to, targetName);
-        return KcHandOverReasons.SPEECH_TIMEOUT;
+      if (typeof empty !== 'boolean') {
+        this.fail(empty, to, targetName);
+        return empty;
       }
       if (empty) {
         this.switchTo(to);
@@ -121,12 +122,13 @@ export class KcHandOverService {
     this.params.set(NO_PARAMS);
   }
 
-  private async fieldEmpty(source: KcHandOverSource): Promise<boolean | null> {
+  private async fieldEmpty(source: KcHandOverSource): Promise<boolean | KcHandOverReason> {
     const speech = source.speech();
     this.running.set(true);
     this.clearFailure();
     try {
-      if (speech !== null && !(await this.dictationArrived(speech))) return null;
+      const lost = speech === null ? null : await this.dictationLost(speech);
+      if (lost !== null) return lost;
       return runsText(source.handOut()) === '';
     } finally {
       this.running.set(false);
@@ -135,7 +137,8 @@ export class KcHandOverService {
 
   private async attempt(source: KcHandOverSource, to: KcBarRoleName, mode: KcShellHandOverModeName): Promise<KcHandOverOutcome> {
     const speech = source.speech();
-    if (speech !== null && !(await this.dictationArrived(speech))) return KcHandOverReasons.SPEECH_TIMEOUT;
+    const lost = speech === null ? null : await this.dictationLost(speech);
+    if (lost !== null) return lost;
     const runs = source.handOut();
     if (runsText(runs) === '') return KcHandOverResults.EMPTY;
     const id = this.newId();
@@ -148,13 +151,16 @@ export class KcHandOverService {
     return answer;
   }
 
-  private async dictationArrived(speech: SpeechInputController): Promise<boolean> {
+  /** Ends a running recording and waits for its text. A reason means the spoken part would be missing, so nothing is handed over. */
+  private async dictationLost(speech: SpeechInputController): Promise<KcHandOverReason | null> {
+    const failuresBefore = speech.failures();
     if (speech.phase() === KC_BAR_PHASE_RECORDING) speech.toggle();
     else if (speech.phase() === KC_BAR_PHASE_STARTING) speech.cancel();
-    if (speech.phase() !== KC_BAR_PHASE_IDLE && !(await this.idle(speech))) return false;
+    if (speech.phase() !== KC_BAR_PHASE_IDLE && !(await this.idle(speech))) return KcHandOverReasons.SPEECH_TIMEOUT;
+    if (speech.failures() !== failuresBefore) return KcHandOverReasons.SPEECH_FAILED;
     await new Promise((resolve) => setTimeout(resolve));
     this.application.tick();
-    return true;
+    return null;
   }
 
   private idle(speech: SpeechInputController): Promise<boolean> {

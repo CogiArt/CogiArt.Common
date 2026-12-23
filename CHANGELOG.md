@@ -20,6 +20,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   when the sign-in is older than the step-up window. Switching, renaming, deleting, the models and the default model are unchanged.
   An app without the library's Auth area is unchanged and demands this in its own endpoint callback if it wants it.
 
+- **Hand-over with a failed recording:** when the recording or its recognition fails while a hand-over waits for it (Enter or
+  role symbol), nothing is handed over or switched; the typed text stays and the bar says why (`speech-failed`). Before, the
+  typed part went alone and the spoken part was lost. Nothing said still hands over the typed part.
+
 ### New, opt-in
 
 - **Library source ports** (`services.AddCogiArtCommonLibrarySourcePorts()`): a source that keeps its providers in the library's tables
@@ -44,6 +48,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ### API of the libraries
 
+- `SpeechInputController` has `failures()` (stand-ins that are handed over need it).
 - `KcShellBridgeService` has `hasHouse()` and `nav` (stand-ins need them).
 - `KcLinkedSignInService` has `connection`, `loadSource()` and `useOwnPassword()` (stand-ins need them).
 - `KcShellRoleName` and `KcBarRoleName` include `research`.

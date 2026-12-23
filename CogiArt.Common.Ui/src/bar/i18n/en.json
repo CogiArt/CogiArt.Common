@@ -25,6 +25,8 @@
   "bar.handover-old-page-detail": "{{name}} has to be updated before it can take text.",
   "bar.handover-signed-out": "Sign in there first.",
   "bar.handover-signed-out-detail": "Sign in to {{name}} first; your text stays here.",
+  "bar.handover-speech-failed": "Recording failed.",
+  "bar.handover-speech-failed-detail": "The recording could not be recognised, so nothing was handed over. What you typed stays here.",
   "bar.handover-speech-timeout": "Recording not recognised.",
   "bar.handover-speech-timeout-detail": "The recording was not recognised in time, so nothing was handed over.",
   "bar.handover-timeout": "No answer.",

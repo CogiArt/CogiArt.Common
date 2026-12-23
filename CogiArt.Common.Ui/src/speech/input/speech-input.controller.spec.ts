@@ -798,6 +798,7 @@ describe('SpeechInputController', () => {
     microphone.toggle();
 
     expect(microphone.messageKey()).toBe('speech.error.too-large');
+    expect(microphone.failures()).toBe(1);
     expect(api.transcribe).not.toHaveBeenCalled();
   });
 
@@ -812,6 +813,7 @@ describe('SpeechInputController', () => {
     transcription.error(new HttpErrorResponse({ status, error: body }));
 
     expect(microphone.messageKey()).toBe(key);
+    expect(microphone.failures()).toBe(1);
     expect(microphone.phase()).toBe('idle');
     expect(heard).toEqual([]);
   });
@@ -822,6 +824,7 @@ describe('SpeechInputController', () => {
     transcription.error(new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY }));
 
     expect(microphone.messageKey()).toBeNull();
+    expect(microphone.failures()).toBe(1);
     expect(microphone.phase()).toBe('idle');
     expect(api.transcribe).toHaveBeenCalledTimes(1);
   });

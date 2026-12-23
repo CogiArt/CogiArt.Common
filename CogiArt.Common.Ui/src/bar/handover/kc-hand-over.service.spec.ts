@@ -39,6 +39,7 @@ class HostComponent {
 }
 
 describe('KcHandOverService', () => {
+  let failures = 0;
   let shell: FakeShell;
   let service: KcHandOverService;
   let host: HostComponent;
@@ -68,6 +69,10 @@ describe('KcHandOverService', () => {
     shell.post({ kc: 2, type: 'handover-result', id, status, reason });
     await settle();
   };
+  const recognitionFails = (): void => {
+    failures++;
+    phase.set('idle');
+  };
   const microphone = (): SpeechInputController =>
     ({
       phase,
@@ -84,6 +89,7 @@ describe('KcHandOverService', () => {
       level: signal(0),
       messageKey: signal(null),
       messageParams: signal({}),
+      failures: () => failures,
       uncorrected: signal(false),
     }) as unknown as SpeechInputController;
 
@@ -111,6 +117,7 @@ describe('KcHandOverService', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     phase = signal<TestPhase>('idle');
+    failures = 0;
     transcripts = new Subject<RecognisedSpeech>();
     toggle = vi.fn(() => phase.set('sending'));
   });
@@ -308,7 +315,43 @@ describe('KcHandOverService', () => {
     expect(sent().runs).toEqual([{ origin: KcBarOrigin.TYPED, text: 'Say ' }, { origin: KcBarOrigin.DICTATED, text: 'hello' }]);
   });
 
-  it('sends what is there when recognition fails', async () => {
+  it.each(['send', 'move'] as const)('keeps everything here and says so when recognition fails (%s)', async (mode) => {
+    setup();
+    await settle(300);
+    host.speech.set(microphone());
+    TestBed.tick();
+    type('Say ');
+    phase.set('sending');
+    const before = shell.navigations.length;
+
+    const outcome = service.send(host.bar(), 'listen', mode);
+    await settle(500);
+    recognitionFails();
+    await settle(500);
+
+    await expect(outcome).resolves.toBe('speech-failed');
+    expect(shell.navigations).toHaveLength(before);
+    expect(service.failureKey()).toBe('bar.handover-speech-failed');
+    expect(element.value).toBe('Say ');
+  });
+
+  it('keeps everything here when ending the recording fails at once', async () => {
+    setup();
+    await settle(300);
+    host.speech.set(microphone());
+    TestBed.tick();
+    type('Say ');
+    toggle.mockImplementation(recognitionFails);
+    phase.set('recording');
+    const before = shell.navigations.length;
+
+    await expect(service.send(host.bar(), 'listen', 'send')).resolves.toBe('speech-failed');
+
+    expect(shell.navigations).toHaveLength(before);
+    expect(element.value).toBe('Say ');
+  });
+
+  it('sends the typed part when nothing was said', async () => {
     setup();
     await settle(300);
     host.speech.set(microphone());
@@ -319,6 +362,20 @@ describe('KcHandOverService', () => {
     void service.send(host.bar(), 'listen', 'send');
     await settle(500);
     phase.set('idle');
+    await settle(500);
+
+    expect(sent().runs).toEqual([{ origin: 'Typed', text: 'Say ' }]);
+  });
+
+  it('does not let an earlier failed recording hold a later hand-over', async () => {
+    setup();
+    await settle(300);
+    host.speech.set(microphone());
+    TestBed.tick();
+    type('Say ');
+    recognitionFails();
+
+    void service.send(host.bar(), 'listen', 'send');
     await settle(500);
 
     expect(sent().runs).toEqual([{ origin: 'Typed', text: 'Say ' }]);
@@ -532,6 +589,23 @@ describe('KcHandOverService', () => {
         await settle();
 
         expect(sent()).toMatchObject({ mode: 'move' });
+      });
+
+      it.each(['', 'Say '])('neither switches nor moves through the role symbol when recognition fails (typed "%s")', async (typed) => {
+        await ready();
+        host.speech.set(microphone());
+        TestBed.tick();
+        if (typed !== '') type(typed);
+        phase.set('sending');
+
+        const outcome = service.pressRole(host.bar(), 'listen');
+        await settle();
+        recognitionFails();
+        await settle();
+
+        await expect(outcome).resolves.toBe('speech-failed');
+        expect(shell.navigations).toEqual([]);
+        expect(element.value).toBe(typed);
       });
 
       it('stays the old way in a shell that cannot switch', async () => {
