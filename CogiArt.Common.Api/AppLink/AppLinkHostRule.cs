@@ -20,7 +20,7 @@ public static class AppLinkHostRule
     /// <returns>True also for an address that cannot be read</returns>
     public static bool IsLocalToItsMachine(string? baseUrl)
     {
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || !WebScheme.Is(uri))
         {
             return true;
         }

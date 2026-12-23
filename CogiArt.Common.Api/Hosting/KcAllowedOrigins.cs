@@ -30,6 +30,7 @@ public static class KcAllowedOrigins
         if (string.IsNullOrWhiteSpace(origin)
             || origin.Contains(WildcardHost, StringComparison.Ordinal)
             || !Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var uri)
+            || uri.IsFile
             || uri.Host.Length == 0
             || uri.UserInfo.Length != 0
             || (uri.AbsolutePath.Length != 0 && uri.AbsolutePath != RootPath)

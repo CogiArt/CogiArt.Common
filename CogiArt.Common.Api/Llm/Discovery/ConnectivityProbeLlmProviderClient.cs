@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using CogiArt.Common.Api.Core.Endpoints;
 using CogiArt.Common.Api.Llm.Clients;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +24,7 @@ public sealed class ConnectivityProbeLlmProviderClient(
     /// <param name="baseUrl">Catalogue endpoint with a trailing slash</param>
     public async Task<ProviderConnectivity> ProbeAsync(string baseUrl, CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) || !WebScheme.Is(baseUri))
         {
             return ProviderConnectivity.Unreachable;
         }

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Endpoints;
+
 namespace CogiArt.Common.Api.Speech.Cloud;
 
 /// <summary>
@@ -20,7 +22,7 @@ public static class CloudSpeechProviderHosts
     /// <summary>The provider id of the host of an absolute address; null for any other host or no absolute address.</summary>
     /// <param name="baseUrl">The base URL of the app's model setting</param>
     public static string? ProviderIdFor(string? baseUrl) =>
-        Uri.TryCreate(baseUrl, UriKind.Absolute, out var address) && Hosts.TryGetValue(address.Host, out var providerId)
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var address) && WebScheme.Is(address) && Hosts.TryGetValue(address.Host, out var providerId)
             ? providerId
             : null;
 }

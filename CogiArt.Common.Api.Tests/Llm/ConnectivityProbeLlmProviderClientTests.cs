@@ -70,12 +70,15 @@ public class ConnectivityProbeLlmProviderClientTests
         (DateTime.UtcNow - started).ShouldBeLessThan(TimeSpan.FromSeconds(10));
     }
 
-    [Test]
-    public async Task A_url_that_is_not_absolute_is_unreachable_without_a_request()
+    [TestCase("/relative/v1/")]
+    [TestCase("//models.example.com/v1/")]
+    [TestCase("file:///srv/models/")]
+    [TestCase("ftp://models.example.com/v1/")]
+    public async Task A_url_that_is_no_absolute_web_address_is_unreachable_without_a_request(string baseUrl)
     {
         var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
 
-        (await ProbeWith(handler).ProbeAsync("/relative/v1/", CancellationToken.None)).ShouldBe(ProviderConnectivity.Unreachable);
+        (await ProbeWith(handler).ProbeAsync(baseUrl, CancellationToken.None)).ShouldBe(ProviderConnectivity.Unreachable);
         handler.Requests.ShouldBeEmpty();
     }
 
