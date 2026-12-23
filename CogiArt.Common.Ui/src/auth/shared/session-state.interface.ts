@@ -3,7 +3,10 @@
 /**
  * The answer of GET session: the state, the password length rules, whether the setup asks for the setup code, whether the sign-in
  * asks for an authenticator code (the owner has one, or the server mode needs one), and the hosting mode.
+ * openedBy says whether the session came from the source of the shared sign-in or from the own password; an API that does not say
+ * counts as own password (isLinkedSession).
  */
+import { SessionOpenedBy } from './session-opened-by.type';
 import { SessionStateName } from './session-state-name.type';
 
 export interface SessionState {
@@ -14,4 +17,5 @@ export interface SessionState {
   readonly secondFactorRequired: boolean;
   readonly passkeysEnabled: boolean;
   readonly serverMode: boolean;
+  readonly openedBy?: SessionOpenedBy;
 }

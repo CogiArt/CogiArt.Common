@@ -40,6 +40,7 @@ export * from './shell/kc-shell-message.type';
 export * from './shell/kc-shell-role-name.type';
 export * from './shell/kc-shell-role.interface';
 export * from './shell/kc-shell-run.interface';
+export * from './shell/kc-shell-sign-in-mode.type';
 export * from './shell/kc-shell-host.helper';
 export * from './shell/kc-shell-host.service';
 export * from './shell/kc-shell.constants';

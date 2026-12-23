@@ -1,9 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Two rules about what a page tells the client shell. Only the section jumps (main window), the hand-over receiver (bar window) and
- * the shared appearance (chat panel, to which the shell posts nothing but that) may start the shell bridge, because a page that says
- * it listens must handle what the shell then posts. Every address the library
+ * Two rules about what a page tells the client shell. Only the section jumps (main window), the hand-over receiver (bar window),
+ * the shared appearance (chat panel, to which the shell posts nothing but that) and the shared sign-in (whose messages the shell
+ * posts only to a listening window) may start the shell bridge, because a page that says it listens must handle what the shell then posts. Every address the library
  * loads goes through KcKeepPageService or leaves the page on purpose, so a shell signal never asks about unsaved input.
  */
 import { readFileSync } from 'fs';
@@ -21,9 +21,12 @@ const filesMatching = (pattern: RegExp): string[] =>
     .sort();
 
 describe('signals to the client shell (guard)', () => {
-  it('starts the shell bridge only for the section jumps, the hand-over receiver and the panel that shows the appearance', () => {
+  it('starts the shell bridge only for the section jumps, the hand-over receiver, the panel that shows the appearance and the shared sign-in', () => {
     expect(filesMatching(/bridge\.start\(|inject\(KcShellBridgeService\)\.start\(/)).toEqual([
       'appearance/kc-shell-appearance.service.ts',
+      'auth/linked-sign-in/kc-linked-sign-in.service.ts',
+      'auth/linked-sign-in/kc-shell-sign-out.service.ts',
+      'auth/linked-sign-in/kc-sign-in-answer.service.ts',
       'bar/handover/kc-hand-over-target.service.ts',
       'frame/app-sections/kc-section-jump.service.ts',
     ]);
