@@ -8,3 +8,10 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+/// A label that waits for the owner.
+.chip.chip-attention {
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+  color: var(--alertWarningText);
+}

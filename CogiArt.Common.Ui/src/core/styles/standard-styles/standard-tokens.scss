@@ -4,6 +4,7 @@
 /// typography.scss and the colours in color-themes.scss. The scale, the mapping of old literals and the migration packages are
 /// described in docs/style-tokens.md; the guard src/app/style-tokens-only.guard.spec.ts enforces the rule.
 @use "kc-role-tokens.scss";
+@use "kc-action-tokens.scss";
 
 :root {
   --qrCodeLight: #ffffff;
@@ -62,28 +63,4 @@
     --cardInset: var(--spaceXl);
     --shellPaddingInline: var(--spaceMd);
   }
-}
-
-:root {
-  --kcActionFill: var(--primaryActionColor);
-  --kcActionText: var(--onAccent);
-  --kcActionEdge: var(--primaryActionColor);
-}
-
-.kc-bar-role-listen {
-  --kcActionFill: var(--kcRoleFillListen);
-  --kcActionText: var(--kcRoleFillText);
-  --kcActionEdge: var(--kcRoleStripeListen);
-}
-
-.kc-bar-role-write {
-  --kcActionFill: var(--kcRoleFillWrite);
-  --kcActionText: var(--kcRoleFillText);
-  --kcActionEdge: var(--kcRoleStripeWrite);
-}
-
-.kc-bar-role-conduct {
-  --kcActionFill: var(--kcRoleFillConduct);
-  --kcActionText: var(--kcRoleFillText);
-  --kcActionEdge: var(--kcRoleStripeConduct);
 }

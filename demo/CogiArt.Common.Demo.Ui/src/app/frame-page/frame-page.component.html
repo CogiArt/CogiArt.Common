@@ -1,7 +1,7 @@
 <ng-template #panel let-close>
-  <ul class="demo-frame-panel">
+  <ul class="bell-list demo-frame-panel">
     @for (line of panelLines; track line) {
-      <li>{{ line }}</li>
+      <li><a href="#"><span class="bell-kind">Notice</span>{{ line }}</a></li>
     }
   </ul>
   <button type="button" class="btn btn-secondary" (click)="close()">Close</button>
@@ -35,7 +35,7 @@
 
   @if (settingsLike()) {
     <kc-section-header heading="For all apps" [expanded]="sharedOpen()" [controls]="sections.SHARED" (toggled)="sharedOpen.set(!sharedOpen())" />
-    <div class="demo-frame-settings" [id]="sections.SHARED" [hidden]="!sharedOpen()">
+    <div class="card-grid" [id]="sections.SHARED" [hidden]="!sharedOpen()">
       <kc-settings-card class="demo-frame-settings-card" heading="Sample providers">
         <button kcIconCommand kcSettingsCardCommands type="button" label="Reload"><kc-icon-refresh /></button>
         <p class="demo-frame-note">The key is stored once and used by every app.</p>
@@ -49,7 +49,7 @@
     </div>
 
     <kc-section-header [heading]="sample().logoLabel" [icon]="roleIcon()" [expanded]="ownOpen()" [controls]="sections.OWN" (toggled)="ownOpen.set(!ownOpen())" />
-    <div class="demo-frame-settings" [id]="sections.OWN" [hidden]="!ownOpen()">
+    <div class="card-grid" [id]="sections.OWN" [hidden]="!ownOpen()">
       <kc-settings-card class="demo-frame-settings-card" heading="Sample accounts">
         <p class="demo-frame-note">Mailbox and chat of this app.</p>
       </kc-settings-card>
@@ -57,7 +57,7 @@
 
     <kc-section-header heading="A section that cannot be folded" />
   } @else {
-    <div class="demo-frame-notes">
+    <div class="note-grid">
       @for (note of notes; track note.title) {
         <kc-note-card [heading]="note.title">
           <kc-icon-notes kcNoteCardIcon />
@@ -65,11 +65,11 @@
           <button kcIconCommand kcNoteCardCommands type="button" label="Reload"><kc-icon-refresh /></button>
           <ng-container ngProjectAs="[kcNoteCardBadges]">
             @for (badge of note.badges; track badge) {
-              <span class="chip">{{ badge }}</span>
+              <span class="chip" [class.chip-attention]="badge.startsWith('Due')">{{ badge }}</span>
             }
           </ng-container>
-          <p>{{ note.text }}</p>
-          <p class="demo-frame-todo">{{ note.todo }}</p>
+          <p class="note-excerpt">{{ note.text }}</p>
+          <p class="note-todo"><span class="note-todo-label">What to do</span>{{ note.todo }}</p>
         </kc-note-card>
       }
     </div>
