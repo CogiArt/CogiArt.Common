@@ -16,6 +16,9 @@ public sealed class SpeechCloudConsents(IAppLinkSharedContent content, IAppLinkS
 {
     private const string Section = "speech-cloud-consent";
 
+    /// <summary>False where the app has no store for them: no background sync changes an address there, and nothing is asked.</summary>
+    public bool CanKeep => store is not null;
+
     public async Task<IReadOnlySet<string>> ReadAsync(CancellationToken cancellationToken)
     {
         var kept = await content.ReadAsync(Section, cancellationToken);

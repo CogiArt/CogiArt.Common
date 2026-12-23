@@ -29,6 +29,7 @@ public class SharedSpeechConsentTests
     private FakeSpeechSettingsRepository _own = null!;
     private FakeSharedContent _content = null!;
     private FakeCorrectionModel? _model;
+    private string _address = FakeCloudSpeechProviderSource.BaseAddress;
 
     [SetUp]
     public void SetUp()
@@ -36,6 +37,7 @@ public class SharedSpeechConsentTests
         _own = new FakeSpeechSettingsRepository();
         _content = new FakeSharedContent();
         _model = null;
+        _address = FakeCloudSpeechProviderSource.BaseAddress;
     }
 
     [TestCase(SpeechEngine.LocalStt)]
@@ -166,6 +168,45 @@ public class SharedSpeechConsentTests
         (await FindAsync()).AiCorrection.ShouldBe(true);
     }
 
+    [Test]
+    public async Task An_own_cloud_choice_is_asked_again_when_the_provider_moved_to_another_host()
+    {
+        await ChooseAsync(First.Id);
+        (await OwnAsync()).Engine.ShouldBe(SpeechEngine.LocalStt);
+        (await Pending()).ShouldBeEmpty();
+
+        _address = "https://elsewhere.test/v1/";
+
+        (await OwnAsync()).Engine.ShouldBe(SpeechEngine.None);
+        var question = (await Pending()).ShouldHaveSingleItem();
+        question.Host.ShouldBe("elsewhere.test");
+
+        (await Consents().ConsentAsync(question, CancellationToken.None)).ShouldBeTrue();
+        (await OwnAsync()).Engine.ShouldBe(SpeechEngine.LocalStt);
+    }
+
+    [Test]
+    public async Task An_own_local_choice_is_never_asked_about()
+    {
+        await ChooseAsync(SpeechModelIds.Recognition);
+        _address = "https://elsewhere.test/v1/";
+
+        (await OwnAsync()).Engine.ShouldBe(SpeechEngine.LocalStt);
+        (await Pending()).ShouldBeEmpty();
+    }
+
+    private Task ChooseAsync(string model) =>
+        Repository().SaveAsync(SpeechEngine.LocalStt, null, null, null, null, model, DateTime.UtcNow, CancellationToken.None);
+
+    private async Task<SpeechSetting> OwnAsync() => (await Repository().FindAsync(CancellationToken.None))!;
+
+    private SharedSpeechSettingsRepository Repository() =>
+        new(_own, new SharedSpeechReader(_content, TestSpeechTarget.Create()), Gate());
+
+    private SharedSpeechConsentService Consents() => new(_own, new SharedSpeechReader(_content, TestSpeechTarget.Create()), Gate());
+
+    private Task<IReadOnlyList<SpeechCloudQuestion>> Pending() => Consents().PendingAsync(CancellationToken.None);
+
     private static SpeechCloudQuestion Question(CloudSpeechModel model) =>
         new(SpeechCloudKinds.Recognition, model.ServiceName, "cloud.test");
 
@@ -181,7 +222,7 @@ public class SharedSpeechConsentTests
         return new SharedSpeechGate(
             target ?? TestSpeechTarget.Create(), new SpeechCloudConsents(_content, new FakeSharedSectionStore(_content)), resolver,
             new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions()),
-            new FakeCloudSpeechProviderSource(First.ProviderId, Second.ProviderId) { Handler = new HttpClientHandler() });
+            new FakeCloudSpeechProviderSource(First.ProviderId, Second.ProviderId) { Handler = new HttpClientHandler(), Address = _address });
     }
 
     private async Task<SpeechSetting> FindAsync(LocalSpeechTarget? target = null) =>

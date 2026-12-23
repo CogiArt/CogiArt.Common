@@ -22,6 +22,7 @@
   "settings.speech.cloud-consent.outdated": "The shared settings have changed. Check the service again.",
   "settings.speech.cloud-consent.recognition": "The shared settings would send your recordings to the cloud service {{service}}. Until you agree, your own choice applies here.",
   "settings.speech.cloud-consent.withdraw": "Take the permission back",
+  "settings.speech.cloud-moved": "This address of {{service}} has not been allowed yet. Until you agree, speech input stays off.",
   "settings.speech.engine": "Speech",
   "settings.speech.engine-hint": "When it is off there is no speech input and no speech output.",
   "settings.speech.engine-local": "On",

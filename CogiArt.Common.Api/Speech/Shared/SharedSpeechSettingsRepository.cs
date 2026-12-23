@@ -20,7 +20,7 @@ public sealed class SharedSpeechSettingsRepository(
     {
         if (await shared.ReadAsync(cancellationToken) is not { } offered)
         {
-            return await own.FindAsync(cancellationToken);
+            return await OwnAsync(cancellationToken);
         }
 
         var device = await own.FindAsync(cancellationToken);
@@ -38,10 +38,39 @@ public sealed class SharedSpeechSettingsRepository(
         };
     }
 
-    public Task SaveAsync(
+    public async Task SaveAsync(
         SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, string? recognitionModel,
-        DateTime updatedUtc, CancellationToken cancellationToken) =>
-        own.SaveAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, recognitionModel, updatedUtc, cancellationToken);
+        DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        await own.SaveAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, recognitionModel, updatedUtc, cancellationToken);
+        if (recognitionModel is not null)
+        {
+            await gate.RememberAsync(recognitionModel, cancellationToken);
+        }
+    }
+
+    // A background sync may move the chosen provider to another host: speech stays off until the owner agrees to it.
+    private async Task<SpeechSetting?> OwnAsync(CancellationToken cancellationToken)
+    {
+        var stored = await own.FindAsync(cancellationToken);
+        if (stored is null || (await gate.OwnAsync(stored, cancellationToken))?.Questions is not { Count: > 0 })
+        {
+            return stored;
+        }
+
+        return new SpeechSetting
+        {
+            Id = stored.Id,
+            Engine = SpeechEngine.None,
+            SpokenReplies = stored.SpokenReplies,
+            ReplyVoice = stored.ReplyVoice,
+            AiCorrection = stored.AiCorrection,
+            Cleanup = stored.Cleanup,
+            RecognitionModel = stored.RecognitionModel,
+            SpeechPauseMs = stored.SpeechPauseMs,
+            UpdatedUtc = stored.UpdatedUtc,
+        };
+    }
 
     public Task UpdatePauseAsync(int pauseMs, CancellationToken cancellationToken) => own.UpdatePauseAsync(pauseMs, cancellationToken);
 

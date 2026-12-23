@@ -13,16 +13,36 @@ public sealed class SharedSpeechConsentService(ISpeechSettingsRepository own, Sh
     public async Task<IReadOnlyList<SpeechCloudQuestion>> PendingAsync(CancellationToken cancellationToken) =>
         (await VerdictAsync(cancellationToken))?.Questions ?? [];
 
-    /// <returns>Null without shared settings</returns>
-    public async Task<SharedSpeechVerdict?> VerdictAsync(CancellationToken cancellationToken) =>
-        await shared.ReadAsync(cancellationToken) is { } offered
-            ? await gate.ApplyAsync(offered, await own.FindAsync(cancellationToken), cancellationToken)
-            : null;
+    /// <returns>Null without shared settings and without an own cloud choice</returns>
+    public async Task<SpeechCloudVerdict?> VerdictAsync(CancellationToken cancellationToken)
+    {
+        var device = await own.FindAsync(cancellationToken);
+        if (await shared.ReadAsync(cancellationToken) is not { } offered)
+        {
+            return await gate.OwnAsync(device, cancellationToken);
+        }
+
+        var verdict = await gate.ApplyAsync(offered, device, cancellationToken);
+        return new SpeechCloudVerdict(verdict.Questions, verdict.Agreed);
+    }
 
     public Task<bool> WithdrawAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
         gate.WithdrawAsync(answer, cancellationToken);
 
-    public async Task<bool> ConsentAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
-        await shared.ReadAsync(cancellationToken) is { } offered
-        && await gate.ConsentAsync(answer, offered, await own.FindAsync(cancellationToken), cancellationToken);
+    public async Task<bool> ConsentAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken)
+    {
+        var device = await own.FindAsync(cancellationToken);
+        if (await shared.ReadAsync(cancellationToken) is { } offered)
+        {
+            return await gate.ConsentAsync(answer, offered, device, cancellationToken);
+        }
+
+        if ((await gate.OwnAsync(device, cancellationToken))?.Questions.Contains(answer) != true)
+        {
+            return false;
+        }
+
+        await gate.AgreeAsync(answer, cancellationToken);
+        return true;
+    }
 }

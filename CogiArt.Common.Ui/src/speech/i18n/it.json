@@ -22,6 +22,7 @@
   "settings.speech.cloud-consent.outdated": "Le impostazioni comuni sono cambiate. Controlla di nuovo il servizio.",
   "settings.speech.cloud-consent.recognition": "Le impostazioni comuni invierebbero le tue registrazioni al servizio cloud {{service}}. Finché non acconsenti, qui vale la tua scelta.",
   "settings.speech.cloud-consent.withdraw": "Ritirare il permesso",
+  "settings.speech.cloud-moved": "Questo indirizzo di {{service}} non è ancora autorizzato. Finché non acconsenti, l’immissione vocale resta disattivata.",
   "settings.speech.engine": "Voce",
   "settings.speech.engine-hint": "Quando è spento non ci sono né input vocale né sintesi vocale.",
   "settings.speech.engine-local": "Acceso",

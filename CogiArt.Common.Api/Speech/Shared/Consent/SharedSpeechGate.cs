@@ -46,7 +46,7 @@ public sealed class SharedSpeechGate(
         var applies = shared;
         var questions = new List<SpeechCloudQuestion>();
         var given = new List<SpeechCloudQuestion>();
-        if (await RecognitionAsync(shared, cancellationToken) is { } recognition
+        if (await RecognitionAsync(shared.RecognitionModel, cancellationToken) is { } recognition
             && !Agreed(agreed, recognition, questions, given))
         {
             var mine = target.Resolve(own);
@@ -61,6 +61,38 @@ public sealed class SharedSpeechGate(
 
         return new SharedSpeechVerdict(applies, questions, given);
     }
+
+    /// <summary>The app's own cloud recognition: agreed to for the provider at the host it had when it was chosen.</summary>
+    /// <returns>Null when nothing own goes to a cloud service or the app keeps no consents</returns>
+    public async Task<SpeechCloudVerdict?> OwnAsync(SpeechSetting? own, CancellationToken cancellationToken)
+    {
+        if (!consents.CanKeep)
+        {
+            return null;
+        }
+
+        var settings = target.Resolve(own);
+        if (settings.Engine == SpeechEngine.None || await RecognitionAsync(settings.RecognitionModel, cancellationToken) is not { } question)
+        {
+            return null;
+        }
+
+        return (await consents.ReadAsync(cancellationToken)).Contains(Key(question))
+            ? new SpeechCloudVerdict([], [question])
+            : new SpeechCloudVerdict([question], []);
+    }
+
+    /// <summary>Records the host of a recognition model the owner chose; nothing for a local one.</summary>
+    public async Task RememberAsync(string recognitionModel, CancellationToken cancellationToken)
+    {
+        if (consents.CanKeep && await RecognitionAsync(recognitionModel, cancellationToken) is { } question)
+        {
+            await consents.AddAsync(Key(question), cancellationToken);
+        }
+    }
+
+    public Task AgreeAsync(SpeechCloudQuestion answer, CancellationToken cancellationToken) =>
+        consents.AddAsync(Key(answer), cancellationToken);
 
     /// <summary>Records the owner's agreement, only to a service that is being asked about.</summary>
     /// <returns>False when nothing of this kind, name and host is waiting</returns>
@@ -93,9 +125,9 @@ public sealed class SharedSpeechGate(
         string.Join(KeySeparator, question.Kind, question.Service, question.Host);
 
     // Without a client nothing can be sent; the question comes as soon as there is an address to name.
-    private async Task<SpeechCloudQuestion?> RecognitionAsync(SharedSpeechSettings shared, CancellationToken cancellationToken)
+    private async Task<SpeechCloudQuestion?> RecognitionAsync(string recognitionModel, CancellationToken cancellationToken)
     {
-        if (CloudSpeechModels.Find(shared.RecognitionModel) is not { } cloud)
+        if (CloudSpeechModels.Find(recognitionModel) is not { } cloud)
         {
             return null;
         }

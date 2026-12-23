@@ -33,7 +33,7 @@
     }
     @for (question of page.settings()?.cloudQuestions ?? []; track question.kind) {
       <div class="alert alert-warning" [id]="'kc-speech-cloud-' + question.kind" role="status">
-        <p>{{ 'settings.speech.cloud-consent.' + question.kind | translate: { service: question.service } }}</p>
+        <p>{{ (page.settings()?.managed ? 'settings.speech.cloud-consent.' + question.kind : 'settings.speech.cloud-moved') | translate: { service: question.service } }}</p>
         <p class="cloud-host">{{ question.host }}</p>
         <button
           type="button"
