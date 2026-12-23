@@ -17,6 +17,7 @@ public static class SignInLimits
     public static readonly TimeSpan ApprovalLifetime = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan OfflineGrace = TimeSpan.FromHours(48);
+    public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 
     /// <param name="sinceUtc">The start of the window</param>
     /// <param name="nowUtc">The moment asked about, from the same clock</param>

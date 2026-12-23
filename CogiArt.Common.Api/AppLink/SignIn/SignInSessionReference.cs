@@ -13,4 +13,9 @@ public static class SignInSessionReference
     public static string Create() => Base64Url.EncodeToString(SignInRandomValue.Create());
 
     public static bool IsValid(string? text) => SignInRandomValue.Decode(text) is not null;
+
+    /// <returns>The lower-case hex SHA-256, the form the source stores</returns>
+    public static string Hash(string reference) =>
+        SignInRandomValue.Hash(
+            SignInRandomValue.Decode(reference) ?? throw new ArgumentException("Not a session reference.", nameof(reference)));
 }

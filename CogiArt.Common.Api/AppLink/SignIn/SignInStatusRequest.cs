@@ -18,4 +18,7 @@ public sealed class SignInStatusRequest
 
     [StringLength(SignInProtocol.ValueTextLength)]
     public string? SessionReference { get; init; }
+
+    /// <summary>The app was really used since the last question, which counts at the source as a use of its session.</summary>
+    public bool Used { get; init; }
 }
