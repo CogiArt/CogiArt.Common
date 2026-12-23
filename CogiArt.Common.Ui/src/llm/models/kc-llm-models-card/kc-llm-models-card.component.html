@@ -62,6 +62,9 @@
       @if (!hasDefault() && page.defaultModelNeeded()) {
         <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
       }
+      @if (defaultShared()) {
+        <p class="note default-shared">{{ 'ai-settings.model.default-shared' | translate }}</p>
+      }
       <p class="default-scope">
         {{ 'ai-settings.model.default-scope' | translate }}
         @if (defaultTasks().length > 0) {
@@ -83,7 +86,7 @@
                 <kc-icon-star [filled]="true" />
                 <span class="visually-hidden">{{ 'ai-settings.model.default-badge' | translate }}</span>
               </span>
-            } @else {
+            } @else if (!defaultShared()) {
               <button
                 kcIconCommand
                 type="button"

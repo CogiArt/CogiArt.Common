@@ -26,4 +26,9 @@ public interface IAppLinkLinkedStore
     void Remove(AppLinkSource source);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Saves and makes a model the only default, in one transaction: the old default is cleared first, as the table allows one.
+    /// </summary>
+    Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken);
 }

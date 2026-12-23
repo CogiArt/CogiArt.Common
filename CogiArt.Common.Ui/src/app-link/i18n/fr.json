@@ -51,6 +51,7 @@
   "app-link.source.code": "Code de liaison de l'autre application",
   "app-link.source.connect": "Connecter",
   "app-link.source.connected-to": "Connecté à {{name}}",
+  "app-link.source.default-not-usable": "Le modèle par défaut de {{source}} («{{name}}») n’est pas utilisable ici. Cette application garde le sien.",
   "app-link.source.disconnect": "Déconnecter",
   "app-link.source.disconnect-message": "Les entrées restent ici comme propres à cette application. {{name}} ne les modifiera plus.",
   "app-link.source.disconnect-title": "Déconnecter ?",

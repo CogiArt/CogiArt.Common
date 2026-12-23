@@ -135,7 +135,7 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
         var local = await store.LoadAsync(tracked: false, cancellationToken);
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
-        var plan = planner.Plan(local, answer.Content, source.State == AppLinkLinkState.Preview, confirmedByOwner: true);
+        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -350,7 +350,6 @@ public sealed class AppLinkLinkedService(
         AppLinkSource source, AppLinkSectionAnswer answer, string? previewedTag, CancellationToken cancellationToken)
     {
         var confirmedByOwner = previewedTag is not null;
-        var takeDefault = source.State == AppLinkLinkState.Preview;
         try
         {
             var local = await store.LoadAsync(tracked: true, cancellationToken);
@@ -360,14 +359,16 @@ public sealed class AppLinkLinkedService(
                 return AppLinkOutcome.PreviewOutdated;
             }
 
-            var plan = planner.Plan(local, answer.Content!, takeDefault, confirmedByOwner);
+            var plan = planner.Plan(local, answer.Content!, confirmedByOwner);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
             source.LastSuccessUtc = source.LastCheckUtc;
             source.ContentTag = answer.ContentTag;
             source.Notes = JsonSerializer.Serialize(plan.Notes, AppLinkJson.Options);
-            await store.SaveAsync(cancellationToken);
+            await (plan.NewDefault is { } newDefault
+                ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
+                : store.SaveAsync(cancellationToken));
             logger.LogInformation("The source's providers were taken over");
             return AppLinkOutcome.Done;
         }

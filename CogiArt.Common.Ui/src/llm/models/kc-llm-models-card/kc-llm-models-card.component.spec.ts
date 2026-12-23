@@ -249,6 +249,13 @@ describe('KcLlmModelsCardComponent', () => {
   });
 
   describe('use as default', () => {
+    it('offers no other default while the default comes from the linked app, and says so', async () => {
+      await open(MODELS, PROVIDERS.map((provider) => ({ ...provider, isShared: provider.providerId === MODELS[0].providerId })));
+
+      expect(rows().some((row) => buttonOf(row, 'Use as default') !== undefined)).toBe(false);
+      expect(textOf(host.querySelector('.default-shared'))).toBe('The default model is the one of the linked app.');
+    });
+
     it('sends PUT .../default and reloads the models', async () => {
       await open();
 

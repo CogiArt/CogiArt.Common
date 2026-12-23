@@ -23,9 +23,7 @@ public static class AppLinkTravelRule
         return new AppLinkAiContent
         {
             Providers = travelling,
-            DefaultModelId = travelling.SelectMany(provider => provider.Models).Any(model => model.ModelId == set.DefaultModelId)
-                ? set.DefaultModelId
-                : null,
+            DefaultModelId = set.DefaultModelId,
             OnlyAtSource = usable.Where(provider => AppLinkHostRule.IsLocalToItsMachine(provider.BaseUrl))
                 .Select(provider => provider.ProviderName)
                 .ToList(),

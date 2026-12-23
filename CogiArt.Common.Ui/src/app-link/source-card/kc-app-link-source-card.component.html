@@ -130,6 +130,9 @@
     @if (data.skippedModels.length > 0) {
       <li class="line">{{ 'app-link.source.skipped-models' | translate: { names: joined(data.skippedModels) } }}</li>
     }
+    @if (data.defaultNotUsable) {
+      <li class="line default-not-usable">{{ 'app-link.source.default-not-usable' | translate: { source: source, name: data.defaultNotUsable } }}</li>
+    }
     @if (data.switchedOffModels.length > 0) {
       <li class="line">{{ 'app-link.source.switched-off-models' | translate: { names: joined(data.switchedOffModels) } }}</li>
     }

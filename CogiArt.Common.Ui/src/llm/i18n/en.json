@@ -6,6 +6,7 @@
   "ai-settings.model.default-scope": "The star marks the default model. It applies only to tasks without a model of their own.",
   "ai-settings.model.default-scope-none": "Every task has its own model right now.",
   "ai-settings.model.default-scope-tasks": "Without a model of their own right now:",
+  "ai-settings.model.default-shared": "The default model is the one of the linked app.",
   "ai-settings.model.delete": "Delete",
   "ai-settings.model.delete-label": "Delete model \"{{name}}\"",
   "ai-settings.model.delete-message": "The model \"{{name}}\" is removed from {{appName}}. Nothing changes at the provider.",

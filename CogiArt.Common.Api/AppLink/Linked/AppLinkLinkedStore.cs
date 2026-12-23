@@ -43,4 +43,18 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
     public void Remove(AppLinkSource source) => context.Set<AppLinkSource>().Remove(source);
 
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
+
+    public async Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var old in context.ChangeTracker.Entries<LlmModelSetting>().Select(entry => entry.Entity).Where(model => model.IsDefault))
+        {
+            old.IsDefault = false;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        newDefault.IsDefault = true;
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 }

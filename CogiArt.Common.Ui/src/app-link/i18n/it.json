@@ -51,6 +51,7 @@
   "app-link.source.code": "Codice di collegamento dell'altra app",
   "app-link.source.connect": "Collega",
   "app-link.source.connected-to": "Collegata a {{name}}",
+  "app-link.source.default-not-usable": "Il modello predefinito di {{source}} («{{name}}») non è utilizzabile qui. Questa app mantiene il proprio.",
   "app-link.source.disconnect": "Scollega",
   "app-link.source.disconnect-message": "Le voci restano qui come proprie di questa app. {{name}} non le modificherà più.",
   "app-link.source.disconnect-title": "Scollegare?",

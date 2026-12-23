@@ -7,4 +7,5 @@ public enum SetDefaultLlmModelResult
     Done = 0,
     UnknownModel = 1,
     ProviderNotReady = 2,
+    ManagedElsewhere = 3,
 }

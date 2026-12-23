@@ -5,6 +5,7 @@ import { AppLinkEntry } from './app-link-entry.interface';
 
 export interface AppLinkNotes {
   readonly providers: readonly AppLinkEntry[];
+  readonly defaultNotUsable: string | null;
   readonly skippedModels: readonly string[];
   readonly switchedOffModels: readonly string[];
   readonly onlyAtSource: readonly string[];

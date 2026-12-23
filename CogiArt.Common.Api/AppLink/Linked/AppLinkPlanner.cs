@@ -25,9 +25,8 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
 {
     /// <param name="local">The app's rows; changed in place</param>
     /// <param name="content">The source's content</param>
-    /// <param name="takeDefault">True at linking: the source's default is taken over when the app has none</param>
     /// <param name="confirmedByOwner">True only for the preview and "use these"</param>
-    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool takeDefault, bool confirmedByOwner)
+    public AppLinkPlan Plan(AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner)
     {
         var plan = new AppLinkPlan();
         plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
@@ -54,10 +53,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             }
         }
 
-        if (takeDefault)
-        {
-            TakeDefault(plan, local, content.DefaultModelId);
-        }
+        TakeDefault(plan, local, content.DefaultModelId);
 
         return plan;
     }
@@ -205,7 +201,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
 
     private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
     {
-        if (defaultModelId is null || local.Models.Any(model => model.IsDefault))
+        if (defaultModelId is null)
         {
             return;
         }
@@ -214,9 +210,15 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         var provider = model is null
             ? null
             : local.Providers.Concat(plan.NewProviders).FirstOrDefault(known => IsOf(model, known));
-        if (model is { IsEnabled: true } && provider is { IsShared: true, IsEnabled: true })
+        if (model is not { IsEnabled: true } || provider is not { IsShared: true, IsEnabled: true })
         {
-            model.IsDefault = true;
+            plan.Notes.DefaultNotUsable = Name(defaultModelId);
+            return;
+        }
+
+        if (!model.IsDefault)
+        {
+            plan.NewDefault = model;
         }
     }
 

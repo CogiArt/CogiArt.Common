@@ -327,7 +327,7 @@ public class AppLinkLinkedTests
     }
 
     [Test]
-    public async Task Shared_entries_are_read_only_here_and_the_default_stays_the_apps_choice()
+    public async Task Shared_entries_and_the_default_are_read_only_here()
     {
         await ConnectAndApplyAsync();
 
@@ -338,7 +338,7 @@ public class AppLinkLinkedTests
         (await providers.DeleteAsync("openai", token)).ShouldBe(DeleteLlmProviderResult.ManagedElsewhere);
         (await models.SetEnabledAsync("gpt-mini", false, token)).ShouldBe(SetLlmModelEnabledResult.ManagedElsewhere);
         (await models.DeleteAsync("gpt-mini", token)).ShouldBe(DeleteLlmModelResult.ManagedElsewhere);
-        (await models.SetDefaultAsync("gpt-mini", token)).ShouldBe(SetDefaultLlmModelResult.Done);
+        (await models.SetDefaultAsync("gpt-mini", token)).ShouldBe(SetDefaultLlmModelResult.ManagedElsewhere);
         (await providers.ListAsync(token)).ShouldHaveSingleItem().IsShared.ShouldBeTrue();
         using var added = await _linked.PostAsJsonAsync(LlmRoutes.Providers, new
         {
@@ -347,6 +347,28 @@ public class AppLinkLinkedTests
         });
         added.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await added.Content.ReadAsStringAsync()).ShouldContain(LlmErrorTexts.ManagedElsewhereTitle);
+    }
+
+    [Test]
+    public async Task The_default_model_follows_the_source_also_after_connecting()
+    {
+        await ConnectAndApplyAsync();
+        _providers.DefaultModelId = "gpt-mini";
+        await RefreshAsync();
+
+        (await DefaultModelIdAsync()).ShouldBe("gpt-mini");
+    }
+
+    [Test]
+    public async Task A_default_the_app_cannot_use_leaves_its_own_and_says_so()
+    {
+        await ConnectAndApplyAsync();
+        var before = await DefaultModelIdAsync();
+        _providers.DefaultModelId = "model-only-at-source";
+        await RefreshAsync();
+
+        (await DefaultModelIdAsync()).ShouldBe(before);
+        (await StatusAsync()).Notes!.DefaultNotUsable.ShouldBe("model-only-at-source");
     }
 
     [Test]
@@ -803,6 +825,8 @@ public class AppLinkLinkedTests
         await InScopeAsync(async context => rows = await context.Set<LlmProviderSetting>().AsNoTracking().ToListAsync());
         return rows;
     }
+
+    private async Task<string?> DefaultModelIdAsync() => (await ModelsAsync()).SingleOrDefault(model => model.IsDefault)?.ModelId;
 
     private async Task<List<LlmModelSetting>> ModelsAsync()
     {

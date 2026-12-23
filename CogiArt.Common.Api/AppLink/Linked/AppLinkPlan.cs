@@ -12,4 +12,7 @@ public sealed class AppLinkPlan
     public List<LlmModelSetting> NewModels { get; } = [];
 
     public AppLinkNotes Notes { get; } = new();
+
+    /// <summary>The model that becomes the default with this copy; null when the default stays.</summary>
+    public LlmModelSetting? NewDefault { get; set; }
 }

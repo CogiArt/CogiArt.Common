@@ -40,7 +40,7 @@ public class AppLinkPlannerTests
             ],
         };
 
-        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, takeDefault: true, confirmedByOwner: true);
+        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, confirmedByOwner: true);
 
         plan.Notes.Providers.Count.ShouldBe(3);
         plan.Notes.Providers.ShouldAllBe(entry => entry.Kind == AppLinkEntryKind.AddressRefused);
@@ -70,7 +70,7 @@ public class AppLinkPlannerTests
             ],
         };
 
-        var plan = Planner(Protector()).Plan(new AppLinkLocalSettings([], []), content, takeDefault: false, confirmedByOwner: true);
+        var plan = Planner(Protector()).Plan(new AppLinkLocalSettings([], []), content, confirmedByOwner: true);
 
         var fine = plan.NewProviders.ShouldHaveSingleItem();
         fine.ProviderId.ShouldBe("fine");

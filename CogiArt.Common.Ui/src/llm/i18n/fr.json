@@ -6,6 +6,7 @@
   "ai-settings.model.default-scope": "L'étoile marque le modèle par défaut. Il ne s'applique qu'aux tâches sans modèle propre.",
   "ai-settings.model.default-scope-none": "Actuellement, chaque tâche a son propre modèle.",
   "ai-settings.model.default-scope-tasks": "Actuellement sans modèle propre :",
+  "ai-settings.model.default-shared": "Le modèle par défaut est celui de l’application connectée.",
   "ai-settings.model.delete": "Supprimer",
   "ai-settings.model.delete-label": "Supprimer le modèle « {{name}} »",
   "ai-settings.model.delete-message": "Le modèle « {{name}} » est retiré de {{appName}}. Rien ne change chez le fournisseur.",

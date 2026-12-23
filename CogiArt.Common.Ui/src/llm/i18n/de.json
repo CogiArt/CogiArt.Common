@@ -6,6 +6,7 @@
   "ai-settings.model.default-scope": "Der Stern markiert das Standardmodell. Es gilt nur für Aufgaben ohne eigenes Modell.",
   "ai-settings.model.default-scope-none": "Derzeit hat jede Aufgabe ein eigenes Modell.",
   "ai-settings.model.default-scope-tasks": "Derzeit ohne eigenes Modell:",
+  "ai-settings.model.default-shared": "Das Standardmodell ist das der verbundenen App.",
   "ai-settings.model.delete": "Löschen",
   "ai-settings.model.delete-label": "Modell «{{name}}» löschen",
   "ai-settings.model.delete-message": "Das Modell «{{name}}» wird aus {{appName}} entfernt. Beim Anbieter ändert sich nichts.",

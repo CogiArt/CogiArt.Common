@@ -51,6 +51,7 @@
   "app-link.source.code": "Link code of the other app",
   "app-link.source.connect": "Connect",
   "app-link.source.connected-to": "Connected to {{name}}",
+  "app-link.source.default-not-usable": "The default model of {{source}} (\"{{name}}\") cannot be used here. This app keeps its own.",
   "app-link.source.disconnect": "Disconnect",
   "app-link.source.disconnect-message": "The entries stay here as this app's own. {{name}} no longer changes them.",
   "app-link.source.disconnect-title": "Disconnect?",

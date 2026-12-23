@@ -51,6 +51,7 @@
   "app-link.source.code": "Verbindungscode der anderen App",
   "app-link.source.connect": "Verbinden",
   "app-link.source.connected-to": "Verbunden mit {{name}}",
+  "app-link.source.default-not-usable": "Das Standardmodell von {{source}} («{{name}}») lässt sich hier nicht nutzen. Das eigene bleibt.",
   "app-link.source.disconnect": "Verbindung trennen",
   "app-link.source.disconnect-message": "Die Einträge bleiben hier als eigene dieser App. {{name}} ändert sie dann nicht mehr.",
   "app-link.source.disconnect-title": "Verbindung trennen?",

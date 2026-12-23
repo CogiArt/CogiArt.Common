@@ -31,6 +31,7 @@ const NOTES = {
     { providerId: 'delta', providerName: 'Delta AI', kind: 6, baseUrl: null },
   ],
   onlyAtSource: ['Local model server'],
+  defaultNotUsable: null,
   skippedModels: [],
   switchedOffModels: [],
   addressChanges: [{ providerName: 'Alpha AI', oldAddress: 'https://old.example.com', newAddress: 'https://alpha.example.com', changedUtc: CHECKED }],

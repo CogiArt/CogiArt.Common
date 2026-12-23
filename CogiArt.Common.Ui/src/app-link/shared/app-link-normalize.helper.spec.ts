@@ -54,7 +54,7 @@ describe('app link normalizers', () => {
   it('fills missing lists and a missing notes object', () => {
     const status = normalizeAppLinkStatus({ state: 'Active' });
 
-    expect(status.notes).toEqual({ providers: [], skippedModels: [], switchedOffModels: [], onlyAtSource: [], addressChanges: [] });
+    expect(status.notes).toEqual({ providers: [], defaultNotUsable: null, skippedModels: [], switchedOffModels: [], onlyAtSource: [], addressChanges: [] });
     expect(status.sourceName).toBeNull();
     expect(normalizeAppLinkClients({}).clients).toEqual([]);
   });

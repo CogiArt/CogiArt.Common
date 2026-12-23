@@ -12,7 +12,8 @@
  * above the list, in plain words, until the next action starts. When the card ends during the update, the request is dropped
  * and no dialog opens. Once a model became the default, and once the result dialog of an update closed (an update may make a model
  * the default), the card tells the app that the AI step may be done (KC_LLM_HOOKS.afterAiStep), e.g. so its next setup step can open.
- * The models of a shared provider (managed at a linked source) have no switch and no trash; choosing the default stays possible.
+ * The models of a shared provider (managed at a linked source) have no switch and no trash. A default of a shared provider follows
+ * the source, so no other default is offered then.
  * Above the list a note says that the default model (the star) applies only to tasks without a model of their own and names the
  * declared tasks that fall back to it right now (no model chosen, or the chosen one cannot answer); a task that never falls back
  * (the speech tasks) is never named.
@@ -92,6 +93,9 @@ export class KcLlmModelsCardComponent {
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
+  protected readonly defaultShared = computed(() =>
+    this.page.models().some((model) => model.isDefault && this.providerIsShared(model.providerId)),
+  );
   protected readonly defaultTasks = computed(() => this.page.tasks().filter((task) => task.fallbackToDefault !== false));
   protected readonly tasksWithoutOwnModel = computed(() =>
     this.defaultTasks().filter((task) => task.modelId === null || task.modelId !== task.effectiveModelId),

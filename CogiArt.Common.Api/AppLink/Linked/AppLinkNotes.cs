@@ -18,4 +18,7 @@ public sealed class AppLinkNotes
     public List<string> OnlyAtSource { get; init; } = [];
 
     public List<AppLinkAddressChange> AddressChanges { get; init; } = [];
+
+    /// <summary>The source's default model when it cannot be used here, so the app keeps its own.</summary>
+    public string? DefaultNotUsable { get; set; }
 }

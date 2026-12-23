@@ -33,6 +33,7 @@ function notesOf(value: unknown): AppLinkNotes {
       kind: appLinkName(entry['kind'], APP_LINK_ENTRY_KINDS, 'NotAccepted'),
       baseUrl: textOrNull(entry['baseUrl']),
     })),
+    defaultNotUsable: textOrNull(notes['defaultNotUsable']),
     skippedModels: textsOf(notes['skippedModels']),
     switchedOffModels: textsOf(notes['switchedOffModels']),
     onlyAtSource: textsOf(notes['onlyAtSource']),
