@@ -143,10 +143,10 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => !value.AppLink.SourceEnabled || value.AppLink.HasSourceAddress, KcAppLinkOptions.InvalidSourceAddressMessage)
             .Validate(value => !value.AppLink.SourceEnabled || !string.IsNullOrWhiteSpace(value.AppLink.SourceName), KcAppLinkOptions.MissingSourceNameMessage)
             .Validate(
-                value => !value.AppLink.SourceEnabled || IsAppRegistration<ISharedAiProviderReader>(services),
+                value => !value.AppLink.SourceEnabled || IsRegistered<ISharedAiProviderReader>(services),
                 KcAppLinkOptions.MissingReaderMessage)
             .Validate(
-                value => !value.AppLink.SourceEnabled || IsAppRegistration<IAppLinkEvents>(services),
+                value => !value.AppLink.SourceEnabled || IsRegistered<IAppLinkEvents>(services),
                 KcAppLinkOptions.MissingEventsMessage)
             .Validate(value => !value.AppLink.SourceEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.BothRolesMessage)
             .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
@@ -217,6 +217,9 @@ public static class CogiArtCommonServiceCollectionExtensions
         KcMcpOptions.IsTokenPrefixValid(value.AppLink.TokenPrefix)
         && (!value.Mcp.Enabled || !string.Equals(value.AppLink.TokenPrefix, value.Mcp.TokenPrefix, StringComparison.Ordinal))
         && (!value.Devices.Enabled || !string.Equals(value.AppLink.TokenPrefix, value.Devices.TokenPrefix, StringComparison.Ordinal));
+
+    private static bool IsRegistered<TService>(IServiceCollection services) =>
+        services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(TService));
 
     private static bool IsAppRegistration<TService>(IServiceCollection services)
     {

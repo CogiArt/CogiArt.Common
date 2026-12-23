@@ -17,6 +17,8 @@ import { SignInEventPage } from '../shared/sign-in-event-page.interface';
 import { SignInEvent } from '../shared/sign-in-event.interface';
 import {
   SIGN_IN_EVENT_BROWSERS,
+  SIGN_IN_EVENT_APP_CONNECTED_KEY,
+  SIGN_IN_EVENT_APP_CONNECTED_KIND,
   SIGN_IN_EVENT_KIND_KEYS,
   SIGN_IN_EVENT_METHOD_KEYS,
   SIGN_IN_EVENT_OTHER_KIND_KEY,
@@ -64,6 +66,7 @@ export class KcSignInLogCardComponent implements OnInit {
   }
 
   protected kindKey(event: SignInEvent): string {
+    if (event.kind === SIGN_IN_EVENT_APP_CONNECTED_KIND) return SIGN_IN_EVENT_APP_CONNECTED_KEY;
     return SIGN_IN_EVENT_KIND_KEYS[event.kind] ?? SIGN_IN_EVENT_OTHER_KIND_KEY;
   }
 

@@ -26,6 +26,8 @@ export const SIGN_IN_EVENT_KIND_KEYS: readonly string[] = [
   'auth.log.kind.passkey-removed',
   'auth.log.kind.locks-lifted',
 ];
+export const SIGN_IN_EVENT_APP_CONNECTED_KIND = 10000;
+export const SIGN_IN_EVENT_APP_CONNECTED_KEY = 'auth.log.kind.app-connected';
 export const SIGN_IN_EVENT_OTHER_KIND_KEY = 'auth.log.kind.other';
 export const SIGN_IN_EVENT_OUTCOME_KEYS: readonly string[] = ['auth.log.outcome.succeeded', 'auth.log.outcome.failed'];
 export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [

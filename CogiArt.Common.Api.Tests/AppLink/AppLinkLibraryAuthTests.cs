@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.AppLink;
@@ -52,6 +53,25 @@ public class AppLinkLibraryAuthTests
         ShouldBeProtected(app, ["POST api/app-link/source", "POST api/app-link/source/apply"]);
     }
 
+    [Test]
+    public void A_source_starts_with_the_library_ports()
+    {
+        using var app = Build(
+            options =>
+            {
+                options.Llm.Enabled = true;
+                options.Llm.SecretPurpose = "tests.llm.v1";
+                options.AppLink.SourceEnabled = true;
+                AppLinkSourceHost.Valid(options.AppLink);
+            },
+            services => services.AddCogiArtCommonLibrarySourcePorts());
+        using var scope = app.Services.CreateScope();
+
+        _ = app.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        scope.ServiceProvider.GetRequiredService<ISharedAiProviderReader>().ShouldBeOfType<LlmSharedAiProviderReader>();
+        scope.ServiceProvider.GetRequiredService<IAppLinkEvents>().ShouldBeOfType<SignInLogAppLinkEvents>();
+    }
+
     private static void ShouldBeProtected(WebApplication app, string[] fresh)
     {
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToList();
@@ -62,15 +82,20 @@ public class AppLinkLibraryAuthTests
         KcRecoveryRestriction.Ungated(endpoints, KcAuthOptions.DefaultSchemeName).ShouldBeEmpty();
     }
 
-    private static WebApplication Build(Action<CogiArtCommonOptions> side)
+    private static WebApplication Build(Action<CogiArtCommonOptions> side, Action<IServiceCollection>? ports = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Services.AddDbContext<FullTestDbContext>(
             options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         builder.Services.AddAuthorization();
         builder.Services.AddDataProtection();
-        builder.Services.AddSingleton<ISharedAiProviderReader>(new FakeSharedProviders());
-        builder.Services.AddSingleton<IAppLinkEvents>(new FakeAppLinkEvents());
+        if (ports is null)
+        {
+            builder.Services.AddSingleton<ISharedAiProviderReader>(new FakeSharedProviders());
+            builder.Services.AddSingleton<IAppLinkEvents>(new FakeAppLinkEvents());
+        }
+
+        ports?.Invoke(builder.Services);
         builder.Services.AddCogiArtCommon<FullTestDbContext>(options =>
         {
             options.Speech.Enabled = false;

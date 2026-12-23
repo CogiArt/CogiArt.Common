@@ -5,8 +5,8 @@ namespace CogiArt.Common.Api.Auth.SignInLog;
 /// <summary>
 /// What a row of the sign-in log records, with the reference app's numbers. <c>SignInReset</c> is written by the owner reset, which lifts
 /// every lock; <c>SecondFactorRefused</c> is a sign-in whose password was right and whose authenticator or recovery code was wrong (the
-/// answer does not tell the two apart, the owner's log does). The library writes 0 to 19; an app records its own kinds from
-/// <see cref="FirstAppKind"/> on (the database accepts any number from 0). Stored as a small integer: never renumber.
+/// answer does not tell the two apart, the owner's log does). The library writes 0 to 19 and, the low numbers being used up, from
+/// 10000 on; an app records its own kinds from <see cref="FirstAppKind"/> to 9999 (the database accepts any number from 0). Stored as a small integer: never renumber.
 /// </summary>
 public enum SignInEventKind : short
 {
@@ -31,4 +31,7 @@ public enum SignInEventKind : short
     PasskeyRemoved = 18,
     LocksLifted = 19,
     FirstAppKind = 20,
+
+    /// <summary>A further app connected to this source (<c>SignInLogAppLinkEvents</c>).</summary>
+    AppConnected = 10_000,
 }

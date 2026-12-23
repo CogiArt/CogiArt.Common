@@ -27,6 +27,7 @@
   "auth.log.empty": "Ancora nessun accesso.",
   "auth.log.intro": "Accessi e modifiche all’accesso, i più recenti per primi. Voci che non conosci? Cambia la tua password.",
   "auth.log.kind.address-locked": "Indirizzo bloccato",
+  "auth.log.kind.app-connected": "App collegata",
   "auth.log.kind.device-sign-out": "Dispositivo disconnesso",
   "auth.log.kind.locks-lifted": "Blocchi rimossi",
   "auth.log.kind.other": "Altro evento",

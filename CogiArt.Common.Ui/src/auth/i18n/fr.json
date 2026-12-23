@@ -27,6 +27,7 @@
   "auth.log.empty": "Aucune connexion pour le moment.",
   "auth.log.intro": "Connexions et modifications de la connexion, les plus récentes en premier. Des entrées inconnues ? Changez votre mot de passe.",
   "auth.log.kind.address-locked": "Adresse bloquée",
+  "auth.log.kind.app-connected": "Application connectée",
   "auth.log.kind.device-sign-out": "Appareil déconnecté",
   "auth.log.kind.locks-lifted": "Blocages levés",
   "auth.log.kind.other": "Autre événement",

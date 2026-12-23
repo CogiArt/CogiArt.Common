@@ -27,6 +27,7 @@
   "auth.log.empty": "No sign-ins yet.",
   "auth.log.intro": "Sign-ins and changes to the sign-in, newest first. Entries you do not know? Change your password.",
   "auth.log.kind.address-locked": "Address locked",
+  "auth.log.kind.app-connected": "App connected",
   "auth.log.kind.device-sign-out": "Device signed out",
   "auth.log.kind.locks-lifted": "Locks lifted",
   "auth.log.kind.other": "Other event",

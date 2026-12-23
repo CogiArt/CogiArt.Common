@@ -10,3 +10,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `PUT api/llm/providers/{providerId}` that sends a new key or a different address answer 403 with `X-Kc-Fresh-Sign-In: required`
   when the sign-in is older than the step-up window. Switching, renaming, deleting, the models and the default model are unchanged.
   An app without the library's Auth area is unchanged and demands this in its own endpoint callback if it wants it.
+
+### New, opt-in
+
+- **Library source ports** (`services.AddCogiArtCommonLibrarySourcePorts()`): a source that keeps its providers in the library's tables
+  and uses the Auth area needs no own `ISharedAiProviderReader` and `IAppLinkEvents`. A connecting app is written to the sign-in log
+  as the new kind `AppConnected` (10000).
