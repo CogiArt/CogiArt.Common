@@ -98,7 +98,7 @@ describe('the frame with a house', () => {
 
     shell.post({ kc: 2, type: 'nav', role: 'write', page: 'settings', items: [] });
 
-    expect(TestBed.inject(KcHouseNavService).front()).toEqual({ role: 'write', page: 'settings', items: [] });
+    expect(TestBed.inject(KcHouseNavService).front()).toEqual({ role: 'write', page: 'settings', items: [], sections: [] });
   });
 
   it('says so when the house cannot be opened, also from a card before the app shares its settings', async () => {
@@ -152,7 +152,7 @@ describe('the frame with a house', () => {
     shell.post({ kc: 2, type: 'nav', role: 'write', page: 'profile', items: [] });
     house.openFrontItem('letters');
 
-    expect(house.front()).toEqual({ role: 'write', page: 'profile', items: [] });
+    expect(house.front()).toEqual({ role: 'write', page: 'profile', items: [], sections: [] });
     expect(shell.navigations).toContain('/__shell/nav-open?id=letters');
   });
 
@@ -162,5 +162,77 @@ describe('the frame with a house', () => {
     const link = host.querySelector<HTMLAnchorElement>('a.kc-frame-nav-back')!;
     expect(link.getAttribute('href')).toBe('https://app.example.com/');
     expect(link.getAttribute('aria-label')).toBe('Back to the app');
+  });
+
+  describe('the one settings page', () => {
+    const SECTIONS = [
+      { id: 'dictation', path: '/settings', fragment: 'dictation', label: 'Dictation' },
+      { id: 'style', path: '/settings', fragment: 'style', label: 'Style', symbol: 'notes' },
+    ];
+    const entry = (id: string): HTMLButtonElement | null => host.querySelector(`#kc-outline-${id}`);
+
+    it('reports the sections of the app as data beside its pages', async () => {
+      await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
+
+      expect(reports()).toEqual([
+        {
+          items: [
+            { id: 'letters', label: 'Letters', icon: 'notes' },
+            { id: 'dictation', label: 'Dictation', icon: 'settings', group: 'settings' },
+            { id: 'style', label: 'Style', icon: 'notes', group: 'settings' },
+          ],
+        },
+      ]);
+    });
+
+    it('opens the section the shell names, under the same outline', async () => {
+      await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
+      await go('/letters');
+      expect(host.querySelector('kc-settings-outline')).toBeNull();
+
+      shell.post({ kc: 2, type: 'nav-open', id: 'style' });
+      await settle();
+
+      expect(TestBed.inject(Router).url).toBe('/settings#style');
+      expect(entry('app-style')?.getAttribute('aria-current')).toBe('page');
+      expect(entry('app-dictation')?.getAttribute('aria-current')).toBeNull();
+      entry('common-profile')?.click();
+      expect(shell.navigations).toContain('/__shell/open?role=home&page=profile&top=0');
+      entry('app-dictation')?.click();
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/settings#dictation');
+    });
+
+    it('is as before without a house', async () => {
+      await setup(fakeShell(), { sharedInHouse: true, settingsSections: SECTIONS });
+      await go('/settings');
+
+      expect(host.querySelector('kc-settings-outline')).toBeNull();
+    });
+
+    it('shows in the house the common points and the sections of the front app, which lead back to it', async () => {
+      await setup(withHouse(), { plain: true, pages: [] });
+      await go('/settings');
+      shell.post({
+        kc: 2,
+        type: 'nav',
+        role: 'write',
+        page: 'settings',
+        items: [
+          { id: 'letters', label: 'Letters', icon: 'notes' },
+          { id: 'dictation', label: 'Dictation', icon: 'settings', group: 'settings' },
+        ],
+      });
+      await settle();
+
+      expect(TestBed.inject(KcHouseNavService).front()?.items.map((item) => item.id)).toEqual(['letters']);
+      expect(host.querySelectorAll('#kc-outline-app button')).toHaveLength(1);
+      expect(entry('common-settings')?.getAttribute('aria-current')).toBe('page');
+      entry('app-dictation')?.click();
+      expect(shell.navigations).toContain('/__shell/nav-open?id=dictation');
+      entry('common-profile')?.click();
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/profile');
+    });
   });
 });

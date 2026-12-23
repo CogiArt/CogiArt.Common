@@ -182,6 +182,9 @@
   </nav>
 
   <main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
+    @if (outline(); as points) {
+      <kc-settings-outline [common]="points.common" [appName]="points.appName" [sections]="points.sections" (commonSelected)="selectCommon($event)" (sectionSelected)="selectSection($event)" />
+    }
     <ng-content />
   </main>
 

@@ -20,6 +20,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   and uses the Auth area needs no own `ISharedAiProviderReader` and `IAppLinkEvents`. A connecting app is written to the sign-in log
   as the new kind `AppConnected` (10000).
 - **Settings-only speech** offers the local recognition models also without a local service of its own.
+- **One settings page with a house:** an app names its settings sections to the frame (`settingsSections`); they are reported with
+  `group: "settings"`, and house and app show one outline with the common points and the sections of the app in focus. Such an app
+  no longer needs its own settings as a rail page. `KcHouseFront` has `sections` and `items` holds pages only. Labels with
+  reading-direction marks are refused.
 - **Adopt** (`POST api/app-link/source/adopt`, part of the linked side, fresh sign-in): for an app without usable providers of its
   own that takes over the source's place. The chosen copies, named with the address shown, become own entries; other copies are
   deleted (a default model among them moves to a kept one; task choices on them fall away); speech settings, names and profile go into the own stores; the link is removed and signed off.

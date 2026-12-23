@@ -1,9 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The one navigation of app and house through the shell (contract 2, section 9). An app reports its pages as data and opens the
+ * The one navigation of app and house through the shell (contract 2, section 9). An app reports its pages and settings sections as data and opens the
  * house for the shared points; the house gets the front app with its pages and leads back to them. Without a house nothing is sent.
- * @param front - In the house: the app in front, the section asked for and that app's pages; null before the shell said it
+ * @param front - In the house: the app in front, the section asked for, that app's pages and its settings sections; null before the shell said it
  * @param report - An app's pages; sent once per document and again when they change
  * @param openHouse - Opens the house at its settings or profile
  * @param openFrontItem - In the house: back to a page of the front app
@@ -30,7 +30,9 @@ export class KcHouseNavService {
 
   readonly front = computed<KcHouseFront | null>(() => {
     const nav = this.bridge.nav();
-    return nav === null ? null : { role: nav.role, page: nav.page, items: nav.items };
+    if (nav === null) return null;
+    const items = nav.items.filter((item) => item.group === undefined);
+    return { role: nav.role, page: nav.page, items, sections: nav.items.filter((item) => item.group !== undefined) };
   });
 
   report(items: readonly KcShellNavItem[]): void {

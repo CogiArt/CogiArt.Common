@@ -6,4 +6,6 @@ export interface KcHouseFront {
   readonly role: KcShellRoleName | null;
   readonly page: 'settings' | 'profile';
   readonly items: readonly KcShellNavItem[];
+  /** The front app's settings sections: the second group of the settings page. */
+  readonly sections: readonly KcShellNavItem[];
 }

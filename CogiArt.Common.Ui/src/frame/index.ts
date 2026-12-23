@@ -10,6 +10,7 @@ export * from './kc-frame-filter-option.interface';
 export * from './kc-frame-link.interface';
 export * from './kc-frame-page.interface';
 export * from './kc-frame-back-link.interface';
+export * from './kc-frame-settings-section.interface';
 export * from './house/kc-house-front.interface';
 export * from './house/kc-house-nav.service';
 export * from './house/kc-nav-symbols.constants';

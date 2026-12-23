@@ -9,5 +9,6 @@ export const KC_SHELL_NAV_ID_PARAM = 'id';
 export const KC_SHELL_NAV_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const KC_SHELL_NAV_LABEL_MAX = 80;
 export const KC_SHELL_NAV_ITEMS_MAX = 12;
-export const KC_SHELL_NAV_ADDRESS_MAX = 16000;
+export const KC_SHELL_NAV_ADDRESS_MAX = 32000;
+export const KC_SHELL_NAV_SETTINGS_GROUP = 'settings';
 export const KC_SHELL_READY_PATH = '/bar/__ready?contract=1';

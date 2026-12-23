@@ -8,8 +8,10 @@
  * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
  * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
- * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol, opens them when
- * the shell asks, and leads its settings and profile to the house.
+ * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol and its settings
+ * sections, opens them when the shell asks, and leads its settings and profile to the house. The one settings page has an outline
+ * with two groups, the points of all apps and the sections of the app in focus: the frame shows it in the house on settings and
+ * profile, and in the app on the pages of its own sections.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
@@ -44,8 +46,9 @@
  * cannot be loaded, shows the icon
  * @param searchMaxLength - Longest text of the search field; null does not limit it
  * @param plain - True gives the plain head on every page (the house)
- * @param sharedInHouse - The app's settings and profile of the shared part are in the house; it must then offer its own settings
- * as a page of the rail
+ * @param sharedInHouse - The app's settings and profile of the shared part are in the house; its own settings are then named in
+ * settingsSections
+ * @param settingsSections - The sections of the app's own settings, in their order
  * @param foreignPages - Pages of another app, shown as buttons that only give their id (the house)
  * @param foreignPageSelected - Click on one of them
  * @param backLink - Way back for a browser without the shell; null shows none
@@ -79,7 +82,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 import { KcShellBridgeService } from '../core/shell/kc-shell-bridge.service';
 import { KC_SHELL_HOME, KcShellMessageType } from '../core/shell/kc-shell-message.constants';
-import { KC_NOTIFIER } from '../core/kc-tokens';
+import { KC_SHELL_NAV_SETTINGS_GROUP } from '../core/shell/kc-shell-nav.constants';
+import { KC_APP_NAME, KC_NOTIFIER } from '../core/kc-tokens';
 import { KcShellNavItem } from '../core/shell/kc-shell-nav-item.interface';
 import { KcUnsavedInputService } from '../core/unsaved-input/kc-unsaved-input.service';
 import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
@@ -92,7 +96,9 @@ import { KcIconSignOutComponent } from './icons/kc-icon-sign-out.component';
 import { KcIconUserComponent } from './icons/kc-icon-user.component';
 import { KcHouseNavService } from './house/kc-house-nav.service';
 import { KC_NAV_GENERAL_SYMBOL, KC_NAV_SYMBOLS } from './house/kc-nav-symbols.constants';
+import { KcSettingsOutlineComponent } from './house/kc-settings-outline.component';
 import { KcFrameBackLink } from './kc-frame-back-link.interface';
+import { KcFrameSettingsSection } from './kc-frame-settings-section.interface';
 import { KcFrameFilterOption } from './kc-frame-filter-option.interface';
 import { KcFrameLink } from './kc-frame-link.interface';
 import { KcFramePage } from './kc-frame-page.interface';
@@ -108,6 +114,7 @@ const ENTER_KEY = 'Enter';
 const SELECTED_INPUT = 'selected';
 const QUERY_OR_FRAGMENT = /[?#]/;
 const HOUSE_FAILED_KEY = 'frame.house-failed';
+const SECTION_SYMBOL = 'settings';
 
 @Component({
   selector: 'kc-app-frame',
@@ -123,6 +130,7 @@ const HOUSE_FAILED_KEY = 'frame.house-failed';
     KcIconSettingComponent,
     KcIconSignOutComponent,
     KcIconUserComponent,
+    KcSettingsOutlineComponent,
   ],
   templateUrl: './kc-app-frame.component.html',
   styleUrl: './kc-app-frame.component.scss',
@@ -166,6 +174,7 @@ export class KcAppFrameComponent {
 
   readonly plain = input(false);
   readonly sharedInHouse = input(false);
+  readonly settingsSections = input<readonly KcFrameSettingsSection[]>([]);
   readonly foreignPages = input<readonly KcShellNavItem[]>([]);
   readonly backLink = input<KcFrameBackLink | null>(null);
   readonly foreignPageSelected = output<string>();
@@ -182,9 +191,34 @@ export class KcAppFrameComponent {
     { initialValue: this.router.url },
   );
   protected readonly inHouse = computed(() => this.house && this.sharedInHouse());
-  protected readonly plainHead = computed(() => {
-    const path = this.url().split(QUERY_OR_FRAGMENT)[0];
-    return this.plain() || (this.house && (path === this.settingsPath() || path === this.profilePath()));
+  private readonly path = computed(() => this.url().split(QUERY_OR_FRAGMENT)[0]);
+  protected readonly plainHead = computed(
+    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())),
+  );
+  private readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
+  /** The app in focus and its sections; null where the frame shows no outline. */
+  protected readonly outline = computed(() => {
+    if (!this.house) return null;
+    const url = this.url();
+    const [page, fragment] = [this.path(), url.split('#')[1]];
+    if (this.plain()) {
+      const front = this.houseNav.front();
+      if (front === null || (page !== this.settingsPath() && page !== this.profilePath())) return null;
+      const app = this.bridge.roles()?.find((entry) => entry.role === front.role);
+      return {
+        common: this.commonEntries(page === this.settingsPath(), page === this.profilePath()),
+        appName: app?.name ?? '',
+        sections: front.sections.map(({ id, label }) => ({ id, label, active: false })),
+      };
+    }
+    if (!this.inHouse()) return null;
+    const sections = this.settingsSections().map((section) => ({
+      id: section.id,
+      label: section.label,
+      active: section.path === page && (section.fragment === undefined || section.fragment === fragment),
+    }));
+    if (!this.settingsSections().some((section) => section.path === page)) return null;
+    return { common: this.commonEntries(false, false), appName: this.appName, sections };
   });
   private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
   private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
@@ -215,6 +249,31 @@ export class KcAppFrameComponent {
     return Object.hasOwn(KC_NAV_SYMBOLS, name) ? KC_NAV_SYMBOLS[name] : KC_NAV_GENERAL_SYMBOL;
   }
 
+  protected selectCommon(id: string): void {
+    const page = id === KC_FRAME_FIXED_PAGE.PROFILE.id ? 'profile' : 'settings';
+    if (this.plain()) void this.router.navigateByUrl(page === 'profile' ? this.profilePath() : this.settingsPath());
+    else this.houseNav.openHouse(page);
+  }
+
+  protected selectSection(id: string): void {
+    if (this.plain()) this.houseNav.openFrontItem(id);
+    else this.openSection(id);
+  }
+
+  private openSection(id: string): boolean {
+    const section = this.settingsSections().find((entry) => entry.id === id);
+    if (section === undefined) return false;
+    void this.router.navigate([section.path], { fragment: section.fragment });
+    return true;
+  }
+
+  private commonEntries(settings: boolean, profile: boolean) {
+    return [
+      { id: KC_FRAME_FIXED_PAGE.SETTINGS.id, label: 'frame.settings', active: settings },
+      { id: KC_FRAME_FIXED_PAGE.PROFILE.id, label: 'frame.profile', active: profile },
+    ];
+  }
+
   protected openHouse(page: 'settings' | 'profile'): void {
     this.houseNav.openHouse(page);
   }
@@ -227,14 +286,21 @@ export class KcAppFrameComponent {
     const notifier = inject(KC_NOTIFIER, { optional: true });
     const forget = this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.OPEN_RESULT && message.role === KC_SHELL_HOME) notifier?.error(HOUSE_FAILED_KEY);
-      if (message.type !== KcShellMessageType.NAV_OPEN || !this.inHouse()) return;
+      if (message.type !== KcShellMessageType.NAV_OPEN || !this.inHouse() || this.openSection(message.id)) return;
       const page = this.pages().find((entry) => entry.id === message.id && entry.symbol !== undefined);
       if (page !== undefined) void this.router.navigateByUrl(page.path);
     });
     inject(DestroyRef).onDestroy(forget);
     effect(() => {
       if (!this.inHouse()) return;
-      const items = this.pages().flatMap(({ id, label, symbol }) => (symbol === undefined ? [] : [{ id, label, icon: symbol }]));
+      const pages = this.pages().flatMap(({ id, label, symbol }) => (symbol === undefined ? [] : [{ id, label, icon: symbol }]));
+      const sections = this.settingsSections().map(({ id, label, symbol }) => ({
+        id,
+        label,
+        icon: symbol ?? SECTION_SYMBOL,
+        group: KC_SHELL_NAV_SETTINGS_GROUP,
+      }) as const);
+      const items = [...pages, ...sections];
       untracked(() => this.houseNav.report(items));
     });
   }

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { kcShellNavItem } from './kc-shell-nav-item.helper';
 import { kcShellNavAddress } from './kc-shell-nav-address.helper';
 import { parseShellMessage } from './parse-shell-message.helper';
 
@@ -38,5 +39,28 @@ describe('the navigation messages of the shell', () => {
     ['13 pages', Array.from({ length: 13 }, (_, at) => ({ ...item, id: `p${at}` }))],
   ])('sends nothing with %s', (_label, items) => {
     expect(kcShellNavAddress(items)).toBeNull();
+  });
+});
+
+describe('settings sections in a report', () => {
+  const section = (id: string) => ({ id, label: 'A', icon: 'a', group: 'settings' as const });
+  const page = (id: string) => ({ id, label: 'A', icon: 'a' });
+  const many = <T>(count: number, make: (id: string) => T, prefix: string): T[] => Array.from({ length: count }, (_, index) => make(`${prefix}${index}`));
+
+  it('keeps the group and refuses any other one', () => {
+    expect(kcShellNavItem(section('a'))).toEqual(section('a'));
+    expect(kcShellNavItem({ ...page('a'), group: 'rail' })).toBeNull();
+    expect(kcShellNavItem({ ...page('a'), group: null })).toBeNull();
+  });
+
+  it.each(['\u202a', '\u202e', '\u2066', '\u2069'])('refuses a label that turns the reading direction', (mark) => {
+    expect(kcShellNavItem({ ...page('a'), label: `A${mark}B` })).toBeNull();
+  });
+
+  it('counts twelve per group, with ids unique across both', () => {
+    expect(kcShellNavAddress([...many(12, page, 'p'), ...many(12, section, 's')])).not.toBeNull();
+    expect(kcShellNavAddress(many(13, section, 's'))).toBeNull();
+    expect(kcShellNavAddress(many(13, page, 'p'))).toBeNull();
+    expect(kcShellNavAddress([page('a'), section('a')])).toBeNull();
   });
 });

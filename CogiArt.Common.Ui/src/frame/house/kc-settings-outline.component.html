@@ -1,0 +1,28 @@
+<nav class="kc-outline" [attr.aria-label]="'frame.settings' | translate">
+  <div class="kc-outline-group" id="kc-outline-common">
+    <p class="kc-outline-heading">{{ 'frame.sections-all-apps' | translate }}</p>
+    <ul>
+      @for (entry of common(); track entry.id) {
+        <li>
+          <button type="button" class="kc-outline-entry" [id]="'kc-outline-common-' + entry.id" [class.is-active]="entry.active" [attr.aria-current]="entry.active ? 'page' : null" (click)="commonSelected.emit(entry.id)">
+            {{ entry.label | translate }}
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+  @if (sections().length > 0) {
+    <div class="kc-outline-group" id="kc-outline-app">
+      <p class="kc-outline-heading">{{ appName() }}</p>
+      <ul>
+        @for (entry of sections(); track entry.id) {
+          <li>
+            <button type="button" class="kc-outline-entry" [id]="'kc-outline-app-' + entry.id" [class.is-active]="entry.active" [attr.aria-current]="entry.active ? 'page' : null" (click)="sectionSelected.emit(entry.id)">
+              {{ entry.label }}
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</nav>
