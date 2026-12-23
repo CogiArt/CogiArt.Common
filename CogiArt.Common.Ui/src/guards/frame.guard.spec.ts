@@ -115,6 +115,16 @@ describe('the app frame', () => {
     expect(narrow).toMatch(/\.kc-frame-search\s*\{\s*order:\s*2;\s*flex:\s*1 1 \$search-min-width;\s*min-width:\s*\$search-min-width;/);
   });
 
+  it('keeps the bell panel inside the window: anchored to the header on a narrow screen, never taller than the window', () => {
+    const narrow = stylesheet.slice(stylesheet.indexOf('@media (max-width: layout.$narrow-breakpoint)'));
+
+    expect(stylesheet).toMatch(/max-height:\s*calc\(100dvh[^;]*;\s*overflow-y:\s*auto;/);
+    expect(narrow).toMatch(/\.kc-frame-header\s*\{[^}]*position:\s*relative/);
+    expect(narrow).toMatch(/\.kc-frame-bell-box\s*\{[^}]*position:\s*static/);
+    expect(narrow).toMatch(/\.kc-frame-bell-panel\s*\{\s*top:[^;]*;\s*inset-inline:\s*var\(--spaceLg\) auto;\s*max-width:\s*calc\(100% - 2 \* var\(--spaceLg\)\)/);
+    expect(narrow).toMatch(/:not\(:has\(\.kc-frame-search\)\) \.kc-frame-bell-panel\s*\{[^}]*inset-inline:\s*auto var\(--spaceLg\)/);
+  });
+
   it('wraps the header and turns the rail into a row below the narrow breakpoint', () => {
     const narrow = stylesheet.slice(stylesheet.indexOf('@media (max-width: layout.$narrow-breakpoint)'));
 
