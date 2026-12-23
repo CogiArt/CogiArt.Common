@@ -160,6 +160,7 @@
   "speech.output.stop": "Computer-generated voice: stop reading aloud",
   "speech.save-error.engine": "{{appName}} does not accept this engine. Choose it again.",
   "speech.save-error.invalid": "{{appName}} does not accept this entry. Choose it again.",
+  "speech.save-error.managed": "The settings come from the linked app and can only be changed there.",
   "speech.save-error.model": "{{appName}} does not accept this model. Choose it again.",
   "speech.save-error.too-large": "The entries are too large.",
   "speech.save-error.voice": "{{appName}} does not accept this voice. Choose it again.",

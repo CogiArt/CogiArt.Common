@@ -160,6 +160,7 @@
   "speech.output.stop": "Voce generata dal computer: interrompi la lettura ad alta voce",
   "speech.save-error.engine": "{{appName}} non accetta questo motore. Sceglilo di nuovo.",
   "speech.save-error.invalid": "{{appName}} non accetta questo dato. Sceglilo di nuovo.",
+  "speech.save-error.managed": "Le impostazioni vengono dall’app collegata e si modificano solo lì.",
   "speech.save-error.model": "{{appName}} non accetta questo modello. Sceglilo di nuovo.",
   "speech.save-error.too-large": "I dati inseriti sono troppo grandi.",
   "speech.save-error.voice": "{{appName}} non accetta questa voce. Sceglila di nuovo.",

@@ -1,0 +1,114 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Glossary;
+using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.AppLink;
+
+/// <summary>Speech settings and name list from the source through the link into a linked app with the speech area, and back.</summary>
+[TestFixture]
+[NonParallelizable]
+public class AppLinkSpeechTests
+{
+    private readonly FakeSharedProviders _providers = new();
+    private readonly LogCapture _logs = new();
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
+    private WebApplication _source = null!;
+    private WebApplication _app = null!;
+    private HttpClient _linked = null!;
+    private HttpClient _sourceOwner = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _providers.Providers.Clear();
+        _providers.Locked = false;
+        _source = await AppLinkSourceHost.StartAsync<AppLinkSpeechSourceTestDbContext>(
+            _providers, _logs, _time, configure: options => options.Speech.Enabled = true);
+        _app = await AppLinkLinkedHost.StartAsync<AppLinkSpeechLinkedTestDbContext>(
+            () => new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
+            configure: options => options.Speech.Enabled = true);
+        _linked = _app.GetTestClient();
+        _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        _sourceOwner = _source.GetTestClient();
+        _sourceOwner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _linked.Dispose();
+        _sourceOwner.Dispose();
+        await _app.DisposeAsync();
+        await _source.DisposeAsync();
+    }
+
+    [Test]
+    public async Task The_speech_settings_and_names_follow_the_source_until_disconnected()
+    {
+        // Both test apps use one database, so the source saves first and the linked app's own row is written after it was read.
+        await UseAsync(_source, async (SpeechSettingsService settings) =>
+            await settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, PauseMs = 900 }, CancellationToken.None));
+        await ConnectAndApplyAsync();
+        await UseAsync(_app, async (ISpeechSettingsRepository repository) =>
+        {
+            var found = await repository.FindAsync(CancellationToken.None);
+            found!.SpeechPauseMs.ShouldBe(900);
+            return true;
+        });
+
+        (await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None))).Managed.ShouldBeTrue();
+        (await UseAsync(_app, (SpeechSettingsService settings) =>
+                settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.None }, CancellationToken.None)))
+            .ShouldBe(UpdateSpeechSettingsResult.ManagedElsewhere);
+
+        using var disconnected = await _linked.DeleteAsync(AppLinkRoutes.Source);
+        disconnected.EnsureSuccessStatusCode();
+
+        (await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None))).Managed.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_code_offers_the_speech_sections()
+    {
+        await ConnectAndApplyAsync();
+
+        var status = await _linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Source);
+
+        status.GetProperty("missingSections").GetArrayLength().ShouldBe(0);
+        (await UseAsync(_app, (SpeechGlossaryService glossary) => glossary.GetAsync(CancellationToken.None))).Shared.ShouldNotBeNull();
+    }
+
+    private static async Task<TResult> UseAsync<TService, TResult>(WebApplication app, Func<TService, Task<TResult>> use)
+        where TService : notnull
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await use(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
+    private async Task ConnectAndApplyAsync()
+    {
+        using var created = await _sourceOwner.PostAsync(AppLinkRoutes.Codes, null);
+        created.EnsureSuccessStatusCode();
+        var code = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        using var connected = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+        connected.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var preview = await _linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.SourcePreview);
+        using var applied = await _linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
+        applied.EnsureSuccessStatusCode();
+    }
+}

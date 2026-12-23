@@ -27,6 +27,11 @@
       </div>
     }
 
+    @if (page.settings()?.managed) {
+      <p class="note managed-note" id="kc-voice-managed" role="status">{{ 'settings.speech.managed' | translate }}</p>
+      <kc-linked-source-link />
+    }
+
     @if (page.settings(); as stored) {
       <div class="form-check form-switch field">
         <input
@@ -37,7 +42,7 @@
           id="kc-voice-replies"
           name="voice-replies"
           [checked]="stored.spokenReplies"
-          [disabled]="busy()"
+          [disabled]="busy() || stored.managed === true"
           aria-describedby="kc-voice-replies-hint kc-voice-error"
           (change)="onReplies(replies)"
         />
@@ -57,7 +62,7 @@
           class="form-select voice-select"
           id="kc-voice-select"
           name="voice-select"
-          [disabled]="busy()"
+          [disabled]="busy() || stored.managed === true"
           aria-describedby="kc-voice-generated kc-voice-error"
           (change)="onVoice(voiceSelect)"
         >

@@ -116,6 +116,14 @@ describe('SpeechVoiceCardComponent', () => {
     }
   });
 
+  it('is read-only while the settings come from a linked app', async () => {
+    await create({ ...STORED, managed: true });
+
+    expect(host.querySelector<HTMLInputElement>('#kc-voice-replies')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLSelectElement>('#kc-voice-select')?.disabled).toBe(true);
+    expect(textOf(host.querySelector('#kc-voice-managed'))).toContain('linked app');
+  });
+
   describe('the state of the voice', () => {
     it.each([
       [READY, 'The voice is ready.', false],

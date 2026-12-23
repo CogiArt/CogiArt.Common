@@ -27,7 +27,18 @@ internal static class AppLinkSourceHost
     internal const string SourceAddress = "https://source.example.com/";
     internal const string SourceName = "Example Source";
 
-    internal static async Task<WebApplication> StartAsync(
+    internal static Task<WebApplication> StartAsync(
+        FakeSharedProviders providers,
+        LogCapture? logs = null,
+        TimeProvider? time = null,
+        Action<IServiceCollection>? services = null,
+        Action<CogiArtCommonOptions>? configure = null,
+        FakeAppLinkEvents? events = null,
+        bool withEvents = true,
+        Action<WebApplication>? map = null) =>
+        StartAsync<AppLinkSourceTestDbContext>(providers, logs, time, services, configure, events, withEvents, map);
+
+    internal static async Task<WebApplication> StartAsync<TContext>(
         FakeSharedProviders providers,
         LogCapture? logs = null,
         TimeProvider? time = null,
@@ -36,6 +47,7 @@ internal static class AppLinkSourceHost
         FakeAppLinkEvents? events = null,
         bool withEvents = true,
         Action<WebApplication>? map = null)
+        where TContext : DbContext
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -46,7 +58,7 @@ internal static class AppLinkSourceHost
             builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
         }
 
-        builder.Services.AddDbContext<AppLinkSourceTestDbContext>(options =>
+        builder.Services.AddDbContext<TContext>(options =>
             options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         if (time is not null)
         {
@@ -63,7 +75,7 @@ internal static class AppLinkSourceHost
 
         builder.Services.AddSingleton<ISharedAiProviderReader>(providers);
         services?.Invoke(builder.Services);
-        builder.Services.AddCogiArtCommon<AppLinkSourceTestDbContext>(options =>
+        builder.Services.AddCogiArtCommon<TContext>(options =>
         {
             options.Speech.Enabled = false;
             options.AppLink.SourceEnabled = true;

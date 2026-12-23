@@ -19,7 +19,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective } from '../../core';
+import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { DEFAULT_REPLY_VOICE, SAMPLE_TEXT_KEY, SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
@@ -30,7 +30,7 @@ import { SpeechVoicePageService } from './speech-voice-page.service';
 
 @Component({
   selector: 'kc-speech-voice-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent],
   providers: [SpeechVoicePageService],
   templateUrl: './speech-voice-card.component.html',
   styleUrl: './speech-voice-card.component.scss',
@@ -52,6 +52,10 @@ export class SpeechVoiceCardComponent {
   protected readonly selectedVoice = computed(() => this.page.settings()?.replyVoice ?? DEFAULT_REPLY_VOICE);
   protected readonly statusTextKey = computed(() => voiceStatusTextKey(this.page.voice()));
   protected readonly voiceReady = computed(() => this.page.voice()?.ready === true);
+
+  constructor() {
+    kcOnLinkedRefresh(() => this.page.reload());
+  }
 
   protected onReplies(input: HTMLInputElement): void {
     const stored = this.page.settings()?.spokenReplies ?? true;

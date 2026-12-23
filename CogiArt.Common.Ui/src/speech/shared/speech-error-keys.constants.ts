@@ -34,6 +34,7 @@ export const SpeechSaveErrorKeys = {
   ENGINE: 'speech.save-error.engine',
   MODEL: 'speech.save-error.model',
   VOICE: 'speech.save-error.voice',
+  MANAGED: 'speech.save-error.managed',
   INVALID: 'speech.save-error.invalid',
   TOO_LARGE: 'speech.save-error.too-large',
 } as const;

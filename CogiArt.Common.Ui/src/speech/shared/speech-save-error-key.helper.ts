@@ -8,8 +8,10 @@
  * @param status - HTTP status, 0 when the API was not reachable
  * @param body - The error body the HttpClient gave, of unknown shape
  */
-import { errorKeyFor, hasProblemDetailsKey, HttpStatus } from '../../core';
+import { errorKeyFor, hasProblemDetailsKey, HttpStatus, problemTitle } from '../../core';
 import { SpeechSaveErrorKeys } from './speech-error-keys.constants';
+
+const MANAGED_TITLE = 'speechManagedElsewhere';
 
 const FIELD_KEYS: readonly (readonly [string, string])[] = [
   ['Engine', SpeechSaveErrorKeys.ENGINE],
@@ -25,6 +27,7 @@ const STATUS_KEYS: Readonly<Partial<Record<number, string>>> = {
 
 export function speechSaveErrorKey(status: number, body: unknown): string | null {
   if (status === HttpStatus.UNAUTHORIZED) return null;
+  if (status === HttpStatus.CONFLICT && problemTitle(body) === MANAGED_TITLE) return SpeechSaveErrorKeys.MANAGED;
   if (status === HttpStatus.BAD_REQUEST) {
     const named = FIELD_KEYS.find(([field]) => hasProblemDetailsKey(body, field));
     if (named) return named[1];

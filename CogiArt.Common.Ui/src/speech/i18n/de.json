@@ -160,6 +160,7 @@
   "speech.output.stop": "Computergenerierte Stimme: Vorlesen beenden",
   "speech.save-error.engine": "{{appName}} akzeptiert dieses Verfahren nicht. Wähle es neu.",
   "speech.save-error.invalid": "{{appName}} akzeptiert diese Eingabe nicht. Wähle sie neu.",
+  "speech.save-error.managed": "Die Einstellungen kommen von der verbundenen App und lassen sich nur dort ändern.",
   "speech.save-error.model": "{{appName}} akzeptiert dieses Modell nicht. Wähle es neu.",
   "speech.save-error.too-large": "Die Eingaben sind zu gross.",
   "speech.save-error.voice": "{{appName}} akzeptiert diese Stimme nicht. Wähle sie neu.",

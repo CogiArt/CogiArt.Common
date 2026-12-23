@@ -25,22 +25,28 @@ internal static class AppLinkLinkedHost
     internal const string AppName = "Example Linked App";
 
     /// <param name="source">The handler in place of the network; null keeps the one the library registers</param>
-    internal static async Task<WebApplication> StartAsync(
+    internal static Task<WebApplication> StartAsync(
+        Func<HttpMessageHandler>? source, LogCapture logs, TimeProvider time, Action<CogiArtCommonOptions>? configure = null,
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null) =>
+        StartAsync<AppLinkLinkedTestDbContext>(source, logs, time, configure, map, services);
+
+    internal static async Task<WebApplication> StartAsync<TContext>(
         Func<HttpMessageHandler>? source, LogCapture logs, TimeProvider time, Action<CogiArtCommonOptions>? configure = null,
         Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
+        where TContext : DbContext
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Logging.SetMinimumLevel(LogLevel.Trace);
         builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
-        builder.Services.AddDbContext<AppLinkLinkedTestDbContext>(options =>
+        builder.Services.AddDbContext<TContext>(options =>
             options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         builder.Services.AddSingleton(time);
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddAppLinkTestSignIn();
-        builder.Services.AddCogiArtCommon<AppLinkLinkedTestDbContext>(options =>
+        builder.Services.AddCogiArtCommon<TContext>(options =>
         {
             options.Speech.Enabled = false;
             options.Llm.Enabled = true;

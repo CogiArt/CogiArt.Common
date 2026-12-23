@@ -2,7 +2,9 @@
 
 import { TranslateLoader } from '@ngx-translate/core';
 import { firstValueFrom, Observable, of } from 'rxjs';
+import { KcCatalogueFailureHandler } from './kc-catalogue-failure-handler.type';
 import { KcTranslateLoader } from './kc-translate-loader';
+import { KC_TRANSLATION_SOURCES } from './kc-translation-sources';
 import { TranslationCatalogue } from './translation-catalogue.type';
 
 class AppLoader implements TranslateLoader {
@@ -17,6 +19,35 @@ class AppLoader implements TranslateLoader {
 }
 
 describe('KcTranslateLoader', () => {
+  describe('when the library texts cannot be loaded', () => {
+    const failing = [() => Promise.reject(new TypeError('gone'))];
+    let original: (typeof KC_TRANSLATION_SOURCES)['de'];
+
+    beforeEach(() => {
+      original = KC_TRANSLATION_SOURCES.de;
+      (KC_TRANSLATION_SOURCES as Record<string, unknown>)['de'] = failing;
+    });
+
+    afterEach(() => ((KC_TRANSLATION_SOURCES as Record<string, unknown>)['de'] = original));
+
+    const load = (onFailure?: KcCatalogueFailureHandler) =>
+      firstValueFrom(new KcTranslateLoader(new AppLoader({ 'app.title': 'Titel' }), 'MyApp', onFailure).getTranslation('de'));
+
+    it('takes the texts the handler gives, with the texts of the app', async () => {
+      const texts = await load(() => ({ 'reload.reload': 'Neu laden' }));
+
+      expect(texts).toMatchObject({ 'reload.reload': 'Neu laden', 'app.title': 'Titel' });
+    });
+
+    it('fails when the handler gives none', async () => {
+      await expect(load(() => null)).rejects.toThrow('gone');
+    });
+
+    it('fails without a handler', async () => {
+      await expect(load()).rejects.toThrow('gone');
+    });
+  });
+
   it('merges the library texts of the language with the texts of the app', async () => {
     const texts = await firstValueFrom(new KcTranslateLoader(new AppLoader({ 'app.title': 'Titel' }), 'MyApp').getTranslation('de'));
 

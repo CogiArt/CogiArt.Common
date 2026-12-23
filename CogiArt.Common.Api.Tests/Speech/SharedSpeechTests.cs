@@ -93,10 +93,20 @@ public class SharedSpeechTests
     [Test]
     public async Task What_the_source_offers_is_what_a_linked_app_accepts()
     {
-        var bytes = await new SpeechSectionSource(_own, TestSpeechTarget.Create()).ReadAsync(CancellationToken.None);
+        var bytes = await Source(TestSpeechTarget.Create()).ReadAsync(CancellationToken.None);
 
         new SpeechSectionConsumer(new SpeechModelInstallTrigger()).Accepts(bytes!).ShouldBeTrue();
         SharedSpeechReader.Parse(bytes)!.PauseMs.ShouldBe(2000);
+    }
+
+    [Test]
+    public async Task A_source_without_a_local_service_shares_the_cloud_model_it_really_uses()
+    {
+        _own.Stored!.Engine = SpeechEngine.LocalStt;
+
+        var bytes = await Source(TestSpeechTarget.WithoutLocalStt()).ReadAsync(CancellationToken.None);
+
+        SharedSpeechReader.Parse(bytes)!.RecognitionModel.ShouldBe(CloudModel);
     }
 
     [TestCase("""{"engine":9,"replyVoice":"supertonic:F1","recognitionModel":"x"}""")]
@@ -126,6 +136,9 @@ public class SharedSpeechTests
     [TestCase("""{"term":"Ada"}""")]
     public void A_name_list_that_breaks_the_limits_is_refused(string content) =>
         new SpeechGlossarySectionConsumer().Accepts(System.Text.Encoding.UTF8.GetBytes(content)).ShouldBeFalse();
+
+    private SpeechSectionSource Source(LocalSpeechTarget target) =>
+        new(_own, target, new CloudSpeechProviders(new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId)));
 
     private void Share(string model) =>
         _content.Sections[AppLinkProtocol.SpeechSection] = JsonSerializer.SerializeToUtf8Bytes(

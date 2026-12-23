@@ -288,6 +288,7 @@ public static class LlmEndpoints
         {
             SetDefaultLlmModelResult.Done => Results.NoContent(),
             SetDefaultLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+            SetDefaultLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
 
