@@ -1,0 +1,36 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Web;
+using CogiArt.Common.Api.Core;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CogiArt.Common.Api.Llm.Audit;
+
+/// <summary>
+/// With the own proof on, the AI changes that need none (a provider switched on, the default model, a task model) are logged and
+/// written to the sign-in log, so the owner can see them. Does nothing otherwise.
+/// </summary>
+internal static class LlmUnprovenChangeLog
+{
+    private const string Category = "CogiArt.Common.Api.Llm.UnprovenChange";
+    private const string Message = "An AI setting was changed without an own proof: {Method} {Route}";
+
+    internal static async Task RecordAsync(HttpContext http)
+    {
+        if (!http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction)
+        {
+            return;
+        }
+
+        http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(Category)
+            .LogInformation(Message, http.Request.Method, http.Request.Path.Value);
+        await http.RequestServices.GetRequiredService<SignInEventRecorder>().RecordAsync(
+            SignInEventKind.AiSettingChanged, SignInEventOutcome.Succeeded, null, SignInDeviceReader.Read(http),
+            OwnerSessionFeature.Of(http)?.Id);
+    }
+}

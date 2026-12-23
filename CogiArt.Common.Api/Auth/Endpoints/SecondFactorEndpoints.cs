@@ -40,7 +40,8 @@ public static class SecondFactorEndpoints
         var left = owner.HasTotp ? (await factors.ListUnusedRecoveryCodesAsync(cancellationToken)).Count : 0;
         return Results.Json(
             new SecondFactorStatusResponse(
-                owner.HasTotp, owner.TotpEnrolledUtc, left, owner.HasTotp && !options.Value.Hosting.IsServer, NeedsCurrentCode(owner, session)),
+                owner.HasTotp, owner.TotpEnrolledUtc, left, owner.HasTotp && !options.Value.Hosting.IsServer,
+                NeedsCurrentCode(owner, session) && !options.Value.Auth.OwnProofPerAction, options.Value.Auth.OwnProofPerAction),
             json.Value.SerializerOptions);
     }
 
@@ -81,7 +82,8 @@ public static class SecondFactorEndpoints
 
     public static async Task<IResult> StartEnrolmentAsync(
         HttpRequest request, IOwnerAccountRepository owners, StepUpCodeCheck check, IPendingTotpEnrolmentStore pending,
-        OwnerSecondFactor secondFactor, TimeProvider time, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        OwnerSecondFactor secondFactor, TimeProvider time, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
     {
         var (input, refusal, owner, session) = await ReadAsync<CurrentCodeInput>(request, owners, json, cancellationToken);
         if (refusal is not null)
@@ -90,14 +92,15 @@ public static class SecondFactorEndpoints
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        if (NeedsCurrentCode(owner!, session!) && await CheckCurrentCodeAsync(request, check, owner!, session!, SignInEventKind.TotpEnabled, input!.CurrentCode, now) is { } failed)
+        if (!options.Value.Auth.OwnProofPerAction && NeedsCurrentCode(owner!, session!)
+            && await CheckCurrentCodeAsync(request, check, owner!, session!, SignInEventKind.TotpEnabled, input!.CurrentCode, now) is { } failed)
         {
             return failed;
         }
 
         var enrolment = OwnerSecondFactor.NewEnrolment(now.AddMinutes(TotpDefaults.PendingEnrolmentMinutes), false);
         pending.Put(SessionKey(session!), enrolment);
-        return EnrolmentResult(secondFactor, enrolment, json);
+        return EnrolmentResult(secondFactor, enrolment, options.Value.Auth.OwnProofPerAction, json);
     }
 
     public static async Task<IResult> ConfirmEnrolmentAsync(
@@ -158,7 +161,8 @@ public static class SecondFactorEndpoints
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        if (await CheckCurrentCodeAsync(request, check, owner, session!, SignInEventKind.TotpDisabled, input!.Code, now) is { } failed)
+        if (!options.Value.Auth.OwnProofPerAction
+            && await CheckCurrentCodeAsync(request, check, owner, session!, SignInEventKind.TotpDisabled, input!.Code, now) is { } failed)
         {
             return failed;
         }
@@ -175,8 +179,8 @@ public static class SecondFactorEndpoints
 
     public static async Task<IResult> RenewRecoveryCodesAsync(
         HttpRequest request, IOwnerAccountRepository owners, StepUpCodeCheck check, OwnerSecondFactor secondFactor,
-        IOwnerSecondFactorRepository factors, SignInEventRecorder events, TimeProvider time, IOptions<JsonOptions> json,
-        CancellationToken cancellationToken)
+        IOwnerSecondFactorRepository factors, SignInEventRecorder events, TimeProvider time, IOptions<CogiArtCommonOptions> options,
+        IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         var (input, refusal, owner, session) = await ReadAsync<CurrentCodeInput>(request, owners, json, cancellationToken);
         if (refusal is not null)
@@ -190,7 +194,7 @@ public static class SecondFactorEndpoints
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        if (NeedsCurrentCode(owner, session!)
+        if (!options.Value.Auth.OwnProofPerAction && NeedsCurrentCode(owner, session!)
             && await CheckCurrentCodeAsync(request, check, owner, session!, SignInEventKind.RecoveryCodesRenewed, input!.CurrentCode, now) is { } failed)
         {
             return failed;
@@ -231,7 +235,7 @@ public static class SecondFactorEndpoints
 
         var enrolment = OwnerSecondFactor.NewEnrolment(time.GetUtcNow().UtcDateTime.AddMinutes(TotpDefaults.PendingEnrolmentMinutes), true);
         pending.Put(InMemoryPendingTotpEnrolmentStore.SetupKey, enrolment);
-        return EnrolmentResult(secondFactor, enrolment, json);
+        return EnrolmentResult(secondFactor, enrolment, common.Auth.OwnProofPerAction, json);
     }
 
     internal static IResult Outcome(HttpContext context, SecondFactorOutcome outcome) => outcome.Result switch
@@ -280,9 +284,11 @@ public static class SecondFactorEndpoints
         return owner is null ? (null, Results.Unauthorized(), null, null) : (input, null, owner, session);
     }
 
-    private static IResult EnrolmentResult(OwnerSecondFactor secondFactor, PendingTotpEnrolment enrolment, IOptions<JsonOptions> json) =>
+    private static IResult EnrolmentResult(
+        OwnerSecondFactor secondFactor, PendingTotpEnrolment enrolment, bool ownProof, IOptions<JsonOptions> json) =>
         Results.Json(
-            new TotpEnrolmentResponse(enrolment.Base32Secret, secondFactor.OtpAuthUri(enrolment.Base32Secret), enrolment.ExpiresUtc, enrolment.EnrolmentId),
+            new TotpEnrolmentResponse(enrolment.Base32Secret, secondFactor.OtpAuthUri(enrolment.Base32Secret), enrolment.ExpiresUtc, enrolment.EnrolmentId,
+                ownProof),
             json.Value.SerializerOptions);
 
     private static string SessionKey(ValidatedOwnerSession session) => session.Id.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);

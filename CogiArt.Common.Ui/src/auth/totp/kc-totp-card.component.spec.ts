@@ -42,6 +42,25 @@ describe('KcTotpCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('with the own proof asks for no current code and warns of a lost phone at the set-up', async () => {
+    await create({ ...ON, replaceNeedsCurrentCode: false, ownProof: true });
+    expect(host.querySelector('#kc-totp-code')).toBeNull();
+
+    await click('kc-totp-disable');
+    const disable = http.expectOne('/api/session/totp/disable');
+    expect(disable.request.body).toEqual({ code: undefined });
+    disable.flush(null);
+    await settle(fixture);
+    http.expectOne(STATUS_URL).flush({ ...OFF, ownProof: true });
+    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn' });
+    await settle(fixture);
+
+    await click('kc-totp-start');
+    http.expectOne('/api/session/totp/enrolment').flush({ ...ENROLMENT, ownProof: true });
+    await settle(fixture);
+    expect(host.querySelector('#kc-totp-lost-phone')).not.toBeNull();
+  });
+
   it('sets up the authenticator: QR code and secret, confirm with the code, recovery codes once, then the new state', async () => {
     await create(OFF);
     expect(textOf(host.querySelector('#kc-totp-state'))).toContain('Off');

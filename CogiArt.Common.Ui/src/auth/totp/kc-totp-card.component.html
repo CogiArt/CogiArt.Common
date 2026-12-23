@@ -23,6 +23,7 @@
           {{ 'auth.totp.on-since' | translate: { date: (current.totpEnrolledUtc ?? '' | kcTimestamp: language()) } }}
         </p>
         <p class="note" id="kc-totp-left">{{ 'auth.totp.codes-left' | translate: { count: current.recoveryCodesLeft } }}</p>
+        @if (!current.ownProof) {
         <div class="field">
           <label class="form-label" for="kc-totp-code">{{ 'auth.code' | translate }}</label>
           <input
@@ -41,6 +42,7 @@
             {{ (current.replaceNeedsCurrentCode ? 'auth.totp.code-hint' : 'auth.totp.code-hint-recovery') | translate }}
           </div>
         </div>
+        }
         <div class="actions">
           <button type="button" class="btn btn-secondary" id="kc-totp-renew" [disabled]="busy()" (click)="renew()">
             {{ 'auth.totp.renew' | translate }}
@@ -52,6 +54,9 @@
           }
         </div>
       } @else if (enrolment(); as started) {
+        @if (started.ownProof) {
+          <p class="note" id="kc-totp-lost-phone">{{ 'auth.totp.lost-phone' | translate }}</p>
+        }
         <p class="note">{{ 'auth.totp.scan-hint' | translate }}</p>
         <kc-qr-code class="qr" [data]="started.otpAuthUri" />
         <p class="note">{{ 'auth.totp.secret-hint' | translate }}</p>

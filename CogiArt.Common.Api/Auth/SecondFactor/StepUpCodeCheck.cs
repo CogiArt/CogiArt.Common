@@ -23,9 +23,11 @@ public sealed class StepUpCodeCheck(
     /// <returns>Null when the check passed; otherwise the refusal</returns>
     public async Task<SecondFactorOutcome?> CheckAsync(OwnerAccount owner, StepUpCodeAttempt attempt, DateTime nowUtc)
     {
+        var serverMode = options.Value.Hosting.IsServer;
+        var own = AuthThrottleCounters.ForStepUp(attempt.SessionId, serverMode && options.Value.Auth.OwnProofPerAction);
         IReadOnlyList<AuthThrottleCounter> counters = attempt.Derived
-            ? [.. AuthThrottleCounters.ForStepUp(attempt.SessionId), AuthThrottleCounters.DerivedStepUp]
-            : AuthThrottleCounters.ForStepUp(attempt.SessionId);
+            ? [.. own, AuthThrottleCounters.ForDerivedStepUp(serverMode)]
+            : own;
         var reservation = await throttle.ReserveAsync(counters, [], nowUtc);
         if (reservation.RetryAfter is { } retryAfter)
         {

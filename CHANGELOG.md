@@ -2,6 +2,26 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (S1: own proof per action)
+
+Everything below needs the new option `Auth.OwnProofPerAction` (default off), with one exception. See README section 7/8.
+
+### Behaviour changes without the option
+
+- **Brake of the shared-sign-in sessions** (`stepup:linked`): in the server mode every further lock is now twice as long
+  (at most 24 hours) until a success or seven days without a failure.
+- The hourly sweep also deletes the step-up and password-change counters of sessions that were revoked or are gone.
+
+### With the option
+
+- A request that needed a fresh sign-in needs `Authorization: KcProof …` (password and authenticator code) instead; answers
+  carry `X-Kc-Fresh-Sign-In: proof`. Confirming a new authenticator needs neither.
+- Without an authenticator only its set-up is possible (409 `authenticatorRequired` elsewhere).
+- Server mode: the session's step-up lock escalates too.
+- `POST api/app-link/codes` takes `signIn: true`; the answer lists the `rights` of the code; the client list carries `signIn`.
+- AI changes without proof are recorded (sign-in log kind 10002); proofs as kind 10001.
+- UI: add `kcOwnProofInterceptor` to the app's `HttpClient`.
+
 ## Unreleased (R1)
 
 ### Behaviour changes

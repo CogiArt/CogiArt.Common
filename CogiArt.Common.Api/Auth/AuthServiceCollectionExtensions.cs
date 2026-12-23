@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.SecondFactor;
@@ -58,6 +59,8 @@ internal static class AuthServiceCollectionExtensions
         services.AddScoped<IOwnerSecondFactorRepository, OwnerSecondFactorRepository<TContext>>();
         services.AddScoped<OwnerSecondFactor>();
         services.AddScoped<StepUpCodeCheck>();
+        services.AddSingleton<OwnProofFloodGate>();
+        services.AddScoped<OwnProofGate>();
         services.AddAuthentication().AddCookie(schemeName);
         services.AddOptions<CookieAuthenticationOptions>(schemeName).Configure<IOptions<CogiArtCommonOptions>>(ConfigureCookie);
         ReplaceDefaultMcpOwnerGate<TContext>(services);

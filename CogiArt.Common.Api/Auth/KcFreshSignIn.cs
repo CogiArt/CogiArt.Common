@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Core;
+using Microsoft.Extensions.Options;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
 using Microsoft.AspNetCore.Builder;
@@ -24,12 +27,27 @@ public static class KcFreshSignIn
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcFreshSignInMetadata.Instance).AddEndpointFilter(async (context, next) =>
-            Refusal(context.HttpContext) ?? await next(context));
+            await RefusalAsync(context.HttpContext) ?? await next(context));
+
+    /// <summary>
+    /// The demand of a sensitive request: the fresh sign-in, or with <see cref="KcAuthOptions.OwnProofPerAction"/> the own proof.
+    /// </summary>
+    internal static async Task<IResult?> RefusalAsync(HttpContext http)
+    {
+        if (!http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction)
+        {
+            return Refusal(http);
+        }
+
+        return http.GetEndpoint()?.Metadata.GetMetadata<KcOwnProofExemptMetadata>() is not null
+            ? null
+            : await http.RequestServices.GetRequiredService<OwnProofGate>().RefusalAsync(http);
+    }
 
     /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>
     /// <param name="http">The request</param>
     /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
-    internal static IResult? Refusal(HttpContext http)
+    private static IResult? Refusal(HttpContext http)
     {
         if (OwnerSessionFeature.Of(http) is not { } session)
         {

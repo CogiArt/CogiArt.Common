@@ -1,0 +1,571 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers.Text;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.AppLink.SignIn.Source;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Endpoints;
+using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.SecondFactor;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Throttle;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Tests.Api;
+using CogiArt.Common.Api.Tests.AppLink;
+using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.Auth;
+
+[TestFixture]
+[NonParallelizable]
+public class OwnProofTests
+{
+    private const string Providers = "/" + LlmRoutes.Providers;
+    private const string Provider = Providers + "/cloud";
+    private const string Codes = "/" + AppLinkRoutes.Codes;
+    private const string Clients = "/" + AppLinkRoutes.Clients;
+    private const string Enrolment = "/api/session/totp/enrolment";
+    private const string Confirm = "/api/session/totp";
+    private const string Address = "https://ai.example.com/v1/";
+    private const string Refused = "X-Test-Refuse";
+    private static readonly DateTimeOffset Start = new(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+
+    private const string SessionPrefix = "/api/session/";
+
+    private delegate Task<AuthTestHost> Starter(
+        bool ownProof, bool mapSignIn, Action<WebApplication>? map, bool linked);
+
+    private AuthTestHost? _host;
+    private ManualTimeProvider _time = null!;
+    private byte[] _secret = [];
+    private string _cookie = string.Empty;
+
+    [SetUp]
+    public Task SetUp()
+    {
+        _time = new ManualTimeProvider(Start);
+        _secret = [];
+        return TestDatabase.ResetAsync();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+            _host = null;
+        }
+    }
+
+    [Test]
+    public async Task A_request_without_a_proof_asks_for_one_even_in_a_fresh_session()
+    {
+        await EnrolledAsync();
+
+        var answer = await SendAsync(HttpMethod.Post, Codes, new { });
+
+        ShouldAsk(answer, HttpStatusCode.Forbidden);
+        (await CountAsync("app_link_client")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_right_proof_does_exactly_this_request_once_and_leaves_the_sign_in_time()
+    {
+        await EnrolledAsync();
+        var before = await SignedInAtAsync();
+        var proof = Proof(AuthTestHost.Password, NextCode());
+
+        var first = await SendAsync(HttpMethod.Post, Codes, new { }, proof);
+        var again = await SendAsync(HttpMethod.Post, Codes, new { }, proof);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+        ShouldAsk(again, HttpStatusCode.UnprocessableEntity);
+        (await SignedInAtAsync()).ShouldBe(before);
+        (await CountAsync("sign_in_event WHERE kind = 10001 AND outcome = 0")).ShouldBeGreaterThan(0);
+    }
+
+    [Test]
+    public async Task Two_requests_with_one_code_at_the_same_time_have_one_effect()
+    {
+        await EnrolledAsync();
+        var proof = Proof(AuthTestHost.Password, NextCode());
+
+        var answers = await Task.WhenAll(
+            SendAsync(HttpMethod.Post, Codes, new { }, proof), SendAsync(HttpMethod.Post, Codes, new { }, proof));
+
+        answers.Count(answer => answer.IsSuccessStatusCode).ShouldBe(1);
+    }
+
+    [TestCase("wrong password here", null)]
+    [TestCase(AuthTestHost.Password, "000000")]
+    public async Task A_wrong_password_or_code_is_refused_and_counted(string password, string? code)
+    {
+        await EnrolledAsync();
+
+        var answer = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(password, code ?? NextCode()));
+
+        ShouldAsk(answer, HttpStatusCode.UnprocessableEntity);
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(1);
+        (await CountAsync("app_link_client")).ShouldBe(0);
+    }
+
+    [TestCase("KcProof !!!")]
+    [TestCase("KcProof")]
+    [TestCase("kcprooftoolong")]
+    public async Task An_unreadable_or_oversized_proof_is_refused_and_counted(string header)
+    {
+        await EnrolledAsync();
+        var value = header == "kcprooftoolong" ? Proof(AuthTestHost.Password, NextCode()) + new string('A', OwnProofTexts.MaxHeaderLength) : header;
+
+        var answer = await SendAsync(HttpMethod.Post, Codes, new { }, value);
+
+        ShouldAsk(answer, HttpStatusCode.UnprocessableEntity);
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_longest_allowed_password_fits_the_header()
+    {
+        var password = string.Concat(Enumerable.Repeat("ä€", 64));
+
+        Proof(password, "123456").Length.ShouldBeLessThanOrEqualTo(OwnProofTexts.MaxHeaderLength);
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task Five_wrong_proofs_lock_and_the_next_locks_are_longer_in_the_server_mode_only()
+    {
+        await EnrolledAsync();
+        SwitchToServerMode();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+        }
+
+        var locked = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, NextCode()));
+        ShouldAsk(locked, HttpStatusCode.TooManyRequests);
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes + 1));
+        await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+        var again = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, NextCode()));
+
+        again.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        again.Headers.RetryAfter!.Delta!.Value.ShouldBeGreaterThan(TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes));
+    }
+
+    [Test]
+    public async Task A_level_is_forgotten_after_seven_days_without_a_failure_and_ended_sessions_lose_their_counters()
+    {
+        await EnrolledAsync();
+        SwitchToServerMode();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+        }
+
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%' AND lock_level > 0")).ShouldBe(1);
+        await SweepAsync();
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(1);
+
+        await SqlAsync("UPDATE owner_session SET revoked_utc = now()");
+        await SweepAsync();
+
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(0);
+    }
+
+    [Test]
+    public void An_escalated_level_expires_only_with_a_lifetime()
+    {
+        var now = Start.UtcDateTime;
+        var entry = new AuthThrottleEntry { Key = "k", LockLevel = 3, WindowStartUtc = now.AddDays(-8) };
+
+        AuthThrottleRules.CountFailure(entry, AuthThrottleCounters.EscalatingStepUpPolicy, now).ShouldBeFalse();
+
+        entry.LockLevel.ShouldBe(0);
+        var kept = new AuthThrottleEntry { Key = "k", LockLevel = 3, WindowStartUtc = now.AddDays(-8) };
+        AuthThrottleRules.CountFailure(kept, AuthThrottleCounters.PasswordPathPolicy, now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Without_an_authenticator_only_setting_one_up_is_possible_with_the_password_alone()
+    {
+        var host = await StartAsync();
+        _cookie = await host.SetUpOwnerAsync();
+
+        var codes = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, null));
+        var bare = await SendAsync(HttpMethod.Post, Enrolment, new { });
+        var started = await SendAsync(HttpMethod.Post, Enrolment, new { }, Proof(AuthTestHost.Password, null));
+
+        ShouldAsk(codes, HttpStatusCode.Conflict);
+        (await codes.Content.ReadAsStringAsync()).ShouldContain(OwnProofTexts.AuthenticatorRequiredTitle);
+        ShouldAsk(bare, HttpStatusCode.Forbidden);
+        started.StatusCode.ShouldBe(HttpStatusCode.OK, await started.Content.ReadAsStringAsync());
+        (await JsonAsync(started)).GetProperty("ownProof").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Confirming_the_authenticator_needs_neither_proof_nor_fresh_sign_in_and_one_code_is_asked()
+    {
+        var host = await StartAsync();
+        _cookie = await host.SetUpOwnerAsync();
+        var started = await SendAsync(HttpMethod.Post, Enrolment, new { }, Proof(AuthTestHost.Password, null));
+        _secret = Secret(await JsonAsync(started));
+        _time.Advance(TimeSpan.FromMinutes(9));
+        await SqlAsync("UPDATE owner_session SET authenticated_utc = authenticated_utc - interval '1 day'");
+
+        var confirmed = await SendAsync(HttpMethod.Post, Confirm, new { code = Code() });
+
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.OK, await confirmed.Content.ReadAsStringAsync());
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/session/second-factor", null));
+        status.GetProperty("replaceNeedsCurrentCode").GetBoolean().ShouldBeFalse();
+        status.GetProperty("ownProof").GetBoolean().ShouldBeTrue();
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        var renewed = await SendAsync(HttpMethod.Post, "/api/session/recovery-codes", new { }, Proof(AuthTestHost.Password, Code()));
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK, await renewed.Content.ReadAsStringAsync());
+    }
+
+    [TestCase("POST", Codes)]
+    [TestCase("POST", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings")]
+    [TestCase("PUT", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/sign-in")]
+    [TestCase("POST", Providers)]
+    [TestCase("POST", "/api/session/password")]
+    [TestCase("POST", Enrolment)]
+    [TestCase("POST", "/api/session/recovery-codes")]
+    [TestCase("POST", "/" + AppLinkRoutes.Source)]
+    [TestCase("POST", "/" + AppLinkRoutes.SourceApply)]
+    [TestCase("POST", "/" + AppLinkRoutes.SourceAdopt)]
+    public async Task The_proof_is_checked_after_every_other_refusal(string method, string path)
+    {
+        await EnrolledAsync(linked: IsLinkedRoute(path));
+        var hashed = _host!.Hasher.Verifications;
+        var events = await CountAsync("auth_throttle");
+
+        // The session routes are mapped by the host without an app filter.
+        if (!path.StartsWith(SessionPrefix, StringComparison.Ordinal))
+        {
+            var byApp = await SendAsync(new HttpMethod(method), path, new { }, Proof(AuthTestHost.Password, NextCode()), refuse: true);
+            byApp.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        await SqlAsync("UPDATE owner_session SET recovery_restricted = true");
+        var restricted = await SendAsync(new HttpMethod(method), path, new { }, Proof(AuthTestHost.Password, NextCode()));
+
+        restricted.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        _host.Hasher.Verifications.ShouldBe(hashed);
+        (await CountAsync("auth_throttle")).ShouldBe(events);
+        restricted.Headers.CacheControl?.ToString().ShouldNotBeNull();
+    }
+
+    [TestCase("POST", Codes)]
+    [TestCase("POST", Providers)]
+    [TestCase("POST", "/" + AppLinkRoutes.Source)]
+    public async Task The_flood_limit_comes_before_the_proof_and_every_answer_is_not_stored(string method, string path)
+    {
+        await EnrolledAsync(linked: IsLinkedRoute(path));
+        // Setting up the authenticator was the first counted request.
+        for (var request = 1; request < CogiArt.Common.Api.Auth.Web.KcAuthFloodGate.PermitsPerWindow; request++)
+        {
+            var asked = await SendAsync(new HttpMethod(method), path, new { });
+            asked.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            asked.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+        }
+
+        var hashed = _host!.Hasher.Verifications;
+        var flooded = await SendAsync(new HttpMethod(method), path, new { }, Proof("wrong password here", NextCode()));
+
+        flooded.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        flooded.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+        _host.Hasher.Verifications.ShouldBe(hashed);
+        (await CountAsync("auth_throttle WHERE key LIKE 'stepup:%'")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_provider_is_added_and_redirected_with_a_proof_and_switching_needs_none_but_is_recorded()
+    {
+        await EnrolledAsync();
+
+        var added = await SendAsync(HttpMethod.Post, Providers, Create(false), Proof(AuthTestHost.Password, NextCode()));
+        var redirect = new { baseUrl = "https://other.example.com/v1/", apiKey = "key-two", isEnabled = false };
+        var asked = await SendAsync(HttpMethod.Put, Provider, redirect);
+        (await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var switched = await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = true });
+
+        added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync());
+        ShouldAsk(asked, HttpStatusCode.Forbidden);
+        switched.StatusCode.ShouldBe(HttpStatusCode.NoContent, await switched.Content.ReadAsStringAsync());
+        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(1);
+        (await SendAsync(HttpMethod.Put, Provider, redirect, Proof(AuthTestHost.Password, NextCode())))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_code_carries_exactly_the_rights_chosen_with_it()
+    {
+        await EnrolledAsync();
+
+        var created = await SendAsync(
+            HttpMethod.Post, Codes, new { sections = new[] { AppLinkProtocol.AiProvidersSection }, signIn = true },
+            Proof(AuthTestHost.Password, NextCode()));
+
+        created.StatusCode.ShouldBe(HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+        var body = await JsonAsync(created);
+        body.GetProperty("rights").EnumerateArray().Select(right => right.GetString())
+            .ShouldBe([AppLinkProtocol.AiProvidersSection, "sign-in"]);
+        using var linked = _host!.App.GetTestClient();
+        await LinkedAppProbe.ConnectAsync(linked, body.GetProperty("code").GetString()!);
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, Clients, null));
+        list.GetProperty("ownProof").GetBoolean().ShouldBeTrue();
+        list.GetProperty("clients")[0].GetProperty("signIn").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_sign_in_right_cannot_be_asked_for_as_a_section_and_needs_its_routes()
+    {
+        await EnrolledAsync(mapSignIn: false);
+
+        var smuggled = await SendAsync(
+            HttpMethod.Post, Codes, new { sections = new[] { AppLinkProtocol.AiProvidersSection, "sign-in" } },
+            Proof(AuthTestHost.Password, NextCode()));
+        var without = await SendAsync(HttpMethod.Post, Codes, new { signIn = true }, Proof(AuthTestHost.Password, NextCode()));
+
+        smuggled.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        without.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CountAsync("app_link_client")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task With_the_option_off_a_proof_header_and_sign_in_change_nothing()
+    {
+        var host = await StartAsync(ownProof: false);
+        _cookie = await host.SetUpOwnerAsync();
+
+        var fresh = await SendAsync(HttpMethod.Post, Codes, new { signIn = true }, Proof("wrong password here", null));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, Clients, null));
+        list.TryGetProperty("ownProof", out _).ShouldBeFalse();
+        list.GetProperty("clients")[0].TryGetProperty("signIn", out _).ShouldBeFalse();
+        _time.Advance(TimeSpan.FromHours(1));
+        var stale = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, null));
+
+        fresh.StatusCode.ShouldBe(HttpStatusCode.OK, await fresh.Content.ReadAsStringAsync());
+        var body = await JsonAsync(fresh);
+        body.TryGetProperty("rights", out _).ShouldBeFalse();
+        stale.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stale.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/session/second-factor", null)))
+            .TryGetProperty("ownProof", out _).ShouldBeFalse();
+    }
+
+    [TestCase("POST", Providers)]
+    [TestCase("POST", Codes)]
+    public async Task With_the_option_off_there_is_no_new_flood_limit(string method, string path)
+    {
+        var host = await StartAsync(ownProof: false);
+        _cookie = await host.SetUpOwnerAsync();
+        _time.Advance(TimeSpan.FromHours(1));
+
+        for (var request = 0; request < 31; request++)
+        {
+            (await SendAsync(new HttpMethod(method), path, new { })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+    }
+
+    [Test]
+    public async Task With_the_option_an_apps_own_policy_does_not_start()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => StartAsync(map: app =>
+            app.MapCogiArtCommonAppLinkSource(
+                KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.Policy("own-policy"), (_, _) => { })));
+
+        failure.Message.ShouldContain(nameof(KcAuthOptions.OwnProofPerAction));
+    }
+
+    private static object Create(bool enabled) => new
+    {
+        providerId = "cloud", providerName = "Cloud", apiKey = "key-one", requiresApiKey = true, baseUrl = Address, isEnabled = enabled,
+        priority = 1,
+    };
+
+    private async Task<AuthTestHost> StartAsync(
+        bool ownProof = true, bool mapSignIn = true, Action<WebApplication>? map = null, bool linked = false) =>
+        _host = await (linked ? StartAsync<OwnProofLinkedTestDbContext> : (Starter)StartAsync<OwnProofSourceTestDbContext>)(
+            ownProof, mapSignIn, map, linked);
+
+    private Task<AuthTestHost> StartAsync<TContext>(
+        bool ownProof, bool mapSignIn, Action<WebApplication>? map, bool linked)
+        where TContext : DbContext =>
+        AuthTestHost.StartAsync<TContext>(
+            auth =>
+            {
+                auth.OwnProofPerAction = ownProof;
+            },
+            _time,
+            common: options =>
+            {
+                options.Llm.Enabled = true;
+                options.Llm.SecretPurpose = TestHost.TestSecretPurpose;
+                options.AppLink.SourceEnabled = !linked;
+                options.AppLink.LinkedEnabled = linked;
+                AppLinkSourceHost.Valid(options.AppLink);
+                options.AppLink.AppName = LinkedAppProbe.AppName;
+            },
+            map: app =>
+            {
+                if (map is not null)
+                {
+                    map(app);
+                    return;
+                }
+
+                RouteHandlerBuilder Guard(RouteHandlerBuilder endpoint)
+                {
+                    endpoint.AddEndpointFilter(async (context, next) =>
+                        context.HttpContext.Request.Headers.ContainsKey(Refused)
+                            ? Results.StatusCode(StatusCodes.Status403Forbidden)
+                            : await next(context));
+                    return endpoint;
+                }
+
+                app.MapCogiArtCommonLlm((endpoint, _) => Guard(endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName)));
+                if (linked)
+                {
+                    app.MapCogiArtCommonAppLinkLinked(
+                        KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (endpoint, _) => Guard(endpoint));
+                    return;
+                }
+
+                app.MapCogiArtCommonAppLinkSource(
+                    KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (endpoint, _) => Guard(endpoint));
+                if (mapSignIn)
+                {
+                    app.MapCogiArtCommonSignInRight(
+                        KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (endpoint, _) => Guard(endpoint));
+                    app.MapCogiArtCommonSignInSource((_, _) => { });
+                }
+            },
+            services: services =>
+            {
+                services.WithoutModelInstaller().AddCogiArtCommonLibrarySourcePorts();
+                if (mapSignIn && !linked)
+                {
+                    services.AddCogiArtCommonSignInSource<TContext>();
+                }
+            });
+
+    private static bool IsLinkedRoute(string path) => path.StartsWith("/" + AppLinkRoutes.Source, StringComparison.Ordinal);
+
+    private async Task EnrolledAsync(bool mapSignIn = true, bool linked = false)
+    {
+        var host = await StartAsync(mapSignIn: mapSignIn, linked: linked);
+        _cookie = await host.SetUpOwnerAsync();
+        await EnrolAsync();
+    }
+
+    // The server mode asks for a setup code and HTTPS; the brake reads the mode per request, so it is switched on after the setup.
+    private void SwitchToServerMode() =>
+        _host!.App.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.Mode = KcHostingMode.Server;
+
+    private async Task EnrolAsync()
+    {
+        var started = await SendAsync(HttpMethod.Post, Enrolment, new { }, Proof(AuthTestHost.Password, null));
+        started.StatusCode.ShouldBe(HttpStatusCode.OK, await started.Content.ReadAsStringAsync());
+        _secret = Secret(await JsonAsync(started));
+        var confirmed = await SendAsync(HttpMethod.Post, Confirm, new { code = Code() });
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.OK, await confirmed.Content.ReadAsStringAsync());
+    }
+
+    private static byte[] Secret(JsonElement enrolment)
+    {
+        Base32.TryDecode(enrolment.GetProperty("secret").GetString()!, out var secret).ShouldBeTrue();
+        return secret;
+    }
+
+    private string Code() => Totp.Code(_secret, Totp.StepAt(_time.GetUtcNow().UtcDateTime));
+
+    // A code works once, so every proof waits for the next one.
+    private string NextCode()
+    {
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        return Code();
+    }
+
+    private static string Proof(string password, string? code) =>
+        OwnProofTexts.Scheme + " " + Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(
+            new { password, code }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? proof = null, bool refuse = false)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        request.Headers.Add(HeaderNames.Cookie, _cookie);
+        if (proof is not null)
+        {
+            request.Headers.TryAddWithoutValidation(HeaderNames.Authorization, proof);
+        }
+
+        if (refuse)
+        {
+            request.Headers.Add(Refused, "1");
+        }
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return _host!.Client.SendAsync(request);
+    }
+
+    private static void ShouldAsk(HttpResponseMessage answer, HttpStatusCode status)
+    {
+        answer.StatusCode.ShouldBe(status);
+        answer.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([OwnProofTexts.HeaderValue]);
+        answer.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+    }
+
+    private static async Task<JsonElement> JsonAsync(HttpResponseMessage answer) =>
+        JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.Clone();
+
+    private async Task<TResult> UseAsync<TResult>(Func<DbContext, Task<TResult>> use)
+    {
+        await using var scope = _host!.App.Services.CreateAsyncScope();
+        DbContext context = scope.ServiceProvider.GetService<OwnProofSourceTestDbContext>() is { } source
+            ? source
+            : scope.ServiceProvider.GetRequiredService<OwnProofLinkedTestDbContext>();
+        return await use(context);
+    }
+
+    private Task<int> CountAsync(string from) =>
+        UseAsync(context => context.Database.SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {from}").SingleAsync());
+
+    private Task<int> SqlAsync(string sql) => UseAsync(context => context.Database.ExecuteSqlRawAsync(sql));
+
+    private Task<DateTime> SignedInAtAsync() => UseAsync(context =>
+        context.Database.SqlQueryRaw<DateTime>("SELECT max(authenticated_utc) AS \"Value\" FROM owner_session").SingleAsync());
+
+    private async Task SweepAsync()
+    {
+        await using var scope = _host!.App.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IAuthThrottleRepository>()
+            .DeleteStaleAsync(_time.GetUtcNow().UtcDateTime, CancellationToken.None);
+    }
+}

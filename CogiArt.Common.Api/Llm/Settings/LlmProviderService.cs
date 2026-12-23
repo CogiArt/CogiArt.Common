@@ -95,6 +95,10 @@ public sealed class LlmProviderService(
     /// </summary>
     /// <param name="providerId">Id of the stored provider</param>
     /// <param name="input">The change asked for</param>
+    /// <returns>True when the update switches a provider of the owner on that is off now (a sent key switches on, too)</returns>
+    public async Task<bool> SwitchesOnAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
+        (input.IsEnabled == true || !string.IsNullOrWhiteSpace(input.ApiKey)) && await repository.ReadProviderAsync(providerId, cancellationToken) is { IsEnabled: false };
+
     public async Task<bool> ChangesDestinationAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {
         if (await repository.ReadProviderAsync(providerId, cancellationToken) is not { IsShared: false } provider)

@@ -198,12 +198,18 @@ public static class LlmEndpoints
 
         if (options.Value.Auth.Enabled
             && await service.ChangesDestinationAsync(providerId, input, cancellationToken)
-            && KcFreshSignIn.Refusal(request.HttpContext) is { } stale)
+            && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
         {
             return stale;
         }
 
+        var switchesOn = await service.SwitchesOnAsync(providerId, input, cancellationToken);
         var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
+        if (switchesOn && outcome.Result == UpdateLlmProviderResult.Updated)
+        {
+            await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
+        }
+
         if (outcome.EndpointChanged)
         {
             await audit.EndpointChangedAsync(providerId, request.HttpContext, cancellationToken);
@@ -296,14 +302,23 @@ public static class LlmEndpoints
             _ => Status(StatusCodes.Status409Conflict),
         };
 
-    private static async Task<IResult> SetDefaultModelAsync(string modelId, LlmModelService service, CancellationToken cancellationToken) =>
-        await service.SetDefaultAsync(modelId, cancellationToken) switch
+    private static async Task<IResult> SetDefaultModelAsync(
+        string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken)
+    {
+        var result = await service.SetDefaultAsync(modelId, cancellationToken);
+        if (result == SetDefaultLlmModelResult.Done)
+        {
+            await LlmUnprovenChangeLog.RecordAsync(http);
+        }
+
+        return result switch
         {
             SetDefaultLlmModelResult.Done => Results.NoContent(),
             SetDefaultLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
             SetDefaultLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
             _ => Status(StatusCodes.Status409Conflict),
         };
+    }
 
     private static async Task<IResult> SetTaskModelAsync(
         string taskKey, HttpRequest request, LlmTaskModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
@@ -314,7 +329,13 @@ public static class LlmEndpoints
             return refusal!;
         }
 
-        return await service.SetAsync(taskKey, input.ModelId, cancellationToken) switch
+        var result = await service.SetAsync(taskKey, input.ModelId, cancellationToken);
+        if (result == SetLlmTaskModelResult.Done)
+        {
+            await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
+        }
+
+        return result switch
         {
             SetLlmTaskModelResult.Done => Results.NoContent(),
             SetLlmTaskModelResult.ModelNotUsable => Status(StatusCodes.Status409Conflict),

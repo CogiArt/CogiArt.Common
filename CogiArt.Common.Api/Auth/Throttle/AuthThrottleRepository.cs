@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Sessions;
 using System.Security.Cryptography;
 using System.Text;
 using CogiArt.Common.Api.Auth.Accounts;
@@ -95,7 +96,37 @@ public sealed class AuthThrottleRepository<TContext>(TContext context) : IAuthTh
             removed += await Stale(nowUtc, addressCutoff).Where(entry => entry.Key.StartsWith(prefix)).ExecuteDeleteAsync(cancellationToken);
         }
 
+        removed += await DeleteEndedSessionCountersAsync(cancellationToken);
+        var forgotten = nowUtc - TimeSpan.FromDays(AuthThrottleDefaults.StepUpLevelDays);
+        removed += await context.Set<AuthThrottleEntry>()
+            .Where(entry => entry.LockLevel > 0 && entry.WindowStartUtc < forgotten
+                && (entry.LockedUntilUtc == null || entry.LockedUntilUtc <= nowUtc)
+                && entry.Key == AuthThrottleCounters.DerivedStepUpKey)
+            .ExecuteDeleteAsync(cancellationToken);
         return removed + await Stale(nowUtc, cutoff).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    // The counters of a session that is revoked or gone can never be counted on again.
+    private async Task<int> DeleteEndedSessionCountersAsync(CancellationToken cancellationToken)
+    {
+        var stored = await context.Set<AuthThrottleEntry>()
+            .Where(entry => entry.Key.StartsWith(AuthThrottleCounters.StepUpKeyPrefix)
+                || entry.Key.StartsWith(AuthThrottleCounters.PasswordChangeKeyPrefix))
+            .Select(entry => entry.Key)
+            .ToListAsync(cancellationToken);
+        if (stored.Count == 0)
+        {
+            return 0;
+        }
+
+        var alive = await context.Set<OwnerSession>().Where(session => session.RevokedUtc == null).Select(session => session.Id)
+            .ToListAsync(cancellationToken);
+        var keep = alive.SelectMany(id => new[]
+        {
+            AuthThrottleCounters.SessionStepUpKey(id), AuthThrottleCounters.SessionPasswordChangeKey(id),
+        }).ToHashSet(StringComparer.Ordinal);
+        var ended = stored.Where(key => !keep.Contains(key)).ToList();
+        return await context.Set<AuthThrottleEntry>().Where(entry => ended.Contains(entry.Key)).ExecuteDeleteAsync(cancellationToken);
     }
 
     /// <summary>The row key of a remembered address: <c>pw:good:</c> and the HMAC-SHA256 of the address key under the password hash.</summary>

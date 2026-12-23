@@ -56,7 +56,7 @@ public static class McpEndpoints
         Owner(endpoints.MapGet(McpRoutes.Settings, Settings).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
             service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
-        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme));
+        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
@@ -71,18 +71,21 @@ public static class McpEndpoints
         return endpoints;
     }
 
+    private static bool OwnProofPerAction(IEndpointRouteBuilder endpoints) =>
+        endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction;
+
     private static bool NeedsFreshSignIn(IEndpointRouteBuilder endpoints, string ownerScheme)
     {
         var auth = endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth;
-        return auth.Enabled && auth.FreshSignInForMcpTokens && string.Equals(ownerScheme, auth.SchemeName, StringComparison.Ordinal);
+        return auth.Enabled && (auth.FreshSignInForMcpTokens || auth.OwnProofPerAction) && string.Equals(ownerScheme, auth.SchemeName, StringComparison.Ordinal);
     }
 
     private static void Owner(
         RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind>? configure,
-        bool freshSignIn = false)
+        bool freshSignIn = false, bool proofLast = false)
     {
         builder.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession();
-        if (freshSignIn)
+        if (freshSignIn && !proofLast)
         {
             builder.RequireFreshOwnerSignIn();
         }
@@ -93,6 +96,11 @@ public static class McpEndpoints
             return await next(context);
         });
         configure?.Invoke(builder, kind);
+        if (freshSignIn && proofLast)
+        {
+            // An own proof runs behind the app's own filters.
+            builder.RequireFreshOwnerSignIn();
+        }
     }
 
     private static McpSettingsSummary Settings(IOptions<CogiArtCommonOptions> options, McpTokenService service)

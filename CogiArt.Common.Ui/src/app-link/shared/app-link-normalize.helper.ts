@@ -97,8 +97,10 @@ export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
       revokedUtc: textOrNull(client['revokedUtc']),
       revocationDeliverable: client['revocationDeliverable'] !== false,
       sharedSections: textsOf(client['sharedSections']),
+      ...(client['signIn'] === true ? { signIn: true } : {}),
     })),
     offeredSharedSections: textsOf(list['offeredSharedSections']),
     offersSignIn: list['offersSignIn'] === true,
+    ...(list['ownProof'] === true ? { ownProof: true } : {}),
   };
 }

@@ -1138,6 +1138,24 @@ Facts from PC 1 (2026-12-17): Dictor has ONE row in `llm_setting` (`id = 1`, che
    `o.Speech.RequireAppCloudSpeechProviderSource = true` (section 9). An app without dictation sets `o.Speech.Enabled = false` and
    passes `CogiArtCommonAreas.Llm | CogiArtCommonAreas.WithoutSpeech` (section 5).
 
+#### Own proof per action (`Auth.OwnProofPerAction`, default off)
+
+For a place whose settings count for other apps. Every request that otherwise needs a fresh sign-in (step-up) needs a proof of
+its own instead: `Authorization: KcProof <base64url of {"password","code"}>`, exactly one header of at most 1 KB, checked after
+every other refusal of the route (recovery restriction, the app's own filters, a flood limit of 30 per minute and address) through
+the step-up brake; a code works once; the sign-in time is not renewed. Answers carry `X-Kc-Fresh-Sign-In: proof` and
+`Cache-Control: no-store`: 403 no proof, 422 wrong, 429 locked, 409 `authenticatorRequired` (only setting up an authenticator
+works with the password alone). Confirming that set-up needs neither proof nor fresh sign-in. Switching an AI provider on and
+choosing the default or a task model need no proof but are logged and written to the sign-in log. With the option on, app-link
+routes must be mapped with `KcAppLinkFreshSignIn.LibraryAuth`, and `POST api/app-link/codes` takes `signIn: true`.
+
+UI: register `kcOwnProofInterceptor` (`provideHttpClient(withInterceptors([kcOwnProofInterceptor]))`, the default fetch
+backend); it sends a proof only to the page's own origin and refuses redirects. With `withXhr()` it sends nothing.
+
+Server requirements (acceptance points):
+- the service **never** sits behind HTTP Basic authentication in the proxy (it would take the `Authorization` header);
+- the proxy **does not log** the `Authorization` header (check the `log_format` of nginx and any debug logging).
+
 ### 8. MCP (access tokens for external AI tools, the MCP route, jobs)
 
 The library brings the **plumbing** of an MCP server (Model Context Protocol, SDK `ModelContextProtocol.AspNetCore` 2.4.0,

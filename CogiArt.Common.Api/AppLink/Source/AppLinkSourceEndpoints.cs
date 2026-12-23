@@ -69,7 +69,9 @@ public static class AppLinkSourceEndpoints
 
     private static async Task<AppLinkClientList> ListAsync(
         AppLinkSourceService service, EndpointDataSource routes, CancellationToken cancellationToken) =>
-        await service.ListAsync(cancellationToken) with { OffersSignIn = Maps(routes, SignInRoutes.Right) && Maps(routes, SignInRoutes.Approve) };
+        await service.ListAsync(cancellationToken) with { OffersSignIn = OffersSignIn(routes) };
+
+    private static bool OffersSignIn(EndpointDataSource routes) => Maps(routes, SignInRoutes.Right) && Maps(routes, SignInRoutes.Approve);
 
     private static bool Maps(EndpointDataSource routes, string route) =>
         routes.Endpoints.OfType<RouteEndpoint>()
@@ -105,9 +107,11 @@ public static class AppLinkSourceEndpoints
     }
 
     private static async Task<IResult> CreateCodeAsync(
-        HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, EndpointDataSource routes,
+        IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
     {
         IReadOnlyList<string?>? sections = null;
+        var signIn = false;
         if (request.HasJsonContentType() || request.ContentLength > 0)
         {
             var (input, refusal) = await JsonRequestBody.ReadAsync<AppLinkCodeRequest>(
@@ -119,9 +123,15 @@ public static class AppLinkSourceEndpoints
             }
 
             sections = input.Sections;
+            signIn = input.SignIn && options.Value.Auth.OwnProofPerAction;
         }
 
-        var (outcome, created) = await service.CreateCodeAsync(sections, cancellationToken);
+        if (signIn && !OffersSignIn(routes))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: AppLinkErrorTexts.UnknownSectionTitle);
+        }
+
+        var (outcome, created) = await service.CreateCodeAsync(sections, cancellationToken, signIn);
         return outcome switch
         {
             AppLinkCodeOutcome.Created => Results.Ok(created),

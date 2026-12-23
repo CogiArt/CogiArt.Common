@@ -51,6 +51,7 @@ import { AppLinkClientState } from '../shared/app-link-client-state.type';
 import { AppLinkCodeCreated } from '../shared/app-link-code-created.interface';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
 import { APP_LINK_CLIENT_GONE_KEY } from '../shared/app-link-error-keys.constants';
+import { appLinkRightKey } from '../shared/app-link-right-keys.constants';
 import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
 import { APP_LINK_BASE_SECTIONS } from '../shared/app-link-routes.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
@@ -174,9 +175,14 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.stepUp.close();
     this.forgetCode();
     this.creating.set(true);
-    const withSignIn = this.list()?.offersSignIn === true && this.sharesSignIn();
+    const wantsSignIn = this.list()?.offersSignIn === true && this.sharesSignIn();
+    // With the own proof the right goes with the code; otherwise it is given once the code exists.
+    const withSignIn = wantsSignIn && this.list()?.ownProof !== true;
     this.api
-      .createCode([...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])])
+      .createCode(
+        [...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])],
+        wantsSignIn && !withSignIn,
+      )
       .pipe(
         finalize(() => this.creating.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -228,6 +234,8 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected stateKey(client: AppLinkClient): string {
     return STATE_KEYS[client.state];
   }
+
+  protected readonly rightKey = appLinkRightKey;
 
   protected sharesAll(client: AppLinkClient): boolean {
     return this.offered().every((section) => client.sharedSections.includes(section));

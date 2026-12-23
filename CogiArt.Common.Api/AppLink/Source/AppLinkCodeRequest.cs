@@ -6,4 +6,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 public sealed class AppLinkCodeRequest
 {
     public List<string?>? Sections { get; init; }
+
+    /// <summary>With the own proof on: whoever redeems the code may also sign the owner in. Ignored otherwise.</summary>
+    public bool SignIn { get; init; }
 }

@@ -22,7 +22,7 @@ internal static class AppLinkOwnerRoutes
 
     internal const string FreshSignInMessage =
         "The link routes need a fresh sign-in: the library's Auth area with its scheme as owner scheme, or a registered policy of the "
-        + "app that names no other scheme.";
+        + "app that names no other scheme. With Auth.OwnProofPerAction only the library's Auth area will do.";
 
     internal static void Require(
         IEndpointRouteBuilder endpoints, CogiArtCommonOptions options, string ownerScheme, KcAppLinkFreshSignIn freshSignIn)
@@ -70,6 +70,12 @@ internal static class AppLinkOwnerRoutes
         if (freshSignIn.PolicyName is not { } name)
         {
             return options.Auth.Enabled && string.Equals(ownerScheme, options.Auth.SchemeName, StringComparison.Ordinal);
+        }
+
+        // An app's own policy cannot demand an own proof.
+        if (options.Auth.OwnProofPerAction)
+        {
+            return false;
         }
 
         var policy = endpoints.ServiceProvider.GetService<IAuthorizationPolicyProvider>()?.GetPolicyAsync(name).GetAwaiter().GetResult();

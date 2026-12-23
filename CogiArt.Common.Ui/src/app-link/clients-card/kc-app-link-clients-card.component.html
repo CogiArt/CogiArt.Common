@@ -52,6 +52,9 @@
           <label class="form-check-label" for="kc-app-link-sign-in">{{ 'app-link.clients.sign-in' | translate }}</label>
         </div>
       }
+      @if (data.ownProof) {
+        <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
+      }
       <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
         {{ 'app-link.clients.create' | translate }}
       </button>
@@ -77,6 +80,13 @@
         <p class="created-text" id="kc-app-link-code-hint">
           {{ 'app-link.clients.code-hint' | translate: { time: (created.expiresUtc | kcTimestamp: language()) } }}
         </p>
+        @if (created.rights; as rights) {
+          <ul class="created-rights" id="kc-app-link-code-rights">
+            @for (right of rights; track right) {
+              <li>{{ rightKey(right) | translate }}</li>
+            }
+          </ul>
+        }
         <div class="created-row">
           <input
             class="form-control created-code"

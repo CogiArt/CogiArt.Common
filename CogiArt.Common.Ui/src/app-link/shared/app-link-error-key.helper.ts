@@ -8,6 +8,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../auth/shared/auth-routes.constants';
+import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { errorKeyFor, HttpStatus, problemTitle, statusOf } from '../../core';
 import { APP_LINK_TITLE_KEYS } from './app-link-error-keys.constants';
 
@@ -17,6 +18,9 @@ export function appLinkErrorKey(error: unknown): string | null {
   const response = error instanceof HttpErrorResponse ? error : null;
   if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === FRESH_SIGN_IN_REQUIRED) {
     return AuthErrorKeys.FRESH_SIGN_IN;
+  }
+  if (response?.headers.get(FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE && status !== HttpStatus.TOO_MANY_REQUESTS) {
+    return AuthErrorKeys.PROOF_NEEDED;
   }
   const title = problemTitle(response?.error);
   if (title !== null && Object.hasOwn(APP_LINK_TITLE_KEYS, title)) return APP_LINK_TITLE_KEYS[title];

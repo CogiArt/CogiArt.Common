@@ -28,6 +28,10 @@ export const SIGN_IN_EVENT_KIND_KEYS: readonly string[] = [
 ];
 export const SIGN_IN_EVENT_APP_CONNECTED_KIND = 10000;
 export const SIGN_IN_EVENT_APP_CONNECTED_KEY = 'auth.log.kind.app-connected';
+export const SIGN_IN_EVENT_ACTION_CONFIRMED_KIND = 10001;
+export const SIGN_IN_EVENT_ACTION_CONFIRMED_KEY = 'auth.log.kind.action-confirmed';
+export const SIGN_IN_EVENT_AI_SETTING_CHANGED_KIND = 10002;
+export const SIGN_IN_EVENT_AI_SETTING_CHANGED_KEY = 'auth.log.kind.ai-setting-changed';
 export const SIGN_IN_EVENT_OTHER_KIND_KEY = 'auth.log.kind.other';
 export const SIGN_IN_EVENT_OUTCOME_KEYS: readonly string[] = ['auth.log.outcome.succeeded', 'auth.log.outcome.failed'];
 export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [

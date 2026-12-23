@@ -153,7 +153,7 @@ public static class McpClientEndpoints
             return refusal;
         }
 
-        if (input!.Policy != McpClientToolPolicy.Off && KcFreshSignIn.Refusal(http) is { } stale)
+        if (input!.Policy != McpClientToolPolicy.Off && await KcFreshSignIn.RefusalAsync(http) is { } stale)
         {
             return stale;
         }

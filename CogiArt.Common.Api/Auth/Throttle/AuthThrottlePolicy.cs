@@ -10,4 +10,5 @@ namespace CogiArt.Common.Api.Auth.Throttle;
 /// <param name="Lock">The length of the first lock</param>
 /// <param name="MaxLock">The longest lock of an escalating counter</param>
 /// <param name="Escalates">True when every failure after a lock locks again at once, twice as long each time, until a success</param>
-public sealed record AuthThrottlePolicy(int MaxFailures, TimeSpan Window, TimeSpan Lock, TimeSpan MaxLock, bool Escalates);
+/// <param name="LevelLifetime">After this long without a failure the level is forgotten; null keeps it until a success</param>
+public sealed record AuthThrottlePolicy(int MaxFailures, TimeSpan Window, TimeSpan Lock, TimeSpan MaxLock, bool Escalates, TimeSpan? LevelLifetime = null);

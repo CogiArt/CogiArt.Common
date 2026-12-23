@@ -34,4 +34,10 @@ public enum SignInEventKind : short
 
     /// <summary>A further app connected to this source (<c>SignInLogAppLinkEvents</c>).</summary>
     AppConnected = 10_000,
+
+    /// <summary>A sensitive action was proven with its own proof; a refused proof is recorded under this kind too.</summary>
+    ActionConfirmed = 10_001,
+
+    /// <summary>With the own proof on: a provider was switched on, or the default or a task model was chosen (none needs a proof).</summary>
+    AiSettingChanged = 10_002,
 }

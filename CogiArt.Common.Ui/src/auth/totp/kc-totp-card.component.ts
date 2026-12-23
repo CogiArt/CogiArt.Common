@@ -113,7 +113,8 @@ export class KcTotpCardComponent implements OnInit {
   }
 
   protected disable(): void {
-    this.send(this.api.disableTotp(this.code().trim()), () => {
+    const code = this.status()?.ownProof === true ? undefined : this.code().trim();
+    this.send(this.api.disableTotp(code), () => {
       this.notifier.success?.(DISABLED_KEY);
       this.changed();
     }, '#kc-totp-disable');

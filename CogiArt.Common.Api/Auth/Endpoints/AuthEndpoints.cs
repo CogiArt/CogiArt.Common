@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
@@ -44,8 +45,10 @@ public static class AuthEndpoints
         Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
         Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood);
-        Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync), auth.SchemeName, configure, flood);
-        Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync), auth.SchemeName, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync), auth.SchemeName, configure, flood)
+            .WithMetadata(KcOwnProofPasswordAloneMetadata.Instance);
+        Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync), auth.SchemeName, configure, flood)
+            .WithMetadata(KcOwnProofExemptMetadata.Instance);
         Fresh(endpoints.MapPost(AuthRoutes.TotpDisable, SecondFactorEndpoints.DisableAsync), auth.SchemeName, configure, flood);
         Fresh(endpoints.MapPost(AuthRoutes.RecoveryCodes, SecondFactorEndpoints.RenewRecoveryCodesAsync), auth.SchemeName, configure, flood);
         return endpoints;

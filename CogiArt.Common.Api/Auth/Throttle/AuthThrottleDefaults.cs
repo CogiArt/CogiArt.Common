@@ -34,5 +34,7 @@ public static class AuthThrottleDefaults
     public const int StepUpMaxFailures = 5;
     public const int StepUpWindowMinutes = 15;
     public const int StepUpLockMinutes = 15;
+    public const int StepUpMaxLockHours = 24;
+    public const int StepUpLevelDays = 7;
     public const int Ipv6PrefixBits = 64;
 }

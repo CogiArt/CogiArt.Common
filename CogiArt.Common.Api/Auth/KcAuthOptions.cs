@@ -93,6 +93,13 @@ public sealed class KcAuthOptions
     /// <summary>With the MCP area on, creating an access token needs a fresh sign-in or step-up (default on).</summary>
     public bool FreshSignInForMcpTokens { get; set; } = true;
 
+    /// <summary>
+    /// Every action that otherwise needs a fresh sign-in needs an own proof instead: password and, when set up, authenticator code
+    /// travel in the request they authorise (<see cref="OwnProof.OwnProofHeader"/>). A proof does not renew the sign-in time. Meant for a
+    /// place whose settings count for other apps. Default off.
+    /// </summary>
+    public bool OwnProofPerAction { get; set; }
+
     internal static bool IsIssuerValid(string? issuer) =>
         !string.IsNullOrWhiteSpace(issuer) && issuer.Length <= MaxIssuerLength && !issuer.Contains(IssuerSeparator);
 

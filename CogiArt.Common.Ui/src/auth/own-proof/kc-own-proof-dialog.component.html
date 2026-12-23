@@ -1,0 +1,67 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="kc-own-proof-title">{{ 'auth.proof.title' | translate }}</h2>
+</div>
+<form (submit)="$event.preventDefault(); submit()">
+  <div class="modal-body">
+    @switch (question().mode) {
+      @case ('confirm') {
+        <p>{{ 'auth.proof.hint' | translate }}</p>
+        @if (question().lines.length > 0) {
+          <ul id="kc-own-proof-lines">
+            @for (line of question().lines; track line) {
+              <li>{{ line | translate }}</li>
+            }
+          </ul>
+        }
+        <div class="field">
+          <label class="form-label" for="kc-own-proof-password">{{ 'auth.password' | translate }}</label>
+          <input
+            class="form-control"
+            type="password"
+            id="kc-own-proof-password"
+            name="current-password"
+            autocomplete="current-password"
+            [value]="password()"
+            (input)="password.set(inputValue($event))"
+          />
+        </div>
+        <div class="field">
+          <label class="form-label" for="kc-own-proof-code">{{ 'auth.code' | translate }}</label>
+          <input
+            class="form-control"
+            type="text"
+            id="kc-own-proof-code"
+            name="one-time-code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            aria-describedby="kc-own-proof-code-hint"
+            [value]="code()"
+            (input)="code.set(inputValue($event))"
+          />
+          <div class="form-text" id="kc-own-proof-code-hint">{{ 'auth.proof.code-hint' | translate }}</div>
+        </div>
+      }
+      @case ('locked') {
+        <p>{{ 'auth.proof.locked' | translate }}</p>
+      }
+      @case ('no-authenticator') {
+        <p>{{ 'auth.proof.no-authenticator' | translate }}</p>
+      }
+    }
+    <div role="alert" aria-live="assertive">
+      @if (question().errorKey; as key) {
+        <p class="error-text" id="kc-own-proof-error">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="kc-own-proof-cancel" (click)="activeModal.dismiss()">
+      {{ (question().mode === 'confirm' ? 'common.cancel' : 'common.close') | translate }}
+    </button>
+    @if (question().mode === 'confirm') {
+      <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === ''">
+        {{ 'auth.step-up.confirm' | translate }}
+      </button>
+    }
+  </div>
+</form>

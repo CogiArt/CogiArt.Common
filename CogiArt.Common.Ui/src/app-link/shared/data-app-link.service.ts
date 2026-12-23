@@ -14,7 +14,9 @@
  * @param contentTag - The tag of the preview the owner confirmed
  * @param clientId - The id of a connected app
  */
-import { HttpClient } from '@angular/common/http';
+import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
+import { appLinkRightKey } from './app-link-right-keys.constants';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext, KcLinkedSourceService } from '../../core';
@@ -24,6 +26,8 @@ import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatu
 import { AppLinkPreview } from './app-link-preview.interface';
 import { appLinkClientRoute, AppLinkRoutes, appLinkSharedSettingsRoute, appLinkSignInRoute } from './app-link-routes.constants';
 import { AppLinkStatus } from './app-link-status.interface';
+
+const SIGN_IN_RIGHT = 'sign-in';
 
 @Injectable({ providedIn: 'root' })
 export class DataAppLinkService {
@@ -35,8 +39,11 @@ export class DataAppLinkService {
     return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
   }
 
-  createCode(sections: readonly string[]): Observable<AppLinkCodeCreated> {
-    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), { sections });
+  createCode(sections: readonly string[], signIn = false): Observable<AppLinkCodeCreated> {
+    const rights = signIn ? [...sections, SIGN_IN_RIGHT] : sections;
+    const context = new HttpContext().set(KC_OWN_PROOF_ACTION, rights.map(appLinkRightKey));
+    const body = signIn ? { sections, signIn } : { sections };
+    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), body, { context });
   }
 
   shareSettings(clientId: string): Observable<void> {

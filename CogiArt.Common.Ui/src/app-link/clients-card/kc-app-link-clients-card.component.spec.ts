@@ -93,6 +93,25 @@ describe('KcAppLinkClientsCardComponent', () => {
     expect(boxes.map((box) => [box.checked, box.indeterminate])).toEqual([[true, false], [false, true]]);
   });
 
+  it('with the own proof sends the sign-in right with the code and lists every right of it', async () => {
+    await create(list([ACTIVE], { offersSignIn: true, ownProof: true }));
+    http.expectOne(SIGN_IN_URL).flush({ allowed: false });
+    await settle(fixture);
+    expect(byId('kc-app-link-rights-note')).not.toBeNull();
+
+    await click(byId('kc-app-link-sign-in'));
+    await click(byId('kc-app-link-create'));
+    const post = http.expectOne(CODES_URL);
+    expect(post.request.body).toEqual({ sections: ['ai-providers', ...OFFERED], signIn: true });
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z', rights: ['ai-providers', 'profile', 'sign-in'] });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([WAITING]));
+    await settle(fixture);
+
+    const rights = [...host.querySelectorAll('#kc-app-link-code-rights li')].map((line) => line.textContent?.trim());
+    expect(rights).toEqual(['Read the AI providers and their keys', 'Read name and picture', 'Sign you in to the other app']);
+  });
+
   it('offers no tick when the app shares nothing but the providers', async () => {
     await create(list([ACTIVE], { offeredSharedSections: [] }));
 

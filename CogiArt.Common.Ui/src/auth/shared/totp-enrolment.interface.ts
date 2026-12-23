@@ -8,5 +8,6 @@ export interface TotpEnrolment {
   readonly secret: string;
   readonly otpAuthUri: string;
   readonly expiresUtc: string;
+  readonly ownProof?: boolean;
   readonly enrolmentId: string | null;
 }

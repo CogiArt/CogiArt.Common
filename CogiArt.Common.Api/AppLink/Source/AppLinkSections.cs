@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Protocol;
 
 namespace CogiArt.Common.Api.AppLink.Source;
@@ -51,6 +52,11 @@ internal static class AppLinkSections
             : entries.Except(Shared, StringComparer.Ordinal);
         return string.Join(Separator, next);
     }
+
+    /// <summary>The stored list with the sign-in right added.</summary>
+    internal static string WithSignIn(string allowed) => string.Join(Separator, allowed, AllowedSectionSignInRight.Section);
+
+    internal static IReadOnlyList<string> Entries(string allowed) => allowed.Split(Separator);
 
     internal static bool Allows(string allowed, string section) => allowed.Split(Separator).Contains(section, StringComparer.Ordinal);
 }

@@ -12,4 +12,5 @@ export interface AppLinkClient {
   readonly revokedUtc: string | null;
   readonly revocationDeliverable: boolean;
   readonly sharedSections: readonly string[];
+  readonly signIn?: boolean;
 }

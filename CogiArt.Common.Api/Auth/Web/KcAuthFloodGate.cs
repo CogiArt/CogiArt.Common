@@ -33,17 +33,22 @@ public sealed class KcAuthFloodGate : IDisposable
     /// <summary>The endpoint filter: refuses a request over the limit of its address.</summary>
     public async ValueTask<object?> FilterAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var http = context.HttpContext;
+        return TryPass(context.HttpContext) ? await next(context) : Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+
+    /// <summary>Counts the request; false when its address is over the limit (<c>Retry-After</c> is then set).</summary>
+    internal bool TryPass(HttpContext http)
+    {
         var key = AuthThrottleCounters.AddressKey(SignInDeviceReader.Read(http).Ip, PartitionPrefix);
         using var lease = _limiter.AttemptAcquire(key);
         if (lease.IsAcquired)
         {
-            return await next(context);
+            return true;
         }
 
         var retryAfter = lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : TimeSpan.FromSeconds(WindowSeconds);
         http.Response.Headers[HeaderNames.RetryAfter] = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        return false;
     }
 
     public void Dispose() => _limiter.Dispose();

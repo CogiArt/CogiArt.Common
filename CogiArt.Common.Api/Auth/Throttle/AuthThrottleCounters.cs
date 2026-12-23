@@ -82,6 +82,22 @@ public static class AuthThrottleCounters
         TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpWindowMinutes),
         TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes));
 
+    public static AuthThrottlePolicy EscalatingStepUpPolicy { get; } = new(
+        AuthThrottleDefaults.StepUpMaxFailures,
+        TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpWindowMinutes),
+        TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes),
+        TimeSpan.FromHours(AuthThrottleDefaults.StepUpMaxLockHours),
+        true,
+        TimeSpan.FromDays(AuthThrottleDefaults.StepUpLevelDays));
+
+    /// <summary>The key of the step-up brake of one session.</summary>
+    public static string SessionStepUpKey(Guid sessionId) =>
+        StepUpKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>The key of the password-change brake of one session.</summary>
+    public static string SessionPasswordChangeKey(Guid sessionId) =>
+        PasswordChangeKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);
+
     /// <summary>The whole recovery-code way, counted only behind a right password.</summary>
     public static AuthThrottleCounter RecoveryPath { get; } = new(RecoveryPathKey, RecoveryPathPolicy, AuthThrottleScope.RecoveryPath);
 
@@ -114,14 +130,17 @@ public static class AuthThrottleCounters
 
     /// <param name="sessionId">The session that asks for the change</param>
     public static IReadOnlyList<AuthThrottleCounter> ForPasswordChange(Guid sessionId) =>
-        [new(PasswordChangeKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture), PasswordChangePolicy, AuthThrottleScope.PasswordChange)];
+        [new(SessionPasswordChangeKey(sessionId), PasswordChangePolicy, AuthThrottleScope.PasswordChange)];
 
     /// <param name="sessionId">The session that asks for the step-up (or another check of its second factor)</param>
-    public static IReadOnlyList<AuthThrottleCounter> ForStepUp(Guid sessionId) =>
-        [new(StepUpKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture), StepUpPolicy, AuthThrottleScope.StepUp)];
+    /// <param name="escalates">True when every lock after the first is twice as long</param>
+    public static IReadOnlyList<AuthThrottleCounter> ForStepUp(Guid sessionId, bool escalates = false) =>
+        [new(SessionStepUpKey(sessionId), escalates ? EscalatingStepUpPolicy : StepUpPolicy, AuthThrottleScope.StepUp)];
 
     /// <summary>The brake all sessions of the shared sign-in share for their step-ups; only they can count on it.</summary>
-    public static AuthThrottleCounter DerivedStepUp { get; } = new(DerivedStepUpKey, StepUpPolicy, AuthThrottleScope.StepUp);
+    /// <param name="serverMode">True in the server mode: the lock escalates there</param>
+    public static AuthThrottleCounter ForDerivedStepUp(bool serverMode) =>
+        new(DerivedStepUpKey, serverMode ? EscalatingStepUpPolicy : StepUpPolicy, AuthThrottleScope.StepUp);
 
     /// <param name="ip">The client address, or null when the server does not know it</param>
     /// <param name="prefix">The key prefix of the way</param>

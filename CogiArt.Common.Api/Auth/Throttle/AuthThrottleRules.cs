@@ -32,6 +32,13 @@ public static class AuthThrottleRules
     /// <returns>True when this failure locked the counter</returns>
     public static bool CountFailure(AuthThrottleEntry entry, AuthThrottlePolicy policy, DateTime nowUtc)
     {
+        // With a level, every failure locks and sets the window start, so that is the moment of the last failure.
+        if (entry.LockLevel > 0 && policy.LevelLifetime is { } lifetime && nowUtc - entry.WindowStartUtc >= lifetime)
+        {
+            entry.LockLevel = 0;
+            entry.Failures = 0;
+        }
+
         if (policy.Escalates && entry.LockLevel > 0)
         {
             Lock(entry, policy, nowUtc);

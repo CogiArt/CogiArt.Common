@@ -1,5 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './own-proof/kc-own-proof-action.token';
+export * from './own-proof/kc-own-proof-dialog.component';
+export * from './own-proof/kc-own-proof-question.interface';
+export * from './own-proof/kc-own-proof.interceptor';
+export * from './own-proof/kc-own-proof.interface';
 export * from './qr-code/kc-qr-code.component';
 export * from './qr-code/qr-matrix.interface';
 export * from './recovery-codes/kc-recovery-codes.component';

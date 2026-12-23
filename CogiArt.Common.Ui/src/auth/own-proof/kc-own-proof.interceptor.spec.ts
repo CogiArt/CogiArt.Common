@@ -1,0 +1,111 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { KC_DIALOG_OPENER } from '../../core/dialog';
+import { kcOwnProofInterceptor } from './kc-own-proof.interceptor';
+
+const URL_PATH = '/api/app-link/codes';
+const PROOF_HEADERS = { 'X-Kc-Fresh-Sign-In': 'proof' };
+
+describe('kcOwnProofInterceptor', () => {
+  let answers: (unknown | null)[];
+  let asked: { mode: string; errorKey: string | null }[];
+
+  beforeEach(() => {
+    answers = [];
+    asked = [];
+    const open = (_: unknown, options: { configure: (dialog: unknown) => void }) => {
+      options.configure({ configure: (question: { mode: string; errorKey: string | null }) => asked.push(question) });
+      const answer = answers.shift();
+      return { result: answer === null ? Promise.reject(new Error('cancel')) : Promise.resolve(answer), dismiss: () => undefined };
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([kcOwnProofInterceptor])),
+        provideHttpClientTesting(),
+        { provide: KC_DIALOG_OPENER, useValue: { open } },
+      ],
+    });
+  });
+
+  const http = () => TestBed.inject(HttpClient);
+  const controller = () => TestBed.inject(HttpTestingController);
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  const refuse = (status: number, title?: string) =>
+    controller().expectOne(() => true).flush(title ? { title } : null, { status, statusText: 'no', headers: PROOF_HEADERS });
+
+  it('sends the same request again with the proof and refuses redirects', async () => {
+    answers = [{ password: 'pässword', code: '123456' }];
+    let result: unknown;
+    http().post(URL_PATH, { sections: [] }).subscribe((value) => (result = value));
+
+    refuse(403);
+    await settle();
+    const again = controller().expectOne(URL_PATH);
+    again.flush({ ok: true });
+
+    const header = again.request.headers.get('Authorization') ?? '';
+    const payload = header.replace('KcProof ', '').replaceAll('-', '+').replaceAll('_', '/');
+    const text = new TextDecoder().decode(Uint8Array.from(atob(payload), (char) => char.charCodeAt(0)));
+    expect(JSON.parse(text)).toEqual({ password: 'pässword', code: '123456' });
+    expect(again.request.redirect).toBe('error');
+    expect(again.request.body).toEqual({ sections: [] });
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('asks again after a wrong answer and gives the first refusal on cancel', async () => {
+    answers = [{ password: 'wrong', code: '1' }, null];
+    let failure: HttpErrorResponse | undefined;
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    refuse(403);
+    await settle();
+    refuse(422);
+    await settle();
+
+    expect(asked.map((question) => question.errorKey)).toEqual([null, 'auth.proof.wrong']);
+    expect(failure?.status).toBe(403);
+    controller().verify();
+  });
+
+  it.each([
+    [429, undefined, 'locked'],
+    [409, 'authenticatorRequired', 'no-authenticator'],
+  ])('only tells why on %i and sends nothing more', async (status, title, mode) => {
+    answers = [null];
+    let failure: HttpErrorResponse | undefined;
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    refuse(status, title);
+    await settle();
+
+    expect(asked.map((question) => question.mode)).toEqual([mode]);
+    expect(failure?.status).toBe(status);
+    controller().verify();
+  });
+
+  it('never sends a proof to another origin', async () => {
+    let failure: HttpErrorResponse | undefined;
+    http().post('https://other.example.com/api', {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    refuse(403);
+    await settle();
+
+    expect(asked).toEqual([]);
+    expect(failure?.status).toBe(403);
+  });
+
+  it('leaves every other answer alone', async () => {
+    let failure: HttpErrorResponse | undefined;
+    http().post(URL_PATH, {}).subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    controller().expectOne(URL_PATH).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle();
+
+    expect(asked).toEqual([]);
+    expect(failure?.status).toBe(403);
+  });
+});

@@ -1,0 +1,47 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Modal body of the own proof: password and authenticator code for exactly the request that waits; it closes with both and keeps
+ * neither. The other modes only tell why the request cannot be confirmed now.
+ * @param question - Mode, the lines that name what is confirmed, and the error of the last try
+ */
+import { ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule } from '@ngx-translate/core';
+import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
+import { inputValue } from '../shared/auth-form.helper';
+import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
+import { KcOwnProof } from './kc-own-proof.interface';
+
+@Component({
+  selector: 'kc-own-proof-dialog',
+  hostDirectives: [KcRefuseHeldKeyDirective],
+  imports: [TranslateModule],
+  templateUrl: './kc-own-proof-dialog.component.html',
+  styleUrl: './kc-own-proof-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcOwnProofDialogComponent {
+  protected readonly activeModal = inject(NgbActiveModal);
+  private readonly injector = inject(Injector);
+  private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly question = signal<KcOwnProofQuestion>({ mode: 'confirm', lines: [], errorKey: null });
+  protected readonly password = signal('');
+  protected readonly code = signal('');
+  protected readonly inputValue = inputValue;
+
+  configure(question: KcOwnProofQuestion): void {
+    this.question.set(question);
+    focusAfterRender(this.injector, this.root, question.mode === 'confirm' ? 'input' : 'button');
+  }
+
+  protected submit(): void {
+    if (this.password() === '') return;
+    const code = this.code().trim();
+    const proof: KcOwnProof = { password: this.password(), code: code === '' ? undefined : code };
+    this.password.set('');
+    this.code.set('');
+    this.activeModal.close(proof);
+  }
+}

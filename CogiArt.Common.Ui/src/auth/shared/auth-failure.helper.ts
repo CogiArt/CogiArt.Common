@@ -11,6 +11,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { errorKeyFor, hasProblemDetailsKey, HttpStatus, isRecoveryRestricted, statusOf } from '../../core';
 import { AuthErrorKeys } from './auth-error-keys.constants';
 import { AuthFailure } from './auth-failure.interface';
+import { OWN_PROOF_VALUE } from '../own-proof/kc-own-proof.constants';
 import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED, RETRY_AFTER_HEADER } from './auth-routes.constants';
 
 const UNPROCESSABLE = 422;
@@ -33,6 +34,9 @@ export function authFailure(error: unknown): AuthFailure {
   }
   if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === FRESH_SIGN_IN_REQUIRED) {
     return { errorKey: AuthErrorKeys.FRESH_SIGN_IN, retryAfterSeconds: null, freshSignInRequired: true };
+  }
+  if (response?.headers.get(FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE && status !== HttpStatus.TOO_MANY_REQUESTS) {
+    return { errorKey: AuthErrorKeys.PROOF_NEEDED, retryAfterSeconds: null, freshSignInRequired: false };
   }
   if (status === HttpStatus.BAD_REQUEST) {
     const key = hasProblemDetailsKey(response?.error, CODE_FIELD) ? AuthErrorKeys.CODE_REQUIRED : AuthErrorKeys.PASSWORD_RULES;

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Source;
 using System.Buffers.Text;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
@@ -44,8 +45,9 @@ public sealed class AppLinkSourceService(
 
     /// <param name="chosen">The rights the owner chose; null takes what a link gets without a choice</param>
     /// <param name="cancellationToken">Cancels</param>
+    /// <param name="signIn">The sign-in right goes with the code; only with the own proof on</param>
     public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(
-        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken)
+        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken, bool signIn = false)
     {
         var granted = AppLinkSections.Grant(chosen, sections.Select(source => source.Section));
         if (granted is null)
@@ -61,6 +63,12 @@ public sealed class AppLinkSourceService(
         if (await upstream.IsLinkedAsync(cancellationToken))
         {
             return (AppLinkCodeOutcome.IsLinked, null);
+        }
+
+        var ownProof = options.Value.Auth.OwnProofPerAction;
+        if (signIn && ownProof)
+        {
+            granted = AppLinkSections.WithSignIn(granted);
         }
 
         var now = Now();
@@ -82,7 +90,11 @@ public sealed class AppLinkSourceService(
         }
 
         logger.LogInformation("A link code was created for link {LinkId}", client.Id);
-        return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated { Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc.Value });
+        return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated
+        {
+            Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc.Value,
+            Rights = ownProof ? AppLinkSections.Entries(granted) : null,
+        });
     }
 
     /// <returns>Null for every refusal (unknown, used or expired code, wrong proof, bad key), so a caller learns nothing</returns>
@@ -218,9 +230,11 @@ public sealed class AppLinkSourceService(
             await upstream.IsLinkedAsync(cancellationToken),
             clients.Select(client => new AppLinkClientSummary(
                 client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client),
-                AppLinkSections.SharedOf(client.AllowedSections)))
+                AppLinkSections.SharedOf(client.AllowedSections),
+                options.Value.Auth.OwnProofPerAction && AppLinkSections.Allows(client.AllowedSections, AllowedSectionSignInRight.Section)))
                 .ToList(),
-            AppLinkSections.SharedAmong(sections.Select(source => source.Section)));
+            AppLinkSections.SharedAmong(sections.Select(source => source.Section)),
+            OwnProof: options.Value.Auth.OwnProofPerAction);
     }
 
     /// <summary>Adds the shared settings to an existing link or takes them away; the linked app notices at its next fetch.</summary>

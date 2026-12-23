@@ -65,7 +65,7 @@ export class DataAuthService {
     return this.http.post<RecoveryCodes>(this.url(AuthRoutes.TOTP), { code });
   }
 
-  disableTotp(code: string): Observable<void> {
+  disableTotp(code: string | undefined): Observable<void> {
     return this.http.post<void>(this.url(AuthRoutes.TOTP_DISABLE), { code });
   }
 

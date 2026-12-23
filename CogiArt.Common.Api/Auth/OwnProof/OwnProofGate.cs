@@ -1,0 +1,82 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.SecondFactor;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Web;
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.Auth.OwnProof;
+
+/// <summary>
+/// The check behind a proven route, run after every other filter of the route: flood limit, then password and authenticator code of
+/// the request's own header through <see cref="StepUpCodeCheck"/> (brake, one use of a code, sign-in log). It neither renews the
+/// sign-in time nor stores anything. Every answer of such a request is <c>Cache-Control: no-store</c>.
+/// </summary>
+/// <param name="owners">The owner</param>
+/// <param name="hasher">Checks the password</param>
+/// <param name="check">Brake and code</param>
+/// <param name="events">The sign-in log</param>
+/// <param name="flood">The flood limit</param>
+/// <param name="time">The clock</param>
+public sealed class OwnProofGate(
+    IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, StepUpCodeCheck check, SignInEventRecorder events,
+    OwnProofFloodGate flood, TimeProvider time)
+{
+    /// <returns>Null when the request carries a right proof, otherwise the answer</returns>
+    public async Task<IResult?> RefusalAsync(HttpContext http)
+    {
+        http.Response.Headers.CacheControl = Endpoints.AuthEndpointTexts.NoStore;
+        if (OwnerSessionFeature.Of(http) is not { } session)
+        {
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        if (!flood.Gate.TryPass(http))
+        {
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        var owner = await owners.FindAsync(http.RequestAborted);
+        if (owner is null)
+        {
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        var passwordAloneAllowed = http.GetEndpoint()?.Metadata.GetMetadata<KcOwnProofPasswordAloneMetadata>() is not null;
+        if (!owner.HasTotp && !passwordAloneAllowed)
+        {
+            return Marked(http, Results.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: OwnProofTexts.AuthenticatorRequiredTitle));
+        }
+
+        var (present, proof) = OwnProofHeader.Read(http.Request);
+        if (!present)
+        {
+            return Marked(http, Results.StatusCode(StatusCodes.Status403Forbidden));
+        }
+
+        var device = SignInDeviceReader.Read(http);
+        var attempt = new StepUpCodeAttempt(
+            session.Id, device, SignInEventKind.ActionConfirmed, proof?.Code, owner.HasTotp,
+            () => proof?.Password is { } password && hasher.Verify(owner.PasswordHash, password) != OwnerPasswordCheck.Wrong,
+            session.AuthMethod == OwnerAuthMethod.Linked);
+        if (await check.CheckAsync(owner, attempt, time.GetUtcNow().UtcDateTime) is { } failed)
+        {
+            return Marked(http, failed.Result == SecondFactorResult.Locked
+                ? AuthResults.TooManyAttempts(http, failed.RetryAfter ?? TimeSpan.Zero)
+                : Results.UnprocessableEntity());
+        }
+
+        await events.RecordAsync(
+            SignInEventKind.ActionConfirmed, SignInEventOutcome.Succeeded, StepUpCodeCheck.MethodOf(attempt), device, session.Id);
+        return null;
+    }
+
+    private static IResult Marked(HttpContext http, IResult answer)
+    {
+        http.Response.Headers[KcFreshSignIn.HeaderName] = OwnProofTexts.HeaderValue;
+        return answer;
+    }
+}

@@ -15,6 +15,7 @@ export const AuthErrorKeys = {
   SETUP_CODE: 'auth.error.setup-code',
   NO_ENROLMENT: 'auth.error.no-enrolment',
   NOT_POSSIBLE: 'auth.error.not-possible',
+  PROOF_NEEDED: 'auth.proof.needed',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
   RECOVERY_RESTRICTED: RECOVERY_RESTRICTED_ERROR_KEY,
 } as const;

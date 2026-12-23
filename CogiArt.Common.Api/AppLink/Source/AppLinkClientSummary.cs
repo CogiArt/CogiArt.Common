@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
@@ -16,4 +18,5 @@ public sealed record AppLinkClientSummary(
     DateTime? LastUsedUtc,
     DateTime? RevokedUtc,
     bool RevocationDeliverable,
-    IReadOnlyList<string> SharedSections);
+    IReadOnlyList<string> SharedSections,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SignIn = false);

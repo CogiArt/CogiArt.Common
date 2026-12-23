@@ -10,4 +10,5 @@ export interface SecondFactorStatus {
   readonly recoveryCodesLeft: number;
   readonly canDisable: boolean;
   readonly replaceNeedsCurrentCode: boolean;
+  readonly ownProof?: boolean;
 }
