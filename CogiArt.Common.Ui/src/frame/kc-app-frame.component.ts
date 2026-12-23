@@ -193,7 +193,7 @@ export class KcAppFrameComponent {
   protected readonly inHouse = computed(() => this.house && this.sharedInHouse());
   private readonly path = computed(() => this.url().split(QUERY_OR_FRAGMENT)[0]);
   protected readonly plainHead = computed(
-    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())),
+    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.outline() !== null,
   );
   private readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
   /** The app in focus and its sections; null where the frame shows no outline. */
@@ -273,6 +273,9 @@ export class KcAppFrameComponent {
       { id: KC_FRAME_FIXED_PAGE.PROFILE.id, label: 'frame.profile', active: profile },
     ];
   }
+
+  /** In the app the settings page is this outline, so the gear is the current point while it shows. */
+  protected readonly atSettings = computed(() => !this.plain() && this.outline() !== null);
 
   protected openHouse(page: 'settings' | 'profile'): void {
     this.houseNav.openHouse(page);

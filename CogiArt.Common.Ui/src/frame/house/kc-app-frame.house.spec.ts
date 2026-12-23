@@ -203,6 +203,16 @@ describe('the frame with a house', () => {
       expect(TestBed.inject(Router).url).toBe('/settings#dictation');
     });
 
+    it('gives a section on a page of its own the same plain head and marks the gear', async () => {
+      await setup(withHouse(), { sharedInHouse: true, settingsSections: [{ id: 'style', path: '/letters', label: 'Style' }] });
+      expect(head()).toBe(true);
+      await go('/letters');
+
+      expect(entry('app-style')).not.toBeNull();
+      expect(head()).toBe(false);
+      expect(foot('settings').getAttribute('aria-current')).toBe('page');
+    });
+
     it('is as before without a house', async () => {
       await setup(fakeShell(), { sharedInHouse: true, settingsSections: SECTIONS });
       await go('/settings');

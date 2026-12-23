@@ -160,7 +160,7 @@
         </a>
       }
       @if (inHouse()) {
-        <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" [attr.aria-label]="'frame.settings' | translate" [ngbTooltip]="'frame.settings' | translate" container="body" placement="end bottom" (click)="openHouse('settings')">
+        <button type="button" class="kc-frame-nav-link" [class.kc-frame-nav-active]="atSettings()" [attr.aria-current]="atSettings() ? 'page' : null" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" [attr.aria-label]="'frame.settings' | translate" [ngbTooltip]="'frame.settings' | translate" container="body" placement="end bottom" (click)="openHouse('settings')">
           <kc-icon-setting />
         </button>
       } @else {

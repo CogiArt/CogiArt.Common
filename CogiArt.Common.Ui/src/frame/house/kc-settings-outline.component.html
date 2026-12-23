@@ -13,7 +13,9 @@
   </div>
   @if (sections().length > 0) {
     <div class="kc-outline-group" id="kc-outline-app">
-      <p class="kc-outline-heading">{{ appName() }}</p>
+      @if (appName()) {
+        <p class="kc-outline-heading">{{ appName() }}</p>
+      }
       <ul>
         @for (entry of sections(); track entry.id) {
           <li>

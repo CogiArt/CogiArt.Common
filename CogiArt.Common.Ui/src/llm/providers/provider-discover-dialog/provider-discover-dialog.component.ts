@@ -210,7 +210,10 @@ export class KcLlmProviderDiscoverDialogComponent {
 
   adopt(): void {
     if (this.busy() || this.searching() || this.finished()) return;
-    const chosen = this.candidates().filter((candidate) => this.isSelectable(candidate) && this.isSelected(candidate.providerId));
+    const done = new Set(this.results().map((result) => result.providerId));
+    const chosen = this.candidates().filter(
+      (candidate) => !done.has(candidate.providerId) && this.isSelectable(candidate) && this.isSelected(candidate.providerId),
+    );
     if (chosen.length === 0) return;
     this.import(chosen);
   }
