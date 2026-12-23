@@ -5,6 +5,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>Self-committing access to the shared sections a linked app holds.</summary>
 public interface IAppLinkSharedSectionStore
 {
+    /// <returns>The rows without their content</returns>
     Task<IReadOnlyList<AppLinkSharedSection>> ListAsync(CancellationToken cancellationToken);
 
     /// <summary>Stores the row in place of the one of the same section.</summary>

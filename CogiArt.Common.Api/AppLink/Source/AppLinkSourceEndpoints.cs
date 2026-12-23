@@ -53,6 +53,11 @@ public static class AppLinkSourceEndpoints
         AppLinkOwnerRoutes.DemandFreshSignIn(create, freshSignIn);
         Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
+        var share = endpoints.MapPost(AppLinkRoutes.ClientSharedSettings, ShareSettingsAsync);
+        Owner(share, ownerScheme, KcEndpointKind.SecretWrite, configure);
+        AppLinkOwnerRoutes.DemandFreshSignIn(share, freshSignIn);
+        Owner(endpoints.MapDelete(AppLinkRoutes.ClientSharedSettings, StopSharingSettingsAsync), ownerScheme, KcEndpointKind.Destructive, configure);
+
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
@@ -122,6 +127,14 @@ public static class AppLinkSourceEndpoints
     private static async Task<IResult> RevokeAsync(Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
         await service.RevokeAsync(clientId, cancellationToken) ? Results.NoContent() : Results.NotFound();
 
+    private static async Task<IResult> ShareSettingsAsync(
+        Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+        await service.SetSharedSettingsAsync(clientId, share: true, cancellationToken) ? Results.NoContent() : Results.NotFound();
+
+    private static async Task<IResult> StopSharingSettingsAsync(
+        Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+        await service.SetSharedSettingsAsync(clientId, share: false, cancellationToken) ? Results.NoContent() : Results.NotFound();
+
     private static async Task<IResult> ExchangeAsync(
         HttpRequest request, AppLinkSourceService service, AppLinkExchangeBrake brake, IAppLinkEvents events,
         ILogger<AppLinkSourceService> logger,
@@ -169,10 +182,10 @@ public static class AppLinkSourceEndpoints
     private static Task<IResult> FetchAsync(
         HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
         SectionAsync(
-            context, json, async (linkId, number, tag) => await service.FetchAiProvidersAsync(linkId, number, tag, cancellationToken));
+            context, json, (linkId, number, tag) => service.FetchAiProvidersAsync(linkId, number, tag, cancellationToken));
 
     private static async Task<IResult> SectionAsync(
-        HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSectionOutcome?>> fetch)
+        HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSealedResponse?>> fetch)
     {
         NoStore(context);
         var number = context.Request.Headers[AppLinkRoutes.RequestNumberHeader].ToString();
@@ -184,19 +197,9 @@ public static class AppLinkSourceEndpoints
         var linkId = LinkIdOf(context);
         var tag = context.Request.Headers[AppLinkRoutes.ContentTagHeader].ToString();
         var fetched = await fetch(linkId, Base64Url.DecodeFromChars(number), tag.Length == 0 ? null : tag);
-        if (fetched is null)
-        {
-            return Results.NotFound();
-        }
-
-        if (!fetched.Allowed)
-        {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
-
-        return fetched.Response is null
+        return fetched is null
             ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
-            : Results.Json(fetched.Response, json.Value.SerializerOptions);
+            : Results.Json(fetched, json.Value.SerializerOptions);
     }
 
     private static async Task<IResult> LeaveAsync(HttpContext context, AppLinkSourceService service, CancellationToken cancellationToken)

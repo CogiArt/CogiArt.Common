@@ -53,6 +53,11 @@ public sealed class AppLinkClientRepository<TContext>(TContext context) : IAppLi
         context.Set<AppLinkClient>().Where(client => client.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(client => client.LastUsedUtc, usedUtc), cancellationToken);
 
+    public async Task<bool> ReplaceSectionsAsync(Guid id, string expected, string next, CancellationToken cancellationToken) =>
+        await context.Set<AppLinkClient>()
+            .Where(client => client.Id == id && client.State != AppLinkClientState.Revoked && client.AllowedSections == expected)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(client => client.AllowedSections, next), cancellationToken) == 1;
+
     public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc, CancellationToken cancellationToken)
     {
         if (await context.Set<AppLinkClient>()

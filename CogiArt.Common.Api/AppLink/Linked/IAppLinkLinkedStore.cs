@@ -25,6 +25,9 @@ public interface IAppLinkLinkedStore
 
     void Remove(AppLinkSource source);
 
+    /// <summary>Saves the changes and drops every copy of the shared sections, both or neither.</summary>
+    Task SaveWithoutSharedAsync(CancellationToken cancellationToken);
+
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>

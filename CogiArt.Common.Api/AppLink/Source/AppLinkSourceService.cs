@@ -144,57 +144,69 @@ public sealed class AppLinkSourceService(
     /// <param name="requestNumber">The fresh number of this request</param>
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
-    public Task<AppLinkSectionOutcome> FetchAiProvidersAsync(
+    public Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
         Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
         AnswerAsync(
             linkId, AppLinkProtocol.AiProvidersSection, requestNumber,
             linkKey => ContentAnswerAsync(linkKey, contentTag, cancellationToken),
-            new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
+            new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked },
+            allowed => AppLinkSections.Allows(allowed, AppLinkProtocol.AiProvidersSection)
+                ? null
+                : new AppLinkSectionAnswer { State = AppLinkAnswerStates.NotGranted },
+            cancellationToken);
 
-    /// <summary>The sealed answer of a section of shared settings, under the same rules as the providers.</summary>
+    /// <summary>
+    /// The sealed answer of a section of shared settings, under the same rules as the providers. That this app does not offer the
+    /// section, or that the link has no right to it, is sealed too, so that nothing between the two apps can claim it.
+    /// </summary>
     /// <param name="linkId">The link of the presented token</param>
     /// <param name="section">The section</param>
     /// <param name="requestNumber">The fresh number of this request</param>
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <param name="cancellationToken">Cancels</param>
-    /// <returns>Null when this app does not offer the section</returns>
-    public async Task<AppLinkSectionOutcome?> FetchSharedAsync(
-        Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
-        sections.FirstOrDefault(source => source.Section == section) is not { } offered
-            ? null
-            : await AnswerAsync(
-                linkId, section, requestNumber,
-                linkKey => SharedAnswerAsync(offered, linkKey, contentTag, cancellationToken),
-                new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
+    /// <returns>No answer when the link is gone or its key cannot be opened</returns>
+    public Task<AppLinkSealedResponse?> FetchSharedAsync(
+        Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
+    {
+        var offered = sections.FirstOrDefault(source => source.Section == section);
+        return AnswerAsync(
+            linkId, section, requestNumber,
+            linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
+            new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked },
+            allowed => offered is null
+                ? new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotOffered }
+                : AppLinkSections.Allows(allowed, section)
+                    ? null
+                    : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
+            cancellationToken);
+    }
 
-    private async Task<AppLinkSectionOutcome> AnswerAsync<TAnswer>(
+    private async Task<AppLinkSealedResponse?> AnswerAsync<TAnswer>(
         Guid linkId, string section, byte[] requestNumber, Func<byte[], Task<TAnswer>> content, TAnswer revoked,
-        CancellationToken cancellationToken)
+        Func<string, TAnswer?> refusal, CancellationToken cancellationToken)
+        where TAnswer : class
     {
         var client = await repository.FindAsync(linkId, cancellationToken);
         var linkKey = protector.Unprotect(client?.ProtectedLinkKey);
         if (client is null || client.State == AppLinkClientState.Waiting)
         {
-            return new AppLinkSectionOutcome(true, null);
-        }
-
-        if (client.State == AppLinkClientState.Active && !AppLinkSections.Allows(client.AllowedSections, section))
-        {
-            return new AppLinkSectionOutcome(false, null);
+            return null;
         }
 
         if (linkKey is null)
         {
             WarnUndeliverable(client.Id);
-            return new AppLinkSectionOutcome(true, null);
+            return null;
         }
 
-        var answer = client.State == AppLinkClientState.Revoked ? revoked : await content(linkKey);
+        var answer = client.State == AppLinkClientState.Revoked
+            ? revoked
+            : refusal(client.AllowedSections) ?? await content(linkKey);
         await repository.TouchAsync(client.Id, Now(), cancellationToken);
         var sealedAnswer = AppLinkCrypto.Seal(
             AppLinkCrypto.SectionKey(linkKey, requestNumber), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
             AppLinkCrypto.SectionData(client.Id, section, requestNumber));
-        return new AppLinkSectionOutcome(true, AppLinkSealedResponse.From(sealedAnswer));
+        return AppLinkSealedResponse.From(sealedAnswer);
     }
 
     public async Task<AppLinkClientList> ListAsync(CancellationToken cancellationToken)
@@ -205,8 +217,34 @@ public sealed class AppLinkSourceService(
             await reader.IsLockedAsync(cancellationToken),
             await upstream.IsLinkedAsync(cancellationToken),
             clients.Select(client => new AppLinkClientSummary(
-                client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client)))
-                .ToList());
+                client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client),
+                AppLinkSections.SharedOf(client.AllowedSections)))
+                .ToList(),
+            AppLinkSections.SharedAmong(sections.Select(source => source.Section)));
+    }
+
+    /// <summary>Adds the shared settings to an existing link or takes them away; the linked app notices at its next fetch.</summary>
+    /// <returns>False when there is no such link that could still be used</returns>
+    public async Task<bool> SetSharedSettingsAsync(Guid id, bool share, CancellationToken cancellationToken)
+    {
+        var offered = sections.Select(source => source.Section).ToList();
+        for (var attempt = 1; attempt <= AppLinkLimits.SharedSettingsAttempts; attempt++)
+        {
+            var client = await repository.FindAsync(id, cancellationToken);
+            if (client is null || client.State == AppLinkClientState.Revoked)
+            {
+                return false;
+            }
+
+            var next = AppLinkSections.WithShared(client.AllowedSections, offered, share);
+            if (await repository.ReplaceSectionsAsync(id, client.AllowedSections, next, cancellationToken))
+            {
+                logger.LogInformation("The shared settings of link {LinkId} were changed (shared: {Shared})", id, share);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<bool> RevokeAsync(Guid id, CancellationToken cancellationToken)

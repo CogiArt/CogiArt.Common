@@ -35,7 +35,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                 },
                 options: AppLinkJson.Options),
         };
-        var (body, problem, _) = await SendAsync(request, cancellationToken);
+        var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
             return new AppLinkExchangeResult(null, problem);
@@ -74,7 +74,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
         using var request = SectionRequest(address, AppLinkRoutes.AiProvidersSection, token, requestNumber, contentTag);
-        var (body, problem, _) = await SendAsync(request, cancellationToken);
+        var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
             return new AppLinkFetchResult(null, problem);
@@ -106,11 +106,10 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
         using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag);
-        var (body, _, status) = await SendAsync(request, cancellationToken);
+        var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
-            return new AppLinkSectionFetchResult(
-                null, NotGranted: status == HttpStatusCode.Forbidden, NotOffered: status == HttpStatusCode.NotFound);
+            return new AppLinkSectionFetchResult(null, Unreachable: problem == AppLinkProblem.Unreachable);
         }
 
         try
@@ -170,20 +169,20 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         return plain is null ? null : JsonSerializer.Deserialize<TAnswer>(plain, AppLinkJson.Options);
     }
 
-    private async Task<(byte[]? Body, AppLinkProblem Problem, HttpStatusCode? Status)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<(byte[]? Body, AppLinkProblem Problem)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         try
         {
             using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
             using var response = await client.SendAsync(request, cancellationToken);
             return response.IsSuccessStatusCode
-                ? (await response.Content.ReadAsByteArrayAsync(cancellationToken), AppLinkProblem.None, response.StatusCode)
-                : (null, AppLinkProblem.Refused, response.StatusCode);
+                ? (await response.Content.ReadAsByteArrayAsync(cancellationToken), AppLinkProblem.None)
+                : (null, AppLinkProblem.Refused);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, AppLinkProblem.Unreachable, null);
+            return (null, AppLinkProblem.Unreachable);
         }
     }
 

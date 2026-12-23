@@ -5,28 +5,50 @@ using CogiArt.Common.Api.AppLink.Protocol;
 namespace CogiArt.Common.Api.AppLink.Source;
 
 /// <summary>
-/// The rights of a link, one per section: chosen when its code is created, stored as a list and checked at every fetch. A section
-/// this app does not offer is refused, and nothing is added to an existing link later.
+/// The rights of a link, one per section: chosen when its code is created, stored as a list and checked at every fetch. A code
+/// without a choice grants the providers only, a section this app does not offer is refused, and the only rights the owner can add to
+/// or take from an existing link are the shared settings (<see cref="Shared"/>), never another entry of the list.
 /// </summary>
 internal static class AppLinkSections
 {
     private const char Separator = ',';
 
+    /// <summary>The sections of shared settings, the ones behind the one tick of the owner.</summary>
+    private static readonly string[] Shared =
+        [AppLinkProtocol.ProfileSection, AppLinkProtocol.SpeechSection, AppLinkProtocol.SpeechGlossarySection];
+
     /// <summary>The list to store, or null when the choice names an unknown section or leaves out the providers, the base of a link.</summary>
-    /// <param name="requested">The owner's choice; null takes what a link gets without one</param>
-    /// <param name="shared">The sections of shared settings this app offers besides the providers</param>
-    internal static string? Grant(IReadOnlyList<string?>? requested, IEnumerable<string> shared)
+    /// <param name="requested">The owner's choice; null grants the providers only</param>
+    /// <param name="sections">The sections this app offers besides the providers</param>
+    internal static string? Grant(IReadOnlyList<string?>? requested, IEnumerable<string> sections)
     {
-        string[] offered = [AppLinkProtocol.AiProvidersSection, .. shared];
         if (requested is null)
         {
-            return string.Join(Separator, offered);
+            return AppLinkProtocol.AiProvidersSection;
         }
 
+        string[] offered = [AppLinkProtocol.AiProvidersSection, .. sections];
         var known = requested.All(section => section is not null && offered.Contains(section, StringComparer.Ordinal));
         return known && requested.Contains(AppLinkProtocol.AiProvidersSection, StringComparer.Ordinal)
             ? string.Join(Separator, offered.Where(section => requested.Contains(section, StringComparer.Ordinal)))
             : null;
+    }
+
+    /// <summary>The sections of shared settings among the offered ones.</summary>
+    internal static IReadOnlyList<string> SharedAmong(IEnumerable<string> sections) =>
+        sections.Where(section => Shared.Contains(section, StringComparer.Ordinal)).ToList();
+
+    /// <summary>The sections of shared settings a stored list grants.</summary>
+    internal static IReadOnlyList<string> SharedOf(string allowed) => SharedAmong(allowed.Split(Separator));
+
+    /// <summary>The stored list with the shared settings added (the offered ones) or taken (all of them); other entries stay.</summary>
+    internal static string WithShared(string allowed, IEnumerable<string> offered, bool share)
+    {
+        var entries = allowed.Split(Separator);
+        var next = share
+            ? entries.Concat(SharedAmong(offered).Except(entries, StringComparer.Ordinal))
+            : entries.Except(Shared, StringComparer.Ordinal);
+        return string.Join(Separator, next);
     }
 
     internal static bool Allows(string allowed, string section) => allowed.Split(Separator).Contains(section, StringComparer.Ordinal);

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Glossary;
@@ -101,7 +102,10 @@ public class AppLinkSpeechTests
 
     private async Task ConnectAndApplyAsync()
     {
-        using var created = await _sourceOwner.PostAsync(AppLinkRoutes.Codes, null);
+        var list = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        var offered = list.GetProperty("offeredSharedSections").EnumerateArray().Select(item => item.GetString()!);
+        using var created = await _sourceOwner.PostAsJsonAsync(
+            AppLinkRoutes.Codes, new { sections = new[] { AppLinkProtocol.AiProvidersSection }.Concat(offered).ToArray() });
         created.EnsureSuccessStatusCode();
         var code = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
         using var connected = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });

@@ -27,6 +27,9 @@ public interface IAppLinkClientRepository
     Task TouchAsync(Guid id, DateTime usedUtc, CancellationToken cancellationToken);
 
     /// <summary>Revokes an active link (also again) or removes a waiting code. False when there is no such row.</summary>
+    /// <returns>False when the stored list is no longer the expected one or the link is revoked</returns>
+    Task<bool> ReplaceSectionsAsync(Guid id, string expected, string next, CancellationToken cancellationToken);
+
     Task<bool> RevokeAsync(Guid id, DateTime revokedUtc, CancellationToken cancellationToken);
 
     /// <summary>Removes expired waiting codes and links revoked before <paramref name="revokedBeforeUtc"/>.</summary>

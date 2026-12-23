@@ -8,4 +8,6 @@ public static class AppLinkAnswerStates
     public const string Unchanged = "unchanged";
     public const string Content = "content";
     public const string Revoked = "revoked";
+    public const string NotGranted = "notGranted";
+    public const string NotOffered = "notOffered";
 }

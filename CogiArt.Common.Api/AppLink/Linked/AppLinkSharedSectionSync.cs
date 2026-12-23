@@ -8,7 +8,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
 /// Brings the shared sections of an active link up to date, one after the other. A section that fails keeps what it has and stops
-/// none of the others; none of them records a problem on the link.
+/// none of the others, except that a source that cannot be reached is not asked again in this run; none of them records a problem on
+/// the link. Only a sealed answer takes a copy away: a bare refusal may come from anything between the two apps.
 /// </summary>
 /// <param name="consumers">The sections this app takes</param>
 /// <param name="store">Where they are kept</param>
@@ -38,6 +39,11 @@ public sealed class AppLinkSharedSectionSync(
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey, consumer.Section,
                     held.GetValueOrDefault(consumer.Section)?.Tag, cancellationToken);
+                if (fetched.Unreachable)
+                {
+                    return;
+                }
+
                 await TakeAsync(consumer, fetched, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -51,11 +57,11 @@ public sealed class AppLinkSharedSectionSync(
     private async Task TakeAsync(
         IAppLinkSectionConsumer consumer, AppLinkSectionFetchResult fetched, CancellationToken cancellationToken)
     {
-        if (fetched.NotOffered)
+        if (fetched.Answer is { State: AppLinkAnswerStates.NotOffered })
         {
             await store.RemoveAsync(consumer.Section, cancellationToken);
         }
-        else if (fetched.NotGranted)
+        else if (fetched.Answer is { State: AppLinkAnswerStates.NotGranted })
         {
             await store.SaveAsync(
                 new AppLinkSharedSection { Section = consumer.Section, State = AppLinkSharedSectionState.NotGranted }, cancellationToken);

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.AppLink.Linked;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -29,6 +31,9 @@ public class AppLinkProfileTests
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private WebApplication _source = null!;
     private WebApplication _app = null!;
+    private HttpStatusCode? _refusal;
+    private bool _unreachable;
+    private int _requests;
     private HttpClient _linked = null!;
     private HttpClient _sourceOwner = null!;
 
@@ -52,11 +57,159 @@ public class AppLinkProfileTests
     }
 
     [Test]
-    public async Task A_code_without_a_choice_stores_every_offered_section()
+    public async Task A_code_without_a_choice_stores_the_providers_only()
     {
         await CreateCodeAsync(body: null);
 
+        (await StoredSectionsAsync()).ShouldBe(AppLinkProtocol.AiProvidersSection);
+    }
+
+    [Test]
+    public async Task The_list_names_the_offered_shared_sections_and_what_each_link_has()
+    {
+        await ConnectAndApplyAsync(sections: [AppLinkProtocol.AiProvidersSection]);
+
+        var list = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+
+        list.GetProperty("offeredSharedSections").EnumerateArray().Select(item => item.GetString()).ShouldBe(["profile"]);
+        list.GetProperty("clients")[0].GetProperty("sharedSections").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_tick_is_set_and_taken_back_on_an_existing_link_without_a_new_code()
+    {
+        await ConnectAndApplyAsync(sections: [AppLinkProtocol.AiProvidersSection]);
+        await ShouldHaveNoPictureAsync();
+
+        using (var shared = await _sourceOwner.PostAsync(await SharedSettingsRouteAsync(), null))
+        {
+            shared.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
         (await StoredSectionsAsync()).ShouldBe("ai-providers,profile");
+        await RefreshAsync();
+        (await _linked.GetByteArrayAsync(AppLinkRoutes.SourcePicture)).ShouldBe(_profile.Picture);
+
+        using (var taken = await _sourceOwner.DeleteAsync(await SharedSettingsRouteAsync()))
+        {
+            taken.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        await RefreshAsync();
+        await ShouldHaveNoPictureAsync();
+        (await StatusAsync()).GetProperty("missingSections")[0].GetString().ShouldBe("profile");
+        (await StoredSectionsAsync()).ShouldBe(AppLinkProtocol.AiProvidersSection);
+    }
+
+    [Test]
+    public async Task The_tick_touches_only_the_shared_sections()
+    {
+        await CreateCodeAsync(body: null);
+        await InSourceAsync(context => context.Set<AppLinkClient>()
+            .ExecuteUpdateAsync(setters => setters.SetProperty(client => client.AllowedSections, "ai-providers,sign-in")));
+
+        using var shared = await _sourceOwner.PostAsync(await SharedSettingsRouteAsync(), null);
+        (await StoredSectionsAsync()).ShouldBe("ai-providers,sign-in,profile");
+        using var taken = await _sourceOwner.DeleteAsync(await SharedSettingsRouteAsync());
+
+        (await StoredSectionsAsync()).ShouldBe("ai-providers,sign-in");
+    }
+
+    [Test]
+    public async Task Setting_the_tick_needs_a_fresh_sign_in_and_taking_it_back_does_not()
+    {
+        await CreateCodeAsync(body: null);
+        var route = await SharedSettingsRouteAsync();
+        _sourceOwner.DefaultRequestHeaders.Add(AppLinkTestSignIn.StaleHeader, "1");
+
+        using var shared = await _sourceOwner.PostAsync(route, null);
+        shared.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var taken = await _sourceOwner.DeleteAsync(route);
+
+        taken.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StoredSectionsAsync()).ShouldBe(AppLinkProtocol.AiProvidersSection);
+    }
+
+    [Test]
+    public async Task The_tick_is_for_the_owner_and_for_links_that_still_exist()
+    {
+        await ConnectAndApplyAsync();
+        var route = await SharedSettingsRouteAsync();
+        using var stranger = _source.GetTestClient();
+
+        using var anonymous = await stranger.PostAsync(route, null);
+        using var unknown = await _sourceOwner.PostAsync(
+            AppLinkRoutes.ClientSharedSettings.Replace("{clientId:guid}", Guid.NewGuid().ToString()), null);
+        using var revoked = await _sourceOwner.DeleteAsync(route.Replace("/shared-settings", string.Empty));
+        revoked.EnsureSuccessStatusCode();
+        using var late = await _sourceOwner.PostAsync(route, null);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        late.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [TestCase(AppLinkLinkState.Preview)]
+    [TestCase(AppLinkLinkState.Revoked)]
+    public async Task A_copy_without_an_active_link_counts_for_nothing(AppLinkLinkState state)
+    {
+        await ConnectAndApplyAsync();
+        await InLinkedAsync(context => context.Set<AppLinkSource>()
+            .ExecuteUpdateAsync(setters => setters.SetProperty(source => source.State, state)));
+
+        await ShouldHaveNoPictureAsync();
+        (await StatusAsync()).GetProperty("profileName").ValueKind.ShouldBe(JsonValueKind.Null);
+        await InLinkedServicesAsync(async services => (await services.GetRequiredService<IAppLinkSharedContent>()
+            .ReadAsync(AppLinkProtocol.ProfileSection, CancellationToken.None)).ShouldBeNull());
+    }
+
+    [Test]
+    public async Task A_source_that_cannot_be_reached_is_asked_once_not_once_per_section()
+    {
+        await ConnectAndApplyAsync();
+        _unreachable = true;
+        _requests = 0;
+
+        await RefreshAsync();
+
+        _requests.ShouldBe(1);
+        (await StatusAsync()).GetProperty("problem").GetString().ShouldBe("Unreachable");
+    }
+
+    [Test]
+    public async Task Questions_in_quick_succession_reach_the_source_once()
+    {
+        await ConnectAndApplyAsync();
+        await RefreshAsync();
+        _requests = 0;
+
+        using var again = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
+
+        again.EnsureSuccessStatusCode();
+        _requests.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_name_from_the_source_is_cleaned_like_an_own_one()
+    {
+        _profile.Name = "Alex\u0007\u202E Example";
+
+        await ConnectAndApplyAsync();
+
+        (await StatusAsync()).GetProperty("profileName").GetString().ShouldBe(TextSanitizer.CleanName(_profile.Name, AppLinkLimits.NameLength));
+    }
+
+    [TestCase(HttpStatusCode.Forbidden)]
+    [TestCase(HttpStatusCode.NotFound)]
+    public async Task An_unsealed_refusal_keeps_the_copy(HttpStatusCode refusal)
+    {
+        await ConnectAndApplyAsync();
+
+        _refusal = refusal;
+        await RefreshAsync();
+
+        (await _linked.GetByteArrayAsync(AppLinkRoutes.SourcePicture)).ShouldBe(_profile.Picture);
+        (await StatusAsync()).GetProperty("missingSections").GetArrayLength().ShouldBe(0);
     }
 
     [Test]
@@ -155,7 +308,7 @@ public class AppLinkProfileTests
         await TestDatabase.ResetAsync();
         await StartAsync(withProfile: false);
 
-        await ConnectAndApplyAsync();
+        await ConnectAndApplyAsync(sections: [AppLinkProtocol.AiProvidersSection]);
 
         await ShouldHaveNoPictureAsync();
         (await StoredSectionsAsync()).ShouldBe(AppLinkProtocol.AiProvidersSection);
@@ -210,7 +363,12 @@ public class AppLinkProfileTests
                 services.AddSingleton<ISharedProfileReader>(_profile);
             }
         });
-        _app = await AppLinkLinkedHost.StartAsync(() => new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time);
+        _refusal = null;
+        _unreachable = false;
+        _app = await AppLinkLinkedHost.StartAsync(
+            () => new BareRefusalHandler(
+                Intercept, new SwitchableSourceHandler(_source.GetTestServer().CreateHandler())),
+            _logs, _time);
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -229,6 +387,7 @@ public class AppLinkProfileTests
 
     private async Task RefreshAsync()
     {
+        _time.Advance(TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds));
         using var response = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
         response.EnsureSuccessStatusCode();
     }
@@ -242,9 +401,16 @@ public class AppLinkProfileTests
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
     }
 
-    private async Task ConnectAndApplyAsync()
+    private async Task<string> SharedSettingsRouteAsync()
     {
-        var code = await CreateCodeAsync(body: null);
+        var clients = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        var id = clients.GetProperty("clients")[0].GetProperty("id").GetGuid();
+        return AppLinkRoutes.ClientSharedSettings.Replace("{clientId:guid}", id.ToString());
+    }
+
+    private async Task ConnectAndApplyAsync(string[]? sections = null)
+    {
+        var code = await CreateCodeAsync(new { sections = sections ?? [AppLinkProtocol.AiProvidersSection, AppLinkProtocol.ProfileSection] });
         using var connected = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
         connected.EnsureSuccessStatusCode();
         var preview = await _linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.SourcePreview);
@@ -259,6 +425,26 @@ public class AppLinkProfileTests
         await InSourceAsync(async context => sections = (await context.Set<AppLinkClient>().SingleAsync()).AllowedSections);
         return sections;
     }
+
+    private HttpStatusCode? Intercept(HttpRequestMessage request)
+    {
+        _requests++;
+        if (_unreachable)
+        {
+            throw new HttpRequestException("unreachable");
+        }
+
+        return request.RequestUri!.AbsolutePath.EndsWith(AppLinkRoutes.ProfileSection, StringComparison.Ordinal) ? _refusal : null;
+    }
+
+    private async Task InLinkedServicesAsync(Func<IServiceProvider, Task> action)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        await action(scope.ServiceProvider);
+    }
+
+    private Task InLinkedAsync(Func<DbContext, Task> action) =>
+        InLinkedServicesAsync(services => action(services.GetRequiredService<AppLinkLinkedTestDbContext>()));
 
     private async Task InSourceAsync(Func<DbContext, Task> action)
     {

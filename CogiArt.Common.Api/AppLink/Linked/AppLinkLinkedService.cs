@@ -40,7 +40,10 @@ public sealed class AppLinkLinkedService(
     TimeProvider time,
     ILogger<AppLinkLinkedService> logger,
     IAppLinkSharedSectionStore shared,
-    AppLinkSharedSectionSync sharedSync)
+    AppLinkSharedSectionSync sharedSync,
+    AppLinkRefreshBrake brake,
+    IAppLinkSharedContent sharedContent,
+    AppLinkProfileCache profiles)
 {
     private const int DisconnectAttempts = 3;
 
@@ -52,19 +55,19 @@ public sealed class AppLinkLinkedService(
             return new AppLinkStatus(AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null);
         }
 
-        var sections = await shared.ListAsync(cancellationToken);
-        var profile = ProfileOf(sections);
+        var sections = source.State == AppLinkLinkState.Active ? await shared.ListAsync(cancellationToken) : [];
+        var profile = await ProfileSummaryAsync(sections, cancellationToken);
         return new AppLinkStatus(
             source.State, source.SourceName, source.SourceAddress, source.LastCheckUtc, source.LastSuccessUtc, source.Problem,
             ReadNotes(source.Notes),
             sections.Where(row => row.State == AppLinkSharedSectionState.NotGranted).Select(row => row.Section).Order().ToList(),
-            profile?.Name is { Length: > 0 } name ? name : null,
-            profile?.Picture is null ? null : sections.First(row => row.Section == AppLinkProtocol.ProfileSection).Tag);
+            profile?.Name,
+            profile is { HasPicture: true } ? profile.Tag : null);
     }
 
     /// <summary>The copy of the source's profile picture, or null.</summary>
     public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
-        ProfileOf(await shared.ListAsync(cancellationToken))?.Picture;
+        (await ReadProfileAsync(cancellationToken))?.Picture;
 
     public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
@@ -178,9 +181,9 @@ public sealed class AppLinkLinkedService(
         using (await gate.EnterAsync(cancellationToken))
         {
             var source = await store.OpenAsync(cancellationToken);
-            if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active })
+            if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active } && brake.TryPass()
+                && await CheckAsync(source, cancellationToken))
             {
-                await CheckAsync(source, cancellationToken);
                 await CheckSharedAsync(cancellationToken);
             }
         }
@@ -216,14 +219,13 @@ public sealed class AppLinkLinkedService(
             store.Remove(source);
             try
             {
-                await store.SaveAsync(cancellationToken);
+                await store.SaveWithoutSharedAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException) when (attempt < DisconnectAttempts)
             {
                 continue;
             }
 
-            await shared.ClearAsync(cancellationToken);
             var stillListed = atSource
                 && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
             logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
@@ -231,13 +233,14 @@ public sealed class AppLinkLinkedService(
         }
     }
 
-    private async Task CheckAsync(AppLinkSource source, CancellationToken cancellationToken)
+    /// <returns>False when the source could not be reached, so that nothing more is asked of it now</returns>
+    private async Task<bool> CheckAsync(AppLinkSource source, CancellationToken cancellationToken)
     {
         var active = source.State == AppLinkLinkState.Active;
-        var (answer, _) = await AskAsync(source, active ? source.ContentTag : null, cancellationToken);
+        var (answer, outcome) = await AskAsync(source, active ? source.ContentTag : null, cancellationToken);
         if (answer is null)
         {
-            return;
+            return outcome != AppLinkOutcome.SourceUnreachable;
         }
 
         if (answer.State == AppLinkAnswerStates.Content && active)
@@ -246,11 +249,12 @@ public sealed class AppLinkLinkedService(
             if (sync is not null)
             {
                 await StoreCopyAsync(source, answer, previewedTag: null, cancellationToken);
-                return;
+                return true;
             }
         }
 
         await store.SaveAsync(cancellationToken);
+        return true;
     }
 
     private async Task CheckSharedAsync(CancellationToken cancellationToken)
@@ -261,9 +265,28 @@ public sealed class AppLinkLinkedService(
         }
     }
 
-    private static SharedProfile? ProfileOf(IReadOnlyList<AppLinkSharedSection> sections) =>
-        ProfileSectionConsumer.Read(sections.FirstOrDefault(row =>
-            row is { Section: AppLinkProtocol.ProfileSection, State: AppLinkSharedSectionState.Held })?.Content);
+    private async Task<SharedProfile?> ReadProfileAsync(CancellationToken cancellationToken) =>
+        ProfileSectionConsumer.Read(await sharedContent.ReadAsync(AppLinkProtocol.ProfileSection, cancellationToken));
+
+    private async Task<AppLinkProfileSummary?> ProfileSummaryAsync(
+        IReadOnlyList<AppLinkSharedSection> sections, CancellationToken cancellationToken)
+    {
+        var tag = sections.FirstOrDefault(row =>
+            row is { Section: AppLinkProtocol.ProfileSection, State: AppLinkSharedSectionState.Held })?.Tag;
+        if (tag is null || profiles.Find(tag) is { } known)
+        {
+            return profiles.Find(tag);
+        }
+
+        if (await ReadProfileAsync(cancellationToken) is not { } profile)
+        {
+            return null;
+        }
+
+        var summary = new AppLinkProfileSummary(tag, profile.Name is { Length: > 0 } name ? name : null, profile.Picture is not null);
+        profiles.Remember(summary);
+        return summary;
+    }
 
     private bool CanOpenSecrets(AppLinkSource source) =>
         protector.Unprotect(source.ProtectedToken) is not null && protector.Unprotect(source.ProtectedLinkKey) is not null;
@@ -327,11 +350,10 @@ public sealed class AppLinkLinkedService(
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
         source.Notes = null;
-        await shared.ClearAsync(cancellationToken);
         source.Problem = AppLinkProblem.None;
         try
         {
-            await store.SaveAsync(cancellationToken);
+            await store.SaveWithoutSharedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {

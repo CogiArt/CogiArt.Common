@@ -789,6 +789,7 @@ public class AppLinkLinkedTests
 
     private async Task<AppLinkStatus> RefreshAsync()
     {
+        _time.Advance(TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds));
         using var response = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
         var body = await response.Content.ReadAsStringAsync();
         _answers.Add(body);

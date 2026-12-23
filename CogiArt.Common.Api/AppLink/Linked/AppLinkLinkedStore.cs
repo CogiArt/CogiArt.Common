@@ -44,6 +44,14 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
 
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 
+    public async Task SaveWithoutSharedAsync(CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
+        await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);

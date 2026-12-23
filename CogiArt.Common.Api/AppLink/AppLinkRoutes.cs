@@ -21,6 +21,7 @@ public static class AppLinkRoutes
     public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";
+    public const string ClientSharedSettings = "api/app-link/clients/{clientId:guid}/shared-settings";
     public const string Codes = "api/app-link/codes";
     public const string Source = "api/app-link/source";
     public const string SourcePreview = "api/app-link/source/preview";

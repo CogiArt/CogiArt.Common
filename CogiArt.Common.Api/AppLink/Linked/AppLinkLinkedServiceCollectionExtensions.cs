@@ -17,6 +17,8 @@ internal static class AppLinkLinkedServiceCollectionExtensions
         services.TryAddSingleton<AppLinkSecretProtector>();
         services.TryAddSingleton<AppLinkGate>();
         services.AddScoped<IAppLinkLinkedStore, AppLinkLinkedStore<TContext>>();
+        services.AddSingleton<AppLinkRefreshBrake>();
+        services.AddSingleton<AppLinkProfileCache>();
         services.AddScoped<IAppLinkUpstreamState, AppLinkLinkedState>();
         services.AddScoped<AppLinkSourceClient>();
         services.AddScoped<AppLinkPlanner>();

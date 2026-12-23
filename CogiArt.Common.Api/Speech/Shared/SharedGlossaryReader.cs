@@ -4,6 +4,7 @@ using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Speech.Glossary;
 
 namespace CogiArt.Common.Api.Speech.Shared;
@@ -44,7 +45,9 @@ public sealed class SharedGlossaryReader(IAppLinkSharedContent content)
         try
         {
             var entries = JsonSerializer.Deserialize<List<SharedGlossaryEntry?>>(bytes, AppLinkJson.Options);
-            return entries is { Count: <= SpeechGlossaryLimits.MaxOwnEntries } && entries.All(IsAcceptable) ? entries! : null;
+            return entries is { Count: <= SpeechGlossaryLimits.MaxOwnEntries } && entries.All(IsAcceptable)
+                ? entries.Select(entry => Cleaned(entry!)).ToList()
+                : null;
         }
         catch (JsonException)
         {
@@ -58,6 +61,11 @@ public sealed class SharedGlossaryReader(IAppLinkSharedContent content)
         && entry.Mishearings.Count <= SpeechGlossaryLimits.MaxMishearings
         && entry.Mishearings.All(IsName);
 
+    private static SharedGlossaryEntry Cleaned(SharedGlossaryEntry entry) =>
+        entry with { Term = Clean(entry.Term), Mishearings = entry.Mishearings.Select(Clean).ToList() };
+
+    private static string Clean(string text) => TextSanitizer.CleanName(text, SpeechGlossaryLimits.MaxTermLength);
+
     private static bool IsName(string? text) =>
-        !string.IsNullOrWhiteSpace(text) && text.Length <= SpeechGlossaryLimits.MaxTermLength;
+        !string.IsNullOrWhiteSpace(text) && text.Length <= SpeechGlossaryLimits.MaxTermLength && Clean(text).Length > 0;
 }

@@ -30,7 +30,7 @@ public class AppLinkEnumTextTests
     public void The_state_of_a_connected_app_is_text()
     {
         var list = new AppLinkClientList(
-            false, false, [new AppLinkClientSummary(Guid.Empty, "a", AppLinkClientState.Revoked, default, null, null, null, true)]);
+            false, false, [new AppLinkClientSummary(Guid.Empty, "a", AppLinkClientState.Revoked, default, null, null, null, true, [])], []);
 
         JsonSerializer.Serialize(list, AppWithoutConverter).ShouldContain("\"state\":\"Revoked\"");
     }

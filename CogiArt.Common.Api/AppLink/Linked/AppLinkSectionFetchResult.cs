@@ -11,4 +11,4 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="Answer">The sealed answer, opened</param>
 /// <param name="NotGranted">The link has no right to the section</param>
 /// <param name="NotOffered">The source knows no such section</param>
-public sealed record AppLinkSectionFetchResult(AppLinkSharedAnswer? Answer, bool NotGranted = false, bool NotOffered = false);
+public sealed record AppLinkSectionFetchResult(AppLinkSharedAnswer? Answer, bool Unreachable = false);

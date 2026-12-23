@@ -387,9 +387,10 @@ public class AppLinkSourceTests
         var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
         await SqlAsync("UPDATE app_link_client SET allowed_sections = ''");
 
-        using var response = await _linked.SendAsync(LinkedAppProbe.FetchRequest(app.Token, LinkedAppProbe.NewRequestNumber()));
+        var (answer, _, _) = await app.FetchAsync(_linked);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        answer.State.ShouldBe(AppLinkAnswerStates.NotGranted);
+        answer.Content.ShouldBeNull();
     }
 
     [Test]

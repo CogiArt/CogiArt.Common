@@ -11,11 +11,14 @@ public sealed class AppLinkSharedSectionStore<TContext>(TContext context) : IApp
     where TContext : DbContext
 {
     public async Task<IReadOnlyList<AppLinkSharedSection>> ListAsync(CancellationToken cancellationToken) =>
-        await context.Set<AppLinkSharedSection>().AsNoTracking().ToListAsync(cancellationToken);
+        await context.Set<AppLinkSharedSection>()
+            .Select(row => new AppLinkSharedSection { Section = row.Section, State = row.State, Tag = row.Tag })
+            .ToListAsync(cancellationToken);
 
     public async Task<byte[]?> ReadAsync(string section, CancellationToken cancellationToken) =>
         await context.Set<AppLinkSharedSection>().AsNoTracking()
-            .Where(row => row.Section == section && row.State == AppLinkSharedSectionState.Held)
+            .Where(row => row.Section == section && row.State == AppLinkSharedSectionState.Held
+                && context.Set<AppLinkSource>().Any(source => source.State == AppLinkLinkState.Active))
             .Select(row => row.Content)
             .FirstOrDefaultAsync(cancellationToken);
 

@@ -14,4 +14,5 @@ public sealed record AppLinkClientSummary(
     DateTime? CodeExpiresUtc,
     DateTime? LastUsedUtc,
     DateTime? RevokedUtc,
-    bool RevocationDeliverable);
+    bool RevocationDeliverable,
+    IReadOnlyList<string> SharedSections);
