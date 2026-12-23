@@ -112,6 +112,8 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     return list !== null && !list.locked && !list.linked && !this.busy();
   });
 
+  protected readonly offered = computed(() => this.list()?.offeredSharedSections ?? []);
+
   protected readonly olderDuplicates = computed(() => {
     const active = (this.list()?.clients ?? []).filter((client) => client.state === 'Active');
     const newestFirst = [...active].sort((left, right) => Date.parse(right.createdUtc) - Date.parse(left.createdUtc));
@@ -160,7 +162,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.forgetCode();
     this.creating.set(true);
     this.api
-      .createCode(this.sharesSettings() ? null : APP_LINK_BASE_SECTIONS)
+      .createCode([...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])])
       .pipe(
         finalize(() => {
           this.busy.set(false);
@@ -207,6 +209,40 @@ export class KcAppLinkClientsCardComponent implements OnInit {
 
   protected stateKey(client: AppLinkClient): string {
     return STATE_KEYS[client.state];
+  }
+
+  protected sharesAll(client: AppLinkClient): boolean {
+    return this.offered().every((section) => client.sharedSections.includes(section));
+  }
+
+  protected sharesSome(client: AppLinkClient): boolean {
+    return !this.sharesAll(client) && client.sharedSections.length > 0;
+  }
+
+  protected share(client: AppLinkClient, box: HTMLInputElement): void {
+    if (this.busy()) {
+      box.checked = !box.checked;
+      return;
+    }
+    const wanted = box.checked;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.stepUp.close();
+    (wanted ? this.api.shareSettings(client.id) : this.api.stopSharingSettings(client.id))
+      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.clientList.load(),
+        error: (error: unknown) => {
+          box.checked = !wanted;
+          box.indeterminate = this.sharesSome(client);
+          if (statusOf(error) === HttpStatus.NOT_FOUND) {
+            this.errorKey.set(APP_LINK_CLIENT_GONE_KEY);
+          } else {
+            this.showFailure(error);
+          }
+          this.clientList.load();
+        },
+      });
   }
 
   protected revoke(client: AppLinkClient): void {

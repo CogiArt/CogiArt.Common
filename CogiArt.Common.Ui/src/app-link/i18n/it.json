@@ -28,6 +28,7 @@
   "app-link.clients.revoke-undeliverable-message": "Lo scollegamento non può raggiungere {{name}}: le chiavi restano lì. Poi sostituiscile presso i fornitori e inserisci qui quelle nuove.",
   "app-link.clients.revoked": "Scollegata",
   "app-link.clients.share-settings": "Condividi anche le impostazioni comuni (nome, immagine, dettatura, elenco di parole)",
+  "app-link.clients.shared-settings": "Impostazioni comuni",
   "app-link.clients.state.active": "Collegata",
   "app-link.clients.state.revoked": "Scollegata",
   "app-link.clients.state.waiting": "Aperto",

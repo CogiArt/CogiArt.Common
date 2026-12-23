@@ -17,7 +17,7 @@ import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkCodeCreated } from './app-link-code-created.interface';
 import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
 import { AppLinkPreview } from './app-link-preview.interface';
-import { appLinkClientRoute, AppLinkRoutes } from './app-link-routes.constants';
+import { appLinkClientRoute, AppLinkRoutes, appLinkSharedSettingsRoute } from './app-link-routes.constants';
 import { AppLinkStatus } from './app-link-status.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -29,8 +29,16 @@ export class DataAppLinkService {
     return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
   }
 
-  createCode(sections: readonly string[] | null = null): Observable<AppLinkCodeCreated> {
-    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), sections === null ? null : { sections });
+  createCode(sections: readonly string[]): Observable<AppLinkCodeCreated> {
+    return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), { sections });
+  }
+
+  shareSettings(clientId: string): Observable<void> {
+    return this.http.post<void>(this.url(appLinkSharedSettingsRoute(clientId)), null);
+  }
+
+  stopSharingSettings(clientId: string): Observable<void> {
+    return this.http.delete<void>(this.url(appLinkSharedSettingsRoute(clientId)));
   }
 
   revoke(clientId: string): Observable<void> {

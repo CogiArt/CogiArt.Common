@@ -6,4 +6,5 @@ export interface AppLinkClientList {
   readonly locked: boolean;
   readonly linked: boolean;
   readonly clients: readonly AppLinkClient[];
+  readonly offeredSharedSections: readonly string[];
 }

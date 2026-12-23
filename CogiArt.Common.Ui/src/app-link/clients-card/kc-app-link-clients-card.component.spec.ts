@@ -17,7 +17,10 @@ const CODE = 'kc1.THE-ONE-TIME-CODE-0123456789';
 const ACTIVE = { id: 'a1', label: 'Writer', state: 'Active', createdUtc: '2026-12-01T10:00:00Z', codeExpiresUtc: null, lastUsedUtc: '2026-12-02T10:00:00Z', revokedUtc: null };
 const WAITING = { ...ACTIVE, id: 'w1', label: '', state: 0, codeExpiresUtc: '2026-12-02T10:10:00Z', lastUsedUtc: null };
 const REVOKED = { ...ACTIVE, id: 'r1', label: 'Old', state: 2, revokedUtc: '2026-12-02T11:00:00Z' };
-const list = (clients: unknown[] = [ACTIVE], extra: Record<string, unknown> = {}) => ({ locked: false, linked: false, clients, ...extra });
+const OFFERED = ['profile', 'speech'];
+const list = (clients: unknown[] = [ACTIVE], extra: Record<string, unknown> = {}) =>
+  ({ locked: false, linked: false, clients, offeredSharedSections: OFFERED, ...extra });
+const SHARED_URL = `${CLIENTS_URL}/a1/shared-settings`;
 
 describe('KcAppLinkClientsCardComponent', () => {
   let fixture: ComponentFixture<KcAppLinkClientsCardComponent>;
@@ -48,7 +51,7 @@ describe('KcAppLinkClientsCardComponent', () => {
   const createCode = async (): Promise<void> => {
     await click(byId('kc-app-link-create'));
     const post = http.expectOne(CODES_URL);
-    expect(post.request.body).toBeNull();
+    expect(post.request.body).toEqual({ sections: ['ai-providers', ...OFFERED] });
     post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
     await settle(fixture);
     http.expectOne(CLIENTS_URL).flush(list([WAITING, ACTIVE]));
@@ -78,6 +81,58 @@ describe('KcAppLinkClientsCardComponent', () => {
     expect(post.request.body).toEqual({ sections: ['ai-providers'] });
     post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
     http.expectOne(CLIENTS_URL).flush(list([WAITING]));
+  });
+
+  it('shows per connection whether it has the shared settings, and none for a revoked one', async () => {
+    await create(list([{ ...ACTIVE, sharedSections: OFFERED }, { ...WAITING, sharedSections: ['profile'] }, REVOKED]));
+
+    const boxes = [...host.querySelectorAll<HTMLInputElement>('.client-shares')];
+
+    expect(boxes.map((box) => [box.checked, box.indeterminate])).toEqual([[true, false], [false, true]]);
+  });
+
+  it('offers no tick when the app shares nothing but the providers', async () => {
+    await create(list([ACTIVE], { offeredSharedSections: [] }));
+
+    expect(host.querySelector('.client-shares')).toBeNull();
+  });
+
+  it('adds the shared settings to an existing connection and reads the list again', async () => {
+    await create(list([ACTIVE]));
+
+    await click(host.querySelector('.client-shares') as HTMLInputElement);
+    http.expectOne({ method: 'POST', url: SHARED_URL }).flush(null);
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([{ ...ACTIVE, sharedSections: OFFERED }]));
+    await settle(fixture);
+
+    expect((host.querySelector('.client-shares') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('takes the shared settings away', async () => {
+    await create(list([{ ...ACTIVE, sharedSections: OFFERED }]));
+
+    await click(host.querySelector('.client-shares') as HTMLInputElement);
+
+    http.expectOne({ method: 'DELETE', url: SHARED_URL }).flush(null);
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([ACTIVE]));
+    await settle(fixture);
+    expect((host.querySelector('.client-shares') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('leaves the tick as it was and asks for a fresh sign-in when that is needed', async () => {
+    await create(list([ACTIVE]));
+
+    await click(host.querySelector('.client-shares') as HTMLInputElement);
+    http.expectOne(SHARED_URL).flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([ACTIVE]));
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+
+    expect((host.querySelector('.client-shares') as HTMLInputElement).checked).toBe(false);
+    expect(textOf(byId('kc-app-link-clients-error'))).not.toBe('');
   });
 
   it('lists the connected apps by their name from the data, the waiting code and the disconnected ones without a button', async () => {

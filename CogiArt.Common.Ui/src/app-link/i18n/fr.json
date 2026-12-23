@@ -28,6 +28,7 @@
   "app-link.clients.revoke-undeliverable-message": "La déconnexion ne peut pas atteindre {{name}} : les clés y restent. Remplacez-les ensuite chez les fournisseurs et saisissez les nouvelles ici.",
   "app-link.clients.revoked": "Déconnectée",
   "app-link.clients.share-settings": "Partager aussi les réglages communs (nom, photo, saisie vocale, liste de mots)",
+  "app-link.clients.shared-settings": "Réglages communs",
   "app-link.clients.state.active": "Connectée",
   "app-link.clients.state.revoked": "Déconnectée",
   "app-link.clients.state.waiting": "Ouvert",

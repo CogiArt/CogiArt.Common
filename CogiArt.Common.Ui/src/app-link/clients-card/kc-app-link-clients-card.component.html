@@ -119,6 +119,27 @@
                     }
                   </span>
                 }
+                @if (client.state !== 'Revoked') {
+                  <div class="client-rights">
+                    @if (offered().length > 0) {
+                      <div class="form-check">
+                        <input
+                          #shared
+                          class="form-check-input client-shares"
+                          type="checkbox"
+                          id="kc-app-link-shares-{{ client.id }}"
+                          [checked]="sharesAll(client)"
+                          [indeterminate]="sharesSome(client)"
+                          [disabled]="busy()"
+                          (change)="share(client, shared)"
+                        />
+                        <label class="form-check-label" for="kc-app-link-shares-{{ client.id }}">
+                          {{ 'app-link.clients.shared-settings' | translate }}
+                        </label>
+                      </div>
+                    }
+                  </div>
+                }
                 @if (olderDuplicates().has(client.id)) {
                   <span class="older-entry">{{ 'app-link.clients.older-entry' | translate }}</span>
                 }

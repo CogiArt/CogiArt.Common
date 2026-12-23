@@ -28,6 +28,7 @@
   "app-link.clients.revoke-undeliverable-message": "The disconnection cannot reach {{name}}: the keys stay there. Then replace them at the providers and enter the new ones here.",
   "app-link.clients.revoked": "Disconnected",
   "app-link.clients.share-settings": "Share the common settings too (name, picture, speech input, word list)",
+  "app-link.clients.shared-settings": "Shared settings",
   "app-link.clients.state.active": "Connected",
   "app-link.clients.state.revoked": "Disconnected",
   "app-link.clients.state.waiting": "Open",

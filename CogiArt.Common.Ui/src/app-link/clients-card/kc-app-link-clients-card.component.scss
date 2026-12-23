@@ -47,6 +47,13 @@
   gap: var(--spaceSm);
 }
 
+.client-rights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  margin-top: var(--spaceXs);
+}
+
 .meta {
   font-size: var(--fontSizeLabel);
   color: var(--colorInactive);

@@ -28,6 +28,7 @@
   "app-link.clients.revoke-undeliverable-message": "Die Trennung kann {{name}} nicht erreichen: Die Schlüssel bleiben dort. Ersetze sie danach bei den Anbietern und trage die neuen hier ein.",
   "app-link.clients.revoked": "Verbindung getrennt",
   "app-link.clients.share-settings": "Gemeinsame Einstellungen mitteilen (Name, Bild, Spracheingabe, Wörterliste)",
+  "app-link.clients.shared-settings": "Gemeinsame Einstellungen",
   "app-link.clients.state.active": "Verbunden",
   "app-link.clients.state.revoked": "Getrennt",
   "app-link.clients.state.waiting": "Offen",

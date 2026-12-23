@@ -20,7 +20,7 @@ type Wire = Readonly<Record<string, unknown>>;
 
 const objectOf = (value: unknown): Wire => (typeof value === 'object' && value !== null ? (value as Wire) : {});
 const listOf = (value: unknown): readonly Wire[] => (Array.isArray(value) ? value.map(objectOf) : []);
-const textsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+const textsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.map(textOf) : []);
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
@@ -86,6 +86,8 @@ export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
       lastUsedUtc: textOrNull(client['lastUsedUtc']),
       revokedUtc: textOrNull(client['revokedUtc']),
       revocationDeliverable: client['revocationDeliverable'] !== false,
+      sharedSections: textsOf(client['sharedSections']),
     })),
+    offeredSharedSections: textsOf(list['offeredSharedSections']),
   };
 }
