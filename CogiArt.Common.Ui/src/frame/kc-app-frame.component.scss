@@ -82,7 +82,7 @@ a.kc-frame-logo {
   box-sizing: border-box;
   width: $logo-ring;
   height: $logo-ring;
-  border: var(--borderWidthHeavy) solid color-mix(in srgb, var(--kcFrameRole) 60%, transparent);
+  border: var(--borderWidthHeavy) solid var(--kcFrameMark);
   border-radius: 50%;
 }
 

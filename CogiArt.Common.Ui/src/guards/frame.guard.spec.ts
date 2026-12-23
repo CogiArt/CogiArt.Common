@@ -73,6 +73,18 @@ describe('the app frame', () => {
     expect(stylesheet).toContain('--iconSelectedColor: var(--kcFrameMark);');
   });
 
+  it('draws the ring of the logo in the full colour of the role', () => {
+    expect(stylesheet).toMatch(/\.kc-frame-logo-ring \{[^}]*border:\s*var\(--borderWidthHeavy\) solid var\(--kcFrameMark\);/);
+  });
+
+  it.each([...blocks.keys()])('keeps the role colour of an app heading at 4.5:1 on the workplace and the card in the %s theme', (theme) => {
+    for (const role of ROLES) {
+      for (const background of ['--backgroundColorWorkplace', '--backgroundColorCard']) {
+        expect(contrast(colour('--kcRoleMark' + role, theme), colour(background, theme)), `${role} on ${background}`).toBeGreaterThanOrEqual(TEXT_RATIO);
+      }
+    }
+  });
+
   it('keeps the room below the main area high enough for the floating bar', () => {
     expect(stylesheet).toMatch(
       /\.kc-frame-main-bar-space\s*\{\s*padding-bottom:\s*calc\(var\(--shellPaddingBlock\) \+ var\(--controlHeight\) \+ 4 \* var\(--spaceMd\)\);/,
