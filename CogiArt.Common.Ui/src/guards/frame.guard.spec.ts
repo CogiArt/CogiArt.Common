@@ -108,6 +108,13 @@ describe('the app frame', () => {
     expect(stylesheet).toMatch(/::placeholder\s*\{\s*color:\s*var\(--searchPlaceholderColor\)/);
   });
 
+  it('puts logo, bell, sign out and search in one row on a narrow screen and lets the focus follow that order', () => {
+    const narrow = stylesheet.slice(stylesheet.indexOf('@media (max-width: layout.$narrow-breakpoint)'));
+
+    expect(narrow).toMatch(/\.kc-frame-header\s*\{[^}]*reading-flow:\s*flex-visual/);
+    expect(narrow).toMatch(/\.kc-frame-search\s*\{\s*order:\s*2;\s*flex:\s*1 1 \$search-min-width;\s*min-width:\s*\$search-min-width;/);
+  });
+
   it('wraps the header and turns the rail into a row below the narrow breakpoint', () => {
     const narrow = stylesheet.slice(stylesheet.indexOf('@media (max-width: layout.$narrow-breakpoint)'));
 

@@ -9,6 +9,7 @@ $sign-out-size: 36px;
 $nav-link-size: 40px;
 $picture-size: 40px;
 $panel-width: 320px;
+$search-min-width: 150px;
 $panel-z-index: 1050;
 $compact-breakpoint: 479px;
 
@@ -347,9 +348,10 @@ a.kc-frame-logo {
 
   .kc-frame-header {
     flex-wrap: wrap;
-    gap: var(--spaceMd) var(--spaceLg);
+    gap: var(--spaceSm);
     min-height: layout.$header-height;
-    padding: var(--spaceLg) var(--spaceXl);
+    padding: var(--spaceSm) var(--spaceLg);
+    reading-flow: flex-visual;
   }
 
   .kc-frame-logo {
@@ -358,12 +360,18 @@ a.kc-frame-logo {
 
   .kc-frame-actions {
     order: 1;
+    gap: var(--spaceSm);
+    margin-inline-start: 0;
+  }
+
+  .kc-frame-header:not(:has(.kc-frame-search)) .kc-frame-actions {
     margin-inline-start: auto;
   }
 
   .kc-frame-search {
     order: 2;
-    flex: 1 1 100%;
+    flex: 1 1 $search-min-width;
+    min-width: $search-min-width;
   }
 
   .kc-frame-slot,
@@ -395,11 +403,6 @@ a.kc-frame-logo {
 
 @media (max-width: $compact-breakpoint) {
   .kc-frame-header {
-    column-gap: var(--spaceMd);
     padding-inline: var(--spaceMd);
-  }
-
-  .kc-frame-actions {
-    gap: var(--spaceMd);
   }
 }
