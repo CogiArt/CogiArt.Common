@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { LanguageService } from '../../../language';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
@@ -49,6 +50,7 @@ describe('KcLlmSyncLogCardComponent', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), LlmSettingsPageService, kcTestConfig(), kcTestTranslation()],
     });
     useEnglish();
+    TestBed.inject(LanguageService).language.set('en');
     http = TestBed.inject(HttpTestingController);
     page = TestBed.inject(LlmSettingsPageService);
     page.loadSyncLog();
