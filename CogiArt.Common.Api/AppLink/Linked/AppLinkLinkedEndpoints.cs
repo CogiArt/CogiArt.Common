@@ -70,7 +70,12 @@ public static class AppLinkLinkedEndpoints
 
         configure(
             routes.MapDelete(AppLinkRoutes.Source, async (AppLinkLinkedService service, CancellationToken cancellationToken) =>
-                await service.DisconnectAsync(cancellationToken) ? Results.NoContent() : Results.NotFound()),
+                await service.DisconnectAsync(cancellationToken) switch
+                {
+                    null => Results.NotFound(),
+                    { StillListedAtSource: true } stillListed => Results.Ok(stillListed),
+                    _ => Results.NoContent(),
+                }),
             KcEndpointKind.Destructive);
         return routes;
     }

@@ -4,12 +4,14 @@ namespace CogiArt.Common.Api.AppLink;
 
 /// <summary>
 /// The routes of the AppLink area. An app with its own write guard (for example a required request header) exempts exactly
-/// <see cref="Exchange"/>: the call carries no cookie and proves itself with the link code.
+/// <see cref="Exchange"/> (POST, proved by the link code) and, on a source, <see cref="Link"/> (DELETE, proved by the link token):
+/// neither call comes from a browser or carries a cookie.
 /// </summary>
 public static class AppLinkRoutes
 {
     public const string Exchange = "api/app-link/exchange";
     public const string AiProvidersSection = "api/app-link/sections/ai-providers";
+    public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";
     public const string Codes = "api/app-link/codes";

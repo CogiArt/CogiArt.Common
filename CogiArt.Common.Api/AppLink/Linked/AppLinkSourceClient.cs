@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Text;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -102,6 +103,27 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         catch (Exception exception) when (IsDamaged(exception))
         {
             return new AppLinkFetchResult(null, AppLinkProblem.Unreadable);
+        }
+    }
+
+    /// <summary>Tells the source that this app leaves, within a short time.</summary>
+    /// <param name="address">The source's address</param>
+    /// <param name="token">The link token, which names the only link the source ends</param>
+    /// <returns>False when the source did not confirm it (unreachable, refused, too old to know the route)</returns>
+    public async Task<bool> SignOffAsync(string address, string token)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(AppLinkLimits.SignOffTimeoutSeconds));
+        using var request = new HttpRequestMessage(HttpMethod.Delete, Url(address, AppLinkRoutes.Link));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
+            using var response = await client.SendAsync(request, limit.Token);
+            return response.StatusCode == HttpStatusCode.NoContent;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException)
+        {
+            return false;
         }
     }
 

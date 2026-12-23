@@ -23,8 +23,9 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// Maps the source side. The owner's routes (list, create a code, disconnect) are pinned to the app's owner scheme, carry the recovery
 /// gate and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is <see cref="KcEndpointKind.SecretWrite"/> and needs a fresh,
 /// unrestricted sign-in, see <see cref="KcAppLinkFreshSignIn"/>). <c>exchange</c> is
-/// anonymous and proves itself with the code, the section route accepts the link token only. Both refuse a request with an
-/// <c>Origin</c> header, and every answer carries <c>Cache-Control: no-store</c>.
+/// anonymous and proves itself with the code, the section and the leave route accept the link token only. Both refuse a request with an
+/// <c>Origin</c> header, and every answer carries <c>Cache-Control: no-store</c>. A linked app that leaves ends its own link with the
+/// same token (<see cref="AppLinkRoutes.Link"/>); the entry stays in the list as revoked.
 /// </summary>
 public static class AppLinkSourceEndpoints
 {
@@ -53,14 +54,17 @@ public static class AppLinkSourceEndpoints
         Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
-        endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync)
-            .WithMetadata(AppLinkEndpointMetadata.Instance)
+        LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
+        LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
+        return endpoints;
+    }
+
+    private static void LinkTokenOnly(RouteHandlerBuilder builder) =>
+        builder.WithMetadata(AppLinkEndpointMetadata.Instance)
             .WithMetadata(new AuthorizeAttribute(KcAppLinkAuthentication.PolicyName)
             {
                 AuthenticationSchemes = KcAppLinkAuthentication.SchemeName,
             });
-        return endpoints;
-    }
 
     private static void Owner(
         RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind> configure)
@@ -144,7 +148,7 @@ public static class AppLinkSourceEndpoints
             return Results.BadRequest();
         }
 
-        var linkId = Guid.Parse(context.User.FindFirst(KcAppLinkAuthentication.LinkIdClaim)!.Value);
+        var linkId = LinkIdOf(context);
         var tag = context.Request.Headers[AppLinkRoutes.ContentTagHeader].ToString();
         var fetched = await service.FetchAiProvidersAsync(
             linkId, Base64Url.DecodeFromChars(number), tag.Length == 0 ? null : tag, cancellationToken);
@@ -157,6 +161,15 @@ public static class AppLinkSourceEndpoints
             ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
             : Results.Json(fetched.Response, json.Value.SerializerOptions);
     }
+
+    private static async Task<IResult> LeaveAsync(HttpContext context, AppLinkSourceService service, CancellationToken cancellationToken)
+    {
+        NoStore(context);
+        await service.RevokeAsync(LinkIdOf(context), cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static Guid LinkIdOf(HttpContext context) => Guid.Parse(context.User.FindFirst(KcAppLinkAuthentication.LinkIdClaim)!.Value);
 
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
 

@@ -445,6 +445,48 @@ public class AppLinkSourceTests
 
     private static string McpTokenOf(string prefix) => Core.Tokens.KcTokenGenerator.Generate(prefix).PlainKey;
 
+    [Test]
+    public async Task A_linked_app_signs_off_its_own_link_only()
+    {
+        var leaving = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+        var staying = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        using var response = await _linked.SendAsync(SignOff(leaving.Token));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await leaving.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Revoked);
+        (await staying.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Content);
+    }
+
+    [Test]
+    public async Task Signing_off_needs_the_link_token_and_no_origin()
+    {
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        using var anonymous = await _linked.SendAsync(SignOff(token: null));
+        using var owner = await _owner.SendAsync(SignOff(token: null));
+        var fromAPage = SignOff(app.Token);
+        fromAPage.Headers.Add("Origin", "https://source.example.com");
+        using var page = await _linked.SendAsync(fromAPage);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        owner.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        page.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await app.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Content);
+    }
+
+    private static HttpRequestMessage SignOff(string? token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Delete, AppLinkRoutes.Link);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return request;
+    }
+
     private async Task<string> CreateCodeAsync()
     {
         using var response = await _owner.PostAsync(AppLinkRoutes.Codes, null);

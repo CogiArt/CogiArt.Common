@@ -17,6 +17,7 @@ public static class AppLinkLimits
     public const int MaxExchangeFieldLength = 512;
     public const int MaxLinkResponseBytes = 2 * 1024 * 1024;
     public const int RequestTimeoutSeconds = 20;
+    public const int SignOffTimeoutSeconds = 5;
     public const int FailedPerClient = 10;
     public const int FailedMalformedGlobal = 200;
     public const int FailedLookupsGlobal = 100;

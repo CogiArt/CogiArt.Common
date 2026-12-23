@@ -364,6 +364,40 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task Disconnecting_signs_off_at_the_source()
+    {
+        await ConnectAndApplyAsync();
+
+        using var response = await _linked.DeleteAsync(AppLinkRoutes.Source);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SourceClientStatesAsync()).ShouldBe(["Revoked"]);
+    }
+
+    [TestCase(null)]
+    [TestCase(HttpStatusCode.NotFound)]
+    [TestCase(HttpStatusCode.OK)]
+    [TestCase(HttpStatusCode.Redirect)]
+    public async Task A_source_that_cannot_be_told_still_lists_the_app_and_the_link_is_removed_here(HttpStatusCode? status)
+    {
+        await ConnectAndApplyAsync();
+        _wire.Instead = _ => status is { } code ? new HttpResponseMessage(code) : throw new HttpRequestException("unreachable");
+
+        using var response = await _linked.DeleteAsync(AppLinkRoutes.Source);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("stillListedAtSource").GetBoolean().ShouldBeTrue();
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
+        (await ProvidersAsync()).Single().IsShared.ShouldBeFalse();
+        (await SourceClientStatesAsync()).ShouldBe(["Active"]);
+    }
+
+    private async Task<List<string>> SourceClientStatesAsync() =>
+        (await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients)).GetProperty("clients").EnumerateArray()
+            .Select(client => client.GetProperty("state").GetString()!)
+            .ToList();
+
+    [Test]
     public async Task A_refused_code_and_a_second_connect_are_told_apart()
     {
         using var bad = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code = "nonsense" });

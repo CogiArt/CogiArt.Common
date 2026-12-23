@@ -163,9 +163,12 @@ public sealed class AppLinkLinkedService(
         return await StatusAsync(cancellationToken);
     }
 
-    /// <summary>Removes the link; the providers stay and are this app's own from now on.</summary>
-    /// <returns>False when there is no link</returns>
-    public async Task<bool> DisconnectAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Removes the link; the providers stay and are this app's own from now on. The source is told afterwards, as well as it can be:
+    /// the link is removed here whether or not it answers.
+    /// </summary>
+    /// <returns>Null when there is no link</returns>
+    public async Task<AppLinkDisconnected?> DisconnectAsync(CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         for (var attempt = 1; ; attempt++)
@@ -173,9 +176,12 @@ public sealed class AppLinkLinkedService(
             var source = await store.OpenAsync(cancellationToken);
             if (source is null)
             {
-                return false;
+                return null;
             }
 
+            var address = source.SourceAddress;
+            var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
+            var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
             var local = await store.LoadAsync(tracked: true, cancellationToken);
             foreach (var provider in local.Providers)
             {
@@ -192,8 +198,10 @@ public sealed class AppLinkLinkedService(
                 continue;
             }
 
-            logger.LogInformation("Disconnected from the source; the providers stay");
-            return true;
+            var stillListed = atSource
+                && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
+            logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
+            return new AppLinkDisconnected(stillListed);
         }
     }
 
