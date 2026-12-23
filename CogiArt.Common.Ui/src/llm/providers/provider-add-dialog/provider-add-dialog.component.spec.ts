@@ -98,7 +98,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
       expect(priorityField().value).toBe('10');
       expect(requiresKeyField().checked).toBe(true);
       expect(enabledField().checked).toBe(false);
-      expect(textOf(host)).toContain('A new provider without a key is switched off at first');
+      expect(textOf(host)).toContain('A provider that needs a key is switched off until one is entered');
     });
 
     it('limits the entries to the lengths of the API', async () => {
@@ -174,7 +174,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
       TestBed.inject(LlmSettingsPageService).loadAdministration();
       http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false, allowKeyOverPlainHttp: true });
       await fillRequired();
-      typeInto(addressField(), 'http://192.168.0.5:8080/v1/');
+      typeInto(addressField(), 'http://ai.example.org:8080/v1/');
       await settle(fixture);
 
       expect(textOf(host.querySelector('#kc-provider-add-address-hint'))).toContain(
@@ -182,7 +182,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
       );
       await submit();
       const request = createRequest();
-      expect(request.request.body).toMatchObject({ baseUrl: 'http://192.168.0.5:8080/v1/', requiresApiKey: true });
+      expect(request.request.body).toMatchObject({ baseUrl: 'http://ai.example.org:8080/v1/', requiresApiKey: true });
       request.flush(null, NO_CONTENT);
       flushReloads();
     });
@@ -319,6 +319,87 @@ describe('KcLlmProviderAddDialogComponent', () => {
     });
   });
 
+  describe('a provider without a key', () => {
+    it.each(['http://localhost:11434/v1/', 'http://127.0.0.1:8080/v1/', 'http://192.168.0.5:11434/v1/', 'https://10.1.2.3/v1/', 'http://[fd12::5]:8080/v1/'])(
+      'is added in one step for the local address %s: no key asked, switched on, models fetched',
+      async (address) => {
+        await open();
+        await fillRequired();
+        typeInto(addressField(), address);
+        await settle(fixture);
+
+        expect(requiresKeyField().checked).toBe(false);
+        expect(keyField()).toBeNull();
+        expect(enabledField().checked).toBe(true);
+        await submit();
+        const request = createRequest();
+        expect(request.request.body).toMatchObject({ requiresApiKey: false, isEnabled: true });
+        expect(request.request.body).not.toHaveProperty('apiKey');
+        request.flush(null, NO_CONTENT);
+        flushReloads();
+        await settle(fixture);
+
+        expect(activeModal.close).toHaveBeenCalledWith({ keySavedFor: 'my-ai' });
+      },
+    );
+
+    it('keeps asking for a key at a public address', async () => {
+      await open();
+      typeInto(addressField(), 'https://172.32.0.1/v1/');
+      await settle(fixture);
+
+      expect(requiresKeyField().checked).toBe(true);
+      expect(enabledField().checked).toBe(false);
+    });
+
+    it('asks for a key again when the owner ticks the box for a local address, also after a refusal of the server', async () => {
+      await open();
+      await fillRequired();
+      typeInto(addressField(), 'http://localhost:11434/v1/');
+      await settle(fixture);
+      requiresKeyField().click();
+      await settle(fixture);
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      await submit();
+      createRequest().flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(requiresKeyField().checked).toBe(true);
+      expect(keyField()).not.toBeNull();
+      flushReloads();
+    });
+
+    it('keeps a typed key when the address turns out to be local', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      typeInto(addressField(), 'http://localhost:11434/v1/');
+      await settle(fixture);
+
+      expect(requiresKeyField().checked).toBe(true);
+      expect(fixture.componentInstance.apiKey()).toBe(SECRET_KEY);
+    });
+
+    it('can still be added switched off', async () => {
+      await open();
+      await fillRequired();
+      typeInto(addressField(), 'http://localhost:11434/v1/');
+      await settle(fixture);
+      enabledField().click();
+      await settle(fixture);
+
+      await submit();
+      const request = createRequest();
+      expect(request.request.body).toMatchObject({ isEnabled: false });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ keySavedFor: null });
+    });
+  });
+
   describe('saving', () => {
     it('sends only the required entries when nothing optional was entered, shows a toast and closes', async () => {
       await open();
@@ -385,7 +466,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
     it('sends http to another computer only for a provider that needs no key', async () => {
       await open();
       await fillRequired();
-      typeInto(addressField(), 'http://192.168.0.5:11434/v1/');
+      typeInto(addressField(), 'http://ai.example.org:11434/v1/');
       await settle(fixture);
 
       await submit();
@@ -396,7 +477,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
       await settle(fixture);
       await submit();
       const request = createRequest();
-      expect(request.request.body).toMatchObject({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: false });
+      expect(request.request.body).toMatchObject({ baseUrl: 'http://ai.example.org:11434/v1/', requiresApiKey: false, isEnabled: true });
       request.flush(null, NO_CONTENT);
       flushReloads();
     });
@@ -414,7 +495,7 @@ describe('KcLlmProviderAddDialogComponent', () => {
         providerId: 'my-ai',
         providerName: 'My AI',
         requiresApiKey: false,
-        isEnabled: false,
+        isEnabled: true,
         priority: 10,
       });
       request.flush(null, NO_CONTENT);

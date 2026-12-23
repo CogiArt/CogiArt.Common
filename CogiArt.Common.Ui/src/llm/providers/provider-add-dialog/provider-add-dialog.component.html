@@ -139,7 +139,7 @@
         [checked]="enabledShown()"
         [disabled]="keyTyped()"
         aria-describedby="kc-provider-add-enabled-hint"
-        (change)="isEnabled.set(enabled.checked)"
+        (change)="setEnabled(enabled.checked)"
       />
       <label class="form-check-label" for="kc-provider-add-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
       <div class="form-text" id="kc-provider-add-enabled-hint">{{ 'ai-settings.provider.enabled-hint-add' | translate }}</div>

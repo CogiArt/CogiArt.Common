@@ -2,8 +2,10 @@
 
 /**
  * Dialog to add an AI provider: id (cannot be changed later), name, address, API version, priority, whether it needs a key,
- * the key and the enabled switch, which is off for a new provider without a key; a key typed shows it on and saving the key
- * switches the provider on (the server does so too) and closes with its id, so the card fetches and tests its models. The
+ * the key and the enabled switch. A provider at a local address needs no key unless the owner ticks the box. The switch is off
+ * while a needed key is missing and on for a provider without a key; a key typed shows it on (the server switches it on too).
+ * After saving a key, or a switched-on provider without one, the dialog closes with its id, so the card fetches and tests its
+ * models. The
  * entries are checked before they are sent, with the rules of the API; a refusal of the API is explained inside the dialog.
  * The key is write-only: it only passes into the request, the field is emptied before every request and stays empty after a
  * success, a failure or a cancel, and it is also emptied when the dialog is destroyed (Esc, a click on the backdrop). While
@@ -15,11 +17,11 @@
  * @param baseUrl - The text of the address field
  * @param apiVersion - The text of the API version field
  * @param priorityText - The text of the priority field; parsed when it is sent
- * @param requiresApiKey - The provider needs an API key (the key field is hidden when it does not)
+ * @param requiresApiKey - The provider needs an API key (the key field is hidden when it does not): the owner's tick, else false
+ *   for a local address while no key is typed
  * @param apiKey - The text of the key field; never kept after a save
- * @param isEnabled - The enabled switch as the owner set it, off at first
  * @param keyTyped - A key is typed that the save will store
- * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
+ * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it, else on without a key
  * @param addressHintKey - The text of the address rule: the app's switch for a key over plain http changes it
  * @param busy - True while the save runs
  */
@@ -33,6 +35,7 @@ import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { ProviderSaveOutcome } from '../../shared/provider-save-outcome.interface';
 import { LlmLimits } from '../../shared/llm-limits.constants';
 import { parsePriority, providerAddErrorKey } from '../../shared/provider-entry.helper';
+import { isLocalNetworkAddress } from '../../shared/provider-address.helper';
 import { apiKeyIdentity } from '../api-key-identity.helper';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { COMMON_SAVED_KEY, KC_NOTIFIER } from '../../../core';
@@ -69,9 +72,12 @@ export class KcLlmProviderAddDialogComponent {
   readonly baseUrl = signal('');
   readonly apiVersion = signal('');
   readonly priorityText = signal(String(LlmLimits.PRIORITY_DEFAULT));
-  readonly requiresApiKey = signal(true);
   readonly apiKey = signal('');
-  readonly isEnabled = signal(false);
+  private readonly requiresKeyChoice = signal<boolean | null>(null);
+  private readonly enabledChoice = signal<boolean | null>(null);
+  readonly requiresApiKey = computed(
+    () => this.requiresKeyChoice() ?? !(this.apiKey() === '' && isLocalNetworkAddress(this.baseUrl())),
+  );
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly keyEmptied = signal(false);
@@ -81,17 +87,21 @@ export class KcLlmProviderAddDialogComponent {
   readonly addressHintKey = computed(() =>
     this.page.allowKeyOverPlainHttp() === true ? ADDRESS_HINT_PLAIN_HTTP_KEY : ADDRESS_HINT_KEY,
   );
-  readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
+  readonly enabledShown = computed(() => this.keyTyped() || (this.enabledChoice() ?? !this.requiresApiKey()));
 
   constructor() {
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
   }
 
   toggleRequiresKey(checked: boolean): void {
-    this.requiresApiKey.set(checked);
+    this.requiresKeyChoice.set(checked);
     if (!checked) {
       this.apiKey.set('');
     }
+  }
+
+  setEnabled(checked: boolean): void {
+    this.enabledChoice.set(checked);
   }
 
   cancel(): void {
@@ -115,10 +125,12 @@ export class KcLlmProviderAddDialogComponent {
       requiresApiKey: this.requiresApiKey(),
       baseUrl: this.baseUrl(),
       apiVersion: this.apiVersion(),
-      isEnabled: this.isEnabled(),
+      isEnabled: this.enabledShown(),
       priority: parsePriority(this.priorityText()) ?? LlmLimits.PRIORITY_DEFAULT,
     };
-    const keySavedFor = form.apiKey.trim() !== '' ? form.providerId.trim() : null;
+    const readyWithoutKey = !form.requiresApiKey && form.isEnabled;
+    const keySavedFor = form.apiKey.trim() !== '' || readyWithoutKey ? form.providerId.trim() : null;
+    if (form.apiKey !== '') this.requiresKeyChoice.set(true);
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
     this.busy.set(true);

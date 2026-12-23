@@ -6,7 +6,9 @@
  * is saved. isAllowedProviderAddress: the one endpoint rule of the API for adding and changing a provider: https; http to the
  * computer running the app (the server in server mode, never the browser's computer) also with a key; http to another computer only while the provider needs no key (the server deletes a stored key
  * when the box is off, so it then holds none), or also with a key when the app allows it (allowKeyOverPlainHttp, from
- * GET api/llm/administration); never a user name or password, a query or a fragment. isThisComputer: localhost,
+ * GET api/llm/administration); never a user name or password, a query or a fragment. isLocalNetworkAddress: the address
+ * stays on this computer or in a private network (10/8, 172.16/12, 192.168/16, fc00::/7); such a provider is taken to need no
+ * key when it is added, which changes nothing about what is allowed. isThisComputer: localhost,
  * 127.x.x.x or [::1], i.e. the computer running the app (the texts say so; the name stays for the callers).
  * storedAddressLength: the length the server counts, because it appends a trailing slash.
  * @param storedBaseUrl - The address stored today; null when there is none
@@ -28,6 +30,8 @@ const TRAILING_SLASH_LENGTH = 1;
 const LOCAL_HOST_NAME = 'localhost';
 const IPV6_LOOPBACK = '[::1]';
 const IPV4_LOOPBACK = /^127(?:\.\d{1,3}){3}$/;
+const IPV4_PRIVATE = /^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}$/;
+const IPV6_UNIQUE_LOCAL = /^\[f[cd][0-9a-f]{2}:/;
 
 function parse(value: string): URL | null {
   try {
@@ -45,6 +49,13 @@ export function isAbsoluteHttpUrl(value: string): boolean {
 export function isThisComputer(hostname: string): boolean {
   const host = hostname.toLowerCase();
   return host === LOCAL_HOST_NAME || host === IPV6_LOOPBACK || IPV4_LOOPBACK.test(host);
+}
+
+export function isLocalNetworkAddress(value: string): boolean {
+  const url = parse(value);
+  if (url === null || !HTTP_PROTOCOLS.includes(url.protocol)) return false;
+  const host = url.hostname.toLowerCase();
+  return isThisComputer(host) || IPV4_PRIVATE.test(host) || IPV6_UNIQUE_LOCAL.test(host);
 }
 
 function hasUserInfo(text: string, url: URL): boolean {

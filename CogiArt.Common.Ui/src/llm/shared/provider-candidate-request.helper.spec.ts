@@ -16,6 +16,19 @@ const candidate = (overrides: Partial<ProviderCandidate> = {}): ProviderCandidat
 });
 
 describe('providerCandidateRequest', () => {
+  it('switches on a candidate that needs no key at a local address', () => {
+    const request = providerCandidateRequest(candidate({ requiresApiKey: false, baseUrl: 'http://localhost:11434/v1/' }));
+
+    expect(request).toMatchObject({ requiresApiKey: false, isEnabled: true });
+  });
+
+  it.each([
+    [false, 'https://api.example.org/v1/'],
+    [true, 'http://localhost:11434/v1/'],
+  ])('keeps a candidate switched off when it needs a key (%s) or is not local (%s)', (requiresApiKey, baseUrl) => {
+    expect(providerCandidateRequest(candidate({ requiresApiKey, baseUrl })).isEnabled).toBe(false);
+  });
+
   it('takes the fields of the candidate as they are, switched off, with priority 10 and without a key', () => {
     const request = providerCandidateRequest(candidate());
 

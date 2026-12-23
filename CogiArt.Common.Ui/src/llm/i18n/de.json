@@ -92,7 +92,7 @@
   "ai-settings.provider.discover-web-unverified": "Aus dem Web – ungeprüft",
   "ai-settings.provider.edit-title": "Anbieter «{{name}}» bearbeiten",
   "ai-settings.provider.enabled": "Anbieter eingeschaltet",
-  "ai-settings.provider.enabled-hint-add": "Ein neuer Anbieter ohne Schlüssel ist zuerst ausgeschaltet. Wenn du einen Schlüssel eingibst, wird er beim Speichern eingeschaltet, und {{appName}} holt und prüft gleich seine Modelle.",
+  "ai-settings.provider.enabled-hint-add": "Ein Anbieter, der einen Schlüssel braucht, bleibt ausgeschaltet, bis einer eingetragen ist. Ein Anbieter ohne Schlüssel, etwa auf dem Computer, auf dem {{appName}} läuft, oder im eigenen Netz, wird beim Speichern eingeschaltet. In beiden Fällen holt und prüft {{appName}} gleich seine Modelle.",
   "ai-settings.provider.error.add-invalid": "{{appName}} nimmt diese Angaben nicht an. Prüf die ID, die Adresse (https://, http:// nur für den Rechner, auf dem {{appName}} läuft, oder für einen Anbieter ohne Schlüssel) und die Länge des Schlüssels.",
   "ai-settings.provider.error.address": "Die Adresse muss eine vollständige Webadresse sein, zum Beispiel https://api.example.org/v1/.",
   "ai-settings.provider.error.address-not-allowed": "Die Adresse muss mit https:// beginnen (http:// ist nur für einen Anbieter auf dem Rechner, auf dem {{appName}} läuft, erlaubt oder für einen Anbieter, der keinen Schlüssel braucht) und darf weder Benutzername noch Passwort noch ? noch # enthalten.",

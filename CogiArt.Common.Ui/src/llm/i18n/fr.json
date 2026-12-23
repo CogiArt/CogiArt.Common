@@ -92,7 +92,7 @@
   "ai-settings.provider.discover-web-unverified": "Du web – non vérifié",
   "ai-settings.provider.edit-title": "Modifier le fournisseur « {{name}} »",
   "ai-settings.provider.enabled": "Fournisseur activé",
-  "ai-settings.provider.enabled-hint-add": "Un nouveau fournisseur sans clé est d'abord désactivé. Si vous saisissez une clé, l'enregistrement l'active, et {{appName}} récupère et teste aussitôt ses modèles.",
+  "ai-settings.provider.enabled-hint-add": "Un fournisseur qui a besoin d'une clé reste désactivé tant qu'elle n'est pas saisie. Un fournisseur sans clé, par exemple sur l'ordinateur où {{appName}} fonctionne ou dans votre réseau, est activé à l'enregistrement. Dans les deux cas, {{appName}} récupère et teste aussitôt ses modèles.",
   "ai-settings.provider.error.add-invalid": "{{appName}} n'accepte pas ces données. Vérifiez l'ID, l'adresse (https://, http:// seulement pour l'ordinateur où tourne {{appName}} ou pour un fournisseur sans clé) et la longueur de la clé.",
   "ai-settings.provider.error.address": "L'adresse doit être une adresse web complète, par exemple https://api.example.org/v1/.",
   "ai-settings.provider.error.address-not-allowed": "L'adresse doit commencer par https:// (http:// n'est autorisé que pour un fournisseur sur l'ordinateur où tourne {{appName}} ou pour un fournisseur qui n'a pas besoin de clé) et ne doit contenir ni nom d'utilisateur, ni mot de passe, ni ?, ni #.",

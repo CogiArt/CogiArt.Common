@@ -92,7 +92,7 @@
   "ai-settings.provider.discover-web-unverified": "From the web – unverified",
   "ai-settings.provider.edit-title": "Edit provider \"{{name}}\"",
   "ai-settings.provider.enabled": "Provider enabled",
-  "ai-settings.provider.enabled-hint-add": "A new provider without a key is switched off at first. When you enter a key, saving switches it on, and {{appName}} fetches and tests its models at once.",
+  "ai-settings.provider.enabled-hint-add": "A provider that needs a key is switched off until one is entered. A provider without a key, for example on the computer running {{appName}} or in your own network, is switched on when you save. In both cases {{appName}} fetches and tests its models at once.",
   "ai-settings.provider.error.add-invalid": "{{appName}} does not accept these details. Check the ID, the address (https://, http:// only for the computer running {{appName}} or for a provider without a key) and the length of the key.",
   "ai-settings.provider.error.address": "The address must be a complete web address, for example https://api.example.org/v1/.",
   "ai-settings.provider.error.address-not-allowed": "The address must start with https:// (http:// is allowed only for a provider on the computer running {{appName}} or for a provider that needs no key) and must not contain a user name, a password, a ? or a #.",

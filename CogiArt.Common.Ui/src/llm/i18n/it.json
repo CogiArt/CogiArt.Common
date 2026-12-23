@@ -92,7 +92,7 @@
   "ai-settings.provider.discover-web-unverified": "Dal web – non verificato",
   "ai-settings.provider.edit-title": "Modifica il fornitore «{{name}}»",
   "ai-settings.provider.enabled": "Fornitore abilitato",
-  "ai-settings.provider.enabled-hint-add": "Un nuovo fornitore senza chiave è prima disabilitato. Se inserisci una chiave, il salvataggio lo abilita e {{appName}} recupera e verifica subito i suoi modelli.",
+  "ai-settings.provider.enabled-hint-add": "Un fornitore che richiede una chiave resta disabilitato finché non la inserisci. Un fornitore senza chiave, per esempio sul computer su cui funziona {{appName}} o nella tua rete, viene abilitato al salvataggio. In entrambi i casi {{appName}} recupera e verifica subito i suoi modelli.",
   "ai-settings.provider.error.add-invalid": "{{appName}} non accetta questi dati. Controlla l'ID, l'indirizzo (https://, http:// solo per il computer su cui gira {{appName}} o per un fornitore senza chiave) e la lunghezza della chiave.",
   "ai-settings.provider.error.address": "L'indirizzo deve essere un indirizzo web completo, per esempio https://api.example.org/v1/.",
   "ai-settings.provider.error.address-not-allowed": "L'indirizzo deve iniziare con https:// (http:// è ammesso solo per un fornitore sul computer su cui gira {{appName}} o per un fornitore che non richiede una chiave) e non deve contenere nome utente, password, ? né #.",

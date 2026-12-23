@@ -110,6 +110,9 @@ const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
     ? { saved: false, errorKey: null }
     : { saved: result.errorKey === null, errorKey: result.errorKey };
 
+const isSwitchedOnAtImport = (candidates: readonly ProviderCandidate[], providerId: string): boolean =>
+  candidates.some((candidate) => candidate.providerId === providerId && providerCandidateRequest(candidate).isEnabled);
+
 const importResultOf = (candidate: ProviderCandidate, status: CandidateImportStatus): CandidateImportResult => ({
   providerId: candidate.providerId,
   providerName: candidate.providerName,
@@ -240,14 +243,21 @@ export class LlmSettingsPageService {
   importProviders(candidates: readonly ProviderCandidate[]): Observable<CandidateImportResult> {
     return defer(() => {
       let created = 0;
+      const readyIds: string[] = [];
+      let sessionEnded = false;
       let apiUnreachable = false;
       return from(candidates).pipe(
         concatMap((candidate) => (apiUnreachable ? of(importResultOf(candidate, 'skipped')) : this.importProvider(candidate))),
         tap((result) => {
-          if (result.status === 'created') created += 1;
+          if (result.status === 'created') {
+            created += 1;
+            if (isSwitchedOnAtImport(candidates, result.providerId)) readyIds.push(result.providerId);
+          }
           if (result.apiUnreachable) apiUnreachable = true;
+          if (result.sessionEnded) sessionEnded = true;
         }),
         takeWhile((result) => !result.sessionEnded, true),
+        tap({ complete: () => (sessionEnded ? undefined : this.fetchModels(readyIds)) }),
         finalize(() => {
           if (created > 0) this.reloadProvidersAndModels();
         }),
@@ -325,6 +335,12 @@ export class LlmSettingsPageService {
   private reloadModels(): void {
     this.modelList.load();
     this.taskList.load();
+  }
+
+  private fetchModels(providerIds: readonly string[]): void {
+    from(providerIds)
+      .pipe(concatMap((providerId) => this.syncProviderModels(providerId)))
+      .subscribe();
   }
 
   private importProvider(candidate: ProviderCandidate): Observable<CandidateImportResult> {
