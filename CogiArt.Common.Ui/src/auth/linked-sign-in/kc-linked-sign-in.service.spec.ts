@@ -251,6 +251,24 @@ describe('KcLinkedSignInService', () => {
     expect(await again).toBe(true);
   });
 
+  it('drops a running attempt on the shell\'s signed-out by itself, also in an app without the sign-out service yet', async () => {
+    create();
+    const attempt = service.open();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'done', release: RELEASE });
+    const finish = context.http.expectOne(FINISH_URL);
+
+    await post(context.shell, { type: 'signed-out', ref: 'r1' });
+
+    expect(finish.cancelled).toBe(true);
+    expect(await attempt).toBe(false);
+    expect(service.phase()).toBe('needs-person');
+    await service.afterUnauthorized();
+    context.http.expectNone(START_URL);
+    void service.signIn();
+    context.http.expectOne(START_URL);
+  });
+
   it('retries quietly again once the sign-out was reported, so a later sign-in at the source opens the bar', async () => {
     create();
     service.signOutStarted();

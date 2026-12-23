@@ -4,7 +4,8 @@
  * The asking side of the shared sign-in (bar and text window, never the chat panel). It takes part only when the client shell says
  * signIn: the app's server opens an attempt, the shell passes its request on, and the release value that comes back to this window
  * finishes it. One attempt runs at a time and callers share it. It never opens a second silent attempt by itself: open asks once
- * per document, afterUnauthorized once and then pauses (after a failure until a sign-in succeeded). Request and release are held
+ * per document, afterUnauthorized once and then pauses (after a failure until a sign-in succeeded). The shell's signed-out aborts
+ * a running attempt here too, whether or not the app has a sign-out service yet. Request and release are held
  * only while an attempt runs; every error is dropped here, so neither reaches a log or an error message.
  * @param phase - Where the sign-in stands
  * @param sourceName - The name of the app that signs in, as the shell names it, or null
@@ -51,6 +52,7 @@ export class KcLinkedSignInService {
   constructor() {
     this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.SIGN_IN_RESULT) this.answer?.(message);
+      if (message.type === KcShellMessageType.SIGNED_OUT) this.stop();
     });
   }
 
@@ -102,13 +104,17 @@ export class KcLinkedSignInService {
 
   signOutStarted(): void {
     this.ending = true;
-    this.muted = true;
-    this.cancel();
-    this.current.set(KcSignInPhase.NEEDS_PERSON);
+    this.stop();
   }
 
   signOutEnded(): void {
     this.ending = false;
+  }
+
+  private stop(): void {
+    this.muted = true;
+    this.cancel();
+    this.current.set(KcSignInPhase.NEEDS_PERSON);
   }
 
   private stay(phase: KcSignInPhaseName): Promise<boolean> {

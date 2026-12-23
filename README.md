@@ -2503,8 +2503,8 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
 - **Signing out** (every app, bar and text window). Call `KcShellSignOutService.start({ endSession, showSignedOut })` at bootstrap and
   use `signOut()` for the sign-out button. `endSession` completes when the server ended the session (a 401 means there was none), for
   example `() => dataAuth.signOut()`; `SessionStateService.signOut()` hides failures and must not be used here.
-- **A sign-out wins.** A running sign-in call of the library (start, finish, approve, the login of `kc-sign-in-card`) is aborted
-  before the session is ended. An app with its own login request does the same.
+- **A sign-out wins.** A running sign-in call of the library (start, finish, approve) is aborted before the session is ended; the
+  login of `kc-sign-in-card` is aborted on the shell's signed-out. An app with its own login request does the same.
 - **Unsaved input.** After any sign-out (here or elsewhere) the session ends at once, but a page with input reported to `KcUnsavedInputService`
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
