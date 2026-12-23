@@ -687,6 +687,7 @@ function fakeSpeech() {
     messageKey: signal<string | null>(null),
     messageParams: signal<Readonly<Record<string, string>>>({}),
     localUnreachable: signal(false),
+    consentNeeded: signal(false),
     listening: signal(false),
     uncorrected: signal(false),
     transcripts: new Subject<RecognisedSpeech>(),
@@ -1065,6 +1066,18 @@ describe('KcBarComponent microphone', () => {
     expect(part(OWN_MESSAGE)).toBeNull();
     expect(part('kc-speech-local-unreachable-hint')).toBeNull();
     expect(part('.kc-bar-uncorrected')).toBeNull();
+  });
+
+  it('says that speech input needs the permission of the owner when the microphone is used', () => {
+    const { part, fake, settle } = setup();
+    fake.available.set(false);
+    fake.consentNeeded.set(true);
+    settle();
+
+    (part('.kc-bar-microphone') as HTMLButtonElement).click();
+    settle();
+
+    expect(part('kc-speech-local-unreachable-hint')?.textContent).toContain('permission');
   });
 
   it('keeps its own hint next to status lines the app projects', () => {

@@ -10,6 +10,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   owner's consent in this app, also one the app already used itself. **Existing connections with cloud recognition are asked again.**
 - New routes: `POST api/speech/settings/cloud-consent` (agree) and `DELETE api/speech/settings/cloud-consent` (take back), both
   "Write". Apps update their route tables. Questions and agreed services carry `host`.
+- The bar says on the microphone that speech input needs the owner's permission and leads to the settings; the card shows the host, takes consent back and offers the cloud services where there is no local one.
 - `ISpeechCorrectionModel.CloudService` is now a `SpeechCloudService(Name, Host)`.
 
 ## Unreleased (hand-over)

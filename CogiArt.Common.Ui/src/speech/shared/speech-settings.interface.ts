@@ -23,4 +23,5 @@ export interface SpeechSettings {
   /** The app only holds the settings; it neither recognises speech nor reads aloud. */
   readonly settingsOnly?: boolean;
   readonly cloudQuestions?: readonly SpeechCloudQuestion[];
+  readonly cloudAgreed?: readonly SpeechCloudQuestion[];
 }

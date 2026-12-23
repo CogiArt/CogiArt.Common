@@ -38,6 +38,7 @@
   "bar.label": "Ianus",
   "bar.level": "Mikrofonpegel",
   "bar.microphone": "Sprechen",
+  "bar.microphone-consent": "Für die Spracheingabe braucht es deine Erlaubnis",
   "bar.microphone-listening": "Hört auf eine Unterbrechung",
   "bar.microphone-sending": "Sprache wird erkannt",
   "bar.microphone-starting": "Mikrofon startet",

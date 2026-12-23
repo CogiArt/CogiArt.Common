@@ -134,6 +134,8 @@ export class SpeechInputController {
 
   readonly status = this.statusValue.asReadonly();
   readonly available = computed(() => this.statusValue()?.ready === true);
+  /** Speech input is off only because a shared cloud service waits for the owner's consent. */
+  readonly consentNeeded = computed(() => !this.available() && this.statusValue()?.cloudConsentNeeded === true);
   readonly phase = this.phaseValue.asReadonly();
   readonly level = this.levelValue.asReadonly();
   readonly talkModeOffered = !isHandheldDevice(this.browser?.userAgent ?? '', this.browser?.maxTouchPoints ?? 0);

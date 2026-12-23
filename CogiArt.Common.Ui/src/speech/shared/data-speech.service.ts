@@ -47,6 +47,10 @@ export class DataSpeechService {
     return this.http.post<void>(`${this.apiBase}${SpeechRoutes.CLOUD_CONSENT}`, question);
   }
 
+  withdrawCloud(question: SpeechCloudQuestion): Observable<void> {
+    return this.http.delete<void>(`${this.apiBase}${SpeechRoutes.CLOUD_CONSENT}`, { body: question });
+  }
+
   setSpokenReplies(spokenReplies: boolean): Observable<void> {
     return this.http.put<void>(`${this.apiBase}${SpeechRoutes.SPOKEN_REPLIES}`, { spokenReplies });
   }

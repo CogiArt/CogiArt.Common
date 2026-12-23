@@ -48,3 +48,5 @@ export const SpeechStatusKeys = {
   CLOUD_KEY_MISSING: 'speech.status.cloud-key-missing',
   NO_LOCAL_SERVICE: 'speech.status.no-local-service',
 } as const;
+
+export const SpeechConsentKeys = { NEEDED: 'speech.consent.needed', OPEN: 'speech.consent.open' } as const;

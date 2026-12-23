@@ -38,6 +38,7 @@
   "bar.label": "Ianus",
   "bar.level": "Livello del microfono",
   "bar.microphone": "Parla",
+  "bar.microphone-consent": "L’immissione vocale richiede il tuo permesso",
   "bar.microphone-listening": "In ascolto di un'interruzione",
   "bar.microphone-sending": "Riconoscimento del parlato",
   "bar.microphone-starting": "Avvio del microfono",

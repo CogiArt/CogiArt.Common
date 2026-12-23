@@ -34,6 +34,7 @@
     @for (question of page.settings()?.cloudQuestions ?? []; track question.kind) {
       <div class="alert alert-warning" [id]="'kc-speech-cloud-' + question.kind" role="status">
         <p>{{ 'settings.speech.cloud-consent.' + question.kind | translate: { service: question.service } }}</p>
+        <p class="cloud-host">{{ question.host }}</p>
         <button
           type="button"
           class="btn btn-outline-primary"
@@ -43,6 +44,33 @@
         >
           {{ 'settings.speech.cloud-consent.agree' | translate: { service: question.service } }}
         </button>
+      </div>
+    }
+    @for (agreed of page.settings()?.cloudAgreed ?? []; track agreed.kind) {
+      <div class="note" [id]="'kc-speech-agreed-' + agreed.kind">
+        <p>{{ 'settings.speech.cloud-agreed.' + agreed.kind | translate: { service: agreed.service } }}</p>
+        <p class="cloud-host">{{ agreed.host }}</p>
+        <button
+          type="button"
+          class="btn btn-outline-secondary"
+          [id]="'kc-speech-cloud-withdraw-' + agreed.kind"
+          [disabled]="busy()"
+          (click)="onWithdraw(agreed)"
+        >
+          {{ 'settings.speech.cloud-consent.withdraw' | translate }}
+        </button>
+      </div>
+    }
+    @if (cloudMustBeChosen()) {
+      <div class="alert alert-warning" id="kc-speech-choose-cloud" role="status">
+        <p>{{ 'settings.speech.choose-cloud.text' | translate }}</p>
+        @for (model of usableCloudModels(); track model.id) {
+          <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy()" (click)="onUseCloud(model.id)">
+            {{ 'settings.speech.choose-cloud.use' | translate: { service: model.name } }}
+          </button>
+        } @empty {
+          <p>{{ 'settings.speech.choose-cloud.no-key' | translate }}</p>
+        }
       </div>
     }
     @if (page.settings()?.localServiceMissing) {

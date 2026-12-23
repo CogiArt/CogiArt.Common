@@ -88,19 +88,50 @@ describe('SpeechSettingsCardComponent', () => {
 
   describe('settings of a linked app', () => {
     it('ask before a shared cloud service is used and send the agreement', async () => {
-      await create({ ...LOCAL, managed: true, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI' }] });
+      await create({ ...LOCAL, managed: true, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' }] });
 
       expect(textOf(field('kc-speech-cloud-recognition'))).toContain('OpenAI');
+      expect(textOf(host.querySelector('#kc-speech-cloud-recognition .cloud-host'))).toContain('api.openai.com');
       field<HTMLButtonElement>('kc-speech-cloud-agree-recognition').click();
       await settle(fixture);
 
       const sent = http.expectOne('/api/speech/settings/cloud-consent');
-      expect(sent.request.body).toEqual({ kind: 'recognition', service: 'OpenAI' });
+      expect(sent.request.body).toEqual({ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' });
       await answerSave(sent, NO_CONTENT);
       http.expectOne(SETTINGS_URL).flush({ ...LOCAL, managed: true });
       http.expectOne(STATUS_URL).flush(READY);
       await settle(fixture);
       expect(field('kc-speech-cloud-recognition')).toBeNull();
+    });
+
+    it('show what the owner agreed to and take it back', async () => {
+      const agreed = { kind: 'correction', service: 'Cloud', host: 'ai.example.com' } as const;
+      await create({ ...LOCAL, managed: true, cloudAgreed: [agreed] });
+
+      expect(textOf(host.querySelector('#kc-speech-agreed-correction .cloud-host'))).toContain('ai.example.com');
+      field<HTMLButtonElement>('kc-speech-cloud-withdraw-correction').click();
+      await settle(fixture);
+
+      const sent = http.expectOne('/api/speech/settings/cloud-consent');
+      expect([sent.request.method, sent.request.body]).toEqual(['DELETE', agreed]);
+      await answerSave(sent, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, managed: true });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+    });
+
+    it('offer to choose a cloud service where there is no local one and speech is off', async () => {
+      await create({ ...LOCAL, engine: 'None', localModelsAvailable: false });
+
+      field<HTMLButtonElement>('kc-speech-use-cloud-groq').click();
+      await settle(fixture);
+
+      const sent = put();
+      expect(sent.request.body).toEqual({ engine: 'LocalStt', recognitionModel: 'cloud-groq' });
+      await answerSave(sent, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, localModelsAvailable: false, recognitionModel: 'cloud-groq' });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
     });
 
     it('are shown read-only with the pause of the source', async () => {

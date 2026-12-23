@@ -77,6 +77,14 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected readonly cloudChosen = computed(() => CLOUD_RECOGNITION_MODELS.some((model) => model.id === this.page.settings()?.recognitionModel));
 
+  protected readonly cloudMustBeChosen = computed(() => {
+    const stored = this.page.settings();
+    return stored !== null && stored.managed !== true && stored.localModelsAvailable === false && stored.engine === SpeechEngine.NONE;
+  });
+  protected readonly usableCloudModels = computed(() =>
+    CLOUD_RECOGNITION_MODELS.filter((model) => this.page.settings()?.usableCloudModels.includes(model.id)),
+  );
+
   constructor() {
     effect(() => this.preferences.adopt(this.page.settings()?.pauseMs));
     kcOnLinkedRefresh(() => this.page.load());
@@ -139,6 +147,18 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected onAgree(question: SpeechCloudQuestion): void {
     if (!this.busy()) {
       this.write(this.page.agree(question), () => undefined);
+    }
+  }
+
+  protected onWithdraw(question: SpeechCloudQuestion): void {
+    if (!this.busy()) {
+      this.write(this.page.withdraw(question), () => undefined);
+    }
+  }
+
+  protected onUseCloud(recognitionModel: (typeof CLOUD_RECOGNITION_MODELS)[number]['id']): void {
+    if (!this.busy()) {
+      this.save({ engine: SpeechEngine.LOCAL_STT, recognitionModel }, () => undefined);
     }
   }
 

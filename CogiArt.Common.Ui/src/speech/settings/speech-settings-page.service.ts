@@ -78,6 +78,10 @@ export class SpeechSettingsPageService {
     });
   }
 
+  withdraw(question: SpeechCloudQuestion): Observable<WriteResult> {
+    return this.written(this.api.withdrawCloud(question));
+  }
+
   /** @param conflict - Text for a 409 of this write; the save route names its own reason */
   private written(write: Observable<void>, conflict?: () => string): Observable<WriteResult> {
     return write.pipe(

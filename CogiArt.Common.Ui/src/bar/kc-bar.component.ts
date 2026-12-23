@@ -144,7 +144,7 @@ export class KcBarComponent {
   });
   protected readonly microphoneShown = computed(() => this.speech() !== null);
   protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
-  protected readonly hintShown = computed(() => this.ownSpeechMessage() && this.speech()?.localUnreachable() === true);
+  protected readonly hintShown = computed(() => this.ownSpeechMessage() && (this.speech()?.localUnreachable() === true || this.speech()?.consentNeeded() === true));
   private readonly shellHost = inject(KcShellHostService);
   private readonly handOver = inject(KcHandOverService);
   private readonly bridge = inject(KcShellBridgeService);
@@ -187,7 +187,7 @@ export class KcBarComponent {
       return 'bar.microphone-listening';
     }
     if (speech !== null && !this.microphoneAvailable()) {
-      return 'bar.microphone-unavailable';
+      return speech.consentNeeded() ? 'bar.microphone-consent' : 'bar.microphone-unavailable';
     }
     if (speech?.talkModeOffered !== true) {
       return 'bar.microphone';
