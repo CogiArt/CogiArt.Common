@@ -596,8 +596,12 @@ public sealed class SignInLinkedTests
         using (await attempts.EnterAsync(CancellationToken.None))
         {
             revocation = Task.Run(() => keeper.LinkRevokedAsync(_link.Id));
-            await Task.Delay(500);
+            for (var round = 0; round < 100 && attempts.Find(attempt.AttemptId, Now()) is not null; round++)
+            {
+                await Task.Delay(50);
+            }
 
+            await Task.Delay(200);
             attempts.Find(attempt.AttemptId, Now()).ShouldBeNull();
             revocation.IsCompleted.ShouldBeFalse();
         }

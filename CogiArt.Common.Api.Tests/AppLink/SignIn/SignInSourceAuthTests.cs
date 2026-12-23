@@ -194,6 +194,24 @@ public sealed class SignInSourceAuthTests
         owner.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Test]
+    public async Task A_stored_sign_out_mark_from_the_future_is_moved_to_now_once()
+    {
+        var future = _time.GetUtcNow().UtcDateTime.AddHours(5);
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>();
+            context.Add(new SignInSignOutMark { Id = SignInSignOutMark.SingleId, OccurredUtc = future });
+            await context.SaveChangesAsync();
+        }
+
+        (await _link.StatusAsync(Guid.NewGuid())).SinceSignOutEverywhere.ShouldBe(TimeSpan.Zero);
+        _time.Advance(TimeSpan.FromSeconds(90));
+
+        (await _link.StatusAsync(Guid.NewGuid())).SinceSignOutEverywhere.ShouldNotBeNull()
+            .ShouldBe(TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(1));
+    }
+
     private static string RightRoute(Guid linkId) => $"/api/app-link/clients/{linkId}/sign-in";
 
     private async Task<HttpStatusCode> RightAsync(HttpMethod method)
