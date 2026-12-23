@@ -22,7 +22,8 @@ internal static class LlmUnprovenChangeLog
 
     internal static async Task RecordAsync(HttpContext http)
     {
-        if (!http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction)
+        var auth = http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth;
+        if (!auth.Enabled || !auth.OwnProofPerAction)
         {
             return;
         }

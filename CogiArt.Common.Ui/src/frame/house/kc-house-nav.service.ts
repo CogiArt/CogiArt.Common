@@ -8,7 +8,7 @@
  * @param openHouse - Opens the house at its settings or profile
  * @param openFrontItem - In the house: back to a page of the front app
  */
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import {
   KC_SECTION_OPEN_PAGE_PARAM,
   KC_SECTION_OPEN_PATH,
@@ -27,6 +27,9 @@ import { KcHouseFront } from './kc-house-front.interface';
 export class KcHouseNavService {
   private readonly bridge = inject(KcShellBridgeService);
   private reported: string | null = null;
+
+  /** Set by the frame: the shared part of settings and profile is in the house (a house and an app that says sharedInHouse). */
+  readonly shared = signal(false);
 
   readonly front = computed<KcHouseFront | null>(() => {
     const nav = this.bridge.nav();

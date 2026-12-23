@@ -288,6 +288,7 @@ export class KcAppFrameComponent {
 
   private joinHouse(): void {
     if (!this.house) return;
+    effect(() => this.houseNav.shared.set(this.inHouse()));
     effect(() => {
       if (this.inHouse() || this.plain()) untracked(() => this.bridge.start());
     });

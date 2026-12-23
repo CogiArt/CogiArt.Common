@@ -20,6 +20,14 @@ using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.McpClient;
+using CogiArt.Common.Api.Tests.Devices;
+using CogiArt.Common.Api.McpClient.Endpoints;
+using CogiArt.Common.Api.Mcp.Endpoints;
+using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.Devices.Endpoints;
+using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Tests.Api;
 using CogiArt.Common.Api.Tests.AppLink;
 using CogiArt.Common.Api.Tests.Integration;
@@ -49,6 +57,10 @@ public class OwnProofTests
     private const string Refused = "X-Test-Refuse";
     private static readonly DateTimeOffset Start = new(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
 
+    private const string PairingCode = "/api/devices/pairing-code";
+    private const string McpTokens = "/api/mcp/tokens";
+    private const string McpConnections = "/api/mcp-client/connections";
+    private const string McpPolicy = "/api/mcp-client/tools/6f9619ff-8b86-d011-b42d-00c04fc964ff/policy";
     private const string SessionPrefix = "/api/session/";
 
     private delegate Task<AuthTestHost> Starter(
@@ -190,6 +202,13 @@ public class OwnProofTests
         await SweepAsync();
 
         (await CountAsync("auth_throttle WHERE key LIKE 'stepup:session:%'")).ShouldBe(0);
+        await SqlAsync(
+            "INSERT INTO auth_throttle (key, failures, lock_level, window_start_utc, locked_until_utc) "
+            + "VALUES ('stepup:linked', 5, 2, timestamptz '2026-12-10', timestamptz '2026-12-11')");
+        _time.Advance(TimeSpan.FromDays(AuthThrottleDefaults.StepUpLevelDays));
+        await SweepAsync();
+
+        (await CountAsync("auth_throttle WHERE key = 'stepup:linked'")).ShouldBe(0);
     }
 
     [Test]
@@ -253,21 +272,25 @@ public class OwnProofTests
     [TestCase("POST", "/" + AppLinkRoutes.Source)]
     [TestCase("POST", "/" + AppLinkRoutes.SourceApply)]
     [TestCase("POST", "/" + AppLinkRoutes.SourceAdopt)]
+    [TestCase("POST", PairingCode)]
+    [TestCase("POST", McpTokens)]
+    [TestCase("POST", McpConnections)]
+    [TestCase("PUT", McpPolicy)]
     public async Task The_proof_is_checked_after_every_other_refusal(string method, string path)
     {
-        await EnrolledAsync(linked: IsLinkedRoute(path));
+        await EnrolledAsync(linked: IsLinkedRoute(path), areas: IsAreaRoute(path));
         var hashed = _host!.Hasher.Verifications;
         var events = await CountAsync("auth_throttle");
 
         // The session routes are mapped by the host without an app filter.
         if (!path.StartsWith(SessionPrefix, StringComparison.Ordinal))
         {
-            var byApp = await SendAsync(new HttpMethod(method), path, new { }, Proof(AuthTestHost.Password, NextCode()), refuse: true);
+            var byApp = await SendAsync(new HttpMethod(method), path, BodyFor(path), Proof(AuthTestHost.Password, NextCode()), refuse: true);
             byApp.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         }
 
         await SqlAsync("UPDATE owner_session SET recovery_restricted = true");
-        var restricted = await SendAsync(new HttpMethod(method), path, new { }, Proof(AuthTestHost.Password, NextCode()));
+        var restricted = await SendAsync(new HttpMethod(method), path, BodyFor(path), Proof(AuthTestHost.Password, NextCode()));
 
         restricted.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         _host.Hasher.Verifications.ShouldBe(hashed);
@@ -278,19 +301,23 @@ public class OwnProofTests
     [TestCase("POST", Codes)]
     [TestCase("POST", Providers)]
     [TestCase("POST", "/" + AppLinkRoutes.Source)]
+    [TestCase("POST", PairingCode)]
+    [TestCase("POST", McpTokens)]
+    [TestCase("POST", McpConnections)]
+    [TestCase("PUT", McpPolicy)]
     public async Task The_flood_limit_comes_before_the_proof_and_every_answer_is_not_stored(string method, string path)
     {
-        await EnrolledAsync(linked: IsLinkedRoute(path));
+        await EnrolledAsync(linked: IsLinkedRoute(path), areas: IsAreaRoute(path));
         // Setting up the authenticator was the first counted request.
         for (var request = 1; request < CogiArt.Common.Api.Auth.Web.KcAuthFloodGate.PermitsPerWindow; request++)
         {
-            var asked = await SendAsync(new HttpMethod(method), path, new { });
+            var asked = await SendAsync(new HttpMethod(method), path, BodyFor(path));
             asked.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             asked.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
         }
 
         var hashed = _host!.Hasher.Verifications;
-        var flooded = await SendAsync(new HttpMethod(method), path, new { }, Proof("wrong password here", NextCode()));
+        var flooded = await SendAsync(new HttpMethod(method), path, BodyFor(path), Proof("wrong password here", NextCode()));
 
         flooded.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         flooded.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
@@ -389,6 +416,41 @@ public class OwnProofTests
         }
     }
 
+    [TestCase("/api/session/totp/disable")]
+    [TestCase("/api/session/recovery-codes")]
+    public async Task The_authenticator_is_not_removed_and_no_codes_are_renewed_without_a_proof(string path)
+    {
+        await EnrolledAsync();
+        var codes = await CountAsync("owner_recovery_code WHERE used_utc IS NULL");
+
+        var answer = await SendAsync(HttpMethod.Post, path, new { });
+
+        ShouldAsk(answer, HttpStatusCode.Forbidden);
+        (await CountAsync("owner_account WHERE protected_totp_secret IS NOT NULL")).ShouldBe(1);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NULL")).ShouldBe(codes);
+    }
+
+    [Test]
+    public async Task In_the_local_mode_the_second_lock_is_as_long_as_the_first()
+    {
+        await EnrolledAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes + 1));
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await SendAsync(HttpMethod.Post, Codes, new { }, Proof("wrong password here", NextCode()));
+        }
+
+        var again = await SendAsync(HttpMethod.Post, Codes, new { }, Proof(AuthTestHost.Password, NextCode()));
+
+        again.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        again.Headers.RetryAfter!.Delta!.Value.ShouldBeLessThanOrEqualTo(TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes));
+    }
+
     [Test]
     public async Task With_the_option_an_apps_own_policy_does_not_start()
     {
@@ -406,9 +468,11 @@ public class OwnProofTests
     };
 
     private async Task<AuthTestHost> StartAsync(
-        bool ownProof = true, bool mapSignIn = true, Action<WebApplication>? map = null, bool linked = false) =>
-        _host = await (linked ? StartAsync<OwnProofLinkedTestDbContext> : (Starter)StartAsync<OwnProofSourceTestDbContext>)(
-            ownProof, mapSignIn, map, linked);
+        bool ownProof = true, bool mapSignIn = true, Action<WebApplication>? map = null, bool linked = false, bool areas = false) =>
+        _host = areas
+            ? await StartAreasAsync()
+            : await (linked ? StartAsync<OwnProofLinkedTestDbContext> : (Starter)StartAsync<OwnProofSourceTestDbContext>)(
+                ownProof, mapSignIn, map, linked);
 
     private Task<AuthTestHost> StartAsync<TContext>(
         bool ownProof, bool mapSignIn, Action<WebApplication>? map, bool linked)
@@ -434,15 +498,6 @@ public class OwnProofTests
                 {
                     map(app);
                     return;
-                }
-
-                RouteHandlerBuilder Guard(RouteHandlerBuilder endpoint)
-                {
-                    endpoint.AddEndpointFilter(async (context, next) =>
-                        context.HttpContext.Request.Headers.ContainsKey(Refused)
-                            ? Results.StatusCode(StatusCodes.Status403Forbidden)
-                            : await next(context));
-                    return endpoint;
                 }
 
                 app.MapCogiArtCommonLlm((endpoint, _) => Guard(endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName)));
@@ -471,11 +526,47 @@ public class OwnProofTests
                 }
             });
 
+    private Task<AuthTestHost> StartAreasAsync() =>
+        AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(
+            auth => auth.OwnProofPerAction = true,
+            _time,
+            common: options =>
+            {
+                options.Mcp.Enabled = true;
+                KcMcpOptionsTests.Valid(options.Mcp);
+                options.McpClient.Enabled = true;
+                KcMcpClientOptionsTests.Valid(options.McpClient);
+                options.Devices.Enabled = true;
+                KcDevicesOptionsTests.Valid(options.Devices);
+                options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope];
+            },
+            map: app =>
+            {
+                app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName, (endpoint, _) => Guard(endpoint));
+                app.MapCogiArtCommonMcpClient((endpoint, _) => Guard(endpoint));
+                app.MapCogiArtCommonDevices((endpoint, _) => Guard(endpoint));
+            },
+            services: services => services.WithoutModelInstaller());
+
+    private static object BodyFor(string path) => path == McpPolicy ? new { policy = 1, fingerprint = "f" } : new { };
+
+    private static bool IsAreaRoute(string path) =>
+        path == PairingCode || path == McpTokens || path == McpConnections || path == McpPolicy;
+
+    private static RouteHandlerBuilder Guard(RouteHandlerBuilder endpoint)
+    {
+        endpoint.AddEndpointFilter(async (context, next) =>
+            context.HttpContext.Request.Headers.ContainsKey(Refused)
+                ? Results.StatusCode(StatusCodes.Status403Forbidden)
+                : await next(context));
+        return endpoint;
+    }
+
     private static bool IsLinkedRoute(string path) => path.StartsWith("/" + AppLinkRoutes.Source, StringComparison.Ordinal);
 
-    private async Task EnrolledAsync(bool mapSignIn = true, bool linked = false)
+    private async Task EnrolledAsync(bool mapSignIn = true, bool linked = false, bool areas = false)
     {
-        var host = await StartAsync(mapSignIn: mapSignIn, linked: linked);
+        var host = await StartAsync(mapSignIn: mapSignIn, linked: linked, areas: areas);
         _cookie = await host.SetUpOwnerAsync();
         await EnrolAsync();
     }
@@ -548,9 +639,9 @@ public class OwnProofTests
     private async Task<TResult> UseAsync<TResult>(Func<DbContext, Task<TResult>> use)
     {
         await using var scope = _host!.App.Services.CreateAsyncScope();
-        DbContext context = scope.ServiceProvider.GetService<OwnProofSourceTestDbContext>() is { } source
-            ? source
-            : scope.ServiceProvider.GetRequiredService<OwnProofLinkedTestDbContext>();
+        DbContext context = (DbContext?)scope.ServiceProvider.GetService<OwnProofSourceTestDbContext>()
+            ?? (DbContext?)scope.ServiceProvider.GetService<OwnProofAreasTestDbContext>()
+            ?? scope.ServiceProvider.GetRequiredService<OwnProofLinkedTestDbContext>();
         return await use(context);
     }
 

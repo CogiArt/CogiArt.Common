@@ -69,7 +69,7 @@
   "auth.proof.needed": "Nicht bestätigt, es wurde nichts geändert.",
   "auth.proof.no-authenticator": "Dafür braucht es zuerst eine Authenticator-App. Richte sie in den Einstellungen zur Anmeldung ein.",
   "auth.proof.title": "Bestätige diese Änderung",
-  "auth.proof.wrong": "Passwort oder Code stimmt nicht.",
+  "auth.proof.wrong": "Passwort oder Code stimmt nicht. Ein Code gilt nur einmal: Warte gegebenenfalls auf den nächsten.",
   "auth.recovery-code": "Wiederherstellungscode",
   "auth.recovery.dismiss": "Ich habe die Codes sicher aufbewahrt",
   "auth.recovery.title": "Deine Wiederherstellungscodes",

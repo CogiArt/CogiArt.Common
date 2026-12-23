@@ -196,14 +196,14 @@ public static class LlmEndpoints
             return refusal!;
         }
 
-        if (options.Value.Auth.Enabled
-            && await service.ChangesDestinationAsync(providerId, input, cancellationToken)
-            && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
+        var redirects = options.Value.Auth.Enabled && await service.ChangesDestinationAsync(providerId, input, cancellationToken);
+        if (redirects && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
         {
             return stale;
         }
 
-        var switchesOn = await service.SwitchesOnAsync(providerId, input, cancellationToken);
+        // A redirect was proven, so it is not an unproven change.
+        var switchesOn = !redirects && await service.SwitchesOnAsync(providerId, input, cancellationToken);
         var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
         if (switchesOn && outcome.Result == UpdateLlmProviderResult.Updated)
         {

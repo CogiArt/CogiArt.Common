@@ -69,7 +69,7 @@
   "auth.proof.needed": "Non confirmé, rien n’a été modifié.",
   "auth.proof.no-authenticator": "Il faut d’abord une application d’authentification. Configurez-la dans les réglages de connexion.",
   "auth.proof.title": "Confirme cette modification",
-  "auth.proof.wrong": "Le mot de passe ou le code est incorrect.",
+  "auth.proof.wrong": "Le mot de passe ou le code est incorrect. Un code ne vaut qu’une fois : attendez le suivant si nécessaire.",
   "auth.recovery-code": "Code de récupération",
   "auth.recovery.dismiss": "J'ai mis les codes en lieu sûr",
   "auth.recovery.title": "Vos codes de récupération",

@@ -28,6 +28,7 @@ import { appLinkClientRoute, AppLinkRoutes, appLinkSharedSettingsRoute, appLinkS
 import { AppLinkStatus } from './app-link-status.interface';
 
 const SIGN_IN_RIGHT = 'sign-in';
+const RIGHTS_NOTE_KEY = 'app-link.clients.rights-note';
 
 @Injectable({ providedIn: 'root' })
 export class DataAppLinkService {
@@ -41,7 +42,7 @@ export class DataAppLinkService {
 
   createCode(sections: readonly string[], signIn = false): Observable<AppLinkCodeCreated> {
     const rights = signIn ? [...sections, SIGN_IN_RIGHT] : sections;
-    const context = new HttpContext().set(KC_OWN_PROOF_ACTION, rights.map(appLinkRightKey));
+    const context = new HttpContext().set(KC_OWN_PROOF_ACTION, [...rights.map(appLinkRightKey), RIGHTS_NOTE_KEY]);
     const body = signIn ? { sections, signIn } : { sections };
     return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), body, { context });
   }

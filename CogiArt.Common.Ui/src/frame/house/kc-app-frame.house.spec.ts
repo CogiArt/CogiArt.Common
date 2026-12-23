@@ -81,6 +81,15 @@ describe('the frame with a house', () => {
     expect(TestBed.inject(Router).url).toBe('/letters');
   });
 
+  it.each([
+    [true, true],
+    [false, false],
+  ])('tells the outline of the pages that the shared part is in the house: %s', async (sharedInHouse, shared) => {
+    await setup(withHouse(), { sharedInHouse });
+
+    expect(TestBed.inject(KcHouseNavService).shared()).toBe(shared);
+  });
+
   it('opens settings and profile in the house once the app says they are shared', async () => {
     await setup(withHouse(), { sharedInHouse: true });
 

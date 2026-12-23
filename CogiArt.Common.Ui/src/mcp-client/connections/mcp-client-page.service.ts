@@ -20,6 +20,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
+import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
 import { DataMcpClientService } from '../shared/data-mcp-client.service';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
@@ -142,6 +144,9 @@ export class McpClientPageService {
   private failure(error: unknown): McpClientWriteResult {
     if (this.handledByApp(error)) return { ...MCP_CLIENT_WRITE_OK, handledByApp: true };
     const status = statusOf(error);
+    if (error instanceof HttpErrorResponse && status === HttpStatus.FORBIDDEN && error.headers.get(MCP_CLIENT_FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE) {
+      return { ...MCP_CLIENT_WRITE_OK, errorKey: AuthErrorKeys.PROOF_NEEDED };
+    }
     const result = mcpClientWriteFailure(
       status,
       error instanceof HttpErrorResponse ? error.error : null,

@@ -7,6 +7,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { KC_APP_NAME, KcShellBridgeService, KcShellMessage, KcShellRole, KcShellRoleName } from '../../core';
 import en from '../i18n/en.json';
 import { KcAppSectionsComponent } from './kc-app-sections.component';
+import { KcHouseNavService } from '../house/kc-house-nav.service';
 import { KcSectionJumpService } from './kc-section-jump.service';
 import { KcSectionPage } from './kc-section-page.type';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
@@ -29,13 +30,11 @@ describe('KcAppSectionsComponent', () => {
   let listeners: Set<(message: KcShellMessage) => void>;
   let navigations: string[];
   let requested: number;
-  let house = false;
   const listening = signal(true);
   const roles = signal<readonly KcShellRole[] | null>(null);
   const bridge = {
     listening,
     roles,
-    hasHouse: () => house,
     start: () => undefined,
     requestRoles: () => requested++,
     navigate: (path: string) => navigations.push(path),
@@ -64,7 +63,6 @@ describe('KcAppSectionsComponent', () => {
     listeners = new Set();
     navigations = [];
     requested = 0;
-    house = false;
     listening.set(true);
     roles.set(ALL);
     TestBed.configureTestingModule({
@@ -100,7 +98,7 @@ describe('KcAppSectionsComponent', () => {
   });
 
   it.each(['settings', 'profile'] as const)('with a house shows only the part of the own app on %s', (page) => {
-    house = true;
+    TestBed.inject(KcHouseNavService).shared.set(true);
     render();
     fixture.componentInstance.page.set(page);
     fixture.detectChanges();

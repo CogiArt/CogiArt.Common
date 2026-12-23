@@ -69,7 +69,7 @@
   "auth.proof.needed": "Not confirmed, nothing was changed.",
   "auth.proof.no-authenticator": "This needs an authenticator app first. Set it up in the sign-in settings.",
   "auth.proof.title": "Confirm this change",
-  "auth.proof.wrong": "Password or code is wrong.",
+  "auth.proof.wrong": "Password or code is wrong. A code works only once: wait for the next one if needed.",
   "auth.recovery-code": "Recovery code",
   "auth.recovery.dismiss": "I have kept the codes safe",
   "auth.recovery.title": "Your recovery codes",
