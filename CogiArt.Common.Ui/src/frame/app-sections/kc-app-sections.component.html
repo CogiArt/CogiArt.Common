@@ -17,18 +17,20 @@
 @for (entry of entries(); track entry.role) {
   @if (entry.own) {
     <div class="kc-sections-block" [id]="sectionId(entry.role)">
-      <kc-section-header [heading]="entry.name" />
-      <ng-container *ngTemplateOutlet="ownContent" />
+      <kc-section-header [heading]="entry.name" [role]="entry.role" />
+      <div class="kc-sections-own"><ng-container *ngTemplateOutlet="ownContent" /></div>
     </div>
   } @else {
     <div class="kc-sections-row" [class.kc-sections-silent]="entry.silent" [id]="sectionId(entry.role)" #row>
       <h2 class="kc-sections-heading">
         @if (entry.silent) {
-          <span class="kc-sections-line">
+          <span class="kc-sections-line" [class]="'section-role-' + entry.role">
+            <span class="kc-sections-icon" aria-hidden="true"><ng-container *ngComponentOutlet="roleIcon(entry.role)" /></span>
             <span class="kc-sections-name">{{ 'frame.sections-silent' | translate: { name: entry.name } }}</span>
           </span>
         } @else {
-          <button type="button" class="kc-sections-line kc-sections-open" (click)="open(entry.role, row)">
+          <button type="button" class="kc-sections-line kc-sections-open" [class]="'section-role-' + entry.role" (click)="open(entry.role, row)">
+            <span class="kc-sections-icon" aria-hidden="true"><ng-container *ngComponentOutlet="roleIcon(entry.role)" /></span>
             <span class="kc-sections-name">{{ entry.name }}</span>
             <span class="kc-sections-state">{{ 'frame.sections-open' | translate }}</span>
             <fa-icon [icon]="angleRight" aria-hidden="true" />

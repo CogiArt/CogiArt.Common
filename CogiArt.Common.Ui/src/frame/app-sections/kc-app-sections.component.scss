@@ -1,3 +1,5 @@
+@use "../../core/styles/page";
+
 :host {
   display: block;
 }
@@ -17,8 +19,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceMd);
-  margin-top: var(--space4xl);
-  margin-bottom: var(--space2xl);
+  margin-top: var(--space3xl);
+  margin-bottom: var(--spaceXl);
 }
 
 .kc-sections-heading {
@@ -41,6 +43,8 @@
   font-weight: 600;
   text-align: start;
   color: var(--colorLabel);
+
+  @include page.role-colour;
 }
 
 .kc-sections-open {
@@ -59,8 +63,16 @@
 .kc-sections-name {
   min-width: 0;
   overflow-wrap: anywhere;
-  letter-spacing: var(--letterSpacingCaps);
-  text-transform: uppercase;
+}
+
+.kc-sections-icon {
+  display: inline-flex;
+  flex: none;
+
+  ::ng-deep svg {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .kc-sections-state {

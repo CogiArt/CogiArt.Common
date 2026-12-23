@@ -6,4 +6,5 @@ export interface SectionsPageParams {
   readonly active: boolean;
   readonly theme: ThemeMode;
   readonly variant: 'rows' | 'silent' | 'plain';
+  readonly view: 'settings' | 'profile';
 }

@@ -8,7 +8,7 @@
 /// Tones:
 ///   (default)       grey, a quiet command
 ///   .tone-attention warning colours, the command is the next thing to do
-///   .tone-active    accent colour, a state is on
+///   .tone-active    accent colour (the role colour in an app of a role), a state is on
 ///   .tone-danger    red on hover, for a real deletion
 ///
 /// The symbol of a pass (app-icon-refresh) takes the colour of the command; a spinning icon stands still when the user asks
@@ -50,7 +50,7 @@
   }
 
   &.tone-active {
-    color: var(--accentColor);
+    color: var(--kcAddMark);
   }
 
   &.tone-danger:hover:not(:disabled):not([aria-disabled='true']) {

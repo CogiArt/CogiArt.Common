@@ -1,10 +1,11 @@
 <h2 class="section-heading">
   @if (expanded() === null) {
-    <span class="section-header"><ng-container *ngTemplateOutlet="label" /></span>
+    <span class="section-header" [class]="roleClass()"><ng-container *ngTemplateOutlet="label" /></span>
   } @else {
     <button
       type="button"
       class="section-header section-toggle"
+      [class]="roleClass()"
       [attr.aria-expanded]="expanded()"
       [attr.aria-controls]="controls() || null"
       (click)="toggled.emit()"
@@ -16,7 +17,7 @@
 </h2>
 
 <ng-template #label>
-  @if (icon(); as shown) {
+  @if (shownIcon(); as shown) {
     <span class="section-icon" aria-hidden="true"><ng-container *ngComponentOutlet="shown" /></span>
   }
   <span class="section-title">{{ heading() }}</span>

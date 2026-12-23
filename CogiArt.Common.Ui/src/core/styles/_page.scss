@@ -145,7 +145,7 @@
     display: flex;
     align-items: center;
     height: auto;
-    min-height: 34px;
+    min-height: var(--controlHeight);
     margin: 0;
     padding-top: 0;
   }
@@ -190,4 +190,34 @@
   width: 24px;
   height: 24px;
   color: var(--colorInactive);
+}
+
+// The colour of an app's heading: the mark colour of its role, readable as text on the workplace and on a card.
+@mixin role-colour {
+  &.section-role-listen {
+    color: var(--kcRoleMarkListen);
+  }
+
+  &.section-role-write {
+    color: var(--kcRoleMarkWrite);
+  }
+
+  &.section-role-conduct {
+    color: var(--kcRoleMarkConduct);
+  }
+}
+
+// The one grid of note cards and settings cards: equal columns that fill the width, cards of a row equally high.
+@mixin card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--spaceLg);
+}
+
+@mixin card-grid-item {
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  margin: 0;
 }

@@ -41,19 +41,20 @@
 }
 
 .save-btn {
-  background-color: var(--primaryActionColor);
+  background-color: var(--kcActionFill);
+  color: var(--kcActionText);
   border: var(--borderWidthThick) solid transparent;
   transition: all 0.2s ease;
 
   &:hover:not(:disabled) {
-    background-color: var(--primaryActionHoverColor);
+    background-color: var(--kcActionHover);
   }
 
   &:focus,
   &:focus-visible {
     outline: none;
     border: var(--borderWidthThick) solid var(--onAccent);
-    box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--primaryActionColor) 30%, transparent);
+    box-shadow: 0 0 0 var(--focusHaloWidth) color-mix(in srgb, var(--kcActionFill) 30%, transparent);
   }
 
   &:active:not(:disabled) {
@@ -63,18 +64,20 @@
 
 .save-btn-ok {
   min-width: 80px;
-  background-color: var(--primaryActionColor);
+  background-color: var(--kcActionFill);
+  color: var(--kcActionText);
 
   &:hover:not(:disabled) {
-    background-color: var(--primaryActionHoverColor);
+    background-color: var(--kcActionHover);
   }
 }
 
 .new-btn {
-  background-color: var(--accentColor);
+  background-color: var(--kcAddFill);
+  color: var(--kcAddText);
 
   &:hover:not(:disabled) {
-    background-color: var(--accentHoverColor);
+    background-color: var(--kcAddHover);
   }
 }
 
@@ -87,10 +90,11 @@
 }
 
 .edit-btn {
-  background-color: var(--accentColor);
+  background-color: var(--kcAddFill);
+  color: var(--kcAddText);
 
   &:hover:not(:disabled) {
-    background-color: var(--accentHoverColor);
+    background-color: var(--kcAddHover);
   }
 }
 
@@ -107,7 +111,7 @@
   }
 
   &.blue-font {
-    color: var(--primaryActionColor);
+    color: var(--kcActionMark);
   }
 }
 

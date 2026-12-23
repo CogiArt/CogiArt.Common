@@ -73,6 +73,18 @@ describe('the app frame', () => {
     expect(stylesheet).toContain('--iconSelectedColor: var(--kcFrameMark);');
   });
 
+  it('draws the ring of the logo in the full colour of the role', () => {
+    expect(stylesheet).toMatch(/\.kc-frame-logo-ring \{[^}]*border:\s*var\(--borderWidthHeavy\) solid var\(--kcFrameMark\);/);
+  });
+
+  it.each([...blocks.keys()])('keeps the role colour of an app heading at 4.5:1 on the workplace and the card in the %s theme', (theme) => {
+    for (const role of ROLES) {
+      for (const background of ['--backgroundColorWorkplace', '--backgroundColorCard']) {
+        expect(contrast(colour('--kcRoleMark' + role, theme), colour(background, theme)), `${role} on ${background}`).toBeGreaterThanOrEqual(TEXT_RATIO);
+      }
+    }
+  });
+
   it('keeps the room below the main area high enough for the floating bar', () => {
     expect(stylesheet).toMatch(
       /\.kc-frame-main-bar-space\s*\{\s*padding-bottom:\s*calc\(var\(--shellPaddingBlock\) \+ var\(--controlHeight\) \+ 4 \* var\(--spaceMd\)\);/,
@@ -94,6 +106,13 @@ describe('the app frame', () => {
 
   it('draws the search placeholder in a text colour that stays readable', () => {
     expect(stylesheet).toMatch(/::placeholder\s*\{\s*color:\s*var\(--searchPlaceholderColor\)/);
+  });
+
+  it('puts logo, bell, sign out and search in one row on a narrow screen and lets the focus follow that order', () => {
+    const narrow = stylesheet.slice(stylesheet.indexOf('@media (max-width: layout.$narrow-breakpoint)'));
+
+    expect(narrow).toMatch(/\.kc-frame-header\s*\{[^}]*reading-flow:\s*flex-visual/);
+    expect(narrow).toMatch(/\.kc-frame-search\s*\{\s*order:\s*2;\s*flex:\s*1 1 \$search-min-width;\s*min-width:\s*\$search-min-width;/);
   });
 
   it('wraps the header and turns the rail into a row below the narrow breakpoint', () => {

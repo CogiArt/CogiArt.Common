@@ -29,6 +29,7 @@ export const TOKEN_DEFINITION_FILES: readonly string[] = [
   'src/core/styles/standard-styles/kc-fonts.scss',
   'src/core/styles/standard-styles/color-themes.scss',
   'src/core/styles/standard-styles/kc-role-tokens.scss',
+  'src/core/styles/standard-styles/kc-action-tokens.scss',
   'src/core/styles/standard-styles/colors.scss',
 ];
 

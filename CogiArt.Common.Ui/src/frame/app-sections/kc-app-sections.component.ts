@@ -12,7 +12,7 @@
  * @param kcSectionAll - Projected content for all apps; without it the settings page points to the profile
  * @param kcSectionOwn - Projected content of this app's own section
  */
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -25,6 +25,7 @@ import {
   Injector,
   input,
   signal,
+  Type,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -32,6 +33,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faAngleRight } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
 import { KC_APP_NAME, KcShellBridgeService, KcShellMessageType, KcShellRole, KcShellRoleName, KcShellRoleState } from '../../core';
+import { kcBarRoleStyle } from '../../bar/kc-bar-role-style.helper';
 import { KcSectionHeaderComponent } from '../section-header/kc-section-header.component';
 import { KcPositionKeeper } from './kc-position-keeper';
 import { kcSectionId, kcSectionKeyOf } from './kc-section-address.helper';
@@ -57,7 +59,7 @@ const OPEN_MODAL = 'ngb-modal-window, [aria-modal="true"]';
 
 @Component({
   selector: 'kc-app-sections',
-  imports: [NgTemplateOutlet, RouterLink, TranslateModule, FaIconComponent, KcSectionHeaderComponent],
+  imports: [NgComponentOutlet, NgTemplateOutlet, RouterLink, TranslateModule, FaIconComponent, KcSectionHeaderComponent],
   templateUrl: './kc-app-sections.component.html',
   styleUrl: './kc-app-sections.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -121,6 +123,10 @@ export class KcAppSectionsComponent {
       this.jumps.take(jump);
       this.show(jump.section, jump.top);
     });
+  }
+
+  protected roleIcon(role: KcShellRoleName): Type<unknown> {
+    return kcBarRoleStyle(role).icon;
   }
 
   protected failureKey(reason: string | null): string {

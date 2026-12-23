@@ -1,7 +1,20 @@
+@use "../../core/styles/page";
+
 :host {
   display: block;
-  padding-top: var(--space6xl);
-  margin-bottom: var(--space2xl);
+  margin-block: var(--spaceMd) var(--spaceXl);
+}
+
+:host(.section-of-app) {
+  margin-top: var(--space3xl);
+}
+
+:host-context(.kc-sections-own) {
+  margin-top: var(--spaceXl);
+}
+
+:host-context(.kc-sections-own) .section-header {
+  font-size: var(--fontSizeBase);
 }
 
 .section-heading {
@@ -20,10 +33,10 @@
   background: transparent;
   font-size: var(--fontSizeCardHeader);
   font-weight: 600;
-  letter-spacing: var(--letterSpacingCaps);
   text-align: start;
-  text-transform: uppercase;
   color: var(--colorLabel);
+
+  @include page.role-colour;
 }
 
 .section-toggle {
@@ -48,6 +61,11 @@
 .section-icon {
   display: inline-flex;
   flex: none;
+
+  ::ng-deep svg {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .section-arrow {
