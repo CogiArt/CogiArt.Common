@@ -4,7 +4,13 @@
  * Turns the answers of the AppLink routes into what the cards work with: enum values become names, missing lists become empty.
  * @param wire - The answer as the API sent it
  */
-import { APP_LINK_CLIENT_STATES, APP_LINK_ENTRY_KINDS, APP_LINK_LINK_STATES, APP_LINK_PROBLEMS } from './app-link-names.constants';
+import {
+  APP_LINK_CLIENT_STATES,
+  APP_LINK_ENTRY_KINDS,
+  APP_LINK_LINK_STATES,
+  APP_LINK_PICTURE_STATES,
+  APP_LINK_PROBLEMS,
+} from './app-link-names.constants';
 import { appLinkName } from './app-link-name.helper';
 import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkNotes } from './app-link-notes.interface';
@@ -50,6 +56,8 @@ export function normalizeAppLinkStatus(wire: unknown): AppLinkStatus {
     lastSuccessUtc: textOrNull(status['lastSuccessUtc']),
     problem: appLinkName(status['problem'], APP_LINK_PROBLEMS, 'None'),
     notes: notesOf(status['notes']),
+    picture: appLinkName(status['picture'], APP_LINK_PICTURE_STATES, 'None'),
+    pictureVersion: textOrNull(status['pictureVersion']),
   };
 }
 

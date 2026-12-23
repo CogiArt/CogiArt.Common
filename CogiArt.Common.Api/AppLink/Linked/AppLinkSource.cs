@@ -40,4 +40,12 @@ public class AppLinkSource
     public string? ContentTag { get; set; }
 
     public string? Notes { get; set; }
+
+    /// <summary>The copy of the source's profile picture; null when there is none.</summary>
+    public byte[]? Picture { get; set; }
+
+    [MaxLength(AppLinkLimits.HashLength)]
+    public string? PictureTag { get; set; }
+
+    public bool PictureNeedsReconnect { get; set; }
 }

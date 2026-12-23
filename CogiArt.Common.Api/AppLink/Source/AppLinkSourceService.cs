@@ -24,6 +24,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="options">Address, name, token prefix and the plain-http switch</param>
 /// <param name="time">The clock</param>
 /// <param name="logger">Receives link ids and states, never a secret</param>
+/// <param name="picture">The app's profile picture; null when it shares none</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -32,12 +33,20 @@ public sealed class AppLinkSourceService(
     AppLinkGate gate,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
-    ILogger<AppLinkSourceService> logger)
+    ILogger<AppLinkSourceService> logger,
+    ISharedProfilePictureReader? picture = null)
 {
-    private const char SectionSeparator = ',';
-
-    public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(CancellationToken cancellationToken)
+    /// <param name="sections">The rights the owner chose; null takes what a link gets without a choice</param>
+    /// <param name="cancellationToken">Cancels</param>
+    public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(
+        IReadOnlyList<string?>? sections, CancellationToken cancellationToken)
     {
+        var granted = AppLinkSections.Grant(sections, picture is not null);
+        if (granted is null)
+        {
+            return (AppLinkCodeOutcome.UnknownSection, null);
+        }
+
         if (await reader.IsLockedAsync(cancellationToken))
         {
             return (AppLinkCodeOutcome.SettingsLocked, null);
@@ -58,7 +67,7 @@ public sealed class AppLinkSourceService(
             CodeHash = AppLinkCrypto.CodeHash(code.Secret),
             ProtectedCodeSecret = protector.Protect(code.Secret),
             CodeExpiresUtc = now + AppLinkLimits.CodeLifetime,
-            AllowedSections = AppLinkProtocol.AiProvidersSection,
+            AllowedSections = granted,
             CreatedUtc = now,
         };
         using (await gate.EnterAsync(cancellationToken))
@@ -129,8 +138,31 @@ public sealed class AppLinkSourceService(
     /// <param name="requestNumber">The fresh number of this request</param>
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
-    public async Task<AppLinkSectionOutcome> FetchAiProvidersAsync(
-        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
+    public Task<AppLinkSectionOutcome> FetchAiProvidersAsync(
+        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
+        AnswerAsync(
+            linkId, AppLinkProtocol.AiProvidersSection, requestNumber,
+            linkKey => ContentAnswerAsync(linkKey, contentTag, cancellationToken),
+            new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
+
+    /// <summary>The sealed answer of the profile picture section, under the same rules as the providers.</summary>
+    /// <param name="linkId">The link of the presented token</param>
+    /// <param name="requestNumber">The fresh number of this request</param>
+    /// <param name="contentTag">The tag of the picture the linked app holds, if any</param>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>Null when this app shares no picture</returns>
+    public async Task<AppLinkSectionOutcome?> FetchPictureAsync(
+        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
+        picture is null
+            ? null
+            : await AnswerAsync(
+                linkId, AppLinkProtocol.ProfilePictureSection, requestNumber,
+                linkKey => PictureAnswerAsync(picture, linkKey, contentTag, cancellationToken),
+                new AppLinkPictureAnswer { State = AppLinkAnswerStates.Revoked }, cancellationToken);
+
+    private async Task<AppLinkSectionOutcome> AnswerAsync<TAnswer>(
+        Guid linkId, string section, byte[] requestNumber, Func<byte[], Task<TAnswer>> content, TAnswer revoked,
+        CancellationToken cancellationToken)
     {
         var client = await repository.FindAsync(linkId, cancellationToken);
         var linkKey = protector.Unprotect(client?.ProtectedLinkKey);
@@ -139,8 +171,7 @@ public sealed class AppLinkSourceService(
             return new AppLinkSectionOutcome(true, null);
         }
 
-        if (client.State == AppLinkClientState.Active
-            && !client.AllowedSections.Split(SectionSeparator).Contains(AppLinkProtocol.AiProvidersSection, StringComparer.Ordinal))
+        if (client.State == AppLinkClientState.Active && !AppLinkSections.Allows(client.AllowedSections, section))
         {
             return new AppLinkSectionOutcome(false, null);
         }
@@ -151,13 +182,11 @@ public sealed class AppLinkSourceService(
             return new AppLinkSectionOutcome(true, null);
         }
 
-        var answer = client.State == AppLinkClientState.Revoked
-            ? new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked }
-            : await ContentAnswerAsync(linkKey, contentTag, cancellationToken);
+        var answer = client.State == AppLinkClientState.Revoked ? revoked : await content(linkKey);
         await repository.TouchAsync(client.Id, Now(), cancellationToken);
         var sealedAnswer = AppLinkCrypto.Seal(
             AppLinkCrypto.SectionKey(linkKey, requestNumber), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
-            AppLinkCrypto.SectionData(client.Id, AppLinkProtocol.AiProvidersSection, requestNumber));
+            AppLinkCrypto.SectionData(client.Id, section, requestNumber));
         return new AppLinkSectionOutcome(true, AppLinkSealedResponse.From(sealedAnswer));
     }
 
@@ -205,6 +234,21 @@ public sealed class AppLinkSourceService(
         return string.Equals(tag, heldTag, StringComparison.Ordinal)
             ? new AppLinkSectionAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
             : new AppLinkSectionAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content };
+    }
+
+    private static async Task<AppLinkPictureAnswer> PictureAnswerAsync(
+        ISharedProfilePictureReader source, byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
+    {
+        var content = await source.ReadAsync(cancellationToken);
+        if (content is null || !SharedPictureRules.IsAcceptable(content))
+        {
+            return new AppLinkPictureAnswer { State = AppLinkAnswerStates.Content };
+        }
+
+        var tag = Base64Url.EncodeToString(AppLinkCrypto.ContentTag(linkKey, content));
+        return string.Equals(tag, heldTag, StringComparison.Ordinal)
+            ? new AppLinkPictureAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
+            : new AppLinkPictureAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Picture = content };
     }
 
     private Task PurgeAsync(DateTime now, CancellationToken cancellationToken) =>

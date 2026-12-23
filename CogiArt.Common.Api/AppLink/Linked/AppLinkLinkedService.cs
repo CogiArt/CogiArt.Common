@@ -46,8 +46,12 @@ public sealed class AppLinkLinkedService(
             ? new AppLinkStatus(AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null)
             : new AppLinkStatus(
                 source.State, source.SourceName, source.SourceAddress, source.LastCheckUtc, source.LastSuccessUtc, source.Problem,
-                ReadNotes(source.Notes));
+                ReadNotes(source.Notes), PictureStateOf(source), source.Picture is null ? null : source.PictureTag);
     }
+
+    /// <summary>The copy of the source's profile picture, or null.</summary>
+    public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
+        (await store.ReadAsync(cancellationToken))?.Picture;
 
     public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
@@ -88,6 +92,7 @@ public sealed class AppLinkLinkedService(
         source.Problem = AppLinkProblem.None;
         source.ContentTag = null;
         source.Notes = null;
+        ForgetPicture(source);
         if (existing is null)
         {
             store.Add(source);
@@ -145,7 +150,13 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        return await StoreCopyAsync(source, answer, previewedTag, cancellationToken);
+        var stored = await StoreCopyAsync(source, answer, previewedTag, cancellationToken);
+        if (stored == AppLinkOutcome.Done)
+        {
+            await CheckPictureAsync(cancellationToken);
+        }
+
+        return stored;
     }
 
     /// <summary>Asks the source once: applies changed content of an active link, learns a revocation, records the result.</summary>
@@ -157,6 +168,7 @@ public sealed class AppLinkLinkedService(
             if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active })
             {
                 await CheckAsync(source, cancellationToken);
+                await CheckPictureAsync(cancellationToken);
             }
         }
 
@@ -227,6 +239,63 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Brings the picture of an active link up to date. It never records a problem: a source that cannot be asked leaves the copy.
+    /// </summary>
+    private async Task CheckPictureAsync(CancellationToken cancellationToken)
+    {
+        var source = await store.OpenAsync(cancellationToken);
+        if (source is not { State: AppLinkLinkState.Active }
+            || protector.Unprotect(source.ProtectedToken) is not { } token
+            || protector.Unprotect(source.ProtectedLinkKey) is not { } linkKey)
+        {
+            return;
+        }
+
+        var fetched = await client.FetchPictureAsync(
+            source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey,
+            source.Picture is null ? null : source.PictureTag, cancellationToken);
+        if (fetched.NotGranted || fetched.NotOffered)
+        {
+            ForgetPicture(source);
+            source.PictureNeedsReconnect = fetched.NotGranted;
+        }
+        else if (fetched.Answer is { State: AppLinkAnswerStates.Content } answer)
+        {
+            ForgetPicture(source);
+            if (answer.Picture is { } content && SharedPictureRules.IsAcceptable(content) && answer.ContentTag is { Length: <= AppLinkLimits.HashLength })
+            {
+                source.Picture = content;
+                source.PictureTag = answer.ContentTag;
+            }
+        }
+        else
+        {
+            return;
+        }
+
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            logger.LogWarning("The source's picture could not be stored ({ExceptionType})", exception.GetType().Name);
+        }
+    }
+
+    private static void ForgetPicture(AppLinkSource source)
+    {
+        source.Picture = null;
+        source.PictureTag = null;
+        source.PictureNeedsReconnect = false;
+    }
+
+    private static AppLinkPictureState PictureStateOf(AppLinkSource source) =>
+        source.PictureNeedsReconnect ? AppLinkPictureState.ReconnectNeeded
+        : source.Picture is null ? AppLinkPictureState.None
+        : AppLinkPictureState.Present;
+
     private bool CanOpenSecrets(AppLinkSource source) =>
         protector.Unprotect(source.ProtectedToken) is not null && protector.Unprotect(source.ProtectedLinkKey) is not null;
 
@@ -289,6 +358,7 @@ public sealed class AppLinkLinkedService(
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
         source.Notes = null;
+        ForgetPicture(source);
         source.Problem = AppLinkProblem.None;
         try
         {

@@ -8,4 +8,5 @@ public enum AppLinkCodeOutcome
     Created,
     SettingsLocked,
     IsLinked,
+    UnknownSection,
 }

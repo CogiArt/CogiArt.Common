@@ -11,6 +11,7 @@ public static class AppLinkRoutes
 {
     public const string Exchange = "api/app-link/exchange";
     public const string AiProvidersSection = "api/app-link/sections/ai-providers";
+    public const string ProfilePictureSection = "api/app-link/sections/profile-picture";
     public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";
@@ -19,6 +20,7 @@ public static class AppLinkRoutes
     public const string SourcePreview = "api/app-link/source/preview";
     public const string SourceApply = "api/app-link/source/apply";
     public const string SourceRefresh = "api/app-link/source/refresh";
+    public const string SourcePicture = "api/app-link/source/picture";
 
     public const string RequestNumberHeader = "X-Kc-Link-Request";
     public const string ContentTagHeader = "X-Kc-Link-Tag";

@@ -32,6 +32,14 @@ describe('app link normalizers', () => {
     expect(clients).toEqual(['Waiting', 'Active', 'Revoked']);
   });
 
+  it('reads the state of the picture and its version', () => {
+    const read = normalizeAppLinkStatus({ picture: 'ReconnectNeeded', pictureVersion: 'v1' });
+
+    expect([read.picture, read.pictureVersion]).toEqual(['ReconnectNeeded', 'v1']);
+    expect(normalizeAppLinkStatus({}).picture).toBe('None');
+    expect(normalizeAppLinkStatus({}).pictureVersion).toBeNull();
+  });
+
   it('reads the announced fields and does without them', () => {
     const kinds = normalizeAppLinkPreview({ notes: { providers: [{ kind: 'AwaitsConfirmation' }, { kind: 6 }] } }).notes.providers;
     const clients = normalizeAppLinkClients({ clients: [{ revocationDeliverable: false }, {}] }).clients;

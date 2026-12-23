@@ -10,4 +10,6 @@ public sealed record AppLinkStatus(
     DateTime? LastCheckUtc,
     DateTime? LastSuccessUtc,
     AppLinkProblem Problem,
-    AppLinkNotes? Notes);
+    AppLinkNotes? Notes,
+    AppLinkPictureState Picture = AppLinkPictureState.None,
+    string? PictureVersion = null);

@@ -55,6 +55,7 @@ public static class AppLinkSourceEndpoints
 
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
+        LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.ProfilePictureSection, FetchPictureAsync));
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
         return endpoints;
     }
@@ -80,13 +81,30 @@ public static class AppLinkSourceEndpoints
         configure(builder, kind);
     }
 
-    private static async Task<IResult> CreateCodeAsync(AppLinkSourceService service, CancellationToken cancellationToken)
+    private static async Task<IResult> CreateCodeAsync(
+        HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
-        var (outcome, created) = await service.CreateCodeAsync(cancellationToken);
+        IReadOnlyList<string?>? sections = null;
+        if (request.HasJsonContentType() || request.ContentLength > 0)
+        {
+            var (input, refusal) = await JsonRequestBody.ReadAsync<AppLinkCodeRequest>(
+                request, AppLinkLimits.MaxExchangeBodyBytes, json.Value.SerializerOptions, AppLinkErrorTexts.BodyKey,
+                AppLinkErrorTexts.BodyNotValid, cancellationToken);
+            if (input is null)
+            {
+                return refusal!;
+            }
+
+            sections = input.Sections;
+        }
+
+        var (outcome, created) = await service.CreateCodeAsync(sections, cancellationToken);
         return outcome switch
         {
             AppLinkCodeOutcome.Created => Results.Ok(created),
             AppLinkCodeOutcome.IsLinked => Conflict(AppLinkErrorTexts.IsLinkedTitle),
+            AppLinkCodeOutcome.UnknownSection => Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest, title: AppLinkErrorTexts.UnknownSectionTitle),
             _ => Conflict(AppLinkErrorTexts.SettingsLockedTitle),
         };
     }
@@ -138,8 +156,17 @@ public static class AppLinkSourceEndpoints
         return Results.Json(outcome.Response, json.Value.SerializerOptions);
     }
 
-    private static async Task<IResult> FetchAsync(
-        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    private static Task<IResult> FetchAsync(
+        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+        SectionAsync(
+            context, json, async (linkId, number, tag) => await service.FetchAiProvidersAsync(linkId, number, tag, cancellationToken));
+
+    private static Task<IResult> FetchPictureAsync(
+        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+        SectionAsync(context, json, (linkId, number, tag) => service.FetchPictureAsync(linkId, number, tag, cancellationToken));
+
+    private static async Task<IResult> SectionAsync(
+        HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSectionOutcome?>> fetch)
     {
         NoStore(context);
         var number = context.Request.Headers[AppLinkRoutes.RequestNumberHeader].ToString();
@@ -150,8 +177,12 @@ public static class AppLinkSourceEndpoints
 
         var linkId = LinkIdOf(context);
         var tag = context.Request.Headers[AppLinkRoutes.ContentTagHeader].ToString();
-        var fetched = await service.FetchAiProvidersAsync(
-            linkId, Base64Url.DecodeFromChars(number), tag.Length == 0 ? null : tag, cancellationToken);
+        var fetched = await fetch(linkId, Base64Url.DecodeFromChars(number), tag.Length == 0 ? null : tag);
+        if (fetched is null)
+        {
+            return Results.NotFound();
+        }
+
         if (!fetched.Allowed)
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);

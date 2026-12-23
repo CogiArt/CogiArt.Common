@@ -1,10 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net.Mime;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,7 +18,7 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// Maps the linked side: status, connect with a code, preview, apply, refresh and disconnect, all pinned to the owner scheme.
+/// Maps the linked side: status, the copied picture, connect with a code, preview, apply, refresh and disconnect, all pinned to the owner scheme.
 /// Connect and apply decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
 /// <see cref="KcEndpointKind"/>. Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
 /// or a code, and every answer carries <c>Cache-Control: no-store</c>.
@@ -49,6 +51,10 @@ public static class AppLinkLinkedEndpoints
         configure(
             routes.MapGet(AppLinkRoutes.Source, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
                 service.StatusAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        configure(
+            routes.MapGet(AppLinkRoutes.SourcePicture, PictureAsync).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         var connect = routes.MapPost(AppLinkRoutes.Source, ConnectAsync);
@@ -93,6 +99,18 @@ public static class AppLinkLinkedEndpoints
         return outcome == AppLinkOutcome.Done
             ? Results.Ok(await service.StatusAsync(cancellationToken))
             : Refused(outcome);
+    }
+
+    private static async Task<IResult> PictureAsync(
+        HttpContext context, AppLinkLinkedService service, CancellationToken cancellationToken)
+    {
+        if (await service.PictureAsync(cancellationToken) is not { } content)
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.XContentTypeOptions = KcSecurityHeadersMiddleware.ContentTypeOptions;
+        return Results.Bytes(content, MediaTypeNames.Image.Jpeg);
     }
 
     private static async Task<IResult> PreviewAsync(AppLinkLinkedService service, CancellationToken cancellationToken)

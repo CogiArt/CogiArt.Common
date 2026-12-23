@@ -13,6 +13,7 @@ import { APP_HANDLED_BODY, handledByTestApp } from '../../testing/handled-by-app
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
 import { KcUnsavedInputService } from '../../core';
 
@@ -104,6 +105,21 @@ describe('KcAppLinkSourceCardComponent', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  describe('profile picture', () => {
+    it('hands the address of the copy to the frame', async () => {
+      await createActive({ ...ACTIVE, picture: 'Present', pictureVersion: 'v1' });
+
+      expect(TestBed.inject(KcLinkedPictureService).url()).toBe('/api/app-link/source/picture?v=v1');
+      expect(byId('kc-app-link-picture-reconnect')).toBeNull();
+    });
+
+    it('says that the link has to be made again when it may not fetch the picture', async () => {
+      await createActive({ ...ACTIVE, picture: 'ReconnectNeeded' });
+
+      expect(textOf(byId('kc-app-link-picture-reconnect'))).toContain('Hub');
+    });
   });
 
   describe('not linked', () => {

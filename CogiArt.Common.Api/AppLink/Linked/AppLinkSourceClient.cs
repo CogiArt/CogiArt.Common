@@ -35,7 +35,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                 },
                 options: AppLinkJson.Options),
         };
-        var (body, problem) = await SendAsync(request, cancellationToken);
+        var (body, problem, _) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
             return new AppLinkExchangeResult(null, problem);
@@ -73,15 +73,8 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         string address, string token, Guid linkId, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
-        using var request = new HttpRequestMessage(HttpMethod.Get, Url(address, AppLinkRoutes.AiProvidersSection));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Add(AppLinkRoutes.RequestNumberHeader, Base64Url.EncodeToString(requestNumber));
-        if (contentTag is not null)
-        {
-            request.Headers.Add(AppLinkRoutes.ContentTagHeader, contentTag);
-        }
-
-        var (body, problem) = await SendAsync(request, cancellationToken);
+        using var request = SectionRequest(address, AppLinkRoutes.AiProvidersSection, token, requestNumber, contentTag);
+        var (body, problem, _) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
             return new AppLinkFetchResult(null, problem);
@@ -89,13 +82,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
 
         try
         {
-            var response = JsonSerializer.Deserialize<AppLinkSealedResponse>(body, AppLinkJson.Options)!;
-            var plain = response.Version != AppLinkProtocol.Version
-                ? null
-                : AppLinkCrypto.Open(
-                    AppLinkCrypto.SectionKey(linkKey, requestNumber), Sealed(response.Nonce, response.Cipher, response.Tag),
-                    AppLinkCrypto.SectionData(linkId, AppLinkProtocol.AiProvidersSection, requestNumber));
-            var answer = plain is null ? null : JsonSerializer.Deserialize<AppLinkSectionAnswer>(plain, AppLinkJson.Options);
+            var answer = Open<AppLinkSectionAnswer>(body, linkId, linkKey, AppLinkProtocol.AiProvidersSection, requestNumber);
             return answer is null || !IsComplete(answer, contentTag)
                 ? new AppLinkFetchResult(null, AppLinkProblem.Unreadable)
                 : new AppLinkFetchResult(answer, AppLinkProblem.None);
@@ -103,6 +90,35 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         catch (Exception exception) when (IsDamaged(exception))
         {
             return new AppLinkFetchResult(null, AppLinkProblem.Unreadable);
+        }
+    }
+
+    /// <param name="address">The source's address</param>
+    /// <param name="token">The link token</param>
+    /// <param name="linkId">The link</param>
+    /// <param name="linkKey">The link key</param>
+    /// <param name="contentTag">The tag of the picture held, so an unchanged source sends none</param>
+    /// <param name="cancellationToken">Cancels</param>
+    public async Task<AppLinkPictureFetchResult> FetchPictureAsync(
+        string address, string token, Guid linkId, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
+    {
+        var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
+        using var request = SectionRequest(address, AppLinkRoutes.ProfilePictureSection, token, requestNumber, contentTag);
+        var (body, _, status) = await SendAsync(request, cancellationToken);
+        if (body is null)
+        {
+            return new AppLinkPictureFetchResult(
+                null, NotGranted: status == HttpStatusCode.Forbidden, NotOffered: status == HttpStatusCode.NotFound);
+        }
+
+        try
+        {
+            return new AppLinkPictureFetchResult(
+                Open<AppLinkPictureAnswer>(body, linkId, linkKey, AppLinkProtocol.ProfilePictureSection, requestNumber));
+        }
+        catch (Exception exception) when (IsDamaged(exception))
+        {
+            return new AppLinkPictureFetchResult(null);
         }
     }
 
@@ -127,20 +143,46 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         }
     }
 
-    private async Task<(byte[]? Body, AppLinkProblem Problem)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private static HttpRequestMessage SectionRequest(
+        string address, string route, string token, byte[] requestNumber, string? contentTag)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, Url(address, route));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add(AppLinkRoutes.RequestNumberHeader, Base64Url.EncodeToString(requestNumber));
+        if (contentTag is not null)
+        {
+            request.Headers.Add(AppLinkRoutes.ContentTagHeader, contentTag);
+        }
+
+        return request;
+    }
+
+    private static TAnswer? Open<TAnswer>(byte[] body, Guid linkId, byte[] linkKey, string section, byte[] requestNumber)
+        where TAnswer : class
+    {
+        var response = JsonSerializer.Deserialize<AppLinkSealedResponse>(body, AppLinkJson.Options)!;
+        var plain = response.Version != AppLinkProtocol.Version
+            ? null
+            : AppLinkCrypto.Open(
+                AppLinkCrypto.SectionKey(linkKey, requestNumber), Sealed(response.Nonce, response.Cipher, response.Tag),
+                AppLinkCrypto.SectionData(linkId, section, requestNumber));
+        return plain is null ? null : JsonSerializer.Deserialize<TAnswer>(plain, AppLinkJson.Options);
+    }
+
+    private async Task<(byte[]? Body, AppLinkProblem Problem, HttpStatusCode? Status)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         try
         {
             using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
             using var response = await client.SendAsync(request, cancellationToken);
             return response.IsSuccessStatusCode
-                ? (await response.Content.ReadAsByteArrayAsync(cancellationToken), AppLinkProblem.None)
-                : (null, AppLinkProblem.Refused);
+                ? (await response.Content.ReadAsByteArrayAsync(cancellationToken), AppLinkProblem.None, response.StatusCode)
+                : (null, AppLinkProblem.Refused, response.StatusCode);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, AppLinkProblem.Unreachable);
+            return (null, AppLinkProblem.Unreachable, null);
         }
     }
 

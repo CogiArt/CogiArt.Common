@@ -43,6 +43,7 @@ import { AppLinkPreview } from '../shared/app-link-preview.interface';
 import { AppLinkProblem } from '../shared/app-link-problem.type';
 import { AppLinkStatus } from '../shared/app-link-status.interface';
 import { DataAppLinkService } from '../shared/data-app-link.service';
+import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
@@ -105,6 +106,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly handledByApp = injectErrorHandledByApp();
+  private readonly linkedPicture = inject(KcLinkedPictureService);
   protected readonly language = inject(LanguageService).language;
 
   protected readonly stepUp = inject(AppLinkStepUpService);
@@ -348,6 +350,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   private accept(status: AppLinkStatus): void {
     this.status.set(status);
+    this.linkedPicture.accept(status);
     if (status.state !== 'Preview') this.preview.set(null);
     const name = status.sourceName;
     this.page?.setManagedSource(status.state === 'Active' && name !== null ? { name, address: status.sourceAddress } : null);
