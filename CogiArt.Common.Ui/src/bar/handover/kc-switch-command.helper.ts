@@ -6,6 +6,7 @@
  * In doubt it answers null.
  * @param text - The whole text of the field
  * @param apps - The roles the shell can switch to, with the names it gives them
+ * @param awaitingAnswer - The app waits for an answer, so a name without a word that says "go there" is that answer
  */
 import { KcBarRoleName } from '../kc-bar-role.type';
 import {
@@ -29,7 +30,11 @@ const names = (name: string, word: string): boolean => {
   return word === own || (KC_SWITCH_MISSPELLINGS[own]?.includes(word) ?? false);
 };
 
-export function kcSwitchCommandTarget(text: string, apps: readonly { readonly role: KcBarRoleName; readonly name: string }[]): KcBarRoleName | null {
+export function kcSwitchCommandTarget(
+  text: string,
+  apps: readonly { readonly role: KcBarRoleName; readonly name: string }[],
+  awaitingAnswer = false,
+): KcBarRoleName | null {
   const folded = fold(text);
   const words = folded.match(WORD) ?? [];
   if (words.length === 0 || words.length > KC_SWITCH_MAX_WORDS) return null;
@@ -38,7 +43,7 @@ export function kcSwitchCommandTarget(text: string, apps: readonly { readonly ro
   const [{ app, at }] = named;
   const others = words.filter((_, index) => index !== at);
   if (!others.every((word) => KC_SWITCH_MOVE_WORDS.has(word) || KC_SWITCH_FILLER_WORDS.has(word))) return null;
-  if (others.length > 0 && !others.some((word) => KC_SWITCH_MOVE_WORDS.has(word))) return null;
+  if ((others.length > 0 || awaitingAnswer) && !others.some((word) => KC_SWITCH_MOVE_WORDS.has(word))) return null;
   if (words.length > 1 && words.at(-1) === KC_SWITCH_CLOSING_WORD) return null;
   if (QUESTION.test(folded) && !KC_SWITCH_POLITE_REQUESTS.some((request) => words.join(' ').includes(request))) return null;
   return app.role;

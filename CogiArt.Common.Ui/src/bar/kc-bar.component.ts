@@ -8,6 +8,8 @@
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
+ * @param awaitingAnswer - The app waits for an answer (an open question or confirmation): a bare app name is then sent like any
+ * other text, only a text that says to go there still switches (default false)
  * @param roleSwitchable - True makes the role icon a button named after the role that emits roleIconPressed; false (default) keeps it a plain image
  * @param roleIconPressed - The role icon button was used
  * @param conversationShown - Whether the conversation is shown (aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
@@ -112,6 +114,7 @@ export class KcBarComponent {
   readonly microphoneLocked = input(false);
   readonly multiline = input(false);
   readonly roleSwitchable = input(false);
+  readonly awaitingAnswer = input(false);
 
   readonly roleIconPressed = output<void>();
   readonly foldRequested = output<void>();
@@ -409,7 +412,7 @@ export class KcBarComponent {
       return false;
     }
     const apps = (this.bridge.roles() ?? []).filter((app) => switchable.includes(app.role));
-    const target = kcSwitchCommandTarget(runs.map((run) => run.text).join(''), apps);
+    const target = kcSwitchCommandTarget(runs.map((run) => run.text).join(''), apps, this.awaitingAnswer());
     if (target === null || target === this.bridge.self()) {
       return false;
     }

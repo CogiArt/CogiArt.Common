@@ -91,6 +91,13 @@ describe('kcSwitchCommandTarget', () => {
     expect(kcSwitchCommandTarget(text, APPS)).toBeNull();
   });
 
+  it('does not take a bare name while a question is open, but still a move to the app', () => {
+    expect(kcSwitchCommandTarget('Dictor', APPS, true)).toBeNull();
+    expect(kcSwitchCommandTarget('dictus.', APPS, true)).toBeNull();
+    expect(kcSwitchCommandTarget('Dictor bitte', APPS, true)).toBeNull();
+    expect(kcSwitchCommandTarget('zu Dictor', APPS, true)).toBe('write');
+  });
+
   it('knows only the apps the shell lists, by the names it gives them', () => {
     expect(kcSwitchCommandTarget('zu Dictor', [APPS[0]])).toBeNull();
     expect(kcSwitchCommandTarget('zu Writer', [{ role: 'write', name: 'Writer' }])).toBe('write');

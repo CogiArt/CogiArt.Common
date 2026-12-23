@@ -15,13 +15,14 @@ import { beforeInput, inputEvent } from '../testing/input-events.testing';
 @Component({
   selector: 'kc-switch-command-host',
   imports: [KcBarComponent, KcBarFieldDirective],
-  template: `<kc-bar role="listen" roleName="Auditus" [canSend]="canSend()" (submitted)="sent.push($event)">
+  template: `<kc-bar role="listen" roleName="Auditus" [canSend]="canSend()" [awaitingAnswer]="awaiting()" (submitted)="sent.push($event)">
     <textarea [kcBarField]="text()" [value]="text()" (typedChange)="text.set($event)" (textChange)="text.set($event.text)"></textarea>
   </kc-bar>`,
 })
 class HostComponent {
   readonly text = signal('');
   readonly canSend = signal(true);
+  readonly awaiting = signal(false);
   readonly sent: KcBarSubmission[] = [];
   readonly bar = viewChild.required(KcBarComponent);
 }
@@ -111,6 +112,23 @@ describe('kc-bar: a text that only asks for another app', () => {
 
     expect(shell.navigations).toEqual([]);
     expect(host.sent.map((submission) => submission.text)).toEqual([text]);
+  });
+
+  it('takes a bare app name as the answer while the app waits for one, and still switches on a move', async () => {
+    await start();
+    host.awaiting.set(true);
+    insert('insertText', 'Dictor');
+    await enter();
+    expect(shell.navigations).toEqual([]);
+    expect(host.sent.map((submission) => submission.text)).toEqual(['Dictor']);
+
+    host.text.set('');
+    element.value = '';
+    TestBed.tick();
+    insert('insertText', 'zu Dictor');
+    await enter();
+
+    expect(shell.navigations).toEqual(['/bar/__switch?to=write']);
   });
 
   it('does not let pasted text switch', async () => {
