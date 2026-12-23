@@ -126,6 +126,15 @@ input.form-select:focus {
   background-color: var(--standartTextBackground);
 }
 
+input.form-control::file-selector-button {
+  color: var(--standartTextColor);
+  background-color: var(--standartTextBackgroundReadOnly);
+}
+
+input.form-control:hover:not(:disabled):not(:read-only)::file-selector-button {
+  background-color: var(--backgroundColorFocus);
+}
+
 input.form-control:disabled,
 input.form-control:read-only,
 select.form-control:disabled,

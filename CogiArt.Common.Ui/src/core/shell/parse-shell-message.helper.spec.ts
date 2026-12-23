@@ -41,7 +41,7 @@ describe('parseShellMessage', () => {
     const entry = (role: string) => ({ role, name: role, state: 'answers', handover: false });
     const data = { kc: 2, type: 'roles', self: 'research', roles: [entry('research'), entry('home'), entry('dance')] };
 
-    expect(parseShellMessage(data)).toMatchObject({ self: 'research', roles: [{ role: 'research' }] });
+    expect(parseShellMessage(data)).toMatchObject({ self: 'research', roles: [{ role: 'research' }, { role: 'dance' }] });
     expect(parseShellMessage({ ...data, self: 'home' })).toMatchObject({ self: 'home' });
   });
 
@@ -65,7 +65,7 @@ describe('parseShellMessage', () => {
     expect(parseShellMessage({ kc: 2, type: 'folded', extra: 1 })).toEqual({ type: 'folded' });
   });
 
-  it('reads roles and drops entries it does not know', () => {
+  it('reads roles, keeps an app it does not know by its name and drops broken entries', () => {
     const data = {
       kc: 2,
       type: 'roles',
@@ -77,7 +77,14 @@ describe('parseShellMessage', () => {
       ],
     };
 
-    expect(parseShellMessage(data)).toEqual({ type: 'roles', self: 'write', roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] });
+    expect(parseShellMessage(data)).toEqual({
+      type: 'roles',
+      self: 'write',
+      roles: [
+        { role: 'listen', name: 'Alpha', state: 'answers', handover: true },
+        { role: 'dance', name: 'Beta', state: 'answers', handover: true },
+      ],
+    });
   });
 
   it('reads a handover with the runs as they are', () => {
@@ -112,5 +119,13 @@ describe('parseShellMessage', () => {
     expect(parseShellMessage({ kc: 2, type: 'handover-result', id: 'a', status: 'maybe' })).toBeNull();
     expect(parseShellMessage({ kc: 2, type: 'open', page: 'settings', section: 'write', top: 240 })).toEqual({ type: 'open', page: 'settings', section: 'write', top: 240 });
     expect(parseShellMessage({ kc: 2, type: 'open-result', role: 'write', status: 'failed', reason: 'unavailable' })).toEqual({ type: 'open-result', role: 'write', status: 'failed', reason: 'unavailable' });
+  });
+});
+
+describe('parseShellMessage and apps the library does not know', () => {
+  it('keeps the entry, so its reported name can be shown', () => {
+    const entry = { role: 'dance', name: 'Beta', state: 'answers', handover: true };
+
+    expect(parseShellMessage({ kc: 2, type: 'roles', self: 'write', roles: [entry, { ...entry, role: '' }] })).toMatchObject({ roles: [entry] });
   });
 });

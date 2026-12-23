@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { inject, Injectable, InjectionToken } from '@angular/core';
+import { FaConfig } from '@fortawesome/angular-fontawesome';
 import { TestBed } from '@angular/core/testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { KcNotifier } from './kc-notifier.interface';
@@ -160,5 +161,13 @@ describe('provideCogiArtCommon', () => {
 
     expect(llmHooks.afterAiStep).toHaveBeenCalledTimes(1);
     expect(TestBed.inject(KC_LLM_WEB_SEARCH)).toEqual(['Alpha AI', 'Beta AI']);
+  });
+});
+
+describe('provideCogiArtCommon and a strict content security policy', () => {
+  it('does not let Font Awesome write style elements', () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig()] });
+
+    expect(TestBed.inject(FaConfig).autoAddCss).toBe(false);
   });
 });

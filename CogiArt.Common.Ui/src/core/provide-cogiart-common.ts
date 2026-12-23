@@ -5,7 +5,8 @@
  * It throws at once when the fallback language is not one of the supported languages.
  * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks and ports
  */
-import { EnvironmentProviders, makeEnvironmentProviders, Provider } from '@angular/core';
+import { FaConfig } from '@fortawesome/angular-fontawesome';
+import { EnvironmentProviders, makeEnvironmentProviders, provideEnvironmentInitializer, inject, Provider } from '@angular/core';
 import { KC_ERROR_HANDLED_BY_APP } from './kc-error-handled-by-app';
 import { KcNotifierSource } from './kc-notifier-source.type';
 import {
@@ -50,7 +51,13 @@ export function provideCogiArtCommon(config: CogiArtCommonConfig): EnvironmentPr
   if (config.llmHooks) providers.push({ provide: KC_LLM_HOOKS, useValue: config.llmHooks });
   if (config.llmWebSearch !== undefined) providers.push({ provide: KC_LLM_WEB_SEARCH, useValue: config.llmWebSearch });
   if (config.errorHandledByApp) providers.push({ provide: KC_ERROR_HANDLED_BY_APP, useValue: config.errorHandledByApp });
-  return makeEnvironmentProviders(providers);
+  return makeEnvironmentProviders([
+    providers,
+    // A strict content security policy refuses injected style elements; kc-global.scss carries the rules instead.
+    provideEnvironmentInitializer(() => {
+      inject(FaConfig).autoAddCss = false;
+    }),
+  ]);
 }
 
 function notifierProviders(notifier: KcNotifierSource): Provider[] {

@@ -1,4 +1,4 @@
-<div class="kc-frame" [class]="roleStyle().stripeClass">
+<div class="kc-frame" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
   <header class="kc-frame-header">
     @if (logoPath(); as start) {
       <a
@@ -9,11 +9,15 @@
         container="body"
         placement="bottom-start"
       >
-        <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
+        @if (logoIcon(); as icon) {
+          <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="icon" /></span>
+        }
       </a>
     } @else {
       <div class="kc-frame-logo" [attr.role]="logoLabel() ? 'img' : null" [attr.aria-label]="logoLabel() || null">
-        <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
+        @if (logoIcon(); as icon) {
+          <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="icon" /></span>
+        }
       </div>
     }
     @if (showSearch() && !plainHead()) {

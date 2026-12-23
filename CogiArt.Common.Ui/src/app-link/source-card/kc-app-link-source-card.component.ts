@@ -21,7 +21,7 @@
  * @param heldCode - The code of the connect that waits for a fresh sign-in or is running; null otherwise
  * @param stillListedIn - The source that still lists this app after a disconnect it was not told of; null otherwise
  */
-import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal } from '@angular/core';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
@@ -103,6 +103,9 @@ const FOCUS_ORDER: readonly string[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcAppLinkSourceCardComponent implements OnInit {
+  /** False offers no field for a link code, for a place where the link is made another way. */
+  readonly showCodeInput = input(true);
+
   private readonly api = inject(DataAppLinkService);
   private readonly page = inject(LlmSettingsPageService, { optional: true });
   private readonly dialogs = inject(KC_DIALOG_OPENER);

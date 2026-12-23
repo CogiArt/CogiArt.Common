@@ -13,7 +13,7 @@
  * with two groups, the points of all apps and the sections of the app in focus: the frame shows it in the house on settings and
  * profile, and in the app on the pages of its own sections.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
- * @param role - Role of the app; it gives the colour and the default logo icon
+ * @param role - Role of the app; it gives the colour and the default logo icon. None (the house) keeps the frame neutral
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
  * @param logoLabel - Accessible name of the logo, usually the app name; without it the logo is decoration
  * @param logoPath - Route of the app's start page; given, the logo is a link to it
@@ -139,7 +139,7 @@ const SECTION_SYMBOL = 'settings';
   host: { '(document:click)': 'closeOnOutsideClick($event)', '(document:keydown.escape)': 'closeNotifications()' },
 })
 export class KcAppFrameComponent {
-  readonly role = input.required<KcBarRoleName>();
+  readonly role = input<KcBarRoleName | null>(null);
   readonly logo = input<Type<unknown> | null>(null);
   readonly logoLabel = input('');
   readonly pages = input.required<readonly KcFramePage[]>();
@@ -232,8 +232,11 @@ export class KcAppFrameComponent {
   protected readonly picture = computed(() => (this.profilePicture() === this.failedPicture() ? '' : this.profilePicture()));
   protected readonly fixed = KC_FRAME_FIXED_PAGE;
   protected readonly rootPath = ROOT_PATH;
-  protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
-  protected readonly logoIcon = computed<Type<unknown>>(() => this.logo() ?? this.roleStyle().icon);
+  protected readonly roleStyle = computed(() => {
+    const role = this.role();
+    return role === null ? null : kcBarRoleStyle(role);
+  });
+  protected readonly logoIcon = computed<Type<unknown> | null>(() => this.logo() ?? this.roleStyle()?.icon ?? null);
   protected readonly badge = computed(() => {
     const count = this.notificationCount();
     return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);

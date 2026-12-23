@@ -56,6 +56,7 @@ import { KcShellHostService } from '../core/shell/kc-shell-host.service';
       [showGrip]="gripShown()"
       [showFold]="foldShown()"
       [showConversation]="conversationOffered()"
+      [showSend]="sendOffered()"
       [escapeScope]="scope()"
       (foldRequested)="fold()"
       (moveStarted)="started($event)"
@@ -87,6 +88,7 @@ class HostComponent {
   readonly gripShown = signal(true);
   readonly foldShown = signal(true);
   readonly conversationOffered = signal(true);
+  readonly sendOffered = signal(true);
   readonly fold = vi.fn();
   readonly started = vi.fn<(start: KcBarMoveStart) => void>();
   readonly moved = vi.fn<(move: KcBarMove) => void>();
@@ -370,6 +372,15 @@ describe('KcBarComponent', () => {
       expect(part('.kc-bar-conversation')).toBeNull();
       expect(part('.kc-bar-grip')).not.toBeNull();
       expect(part('.kc-bar-fold')).not.toBeNull();
+    });
+
+    it('does not render the send button when showSend is false', () => {
+      const { part, host, fixture } = setup();
+      host.sendOffered.set(false);
+      fixture.detectChanges();
+
+      expect(part('.kc-bar-send')).toBeNull();
+      expect(part('.kc-bar-conversation')).not.toBeNull();
     });
 
     it('renders the controls again when they are switched back on', () => {

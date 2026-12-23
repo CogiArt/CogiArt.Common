@@ -10,6 +10,8 @@ import { NgbConfig } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
 import { KcBarRole, KcBarRoleName } from '../bar';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
+import { kcTestConfig } from '../testing/kc-test-config.testing';
+import { settle } from '../testing/dom.testing';
 import {
   KC_FRAME_FIXED_PAGE,
   KC_FRAME_MAIN_ID,
@@ -619,6 +621,19 @@ describe('KcAppFrameComponent', () => {
 
       expect(styles).toMatch(/\.kc-frame-concealed\s*\{\s*visibility: hidden;\s*\}/);
     });
+  });
+});
+
+describe('KcAppFrameComponent without a role', () => {
+  it('has a neutral stripe and no icon of one of the apps', async () => {
+    TestBed.configureTestingModule({ imports: [KcAppFrameComponent], providers: [provideRouter([]), kcTestConfig(), kcTestTranslation()] });
+    const fixture = TestBed.createComponent(KcAppFrameComponent);
+    fixture.componentRef.setInput('pages', []);
+    await settle(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector('.kc-frame')?.classList).toContain('kc-bar-role-neutral');
+    expect(host.querySelector('.kc-frame-logo-ring')).toBeNull();
   });
 });
 

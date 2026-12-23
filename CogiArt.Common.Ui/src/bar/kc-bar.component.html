@@ -128,7 +128,7 @@
     <button type="button" class="kc-bar-stop" kcIconCommand [label]="'bar.stop' | translate" (click)="stop()">
       <fa-icon [icon]="icons.stop" aria-hidden="true" />
     </button>
-  } @else {
+  } @else if (showSend()) {
     <button
       type="button"
       class="kc-bar-send"

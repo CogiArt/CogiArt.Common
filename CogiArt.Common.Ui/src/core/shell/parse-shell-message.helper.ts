@@ -2,7 +2,8 @@
 
 /**
  * Turns what the shell posted into a typed message, or null for anything this page does not know. Unknown fields are dropped;
- * a role this page does not know is left out (null, or no entry in the list) and the message is kept; an origin this page does not know counts as Foreign, never as the owner's words.
+ * a role this page does not know is null in a message and the message is kept, its entry in the list of
+ * roles stays with its reported name; an origin this page does not know counts as Foreign, never as the owner's words.
  * @param data - The data of the message event
  */
 import { KC_SHELL_PROTOCOL } from './kc-shell-bridge.constants';
@@ -43,7 +44,7 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 function roleOf(entry: unknown): KcShellRole[] {
   if (!isFields(entry)) return [];
   const { role, name, state, handover } = entry;
-  const known = isKcShellAppRole(role) && typeof name === 'string' && (state === KcShellRoleState.ANSWERS || state === KcShellRoleState.SILENT) && typeof handover === 'boolean';
+  const known = isId(role) && role !== KC_SHELL_HOME && typeof name === 'string' && (state === KcShellRoleState.ANSWERS || state === KcShellRoleState.SILENT) && typeof handover === 'boolean';
   return known ? [{ role, name, state, handover }] : [];
 }
 

@@ -8,14 +8,15 @@
  * @param sourceName - The name of the source as the connection says it, or null when this page does not know it
  * @param house - The shell announces a house
  */
+import { isKcShellAppRole } from './kc-shell-app-role.helper';
 import { KC_SHELL_HOME, KcShellRoleNames } from './kc-shell-message.constants';
 import { KcShellRole } from './kc-shell-role.interface';
 import { KcShellSourcePlace } from './kc-shell-source-place.interface';
 
 export function kcSourcePlace(roles: readonly KcShellRole[] | null, sourceName: string | null, house: boolean): KcShellSourcePlace | null {
   const named = roles?.find((entry) => entry.name === sourceName);
-  if (named !== undefined) return { role: named.role, name: named.name };
+  if (named !== undefined && isKcShellAppRole(named.role)) return { role: named.role, name: named.name };
   if (house) return sourceName === null ? null : { role: KC_SHELL_HOME, name: sourceName };
   const ear = roles?.find((entry) => entry.role === KcShellRoleNames.LISTEN);
-  return ear === undefined ? null : { role: ear.role, name: sourceName ?? ear.name };
+  return ear === undefined ? null : { role: KcShellRoleNames.LISTEN, name: sourceName ?? ear.name };
 }

@@ -185,7 +185,8 @@
 </ng-template>
 
 <ng-template #connectForm>
-  @if (locked()) {
+  @if (!showCodeInput()) {
+  } @else if (locked()) {
     <p class="note">{{ 'ai-settings.provider.locked' | translate }}</p>
   } @else {
     <label class="form-label" for="kc-app-link-code-input">{{ 'app-link.source.code' | translate }}</label>
