@@ -5,6 +5,9 @@
         class="kc-frame-logo"
         [routerLink]="start"
         [attr.aria-label]="logoLabel() ? ('frame.logo-start-page' | translate: { name: logoLabel() }) : ('frame.start-page' | translate)"
+        [ngbTooltip]="'frame.start-page' | translate"
+        container="body"
+        placement="bottom-start"
       >
         <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
       </a>
@@ -14,11 +17,12 @@
       </div>
     }
     @if (showSearch()) {
-      <div class="kc-frame-search container-search input-group" role="search">
+      <div class="kc-frame-search container-search input-group" role="search" [attr.aria-label]="'frame.search-region' | translate">
         <input
           type="search"
           class="form-control"
           [value]="searchValue()"
+          [attr.maxlength]="searchMaxLength()"
           [placeholder]="searchPlaceholder() || ('frame.search' | translate)"
           [attr.aria-label]="searchPlaceholder() || ('frame.search' | translate)"
           (input)="searchValue.set(field.value)"
@@ -35,6 +39,9 @@
         </button>
       </div>
     }
+    @if (headerSlot(); as slot) {
+      <div class="kc-frame-slot"><ng-container *ngTemplateOutlet="slot" /></div>
+    }
     @if (showFilter() && filterOptions().length > 0) {
       <div class="kc-frame-filter">
         <select class="form-select" [attr.aria-label]="filterLabel() || ('frame.filter' | translate)" (change)="filterValue.set(select.value)" #select>
@@ -47,18 +54,34 @@
     }
     <div class="kc-frame-actions">
       @if (showNotifications()) {
-        <button
-          type="button"
-          class="kc-frame-bell"
-          [attr.aria-label]="(notificationCount() > 0 ? 'frame.notifications-count' : 'frame.notifications') | translate: { count: notificationCount() }"
-          [attr.title]="'frame.notifications' | translate"
-          (click)="notificationsSelected.emit()"
-        >
-          <kc-icon-notification />
-          @if (notificationCount() > 0) {
-            <span class="kc-frame-badge" aria-hidden="true">{{ badge() }}</span>
+        <div class="kc-frame-bell-box" #bellBox>
+          <button
+            type="button"
+            class="kc-frame-bell"
+            [class.kc-frame-bell-problem]="notificationProblem()"
+            [attr.aria-label]="(notificationCount() > 0 ? 'frame.notifications-count' : 'frame.notifications') | translate: { count: notificationCount() }"
+            [attr.aria-expanded]="notificationPanel() ? notificationsOpen() : null"
+            [attr.aria-controls]="notificationPanel() && notificationsOpen() ? panelId : null"
+            [ngbTooltip]="'frame.notifications' | translate"
+            [disableTooltip]="!!notificationPanel() && notificationsOpen()"
+            container="body"
+            placement="bottom-end"
+            (click)="selectNotifications()"
+            #bell
+          >
+            <kc-icon-notification />
+            @if (notificationCount() > 0) {
+              <span class="kc-frame-badge" aria-hidden="true">{{ badge() }}</span>
+            }
+          </button>
+          @if (notificationPanel(); as panel) {
+            @if (notificationsOpen()) {
+              <div class="kc-frame-bell-panel" [id]="panelId" role="region" [attr.aria-label]="'frame.notifications' | translate">
+                <ng-container *ngTemplateOutlet="panel; context: panelContext" />
+              </div>
+            }
           }
-        </button>
+        </div>
       }
       <button
         type="button"
@@ -66,7 +89,9 @@
         [disabled]="signOutBusy()"
         [attr.aria-busy]="signOutBusy() ? 'true' : null"
         [attr.aria-label]="'frame.sign-out' | translate"
-        [attr.title]="'frame.sign-out' | translate"
+        [ngbTooltip]="'frame.sign-out' | translate"
+        container="body"
+        placement="bottom-end"
         (click)="signOutSelected.emit()"
       >
         <kc-icon-sign-out />
@@ -83,11 +108,14 @@
           [routerLink]="page.path"
           routerLinkActive="kc-frame-nav-active"
           [routerLinkActiveOptions]="{ exact: page.path === rootPath }"
+          #active="routerLinkActive"
           ariaCurrentWhenActive="page"
           [attr.aria-label]="page.label"
-          [attr.title]="page.label"
+          [ngbTooltip]="page.label"
+          container="body"
+          placement="end bottom"
         >
-          <ng-container *ngComponentOutlet="page.icon" />
+          <ng-container *ngComponentOutlet="page.icon; inputs: iconInputs(page.icon, active.isActive)" />
         </a>
       }
     </div>
@@ -100,9 +128,15 @@
           routerLinkActive="kc-frame-nav-active"
           ariaCurrentWhenActive="page"
           [attr.aria-label]="'frame.profile' | translate"
-          [attr.title]="'frame.profile' | translate"
+          [ngbTooltip]="'frame.profile' | translate"
+          container="body"
+          placement="end bottom"
         >
-          <kc-icon-user />
+          @if (picture(); as url) {
+            <img class="kc-frame-nav-picture" [src]="url" alt="" (error)="failedPicture.set(url)" />
+          } @else {
+            <kc-icon-user />
+          }
         </a>
       }
       <a
@@ -112,14 +146,16 @@
         routerLinkActive="kc-frame-nav-active"
         ariaCurrentWhenActive="page"
         [attr.aria-label]="'frame.settings' | translate"
-        [attr.title]="'frame.settings' | translate"
+        [ngbTooltip]="'frame.settings' | translate"
+        container="body"
+        placement="end bottom"
       >
         <kc-icon-setting />
       </a>
     </div>
   </nav>
 
-  <main class="kc-frame-main">
+  <main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
     <ng-content />
   </main>
 

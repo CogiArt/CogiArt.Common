@@ -1,3 +1,4 @@
+@use "kc-role-tokens.scss";
 @use "sass:color";
 @use "colors";
 
@@ -138,7 +139,6 @@
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #5a85f0;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #a9a9a9;
   --colorScrollbarButtonActive: #424949;
@@ -301,15 +301,9 @@ body {
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #b0c5f8;
-  --kcRoleStripeListen: #29dcc7;
-  --kcRoleStripeWrite: #cbbdef;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
-  --kcRoleMarkListen: var(--kcRoleStripeListen);
-  --kcRoleMarkWrite: var(--kcRoleStripeWrite);
-  --kcRoleMarkConduct: var(--kcRoleStripeConduct);
 }
 
 :root[data-theme="high-contrast"] {
@@ -451,14 +445,9 @@ body {
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeListen: #189183;
-  --kcRoleStripeConduct: #4e7cef;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #555555;
   --colorScrollbarButtonActive: #000000;
-  --kcRoleMarkListen: #084a47;
-  --kcRoleMarkWrite: #452d8a;
-  --kcRoleMarkConduct: #1b3f99;
 }
 
 :root[data-theme="blue"] {
@@ -600,7 +589,6 @@ body {
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #5a85f0;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #a9a9a9;
   --colorScrollbarButtonActive: #424949;
@@ -745,7 +733,6 @@ body {
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #5a85f0;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #a9a9a9;
   --colorScrollbarButtonActive: #424949;
@@ -895,9 +882,6 @@ body {
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
-  --kcRoleMarkListen: #29dcc7;
-  --kcRoleMarkWrite: #cbbdef;
-  --kcRoleMarkConduct: #b0c5f8;
 }
 
 :root[data-theme="dimmed"] {
@@ -1041,14 +1025,9 @@ body {
   --standartOrangeColor: #e89b2e;
   --standartTealColor: #1a9e8f;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #618af1;
-  --kcRoleStripeWrite: #9a7fe0;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
-  --kcRoleMarkListen: #29dcc7;
-  --kcRoleMarkWrite: #cbbdef;
-  --kcRoleMarkConduct: #b0c5f8;
 }
 
 :root[data-theme="klacks"] {
@@ -1188,7 +1167,6 @@ body {
   --standartOrangeColor: #f2a516;
   --standartTealColor: #0e6e6b;
   --standartPurpleColor: #7d5fc4;
-  --kcRoleStripeConduct: #5a85f0;
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #a9a9a9;
   --colorScrollbarButtonActive: #0b4f4d;

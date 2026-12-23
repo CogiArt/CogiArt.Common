@@ -1,10 +1,16 @@
 @use "../core/styles/layout";
 
 $search-width: 400px;
+$slot-width: 260px;
 $filter-width: 230px;
 $logo-ring: 45px;
-$action-width: 40px;
-$action-height: 44px;
+$bell-size: 34px;
+$sign-out-size: 36px;
+$nav-link-size: 40px;
+$picture-size: 40px;
+$panel-width: 320px;
+$panel-z-index: 1050;
+$compact-breakpoint: 479px;
 
 :host {
   display: block;
@@ -48,7 +54,7 @@ $action-height: 44px;
   align-items: center;
   gap: var(--spaceLg);
   min-width: 0;
-  padding-inline-end: var(--space3xl);
+  padding-inline-end: var(--spaceXl);
   background-color: var(--backgroundColorHeaderNav);
 }
 
@@ -76,7 +82,7 @@ a.kc-frame-logo {
   box-sizing: border-box;
   width: $logo-ring;
   height: $logo-ring;
-  border: var(--borderWidthHeavy) solid var(--kcFrameRole);
+  border: var(--borderWidthHeavy) solid color-mix(in srgb, var(--kcFrameRole) 60%, transparent);
   border-radius: 50%;
 }
 
@@ -98,6 +104,16 @@ a.kc-frame-logo {
   input::placeholder {
     color: var(--colorInactive);
   }
+}
+
+.kc-frame-slot {
+  flex: 0 1 $slot-width;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.kc-frame-slot + .kc-frame-filter {
+  margin-inline-start: 0;
 }
 
 .kc-frame-filter {
@@ -126,7 +142,8 @@ a.kc-frame-logo {
 .kc-frame-actions {
   display: flex;
   flex: none;
-  gap: var(--spaceSm);
+  align-items: center;
+  gap: var(--spaceLg);
 }
 
 .kc-frame-logo + .kc-frame-actions,
@@ -147,7 +164,7 @@ a.kc-frame-logo {
   cursor: pointer;
 
   &:hover {
-    opacity: 0.75;
+    opacity: 0.8;
   }
 
   &:focus-visible {
@@ -156,18 +173,52 @@ a.kc-frame-logo {
   }
 }
 
+.kc-frame-bell-box {
+  position: relative;
+  display: inline-flex;
+}
+
 .kc-frame-bell,
 .kc-frame-sign-out {
   position: relative;
-  width: $action-width;
-  height: $action-height;
   padding: 0;
+}
+
+.kc-frame-bell {
+  width: $bell-size;
+  height: $bell-size;
+  border-radius: 50%;
+
+  &.kc-frame-bell-problem {
+    color: var(--standartRedColor);
+  }
+}
+
+.kc-frame-sign-out {
+  width: $sign-out-size;
+  height: $sign-out-size;
+}
+
+.kc-frame-bell-panel {
+  position: absolute;
+  top: calc(100% + var(--spaceMd));
+  inset-inline-end: 0;
+  z-index: $panel-z-index;
+  box-sizing: border-box;
+  width: $panel-width;
+  max-width: calc(100vw - 16px);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+  box-shadow: var(--shadowFloating);
 }
 
 .kc-frame-badge {
   position: absolute;
-  top: 0;
-  inset-inline-end: 0;
+  top: -2px;
+  inset-inline-end: -2px;
   min-width: 18px;
   padding: 0 var(--spaceXs);
   box-sizing: border-box;
@@ -180,15 +231,22 @@ a.kc-frame-logo {
   text-align: center;
 }
 
+.kc-frame-bell-problem .kc-frame-badge {
+  background-color: var(--alertDangerText);
+  color: var(--alertDangerBackground);
+}
+
 .kc-frame-nav {
   grid-area: nav;
   display: flex;
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  padding-block: var(--space3xl) var(--spaceXl);
+  padding-block: var(--space4xl) var(--space3xl);
   overflow-y: auto;
   background-color: var(--backgroundColorHeaderNav);
+  --iconStandartColor: var(--colorInactive);
+  --iconSelectedColor: var(--kcFrameMark);
 }
 
 .kc-frame-nav-main,
@@ -196,12 +254,12 @@ a.kc-frame-logo {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space2xl);
+  gap: var(--space3xl);
 }
 
 .kc-frame-nav-foot {
   margin-top: auto;
-  padding-top: var(--space2xl);
+  padding-top: var(--cardInset);
 }
 
 .kc-frame-sign-out:disabled {
@@ -210,8 +268,8 @@ a.kc-frame-logo {
 }
 
 .kc-frame-nav-link {
-  width: $action-height;
-  height: $action-height;
+  width: $nav-link-size;
+  height: $nav-link-size;
   color: var(--colorInactive);
 
   &.kc-frame-nav-active {
@@ -219,15 +277,32 @@ a.kc-frame-logo {
   }
 }
 
+.kc-frame-nav-picture {
+  width: $picture-size;
+  height: $picture-size;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 var(--borderWidthThick) var(--colorLine);
+}
+
+.kc-frame-nav-active .kc-frame-nav-picture {
+  box-shadow: 0 0 0 var(--borderWidthThick) var(--kcFrameMark);
+}
+
 .kc-frame-nav-active ::ng-deep svg [opacity] {
   opacity: 0.85;
 }
 
 .kc-frame-main {
+  position: relative;
   grid-area: main;
   min-width: 0;
   overflow: auto;
   padding: var(--shellPaddingBlock) var(--shellPaddingInline);
+}
+
+.kc-frame-main-bar-space {
+  padding-bottom: calc(var(--shellPaddingBlock) + var(--controlHeight) + 4 * var(--spaceMd));
 }
 
 .kc-frame-footer {
@@ -268,8 +343,9 @@ a.kc-frame-logo {
 
   .kc-frame-header {
     flex-wrap: wrap;
-    gap: var(--spaceSm);
-    padding: var(--spaceSm) var(--spaceMd);
+    gap: var(--spaceMd) var(--spaceLg);
+    min-height: layout.$header-height;
+    padding: var(--spaceLg) var(--spaceXl);
   }
 
   .kc-frame-logo {
@@ -283,32 +359,43 @@ a.kc-frame-logo {
 
   .kc-frame-search {
     order: 2;
-    flex: 1 1 45%;
+    flex: 1 1 100%;
   }
 
+  .kc-frame-slot,
   .kc-frame-filter {
     order: 3;
-    flex: 1 1 40%;
+    flex: 1 1 100%;
     margin: 0;
   }
 
   .kc-frame-nav {
     flex-direction: row;
     justify-content: center;
-    gap: var(--spaceMd);
-    padding-block: var(--space2xs);
+    gap: var(--space3xl);
+    padding-block: var(--spaceMd) var(--space2xs);
     overflow-x: auto;
   }
 
   .kc-frame-nav-main,
   .kc-frame-nav-foot {
     flex-direction: row;
-    gap: var(--spaceMd);
+    gap: var(--space3xl);
   }
 
   .kc-frame-nav-foot {
     margin-top: 0;
-    margin-inline-start: var(--spaceMd);
     padding-top: 0;
+  }
+}
+
+@media (max-width: $compact-breakpoint) {
+  .kc-frame-header {
+    column-gap: var(--spaceMd);
+    padding-inline: var(--spaceMd);
+  }
+
+  .kc-frame-actions {
+    gap: var(--spaceMd);
   }
 }

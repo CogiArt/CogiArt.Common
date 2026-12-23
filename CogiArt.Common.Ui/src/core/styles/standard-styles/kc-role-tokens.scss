@@ -1,0 +1,60 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/// Role colours of the apps (listen, write, conduct): fill and its text, stripe (ring, rail mark) and mark, with the overrides of the
+/// colour themes. standard-tokens.scss and color-themes.scss include this file; an app that keeps its own tokens and themes includes
+/// only this one. The stripe tokens of the root name colour tokens of the theme, so that theme has to define them.
+:root {
+  --kcRoleMarkListen: var(--kcRoleFillListen);
+  --kcRoleStripeListen: var(--standartTealColor);
+  --kcRoleMarkWrite: var(--kcRoleFillWrite);
+  --kcRoleStripeWrite: var(--standartPurpleColor);
+  --kcRoleMarkConduct: var(--kcRoleFillConduct);
+  --kcRoleFillListen: #0e6e6b;
+  --kcRoleFillWrite: #6d4fb8;
+  --kcRoleFillConduct: #2f5fd0;
+  --kcRoleFillText: #ffffff;
+  --kcRoleStripeConduct: #5a85f0;
+}
+
+:root[data-theme="dark"] {
+  --kcRoleStripeConduct: #b0c5f8;
+  --kcRoleStripeListen: #29dcc7;
+  --kcRoleStripeWrite: #cbbdef;
+  --kcRoleMarkListen: var(--kcRoleStripeListen);
+  --kcRoleMarkWrite: var(--kcRoleStripeWrite);
+  --kcRoleMarkConduct: var(--kcRoleStripeConduct);
+}
+
+:root[data-theme="high-contrast"] {
+  --kcRoleStripeListen: #189183;
+  --kcRoleStripeConduct: #4e7cef;
+  --kcRoleMarkListen: #084a47;
+  --kcRoleMarkWrite: #452d8a;
+  --kcRoleMarkConduct: #1b3f99;
+}
+
+:root[data-theme="blue"] {
+  --kcRoleStripeConduct: #5a85f0;
+}
+
+:root[data-theme="warm"] {
+  --kcRoleStripeConduct: #5a85f0;
+}
+
+:root[data-theme="oled"] {
+  --kcRoleMarkListen: #29dcc7;
+  --kcRoleMarkWrite: #cbbdef;
+  --kcRoleMarkConduct: #b0c5f8;
+}
+
+:root[data-theme="dimmed"] {
+  --kcRoleStripeConduct: #618af1;
+  --kcRoleStripeWrite: #9a7fe0;
+  --kcRoleMarkListen: #29dcc7;
+  --kcRoleMarkWrite: #cbbdef;
+  --kcRoleMarkConduct: #b0c5f8;
+}
+
+:root[data-theme="klacks"] {
+  --kcRoleStripeConduct: #5a85f0;
+}

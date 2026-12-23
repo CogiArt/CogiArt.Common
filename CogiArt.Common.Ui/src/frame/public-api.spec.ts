@@ -6,6 +6,8 @@ import type { KcFrameFilterOption, KcFrameLink, KcFramePage } from './index';
 const INTENDED_RUNTIME_EXPORTS = [
   'KC_FRAME_BADGE_LIMIT',
   'KC_FRAME_FIXED_PAGE',
+  'KC_FRAME_MAIN_ID',
+  'KC_FRAME_NOTIFICATIONS_PANEL_ID',
   'KC_SECTIONS_CONFIG',
   'KcAppFrameComponent',
   'KcAppSectionsComponent',

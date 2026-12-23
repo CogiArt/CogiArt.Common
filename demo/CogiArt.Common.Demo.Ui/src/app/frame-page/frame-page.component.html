@@ -1,3 +1,15 @@
+<ng-template #panel let-close>
+  <ul class="demo-frame-panel">
+    @for (line of panelLines; track line) {
+      <li>{{ line }}</li>
+    }
+  </ul>
+  <button type="button" class="btn btn-secondary" (click)="close()">Close</button>
+</ng-template>
+<ng-template #filterMenu>
+  <button type="button" class="btn btn-secondary">Sample filter menu</button>
+</ng-template>
+
 <kc-app-frame
   [role]="params().role"
   [logoLabel]="sample().logoLabel"
@@ -8,6 +20,12 @@
   [showFilter]="searchable()"
   [filterOptions]="sample().filterOptions"
   [notificationCount]="count"
+  [notificationPanel]="params().parts ? panel : null"
+  [(notificationsOpen)]="panelOpen"
+  [headerSlot]="params().parts && searchable() ? filterMenu : null"
+  [profilePicture]="params().parts ? picture : ''"
+  [barSpace]="params().parts"
+  [notificationProblem]="params().problem"
 >
   <kc-page-title [heading]="title()">
     <button kcIconCommand kcPageTitleCommands type="button" label="Reload"><kc-icon-refresh /></button>

@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The frame every app page sits in: the header (logo, search, filter, information bell, sign out), the icon rail (the pages of
- * the app at the top, profile and settings at its foot), the main area for the app's content (usually its router outlet) and the
- * footer. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
+ * The frame every app page sits in: the header (logo, search, the app's own header control, filter, information bell, sign out),
+ * the icon rail (the pages of the app at the top, profile and settings at its foot), the main area for the app's content (usually
+ * its router outlet; its id is KC_FRAME_MAIN_ID) and the footer. An icon of a page that declares an input "selected" gets true while
+ * its page is open; the rail sets --iconStandartColor and --iconSelectedColor, so icons that paint themselves with these tokens
+ * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
  * @param role - Role of the app; it gives the colour and the default logo icon
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
@@ -18,19 +20,42 @@
  * @param footerLinks - Links of the footer, in display order
  * @param showSearch - False on pages without a search (profile, settings)
  * @param searchPlaceholder - Placeholder and accessible name of the search field; empty uses "Search"
- * @param searchValue - Text of the search field; two-way
+ * @param searchValue - Text of the search field; two-way, so (searchValueChange) reports every input
  * @param showFilter - False on pages without a filter; without options no filter shows either
  * @param filterOptions - Choices of the filter pull-down
  * @param filterValue - Chosen value of the filter; two-way
  * @param filterLabel - Accessible name of the filter; empty uses "Filter"
  * @param notificationCount - Number on the bell; 0 shows none
+ * @param notificationProblem - True paints the bell and its number in the error colour
+ * @param notificationPanel - Content of the panel under the bell; its implicit context value closes the panel. Without it the bell
+ * only reports the click
+ * @param notificationsOpen - Whether the panel is open; two-way. Escape and a click outside close it
+ * @param headerSlot - Own control of the shown page in the header, for example a filter menu; null shows none
+ * @param barSpace - True leaves room below the content, so a floating bar covers no page end
+ * @param profilePicture - Address of the profile picture, shown in the rail instead of the user icon; empty, or a picture that
+ * cannot be loaded, shows the icon
+ * @param searchMaxLength - Longest text of the search field; null does not limit it
  * @param searchSubmitted - Enter or the search button, with the text
  * @param notificationsSelected - Click on the bell
  * @param signOutSelected - Click on sign out; asking first is up to the app
  */
-import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, model, output, Type } from '@angular/core';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  model,
+  output,
+  reflectComponentType,
+  signal,
+  TemplateRef,
+  Type,
+  viewChild,
+} from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
 import { KcBarRoleName } from '../bar/kc-bar-role.type';
@@ -42,15 +67,23 @@ import { KcIconUserComponent } from './icons/kc-icon-user.component';
 import { KcFrameFilterOption } from './kc-frame-filter-option.interface';
 import { KcFrameLink } from './kc-frame-link.interface';
 import { KcFramePage } from './kc-frame-page.interface';
-import { KC_FRAME_BADGE_LIMIT, KC_FRAME_FIXED_PAGE } from './kc-frame.constants';
+import {
+  KC_FRAME_BADGE_LIMIT,
+  KC_FRAME_FIXED_PAGE,
+  KC_FRAME_MAIN_ID,
+  KC_FRAME_NOTIFICATIONS_PANEL_ID,
+} from './kc-frame.constants';
 
 const ROOT_PATH = '/';
 const ENTER_KEY = 'Enter';
+const SELECTED_INPUT = 'selected';
 
 @Component({
   selector: 'kc-app-frame',
   imports: [
+    NgbTooltip,
     NgComponentOutlet,
+    NgTemplateOutlet,
     RouterLink,
     RouterLinkActive,
     TranslateModule,
@@ -63,6 +96,7 @@ const ENTER_KEY = 'Enter';
   templateUrl: './kc-app-frame.component.html',
   styleUrl: './kc-app-frame.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:click)': 'closeOnOutsideClick($event)', '(document:keydown.escape)': 'closeNotifications()' },
 })
 export class KcAppFrameComponent {
   readonly role = input.required<KcBarRoleName>();
@@ -85,10 +119,25 @@ export class KcAppFrameComponent {
   readonly signOutBusy = input(false);
   readonly logoPath = input('');
 
+  readonly notificationPanel = input<TemplateRef<unknown> | null>(null);
+  readonly headerSlot = input<TemplateRef<unknown> | null>(null);
+  readonly notificationProblem = input(false);
+  readonly notificationsOpen = model(false);
+  readonly barSpace = input(false);
+  readonly profilePicture = input('');
+  readonly searchMaxLength = input<number | null>(null);
   readonly searchSubmitted = output<string>();
   readonly notificationsSelected = output<void>();
   readonly signOutSelected = output<void>();
 
+  private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
+  private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
+
+  protected readonly mainId = KC_FRAME_MAIN_ID;
+  protected readonly panelId = KC_FRAME_NOTIFICATIONS_PANEL_ID;
+  protected readonly panelContext = { $implicit: (): void => this.closeNotifications() };
+  protected readonly failedPicture = signal('');
+  protected readonly picture = computed(() => (this.profilePicture() === this.failedPicture() ? '' : this.profilePicture()));
   protected readonly fixed = KC_FRAME_FIXED_PAGE;
   protected readonly rootPath = ROOT_PATH;
   protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
@@ -97,6 +146,27 @@ export class KcAppFrameComponent {
     const count = this.notificationCount();
     return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);
   });
+
+  protected iconInputs(icon: Type<unknown>, selected: boolean): Record<string, unknown> {
+    const declared = reflectComponentType(icon)?.inputs.some((entry) => entry.templateName === SELECTED_INPUT) === true;
+    return declared ? { [SELECTED_INPUT]: selected } : {};
+  }
+
+  protected selectNotifications(): void {
+    if (this.notificationPanel()) this.notificationsOpen.update((open) => !open);
+    this.notificationsSelected.emit();
+  }
+
+  protected closeNotifications(): void {
+    if (!this.notificationsOpen()) return;
+    if (this.bellBox()?.nativeElement.contains(document.activeElement)) this.bell()?.nativeElement.focus();
+    this.notificationsOpen.set(false);
+  }
+
+  protected closeOnOutsideClick(event: Event): void {
+    const box = this.bellBox()?.nativeElement;
+    if (box && !event.composedPath().includes(box)) this.notificationsOpen.set(false);
+  }
 
   protected submitOnEnter(event: KeyboardEvent): void {
     if (event.key !== ENTER_KEY || event.isComposing) return;

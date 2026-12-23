@@ -28,7 +28,7 @@ const rootTokens = new Map(
 );
 
 describe('the filled action of a card', () => {
-  const blocks = themeBlocks(read('color-themes.scss'));
+  const blocks = themeBlocks(read('color-themes.scss') + read('kc-role-tokens.scss'));
   const variables = scssVariables(read('colors.scss'));
   const root = new Map([...rootTokens, ...(blocks.get(ROOT_THEME) ?? [])]);
 

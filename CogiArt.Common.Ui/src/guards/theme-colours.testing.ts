@@ -4,11 +4,16 @@
  * Test helpers that read the colour themes (color-themes.scss, colors.scss), resolve a token to its hex colour and compute the WCAG contrast ratio.
  */
 
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
+
+const THEME_FILES: readonly string[] = ['color-themes.scss', 'kc-role-tokens.scss'];
 const MAX_REFERENCE_DEPTH = 10;
 const ROOT_THEME = 'light';
 const NAMED_COLOURS: ReadonlyMap<string, string> = new Map([
   ['white', '#ffffff'],
   ['black', '#000000'],
+  ['red', '#ff0000'],
 ]);
 
 export { ROOT_THEME };
@@ -17,10 +22,17 @@ export type Declarations = ReadonlyMap<string, string>;
 export const declarationsOf = (body: string): Map<string, string> =>
   new Map(Array.from(body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g), (match) => [match[1], match[2].trim()]));
 
+export const readThemes = (styles: string): string =>
+  THEME_FILES.map((file) => join(styles, file))
+    .filter(existsSync)
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+
 export const themeBlocks = (scss: string): Map<string, Declarations> => {
-  const blocks = new Map<string, Declarations>();
+  const blocks = new Map<string, Map<string, string>>();
   for (const match of scss.matchAll(/^:root(?:\[data-theme="([\w-]+)"\])?\s*\{([\s\S]*?)^\}/gm)) {
-    blocks.set(match[1] ?? ROOT_THEME, declarationsOf(match[2]));
+    const theme = match[1] ?? ROOT_THEME;
+    blocks.set(theme, new Map([...(blocks.get(theme) ?? []), ...declarationsOf(match[2])]));
   }
   return blocks;
 };

@@ -1,16 +1,19 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Component, Type } from '@angular/core';
+import { Component, input, Type, viewChild } from '@angular/core';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { NgbConfig } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
 import { KcBarRole, KcBarRoleName } from '../bar';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import {
   KC_FRAME_FIXED_PAGE,
+  KC_FRAME_MAIN_ID,
+  KC_FRAME_NOTIFICATIONS_PANEL_ID,
   KcAppFrameComponent,
   KcFrameFilterOption,
   KcFrameLink,
@@ -43,6 +46,24 @@ class OwnLogoComponent {}
 })
 class HostComponent {
   readonly pages = PAGES;
+}
+
+@Component({ selector: 'kc-frame-selectable-stub', template: '<b [class.is-selected]="selected()">s</b>' })
+class SelectableIconComponent {
+  readonly selected = input(false);
+}
+
+@Component({
+  selector: 'kc-frame-slots-stub',
+  imports: [KcAppFrameComponent],
+  template: `<ng-template #panel let-close><button type="button" class="own-panel-close" (click)="close()">done</button></ng-template>
+    <ng-template #slot><button type="button" class="own-filter">menu</button></ng-template>
+    <kc-app-frame role="listen" [pages]="pages" [notificationPanel]="panel" [headerSlot]="slot" />
+    <p class="outside">outside</p>`,
+})
+class SlotsHostComponent {
+  readonly pages = PAGES;
+  readonly frame = viewChild.required(KcAppFrameComponent);
 }
 
 describe('KcAppFrameComponent', () => {
@@ -83,7 +104,7 @@ describe('KcAppFrameComponent', () => {
     create({ filterOptions: OPTIONS });
 
     expect(header()).toEqual(['kc-frame-logo', 'kc-frame-search', 'kc-frame-filter', 'kc-frame-actions']);
-    expect(Array.from(one('.kc-frame-actions').children).map((child) => child.classList[0])).toEqual(['kc-frame-bell', 'kc-frame-sign-out']);
+    expect(Array.from(one('.kc-frame-actions').children).map((child) => child.classList[0])).toEqual(['kc-frame-bell-box', 'kc-frame-sign-out']);
   });
 
   it('has a header, a navigation, a main area and a footer landmark', () => {
@@ -337,5 +358,214 @@ describe('KcAppFrameComponent', () => {
     expect(all('.kc-frame-nav-foot a').map((link) => link.getAttribute('aria-label'))).toEqual(['Profil', 'Einstellungen']);
     expect(one('.kc-frame-sign-out').getAttribute('aria-label')).toBe('Abmelden');
     expect(KcIconChatComponent).toBeDefined();
+  });
+
+  describe('own header parts', () => {
+    let slots: ComponentFixture<SlotsHostComponent>;
+    let root: HTMLElement;
+    const events: string[] = [];
+
+    const open = (): void => {
+      configure();
+      slots = TestBed.createComponent(SlotsHostComponent);
+      slots.detectChanges();
+      root = slots.nativeElement as HTMLElement;
+      document.body.appendChild(root);
+      events.length = 0;
+      slots.componentInstance.frame().notificationsSelected.subscribe(() => events.push('bell'));
+    };
+    const element = <T extends HTMLElement>(selector: string): T => root.querySelector(selector) as T;
+    const bell = (): HTMLButtonElement => element<HTMLButtonElement>('.kc-frame-bell');
+    const panel = (): HTMLElement | null => root.querySelector<HTMLElement>('.kc-frame-bell-panel');
+    const click = (selector: string): void => {
+      element(selector).click();
+      slots.detectChanges();
+    };
+
+    afterEach(() => root?.remove());
+
+    it('shows the slot of the app between search and actions', () => {
+      open();
+
+      const parts = Array.from(element('header').children).map((child) => child.classList[0]);
+      expect(parts).toEqual(['kc-frame-logo', 'kc-frame-search', 'kc-frame-slot', 'kc-frame-actions']);
+      expect(element('.kc-frame-slot .own-filter')).not.toBeNull();
+    });
+
+    it('opens and closes the panel of the app with the bell and says so', () => {
+      open();
+      expect(panel()).toBeNull();
+      expect(bell().getAttribute('aria-expanded')).toBe('false');
+      expect(bell().getAttribute('aria-controls')).toBeNull();
+
+      click('.kc-frame-bell');
+
+      expect(panel()?.id).toBe(KC_FRAME_NOTIFICATIONS_PANEL_ID);
+      expect(panel()?.getAttribute('role')).toBe('region');
+      expect(panel()?.getAttribute('aria-label')).toBe('Notifications');
+      expect(bell().getAttribute('aria-expanded')).toBe('true');
+      expect(bell().getAttribute('aria-controls')).toBe(KC_FRAME_NOTIFICATIONS_PANEL_ID);
+      expect(events).toEqual(['bell']);
+      click('.kc-frame-bell');
+      expect(panel()).toBeNull();
+    });
+
+    it('closes the panel with Escape and puts the focus from inside it back on the bell', () => {
+      open();
+      click('.kc-frame-bell');
+      element<HTMLButtonElement>('.own-panel-close').focus();
+
+      element('.own-panel-close').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      slots.detectChanges();
+
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(bell());
+    });
+
+    it('closes on a click outside, not on a click inside, and when the panel asks', () => {
+      open();
+      click('.kc-frame-bell');
+      click('.kc-frame-bell-panel');
+      expect(panel()).not.toBeNull();
+
+      click('.outside');
+      expect(panel()).toBeNull();
+
+      click('.kc-frame-bell');
+      click('.own-panel-close');
+      expect(panel()).toBeNull();
+    });
+  });
+
+  it('keeps the bell a plain button without a panel: no expanded state, nothing opens', () => {
+    create();
+
+    one('.kc-frame-bell').click();
+    fixture.detectChanges();
+
+    expect(one('.kc-frame-bell').getAttribute('aria-expanded')).toBeNull();
+    expect(host.querySelector('.kc-frame-bell-panel')).toBeNull();
+    expect(host.querySelector('.kc-frame-slot')).toBeNull();
+  });
+
+  it('keeps the tooltip of the bell when it is told it is open but has no panel', () => {
+    configure();
+    TestBed.inject(NgbConfig).animation = false;
+    fixture = TestBed.createComponent(KcAppFrameComponent);
+    fixture.componentRef.setInput('role', KcBarRole.LISTEN);
+    fixture.componentRef.setInput('pages', PAGES);
+    fixture.componentRef.setInput('notificationsOpen', true);
+    fixture.detectChanges();
+    host = fixture.nativeElement as HTMLElement;
+
+    one('.kc-frame-bell').dispatchEvent(new FocusEvent('focusin'));
+    fixture.detectChanges();
+
+    expect(document.querySelector('ngb-tooltip-window')?.textContent?.trim()).toBe('Notifications');
+    one('.kc-frame-bell').dispatchEvent(new FocusEvent('focusout'));
+    fixture.detectChanges();
+  });
+
+  it('marks the bell while the app reports a problem', () => {
+    create();
+    expect(one('.kc-frame-bell').classList).not.toContain('kc-frame-bell-problem');
+
+    set('notificationProblem', true);
+
+    expect(one('.kc-frame-bell').classList).toContain('kc-frame-bell-problem');
+  });
+
+  it('gives the main area the id the floating bar takes its bounds from, and room below only when asked', () => {
+    create();
+
+    expect(KC_FRAME_MAIN_ID).toBe('main-content');
+    expect(one('main').id).toBe(KC_FRAME_MAIN_ID);
+    expect(one('main').classList).not.toContain('kc-frame-main-bar-space');
+    set('barSpace', true);
+    expect(one('main').classList).toContain('kc-frame-main-bar-space');
+  });
+
+  it('passes "selected" to the icons that take it, following the open page', async () => {
+    create({ pages: [{ id: 'inbox', path: '/inbox', label: 'Inbox', icon: SelectableIconComponent }, PAGES[1]] });
+    const router = TestBed.inject(Router);
+    const marked = (): boolean => host.querySelector('#kc-frame-nav-inbox b')!.classList.contains('is-selected');
+
+    await router.navigateByUrl('/done');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(marked()).toBe(false);
+
+    await router.navigateByUrl('/inbox');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(marked()).toBe(true);
+  });
+
+  it('shows the profile picture instead of the icon, and the icon again when it cannot be loaded', async () => {
+    create({ profilePicture: '/picture?v=1' });
+    const link = (): HTMLElement => one('#kc-frame-nav-profile');
+    const image = (): HTMLImageElement | null => link().querySelector('img');
+
+    expect(image()?.getAttribute('src')).toBe('/picture?v=1');
+    expect(image()?.getAttribute('alt')).toBe('');
+    expect(link().querySelector('kc-icon-user')).toBeNull();
+
+    image()!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(image()).toBeNull();
+    expect(link().querySelector('kc-icon-user')).not.toBeNull();
+
+    set('profilePicture', '/picture?v=2');
+    expect(image()?.getAttribute('src')).toBe('/picture?v=2');
+  });
+
+  it('limits the search only when the app gives a length', () => {
+    create();
+    const field = (): HTMLInputElement => one<HTMLInputElement>('.kc-frame-search input');
+    expect(field().getAttribute('maxlength')).toBeNull();
+
+    set('searchMaxLength', 100);
+
+    expect(field().getAttribute('maxlength')).toBe('100');
+  });
+
+  it.each([
+    ['en', 'Search'],
+    ['de', 'Suche'],
+    ['fr', 'Recherche'],
+    ['it', 'Ricerca'],
+  ])('names the search region with a noun in %s', (language, name) => {
+    create();
+    TestBed.inject(TranslateService).use(language);
+    fixture.detectChanges();
+
+    expect(one('.kc-frame-search').getAttribute('aria-label')).toBe(name);
+  });
+
+  it('shows its tooltips on keyboard focus too, instead of the title attribute', () => {
+    configure();
+    TestBed.inject(NgbConfig).animation = false;
+    fixture = TestBed.createComponent(KcAppFrameComponent);
+    fixture.componentRef.setInput('role', KcBarRole.LISTEN);
+    fixture.componentRef.setInput('pages', PAGES);
+    fixture.componentRef.setInput('logoPath', '/inbox');
+    fixture.detectChanges();
+    host = fixture.nativeElement as HTMLElement;
+    const shown = (): (string | undefined)[] => Array.from(document.querySelectorAll('ngb-tooltip-window'), (window) => window.textContent?.trim());
+
+    for (const selector of ['#kc-frame-nav-inbox', '#kc-frame-nav-settings', '.kc-frame-bell', '.kc-frame-sign-out']) {
+      const target = one(selector);
+      expect(target.getAttribute('title'), selector).toBeNull();
+      target.dispatchEvent(new FocusEvent('focusin'));
+      fixture.detectChanges();
+      expect(shown(), selector).toEqual([target.getAttribute('aria-label')!.split(',')[0]]);
+      target.dispatchEvent(new FocusEvent('focusout'));
+      fixture.detectChanges();
+      expect(shown(), selector).toEqual([]);
+    }
+
+    one('a.kc-frame-logo').dispatchEvent(new FocusEvent('focusin'));
+    fixture.detectChanges();
+    expect(shown()).toEqual(['Start page']);
   });
 });

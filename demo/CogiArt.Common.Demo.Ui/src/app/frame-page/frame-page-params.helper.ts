@@ -10,6 +10,12 @@ import {
   FRAME_PAGE_DEFAULT_ROLE,
   FRAME_PAGE_DEFAULT_THEME,
   FRAME_PAGE_PAGE_PARAM,
+  FRAME_PAGE_PANEL_OPEN,
+  FRAME_PAGE_PANEL_PARAM,
+  FRAME_PAGE_PARTS_ON,
+  FRAME_PAGE_PARTS_PARAM,
+  FRAME_PAGE_PROBLEM_ON,
+  FRAME_PAGE_PROBLEM_PARAM,
   FRAME_PAGE_ROLE_PARAM,
   FRAME_PAGE_THEME_PARAM,
   FRAME_PAGE_THEMES,
@@ -22,5 +28,8 @@ export function parseFramePageParams(search: string): FramePageParams {
     active: query.get(FRAME_PAGE_PAGE_PARAM) === FRAME_PAGE,
     theme: FRAME_PAGE_THEMES.find((theme) => theme === query.get(FRAME_PAGE_THEME_PARAM)) ?? FRAME_PAGE_DEFAULT_THEME,
     role: Object.values(KcBarRole).find((role) => role === query.get(FRAME_PAGE_ROLE_PARAM)) ?? FRAME_PAGE_DEFAULT_ROLE,
+    parts: query.get(FRAME_PAGE_PARTS_PARAM) === FRAME_PAGE_PARTS_ON,
+    panelOpen: query.get(FRAME_PAGE_PANEL_PARAM) === FRAME_PAGE_PANEL_OPEN,
+    problem: query.get(FRAME_PAGE_PROBLEM_PARAM) === FRAME_PAGE_PROBLEM_ON,
   };
 }

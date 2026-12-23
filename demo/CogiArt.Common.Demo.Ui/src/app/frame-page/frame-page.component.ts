@@ -4,9 +4,10 @@
  * The frame page of the demo: the real kc-app-frame with neutral sample pages, filter, count, footer links and content, in the
  * theme and role of the address. Search and filter are hidden on profile and settings, as an app would do. It is the page the
  * screenshot script (npm run frame-gallery) photographs.
- * @param params - The settings read from the address: theme (light or dark) and role
+ * @param params - The settings read from the address: theme (light or dark), role, and whether the own header parts of the frame
+ * (bell panel, header control, picture, room for a bar) show, the panel is open and the bell reports a problem
  */
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -29,6 +30,8 @@ import {
   FRAME_PAGE_NOTES,
   FRAME_PAGE_NOTIFICATION_COUNT,
   FRAME_PAGE_PAGE_TITLES,
+  FRAME_PAGE_PANEL_LINES,
+  FRAME_PAGE_PICTURE,
   FRAME_PAGE_SAMPLES,
   FRAME_PAGE_SECTIONS,
 } from './frame-page.constants';
@@ -72,6 +75,9 @@ export class FramePageComponent {
   protected readonly sharedOpen = signal(true);
   protected readonly ownOpen = signal(true);
   protected readonly count = FRAME_PAGE_NOTIFICATION_COUNT;
+  protected readonly picture = FRAME_PAGE_PICTURE;
+  protected readonly panelLines = FRAME_PAGE_PANEL_LINES;
+  protected readonly panelOpen = linkedSignal(() => this.params().panelOpen);
   protected readonly roleIcon = computed(() => KC_BAR_ROLE_STYLES[this.params().role].icon);
   private readonly path = computed(() => this.url().split(QUERY_START)[0]);
   protected readonly searchable = computed(() => !PAGES_WITHOUT_SEARCH.includes(this.path()));

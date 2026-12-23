@@ -31,7 +31,7 @@ describe('FramePageComponent', () => {
     });
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     fixture = TestBed.createComponent(FramePageComponent);
-    fixture.componentRef.setInput('params', { active: true, theme: 'light', role: 'listen' });
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', role: 'listen', parts: false, panelOpen: false, problem: false });
     fixture.detectChanges();
     host = fixture.nativeElement as HTMLElement;
   });
@@ -83,5 +83,22 @@ describe('FramePageComponent', () => {
       expect(host.querySelector('.kc-frame-search')).toBeNull();
       expect(host.querySelector('.kc-frame-filter')).toBeNull();
     }
+  });
+
+  it('shows the own header parts of the frame when asked: panel, header control, picture and room for a bar', async () => {
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', role: 'listen', parts: true, panelOpen: true, problem: false });
+    await visit('/notes');
+
+    expect(host.querySelector('.kc-frame-bell-panel')).not.toBeNull();
+    expect(host.querySelector('.kc-frame-slot button')).not.toBeNull();
+    expect(host.querySelector('.kc-frame-nav-picture')).not.toBeNull();
+    expect(host.querySelector('.kc-frame-main-bar-space')).not.toBeNull();
+  });
+
+  it('marks the bell with the problem state when asked', async () => {
+    fixture.componentRef.setInput('params', { active: true, theme: 'light', role: 'listen', parts: true, panelOpen: false, problem: true });
+    await visit('/notes');
+
+    expect(host.querySelector('.kc-frame-bell-problem')).not.toBeNull();
   });
 });

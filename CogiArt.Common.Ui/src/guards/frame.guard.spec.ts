@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { contrast, declarationsOf, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
+import { contrast, declarationsOf, readThemes, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STYLES = join(SRC, 'core', 'styles', 'standard-styles');
@@ -18,7 +18,7 @@ const HEADER_BACKGROUND = '--backgroundColorHeaderNav';
 const INACTIVE_ICON = '--colorInactive';
 
 describe('the app frame', () => {
-  const blocks = themeBlocks(readFileSync(join(STYLES, 'color-themes.scss'), 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(join(STYLES, 'colors.scss'), 'utf8'));
   const root = new Map([...declarationsOf(readFileSync(join(STYLES, 'standard-tokens.scss'), 'utf8')), ...(blocks.get(ROOT_THEME) ?? [])]);
   const colour = (name: string, theme: string): string => resolveColour(name, blocks.get(theme) ?? root, root, variables);
@@ -42,6 +42,42 @@ describe('the app frame', () => {
     for (const role of ROLES) {
       expect(contrast(colour('--kcRoleMark' + role, theme), rail), role).toBeGreaterThanOrEqual(Math.max(inactive, NON_TEXT_RATIO));
     }
+  });
+
+  it.each([...blocks.keys()])('keeps the problem bell and its count readable in the %s theme', (theme) => {
+    expect(contrast(colour('--standartRedColor', theme), colour(HEADER_BACKGROUND, theme))).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+    expect(contrast(colour('--alertDangerBackground', theme), colour('--alertDangerText', theme))).toBeGreaterThanOrEqual(TEXT_RATIO);
+  });
+
+  it('paints the count of the problem bell in the danger pair of the theme', () => {
+    expect(stylesheet).toMatch(
+      /\.kc-frame-bell-problem \.kc-frame-badge \{\s*background-color:\s*var\(--alertDangerText\);\s*color:\s*var\(--alertDangerBackground\);/,
+    );
+  });
+
+  it('keeps every role colour in the token file an app with its own global styles can take', () => {
+    const roleFile = declarationsOf(readFileSync(join(STYLES, 'kc-role-tokens.scss'), 'utf8'));
+    for (const role of ROLES) {
+      for (const kind of ['Fill', 'Stripe', 'Mark']) expect(roleFile.has('--kcRole' + kind + role), kind + role).toBe(true);
+    }
+    expect(roleFile.has('--kcRoleFillText')).toBe(true);
+    for (const file of ['standard-tokens.scss', 'color-themes.scss']) {
+      const source = readFileSync(join(STYLES, file), 'utf8');
+      expect(source, file).not.toMatch(/--kcRole(?:Fill|Stripe|Mark)\w*\s*:/);
+      expect(source, file).toContain('@use "kc-role-tokens.scss";');
+    }
+  });
+
+  it('colours the icons of the app in the rail with the inactive and the role colour', () => {
+    expect(stylesheet).toContain('--iconStandartColor: var(--colorInactive);');
+    expect(stylesheet).toContain('--iconSelectedColor: var(--kcFrameMark);');
+  });
+
+  it('keeps the room below the main area high enough for the floating bar', () => {
+    expect(stylesheet).toMatch(
+      /\.kc-frame-main-bar-space\s*\{\s*padding-bottom:\s*calc\(var\(--shellPaddingBlock\) \+ var\(--controlHeight\) \+ 4 \* var\(--spaceMd\)\);/,
+    );
+    expect(stylesheet).toMatch(/\.kc-frame-main\s*\{[^}]*position:\s*relative/);
   });
 
   it('takes the colours of the rail icons from the inactive and the mark token', () => {

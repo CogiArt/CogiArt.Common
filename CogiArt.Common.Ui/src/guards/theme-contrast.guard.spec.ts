@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { THEME_OPTIONS } from '../theme';
-import { contrast, declarationsOf, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
+import { contrast, declarationsOf, readThemes, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
 
 const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'styles', 'standard-styles');
 const THEMES_FILE = join(STYLES, 'color-themes.scss');
@@ -17,6 +17,7 @@ const BACKGROUNDS: readonly string[] = ['--primaryActionColor', '--primaryAction
 const NON_TEXT_MINIMUM_RATIO = 3;
 const CONTROLS_FILE = join(STYLES, 'standard-controls.scss');
 const TOKENS_FILE = join(STYLES, 'standard-tokens.scss');
+const ROLE_TOKENS_FILE = join(STYLES, 'kc-role-tokens.scss');
 const FIELD_BACKGROUND = '--standartTextBackground';
 const CARD_BACKGROUND = '--backgroundColorCard';
 const HOVER_BACKGROUND = '--backgroundColorHover';
@@ -48,7 +49,7 @@ describe('the native controls follow a dark theme', () => {
 });
 
 describe('contrast of the primary action colours in every theme', () => {
-  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
   const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
 
@@ -81,7 +82,7 @@ describe('contrast of the primary action colours in every theme', () => {
 });
 
 describe('the form fields stay visible in every theme (WCAG 1.4.11, 3:1 for non-text parts)', () => {
-  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
   const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
   const controls = readFileSync(CONTROLS_FILE, 'utf8');
@@ -120,13 +121,13 @@ describe('the form fields stay visible in every theme (WCAG 1.4.11, 3:1 for non-
 });
 
 describe('the role stripes of the bar stay visible in every theme (WCAG 1.4.11, 3:1 against the card and the hover background of the circle)', () => {
-  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
   const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
   const root = new Map([...tokens, ...(blocks.get(ROOT_THEME) ?? new Map<string, string>())]);
 
-  it('declares the three stripe tokens as aliases in the root tokens', () => {
-    expect(ROLE_STRIPES.filter((name) => !tokens.has(name))).toEqual([]);
+  it('declares the three stripe tokens as aliases in the root role tokens', () => {
+    expect(ROLE_STRIPES.filter((name) => !declarationsOf(readFileSync(ROLE_TOKENS_FILE, 'utf8')).has(name))).toEqual([]);
   });
 
   for (const { value: theme } of THEME_OPTIONS) {
@@ -151,7 +152,7 @@ describe('the role stripes of the bar stay visible in every theme (WCAG 1.4.11, 
 });
 
 describe('the pill field of the bar stays readable and visible in every theme', () => {
-  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
   const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
   const root = new Map([...tokens, ...(blocks.get(ROOT_THEME) ?? new Map<string, string>())]);

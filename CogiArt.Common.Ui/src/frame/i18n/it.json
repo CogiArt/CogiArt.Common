@@ -9,6 +9,7 @@
   "frame.notifications-count": "Notifiche, {{count}} nuove",
   "frame.profile": "Profilo",
   "frame.search": "Cerca",
+  "frame.search-region": "Ricerca",
   "frame.sections-all-apps": "Per tutte le app",
   "frame.sections-failed": "Impossibile aprire {{name}}. Riprova.",
   "frame.sections-failed-unavailable": "Impossibile aprire {{name}} perché non risponde.",

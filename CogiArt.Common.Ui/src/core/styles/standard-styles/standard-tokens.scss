@@ -3,6 +3,8 @@
 /// border-radius, border width, outline, box-shadow, font-size and colour from a custom property. The font sizes live in
 /// typography.scss and the colours in color-themes.scss. The scale, the mapping of old literals and the migration packages are
 /// described in docs/style-tokens.md; the guard src/app/style-tokens-only.guard.spec.ts enforces the rule.
+@use "kc-role-tokens.scss";
+
 :root {
   --qrCodeLight: #ffffff;
   --qrCodeDark: #000000;
@@ -17,16 +19,6 @@
   --space4xl: 32px;
   --space5xl: 40px;
   --space6xl: 48px;
-  --kcRoleMarkListen: var(--kcRoleFillListen);
-  --kcRoleStripeListen: var(--standartTealColor);
-  --kcRoleMarkWrite: var(--kcRoleFillWrite);
-  --kcRoleStripeWrite: var(--standartPurpleColor);
-  --kcRoleMarkConduct: var(--kcRoleFillConduct);
-  --kcRoleStripeConduct: var(--standartBlueColor);
-  --kcRoleFillListen: #0e6e6b;
-  --kcRoleFillWrite: #6d4fb8;
-  --kcRoleFillConduct: #2f5fd0;
-  --kcRoleFillText: #ffffff;
   --kcRoleIconSize: 28px;
   --kcRoleIconStroke: 2;
   --kcRoleIconEarScale: 1.35;

@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { contrast, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
+import { contrast, readThemes, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
 
 const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STYLES = join(SRC_ROOT, 'core', 'styles', 'standard-styles');
@@ -37,7 +37,7 @@ const sourceFiles = (folder: string): string[] =>
   });
 
 describe('text contrast of the colour themes (shared guard)', () => {
-  const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
+  const blocks = themeBlocks(readThemes(STYLES));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
   const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
   const ratiosOf = (token: string, theme: string): number[] => {
