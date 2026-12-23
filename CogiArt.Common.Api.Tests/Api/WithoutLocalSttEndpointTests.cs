@@ -65,6 +65,16 @@ public class WithoutLocalSttEndpointTests
     }
 
     [Test]
+    public async Task The_status_says_no_local_service_until_the_owner_switches_speech_off()
+    {
+        (await ReadAsync("/api/speech/status")).GetProperty("reason").GetString().ShouldBe("NoLocalService");
+
+        (await _host.Client.PutAsJsonAsync("/api/speech/settings", new { engine = "None" })).EnsureSuccessStatusCode();
+
+        (await ReadAsync("/api/speech/status")).GetProperty("reason").GetString().ShouldBe("NotConfigured");
+    }
+
+    [Test]
     public async Task The_voice_is_not_available()
     {
         var voice = await ReadAsync("/api/speech/voice");

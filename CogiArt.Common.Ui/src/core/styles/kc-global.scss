@@ -2,7 +2,7 @@
 // first in its angular.json "styles" and adds its own fonts; includePaths must contain core/styles/standard-styles.
 
 @use "bootstrap" as bootstrap;
-@use "@fortawesome/fontawesome-svg-core/styles";
+@use "standard-styles/kc-icons.scss";
 @use "standard-styles/standard-tokens.scss";
 @use "standard-styles/typography.scss";
 @use "standard-styles/color-themes.scss";

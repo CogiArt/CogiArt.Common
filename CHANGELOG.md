@@ -7,9 +7,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - `kc-app-frame`: `role` is optional; without it the frame is neutral (no role colour, no app icon).
 - `parseShellMessage`: narrow `KcShellRole.role` with `isKcShellAppRole` before using it as a bar role. It keeps a roles entry of an app this version does not know, so its reported name can be shown (`KcShellRole.role` is any string).
 - `kc-bar`: new input `showSend` (default true); `showConversation` hides the conversation button.
-- `kc-app-link-source-card`: new input `showCodeInput` (default true).
-- Font Awesome writes no style element any more (`autoAddCss` off); its rules are part of `kc-global.scss`. An app that does not load `kc-global.scss` must load them itself.
+- `kc-setup-card`: new input `hideLinkSetupCode` (default false): no field for a code from the setup link until a call is refused.
+- `SpeechInputController.choiceNeeded` (fakes need it): without a local service and nothing chosen the microphone leads to the settings, also from a task field (`consent`, `noLocalService` of the hint).
+- `GET api/speech/status`: without a local service the reason is `NoLocalService` while nothing is chosen and `NotConfigured` once the owner switched speech off; `cloudConsentNeeded` is true only when the recognition waits.
+- Existing linked apps: cloud correction stops until the owner agrees to its provider and host.
+- `CloudSpeechProviders.EffectiveRecognitionModelAsync` is removed.
+- Font Awesome writes no style element any more (`autoAddCss` off); its rules are part of `kc-global.scss` and `kc-adopt.scss`. An app that does not load `kc-global.scss` must load them itself.
 - The file button follows the theme.
+- `kc-global.scss` and `kc-adopt.scss` carry the icon rules themselves (`kc-icons.scss`, copied from Font Awesome); no package path is needed.
 - A fake of `SpeechInputController` in an app's tests needs `consentNeeded`.
 
 ## Unreleased (cloud use: provider and host, nothing by itself)

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component, signal, Provider } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Provider } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -48,12 +48,10 @@ const FRESH = { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sig
   selector: 'kc-source-card-host',
   imports: [KcAppLinkSourceCardComponent],
   providers: [LlmSettingsPageService],
-  template: '<kc-app-link-source-card [showCodeInput]="codeShown()" />',
+  template: '<kc-app-link-source-card />',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-class HostComponent {
-  readonly codeShown = signal(true);
-}
+class HostComponent {}
 
 const SOURCE_I18N = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'i18n');
 
@@ -131,16 +129,6 @@ describe('KcAppLinkSourceCardComponent', () => {
   });
 
   describe('not linked', () => {
-    it('offers no code field where the app switches it off', async () => {
-      await create();
-
-      (fixture.componentInstance as HostComponent).codeShown.set(false);
-      await settle(fixture);
-
-      expect(byId('kc-app-link-code-input')).toBeNull();
-      expect(byId('kc-app-link-connect')).toBeNull();
-    });
-
     it('offers the code field as a secret and asks no refresh or preview', async () => {
       await create();
 

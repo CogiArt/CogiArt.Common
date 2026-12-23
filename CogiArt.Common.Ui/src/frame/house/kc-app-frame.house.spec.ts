@@ -247,6 +247,16 @@ describe('the frame with a house', () => {
       expect(host.querySelector('kc-settings-outline')).toBeNull();
     });
 
+    it('names a fifth app it does not know, over its sections', async () => {
+      await setup(withHouse(), { plain: true, pages: [] });
+      await go('/settings');
+      shell.post({ kc: 2, type: 'roles', self: 'home', roles: [{ role: 'dance', name: 'Delta', state: 'answers', handover: false }] });
+      shell.post({ kc: 2, type: 'nav', role: 'dance', page: 'settings', items: [{ id: 'steps', label: 'Steps', icon: 'settings', group: 'settings' }] });
+      await settle();
+
+      expect(host.querySelector('kc-settings-outline')?.textContent).toContain('Delta');
+    });
+
     it('shows in the house the common points and the sections of the front app, which lead back to it', async () => {
       await setup(withHouse(), { plain: true, pages: [] });
       await go('/settings');

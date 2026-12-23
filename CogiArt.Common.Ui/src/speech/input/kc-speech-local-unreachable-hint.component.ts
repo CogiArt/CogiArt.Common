@@ -6,6 +6,7 @@
  * the app's KC_SPEECH_SETTINGS_OPENER it offers a "Choose model" button that calls it, without it the hint is text only.
  * The same hint says that speech input needs the permission of the owner (a shared cloud service), and leads to the settings.
  * @param consent - True shows that text instead (default false)
+ * @param noLocalService - True says that there is no local service and leads to the settings (default false)
  * @param singleLine - True draws the hint as one line that never wraps: the text is shortened with an ellipsis (full text in its title),
  *   the button stays whole (default false, a paragraph)
  * @param compact - True shows only the button of that line; the text stays for screen readers and in the button's title. A bar
@@ -53,6 +54,10 @@ export class KcSpeechLocalUnreachableHintComponent {
   readonly compact = input(false, { transform: booleanAttribute });
   protected readonly openSettings = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true });
   readonly consent = input(false, { transform: booleanAttribute });
-  protected readonly textKey = computed(() => (this.consent() ? SpeechConsentKeys.NEEDED : SpeechErrorKeys.LOCAL_UNREACHABLE));
+  readonly noLocalService = input(false, { transform: booleanAttribute });
+  protected readonly textKey = computed(() => {
+    if (this.consent()) return SpeechConsentKeys.NEEDED;
+    return this.noLocalService() ? SpeechErrorKeys.NO_LOCAL_SERVICE : SpeechErrorKeys.LOCAL_UNREACHABLE;
+  });
   protected readonly chooseKey = computed(() => (this.consent() ? SpeechConsentKeys.OPEN : LocalUnreachableKeys.CHOOSE_MODEL));
 }

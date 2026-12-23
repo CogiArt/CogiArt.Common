@@ -146,7 +146,7 @@ export class KcBarComponent {
   });
   protected readonly microphoneShown = computed(() => this.speech() !== null);
   protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
-  protected readonly hintShown = computed(() => this.ownSpeechMessage() && (this.speech()?.localUnreachable() === true || this.speech()?.consentNeeded() === true));
+  protected readonly hintShown = computed(() => this.ownSpeechMessage() && (this.speech()?.localUnreachable() === true || this.speech()?.consentNeeded() === true || this.speech()?.choiceNeeded() === true));
   private readonly shellHost = inject(KcShellHostService);
   private readonly handOver = inject(KcHandOverService);
   private readonly bridge = inject(KcShellBridgeService);

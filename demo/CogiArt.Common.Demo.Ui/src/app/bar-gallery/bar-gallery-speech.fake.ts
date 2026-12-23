@@ -20,6 +20,7 @@ export function createBarGallerySpeech(unreachable: boolean): SpeechInputControl
     messageParams: signal<Readonly<Record<string, string>>>({}),
     localUnreachable: signal(unreachable),
     consentNeeded: signal(false),
+    choiceNeeded: signal(false),
     listening: signal(false),
     uncorrected: signal(false),
     transcripts: new Subject(),

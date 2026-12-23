@@ -87,6 +87,7 @@ describe('KcHandOverService', () => {
       available: signal(true),
       localUnreachable: signal(false),
       consentNeeded: signal(false),
+      choiceNeeded: signal(false),
       talkMode: signal(false),
       talkModeOffered: true,
       listening: signal(false),

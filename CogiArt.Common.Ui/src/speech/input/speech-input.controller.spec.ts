@@ -185,6 +185,16 @@ describe('SpeechInputController', () => {
     expect(microphone.consentNeeded()).toBe(false);
   });
 
+  it('says that a service has to be chosen when there is no local one and nothing else is in the way', () => {
+    microphone.refresh();
+    statusAnswer.next({ ...READY, ready: false, reason: 'NoLocalService' });
+    expect(microphone.choiceNeeded()).toBe(true);
+
+    microphone.refresh();
+    statusAnswer.next({ ...READY, ready: false, reason: 'NotConfigured' });
+    expect(microphone.choiceNeeded()).toBe(false);
+  });
+
   describe('when the shell folds the bar', () => {
     const fold = (): void => folded.forEach((listener) => listener({ type: 'folded' }));
 

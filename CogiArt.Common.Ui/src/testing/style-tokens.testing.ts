@@ -39,6 +39,9 @@ export const GLOBAL_CUSTOM_PROPERTY_FILES: readonly string[] = [
   'src/core/styles/standard-styles/standard-bootstrap-accents.scss',
 ];
 
+// Third-party rules copied unchanged; font-awesome-rules are checked against the installed package instead.
+export const COPIED_STYLE_FILES: readonly string[] = ['src/core/styles/standard-styles/kc-icons.scss'];
+
 export const FOREIGN_CUSTOM_PROPERTIES: readonly ForeignCustomProperty[] = [];
 
 export interface NamedStyleException {
@@ -239,7 +242,7 @@ function violationCount(file: string, source: string): number {
 export function scanStyleTokenFiles(uiRoot: string): string[] {
   return STYLE_SCANNED_ROOTS.flatMap((root) => collectFiles(join(uiRoot, root), isScannedFile, BUILD_OUTPUT_FOLDERS))
     .map((path) => toPosix(relative(uiRoot, path)))
-    .filter((file) => !file.startsWith(TEST_SUPPORT_FOLDER) && !TOKEN_DEFINITION_FILES.includes(file))
+    .filter((file) => !file.startsWith(TEST_SUPPORT_FOLDER) && !TOKEN_DEFINITION_FILES.includes(file) && !COPIED_STYLE_FILES.includes(file))
     .sort();
 }
 

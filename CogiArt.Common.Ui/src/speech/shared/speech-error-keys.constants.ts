@@ -4,6 +4,7 @@ export const SpeechErrorKeys = {
   NOT_CONFIGURED: 'speech.error.not-configured',
   BUSY: 'speech.error.busy',
   UNREACHABLE: 'speech.error.unreachable',
+  NO_LOCAL_SERVICE: 'speech.status.no-local-service',
   LOCAL_UNREACHABLE: 'speech.error.local-unreachable',
   REFUSED: 'speech.error.refused',
   BAD_ANSWER: 'speech.error.bad-answer',

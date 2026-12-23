@@ -9,7 +9,7 @@
  * is not typed input, only a code that was changed and is not empty counts as unsaved.
  */
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
@@ -34,6 +34,9 @@ import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved
 })
 export class KcSetupCardComponent implements OnInit {
   readonly done = output<void>();
+  /** True shows no field for a code that came with the setup link, until the API refuses a call. */
+  readonly hideLinkSetupCode = input(false);
+  private readonly refusedOnce = signal(false);
   protected readonly setupCode = signal('');
   protected readonly password = signal('');
   protected readonly repeat = signal('');
@@ -51,6 +54,10 @@ export class KcSetupCardComponent implements OnInit {
   protected readonly state = this.session.state;
   protected readonly needsSetupCode = computed(() => this.state()?.setupCodeRequired === true);
   protected readonly needsAuthenticator = computed(() => this.state()?.secondFactorRequired === true);
+
+  protected readonly setupCodeHidden = computed(
+    () => this.hideLinkSetupCode() && !this.refusedOnce() && this.linkCode() !== '' && this.setupCode() === this.linkCode(),
+  );
 
   constructor() {
     kcReportUnsavedInput({
@@ -143,6 +150,7 @@ export class KcSetupCardComponent implements OnInit {
       .subscribe({
         next: onSuccess,
         error: (error: unknown) => {
+          this.refusedOnce.set(true);
           const text = authErrorText(authFailure(error));
           const min = this.state()?.passwordMinLength ?? 0;
           const max = this.state()?.passwordMaxLength ?? 0;

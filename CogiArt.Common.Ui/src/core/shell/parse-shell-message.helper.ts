@@ -103,7 +103,7 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     case KcShellMessageType.NAV: {
       const { items } = data;
       if ((page !== KcShellPage.SETTINGS && page !== KcShellPage.PROFILE) || !Array.isArray(items)) return null;
-      return { type, role: roleOrNull(role), page, items: items.map(kcShellNavItem).filter((item): item is KcShellNavItem => item !== null) };
+      return { type, role: isId(role) && role !== KC_SHELL_HOME ? role : null, page, items: items.map(kcShellNavItem).filter((item): item is KcShellNavItem => item !== null) };
     }
     case KcShellMessageType.NAV_OPEN:
       return typeof id === 'string' && KC_SHELL_NAV_NAME_PATTERN.test(id) ? { type, id } : null;

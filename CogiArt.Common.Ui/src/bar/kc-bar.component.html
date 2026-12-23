@@ -70,7 +70,7 @@
     }
   }
   @if (hintLine()) {
-    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
+    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
   }
   <ng-content select="[kcBarSegments]" />
   <ng-content />
@@ -102,7 +102,7 @@
       </button>
       @if (hintShown() && !hintLine()) {
         <div class="kc-bar-speech-hint" [class.kc-bar-speech-hint-open]="hintOpen()" [id]="hintId">
-          <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" />
+          <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" />
         </div>
       }
     </span>

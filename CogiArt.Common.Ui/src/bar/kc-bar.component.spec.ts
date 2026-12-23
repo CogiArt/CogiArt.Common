@@ -699,6 +699,7 @@ function fakeSpeech() {
     messageParams: signal<Readonly<Record<string, string>>>({}),
     localUnreachable: signal(false),
     consentNeeded: signal(false),
+    choiceNeeded: signal(false),
     listening: signal(false),
     uncorrected: signal(false),
     transcripts: new Subject<RecognisedSpeech>(),
@@ -1089,6 +1090,18 @@ describe('KcBarComponent microphone', () => {
     settle();
 
     expect(part('kc-speech-local-unreachable-hint')?.textContent).toContain('permission');
+  });
+
+  it('says on the microphone that a service has to be chosen where there is no local one', () => {
+    const { part, fake, settle } = setup();
+    fake.available.set(false);
+    fake.choiceNeeded.set(true);
+    settle();
+
+    (part('.kc-bar-microphone') as HTMLButtonElement).click();
+    settle();
+
+    expect(part('kc-speech-local-unreachable-hint')?.textContent).toContain('local speech service');
   });
 
   it('keeps its own hint next to status lines the app projects', () => {

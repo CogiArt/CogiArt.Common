@@ -3,6 +3,7 @@
 /// of kc-shared-looks.scss. Of the app's tokens only the role colours change: kc-role-tokens.scss sets the role stripes (and fills) of
 /// every theme. Beside them it adds the one token the frame needs beyond the usual app set. The app takes its own copies of these
 /// partials out, also the ones a component includes.
+@use "kc-icons.scss";
 @use "kc-role-tokens.scss";
 @use "kc-action-tokens.scss";
 @use "standard-search-input.scss";

@@ -13,8 +13,9 @@ describe('the navigation messages of the shell', () => {
     expect(parseShellMessage(data)).toEqual({ type: 'nav', role: 'write', page: 'settings', items: [item] });
   });
 
-  it('keeps the message when it does not know the front app, and drops one without a list or a page', () => {
-    expect(parseShellMessage({ kc: 2, type: 'nav', role: 'dance', page: 'profile', items: [] })).toEqual({ type: 'nav', role: null, page: 'profile', items: [] });
+  it('keeps the role of a front app it does not know, and drops one without a list or a page', () => {
+    expect(parseShellMessage({ kc: 2, type: 'nav', role: 'dance', page: 'profile', items: [] })).toEqual({ type: 'nav', role: 'dance', page: 'profile', items: [] });
+    expect(parseShellMessage({ kc: 2, type: 'nav', role: 'home', page: 'profile', items: [] })).toEqual({ type: 'nav', role: null, page: 'profile', items: [] });
     expect(parseShellMessage({ kc: 2, type: 'nav', role: 'write', page: 'other', items: [] })).toBeNull();
     expect(parseShellMessage({ kc: 2, type: 'nav', role: 'write', page: 'settings' })).toBeNull();
   });

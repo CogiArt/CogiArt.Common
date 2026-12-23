@@ -37,16 +37,16 @@ public sealed class SpeechStatusService(
     public async Task<SpeechStatus> GetAsync(CancellationToken cancellationToken)
     {
         var stored = await repository.FindAsync(cancellationToken);
-        var status = await StatusOfAsync(target.Resolve(stored), cancellationToken);
-        var waiting = consent is not null && (await consent.PendingAsync(cancellationToken)).Count > 0;
+        var status = await StatusOfAsync(target.Resolve(stored), stored?.Engine == SpeechEngine.None, cancellationToken);
+        var waiting = consent is not null && (await consent.PendingAsync(cancellationToken)).Any(question => question.Kind == SpeechCloudKinds.Recognition);
         return status with { PauseMs = stored?.SpeechPauseMs, CloudConsentNeeded = waiting };
     }
 
-    private async Task<SpeechStatus> StatusOfAsync(EffectiveSpeechSettings settings, CancellationToken cancellationToken)
+    private async Task<SpeechStatus> StatusOfAsync(EffectiveSpeechSettings settings, bool switchedOff, CancellationToken cancellationToken)
     {
         if (settings.Engine != SpeechEngine.LocalStt)
         {
-            var missing = !target.LocalAvailable
+            var missing = (!target.LocalAvailable && !switchedOff)
                 || (await shared.ReadAsync(cancellationToken) is { } fromSource && shared.LocalServiceMissing(fromSource));
             return new SpeechStatus(
                 settings.Engine, false, missing ? SpeechFailureKind.NoLocalService : SpeechFailureKind.NotConfigured,

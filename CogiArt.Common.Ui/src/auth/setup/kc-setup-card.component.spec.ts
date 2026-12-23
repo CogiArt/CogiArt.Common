@@ -46,6 +46,28 @@ describe('KcSetupCardComponent', () => {
     await settle(fixture);
   };
 
+  it('hides the code that came with the link where the app asks for it, and shows it again after a refusal', async () => {
+    history.replaceState(null, '', '/#code=LINK-CODE');
+    await create(SERVER_SETUP);
+    fixture.componentRef.setInput('hideLinkSetupCode', true);
+    await settle(fixture);
+    expect(field('kc-setup-code')).toBeNull();
+
+    await click('kc-setup-start-authenticator');
+    http.expectOne(() => true).flush(null, { status: 403, statusText: 'Forbidden' });
+    await settle(fixture);
+
+    expect(field('kc-setup-code')).not.toBeNull();
+  });
+
+  it('keeps the code field for a code that did not come with a link', async () => {
+    await create(SERVER_SETUP);
+    fixture.componentRef.setInput('hideLinkSetupCode', true);
+    await settle(fixture);
+
+    expect(field('kc-setup-code')).not.toBeNull();
+  });
+
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();

@@ -3,7 +3,7 @@
 import { KcShellNavItem, KcShellRoleName } from '../../core';
 
 export interface KcHouseFront {
-  readonly role: KcShellRoleName | null;
+  readonly role: KcShellRoleName | (string & {}) | null;
   readonly page: 'settings' | 'profile';
   readonly items: readonly KcShellNavItem[];
   /** The front app's settings sections: the second group of the settings page. */

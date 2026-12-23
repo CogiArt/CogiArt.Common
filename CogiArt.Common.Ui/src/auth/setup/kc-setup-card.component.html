@@ -9,7 +9,7 @@
     } @else {
       <p class="intro" id="kc-setup-intro">{{ 'auth.setup.intro' | translate }}</p>
       <form id="kc-setup" (submit)="$event.preventDefault(); submit()">
-        @if (needsSetupCode()) {
+        @if (needsSetupCode() && !setupCodeHidden()) {
           <div class="field">
             <label class="form-label" for="kc-setup-code">{{ 'auth.setup.setup-code' | translate }}</label>
             <input
