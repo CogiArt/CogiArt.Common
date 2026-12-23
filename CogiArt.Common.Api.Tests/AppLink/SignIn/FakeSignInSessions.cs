@@ -39,4 +39,10 @@ internal sealed class FakeSignInSessions : ISignInSourceSessions
 
     public Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>
         Task.FromResult(SignedOutEverywhereUtc);
+
+    public Task MoveSignedOutEverywhereAsync(DateTime occurredUtc, CancellationToken cancellationToken)
+    {
+        SignedOutEverywhereUtc = occurredUtc;
+        return Task.CompletedTask;
+    }
 }

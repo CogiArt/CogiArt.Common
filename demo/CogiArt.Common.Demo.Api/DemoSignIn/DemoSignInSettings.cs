@@ -14,6 +14,5 @@ public static class DemoSignInSettings
     public const string SourceCookie = "kc_demo_source_owner_session";
     public const string LinkedCookie = "kc_demo_linked_owner_session";
     public const string LinkSecretPurpose = "CogiArt.Common.Demo.SignIn.Link.v1";
-    public const string GrantRoute = "api/demo/sign-in/grant";
     public const string SignOutEverywhereRoute = "api/demo/sign-in/sign-out-everywhere";
 }

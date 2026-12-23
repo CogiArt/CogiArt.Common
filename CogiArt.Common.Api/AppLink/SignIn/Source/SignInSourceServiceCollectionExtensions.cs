@@ -20,6 +20,8 @@ public static class SignInSourceServiceCollectionExtensions
         services.TryAddScoped<ISignInLinkRight, AllowedSectionSignInRight>();
         services.AddScoped<ISignInApprovalRepository, SignInApprovalRepository<TContext>>();
         services.AddScoped<SignInSourceService>();
+        services.AddScoped<ISignInRightRepository, SignInRightRepository<TContext>>();
+        services.AddScoped<SignInRightService>();
         return services;
     }
 }

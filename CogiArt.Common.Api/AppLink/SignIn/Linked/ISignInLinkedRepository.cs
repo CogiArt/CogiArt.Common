@@ -9,6 +9,9 @@ public interface ISignInLinkedRepository
 
     Task<SignInDerivedSession?> FindSessionAsync(Guid sessionId, CancellationToken cancellationToken);
 
+    /// <returns>Those of these attempts a session was opened from</returns>
+    Task<List<Guid>> ListOpenedAttemptsAsync(IReadOnlyCollection<Guid> attemptIds, CancellationToken cancellationToken);
+
     Task<SignInDerivedSession?> FindSessionByAttemptAsync(Guid attemptId, CancellationToken cancellationToken);
 
     /// <summary>Claims the next question of a derived session in one conditional statement.</summary>

@@ -20,6 +20,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <param name="source">The source's sign-in routes</param>
 /// <param name="sessions">The owner sessions</param>
 /// <param name="attempts">The open attempts</param>
+/// <param name="uses">The sessions used since the last question</param>
 /// <param name="protector">Protects the session reference</param>
 /// <param name="options">The hosting mode, for the attempt cookies</param>
 /// <param name="time">The clock</param>
@@ -30,6 +31,7 @@ public sealed class SignInSessionKeeper(
     SignInSourceClient source,
     IOwnerSessionRepository sessions,
     SignInAttemptStore attempts,
+    SignInUseStore uses,
     AppLinkSecretProtector protector,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
@@ -37,7 +39,7 @@ public sealed class SignInSessionKeeper(
 {
     private static readonly TimeSpan SignOffRetention = TimeSpan.FromDays(OwnerSessionDefaults.AbsoluteDays);
 
-    public async Task<bool> HoldsAsync(ValidatedOwnerSession session, CancellationToken cancellationToken)
+    public async Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken)
     {
         var link = await links.ReadAsync(cancellationToken);
         if (await ApplyRevocationAsync(link, cancellationToken))
@@ -47,10 +49,15 @@ public sealed class SignInSessionKeeper(
 
         var row = await rows.FindSessionAsync(session.Id, cancellationToken);
         var now = Now();
-        if (row is not null && !Holds(row, link, now))
+        if (row is null ? session.AuthMethod == OwnerAuthMethod.Linked : !Holds(row, link, now))
         {
             await sessions.RevokeAsync(session.Id, now);
             return false;
+        }
+
+        if (row is not null && !KcBackgroundRequest.IsMarked(context))
+        {
+            uses.Mark(session.Id);
         }
 
         if (await UsableAsync(link, cancellationToken) is not { } active || !await ClaimAsync(row, now))
@@ -70,7 +77,7 @@ public sealed class SignInSessionKeeper(
             new SignInStatusRequest
             {
                 AttemptId = row?.AttemptId ?? Guid.NewGuid(), Kind = SignInKinds.Text(row?.Kind ?? SignInKind.Open),
-                SessionReference = reference, Used = row is not null,
+                SessionReference = reference, Used = row is not null && uses.Take(session.Id),
             },
             row?.Kind ?? SignInKind.Open);
         await ApplyAsync(active.LinkId, row, call);
@@ -137,7 +144,7 @@ public sealed class SignInSessionKeeper(
         {
             var reference = Reference(signOff.ProtectedReference);
             if (link?.LinkId == signOff.LinkId && reference is not null
-                && SignInLimits.IsWithin(signOff.CreatedUtc, Now(), SignOffRetention))
+                && Now() - signOff.CreatedUtc < SignOffRetention)
             {
                 var call = await source.SignOffAsync(
                     link,
@@ -171,14 +178,23 @@ public sealed class SignInSessionKeeper(
     /// <summary>The link was revoked: every session ends, also those signed in with the own password.</summary>
     public async Task LinkRevokedAsync(Guid linkId)
     {
-        if ((await rows.ReadMarkAsync(CancellationToken.None))?.RevokedLinkId == linkId)
+        if (await IsRevocationAppliedAsync(linkId))
         {
             return;
         }
 
-        await sessions.RevokeOthersAsync(null, Now());
-        await rows.MarkRevocationAppliedAsync(linkId);
         attempts.Clear();
+        using (await attempts.EnterAsync(CancellationToken.None))
+        {
+            if (await IsRevocationAppliedAsync(linkId))
+            {
+                return;
+            }
+
+            await sessions.RevokeOthersAsync(null, Now());
+            await rows.MarkRevocationAppliedAsync(linkId);
+        }
+
         logger.LogWarning("The link was revoked at the source; every session ended");
     }
 
@@ -215,6 +231,32 @@ public sealed class SignInSessionKeeper(
             await rows.EndOpenedUntilAsync(now - since, now);
         }
     }
+
+    /// <summary>
+    /// Deletes the attempt cookies that lead to nothing any more: no open attempt and no session opened from it. The others stay, so a
+    /// second window keeps its attempt and a sign-out still reaches a session whose finish answer is under way.
+    /// </summary>
+    public async Task DropStaleCookiesAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var mode = options.Value.Hosting.Mode;
+        var gone = SignInAttemptCookie.Held(context, mode)
+            .Select(held => held.AttemptId)
+            .Where(attemptId => attempts.Find(attemptId, Now()) is null)
+            .ToList();
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
+        var opened = await rows.ListOpenedAttemptsAsync(gone, cancellationToken);
+        foreach (var attemptId in gone.Except(opened))
+        {
+            SignInAttemptCookie.Delete(context, mode, attemptId);
+        }
+    }
+
+    private async Task<bool> IsRevocationAppliedAsync(Guid linkId) =>
+        (await rows.ReadMarkAsync(CancellationToken.None))?.RevokedLinkId == linkId;
 
     private async Task<bool> ApplyRevocationAsync(AppLinkSource? link, CancellationToken cancellationToken)
     {

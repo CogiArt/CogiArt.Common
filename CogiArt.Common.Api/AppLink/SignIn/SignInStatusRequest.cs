@@ -5,8 +5,8 @@ using System.ComponentModel.DataAnnotations;
 namespace CogiArt.Common.Api.AppLink.SignIn;
 
 /// <summary>
-/// The body of a status question. For a session that did not come from the source the attempt id is empty, the kind open and the
-/// session reference null; the answer then tells only whether the link holds and when the owner signed out everywhere.
+/// The body of a status question. For a session that did not come from the source the attempt id is a fresh random one, the kind
+/// open and the session reference null; the answer then tells only whether the link holds and when the owner signed out everywhere.
 /// </summary>
 public sealed class SignInStatusRequest
 {

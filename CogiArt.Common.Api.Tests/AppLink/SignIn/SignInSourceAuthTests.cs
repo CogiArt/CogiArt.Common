@@ -3,9 +3,12 @@
 using Shouldly;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
+using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
@@ -45,7 +48,11 @@ public sealed class SignInSourceAuthTests
                 services.AddScoped(provider => new SignInSourceTestDbContextAccessor(provider.GetRequiredService<SignInAuthSourceTestDbContext>()));
                 services.AddCogiArtCommonSignInSource<SignInAuthSourceTestDbContext>();
             },
-            map: app => app.MapCogiArtCommonSignInSource((_, _) => { }));
+            map: app =>
+            {
+                app.MapCogiArtCommonSignInSource((_, _) => { });
+                app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
+            });
         _cookie = await _host.SetUpOwnerAsync();
         _link = await SignInTestLink.CreateAsync(_host.App);
     }
@@ -106,6 +113,113 @@ public sealed class SignInSourceAuthTests
         status.SinceSignOutEverywhere.ShouldNotBeNull().ShouldBe(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(1));
         using var after = await _host.GetAsync("/api/session/events", _cookie);
         after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task Giving_and_taking_the_right_changes_this_one_entry_only()
+    {
+        await SetSectionsAsync("ai-providers,other");
+
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.NoContent);
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.NoContent);
+        (await SectionsAsync()).ShouldBe("ai-providers,other,sign-in");
+        (await AllowedAsync()).ShouldBeTrue();
+        (await _link.StatusAsync(Guid.NewGuid())).Kind.ShouldBe(SignInResultKind.Alive);
+
+        (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+        (await SectionsAsync()).ShouldBe("ai-providers,other");
+        (await AllowedAsync()).ShouldBeFalse();
+        (await _link.StatusAsync(Guid.NewGuid())).Kind.ShouldBe(SignInResultKind.Ended);
+    }
+
+    [Test]
+    public async Task Only_a_fresh_sign_in_gives_the_right_but_an_older_one_takes_it_away()
+    {
+        await SetSectionsAsync("ai-providers");
+        _time.Advance(TimeSpan.FromHours(1));
+
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.Forbidden);
+        (await SectionsAsync()).ShouldBe("ai-providers");
+        await SetSectionsAsync("ai-providers,sign-in");
+        (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+        (await SectionsAsync()).ShouldBe("ai-providers");
+    }
+
+    [Test]
+    public async Task An_emergency_session_can_neither_give_nor_take_the_right()
+    {
+        await SetSectionsAsync("ai-providers");
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<OwnerSession>()
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.RecoveryRestricted, true));
+        }
+
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.Forbidden);
+        (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task The_right_routes_need_the_owner_and_a_living_link()
+    {
+        using var anonymous = await _host.SendAsync(HttpMethod.Put, RightRoute(_link.Id));
+        using var unknown = await _host.SendAsync(HttpMethod.Put, RightRoute(Guid.NewGuid()), cookie: _cookie);
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<AppLinkClient>()
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked));
+        }
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Taking_the_right_away_ends_every_yes_of_the_link_but_not_the_owner_session()
+    {
+        var (attempt, reference) = await CollectedAsync();
+        var open = Guid.NewGuid();
+        var verifier = SignInVerifier.Create();
+        var request = SignInRequest.Create(_link.Id, open, verifier, SignInKind.Open).Format();
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        var release = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!.Release!;
+
+        (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.NoContent);
+
+        (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Ended);
+        (await _link.CollectAsync(open, verifier, release)).Kind.ShouldBe(SignInResultKind.Ended);
+        using var owner = await _host.GetAsync("/api/session/events", _cookie);
+        owner.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private static string RightRoute(Guid linkId) => $"/api/app-link/clients/{linkId}/sign-in";
+
+    private async Task<HttpStatusCode> RightAsync(HttpMethod method)
+    {
+        using var response = await _host.SendAsync(method, RightRoute(_link.Id), cookie: _cookie);
+        return response.StatusCode;
+    }
+
+    private async Task<bool> AllowedAsync()
+    {
+        using var response = await _host.GetAsync(RightRoute(_link.Id), _cookie);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("allowed").GetBoolean();
+    }
+
+    private async Task SetSectionsAsync(string sections)
+    {
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<AppLinkClient>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.AllowedSections, sections));
+    }
+
+    private async Task<string> SectionsAsync()
+    {
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<AppLinkClient>()
+            .AsNoTracking().SingleAsync()).AllowedSections;
     }
 
     private async Task<(Guid Attempt, string Reference)> CollectedAsync()

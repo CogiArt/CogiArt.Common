@@ -15,6 +15,10 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
     public Task<SignInDerivedSession?> FindSessionAsync(Guid sessionId, CancellationToken cancellationToken) =>
         context.Set<SignInDerivedSession>().AsNoTracking().FirstOrDefaultAsync(row => row.SessionId == sessionId, cancellationToken);
 
+    public Task<List<Guid>> ListOpenedAttemptsAsync(IReadOnlyCollection<Guid> attemptIds, CancellationToken cancellationToken) =>
+        context.Set<SignInDerivedSession>().Where(row => attemptIds.Contains(row.AttemptId)).Select(row => row.AttemptId)
+            .ToListAsync(cancellationToken);
+
     public Task<SignInDerivedSession?> FindSessionByAttemptAsync(Guid attemptId, CancellationToken cancellationToken) =>
         context.Set<SignInDerivedSession>().AsNoTracking().FirstOrDefaultAsync(row => row.AttemptId == attemptId, cancellationToken);
 

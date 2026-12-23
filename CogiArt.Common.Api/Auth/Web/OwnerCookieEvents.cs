@@ -45,7 +45,7 @@ public sealed class OwnerCookieEvents(
         var token = context.Principal?.FindFirstValue(auth.SessionClaimType);
         var session = await validator.ValidateAsync(token, context.HttpContext.RequestAborted);
         if (session is not null && await SecondFactorRuleHoldsAsync(context.HttpContext.RequestAborted)
-            && await GatesHoldAsync(session, context.HttpContext.RequestAborted))
+            && await GatesHoldAsync(context.HttpContext, session))
         {
             context.HttpContext.Features.Set(new OwnerSessionFeature(session));
             return;
@@ -55,11 +55,11 @@ public sealed class OwnerCookieEvents(
         await context.HttpContext.SignOutAsync(auth.SchemeName);
     }
 
-    private async Task<bool> GatesHoldAsync(ValidatedOwnerSession session, CancellationToken cancellationToken)
+    private async Task<bool> GatesHoldAsync(HttpContext context, ValidatedOwnerSession session)
     {
         foreach (var gate in gates)
         {
-            if (!await gate.HoldsAsync(session, cancellationToken))
+            if (!await gate.HoldsAsync(context, session, context.RequestAborted))
             {
                 return false;
             }

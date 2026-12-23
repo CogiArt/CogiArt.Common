@@ -41,10 +41,11 @@ public static class SignInLinkedEndpoints
     }
 
     private static async Task<IResult> StartAsync(
-        HttpContext context, SignInLinkedService service, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
-        CancellationToken cancellationToken)
+        HttpContext context, SignInLinkedService service, SignInSessionKeeper keeper, IOptions<CogiArtCommonOptions> options,
+        IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+        await keeper.DropStaleCookiesAsync(context, cancellationToken);
         var outcome = await service.StartAsync(cancellationToken);
         if (outcome.Answer is null)
         {

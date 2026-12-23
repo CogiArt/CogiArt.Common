@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 public interface IOwnerSessionGate
 {
     /// <summary>Whether this session still holds; a gate that says no has ended it itself.</summary>
-    Task<bool> HoldsAsync(ValidatedOwnerSession session, CancellationToken cancellationToken);
+    Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken);
 
     /// <summary>The browser of this request signs out; also called without a valid session.</summary>
     Task SigningOutAsync(HttpContext context, ValidatedOwnerSession? session, CancellationToken cancellationToken);

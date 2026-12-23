@@ -12,10 +12,32 @@ public sealed class SignInAttemptStore : IDisposable
     private readonly Lock _gate = new();
     private readonly List<SignInAttempt> _attempts = [];
 
-    public void Add(SignInAttempt attempt)
+    private int _generation;
+
+    /// <summary>Changes with every <see cref="Clear"/>.</summary>
+    public int Generation
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _generation;
+            }
+        }
+    }
+
+    /// <param name="attempt">The new attempt</param>
+    /// <param name="generation">The <see cref="Generation"/> read before the attempt was prepared</param>
+    /// <returns>False when the attempts were dropped since then</returns>
+    public bool TryAdd(SignInAttempt attempt, int generation)
     {
         lock (_gate)
         {
+            if (generation != _generation)
+            {
+                return false;
+            }
+
             Expire(attempt.CreatedUtc);
             while (_attempts.Count >= SignInLimits.MaxOpenAttempts)
             {
@@ -23,6 +45,7 @@ public sealed class SignInAttemptStore : IDisposable
             }
 
             _attempts.Add(attempt);
+            return true;
         }
     }
 
@@ -48,6 +71,7 @@ public sealed class SignInAttemptStore : IDisposable
     {
         lock (_gate)
         {
+            _generation++;
             _attempts.Clear();
         }
     }

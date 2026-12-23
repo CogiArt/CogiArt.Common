@@ -60,6 +60,10 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
     public async Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>
         (await context.Set<SignInSignOutMark>().AsNoTracking().FirstOrDefaultAsync(cancellationToken))?.OccurredUtc;
 
+    public Task MoveSignedOutEverywhereAsync(DateTime occurredUtc, CancellationToken cancellationToken) =>
+        context.Set<SignInSignOutMark>().Where(mark => mark.OccurredUtc > occurredUtc)
+            .ExecuteUpdateAsync(set => set.SetProperty(mark => mark.OccurredUtc, occurredUtc), cancellationToken);
+
     /// <summary>Ends every session of the source and remembers when, so the linked apps end theirs.</summary>
     public async Task SignOutEverywhereAsync(CancellationToken cancellationToken)
     {

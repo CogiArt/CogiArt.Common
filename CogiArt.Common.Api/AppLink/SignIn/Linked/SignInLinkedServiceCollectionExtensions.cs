@@ -16,6 +16,7 @@ public static class SignInLinkedServiceCollectionExtensions
         where TContext : DbContext
     {
         services.AddSingleton<SignInAttemptStore>();
+        services.AddSingleton<SignInUseStore>();
         services.AddSingleton<SignInFloodGate>();
         services.AddScoped<ISignInLinkedRepository, SignInLinkedRepository<TContext>>();
         services.AddScoped<SignInLinkReader>();

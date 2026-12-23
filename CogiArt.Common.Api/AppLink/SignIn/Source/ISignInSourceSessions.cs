@@ -24,4 +24,10 @@ public interface ISignInSourceSessions
 
     /// <summary>When the owner last signed out everywhere; null when that never happened.</summary>
     Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves the time of the last "signed out everywhere" to <paramref name="occurredUtc"/> without ending any session: asked for when
+    /// that time lies in the future (the clock was set back), so that it happens once and not at every question.
+    /// </summary>
+    Task MoveSignedOutEverywhereAsync(DateTime occurredUtc, CancellationToken cancellationToken);
 }

@@ -499,6 +499,152 @@ public sealed class SignInLinkedTests
             [], [("verifier", verifier), ("release value", release), ("link token", _link.Token)], [], _logs.Entries).ShouldBeNull();
     }
 
+    [Test]
+    public async Task A_pending_sign_out_dated_in_the_future_is_sent_not_dropped()
+    {
+        var cookie = await SignInAsync();
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        using var logout = await _linked.PostAsync("/api/session/logout", cookie: cookie);
+        var ahead = Now().AddDays(30);
+        await WithLinkedAsync(context => context.Set<SignInPendingSignOff>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.CreatedUtc, ahead)));
+        _wire.Instead = null;
+
+        await StartAsync();
+
+        _sessions.Ended.ShouldBe([SourceSession]);
+    }
+
+    [Test]
+    public async Task A_sign_out_while_start_asks_the_source_leaves_no_attempt()
+    {
+        _wire.Before = async request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("status", StringComparison.Ordinal))
+            {
+                using var logout = await _linked.PostAsync("/api/session/logout", cookie: _ownCookie);
+                logout.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+        };
+
+        (await RefusalAsync()).ShouldBe(SignInStartReasons.SignOutPending);
+    }
+
+    [Test]
+    public async Task Finish_is_refused_while_a_sign_out_is_unconfirmed()
+    {
+        await SignInAsync();
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        await WithLinkedAsync(async context =>
+        {
+            var row = await context.Set<SignInDerivedSession>().AsNoTracking().SingleAsync();
+            context.Add(new SignInPendingSignOff
+            {
+                Id = Guid.NewGuid(), LinkId = row.LinkId, AttemptId = row.AttemptId, Kind = row.Kind,
+                ProtectedReference = row.ProtectedReference, CreatedUtc = Now(),
+            });
+            await context.SaveChangesAsync();
+        });
+        _wire.Before = request => request.RequestUri!.AbsolutePath.EndsWith("sign-off", StringComparison.Ordinal)
+            ? throw new HttpRequestException("off")
+            : Task.CompletedTask;
+
+        (await FinishAsync(attempt.AttemptId, release, attempt.Cookie)).ShouldBe(HttpStatusCode.Conflict);
+
+        (await CountDerivedAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_background_request_is_not_a_use_and_does_not_swallow_a_real_one()
+    {
+        var cookie = await SignInAsync();
+        _time.Advance(SignInLimits.StatusInterval);
+        await BackgroundAsync(cookie);
+        _sessions.Used.ShouldBeEmpty();
+
+        _time.Advance(TimeSpan.FromSeconds(10));
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+        _sessions.Used.ShouldBeEmpty();
+        _time.Advance(SignInLimits.StatusInterval);
+        await BackgroundAsync(cookie);
+        _sessions.Used.ShouldBe([SourceSession]);
+
+        _time.Advance(SignInLimits.StatusInterval);
+        await BackgroundAsync(cookie);
+        _sessions.Used.ShouldBe([SourceSession]);
+    }
+
+    [Test]
+    public async Task A_derived_session_whose_row_is_gone_ends()
+    {
+        var cookie = await SignInAsync();
+        await WithLinkedAsync(context => context.Set<SignInDerivedSession>().ExecuteDeleteAsync());
+
+        (await IsSignedInAsync(cookie)).ShouldBeFalse();
+        (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_revocation_drops_the_attempts_at_once_and_waits_for_a_running_finish()
+    {
+        var attempt = await StartAsync();
+        var attempts = _linked.App.Services.GetRequiredService<SignInAttemptStore>();
+        await using var scope = _linked.App.Services.CreateAsyncScope();
+        var keeper = scope.ServiceProvider.GetRequiredService<SignInSessionKeeper>();
+        Task revocation;
+        using (await attempts.EnterAsync(CancellationToken.None))
+        {
+            revocation = Task.Run(() => keeper.LinkRevokedAsync(_link.Id));
+            await Task.Delay(500);
+
+            attempts.Find(attempt.AttemptId, Now()).ShouldBeNull();
+            revocation.IsCompleted.ShouldBeFalse();
+        }
+
+        await revocation;
+        (await IsSignedInAsync(_ownCookie)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Start_deletes_the_attempt_cookies_that_belong_to_nothing_and_keeps_the_others()
+    {
+        var open = await StartAsync();
+        var name = open.Cookie[..open.Cookie.IndexOf('=')];
+        var stale = name[..^32] + Guid.NewGuid().ToString("N");
+
+        using var response = await _linked.PostAsync(SignInRoutes.Start, cookie: open.Cookie + "; " + stale + "=old");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var set = response.Headers.GetValues(HeaderNames.SetCookie).ToList();
+        set.ShouldContain(value => value.StartsWith(stale + "=;", StringComparison.Ordinal));
+        set.ShouldNotContain(value => value.StartsWith(name + "=", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_sign_out_looks_at_every_attempt_cookie()
+    {
+        var open = await StartAsync();
+        var prefix = open.Cookie[..(open.Cookie.IndexOf('=') - 32)];
+        var cookies = Enumerable.Range(0, SignInLimits.MaxOpenAttempts + 2)
+            .Select(_ => prefix + Guid.NewGuid().ToString("N") + "=x");
+
+        using var logout = await _linked.PostAsync("/api/session/logout", cookie: string.Join("; ", cookies));
+
+        logout.Headers.GetValues(HeaderNames.SetCookie)
+            .Count(value => value.StartsWith(prefix, StringComparison.Ordinal)).ShouldBe(SignInLimits.MaxOpenAttempts + 2);
+    }
+
+    private async Task BackgroundAsync(string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/session");
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        request.Headers.Add(HeaderNames.Cookie, cookie);
+        request.Headers.Add(KcBackgroundRequest.HeaderName, "1");
+        using var response = await _linked.Client.SendAsync(request);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString().ShouldBe("SignedIn");
+    }
+
     private DateTime Now() => _time.GetUtcNow().UtcDateTime;
 
     private void SourceLives(TimeSpan remaining) =>

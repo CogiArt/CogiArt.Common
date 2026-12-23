@@ -149,7 +149,7 @@ public sealed class SignInSourceService(
 
         var approval = await approvals.FindAsync(linkId, request.AttemptId, cancellationToken);
         var now = Now();
-        if (approval is not { CollectedUtc: null } || approval.Kind != kind
+        if (approval is not { CollectedUtc: null, EndedUtc: null } || approval.Kind != kind
             || !SignInLimits.IsWithin(approval.ApprovedUtc, now, SignInLimits.ApprovalLifetime)
             || !SignInCollectionCheck.Matches(
                 SignInVerifier.Parse(request.Verifier), SignInReleaseValue.Parse(request.ReleaseValue), approval.VerifierHash,
@@ -228,8 +228,14 @@ public sealed class SignInSourceService(
             return null;
         }
 
-        var since = Now() - signedOut;
-        return since < TimeSpan.Zero ? TimeSpan.Zero : since;
+        var now = Now();
+        if (signedOut > now)
+        {
+            await sessions.MoveSignedOutEverywhereAsync(now, CancellationToken.None);
+            return TimeSpan.Zero;
+        }
+
+        return now - signedOut;
     }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;

@@ -50,7 +50,10 @@ try {
     $start = Invoke-KcJson "$LinkedUrl/api/app-link/sign-in/start" 'Post' @{} $base
     Test-Step 'without the right, start is refused' ($start.StatusCode -eq 409 -and $start.Content -like '*no-right*') $start.Content
 
-    $granted = Invoke-KcJson "$SourceUrl/api/demo/sign-in/grant" 'Post' @{} $source
+    $clients = (Invoke-KcJson "$SourceUrl/api/app-link/clients" 'Get' $null $source).Content | ConvertFrom-Json
+    $linkId = @($clients.clients | Where-Object { $_.state -eq 'Active' })[0].id
+    $right = "$SourceUrl/api/app-link/clients/$linkId/sign-in"
+    $granted = Invoke-KcJson $right 'Put' @{} $source
     Test-Step 'the owner grants the sign-in right' ($granted.StatusCode -eq 204) $granted.StatusCode
 
     $start = Invoke-KcJson "$LinkedUrl/api/app-link/sign-in/start" 'Post' @{} $base
@@ -73,6 +76,11 @@ try {
     Test-Step 'signing out of the linked app' ($logout.StatusCode -eq 204) $logout.StatusCode
     $after = (Invoke-WebRequest "$SourceUrl/api/session" -Headers $source -UseBasicParsing).Content | ConvertFrom-Json
     Test-Step 'ended the source session too' ($after.state -eq 'SignedOut') $after.state
+
+    $source = $base + @{ Cookie = (Connect-KcDemoOwner $SourceUrl $OwnerPassword $null) }
+    $removed = Invoke-KcJson $right 'Delete' $null $source
+    $start = Invoke-KcJson "$LinkedUrl/api/app-link/sign-in/start" 'Post' @{} $base
+    Test-Step 'taking the right away refuses the next start' ($removed.StatusCode -eq 204 -and $start.Content -like '*no-right*') "$($removed.StatusCode) $($start.Content)"
 }
 finally {
     foreach ($process in $processes) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }

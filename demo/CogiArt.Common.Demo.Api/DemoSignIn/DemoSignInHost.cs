@@ -118,17 +118,7 @@ public static class DemoSignInHost
     {
         app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RequireDemoHeaderOnWrites);
         app.MapCogiArtCommonSignInSource(RequireDemoHeaderOnWrites);
-        OwnerDemoRoute(app, DemoSignInSettings.GrantRoute, async (DemoSignInSourceDbContext context, CancellationToken cancellationToken) =>
-        {
-            foreach (var client in await context.Set<AppLinkClient>().Where(row => row.State == AppLinkClientState.Active)
-                         .ToListAsync(cancellationToken))
-            {
-                client.AllowedSections = AllowedSectionSignInRight.Section;
-            }
-
-            await context.SaveChangesAsync(cancellationToken);
-            return Results.NoContent();
-        });
+        app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RequireDemoHeaderOnWrites);
         OwnerDemoRoute(app, DemoSignInSettings.SignOutEverywhereRoute, async (ISignInSourceSessions sessions, CancellationToken cancellationToken) =>
         {
             await ((KcOwnerSignInSessions<DemoSignInSourceDbContext>)sessions).SignOutEverywhereAsync(cancellationToken);

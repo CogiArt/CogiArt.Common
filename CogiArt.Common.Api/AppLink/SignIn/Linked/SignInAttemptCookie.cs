@@ -38,7 +38,6 @@ internal static class SignInAttemptCookie
                 AttemptId: Guid.TryParseExact(cookie.Key[prefix.Length..], IdFormat, out var id) ? id : Guid.Empty,
                 Verifier: cookie.Value))
             .Where(held => held.AttemptId != Guid.Empty)
-            .Take(SignInLimits.MaxOpenAttempts)
             .ToList();
     }
 

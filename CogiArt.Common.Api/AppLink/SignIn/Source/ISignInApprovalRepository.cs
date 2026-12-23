@@ -17,6 +17,9 @@ public interface ISignInApprovalRepository
 
     Task EndAsync(Guid id, DateTime endedUtc);
 
+    /// <summary>Ends every yes of this link, collected or not; the source's sessions stay.</summary>
+    Task EndAllAsync(Guid linkId, DateTime endedUtc);
+
     /// <summary>Removes yeses never collected before <paramref name="uncollectedUtc"/> and all given before <paramref name="allUtc"/>.</summary>
     Task PurgeAsync(DateTime uncollectedUtc, DateTime allUtc);
 }

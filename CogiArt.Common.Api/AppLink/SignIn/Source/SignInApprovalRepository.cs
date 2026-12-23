@@ -34,7 +34,7 @@ public sealed class SignInApprovalRepository<TContext>(TContext context) : ISign
         Approvals().FirstOrDefaultAsync(row => row.LinkId == linkId && row.ReferenceHash == referenceHash, cancellationToken);
 
     public async Task<bool> CollectAsync(Guid id, string referenceHash, DateTime collectedUtc) =>
-        await context.Set<SignInApproval>().Where(row => row.Id == id && row.CollectedUtc == null)
+        await context.Set<SignInApproval>().Where(row => row.Id == id && row.CollectedUtc == null && row.EndedUtc == null)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(row => row.CollectedUtc, collectedUtc)
@@ -43,6 +43,10 @@ public sealed class SignInApprovalRepository<TContext>(TContext context) : ISign
 
     public Task EndAsync(Guid id, DateTime endedUtc) =>
         context.Set<SignInApproval>().Where(row => row.Id == id && row.EndedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.EndedUtc, endedUtc), CancellationToken.None);
+
+    public Task EndAllAsync(Guid linkId, DateTime endedUtc) =>
+        context.Set<SignInApproval>().Where(row => row.LinkId == linkId && row.EndedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.EndedUtc, endedUtc), CancellationToken.None);
 
     public Task PurgeAsync(DateTime uncollectedUtc, DateTime allUtc) =>

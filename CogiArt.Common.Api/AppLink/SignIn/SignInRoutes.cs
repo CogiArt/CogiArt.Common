@@ -17,6 +17,9 @@ public static class SignInRoutes
     public const string Status = "api/app-link/sign-in/status";
     public const string SignOff = "api/app-link/sign-in/sign-off";
 
+    /// <summary>The owner's route at the source for the sign-in right of one connected app.</summary>
+    public const string Right = "api/app-link/clients/{clientId:guid}/sign-in";
+
     public const int MaxBodyBytes = 4096;
     public const string BodyKey = "body";
     public const string BodyNotValid = "The sign-in request is not valid.";

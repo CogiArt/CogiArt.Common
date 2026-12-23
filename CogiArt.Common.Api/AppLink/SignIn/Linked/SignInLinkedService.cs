@@ -41,6 +41,7 @@ public sealed class SignInLinkedService(
 {
     public async Task<SignInStartOutcome> StartAsync(CancellationToken cancellationToken)
     {
+        var generation = attempts.Generation;
         await keeper.ApplyRevocationAsync(cancellationToken);
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
         if (link is null || options.Value.Hosting.IsServer || await owners.FindAsync(cancellationToken) is null)
@@ -68,7 +69,11 @@ public sealed class SignInLinkedService(
 
         var verifier = SignInVerifier.Create();
         var attempt = new SignInAttempt(Guid.NewGuid(), link.LinkId, verifier.Hash(), Now());
-        attempts.Add(attempt);
+        if (!attempts.TryAdd(attempt, generation))
+        {
+            return Refused(SignInStartReasons.SignOutPending);
+        }
+
         return new SignInStartOutcome
         {
             Answer = new SignInStartAnswer(attempt.Id, SignInRequest.Create(link.LinkId, attempt.Id, verifier, SignInKind.Open).Format()),
@@ -94,6 +99,11 @@ public sealed class SignInLinkedService(
         {
             attempts.Remove(attemptId);
             return true;
+        }
+
+        if (!await keeper.DeliverSignOffsAsync(cancellationToken))
+        {
+            return false;
         }
 
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
@@ -145,7 +155,8 @@ public sealed class SignInLinkedService(
         };
         using (await attempts.EnterAsync(CancellationToken.None))
         {
-            if (!attempts.Remove(attempt.Id) || !await sessions.AddAsync(session, passwordHash, OwnerSessionDefaults.MaxActive, null))
+            if ((await rows.ListSignOffsAsync(CancellationToken.None)).Count > 0
+                || !attempts.Remove(attempt.Id) || !await sessions.AddAsync(session, passwordHash, OwnerSessionDefaults.MaxActive, null))
             {
                 return false;
             }

@@ -186,6 +186,16 @@ public sealed class SignInSourceTests
     }
 
     [Test]
+    public async Task A_sign_out_mark_from_the_future_is_moved_to_now_once()
+    {
+        _sessions.SignedOutEverywhereUtc = _time.GetUtcNow().UtcDateTime.AddHours(5);
+
+        (await _link.StatusAsync(Guid.NewGuid())).SinceSignOutEverywhere.ShouldBe(TimeSpan.Zero);
+        _time.Advance(TimeSpan.FromSeconds(90));
+        (await _link.StatusAsync(Guid.NewGuid())).SinceSignOutEverywhere.ShouldBe(TimeSpan.FromSeconds(90));
+    }
+
+    [Test]
     public async Task A_revoked_link_hears_revoked_on_all_three_routes()
     {
         var (attempt, reference) = await CollectedAsync();

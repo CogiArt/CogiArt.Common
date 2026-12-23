@@ -6,8 +6,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn;
 
 /// <summary>
 /// The question a sealed answer belongs to; both sides bind all of it into the associated data. A collection has no session
-/// reference yet. A status question for a session that did not come from the source has the empty attempt id, the kind open and no
-/// session reference.
+/// reference yet. A status question for a session that did not come from the source has a fresh random attempt id, the kind open
+/// and no session reference.
 /// </summary>
 public sealed class SignInAnswerContext
 {
