@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-const PRODUCT_NAME_PATTERN = /\b(Auditus|Dictor|Ratio|Ianus|Dodi|Klacksy)\b/;
+const PRODUCT_NAME_PATTERN = /\b(Auditus|Dictor|Ratio|Visus|Ianus|Dodi|Klacksy)\b/;
 const STAMP_RELATIVE = join('rename', 'rename-stamp.json');
 
 const findStampPath = (): string => {

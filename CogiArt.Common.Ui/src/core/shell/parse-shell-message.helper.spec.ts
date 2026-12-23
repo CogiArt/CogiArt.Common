@@ -28,10 +28,37 @@ describe('parseShellMessage', () => {
   });
 
   it.each([
-    ['an unknown role', { to: 'dance', status: 'failed' }],
     ['another status', { to: 'listen', status: 'taken' }],
   ])('ignores a switch result with %s', (_label, fields) => {
     expect(parseShellMessage({ kc: 2, type: 'switch-result', ...fields })).toBeNull();
+  });
+
+  it('keeps a failed switch whose target it does not know, without a target', () => {
+    expect(parseShellMessage({ kc: 2, type: 'switch-result', to: 'dance', status: 'failed' })).toEqual({ type: 'switch-result', to: null, status: 'failed', reason: null });
+  });
+
+  it('knows the research role, and the house only as the page own place', () => {
+    const entry = (role: string) => ({ role, name: role, state: 'answers', handover: false });
+    const data = { kc: 2, type: 'roles', self: 'research', roles: [entry('research'), entry('home'), entry('dance')] };
+
+    expect(parseShellMessage(data)).toMatchObject({ self: 'research', roles: [{ role: 'research' }] });
+    expect(parseShellMessage({ ...data, self: 'home' })).toMatchObject({ self: 'home' });
+  });
+
+  it.each([['dance'], [undefined], [7]])('keeps the list of apps when its own role is %s, with no own role', (self) => {
+    const data = { kc: 2, type: 'roles', self, roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] };
+
+    expect(parseShellMessage(data)).toMatchObject({ type: 'roles', self: null, roles: [{ role: 'listen' }] });
+  });
+
+  it.each([['dance'], ['home']])('keeps a handover and a sign-in request from %s, with no sender', (from) => {
+    expect(parseShellMessage({ ...handover, from })).toMatchObject({ type: 'handover', id: 'id-1', from: null });
+    expect(parseShellMessage({ kc: 2, type: 'sign-in-request', ref: '1', from, mode: 'silent', request: 'abc' })).toMatchObject({ type: 'sign-in-request', from: null, request: 'abc' });
+  });
+
+  it('keeps an open and its result when it does not know the role', () => {
+    expect(parseShellMessage({ kc: 2, type: 'open', page: 'settings', section: 'dance', top: 4 })).toEqual({ type: 'open', page: 'settings', section: null, top: 4 });
+    expect(parseShellMessage({ kc: 2, type: 'open-result', role: 'dance', status: 'failed' })).toEqual({ type: 'open-result', role: null, status: 'failed', reason: null });
   });
 
   it('reads folded and ignores unknown fields', () => {
@@ -71,7 +98,6 @@ describe('parseShellMessage', () => {
 
   it.each([
     ['no id', { id: '' }],
-    ['an unknown sender', { from: 'dance' }],
     ['an unknown mode', { mode: 'copy' }],
     ['runs that are no list', { runs: 'a' }],
     ['a run without text', { runs: [{ origin: 'Typed' }] }],

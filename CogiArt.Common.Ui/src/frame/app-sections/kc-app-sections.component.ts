@@ -32,7 +32,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faAngleRight } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
-import { KC_APP_NAME, KcShellBridgeService, KcShellMessageType, KcShellRole, KcShellRoleName, KcShellRoleState } from '../../core';
+import { isKcShellAppRole, KC_APP_NAME, KcShellBridgeService, KcShellMessageType, KcShellRole, KcShellRoleName, KcShellRoleState } from '../../core';
 import { kcBarRoleStyle } from '../../bar/kc-bar-role-style.helper';
 import { KcSectionHeaderComponent } from '../section-header/kc-section-header.component';
 import { KcPositionKeeper } from './kc-position-keeper';
@@ -102,7 +102,7 @@ export class KcAppSectionsComponent {
   constructor() {
     this.jumps.start();
     const forget = this.bridge.onMessage((message) => {
-      if (message.type === KcShellMessageType.OPEN_RESULT) this.failure.set({ role: message.role, reason: message.reason });
+      if (message.type === KcShellMessageType.OPEN_RESULT && isKcShellAppRole(message.role)) this.failure.set({ role: message.role, reason: message.reason });
       if (message.type === KcShellMessageType.ROLES) this.answerRetry(message.roles);
     });
     inject(DestroyRef).onDestroy(() => {
@@ -151,8 +151,9 @@ export class KcAppSectionsComponent {
   }
 
   private answerRetry(roles: readonly KcShellRole[]): void {
-    const retried = roles.find((entry) => entry.role === this.retried);
-    if (retried === undefined) return;
+    const wanted = this.retried;
+    const retried = roles.find((entry) => entry.role === wanted);
+    if (wanted === null || retried === undefined) return;
     this.retried = null;
     if (retried.state === KcShellRoleState.SILENT) {
       this.stillSilent.set(retried.name);
@@ -162,7 +163,7 @@ export class KcAppSectionsComponent {
       () => {
         const active = this.document.activeElement;
         if (active !== null && active !== this.document.body) return;
-        this.host.querySelector<HTMLElement>(`#${kcSectionId(retried.role)} .kc-sections-open`)?.focus();
+        this.host.querySelector<HTMLElement>(`#${kcSectionId(wanted)} .kc-sections-open`)?.focus();
       },
       { injector: this.injector },
     );

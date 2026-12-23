@@ -31,7 +31,7 @@ import { HttpStatus, injectErrorHandledByApp, KcTimestampPipe, statusOf } from '
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
 import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
-import { safeWebAddress } from '../../llm/shared/safe-web-address.helper';
+import { safeWebAddress } from '../../core/web-address/safe-web-address.helper';
 import { AppLinkEntry } from '../shared/app-link-entry.interface';
 import { AppLinkEntryKind } from '../shared/app-link-entry-kind.type';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';

@@ -20,7 +20,7 @@ import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.s
 import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
-import { KC_SECTION_DEFAULT_PATHS } from './kc-sections.constants';
+import { KC_SECTION_ALL_APPS, KC_SECTION_DEFAULT_PATHS } from './kc-sections.constants';
 
 const QUERY_OR_FRAGMENT = /[?#]/;
 
@@ -66,7 +66,7 @@ export class KcSectionJumpService {
 
   private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open' }>): void {
     this.refusal.set(null);
-    this.waiting.set({ page, section, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
+    this.waiting.set({ page, section: section ?? KC_SECTION_ALL_APPS, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
     const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];
     if (this.router.url.split(QUERY_OR_FRAGMENT)[0] === path) return;
     const unsaved = this.unsavedState();

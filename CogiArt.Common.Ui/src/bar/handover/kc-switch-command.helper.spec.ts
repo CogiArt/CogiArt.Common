@@ -103,4 +103,8 @@ describe('kcSwitchCommandTarget', () => {
     expect(kcSwitchCommandTarget('zu Writer', [{ role: 'write', name: 'Writer' }])).toBe('write');
     expect(kcSwitchCommandTarget('zu dictus', [{ role: 'write', name: 'Writer' }])).toBeNull();
   });
+
+  it.each(['zu Visus', 'open visus', 'va a wisus'])('knows the fourth app: %s', (text) => {
+    expect(kcSwitchCommandTarget(text, [{ role: 'research', name: 'Visus' }])).toBe('research');
+  });
 });

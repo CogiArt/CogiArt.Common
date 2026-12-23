@@ -55,6 +55,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcRoleGuessReason',
   'dictationOrigin',
   'guessRole',
+  'KcIconEyeComponent',
 ];
 
 describe('bar public api', () => {

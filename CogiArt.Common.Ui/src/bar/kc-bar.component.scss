@@ -44,6 +44,10 @@
   border-color: var(--kcRoleStripeConduct);
 }
 
+.kc-bar-role-research {
+  border-color: var(--kcRoleStripeResearch);
+}
+
 :host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field,
 :host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field {
   border-width: var(--borderWidthThin);

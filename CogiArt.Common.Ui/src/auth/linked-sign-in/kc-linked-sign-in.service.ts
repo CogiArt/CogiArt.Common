@@ -23,7 +23,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Subject, takeUntil } from 'rxjs';
-import { HttpStatus, statusOf, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellRoleNames, KcShellSignInMode, KcShellSignInModeName, KcShellSignInStatus } from '../../core';
+import { HttpStatus, statusOf, KcLinkedSourceService, kcSourcePlace, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInModeName, KcShellSignInStatus } from '../../core';
 import { KC_SHELL_MODE_PARAM, KC_SHELL_SIGN_IN_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { DataLinkedSignInService } from './data-linked-sign-in.service';
 import { KC_SIGN_IN_SILENT_WAIT_MS, KC_SIGN_IN_UNAUTHORIZED_PAUSE_MS, KC_SIGN_IN_VISIBLE_WAIT_MS, KcSignInRefusal } from './kc-linked-sign-in.constants';
@@ -40,6 +40,7 @@ const RETRY_PHASES: ReadonlySet<KcSignInPhaseName> = new Set([KcSignInPhase.NEED
 export class KcLinkedSignInService {
   private readonly bridge = inject(KcShellBridgeService);
   private readonly api = inject(DataLinkedSignInService);
+  private readonly linkedSource = inject(KcLinkedSourceService);
   private readonly current = signal<KcSignInPhaseName>(KcSignInPhase.IDLE);
   private running: Promise<boolean> | null = null;
   private answer: ((result: SignInResult | null) => void) | null = null;
@@ -51,7 +52,10 @@ export class KcLinkedSignInService {
   private uses = 0;
 
   readonly phase = this.current.asReadonly();
-  readonly sourceName = computed(() => this.bridge.roles()?.find((role) => role.role === KcShellRoleNames.LISTEN)?.name ?? null);
+  readonly sourceName = computed(() => {
+    const connected = this.linkedSource.source()?.name ?? null;
+    return connected ?? kcSourcePlace(this.bridge.roles(), null, this.bridge.hasHouse())?.name ?? null;
+  });
 
   constructor() {
     this.bridge.onMessage((message) => {

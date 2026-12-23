@@ -26,6 +26,7 @@ export type { KcBarEscapeScopeName } from './kc-bar-escape-scope.type';
 export { KC_BAR_ROLE_STYLES, KcBarRole } from './kc-bar-role.constants';
 export { KcIconBrainComponent } from './icons/kc-icon-brain.component';
 export { KcIconEarComponent } from './icons/kc-icon-ear.component';
+export { KcIconEyeComponent } from './icons/kc-icon-eye.component';
 export { KcIconMouthComponent } from './icons/kc-icon-mouth.component';
 export type { KcBarRoleName } from './kc-bar-role.type';
 export type { KcBarDictation } from './kc-bar-dictation.interface';

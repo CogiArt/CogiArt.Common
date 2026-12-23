@@ -103,4 +103,10 @@ export const FRAME_PAGE_SAMPLES: Readonly<Record<KcBarRoleName, FramePageSample>
     ],
     filterOptions: [{ value: '', label: 'All: Conversations' }],
   },
+  [KcBarRole.RESEARCH]: {
+    logoLabel: 'Researching sample',
+    searchPlaceholder: 'Search reports',
+    pages: [{ ...NOTES_PAGE, label: 'Reports' }, DONE_PAGE],
+    filterOptions: [{ value: '', label: 'All: Reports' }],
+  },
 };

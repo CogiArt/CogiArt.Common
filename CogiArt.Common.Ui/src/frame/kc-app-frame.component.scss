@@ -35,6 +35,12 @@ $compact-breakpoint: 479px;
   --kcFrameMark: var(--kcRoleMarkConduct);
 }
 
+.kc-bar-role-research {
+  --kcFrameRole: var(--kcRoleStripeResearch);
+  --kcFrameFill: var(--kcRoleFillResearch);
+  --kcFrameMark: var(--kcRoleMarkResearch);
+}
+
 .kc-frame {
   display: grid;
   grid-template-columns: layout.$rail-width minmax(0, 1fr);

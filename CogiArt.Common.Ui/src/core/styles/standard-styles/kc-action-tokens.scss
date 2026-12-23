@@ -61,3 +61,18 @@ body:has(.kc-frame.kc-bar-role-conduct),
   --kcCheckFill: var(--kcRoleFillConduct);
   --kcCheckEdge: var(--kcRoleStripeConduct);
 }
+
+body:has(.kc-frame.kc-bar-role-research),
+.kc-bar-role-research {
+  --kcActionFill: var(--kcRoleFillResearch);
+  --kcActionText: var(--kcRoleFillText);
+  --kcActionEdge: var(--kcRoleStripeResearch);
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillResearch) 86%, var(--kcShade));
+  --kcActionMark: var(--kcRoleMarkResearch);
+  --kcAddFill: var(--kcRoleFillResearch);
+  --kcAddText: var(--kcRoleFillText);
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillResearch) 86%, var(--kcShade));
+  --kcAddMark: var(--kcRoleMarkResearch);
+  --kcCheckFill: var(--kcRoleFillResearch);
+  --kcCheckEdge: var(--kcRoleStripeResearch);
+}

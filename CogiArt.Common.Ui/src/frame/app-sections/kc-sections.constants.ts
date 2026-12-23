@@ -10,7 +10,7 @@ import { KcSectionPage } from './kc-section-page.type';
 
 export const KC_SECTION_ALL_APPS = 'all';
 export const KC_SECTION_SETTINGS_PAGE: KcSectionPage = 'settings';
-export const KC_SECTION_ROLE_ORDER: readonly KcShellRoleName[] = [KcShellRoleNames.LISTEN, KcShellRoleNames.WRITE, KcShellRoleNames.CONDUCT];
+export const KC_SECTION_ROLE_ORDER: readonly KcShellRoleName[] = [KcShellRoleNames.LISTEN, KcShellRoleNames.WRITE, KcShellRoleNames.CONDUCT, KcShellRoleNames.RESEARCH];
 export const KC_SECTION_ID_PREFIX = 'kc-section-';
 export { KC_SECTION_OPEN_PAGE_PARAM, KC_SECTION_OPEN_PATH, KC_SECTION_OPEN_ROLE_PARAM, KC_SECTION_OPEN_TOP_PARAM } from '../../core';
 export const KC_SECTION_UNAVAILABLE = 'unavailable';

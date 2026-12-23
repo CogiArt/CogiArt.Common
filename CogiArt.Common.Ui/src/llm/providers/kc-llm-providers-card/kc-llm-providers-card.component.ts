@@ -43,7 +43,7 @@ import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfir
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { filterByName } from '../../shared/filter-by-name.helper';
-import { safeWebAddress } from '../../shared/safe-web-address.helper';
+import { safeWebAddress } from '../../../core/web-address/safe-web-address.helper';
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';

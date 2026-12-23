@@ -21,7 +21,7 @@
  *   appears in failureKey and failureParams
  */
 import { ApplicationRef, computed, effect, EnvironmentInjector, inject, Injectable, signal } from '@angular/core';
-import { KcShellBridgeService, KcShellHandOverMode, KcShellHandOverModeName, KcShellHandOverStatus, KcShellMessageType, KcShellRoleState } from '../../core';
+import { isKcShellAppRole, KcShellBridgeService, KcShellHandOverMode, KcShellHandOverModeName, KcShellHandOverStatus, KcShellMessageType, KcShellRoleState } from '../../core';
 import { SpeechInputController } from '../../speech/input/speech-input.controller';
 import { KcBarRoleName } from '../kc-bar-role.type';
 import { KC_BAR_PHASE_IDLE, KC_BAR_PHASE_RECORDING, KC_BAR_PHASE_STARTING } from '../kc-bar.constants';
@@ -58,18 +58,18 @@ export class KcHandOverService {
   readonly availableRoles = computed<readonly KcBarRoleName[]>(() => {
     const self = this.bridge.self();
     const roles = this.bridge.roles();
-    if (self === null || roles === null) return [];
+    if (!isKcShellAppRole(self) || roles === null) return [];
     const own = roles.find((entry) => entry.role === self);
     const others = own?.handover === false ? [] : roles.filter((entry) => entry.role !== self && entry.handover && entry.state === KcShellRoleState.ANSWERS);
-    return [self, ...others.map((entry) => entry.role)];
+    return [self, ...others.map((entry) => entry.role).filter(isKcShellAppRole)];
   });
 
   readonly switchableRoles = computed<readonly KcBarRoleName[]>(() => {
     const self = this.bridge.self();
     const roles = this.bridge.roles();
-    if (self === null || roles === null || !this.bridge.switchesRole()) return [];
+    if (!isKcShellAppRole(self) || roles === null || !this.bridge.switchesRole()) return [];
     const others = roles.filter((entry) => entry.role !== self && entry.state === KcShellRoleState.ANSWERS);
-    return [self, ...others.map((entry) => entry.role)];
+    return [self, ...others.map((entry) => entry.role).filter(isKcShellAppRole)];
   });
 
   constructor() {

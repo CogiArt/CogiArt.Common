@@ -19,7 +19,7 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from './kc-keep-page.service';
-import { kcShellContract, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
+import { kcShellContract, kcShellHasHouse, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
@@ -29,7 +29,7 @@ import {
 } from './kc-shell-bridge.constants';
 import { KcShellMessageType } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
-import { KcShellRoleName } from './kc-shell-role-name.type';
+import { KcShellPlaceName } from './kc-shell-place-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { parseShellMessage } from './parse-shell-message.helper';
 
@@ -44,7 +44,7 @@ export class KcShellBridgeService {
   private readonly started = signal(false);
   private readonly waitingForListen: (() => void)[] = [];
   private announced = false;
-  private readonly selfValue = signal<KcShellRoleName | null>(null);
+  private readonly selfValue = signal<KcShellPlaceName | null>(null);
   private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
 
   readonly listening = this.started.asReadonly();
@@ -78,6 +78,10 @@ export class KcShellBridgeService {
 
   passesSignIn(): boolean {
     return this.webview() !== null && kcShellPassesSignIn(this.view);
+  }
+
+  hasHouse(): boolean {
+    return this.webview() !== null && kcShellHasHouse(this.view);
   }
 
   switchesRole(): boolean {

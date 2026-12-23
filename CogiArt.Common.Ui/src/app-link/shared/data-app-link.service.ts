@@ -16,8 +16,8 @@
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
-import { KC_API_BASE, kcBackgroundContext } from '../../core';
+import { map, Observable, tap } from 'rxjs';
+import { KC_API_BASE, kcBackgroundContext, KcLinkedSourceService } from '../../core';
 import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkCodeCreated } from './app-link-code-created.interface';
 import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
@@ -29,6 +29,7 @@ import { AppLinkStatus } from './app-link-status.interface';
 export class DataAppLinkService {
   private readonly http = inject(HttpClient);
   private readonly apiBase = inject(KC_API_BASE);
+  private readonly linkedSource = inject(KcLinkedSourceService);
 
   clients(): Observable<AppLinkClientList> {
     return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
@@ -62,11 +63,11 @@ export class DataAppLinkService {
   }
 
   status(): Observable<AppLinkStatus> {
-    return this.http.get<unknown>(this.url(AppLinkRoutes.SOURCE)).pipe(map(normalizeAppLinkStatus));
+    return this.readStatus(this.http.get<unknown>(this.url(AppLinkRoutes.SOURCE)));
   }
 
   connect(code: string): Observable<AppLinkStatus> {
-    return this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }).pipe(map(normalizeAppLinkStatus));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.SOURCE), { code }));
   }
 
   preview(): Observable<AppLinkPreview> {
@@ -74,23 +75,34 @@ export class DataAppLinkService {
   }
 
   apply(contentTag: string): Observable<AppLinkStatus> {
-    return this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }).pipe(map(normalizeAppLinkStatus));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }));
   }
 
   answerDefault(modelId: string, adopt: boolean): Observable<AppLinkStatus> {
-    return this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, adopt }).pipe(map(normalizeAppLinkStatus));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, adopt }));
   }
 
   refresh(background = false): Observable<AppLinkStatus> {
-    return this.http
-      .post<unknown>(this.url(AppLinkRoutes.REFRESH), null, { context: kcBackgroundContext(background) })
-      .pipe(map(normalizeAppLinkStatus));
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.REFRESH), null, { context: kcBackgroundContext(background) }));
   }
 
   disconnect(): Observable<boolean> {
     return this.http
       .delete<{ readonly stillListedAtSource?: unknown } | null>(this.url(AppLinkRoutes.SOURCE))
-      .pipe(map((answer) => answer?.stillListedAtSource === true));
+      .pipe(
+        map((answer) => answer?.stillListedAtSource === true),
+        tap(() => this.linkedSource.set(null)),
+      );
+  }
+
+  private readStatus(call: Observable<unknown>): Observable<AppLinkStatus> {
+    return call.pipe(
+      map(normalizeAppLinkStatus),
+      tap(({ state, sourceName, sourceAddress }) => {
+        const linked = state === 'Active' || state === 'Revoked';
+        this.linkedSource.set(linked && sourceName !== null ? { name: sourceName, address: sourceAddress } : null);
+      }),
+    );
   }
 
   private url(route: string): string {

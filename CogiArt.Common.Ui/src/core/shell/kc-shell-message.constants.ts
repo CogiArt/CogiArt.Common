@@ -18,7 +18,8 @@ export const KcShellMessageType = {
   SIGNED_OUT: 'signed-out',
 } as const;
 
-export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct' } as const;
+export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct', RESEARCH: 'research' } as const;
+export const KC_SHELL_HOME = 'home';
 export const KcShellRoleState = { ANSWERS: 'answers', SILENT: 'silent' } as const;
 export const KcShellHandOverMode = { SEND: 'send', MOVE: 'move' } as const;
 export const KcShellHandOverStatus = { TAKEN: 'taken', REFUSED: 'refused' } as const;

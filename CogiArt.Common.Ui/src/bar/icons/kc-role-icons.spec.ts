@@ -8,6 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { KC_ICON_EAR_SCALE, KC_ICON_VIEW_BOX } from './kc-icon.constants';
 import { KcIconBrainComponent } from './kc-icon-brain.component';
 import { KcIconEarComponent } from './kc-icon-ear.component';
+import { KcIconEyeComponent } from './kc-icon-eye.component';
 import { KcIconMouthComponent } from './kc-icon-mouth.component';
 
 const PATH_DATA = /^(?:[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+|[\s,-])+$/;
@@ -31,12 +32,17 @@ const EXPECTED_PATHS: readonly (readonly [string, Type<unknown>, readonly string
     'M7.5 14.5h2.7',
     'M13.8 14.5h2.7',
   ]],
+  ['eye', KcIconEyeComponent, [
+    'M3 12c2.3-4.1 5.3-6.2 9-6.2s6.7 2.1 9 6.2c-2.3 4.1-5.3 6.2-9 6.2S5.3 16.1 3 12z',
+    'M8.8 12a3.2 3.2 0 1 0 6.4 0 3.2 3.2 0 1 0-6.4 0',
+  ]],
 ];
 
 const ROLE_COLOURS: readonly (readonly [string, Type<unknown>, string, string])[] = [
   ['ear', KcIconEarComponent, 'kc-icon-listen', '--kcRoleStripeListen'],
   ['mouth', KcIconMouthComponent, 'kc-icon-write', '--kcRoleStripeWrite'],
   ['brain', KcIconBrainComponent, 'kc-icon-conduct', '--kcRoleStripeConduct'],
+  ['eye', KcIconEyeComponent, 'kc-icon-research', '--kcRoleStripeResearch'],
 ];
 
 const ICON_STYLES = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kc-icon.scss'), 'utf8');
@@ -49,7 +55,7 @@ const render = (type: Type<unknown>): HTMLElement => {
   return fixture.nativeElement as HTMLElement;
 };
 
-describe('the three role icons', () => {
+describe('the role icons', () => {
   it.each(EXPECTED_PATHS)('%s: draws exactly the owner paths as strokes in a 24 box', (_name, type, paths) => {
     const svg = render(type).querySelector('svg')!;
     expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');

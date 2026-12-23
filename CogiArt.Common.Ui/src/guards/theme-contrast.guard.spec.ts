@@ -28,7 +28,7 @@ const FOCUS_RING = '--colorFocus';
 const TEXT_MINIMUM_RATIO = 4.5;
 const SELECT_ARROW = '--controlArrowColor';
 const SELECT_ARROW_IMAGE = '--selectArrowImage';
-const ROLE_STRIPES: readonly string[] = ['--kcRoleStripeListen', '--kcRoleStripeWrite', '--kcRoleStripeConduct'];
+const ROLE_STRIPES: readonly string[] = ['--kcRoleStripeListen', '--kcRoleStripeWrite', '--kcRoleStripeConduct', '--kcRoleStripeResearch'];
 const FIELD_PAIRS: readonly (readonly [string, string])[] = [
   [SELECT_ARROW, FIELD_BACKGROUND],
   [FIELD_BORDER, FIELD_BACKGROUND],
@@ -126,7 +126,7 @@ describe('the role stripes of the bar stay visible in every theme (WCAG 1.4.11, 
   const tokens = declarationsOf(readFileSync(TOKENS_FILE, 'utf8'));
   const root = new Map([...tokens, ...(blocks.get(ROOT_THEME) ?? new Map<string, string>())]);
 
-  it('declares the three stripe tokens as aliases in the root role tokens', () => {
+  it('declares the stripe tokens of all app roles as aliases in the root role tokens', () => {
     expect(ROLE_STRIPES.filter((name) => !declarationsOf(readFileSync(ROLE_TOKENS_FILE, 'utf8')).has(name))).toEqual([]);
   });
 

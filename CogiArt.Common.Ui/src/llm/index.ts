@@ -61,7 +61,7 @@ export * from './shared/provider-lock-error-key.helper';
 export * from './shared/provider-save-outcome.interface';
 export * from './shared/provider-update-request.helper';
 export * from './shared/reload-after-statuses.constants';
-export * from './shared/safe-web-address.helper';
+export { safeWebAddress } from '../core/web-address/safe-web-address.helper';
 export * from './shared/set-llm-task-model-request.interface';
 export * from './shared/set-model-enabled-request.interface';
 export * from './shared/slow-model-patterns.constants';

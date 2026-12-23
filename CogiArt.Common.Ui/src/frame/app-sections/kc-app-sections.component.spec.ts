@@ -4,7 +4,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { KC_APP_NAME, KcShellBridgeService, KcShellMessage, KcShellRole } from '../../core';
+import { KC_APP_NAME, KcShellBridgeService, KcShellMessage, KcShellRole, KcShellRoleName } from '../../core';
 import en from '../i18n/en.json';
 import { KcAppSectionsComponent } from './kc-app-sections.component';
 import { KcSectionJumpService } from './kc-section-jump.service';
@@ -20,7 +20,7 @@ const ALL = [role('conduct', 'Gamma'), role('write', 'Beta'), role('listen', 'Al
 })
 class HostComponent {
   readonly page = signal<KcSectionPage>('settings');
-  own: KcShellRole['role'] = 'write';
+  own: KcShellRoleName = 'write';
 }
 
 describe('KcAppSectionsComponent', () => {
@@ -51,7 +51,7 @@ describe('KcAppSectionsComponent', () => {
   const row = (key: string): HTMLElement | null => host.querySelector('#kc-section-' + key);
   const jumpButton = (key: string): HTMLButtonElement | null => row(key)!.querySelector('button.kc-sections-open');
 
-  const render = (own: KcShellRole['role'] = 'write'): void => {
+  const render = (own: KcShellRoleName = 'write'): void => {
     fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.own = own;
     fixture.detectChanges();

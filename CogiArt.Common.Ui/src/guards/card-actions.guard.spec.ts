@@ -13,7 +13,7 @@ import { contrast, declarationsOf, resolveColour, ROOT_THEME, scssVariables, the
 
 const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'styles', 'standard-styles');
 const read = (file: string): string => readFileSync(join(STYLES, file), 'utf8');
-const ROLES: readonly string[] = ['Listen', 'Write', 'Conduct'];
+const ROLES: readonly string[] = ['Listen', 'Write', 'Conduct', 'Research'];
 const FILL = '--kcActionFill';
 const TEXT = '--kcActionText';
 const EDGE = '--kcActionEdge';
@@ -84,7 +84,7 @@ describe('the filled action of a card', () => {
   it('gives every primary button below a role class the role colour, also outside a card body', () => {
     const interior = read('standard-card-interior.scss');
 
-    expect(interior).toMatch(/:is\(\.kc-bar-role-listen, \.kc-bar-role-write, \.kc-bar-role-conduct\) \.btn\.btn-primary/);
+    expect(interior).toMatch(/:is\(\.kc-bar-role-listen, \.kc-bar-role-write, \.kc-bar-role-conduct, \.kc-bar-role-research\) \.btn\.btn-primary/);
     expect(interior).not.toMatch(/\.btn-(danger|secondary)/);
   });
 
@@ -94,7 +94,7 @@ describe('the filled action of a card', () => {
 
     expect(ring?.[1]).toContain('.card .btn:focus-visible');
     expect(ring?.[1]).toContain('.card-body .btn:focus-visible');
-    expect(ring?.[1]).toContain(':is(.kc-bar-role-listen, .kc-bar-role-write, .kc-bar-role-conduct) .btn:focus-visible');
+    expect(ring?.[1]).toContain(':is(.kc-bar-role-listen, .kc-bar-role-write, .kc-bar-role-conduct, .kc-bar-role-research) .btn:focus-visible');
     expect(ring?.[2]).toMatch(/outline:\s*var\(--focusRingWidth\) solid var\(--colorFocus\)/);
     expect(ring?.[2]).toMatch(/box-shadow:\s*none/);
   });

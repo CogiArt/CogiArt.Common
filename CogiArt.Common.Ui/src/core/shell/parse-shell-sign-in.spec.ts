@@ -32,7 +32,6 @@ describe('parseShellMessage: shared sign-in', () => {
     { ...request, request: 'a#b' },
     { ...request, request: '' },
     { ...request, mode: 'loud' },
-    { ...request, from: 'other' },
     { ...request, ref: '' },
     { ...request, ref: 'a'.repeat(257) },
     { type: 'sign-in-result', status: 'done' },

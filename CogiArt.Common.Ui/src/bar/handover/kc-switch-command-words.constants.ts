@@ -30,6 +30,7 @@ export const KC_SWITCH_MISSPELLINGS: Readonly<Record<string, readonly string[]>>
   auditus: ['auditis', 'auditos', 'auditur', 'oditus'],
   dictor: ['dictur', 'dictus', 'diktor', 'diktur', 'diktus', 'dicktor'],
   ratio: ['ratjo', 'rathio'],
+  visus: ['wisus', 'vissus', 'visos'],
 };
 
 export const KC_SWITCH_CLOSING_WORD = 'zu';

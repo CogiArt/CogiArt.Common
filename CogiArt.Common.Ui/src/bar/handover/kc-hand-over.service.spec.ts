@@ -130,6 +130,25 @@ describe('KcHandOverService', () => {
     expect(host.text()).toBe('Where');
   });
 
+  it('offers the fourth app, never the house or a role it does not know', async () => {
+    setup(fakeShell(2, true, true));
+    await settle(300);
+    const entry = (role: string, handover: boolean) => ({ role, name: role, state: 'answers', handover });
+    shell.post({ kc: 2, type: 'roles', self: 'write', roles: [entry('write', true), entry('research', true), entry('home', true), entry('dance', true)] });
+
+    expect(service.availableRoles()).toEqual(['write', 'research']);
+    expect(service.switchableRoles()).toEqual(['write', 'research']);
+  });
+
+  it('offers nothing on a page of the house', async () => {
+    setup(fakeShell(2, true, true));
+    await settle(300);
+    shell.post({ kc: 2, type: 'roles', self: 'home', roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] });
+
+    expect(service.availableRoles()).toEqual([]);
+    expect(service.switchableRoles()).toEqual([]);
+  });
+
   it('hands out the runs unchanged and empties the field only after taken', async () => {
     setup();
     await settle(300);

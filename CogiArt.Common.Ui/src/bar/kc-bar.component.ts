@@ -52,7 +52,7 @@ import { ChangeDetectionStrategy, Component, computed, contentChild, effect, Ele
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellBridgeService, KcShellHostService } from '../core';
+import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellBridgeService, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
@@ -411,7 +411,7 @@ export class KcBarComponent {
     if (runs.some((run) => run.origin === KcBarOrigin.FOREIGN)) {
       return false;
     }
-    const apps = (this.bridge.roles() ?? []).filter((app) => switchable.includes(app.role));
+    const apps = (this.bridge.roles() ?? []).flatMap(({ role, name }) => (isKcShellAppRole(role) && switchable.includes(role) ? [{ role, name }] : []));
     const target = kcSwitchCommandTarget(runs.map((run) => run.text).join(''), apps, this.awaitingAnswer());
     if (target === null || target === this.bridge.self()) {
       return false;

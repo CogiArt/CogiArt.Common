@@ -1,17 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { KcShellHandOverModeName } from './kc-shell-hand-over-mode.type';
+import { KcShellPlaceName } from './kc-shell-place-name.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { KcShellRun } from './kc-shell-run.interface';
 import { KcShellSignInModeName } from './kc-shell-sign-in-mode.type';
 
 export type KcShellMessage =
-  | { readonly type: 'roles'; readonly self: KcShellRoleName; readonly roles: readonly KcShellRole[] }
+  | { readonly type: 'roles'; readonly self: KcShellPlaceName | null; readonly roles: readonly KcShellRole[] }
   | {
       readonly type: 'handover';
       readonly id: string;
-      readonly from: KcShellRoleName;
+      readonly from: KcShellRoleName | null;
       readonly mode: KcShellHandOverModeName;
       readonly provenOnThisPc: boolean;
       readonly runs: readonly KcShellRun[];
@@ -19,12 +20,12 @@ export type KcShellMessage =
   | { readonly type: 'handover-commit'; readonly id: string }
   | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
   | { readonly type: 'folded' }
-  | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName; readonly mode: KcShellSignInModeName; readonly request: string }
+  | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName | null; readonly mode: KcShellSignInModeName; readonly request: string }
   | { readonly type: 'sign-in-result'; readonly status: 'done'; readonly release: string }
   | { readonly type: 'sign-in-result'; readonly status: 'signed-out' | 'refused' }
   | { readonly type: 'sign-in-result'; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'signed-out'; readonly ref: string }
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
-  | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName; readonly top: number }
-  | { readonly type: 'open-result'; readonly role: KcShellRoleName; readonly status: 'failed'; readonly reason: string | null }
+  | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName | null; readonly top: number }
+  | { readonly type: 'open-result'; readonly role: KcShellPlaceName | null; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'switch-result'; readonly to: KcShellRoleName | null; readonly status: 'failed'; readonly reason: string | null };

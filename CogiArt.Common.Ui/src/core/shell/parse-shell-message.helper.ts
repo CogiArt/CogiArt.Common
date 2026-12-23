@@ -2,7 +2,7 @@
 
 /**
  * Turns what the shell posted into a typed message, or null for anything this page does not know. Unknown fields are dropped;
- * an origin this page does not know counts as Foreign, never as the owner's words.
+ * a role this page does not know is left out (null, or no entry in the list) and the message is kept; an origin this page does not know counts as Foreign, never as the owner's words.
  * @param data - The data of the message event
  */
 import { KC_SHELL_PROTOCOL } from './kc-shell-bridge.constants';
@@ -13,12 +13,14 @@ import {
   KcShellMessageType,
   KcShellOrigin,
   KcShellPage,
-  KcShellRoleNames,
   KcShellRoleState,
+  KC_SHELL_HOME,
   KcShellSignInMode,
   KcShellSignInStatus,
 } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
+import { isKcShellAppRole } from './kc-shell-app-role.helper';
+import { KcShellPlaceName } from './kc-shell-place-name.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
 import { KcShellRun } from './kc-shell-run.interface';
@@ -26,18 +28,19 @@ import { isSignInRef, isSignInRelease, isSignInRequest } from './kc-shell-sign-i
 
 type Fields = Readonly<Record<string, unknown>>;
 
-const ROLE_NAMES: ReadonlySet<unknown> = new Set(Object.values(KcShellRoleNames));
 const ORIGINS: ReadonlySet<unknown> = new Set(Object.values(KcShellOrigin));
 
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
-const isRole = (value: unknown): value is KcShellRoleName => ROLE_NAMES.has(value);
+const isPlace = (value: unknown): value is KcShellPlaceName => value === KC_SHELL_HOME || isKcShellAppRole(value);
+const roleOrNull = (value: unknown): KcShellRoleName | null => (isKcShellAppRole(value) ? value : null);
+const placeOrNull = (value: unknown): KcShellPlaceName | null => (isPlace(value) ? value : null);
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function roleOf(entry: unknown): KcShellRole[] {
   if (!isFields(entry)) return [];
   const { role, name, state, handover } = entry;
-  const known = isRole(role) && typeof name === 'string' && (state === KcShellRoleState.ANSWERS || state === KcShellRoleState.SILENT) && typeof handover === 'boolean';
+  const known = isKcShellAppRole(role) && typeof name === 'string' && (state === KcShellRoleState.ANSWERS || state === KcShellRoleState.SILENT) && typeof handover === 'boolean';
   return known ? [{ role, name, state, handover }] : [];
 }
 
@@ -61,11 +64,11 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     case KcShellMessageType.APPEARANCE:
       return typeof theme === 'string' && typeof language === 'string' ? { type, theme, language } : null;
     case KcShellMessageType.ROLES:
-      return isRole(self) && Array.isArray(data['roles']) ? { type, self, roles: data['roles'].flatMap(roleOf) } : null;
+      return Array.isArray(data['roles']) ? { type, self: placeOrNull(self), roles: data['roles'].flatMap(roleOf) } : null;
     case KcShellMessageType.SIGN_IN_REQUEST: {
       const { ref, request } = data;
-      if (!isSignInRef(ref) || !isRole(from) || (mode !== KcShellSignInMode.SILENT && mode !== KcShellSignInMode.VISIBLE) || !isSignInRequest(request)) return null;
-      return { type, ref, from, mode, request };
+      if (!isSignInRef(ref) || (mode !== KcShellSignInMode.SILENT && mode !== KcShellSignInMode.VISIBLE) || !isSignInRequest(request)) return null;
+      return { type, ref, from: roleOrNull(from), mode, request };
     }
     case KcShellMessageType.SIGN_IN_RESULT: {
       const { release } = data;
@@ -77,8 +80,8 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return isSignInRef(data['ref']) ? { type, ref: data['ref'] } : null;
     case KcShellMessageType.HANDOVER: {
       const runs = runsOf(data['runs']);
-      if (!isId(id) || !isRole(from) || (mode !== KcShellHandOverMode.SEND && mode !== KcShellHandOverMode.MOVE) || runs === null) return null;
-      return { type, id, from, mode, provenOnThisPc: data['provenOnThisPc'] === true, runs };
+      if (!isId(id) || (mode !== KcShellHandOverMode.SEND && mode !== KcShellHandOverMode.MOVE) || runs === null) return null;
+      return { type, id, from: roleOrNull(from), mode, provenOnThisPc: data['provenOnThisPc'] === true, runs };
     }
     case KcShellMessageType.HANDOVER_COMMIT:
       return isId(id) ? { type, id } : null;
@@ -86,13 +89,13 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return isId(id) && (status === KcShellHandOverStatus.TAKEN || status === KcShellHandOverStatus.REFUSED) ? { type, id, status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.OPEN: {
       const top = data['top'];
-      if ((page !== KcShellPage.SETTINGS && page !== KcShellPage.PROFILE) || !isRole(section) || !Number.isInteger(top)) return null;
-      return { type, page, section, top: top as number };
+      if ((page !== KcShellPage.SETTINGS && page !== KcShellPage.PROFILE) || !Number.isInteger(top)) return null;
+      return { type, page, section: roleOrNull(section), top: top as number };
     }
     case KcShellMessageType.OPEN_RESULT:
-      return isRole(role) && status === KC_SHELL_FAILED ? { type, role, status, reason: textOrNull(data['reason']) } : null;
+      return status === KC_SHELL_FAILED ? { type, role: placeOrNull(role), status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.SWITCH_RESULT:
-      return (isRole(to) || to === '') && status === KC_SHELL_FAILED ? { type, to: isRole(to) ? to : null, status, reason: textOrNull(data['reason']) } : null;
+      return status === KC_SHELL_FAILED ? { type, to: roleOrNull(to), status, reason: textOrNull(data['reason']) } : null;
     default:
       return null;
   }
