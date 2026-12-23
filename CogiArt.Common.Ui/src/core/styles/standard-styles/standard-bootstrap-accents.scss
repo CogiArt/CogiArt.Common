@@ -9,12 +9,12 @@
 .form-check-input:checked,
 .form-check-input[type="checkbox"]:indeterminate {
   background-color: var(--kcCheckFill);
-  border-color: var(--kcCheckFill);
+  border-color: var(--kcCheckEdge);
 }
 
 .progress,
 .progress-stacked {
-  --bs-progress-bar-bg: var(--kcCheckFill);
+  --bs-progress-bar-bg: var(--kcCheckEdge);
 }
 
 .list-group {

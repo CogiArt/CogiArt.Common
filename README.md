@@ -318,6 +318,12 @@ importProvidersFrom(TranslateModule.forRoot({
 
 What an app wires itself; the library cannot do it from inside a card.
 
+- **One look.** `kc-global.scss` includes `kc-shared-looks.scss` (an app with its own global styles lists it itself): `.note-grid` and
+  `.card-grid` (the one grid of cards, also every `.container-profilline` inside `kc-app-sections`), `.note-excerpt`, `.note-todo`
+  with `.note-todo-label`, and `.bell-list`, `.bell-kind`, `.bell-empty` for the bell panel; `.chip.chip-attention` comes with
+  `standard-chip.scss`. `kc-section-header` takes a `role` and then wears that role's icon and colour; inside the own section of
+  `kc-app-sections` a header is one step smaller. Commands take the `--kcAction*`, `--kcAdd*` and `--kcCheck*` tokens of
+  `standard-tokens.scss`: the theme's colours without the frame, the role's colour with it (dialogs included).
 - **Leaving a page.** Add `kcUnsavedInputGuard` (`@cogiart/common/frame`) as `canDeactivate` to every route with input that is saved
   by a command or with a value shown only once. It asks "Discard changes?" when a card or a predicate reports unsaved input. Closing
   or reloading the window is covered by `KcUnsavedInputService` without any wiring.

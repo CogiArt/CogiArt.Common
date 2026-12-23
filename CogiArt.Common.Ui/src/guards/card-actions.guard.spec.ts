@@ -1,8 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Guard of the buttons inside cards: the filled action takes its colours from the three action tokens, which are the primary action
- * colour by default and the role colour below a role class (the frame), and they stay readable and visible in every theme.
+ * Guard of the commands: the filled action takes its colours from the action tokens, which are the primary action colour by default
+ * and the role colour below a role class (the frame); they stay readable in every theme, and in an app of a role the edge of a
+ * checked box, the slider thumb and the active mark stay visible on a card.
  */
 import { readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
@@ -64,6 +65,19 @@ describe('the filled action of a card', () => {
     for (const [name, scope, textRatio] of scopes) {
       expect(ratio(TEXT, FILL, scope), name + ' text').toBeGreaterThanOrEqual(textRatio);
       expect(ratio(EDGE, CARD, scope), name + ' edge').toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+    }
+  });
+
+  it.each(THEME_OPTIONS.map((option) => option.value))('keeps checked boxes, slider thumbs and marks at 3:1 on the card in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? root;
+    for (const role of ROLES) {
+      const scope = new Map([...declarations, ...declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase()))]);
+      for (const name of ['--kcCheckEdge', '--kcAddMark', '--kcActionMark']) {
+        expect(
+          contrast(resolveColour(name, scope, root, variables), resolveColour(CARD, scope, root, variables)),
+          role + ' ' + name,
+        ).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+      }
     }
   });
 

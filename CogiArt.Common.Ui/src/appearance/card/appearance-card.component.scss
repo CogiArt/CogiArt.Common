@@ -13,7 +13,10 @@
 }
 
 .container-header {
+  display: flex;
+  align-items: center;
   height: auto;
+  min-height: calc(var(--controlHeight) + var(--spaceXl));
   margin: 0;
   padding-top: var(--spaceXl);
 }

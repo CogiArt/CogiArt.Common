@@ -1,4 +1,5 @@
 @use "../../../core/styles/standard-styles/standard-home-page.scss";
+@use "../../../core/styles/layout";
 @use "../../../core/styles/page";
 
 :host {
@@ -29,5 +30,11 @@
   > ::ng-deep * {
     @include page.card-grid-item;
     max-height: 390px;
+  }
+}
+
+@media (max-width: layout.$narrow-breakpoint) {
+  :host .container-profilline > ::ng-deep * {
+    max-height: none;
   }
 }

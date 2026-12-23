@@ -56,11 +56,11 @@ input[type="range"] {
 }
 
 .form-range::-webkit-slider-thumb {
-  background-color: var(--kcAddFill);
+  background-color: var(--kcAddMark);
 }
 
 .form-range::-moz-range-thumb {
-  background-color: var(--kcAddFill);
+  background-color: var(--kcAddMark);
 }
 
 .form-range:focus::-webkit-slider-thumb {

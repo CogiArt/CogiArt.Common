@@ -8,6 +8,7 @@
 :root {
   --qrCodeLight: #ffffff;
   --qrCodeDark: #000000;
+  --kcShade: #000000;
   --space2xs: 2px;
   --spaceXs: 4px;
   --spaceSm: 6px;
@@ -77,6 +78,7 @@
   --kcAddHover: var(--accentHoverColor);
   --kcAddMark: var(--accentColor);
   --kcCheckFill: var(--bootstrapPrimaryColor);
+  --kcCheckEdge: var(--bootstrapPrimaryColor);
 }
 
 body:has(.kc-frame.kc-bar-role-listen),
@@ -84,13 +86,14 @@ body:has(.kc-frame.kc-bar-role-listen),
   --kcActionFill: var(--kcRoleFillListen);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeListen);
-  --kcActionHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--qrCodeDark));
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--kcShade));
   --kcActionMark: var(--kcRoleMarkListen);
   --kcAddFill: var(--kcRoleFillListen);
   --kcAddText: var(--kcRoleFillText);
-  --kcAddHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--qrCodeDark));
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillListen) 86%, var(--kcShade));
   --kcAddMark: var(--kcRoleMarkListen);
   --kcCheckFill: var(--kcRoleFillListen);
+  --kcCheckEdge: var(--kcRoleStripeListen);
 }
 
 body:has(.kc-frame.kc-bar-role-write),
@@ -98,13 +101,14 @@ body:has(.kc-frame.kc-bar-role-write),
   --kcActionFill: var(--kcRoleFillWrite);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeWrite);
-  --kcActionHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--qrCodeDark));
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--kcShade));
   --kcActionMark: var(--kcRoleMarkWrite);
   --kcAddFill: var(--kcRoleFillWrite);
   --kcAddText: var(--kcRoleFillText);
-  --kcAddHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--qrCodeDark));
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillWrite) 86%, var(--kcShade));
   --kcAddMark: var(--kcRoleMarkWrite);
   --kcCheckFill: var(--kcRoleFillWrite);
+  --kcCheckEdge: var(--kcRoleStripeWrite);
 }
 
 body:has(.kc-frame.kc-bar-role-conduct),
@@ -112,11 +116,12 @@ body:has(.kc-frame.kc-bar-role-conduct),
   --kcActionFill: var(--kcRoleFillConduct);
   --kcActionText: var(--kcRoleFillText);
   --kcActionEdge: var(--kcRoleStripeConduct);
-  --kcActionHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--qrCodeDark));
+  --kcActionHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--kcShade));
   --kcActionMark: var(--kcRoleMarkConduct);
   --kcAddFill: var(--kcRoleFillConduct);
   --kcAddText: var(--kcRoleFillText);
-  --kcAddHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--qrCodeDark));
+  --kcAddHover: color-mix(in srgb, var(--kcRoleFillConduct) 86%, var(--kcShade));
   --kcAddMark: var(--kcRoleMarkConduct);
   --kcCheckFill: var(--kcRoleFillConduct);
+  --kcCheckEdge: var(--kcRoleStripeConduct);
 }
