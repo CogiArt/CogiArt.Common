@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { HttpErrorResponse } from '@angular/common/http';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -18,6 +19,13 @@ import {
 
 const SECRETS = /_sentinel/;
 const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
+
+const readable = (value: unknown): string =>
+  value instanceof Error || value instanceof HttpErrorResponse
+    ? `${String(value)} ${value.message} ${JSON.stringify(value)} ${'stack' in value ? value.stack : ''}`
+    : Array.isArray(value)
+      ? value.map(readable).join(' ')
+      : String(JSON.stringify(value));
 
 describe('request and release values of the shared sign-in', () => {
   const written: unknown[] = [];
@@ -41,7 +49,7 @@ describe('request and release values of the shared sign-in', () => {
     return { ...context, handled };
   };
   const leaked = (handled: unknown[]): boolean =>
-    SECRETS.test(JSON.stringify(written)) || SECRETS.test(String(handled.map((error) => JSON.stringify(error)))) || SECRETS.test(TestBed.inject(Router).url);
+    SECRETS.test(readable(written)) || SECRETS.test(readable(handled)) || SECRETS.test(TestBed.inject(Router).url);
 
   it.each([
     [204, null],
@@ -88,9 +96,14 @@ describe('request and release values of the shared sign-in', () => {
     expect(shell.navigations.filter((url) => url.split('#')[0].includes('_sentinel'))).toEqual([]);
   });
 
-  it('notices a leak (the check itself)', () => {
+  it.each<[string, (handled: unknown[]) => void]>([
+    ['the console', () => console.warn(RELEASE)],
+    ['an error on the console', () => console.error(new Error(REQUEST))],
+    ['the storage', () => localStorage.setItem('key', RELEASE)],
+    ['a handled error', () => TestBed.inject(ErrorHandler).handleError(new Error(`failed for ${RELEASE}`))],
+  ])('notices a leak into %s (the check itself)', (_place, leak) => {
     const { handled } = setUp();
-    console.warn(RELEASE);
+    leak(handled);
 
     expect(leaked(handled)).toBe(true);
   });

@@ -2497,10 +2497,13 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   `KcShellSignOutService.holding()`.
 - **Answering app** (the one that signs in for the others). `KcSignInAnswerService.start()` in bar and text window, `signedIn()` after
   every sign-in; `pending()` says that somebody waits for the app's sign-in.
+- **Listening.** Inside such a shell a signed-out bar or text window also tells the shell that it listens. The shell then posts
+  `open` instead of loading the settings page, and a hand-over waits for an answer: keep `KcSectionJumpService` (text window) and
+  `KcHandOverTargetService` (bar) started on the sign-in page too.
 - **Signing out** (every app, bar and text window). Call `KcShellSignOutService.start({ endSession, showSignedOut })` at bootstrap and
   use `signOut()` for the sign-out button. `endSession` completes when the server ended the session (a 401 means there was none), for
   example `() => dataAuth.signOut()`; `SessionStateService.signOut()` hides failures and must not be used here.
-- **Unsaved input.** After a sign-out elsewhere the session ends at once, but a page with input reported to `KcUnsavedInputService`
+- **Unsaved input.** After any sign-out (here or elsewhere) the session ends at once, but a page with input reported to `KcUnsavedInputService`
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
 - **Session origin.** `SessionState.openedBy` (`'source'` or `'password'`, optional) is read with `isLinkedSession`; no value counts as

@@ -13,12 +13,14 @@
  * @param signIn - The person asked for it: the visible sign-in
  * @param afterUnauthorized - A 401 of the app's own calls; true when a session exists again
  * @param signedIn - The app's own sign-in succeeded
- * @param signedOut - The person signed out: nothing is asked silently until the next sign-in
+ * @param signedOut - The person signed out: no silent attempt on load or after a 401 until the next sign-in
+ * @param signOutReported - The shell was told about the sign-out: a quiet retry (focus) may ask again, the shell and the server
+ *   refuse it while the sign-out is pending
  */
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellRoleNames, KcShellSignInMode, KcShellSignInModeName, KcShellSignInStatus } from '../../core';
-import { KC_SHELL_SIGN_IN_PATH } from '../../core/shell/kc-shell-bridge.constants';
+import { KC_SHELL_MODE_PARAM, KC_SHELL_SIGN_IN_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { DataLinkedSignInService } from './data-linked-sign-in.service';
 import { KC_SIGN_IN_SILENT_WAIT_MS, KC_SIGN_IN_UNAUTHORIZED_PAUSE_MS, KC_SIGN_IN_VISIBLE_WAIT_MS } from './kc-linked-sign-in.constants';
 import { KcSignInPhase } from './kc-sign-in-phase.constants';
@@ -38,6 +40,7 @@ export class KcLinkedSignInService {
   private answer: ((result: SignInResult | null) => void) | null = null;
   private generation = 0;
   private muted = false;
+  private signingOut = false;
   private pausedUntil = 0;
 
   readonly phase = this.current.asReadonly();
@@ -64,7 +67,7 @@ export class KcLinkedSignInService {
   }
 
   retryQuietly(): Promise<boolean> {
-    if (!this.takesPart() || this.muted) return Promise.resolve(false);
+    if (!this.takesPart() || this.signingOut) return Promise.resolve(false);
     if (this.running !== null) return this.running;
     const phase = this.current();
     if (phase !== KcSignInPhase.NEEDS_PERSON && phase !== KcSignInPhase.OWN_SIGN_IN) return Promise.resolve(false);
@@ -74,6 +77,7 @@ export class KcLinkedSignInService {
   signIn(): Promise<boolean> {
     if (!this.takesPart()) return Promise.resolve(false);
     this.muted = false;
+    this.signingOut = false;
     return this.run(KcShellSignInMode.VISIBLE);
   }
 
@@ -91,6 +95,7 @@ export class KcLinkedSignInService {
   signedIn(): void {
     this.cancel();
     this.muted = false;
+    this.signingOut = false;
     this.pausedUntil = 0;
     this.current.set(KcSignInPhase.SIGNED_IN);
   }
@@ -98,7 +103,12 @@ export class KcLinkedSignInService {
   signedOut(): void {
     this.cancel();
     this.muted = true;
+    this.signingOut = true;
     this.current.set(KcSignInPhase.NEEDS_PERSON);
+  }
+
+  signOutReported(): void {
+    this.signingOut = false;
   }
 
   private stay(phase: KcSignInPhaseName): Promise<boolean> {
@@ -162,7 +172,7 @@ export class KcLinkedSignInService {
       };
       const timer = setTimeout(() => settle(null), wait);
       this.answer = settle;
-      this.bridge.signal(`${KC_SHELL_SIGN_IN_PATH}?mode=${mode}#${request}`);
+      this.bridge.signal(`${KC_SHELL_SIGN_IN_PATH}?${KC_SHELL_MODE_PARAM}=${mode}#${request}`);
     });
   }
 

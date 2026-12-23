@@ -12,7 +12,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { HttpStatus, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus, statusOf } from '../../core';
-import { KC_SHELL_SIGN_IN_RESULT_PATH } from '../../core/shell/kc-shell-bridge.constants';
+import { KC_SHELL_REF_PARAM, KC_SHELL_SIGN_IN_RESULT_PATH, KC_SHELL_STATUS_PARAM } from '../../core/shell/kc-shell-bridge.constants';
 import { isSignInRelease } from '../../core/shell/kc-shell-sign-in-value.helper';
 import { DataLinkedSignInService } from './data-linked-sign-in.service';
 import { KcSignInApproval } from './kc-sign-in-approval.interface';
@@ -83,6 +83,6 @@ export class KcSignInAnswerService {
 
   private reply(ref: string, status: string, release?: string): void {
     const fragment = release === undefined ? '' : `#${release}`;
-    this.bridge.signal(`${KC_SHELL_SIGN_IN_RESULT_PATH}?ref=${encodeURIComponent(ref)}&status=${status}${fragment}`);
+    this.bridge.signal(`${KC_SHELL_SIGN_IN_RESULT_PATH}?${KC_SHELL_REF_PARAM}=${encodeURIComponent(ref)}&${KC_SHELL_STATUS_PARAM}=${status}${fragment}`);
   }
 }

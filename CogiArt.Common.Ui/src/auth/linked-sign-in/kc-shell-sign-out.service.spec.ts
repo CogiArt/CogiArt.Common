@@ -61,6 +61,17 @@ describe('KcShellSignOutService', () => {
     expect(signInAddresses(context.shell)).toEqual([]);
   });
 
+  it('keeps the page after its own sign-out too while input is unsaved', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+
+    expect(await service.signOut()).toBe(true);
+
+    expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+    expect(service.holding()).toBe(true);
+    expect(shown).toBe(0);
+  });
+
   it('asks nothing silently after its own sign-out', async () => {
     await create();
     await service.signOut();

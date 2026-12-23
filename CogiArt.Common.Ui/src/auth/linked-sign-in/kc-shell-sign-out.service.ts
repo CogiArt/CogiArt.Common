@@ -3,7 +3,7 @@
 /**
  * Signing out, for all apps in the client shell. The app calls start once in its bar and its text window and uses signOut for its
  * own sign-out button. The shell's signed-out (also in the app that signed out, also without a session) ends the session here and
- * confirms it at once, without reporting another sign-out; while the page holds unsaved input it is not
+ * confirms it at once, without reporting another sign-out. After either sign-out a page that holds unsaved input is not
  * replaced: holding stays true, the notice says so, and the app's own 401 handling must leave the page alone until release.
  * @param start - The app's session: endSession completes when the server ended it (a 401 means there was none), showSignedOut
  *   shows the app as signed out; returns the function that removes it
@@ -14,7 +14,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { defaultIfEmpty, firstValueFrom } from 'rxjs';
 import { HttpStatus, KcShellBridgeService, KcShellMessageType, KcUnsavedInputService, statusOf } from '../../core';
-import { KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
+import { KC_SHELL_DONE_PARAM, KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { KC_SECTIONS_CONFIG } from '../../frame/app-sections/kc-sections-config.token';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutHost } from './kc-shell-sign-out-host.interface';
@@ -52,12 +52,15 @@ export class KcShellSignOutService {
     const host = this.host;
     if (host === null) return false;
     this.linked.signedOut();
+    this.holdUnsaved();
     if (!(await this.ended(host))) {
+      this.held.set(false);
       this.linked.signedIn();
       return false;
     }
     if (this.bridge.passesSignIn()) this.bridge.signal(KC_SHELL_SIGNED_OUT_PATH);
-    host.showSignedOut();
+    this.linked.signOutReported();
+    if (!this.held()) host.showSignedOut();
     return true;
   }
 
@@ -75,13 +78,18 @@ export class KcShellSignOutService {
       return;
     }
     this.linked.signedOut();
-    if (this.unsaved.state() !== null || this.sections.hasUnsavedInput?.() === true) this.held.set(true);
+    this.holdUnsaved();
     if (!(await this.ended(host))) {
       this.held.set(false);
       return;
     }
-    this.bridge.signal(`${KC_SHELL_SIGNED_OUT_PATH}?done=${encodeURIComponent(ref)}`);
+    this.bridge.signal(`${KC_SHELL_SIGNED_OUT_PATH}?${KC_SHELL_DONE_PARAM}=${encodeURIComponent(ref)}`);
+    this.linked.signOutReported();
     if (!this.held()) host.showSignedOut();
+  }
+
+  private holdUnsaved(): void {
+    if (this.unsaved.state() !== null || this.sections.hasUnsavedInput?.() === true) this.held.set(true);
   }
 
   private async ended(host: KcShellSignOutHost): Promise<boolean> {

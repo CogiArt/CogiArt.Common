@@ -251,6 +251,21 @@ describe('KcLinkedSignInService', () => {
     expect(await again).toBe(true);
   });
 
+  it('retries quietly again once the sign-out was reported, so a later sign-in at the source opens the bar', async () => {
+    create();
+    service.signedOut();
+    service.signOutReported();
+    await service.open();
+    await service.afterUnauthorized();
+    context.http.expectNone(START_URL);
+
+    const retry = service.retryQuietly();
+    await answerStart(context.http);
+    await succeed();
+
+    expect(await retry).toBe(true);
+  });
+
   it('retries quietly: nothing changes on the page unless it succeeds', async () => {
     create();
     const first = service.open();
