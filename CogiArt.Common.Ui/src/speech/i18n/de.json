@@ -125,6 +125,7 @@
   "settings.speech.voice-m3": "Stimme M3 (männlich)",
   "settings.speech.voice-m4": "Stimme M4 (männlich)",
   "settings.speech.voice-m5": "Stimme M5 (männlich)",
+  "settings.speech.voice-managed": "Die Stimme kommt von der verbundenen App und lässt sich nur dort ändern. Ob Antworten vorgelesen werden, stellst du hier für dieses Gerät ein.",
   "settings.speech.voice-no-local-service": "{{appName}} hat keine eigene Sprachausgabe. Antworten werden nicht vorgelesen.",
   "settings.speech.voice-not-configured": "Die Sprachausgabe ist ausgeschaltet. Schalte bei der Spracherkennung «Sprache» ein.",
   "settings.speech.voice-privacy-title": "Wohin der Vorlesetext geht",

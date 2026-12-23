@@ -17,6 +17,7 @@ import { SpeechVoiceCardComponent } from './speech-voice-card.component';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const SETTINGS_URL = '/api/speech/settings';
+const REPLIES_URL = '/api/speech/voice/spoken-replies';
 const VOICE_URL = '/api/speech/voice';
 const SYNTHESIZE_URL = '/api/speech/synthesize';
 const STORED: SpeechSettings = {
@@ -116,10 +117,10 @@ describe('SpeechVoiceCardComponent', () => {
     }
   });
 
-  it('is read-only while the settings come from a linked app', async () => {
+  it('keeps the voice read-only but the switch of this device usable while the settings come from a linked app', async () => {
     await create({ ...STORED, managed: true });
 
-    expect(host.querySelector<HTMLInputElement>('#kc-voice-replies')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLInputElement>('#kc-voice-replies')?.disabled).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('#kc-voice-select')?.disabled).toBe(true);
     expect(textOf(host.querySelector('#kc-voice-managed'))).toContain('linked app');
   });
@@ -160,7 +161,7 @@ describe('SpeechVoiceCardComponent', () => {
   });
 
   describe('the switch', () => {
-    it('is saved at once with the engine repeated, then both are read again and a toast says so', async () => {
+    it('is saved at once on its own, then both are read again and a toast says so', async () => {
       await create();
 
       const input = field<HTMLInputElement>('kc-voice-replies');
@@ -168,8 +169,8 @@ describe('SpeechVoiceCardComponent', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await settle(fixture);
 
-      const put = http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
-      expect(put.request.body).toEqual({ engine: 'LocalStt', spokenReplies: false });
+      const put = http.expectOne((request) => request.url === REPLIES_URL && request.method === 'PUT');
+      expect(put.request.body).toEqual({ spokenReplies: false });
       put.flush(null, NO_CONTENT);
       await settle(fixture);
       await reload({ ...STORED, spokenReplies: false });
@@ -185,7 +186,7 @@ describe('SpeechVoiceCardComponent', () => {
       input.checked = false;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await settle(fixture);
-      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(null, { status: 500, statusText: 'x' });
+      http.expectOne((request) => request.url === REPLIES_URL && request.method === 'PUT').flush(null, { status: 500, statusText: 'x' });
       await settle(fixture);
 
       expect(input.checked).toBe(true);
@@ -202,7 +203,7 @@ describe('SpeechVoiceCardComponent', () => {
     input.checked = false;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await settle(fixture);
-    http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+    http.expectOne((request) => request.url === REPLIES_URL && request.method === 'PUT').flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
     await settle(fixture);
 
     expect(input.checked).toBe(true);
@@ -321,7 +322,7 @@ describe('SpeechVoiceCardComponent', () => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await settle(fixture);
     http
-      .expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT')
+      .expectOne((request) => request.url === REPLIES_URL && request.method === 'PUT')
       .flush(null, { status: 413, statusText: 'Payload Too Large' });
     await settle(fixture);
 
@@ -339,7 +340,7 @@ describe('SpeechVoiceCardComponent', () => {
     input.checked = false;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await settle(fixture);
-    http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(null, NO_CONTENT);
+    http.expectOne((request) => request.url === REPLIES_URL && request.method === 'PUT').flush(null, NO_CONTENT);
     await settle(fixture);
     await reload({ ...STORED, spokenReplies: false });
 

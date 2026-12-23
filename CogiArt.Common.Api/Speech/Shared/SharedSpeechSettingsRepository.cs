@@ -19,11 +19,12 @@ public sealed class SharedSpeechSettingsRepository(ISpeechSettingsRepository own
             return await own.FindAsync(cancellationToken);
         }
 
+        var device = await own.FindAsync(cancellationToken);
         return new SpeechSetting
         {
             Id = SpeechFieldLimits.SingleRowId,
             Engine = shared.LocalServiceMissing(settings) ? SpeechEngine.None : settings.Engine,
-            SpokenReplies = settings.SpokenReplies,
+            SpokenReplies = device?.SpokenReplies ?? settings.SpokenReplies,
             ReplyVoice = settings.ReplyVoice,
             AiCorrection = settings.AiCorrection,
             Cleanup = settings.Cleanup,

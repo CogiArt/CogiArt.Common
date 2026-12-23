@@ -125,6 +125,7 @@
   "settings.speech.voice-m3": "Voce M3 (maschile)",
   "settings.speech.voice-m4": "Voce M4 (maschile)",
   "settings.speech.voice-m5": "Voce M5 (maschile)",
+  "settings.speech.voice-managed": "La voce viene dall’app collegata e si modifica solo lì. La lettura delle risposte ad alta voce si imposta qui, per questo dispositivo.",
   "settings.speech.voice-no-local-service": "{{appName}} non ha una voce propria. Le risposte non vengono lette ad alta voce.",
   "settings.speech.voice-not-configured": "La sintesi vocale è spenta. Accendi «Voce» nel riconoscimento vocale.",
   "settings.speech.voice-privacy-title": "Dove va il testo letto ad alta voce",

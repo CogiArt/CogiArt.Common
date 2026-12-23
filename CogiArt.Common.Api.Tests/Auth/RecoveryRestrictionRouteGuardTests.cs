@@ -48,6 +48,7 @@ public class RecoveryRestrictionRouteGuardTests
         ["POST api/speech/glossary"] = Additive,
         ["POST api/speech/synthesize"] = NormalWork,
         ["GET api/speech/voice"] = Read,
+        ["PUT api/speech/voice/spoken-replies"] = DisplayPreference,
         ["GET api/llm/providers"] = Read,
         ["POST api/llm/providers/discover"] = NormalWork,
         ["GET api/llm/administration"] = Read,

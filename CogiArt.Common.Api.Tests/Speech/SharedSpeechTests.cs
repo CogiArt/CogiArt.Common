@@ -81,13 +81,34 @@ public class SharedSpeechTests
     public async Task The_voice_cannot_be_changed_while_shared()
     {
         Share(SpeechModelIds.Recognition);
-        var target = TestSpeechTarget.Create();
-        var service = new SpeechVoiceSettingsService(
-            _own, target, TimeProvider.System, new SharedSpeechReader(_content, target));
 
-        await Should.ThrowAsync<InvalidOperationException>(() => service.SetSpokenRepliesAsync(true, CancellationToken.None));
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => VoiceService().SetReplyVoiceAsync(SpeechVoiceIds.Default, CancellationToken.None));
 
         _own.SaveCount.ShouldBe(0);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Reading_aloud_is_this_devices_own_switch_also_while_shared(bool own)
+    {
+        _own.Stored = null;
+        Share(SpeechModelIds.Recognition);
+
+        await VoiceService().SetSpokenRepliesAsync(own, CancellationToken.None);
+
+        var found = await Repository(TestSpeechTarget.Create()).FindAsync(CancellationToken.None);
+        found!.SpokenReplies.ShouldBe(own);
+        found.RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
+        _own.Stored!.Engine.ShouldBe(TestSpeechTarget.Create().Resolve(null).Engine);
+    }
+
+    private SpeechVoiceSettingsService VoiceService()
+    {
+        var target = TestSpeechTarget.Create();
+        return new SpeechVoiceSettingsService(
+            Repository(target), target, TimeProvider.System, new SharedSpeechReader(_content, target),
+            new SpeechModelInstallTrigger());
     }
 
     [Test]

@@ -125,6 +125,7 @@
   "settings.speech.voice-m3": "Voix M3 (masculine)",
   "settings.speech.voice-m4": "Voix M4 (masculine)",
   "settings.speech.voice-m5": "Voix M5 (masculine)",
+  "settings.speech.voice-managed": "La voix vient de l’application connectée et ne se modifie que là-bas. La lecture des réponses à voix haute se règle ici, pour cet appareil.",
   "settings.speech.voice-no-local-service": "{{appName}} n'a pas de voix propre. Les réponses ne sont pas lues à voix haute.",
   "settings.speech.voice-not-configured": "La sortie vocale est désactivée. Activez « Voix » dans la reconnaissance vocale.",
   "settings.speech.voice-privacy-title": "Où va le texte lu à voix haute",

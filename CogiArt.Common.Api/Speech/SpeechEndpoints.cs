@@ -114,6 +114,11 @@ public static class SpeechEndpoints
                 service.GetAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
+        configure(
+            routes.MapPut(SpeechRoutes.SpokenReplies, SetSpokenRepliesAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write);
+
         return routes;
     }
 
@@ -136,6 +141,20 @@ public static class SpeechEndpoints
                 Refused(SpeechErrorTexts.RecognitionModelKey, SpeechErrorTexts.RecognitionModelNotAllowed),
             _ => Refused(SpeechErrorTexts.ReplyVoiceKey, SpeechErrorTexts.ReplyVoiceNotAllowed),
         };
+    }
+
+    private static async Task<IResult> SetSpokenRepliesAsync(
+        HttpRequest request, SpeechVoiceSettingsService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadJsonBodyAsync<SpokenRepliesInput>(
+            request, SpeechFieldLimits.MaxSettingsBodyBytes, json.Value, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        await service.SetSpokenRepliesAsync(input.SpokenReplies!.Value, cancellationToken);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> AddGlossaryEntryAsync(

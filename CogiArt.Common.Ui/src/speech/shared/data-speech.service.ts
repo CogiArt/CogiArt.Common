@@ -41,6 +41,10 @@ export class DataSpeechService {
     return this.http.put<void>(`${this.apiBase}${SpeechRoutes.SETTINGS}`, body);
   }
 
+  setSpokenReplies(spokenReplies: boolean): Observable<void> {
+    return this.http.put<void>(`${this.apiBase}${SpeechRoutes.SPOKEN_REPLIES}`, { spokenReplies });
+  }
+
   status(): Observable<SpeechStatus> {
     return this.http.get<SpeechStatus>(`${this.apiBase}${SpeechRoutes.STATUS}`);
   }

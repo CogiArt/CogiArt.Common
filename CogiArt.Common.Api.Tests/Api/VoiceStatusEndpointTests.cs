@@ -146,6 +146,16 @@ public class VoiceStatusEndpointTests
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
+    [Test]
+    public async Task The_switch_for_reading_aloud_is_set_on_its_own_and_read_back()
+    {
+        (await _client.PutAsJsonAsync(VoicePath + "/spoken-replies", new { spokenReplies = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await GetAsync()).GetProperty("spokenReplies").GetBoolean().ShouldBeFalse();
+        (await _client.PutAsJsonAsync(VoicePath + "/spoken-replies", new { })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     private async Task ConfigureAsync(object settings) =>
         (await _client.PutAsJsonAsync(SettingsPath, settings)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 

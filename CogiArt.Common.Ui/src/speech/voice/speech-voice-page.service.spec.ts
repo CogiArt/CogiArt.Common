@@ -124,9 +124,9 @@ describe('SpeechVoicePageService', () => {
     it('repeats the engine, sends only the changed field, tells the speech cards and reloads', async () => {
       const result = firstValueFrom(page.saveVoice({ spokenReplies: false }));
 
-      const put = http.expectOne(SETTINGS);
+      const put = http.expectOne('/api/speech/voice/spoken-replies');
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ engine: 'LocalStt', spokenReplies: false });
+      expect(put.request.body).toEqual({ spokenReplies: false });
       put.flush(null, NO_CONTENT);
 
       expect(await result).toEqual({ errorKey: null, sessionEnded: false });
@@ -162,7 +162,7 @@ describe('SpeechVoicePageService', () => {
     it('reports a session that ended without a text', async () => {
       const result = firstValueFrom(page.saveVoice({ spokenReplies: true }));
 
-      http.expectOne(SETTINGS).flush(null, { status: 401, statusText: 'Unauthorized' });
+      http.expectOne('/api/speech/voice/spoken-replies').flush(null, { status: 401, statusText: 'Unauthorized' });
 
       expect(await result).toEqual({ errorKey: null, sessionEnded: true });
     });

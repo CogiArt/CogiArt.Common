@@ -28,7 +28,7 @@
     }
 
     @if (page.settings()?.managed) {
-      <p class="note managed-note" id="kc-voice-managed" role="status">{{ 'settings.speech.managed' | translate }}</p>
+      <p class="note managed-note" id="kc-voice-managed" role="status">{{ 'settings.speech.voice-managed' | translate }}</p>
       <kc-linked-source-link />
     }
 
@@ -42,7 +42,7 @@
           id="kc-voice-replies"
           name="voice-replies"
           [checked]="stored.spokenReplies"
-          [disabled]="busy() || stored.managed === true"
+          [disabled]="busy()"
           aria-describedby="kc-voice-replies-hint kc-voice-error"
           (change)="onReplies(replies)"
         />

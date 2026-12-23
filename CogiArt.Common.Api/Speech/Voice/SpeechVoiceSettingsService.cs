@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared;
 
@@ -16,7 +17,8 @@ namespace CogiArt.Common.Api.Speech.Voice;
 /// <param name="target">Supplies the defaults</param>
 /// <param name="time">Names the time of the change</param>
 public sealed class SpeechVoiceSettingsService(
-    ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time, SharedSpeechReader shared)
+    ISpeechSettingsRepository repository, LocalSpeechTarget target, TimeProvider time, SharedSpeechReader shared,
+    SpeechModelInstallTrigger installTrigger)
 {
     public const string VoiceNotOffered = "The voice is not one of the offered voices.";
     public const string ManagedElsewhere = "The speech settings are managed by the linked app.";
@@ -48,14 +50,14 @@ public sealed class SpeechVoiceSettingsService(
     /// <returns>The switch that applied before the change</returns>
     public async Task<bool> SetSpokenRepliesAsync(bool spokenReplies, CancellationToken cancellationToken)
     {
-        await RefuseSharedAsync(cancellationToken);
         var current = target.Resolve(await repository.FindAsync(cancellationToken));
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateSpokenRepliesAsync(spokenReplies, now, cancellationToken))
         {
-            await repository.SaveAsync(current.Engine, spokenReplies, null, null, null, null, now, cancellationToken);
+            await repository.SaveAsync(target.Resolve(null).Engine, spokenReplies, null, null, null, null, now, cancellationToken);
         }
 
+        installTrigger.Request();
         return current.SpokenReplies;
     }
 

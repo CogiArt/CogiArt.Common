@@ -75,7 +75,11 @@ export class SpeechVoicePageService {
   saveVoice(update: VoiceSettingsUpdate): Observable<WriteResult> {
     const stored = this.settings();
     if (stored === null) return of<WriteResult>({ errorKey: GENERIC_ERROR_KEY, sessionEnded: false });
-    return this.api.updateSettings({ engine: stored.engine, ...update }).pipe(
+    const save =
+      update.spokenReplies === undefined
+        ? this.api.updateSettings({ engine: stored.engine, ...update })
+        : this.api.setSpokenReplies(update.spokenReplies);
+    return save.pipe(
       tap(() => this.revision.changed()),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {

@@ -24,7 +24,7 @@
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
  * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
- * replies (the same switch as the voice card; it repeats the stored engine and changes nothing else), stops the voice at once when it
+ * replies (the same switch as the voice card; it belongs to this device, also while the other settings come from a linked app), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
  * the last state when the question fails (the voice card asks so while the speech models are being installed). Inside the desktop shell
@@ -49,7 +49,7 @@
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { catchError, map, Observable, of, Subscription, switchMap, tap } from 'rxjs';
+import { catchError, map, Observable, of, Subscription, tap } from 'rxjs';
 import {
   HttpStatus,
   injectErrorHandledByApp,
@@ -247,8 +247,7 @@ export class SpeechOutputController {
 
   setMuted(muted: boolean): Observable<WriteResult> {
     if (muted) this.stop();
-    return this.api.settings().pipe(
-      switchMap((stored) => this.api.updateSettings({ engine: stored.engine, spokenReplies: !muted })),
+    return this.api.setSpokenReplies(!muted).pipe(
       tap(() => {
         this.refresh();
         this.revision.changed();

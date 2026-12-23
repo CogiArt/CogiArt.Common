@@ -41,6 +41,7 @@ describe('SpeechOutputController', () => {
   let synthesize: ReturnType<typeof vi.fn>;
   let settings: ReturnType<typeof vi.fn>;
   let updateSettings: ReturnType<typeof vi.fn>;
+  let setSpokenReplies: ReturnType<typeof vi.fn>;
   let settingsAnswer: Subject<SpeechSettings>;
   let updateAnswer: Subject<void>;
   let hosted: boolean;
@@ -73,7 +74,7 @@ describe('SpeechOutputController', () => {
         provideHttpClientTesting(),
         {
           provide: DataSpeechService,
-          useValue: { voiceStatus: () => statusAnswer.asObservable(), synthesize, settings, updateSettings },
+          useValue: { voiceStatus: () => statusAnswer.asObservable(), synthesize, settings, updateSettings, setSpokenReplies },
         },
         { provide: LanguageService, useValue: { language } },
         { provide: KC_SPOKEN_TOKEN_PREFIXES, useValue: tokenPrefixes },
@@ -113,6 +114,10 @@ describe('SpeechOutputController', () => {
       return settingsAnswer.asObservable();
     });
     updateSettings = vi.fn(() => {
+      updateAnswer = new Subject<void>();
+      return updateAnswer.asObservable();
+    });
+    setSpokenReplies = vi.fn(() => {
       updateAnswer = new Subject<void>();
       return updateAnswer.asObservable();
     });
@@ -1031,18 +1036,6 @@ describe('SpeechOutputController', () => {
   });
 
   describe('the generic API of the library', () => {
-    const STORED: SpeechSettings = {
-      engine: 'LocalStt',
-      spokenReplies: true,
-      replyVoice: 'supertonic:F1',
-      aiCorrection: true,
-      cleanup: false,
-      cleanupService: 'NotConfigured',
-      cleanupOftenSlow: false,
-      recognitionModel: 'parakeet-tdt-0.6b-v3-int8',
-      usableCloudModels: [],
-    };
-
     it('a_sample_in_the_card_stops_a_running_answer', async () => {
       enable();
       speech.prepare();
@@ -1076,7 +1069,7 @@ describe('SpeechOutputController', () => {
       expect(calls).toHaveLength(2);
     });
 
-    it('setMuted_repeats_the_stored_engine_and_refreshes_the_status', async () => {
+    it('setMuted_sets_only_the_switch_of_this_device_and_refreshes_the_status', async () => {
       enable();
       speech.prepare();
       await say(SENTENCE_ONE + 'x');
@@ -1085,8 +1078,8 @@ describe('SpeechOutputController', () => {
 
       speech.setMuted(true).subscribe((value) => (result = value));
       expect(speech.speaking()).toBe(false);
-      settingsAnswer.next({ ...STORED, engine: 'None' });
-      expect(updateSettings).toHaveBeenCalledWith({ engine: 'None', spokenReplies: false });
+      expect(setSpokenReplies).toHaveBeenCalledWith(false);
+      expect(updateSettings).not.toHaveBeenCalled();
       updateAnswer.next();
       updateAnswer.complete();
 
@@ -1098,19 +1091,17 @@ describe('SpeechOutputController', () => {
       expect(TestBed.inject(SpeechSettingsRevisionService).revision()).toBe(revision + 1);
 
       speech.setMuted(false).subscribe();
-      settingsAnswer.next(STORED);
-      expect(updateSettings).toHaveBeenLastCalledWith({ engine: 'LocalStt', spokenReplies: true });
+      expect(setSpokenReplies).toHaveBeenLastCalledWith(true);
     });
 
     it('setMuted_maps_a_refusal_to_its_key_and_401_to_session_ended', () => {
       enable();
       const revision = TestBed.inject(SpeechSettingsRevisionService).revision();
       const results: unknown[] = [];
-      updateSettings.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 413 })));
+      setSpokenReplies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 413 })));
       speech.setMuted(true).subscribe((value) => results.push(value));
-      settingsAnswer.next(STORED);
 
-      settings.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })));
+      setSpokenReplies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })));
       speech.setMuted(true).subscribe((value) => results.push(value));
 
       expect(results).toEqual([
@@ -1123,9 +1114,8 @@ describe('SpeechOutputController', () => {
     it('setMuted gives no text for an error the app handles itself and marks it as handled', () => {
       enable();
       const results: unknown[] = [];
-      updateSettings.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY })));
+      setSpokenReplies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY })));
       speech.setMuted(true).subscribe((value) => results.push(value));
-      settingsAnswer.next(STORED);
 
       expect(results).toEqual([{ errorKey: null, sessionEnded: false, handledByApp: true }]);
     });

@@ -10,4 +10,5 @@ export const SpeechRoutes = {
   SYNTHESIZE: '/speech/synthesize',
   TRANSCRIBE: '/speech/transcribe',
   VOICE: '/speech/voice',
+  SPOKEN_REPLIES: '/speech/voice/spoken-replies',
 } as const;
