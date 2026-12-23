@@ -1,4 +1,7 @@
 {
+  "frame.discard-confirm": "Ignora",
+  "frame.discard-message": "I dati non salvati di questa pagina andranno persi.",
+  "frame.discard-title": "Ignorare le modifiche?",
   "frame.filter": "Filtro",
   "frame.logo-start-page": "{{name}}: pagina iniziale",
   "frame.navigation": "Navigazione principale",

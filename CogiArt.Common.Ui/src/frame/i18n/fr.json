@@ -1,4 +1,7 @@
 {
+  "frame.discard-confirm": "Abandonner",
+  "frame.discard-message": "La saisie non enregistrée de cette page sera perdue.",
+  "frame.discard-title": "Abandonner les modifications ?",
   "frame.filter": "Filtre",
   "frame.logo-start-page": "{{name}} : page d’accueil",
   "frame.navigation": "Navigation principale",

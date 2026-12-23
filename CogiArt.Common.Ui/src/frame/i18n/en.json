@@ -1,4 +1,7 @@
 {
+  "frame.discard-confirm": "Discard",
+  "frame.discard-message": "The unsaved input on this page is lost.",
+  "frame.discard-title": "Discard changes?",
   "frame.filter": "Filter",
   "frame.logo-start-page": "{{name}}: start page",
   "frame.navigation": "Main navigation",

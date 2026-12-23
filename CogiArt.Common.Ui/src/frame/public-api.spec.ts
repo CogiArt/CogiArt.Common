@@ -27,6 +27,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcPageTitleComponent',
   'KcSectionHeaderComponent',
   'KcSettingsCardComponent',
+  'kcUnsavedInputGuard',
 ];
 
 describe('public API of @cogiart/common/frame', () => {

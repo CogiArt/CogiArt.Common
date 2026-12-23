@@ -1,4 +1,7 @@
 {
+  "frame.discard-confirm": "Verwerfen",
+  "frame.discard-message": "Die nicht gespeicherten Eingaben auf dieser Seite gehen verloren.",
+  "frame.discard-title": "Änderungen verwerfen?",
   "frame.filter": "Filter",
   "frame.logo-start-page": "{{name}}: Startseite",
   "frame.navigation": "Hauptnavigation",
