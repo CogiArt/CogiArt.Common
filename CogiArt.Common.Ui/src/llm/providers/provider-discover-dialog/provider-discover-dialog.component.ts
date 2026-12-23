@@ -220,7 +220,11 @@ export class KcLlmProviderDiscoverDialogComponent {
 
   /** After the confirmation the series goes on with what is chosen now; what exists already is skipped. */
   steppedUp(): void {
-    if (this.waiting) this.adopt();
+    if (!this.waiting) return;
+    this.waiting = false;
+    this.stepUp.close();
+    this.searchErrorKey.set(null);
+    this.adopt();
   }
 
   private import(chosen: readonly ProviderCandidate[]): void {

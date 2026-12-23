@@ -227,6 +227,8 @@ public sealed class SignInLinkedTests
         }
 
         statuses.ShouldContain(HttpStatusCode.TooManyRequests);
+        // A third session has its own brake untouched: only the shared one can hold even the right password.
+        (await StepUpAsync(await SignInAsync(), AuthTestHost.Password)).ShouldBe(HttpStatusCode.TooManyRequests);
         await WithLinkedAsync(async context =>
             (await context.Database.SqlQueryRaw<int>("SELECT failures AS \"Value\" FROM auth_throttle WHERE key = 'pw:global'")
                 .SingleAsync()).ShouldBeGreaterThan(0));
@@ -243,6 +245,7 @@ public sealed class SignInLinkedTests
             using var refused = await _linked.PostAsync("/api/session/login", new { password = "wrong password here" });
         }
 
+        (await StepUpAsync(cookie, "wrong password here")).ShouldNotBe(HttpStatusCode.TooManyRequests);
         (await StepUpAsync(cookie, AuthTestHost.Password)).ShouldBe(HttpStatusCode.NoContent);
     }
 

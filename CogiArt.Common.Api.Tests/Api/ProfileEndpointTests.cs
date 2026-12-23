@@ -74,7 +74,7 @@ public class ProfileEndpointTests
         (await _client.GetFromJsonAsync<ProfileSummary>(Profile)).ShouldBe(new ProfileSummary("Alex Example", true));
         using (var fetched = await _client.GetAsync(Picture))
         {
-            fetched.Headers.CacheControl?.NoStore.ShouldBe(true);
+            fetched.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
         }
 
         (await _client.GetByteArrayAsync(Picture)).ShouldBe(picture);

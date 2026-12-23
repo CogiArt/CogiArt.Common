@@ -846,6 +846,24 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       second.flush(null, NO_CONTENT);
       await settle(fixture);
       settleReloads();
+    });
+    it('drops the confirmation when nothing is chosen any more', async () => {
+      await openWith([wireOf('aa')]);
+      await choose(0);
+      await adopt();
+      createRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      await choose(0);
+
+      typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'owner-password');
+      await settle(fixture);
+      (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+      http.expectOne('/api/session/step-up').flush(null, NO_CONTENT);
+      await settle(fixture);
+
+      expect(host.querySelector('#kc-step-up-password')).toBeNull();
     });
   });
 });

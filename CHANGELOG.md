@@ -23,6 +23,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Hand-over with a failed recording:** when the recording or its recognition fails while a hand-over waits for it (Enter or
   role symbol), nothing is handed over or switched; the typed text stays and the bar says why (`speech-failed`). Before, the
   typed part went alone and the spoken part was lost. Nothing said still hands over the typed part.
+- **Adopt** (`POST api/app-link/source/adopt`, body `{"providers":[{"providerId","address"}]}`): for an app without usable providers
+  of its own that takes over the source's place. The chosen copies, named with the address shown, become own entries; the other
+  copies are deleted (a default model among them moves to a usable kept one; task choices on them fall away); speech settings
+  (without the device's switch for reading aloud), names and profile go into the own stores; the link is removed and signed off.
+  All in one transaction. Answers like disconnect: 204, or 200 `{"stillListedAtSource":true}`. An empty choice is refused while
+  there are copies.
 
 ### New, opt-in
 
@@ -34,12 +40,6 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `group: "settings"`, and house and app show one outline with the common points and the sections of the app in focus. Such an app
   no longer needs its own settings as a rail page. `KcHouseFront` has `sections` and `items` holds pages only. Labels with
   reading-direction marks are refused.
-- **Adopt** (`POST api/app-link/source/adopt`, body `{"providers":[{"providerId","address"}]}`): for an app without usable providers
-  of its own that takes over the source's place. The chosen copies, named with the address shown, become own entries; the other
-  copies are deleted (a default model among them moves to a usable kept one; task choices on them fall away); speech settings
-  (without the device's switch for reading aloud), names and profile go into the own stores; the link is removed and signed off.
-  All in one transaction. Answers like disconnect: 204, or 200 `{"stillListedAtSource":true}`. An empty choice is refused while
-  there are copies.
 - **Profile area** (`options.Profile.Enabled = true`, `CogiArtCommonAreas.Profile`, `MapCogiArtCommonProfile`): stores name and
   picture, offers them as the source's profile section (an app's own `ISharedProfileReader` stays). Adds the table `owner_profile_setting`,
   so switching it on needs a migration. Default off.
@@ -59,4 +59,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ### When raising an app
 
 - **Dictor:** `AnonymousEndpointGuardTests` (the new anonymous route) and the stand-in `linked` in `login.component.spec.ts`.
+  The new phase `OWN_CHOSEN` needs a case in `bar.component.ts` (`signInRow`), else it falls to "opening".
+- Every app: code that shows its own sign-in form on `OWN_SIGN_IN` must also do so on `OWN_CHOSEN`; microphone stand-ins that
+  are handed over need `failures()`.
 - **Ratio:** `hasHouse` in `fake-shell-bridge.testing.ts`.
