@@ -416,6 +416,28 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task The_question_stays_open_after_the_own_local_provider_was_replaced()
+    {
+        await AddOwnAsync("openai", OwnModel, requiresApiKey: false);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        await SqlAsync("UPDATE llm_provider_setting SET base_url = 'http://localhost:11434/v1/' WHERE provider_id = 'openai'");
+        await ConnectAndApplyAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull();
+
+        Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
+        await RefreshAsync();
+        _providers.DefaultModelId = "model-only-at-source";
+        await RefreshAsync();
+        _providers.DefaultModelId = "gpt-mini";
+        await RefreshAsync();
+
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+        var question = (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull();
+        question.ModelId.ShouldBe("gpt-mini");
+        question.OwnName.ShouldBe(OwnModel);
+    }
+
+    [Test]
     public async Task An_answer_to_a_question_that_is_not_open_changes_nothing()
     {
         await ConnectAndApplyAsync();

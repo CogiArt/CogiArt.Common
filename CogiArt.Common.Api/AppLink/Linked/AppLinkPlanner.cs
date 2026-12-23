@@ -29,10 +29,12 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     /// <param name="confirmedByOwner">True only for the preview and "use these"</param>
     /// <param name="declinedDefault">The offered default the owner declined, carried over from the last copy</param>
     public AppLinkPlan Plan(
-        AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null)
+        AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null,
+        string? ownDefaultBefore = null)
     {
-        var ownLocalDefault = LocalDefaultName(local);
+        var ownDefault = OwnDefaultName(local, ownDefaultBefore);
         var plan = new AppLinkPlan();
+        plan.Notes.OwnDefault = ownDefault;
         plan.Notes.DefaultDeclined = declinedDefault;
         plan.Notes.OnlyAtSource.AddRange(content.OnlyAtSource.Select(name => Name(name)));
         var incomingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +60,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             }
         }
 
-        TakeDefault(plan, local, content.DefaultModelId, ownLocalDefault);
+        TakeDefault(plan, local, content.DefaultModelId);
 
         return plan;
     }
@@ -204,18 +206,23 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         }
     }
 
-    /// <summary>The name of the own default model when it runs locally; read before the plan changes the providers and models.</summary>
-    private static string? LocalDefaultName(AppLinkLocalSettings local)
+    /// <summary>
+    /// The name of the own default model when it runs locally, or still the one noted before while that model is the default and
+    /// switched off; read before the plan changes the providers and models.
+    /// </summary>
+    private static string? OwnDefaultName(AppLinkLocalSettings local, string? noted)
     {
         var current = local.Models.FirstOrDefault(known => known.IsDefault);
-        var provider = current is { IsEnabled: true }
-            ? local.Providers.FirstOrDefault(known => IsOf(current, known))
-            : null;
-        return provider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current!.ModelName : null;
+        if (current is not { IsEnabled: true })
+        {
+            return current is not null && current.ModelName == noted ? noted : null;
+        }
+
+        var provider = local.Providers.FirstOrDefault(known => IsOf(current, known));
+        return provider is { IsEnabled: true } && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current.ModelName : null;
     }
 
-    private static void TakeDefault(
-        AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId, string? ownLocalDefault)
+    private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
     {
         if (defaultModelId is null)
         {
@@ -243,9 +250,9 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        if (ownLocalDefault is not null && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
+        if (plan.Notes.OwnDefault is { } own && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl))
         {
-            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, ownLocalDefault);
+            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, own);
             return;
         }
 

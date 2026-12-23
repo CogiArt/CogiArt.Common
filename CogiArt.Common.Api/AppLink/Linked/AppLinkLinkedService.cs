@@ -141,7 +141,8 @@ public sealed class AppLinkLinkedService(
         await store.SaveAsync(cancellationToken);
         var local = await store.LoadAsync(tracked: false, cancellationToken);
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
-        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true, ReadNotes(source.Notes)?.DefaultDeclined);
+        var noted = ReadNotes(source.Notes);
+        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -427,7 +428,8 @@ public sealed class AppLinkLinkedService(
                 return AppLinkOutcome.PreviewOutdated;
             }
 
-            var plan = planner.Plan(local, answer.Content!, confirmedByOwner, ReadNotes(source.Notes)?.DefaultDeclined);
+            var noted = ReadNotes(source.Notes);
+            var plan = planner.Plan(local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;

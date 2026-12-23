@@ -28,6 +28,12 @@ public sealed class AppLinkNotes
     /// <summary>Set while the app keeps its local default and the owner has not said whether the source's replaces it.</summary>
     public AppLinkDefaultQuestion? DefaultQuestion { get; set; }
 
+    /// <summary>
+    /// The name of the own local default model, kept while it is the default, also after its provider was replaced and it was
+    /// switched off, so that a cloud model never takes its place without the owner's answer.
+    /// </summary>
+    public string? OwnDefault { get; set; }
+
     /// <summary>The offered model the owner declined; it is not asked about again.</summary>
     public string? DefaultDeclined { get; set; }
 }

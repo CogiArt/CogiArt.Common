@@ -109,6 +109,32 @@ public class AppLinkPlannerTests
         next.Notes.DefaultQuestion.ShouldBeNull();
     }
 
+    [Test]
+    public void The_question_is_asked_again_while_the_replaced_default_is_still_unanswered()
+    {
+        var (plan, own) = PlanOverOwnLocalDefault(declined: null);
+
+        var next = Planner(Protector()).Plan(
+            new AppLinkLocalSettings([], [own, .. plan.NewModels]), new AppLinkAiContent { Providers = [], DefaultModelId = null },
+            confirmedByOwner: true, ownDefaultBefore: plan.Notes.OwnDefault);
+
+        next.Notes.OwnDefault.ShouldBe("Local model");
+    }
+
+    [Test]
+    public void A_default_the_owner_chose_since_then_is_no_longer_the_replaced_one()
+    {
+        var chosen = new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = "other", ModelName = "Other model", ProviderId = "own", IsEnabled = true, IsDefault = true,
+        };
+
+        var plan = Planner(Protector()).Plan(
+            new AppLinkLocalSettings([], [chosen]), CloudContent(), confirmedByOwner: true, ownDefaultBefore: "Local model");
+
+        plan.Notes.OwnDefault.ShouldBeNull();
+    }
+
     private static (AppLinkPlan Plan, LlmModelSetting Own) PlanOverOwnLocalDefault(string? declined)
     {
         var provider = new LlmProviderSetting
