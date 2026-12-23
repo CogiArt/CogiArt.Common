@@ -22,7 +22,7 @@ const NON_TEXT_RATIO = 3;
 const ROLE_TEXT_RATIO = 4.5;
 const DEFAULT_TEXT_RATIO = 3;
 
-const tokens = read('standard-tokens.scss');
+const tokens = read('kc-action-tokens.scss');
 const ruleBody = (selector: string): string => new RegExp('^' + selector + '\\s*\\{([^}]*)\\}', 'm').exec(tokens)?.[1] ?? '';
 const rootTokens = new Map(
   Array.from(tokens.matchAll(/^:root\s*\{([^}]*)\}/gm)).flatMap((match) => [...declarationsOf(match[1])]),

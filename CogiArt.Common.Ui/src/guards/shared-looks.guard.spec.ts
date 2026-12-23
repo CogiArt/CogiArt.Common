@@ -42,4 +42,14 @@ describe('the looks every app shares', () => {
       expect(read(...STYLES, file)).not.toMatch(/(?:background-color|--bs-btn(?:-hover|-active|-disabled)?-bg):\s*var\(--(?:primaryAction|accent)/);
     },
   );
+
+  it('brings an app with its own tokens everything in one file, without defining tokens of the app', () => {
+    const adopt = read(...STYLES, 'kc-adopt.scss');
+
+    for (const file of ['kc-role-tokens', 'kc-action-tokens', 'standard-search-input', 'standard-button', 'standard-chip', 'kc-shared-looks']) {
+      expect(adopt).toContain(`@use "${file}.scss";`);
+    }
+    expect([...adopt.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((match) => match[1])).toEqual(['--searchPlaceholderColor']);
+    expect(read(...STYLES, 'standard-tokens.scss')).toContain('@use "kc-action-tokens.scss";');
+  });
 });

@@ -318,7 +318,7 @@ importProvidersFrom(TranslateModule.forRoot({
 
 What an app wires itself; the library cannot do it from inside a card.
 
-- **One look.** `kc-global.scss` includes `kc-shared-looks.scss` (an app with its own global styles lists it itself): `.note-grid` and
+- **One look.** `kc-global.scss` includes `kc-shared-looks.scss` (an app with its own tokens loads `kc-adopt.scss` instead: role and action colours, command rules, chips and these looks): `.note-grid` and
   `.card-grid` (the one grid of cards, also every `.container-profilline` inside `kc-app-sections`), `.note-excerpt`, `.note-todo`
   with `.note-todo-label`, and `.bell-list`, `.bell-kind`, `.bell-empty` for the bell panel; `.chip.chip-attention` comes with
   `standard-chip.scss`. `kc-section-header` takes a `role` and then wears that role's icon and colour; inside the own section of

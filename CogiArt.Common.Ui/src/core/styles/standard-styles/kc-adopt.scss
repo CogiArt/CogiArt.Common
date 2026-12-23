@@ -1,0 +1,46 @@
+/// For an app that keeps its own tokens and themes: the one file it loads beside them, after its other global styles. It brings the
+/// role colours, the action colours, the shared rules of buttons, search, icon commands, accents, card buttons, chips and the looks
+/// of kc-shared-looks.scss. It overrides no token of the app and adds only the one the frame needs beyond the usual app set. The app takes its
+/// own copies of these partials out.
+@use "kc-role-tokens.scss";
+@use "kc-action-tokens.scss";
+@use "standard-search-input.scss";
+@use "standard-button.scss";
+@use "standard-icon-command.scss";
+@use "standard-bootstrap-accents.scss";
+@use "standard-card-interior.scss";
+@use "standard-chip.scss";
+@use "kc-shared-looks.scss";
+
+:root {
+  --searchPlaceholderColor: var(--colorLabel);
+}
+
+.form-range::-webkit-slider-thumb {
+  background-color: var(--kcAddMark);
+}
+
+.form-range::-moz-range-thumb {
+  background-color: var(--kcAddMark);
+}
+
+/* Dialog footers of an app that includes modal-buttons.scss into its components: the leading body wins over those scoped rules. */
+body .modal .save-btn,
+body .modal .save-btn-ok {
+  background-color: var(--kcActionFill);
+  color: var(--kcActionText);
+
+  &:hover:not(:disabled) {
+    background-color: var(--kcActionHover);
+  }
+}
+
+body .modal .new-btn,
+body .modal .edit-btn {
+  background-color: var(--kcAddFill);
+  color: var(--kcAddText);
+
+  &:hover:not(:disabled) {
+    background-color: var(--kcAddHover);
+  }
+}
