@@ -7,6 +7,9 @@
  * its page is open; the rail sets --iconStandartColor and --iconSelectedColor, so icons that paint themselves with these tokens
  * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
+ * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
+ * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol, opens them when
+ * the shell asks, and leads its settings and profile to the house.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
@@ -40,6 +43,12 @@
  * @param profilePicture - Address of the profile picture, shown in the rail instead of the user icon; empty, or a picture that
  * cannot be loaded, shows the icon
  * @param searchMaxLength - Longest text of the search field; null does not limit it
+ * @param plain - True gives the plain head on every page (the house)
+ * @param sharedInHouse - The app's settings and profile of the shared part are in the house; it must then offer its own settings
+ * as a page of the rail
+ * @param foreignPages - Pages of another app, shown as buttons that only give their id (the house)
+ * @param foreignPageSelected - Click on one of them
+ * @param backLink - Way back for a browser without the shell; null shows none
  * @param searchSubmitted - Enter or the search button, with the text
  * @param notificationsSelected - Click on the bell
  * @param signOutSelected - Click on sign out; asking first is up to the app
@@ -50,6 +59,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   input,
@@ -59,11 +69,18 @@ import {
   signal,
   TemplateRef,
   Type,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
+import { filter, map } from 'rxjs';
+import { KcShellBridgeService } from '../core/shell/kc-shell-bridge.service';
+import { KC_SHELL_HOME, KcShellMessageType } from '../core/shell/kc-shell-message.constants';
+import { KC_NOTIFIER } from '../core/kc-tokens';
+import { KcShellNavItem } from '../core/shell/kc-shell-nav-item.interface';
 import { KcUnsavedInputService } from '../core/unsaved-input/kc-unsaved-input.service';
 import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
@@ -73,6 +90,9 @@ import { KcIconNotificationComponent } from './icons/kc-icon-notification.compon
 import { KcIconSettingComponent } from './icons/kc-icon-setting.component';
 import { KcIconSignOutComponent } from './icons/kc-icon-sign-out.component';
 import { KcIconUserComponent } from './icons/kc-icon-user.component';
+import { KcHouseNavService } from './house/kc-house-nav.service';
+import { KC_NAV_GENERAL_SYMBOL, KC_NAV_SYMBOLS } from './house/kc-nav-symbols.constants';
+import { KcFrameBackLink } from './kc-frame-back-link.interface';
 import { KcFrameFilterOption } from './kc-frame-filter-option.interface';
 import { KcFrameLink } from './kc-frame-link.interface';
 import { KcFramePage } from './kc-frame-page.interface';
@@ -86,6 +106,8 @@ import {
 const ROOT_PATH = '/';
 const ENTER_KEY = 'Enter';
 const SELECTED_INPUT = 'selected';
+const QUERY_OR_FRAGMENT = /[?#]/;
+const HOUSE_FAILED_KEY = 'frame.house-failed';
 
 @Component({
   selector: 'kc-app-frame',
@@ -142,6 +164,28 @@ export class KcAppFrameComponent {
   readonly notificationsSelected = output<void>();
   readonly signOutSelected = output<void>();
 
+  readonly plain = input(false);
+  readonly sharedInHouse = input(false);
+  readonly foreignPages = input<readonly KcShellNavItem[]>([]);
+  readonly backLink = input<KcFrameBackLink | null>(null);
+  readonly foreignPageSelected = output<string>();
+
+  private readonly bridge = inject(KcShellBridgeService);
+  private readonly houseNav = inject(KcHouseNavService);
+  private readonly router = inject(Router);
+  private readonly house = this.bridge.hasHouse();
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  protected readonly inHouse = computed(() => this.house && this.sharedInHouse());
+  protected readonly plainHead = computed(() => {
+    const path = this.url().split(QUERY_OR_FRAGMENT)[0];
+    return this.plain() || (this.house && (path === this.settingsPath() || path === this.profilePath()));
+  });
   private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
   private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
 
@@ -160,10 +204,40 @@ export class KcAppFrameComponent {
   });
 
   constructor() {
+    this.joinHouse();
     const config = this.sections;
     if (config.hasUnsavedInput === undefined) return;
     const forget = inject(KcUnsavedInputService).watch(() => config.hasUnsavedInput?.() === true);
     inject(DestroyRef).onDestroy(forget);
+  }
+
+  protected symbolOf(name: string): Type<unknown> {
+    return Object.hasOwn(KC_NAV_SYMBOLS, name) ? KC_NAV_SYMBOLS[name] : KC_NAV_GENERAL_SYMBOL;
+  }
+
+  protected openHouse(page: 'settings' | 'profile'): void {
+    this.houseNav.openHouse(page);
+  }
+
+  private joinHouse(): void {
+    if (!this.house) return;
+    effect(() => {
+      if (this.inHouse() || this.plain()) untracked(() => this.bridge.start());
+    });
+    const notifier = inject(KC_NOTIFIER, { optional: true });
+    const forget = this.bridge.onMessage((message) => {
+      if (!this.inHouse()) return;
+      if (message.type === KcShellMessageType.OPEN_RESULT && message.role === KC_SHELL_HOME) notifier?.error(HOUSE_FAILED_KEY);
+      if (message.type !== KcShellMessageType.NAV_OPEN) return;
+      const page = this.pages().find((entry) => entry.id === message.id && entry.symbol !== undefined);
+      if (page !== undefined) void this.router.navigateByUrl(page.path);
+    });
+    inject(DestroyRef).onDestroy(forget);
+    effect(() => {
+      if (!this.inHouse()) return;
+      const items = this.pages().flatMap(({ id, label, symbol }) => (symbol === undefined ? [] : [{ id, label, icon: symbol }]));
+      untracked(() => this.houseNav.report(items));
+    });
   }
 
   protected iconInputs(icon: Type<unknown>, selected: boolean): Record<string, unknown> {

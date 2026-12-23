@@ -4,6 +4,7 @@
   "frame.discard-once-message": "Hier steht etwas, das nur einmal angezeigt wird. Wenn du die Seite verlässt, kann es nicht noch einmal angezeigt werden.",
   "frame.discard-title": "Änderungen verwerfen?",
   "frame.filter": "Filter",
+  "frame.house-failed": "Die gemeinsamen Einstellungen konnten nicht geöffnet werden.",
   "frame.logo-start-page": "{{name}}: Startseite",
   "frame.navigation": "Hauptnavigation",
   "frame.notifications": "Mitteilungen",

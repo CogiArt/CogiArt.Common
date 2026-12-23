@@ -1,4 +1,6 @@
-@if (gallery.active) {
+@if (houseBar) {
+  <kc-house-bar [signedIn]="houseSession()" [signedOutPath]="signedOutPath" />
+} @else if (gallery.active) {
   <demo-bar-gallery [params]="gallery" />
 } @else if (appLink.active) {
   <demo-app-link-page [params]="appLink" />

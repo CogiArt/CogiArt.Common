@@ -10,6 +10,7 @@ export * from './shared/auth-failure.helper';
 export * from './shared/auth-failure.interface';
 export * from './shared/auth-form.helper';
 export * from './linked-sign-in/data-linked-sign-in.service';
+export * from './linked-sign-in/kc-house-bar.component';
 export * from './linked-sign-in/kc-linked-sign-in.component';
 export * from './linked-sign-in/kc-linked-sign-in.constants';
 export * from './linked-sign-in/kc-linked-sign-in.service';

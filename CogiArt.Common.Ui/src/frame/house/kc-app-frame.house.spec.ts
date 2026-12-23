@@ -1,0 +1,153 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { DOCUMENT } from '@angular/common';
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { KC_NOTIFIER } from '../../core/kc-tokens';
+import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation } from '../../testing/kc-translation.testing';
+import { KcAppFrameComponent } from '../kc-app-frame.component';
+import { KcIconNotesComponent } from '../icons/kc-icon-notes.component';
+import { KcHouseNavService } from './kc-house-nav.service';
+
+@Component({ template: '' })
+class BlankComponent {}
+
+const PAGES = [{ id: 'letters', path: '/letters', label: 'Letters', icon: KcIconNotesComponent, symbol: 'notes' }];
+const withHouse = (): FakeShell => fakeShell(2, true, undefined, undefined, undefined, true);
+
+describe('the frame with a house', () => {
+  let shell: FakeShell;
+  let fixture: ComponentFixture<KcAppFrameComponent>;
+  let host: HTMLElement;
+
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(500);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    TestBed.tick();
+  };
+  const setup = async (fake: FakeShell, inputs: Record<string, unknown> = {}): Promise<void> => {
+    shell = fake;
+    TestBed.configureTestingModule({
+      imports: [KcAppFrameComponent],
+      providers: [
+        kcTestConfig(),
+        kcTestTranslation(),
+        provideRouter(['letters', 'settings', 'profile'].map((path) => ({ path, component: BlankComponent }))),
+        { provide: DOCUMENT, useValue: documentWithShell(shell) },
+      ],
+    });
+    fixture = TestBed.createComponent(KcAppFrameComponent);
+    fixture.componentRef.setInput('role', 'write');
+    fixture.componentRef.setInput('pages', PAGES);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await settle();
+  };
+  const go = async (path: string): Promise<void> => {
+    await TestBed.inject(Router).navigateByUrl(path);
+    await settle();
+  };
+  const reports = (): unknown[] => shell.navigations.filter((address) => address.startsWith('/__shell/nav#')).map((address) => JSON.parse(decodeURIComponent(address.split('#')[1])));
+  const foot = (id: string): HTMLElement => host.querySelector<HTMLElement>(`#kc-frame-nav-${id}`)!;
+  const head = (): boolean => host.querySelector('.kc-frame-search, .kc-frame-bell') !== null;
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('without a house is as before, also when the app asks for the house', async () => {
+    await setup(fakeShell(), { sharedInHouse: true });
+    await go('/settings');
+
+    expect(foot('settings').tagName).toBe('A');
+    expect(head()).toBe(true);
+    expect(reports()).toEqual([]);
+  });
+
+  it('reports its pages as data and opens the one the shell names', async () => {
+    await setup(withHouse(), { sharedInHouse: true });
+
+    expect(reports()).toEqual([{ items: [{ id: 'letters', label: 'Letters', icon: 'notes' }] }]);
+    shell.post({ kc: 2, type: 'nav-open', id: 'letters' });
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/letters');
+    shell.post({ kc: 2, type: 'nav-open', id: 'unknown' });
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/letters');
+  });
+
+  it('opens settings and profile in the house once the app says they are shared', async () => {
+    await setup(withHouse(), { sharedInHouse: true });
+
+    foot('settings').click();
+    foot('profile').click();
+
+    expect(shell.navigations).toContain('/__shell/open?role=home&page=settings&top=0');
+    expect(shell.navigations).toContain('/__shell/open?role=home&page=profile&top=0');
+  });
+
+  it('says so when the house cannot be opened', async () => {
+    await setup(withHouse(), { sharedInHouse: true });
+    const notifier = TestBed.inject(KC_NOTIFIER);
+
+    shell.post({ kc: 2, type: 'open-result', role: 'home', status: 'failed', reason: 'unavailable' });
+
+    expect(notifier.error).toHaveBeenCalledWith('frame.house-failed');
+  });
+
+  it('keeps its own settings and profile until then', async () => {
+    await setup(withHouse());
+
+    expect(foot('settings').tagName).toBe('A');
+    expect(reports()).toEqual([]);
+  });
+
+  it('has a plain head on settings and profile', async () => {
+    await setup(withHouse(), { footerLinks: [{ id: 'help', label: 'Help', path: '/letters' }] });
+    await go('/letters');
+    expect(head()).toBe(true);
+
+    await go('/profile');
+
+    expect(head()).toBe(false);
+    expect(host.querySelector('.kc-frame-footer a')).toBeNull();
+    expect(host.querySelector('.kc-frame-sign-out')).not.toBeNull();
+  });
+
+  it('shows the pages of another app as buttons that only give their id', async () => {
+    await setup(withHouse(), { pages: [], plain: true, foreignPages: [{ id: 'letters', label: 'Letters', icon: 'no-such-symbol' }] });
+    const chosen: string[] = [];
+    fixture.componentInstance.foreignPageSelected.subscribe((id) => chosen.push(id));
+
+    const button = host.querySelector<HTMLButtonElement>('button.kc-frame-nav-foreign')!;
+    button.click();
+
+    expect(button.getAttribute('aria-label')).toBe('Letters');
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(chosen).toEqual(['letters']);
+    expect(head()).toBe(false);
+  });
+
+  it('gives the house the front app and leads back to it', async () => {
+    await setup(withHouse(), { pages: [], plain: true });
+    const house = TestBed.inject(KcHouseNavService);
+
+    shell.post({ kc: 2, type: 'nav', role: 'write', page: 'profile', items: [] });
+    house.openFrontItem('letters');
+
+    expect(house.front()).toEqual({ role: 'write', page: 'profile', items: [] });
+    expect(shell.navigations).toContain('/__shell/nav-open?id=letters');
+  });
+
+  it('offers a way back in a browser', async () => {
+    await setup(fakeShell(null, false), { pages: [], backLink: { href: 'https://app.example.com/', label: 'Back to the app' } });
+
+    const link = host.querySelector<HTMLAnchorElement>('a.kc-frame-nav-back')!;
+    expect(link.getAttribute('href')).toBe('https://app.example.com/');
+    expect(link.getAttribute('aria-label')).toBe('Back to the app');
+  });
+});

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { KcShellHandOverModeName } from './kc-shell-hand-over-mode.type';
+import { KcShellNavItem } from './kc-shell-nav-item.interface';
 import { KcShellPlaceName } from './kc-shell-place-name.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
@@ -25,6 +26,8 @@ export type KcShellMessage =
   | { readonly type: 'sign-in-result'; readonly status: 'signed-out' | 'refused' }
   | { readonly type: 'sign-in-result'; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'signed-out'; readonly ref: string }
+  | { readonly type: 'nav'; readonly role: KcShellRoleName | null; readonly page: 'settings' | 'profile'; readonly items: readonly KcShellNavItem[] }
+  | { readonly type: 'nav-open'; readonly id: string }
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
   | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName | null; readonly top: number }
   | { readonly type: 'open-result'; readonly role: KcShellPlaceName | null; readonly status: 'failed'; readonly reason: string | null }

@@ -7,4 +7,5 @@ export interface KcFramePage {
   readonly path: string;
   readonly label: string;
   readonly icon: Type<unknown>;
+  readonly symbol?: string;
 }

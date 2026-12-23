@@ -13,3 +13,6 @@ export const DEMO_MIC_PERMISSION_RESET_NOTICE =
   'Demo: the microphone permission would be reset here by the app (e.g. its desktop shell); a browser page cannot do it.';
 export const DEMO_API_PUBLIC_URL = 'http://localhost:5180';
 export const DEMO_SPEECH_SETTINGS_CARD_ID = 'demo-speech-settings-card';
+export const DEMO_PAGE_PARAM = 'page';
+export const DEMO_HOUSE_BAR_PAGE = 'house-bar';
+export const DEMO_SIGNED_OUT_PATH = '/signed-out';

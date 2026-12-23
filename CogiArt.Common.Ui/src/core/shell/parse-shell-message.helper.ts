@@ -20,6 +20,9 @@ import {
 } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
 import { isKcShellAppRole } from './kc-shell-app-role.helper';
+import { kcShellNavItem } from './kc-shell-nav-item.helper';
+import { KcShellNavItem } from './kc-shell-nav-item.interface';
+import { KC_SHELL_NAV_NAME_PATTERN } from './kc-shell-nav.constants';
 import { KcShellPlaceName } from './kc-shell-place-name.type';
 import { KcShellRoleName } from './kc-shell-role-name.type';
 import { KcShellRole } from './kc-shell-role.interface';
@@ -96,6 +99,13 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return status === KC_SHELL_FAILED ? { type, role: placeOrNull(role), status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.SWITCH_RESULT:
       return status === KC_SHELL_FAILED ? { type, to: roleOrNull(to), status, reason: textOrNull(data['reason']) } : null;
+    case KcShellMessageType.NAV: {
+      const { items } = data;
+      if ((page !== KcShellPage.SETTINGS && page !== KcShellPage.PROFILE) || !Array.isArray(items)) return null;
+      return { type, role: roleOrNull(role), page, items: items.map(kcShellNavItem).filter((item): item is KcShellNavItem => item !== null) };
+    }
+    case KcShellMessageType.NAV_OPEN:
+      return typeof id === 'string' && KC_SHELL_NAV_NAME_PATTERN.test(id) ? { type, id } : null;
     default:
       return null;
   }

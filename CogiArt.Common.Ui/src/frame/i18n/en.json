@@ -4,6 +4,7 @@
   "frame.discard-once-message": "Something on this page is shown only once. If you leave, it cannot be shown again.",
   "frame.discard-title": "Discard changes?",
   "frame.filter": "Filter",
+  "frame.house-failed": "The shared settings could not be opened.",
   "frame.logo-start-page": "{{name}}: start page",
   "frame.navigation": "Main navigation",
   "frame.notifications": "Notifications",

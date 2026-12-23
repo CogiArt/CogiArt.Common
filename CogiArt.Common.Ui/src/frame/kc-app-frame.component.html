@@ -16,7 +16,7 @@
         <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="logoIcon()" /></span>
       </div>
     }
-    @if (showSearch()) {
+    @if (showSearch() && !plainHead()) {
       <div class="kc-frame-search container-search input-group" role="search" [class.kc-frame-concealed]="searchHidden()" [attr.inert]="searchHidden() ? '' : null" [attr.aria-label]="'frame.search-region' | translate">
         <input
           type="search"
@@ -39,10 +39,10 @@
         </button>
       </div>
     }
-    @if (headerSlot(); as slot) {
+    @if (!plainHead() && headerSlot(); as slot) {
       <div class="kc-frame-slot"><ng-container *ngTemplateOutlet="slot" /></div>
     }
-    @if (showFilter() && (filterOptions().length > 0 || filterHidden())) {
+    @if (!plainHead() && showFilter() && (filterOptions().length > 0 || filterHidden())) {
       <div class="kc-frame-filter" [class.kc-frame-concealed]="filterHidden()" [attr.inert]="filterHidden() ? '' : null">
         <select class="form-select" [attr.aria-label]="filterLabel() || ('frame.filter' | translate)" (change)="filterValue.set(select.value)" #select>
           @for (option of filterOptions(); track option.value) {
@@ -53,7 +53,7 @@
       </div>
     }
     <div class="kc-frame-actions">
-      @if (showNotifications()) {
+      @if (showNotifications() && !plainHead()) {
         <div class="kc-frame-bell-box" #bellBox>
           <button
             type="button"
@@ -101,6 +101,18 @@
 
   <nav class="kc-frame-nav" [attr.aria-label]="'frame.navigation' | translate">
     <div class="kc-frame-nav-main">
+      @if (backLink(); as back) {
+        <a class="kc-frame-nav-link kc-frame-nav-back" [href]="back.href" [attr.aria-label]="back.label" [ngbTooltip]="back.label" container="body" placement="end bottom">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      }
+      @for (item of foreignPages(); track item.id) {
+        <button type="button" class="kc-frame-nav-link kc-frame-nav-foreign" [attr.aria-label]="item.label" [ngbTooltip]="item.label" container="body" placement="end bottom" (click)="foreignPageSelected.emit(item.id)">
+          <ng-container *ngComponentOutlet="symbolOf(item.icon)" />
+        </button>
+      }
       @for (page of pages(); track page.id) {
         <a
           class="kc-frame-nav-link"
@@ -120,7 +132,15 @@
       }
     </div>
     <div class="kc-frame-nav-foot">
-      @if (showProfile()) {
+      @if (showProfile() && inHouse()) {
+        <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.PROFILE.id" [attr.aria-label]="'frame.profile' | translate" [ngbTooltip]="'frame.profile' | translate" container="body" placement="end bottom" (click)="openHouse('profile')">
+          @if (picture(); as url) {
+            <img class="kc-frame-nav-picture" [src]="url" alt="" (error)="failedPicture.set(url)" />
+          } @else {
+            <kc-icon-user />
+          }
+        </button>
+      } @else if (showProfile()) {
         <a
           class="kc-frame-nav-link"
           [id]="'kc-frame-nav-' + fixed.PROFILE.id"
@@ -139,6 +159,11 @@
           }
         </a>
       }
+      @if (inHouse()) {
+        <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" [attr.aria-label]="'frame.settings' | translate" [ngbTooltip]="'frame.settings' | translate" container="body" placement="end bottom" (click)="openHouse('settings')">
+          <kc-icon-setting />
+        </button>
+      } @else {
       <a
         class="kc-frame-nav-link"
         [id]="'kc-frame-nav-' + fixed.SETTINGS.id"
@@ -152,6 +177,7 @@
       >
         <kc-icon-setting />
       </a>
+      }
     </div>
   </nav>
 
@@ -160,7 +186,7 @@
   </main>
 
   <footer class="kc-frame-footer">
-    @for (link of footerLinks(); track link.id; let first = $first) {
+    @for (link of plainHead() ? [] : footerLinks(); track link.id; let first = $first) {
       @if (!first) {
         <span aria-hidden="true">|</span>
       }

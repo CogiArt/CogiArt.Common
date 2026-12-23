@@ -34,6 +34,10 @@ export class DemoSectionsBridge {
 
   start(): void {}
 
+  hasHouse(): boolean {
+    return false;
+  }
+
   requestRoles(): void {}
 
   navigate(): void {}

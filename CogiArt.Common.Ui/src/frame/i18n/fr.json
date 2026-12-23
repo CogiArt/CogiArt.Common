@@ -4,6 +4,7 @@
   "frame.discard-once-message": "Cette page affiche quelque chose qui n’est montré qu’une seule fois. Si vous la quittez, cela ne pourra plus être affiché.",
   "frame.discard-title": "Abandonner les modifications ?",
   "frame.filter": "Filtre",
+  "frame.house-failed": "Impossible d’ouvrir les réglages communs.",
   "frame.logo-start-page": "{{name}} : page d’accueil",
   "frame.navigation": "Navigation principale",
   "frame.notifications": "Notifications",

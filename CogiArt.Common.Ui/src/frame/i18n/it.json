@@ -4,6 +4,7 @@
   "frame.discard-once-message": "Questa pagina mostra qualcosa che viene visualizzato una sola volta. Se esci, non potrà essere mostrato di nuovo.",
   "frame.discard-title": "Ignorare le modifiche?",
   "frame.filter": "Filtro",
+  "frame.house-failed": "Impossibile aprire le impostazioni comuni.",
   "frame.logo-start-page": "{{name}}: pagina iniziale",
   "frame.navigation": "Navigazione principale",
   "frame.notifications": "Notifiche",

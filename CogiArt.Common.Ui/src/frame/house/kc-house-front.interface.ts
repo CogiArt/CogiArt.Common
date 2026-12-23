@@ -1,0 +1,9 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { KcShellNavItem, KcShellRoleName } from '../../core';
+
+export interface KcHouseFront {
+  readonly role: KcShellRoleName | null;
+  readonly page: 'settings' | 'profile';
+  readonly items: readonly KcShellNavItem[];
+}
