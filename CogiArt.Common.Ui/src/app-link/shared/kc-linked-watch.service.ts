@@ -23,7 +23,7 @@ export class KcLinkedWatchService {
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.linked.register(() => this.api.refresh().pipe(tap((status) => this.pictures.accept(status))));
+    this.linked.register(() => this.api.refresh(true).pipe(tap((status) => this.pictures.accept(status))));
     const ask = (): void => {
       if (this.document.visibilityState === 'visible') this.linked.request();
     };

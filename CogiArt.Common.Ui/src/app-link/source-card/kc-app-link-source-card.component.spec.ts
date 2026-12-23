@@ -14,6 +14,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
+import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
 import { KcUnsavedInputService } from '../../core';
 
@@ -289,6 +290,14 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(textOf(byId('kc-app-link-preview-speech'))).toContain('audio');
     });
 
+    it('marks the check on opening as a background request', async () => {
+      await create(ACTIVE);
+      const asked = http.expectOne(REFRESH_URL);
+
+      expect(asked.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+      await answer(asked, ACTIVE);
+    });
+
     it('keeps checking the source a quiet button, so a card never shows two filled ones for it', async () => {
       await createActive();
 
@@ -307,7 +316,9 @@ describe('KcAppLinkSourceCardComponent', () => {
       load.mockClear();
 
       await click(byId('kc-app-link-refresh'));
-      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, problem: 'Unreachable' });
+      const asked = http.expectOne(REFRESH_URL);
+      expect(asked.request.context.get(KC_BACKGROUND_REQUEST)).toBe(false);
+      await answer(asked, { ...ACTIVE, problem: 'Unreachable' });
 
       expect(textOf(host)).toContain('could not be reached');
       expect(load).toHaveBeenCalled();

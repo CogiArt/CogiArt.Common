@@ -342,14 +342,14 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   }
 
   private checkOnOpen(): void {
-    this.check(() => {
+    this.check(true, () => {
       if (this.view() === 'preview') this.loadPreview();
     });
   }
 
-  private check(afterwards: () => void = () => undefined): void {
+  private check(background = false, afterwards: () => void = () => undefined): void {
     this.run(
-      this.api.refresh(),
+      this.api.refresh(background),
       (status) => {
         this.accept(status);
         this.page?.load();

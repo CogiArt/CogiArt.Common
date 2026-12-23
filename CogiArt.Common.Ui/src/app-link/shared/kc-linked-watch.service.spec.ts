@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { KcLinkedWatchService } from './kc-linked-watch.service';
@@ -32,7 +33,9 @@ describe('KcLinkedWatchService', () => {
   it('asks at the start and when the window comes to the front, at most every 15 seconds', () => {
     const linked = TestBed.inject(KcLinkedRefreshService);
     TestBed.inject(KcLinkedWatchService).start();
-    http.expectOne({ method: 'POST', url: URL }).flush({ state: 'Active' });
+    const first = http.expectOne({ method: 'POST', url: URL });
+    expect(first.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+    first.flush({ state: 'Active' });
     expect(linked.revision()).toBe(1);
 
     vi.advanceTimersByTime(14_000);
@@ -41,7 +44,9 @@ describe('KcLinkedWatchService', () => {
 
     vi.advanceTimersByTime(1_000);
     window.dispatchEvent(new Event('focus'));
-    http.expectOne(URL).flush({ state: 'Active' });
+    const second = http.expectOne(URL);
+    expect(second.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
+    second.flush({ state: 'Active' });
     expect(linked.revision()).toBe(2);
   });
 });
