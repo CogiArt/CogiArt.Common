@@ -32,6 +32,7 @@
   "auth.log.kind.address-locked": "Adresse gesperrt",
   "auth.log.kind.ai-setting-changed": "KI-Einstellung geändert",
   "auth.log.kind.app-connected": "App verbunden",
+  "auth.log.kind.cloud-consent": "Cloud-Dienst zugestimmt",
   "auth.log.kind.device-sign-out": "Gerät abgemeldet",
   "auth.log.kind.locks-lifted": "Sperren aufgehoben",
   "auth.log.kind.other": "Anderes Ereignis",

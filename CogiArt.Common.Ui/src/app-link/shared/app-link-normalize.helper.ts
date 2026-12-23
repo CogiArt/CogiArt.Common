@@ -28,7 +28,7 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 function questionOf(value: unknown): AppLinkDefaultQuestion | null {
   const question = objectOf(value);
   const modelId = textOf(question['modelId']);
-  return modelId === '' ? null : { modelId, name: textOf(question['name']), ownName: textOf(question['ownName']), ownOff: question['ownOff'] === true };
+  return modelId === '' ? null : { modelId, name: textOf(question['name']), ownName: textOf(question['ownName']), ownOff: question['ownOff'] === true, provider: textOf(question['provider']) };
 }
 
 function notesOf(value: unknown): AppLinkNotes {

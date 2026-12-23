@@ -32,6 +32,7 @@
   "auth.log.kind.address-locked": "Adresse bloquée",
   "auth.log.kind.ai-setting-changed": "Réglage de l’IA modifié",
   "auth.log.kind.app-connected": "Application connectée",
+  "auth.log.kind.cloud-consent": "Service cloud accepté",
   "auth.log.kind.device-sign-out": "Appareil déconnecté",
   "auth.log.kind.locks-lifted": "Blocages levés",
   "auth.log.kind.other": "Autre événement",

@@ -43,10 +43,11 @@ public sealed class AppLinkSharedAdopter(
             return;
         }
 
-        // Reading aloud is the device's own switch: what applies here now stays.
+        // What applies here now stays: reading aloud is the device's own switch, and what still waits for consent is not taken.
         var effective = await speechSettings.FindAsync(cancellationToken);
         await speechSettings.SaveAsync(
-            shared.Engine, effective?.SpokenReplies ?? shared.SpokenReplies, shared.ReplyVoice, shared.AiCorrection, shared.Cleanup, shared.RecognitionModel,
+            effective?.Engine ?? shared.Engine, effective?.SpokenReplies ?? shared.SpokenReplies, shared.ReplyVoice,
+            effective?.AiCorrection ?? shared.AiCorrection, shared.Cleanup, effective?.RecognitionModel ?? shared.RecognitionModel,
             time.GetUtcNow().UtcDateTime, cancellationToken);
         if (shared.PauseMs is { } pause)
         {

@@ -5,9 +5,9 @@ using CogiArt.Common.Api.Speech.Correction;
 namespace CogiArt.Common.Api.Tests.Testing;
 
 /// <summary>
-/// An app's own correction model resolver in a test: it knows no model.
+/// An app's own correction model resolver in a test: it knows the given model, or none.
 /// </summary>
-internal sealed class AppSpeechCorrectionModelResolver : ISpeechCorrectionModelResolver
+internal sealed class AppSpeechCorrectionModelResolver(ISpeechCorrectionModel? model = null) : ISpeechCorrectionModelResolver
 {
-    public Task<ISpeechCorrectionModel?> ResolveAsync(CancellationToken cancellationToken) => Task.FromResult<ISpeechCorrectionModel?>(null);
+    public Task<ISpeechCorrectionModel?> ResolveAsync(CancellationToken cancellationToken) => Task.FromResult(model);
 }

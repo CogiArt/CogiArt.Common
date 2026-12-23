@@ -8,7 +8,9 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Speech.Glossary;
+using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Speech.Status;
 using CogiArt.Common.Api.Speech.Stt;
 using CogiArt.Common.Api.Speech.Synthesis;
@@ -75,6 +77,22 @@ public static class SpeechEndpoints
         configure(
             routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Write);
+
+        configure(
+            routes.MapPost(SpeechRoutes.CloudConsent, async (
+                    SpeechCloudQuestion answer, HttpContext http, SharedSpeechConsentService service,
+                    CancellationToken cancellationToken) =>
+                {
+                    if (!await service.ConsentAsync(answer, cancellationToken))
+                    {
+                        return Results.Conflict();
+                    }
+
+                    await CloudConsentLog.RecordAsync(http);
+                    return Results.NoContent();
+                })
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
             KcEndpointKind.Write);
 
         if (!speech.SettingsOnly)

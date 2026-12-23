@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (shared speech needs consent for a new cloud service)
+
+- A linked app no longer takes a cloud recognition model or a cloud correction model from the shared speech settings by itself. If it
+  did not send recordings or text to that service before, its own choice stays until the owner agrees in its speech settings, naming
+  the service. Status and settings answers carry `cloudConsentNeeded` / `cloudQuestions` only while something waits. New route
+  `POST api/speech/settings/cloud-consent`. Every agreement is one sign-in log row. `POST app-link/source/default` now also names the
+  provider of the offered model (`provider`) and answers 409 when it differs. No migration. `ISpeechCorrectionModel.CloudService` says where a model sends text; a model
+  of an app that does not say counts as a cloud service.
+
 ## Unreleased (one outline with a house)
 
 - With a house and `sharedInHouse` on the frame, `kc-app-sections` shows only the own section: the shared part ("For all apps", `kcSectionAll`) and the rows of

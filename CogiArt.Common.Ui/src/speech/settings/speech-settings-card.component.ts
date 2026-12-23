@@ -9,7 +9,7 @@
  * offers one) and reloads the settings and the state. The
  * slider of the speech pause (the silence that ends a recording of the assistant microphone) is stored at the server and in this
  * browser when the slider is let go, never per step. While the settings come from a linked app (managed) every control is read-only
- * and a note says so; when that app recognises speech locally and this device has no local service, the card says that speech input is off. When Klacks.Stt does not answer, the state says in words
+ * and a note says so. A cloud service of those settings this app did not send to before is named with a button to agree; until then the app keeps its own choice; when that app recognises speech locally and this device has no local service, the card says that speech input is off. When Klacks.Stt does not answer, the state says in words
  * that the speech recognition is not running and how the app starts it (speech.status.unreachable, a text of the app). The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
  * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
@@ -27,12 +27,13 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize } from 'rxjs';
+import { finalize, Observable } from 'rxjs';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 import { SpeechPause } from '../shared/speech-input.constants';
-import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
+import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
+import { COMMON_SAVED_KEY, WriteResult, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
 import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine } from '../shared/speech.constants';
 import { recognitionModelHintKey } from '../shared/recognition-model-hint.helper';
@@ -135,11 +136,20 @@ export class SpeechSettingsCardComponent implements OnInit {
     }
   }
 
+  protected onAgree(question: SpeechCloudQuestion): void {
+    if (!this.busy()) {
+      this.write(this.page.agree(question), () => undefined);
+    }
+  }
+
   private save(request: UpdateSpeechSettingsRequest, revert: () => void): void {
+    this.write(this.page.save(request), revert);
+  }
+
+  private write(result: Observable<WriteResult>, revert: () => void): void {
     this.busy.set(true);
     this.errorKey.set(null);
-    this.page
-      .save(request)
+    result
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),

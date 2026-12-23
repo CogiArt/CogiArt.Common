@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+using CogiArt.Common.Api.Speech.Shared.Consent;
+
 namespace CogiArt.Common.Api.Speech.Settings;
 
 /// <summary>
@@ -21,6 +24,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="Managed">True while the settings come from a linked app; they cannot be changed here</param>
 /// <param name="LocalServiceMissing">The linked app recognises speech locally and this device has no local speech service</param>
 /// <param name="SettingsOnly">The app holds the settings and neither recognises nor reads aloud, so there is no status to show</param>
+/// <param name="CloudQuestions">Cloud services of the shared settings the owner has not agreed to; the own choice applies until then</param>
 public sealed record SpeechSettingsSummary(
     SpeechEngine Engine,
     bool SpokenReplies,
@@ -36,4 +40,5 @@ public sealed record SpeechSettingsSummary(
     int? PauseMs = null,
     bool Managed = false,
     bool LocalServiceMissing = false,
-    bool SettingsOnly = false);
+    bool SettingsOnly = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudQuestion>? CloudQuestions = null);

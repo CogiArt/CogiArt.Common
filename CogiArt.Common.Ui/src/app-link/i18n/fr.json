@@ -33,7 +33,7 @@
   "app-link.clients.right.speech": "Lire les réglages de la saisie vocale",
   "app-link.clients.right.speech-glossary": "Lire la liste de mots",
   "app-link.clients.rights-note": "Les droits sont accordés à qui utilise le code (une fois, dans les 10 minutes). Ensuite vous les voyez ici à côté du nom et de « Déconnecter ».",
-  "app-link.clients.share-settings": "Partager aussi les réglages communs (nom, photo, saisie vocale, liste de mots)",
+  "app-link.clients.share-settings": "Partager aussi les réglages communs (nom, photo, saisie vocale, liste de mots ; un nouveau service cloud pour les enregistrements ou le texte seulement après accord là-bas)",
   "app-link.clients.shared-settings": "Réglages communs",
   "app-link.clients.sign-in": "Connexion commune",
   "app-link.clients.sign-in-failed": "Le code est créé, mais la connexion commune n’est pas activée. Cochez la case dans son entrée ci-dessous.",

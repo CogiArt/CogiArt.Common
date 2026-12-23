@@ -19,9 +19,9 @@ public static class CloudSpeechModels
 
     public static IReadOnlyList<CloudSpeechModel> All { get; } =
     [
-        new(SpeechModelIds.CloudOpenAi, OpenAiProviderId, "gpt-transcribe", LanguagesField),
-        new(SpeechModelIds.CloudMistral, MistralProviderId, "voxtral-mini-transcribe-3", LanguageField),
-        new(SpeechModelIds.CloudGroq, GroqProviderId, "whisper-large-v3", LanguageField),
+        new(SpeechModelIds.CloudOpenAi, OpenAiProviderId, "OpenAI", "gpt-transcribe", LanguagesField),
+        new(SpeechModelIds.CloudMistral, MistralProviderId, "Mistral", "voxtral-mini-transcribe-3", LanguageField),
+        new(SpeechModelIds.CloudGroq, GroqProviderId, "Groq", "whisper-large-v3", LanguageField),
     ];
 
     /// <param name="id">The id of the choice</param>

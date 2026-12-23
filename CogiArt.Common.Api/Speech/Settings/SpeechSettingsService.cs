@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.PostProcess;
@@ -32,6 +33,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="installTrigger">Wakes the installation of the speech models after a change</param>
 /// <param name="time">Names the time of a change</param>
 /// <param name="shared">The settings taken from a linked source</param>
+/// <param name="consent">What of them waits for the owner's consent</param>
 public sealed class SpeechSettingsService(
     ISpeechSettingsRepository repository,
     LocalSpeechTarget target,
@@ -41,7 +43,8 @@ public sealed class SpeechSettingsService(
     CloudSpeechProviders cloudProviders,
     SpeechModelInstallTrigger installTrigger,
     TimeProvider time,
-    SharedSpeechReader shared)
+    SharedSpeechReader shared,
+    SharedSpeechConsentService? consent = null)
 {
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
     {
@@ -65,7 +68,8 @@ public sealed class SpeechSettingsService(
             stored?.SpeechPauseMs,
             fromSource is not null,
             fromSource is not null && shared.LocalServiceMissing(fromSource),
-            options.Value.Speech.SettingsOnly);
+            options.Value.Speech.SettingsOnly,
+            await CloudQuestionsAsync(cancellationToken));
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
@@ -97,6 +101,9 @@ public sealed class SpeechSettingsService(
         installTrigger.Request();
         return UpdateSpeechSettingsResult.Updated;
     }
+
+    private async Task<IReadOnlyList<SpeechCloudQuestion>?> CloudQuestionsAsync(CancellationToken cancellationToken) =>
+        consent is not null && await consent.PendingAsync(cancellationToken) is { Count: > 0 } questions ? questions : null;
 
     private async Task<SpeechCleanupServiceState> CleanupServiceAsync(CancellationToken cancellationToken)
     {

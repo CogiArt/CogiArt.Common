@@ -4,6 +4,7 @@
  * The speech routes below the app's API base (KC_API_BASE).
  */
 export const SpeechRoutes = {
+  CLOUD_CONSENT: '/speech/settings/cloud-consent',
   GLOSSARY: '/speech/glossary',
   SETTINGS: '/speech/settings',
   STATUS: '/speech/status',

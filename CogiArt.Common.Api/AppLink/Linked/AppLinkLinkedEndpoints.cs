@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net.Mime;
+using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
@@ -176,7 +177,12 @@ public static class AppLinkLinkedEndpoints
             return refusal!;
         }
 
-        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Adopt!.Value, cancellationToken);
+        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Provider, input.Adopt!.Value, cancellationToken);
+        if (outcome == AppLinkOutcome.Done && input.Adopt.Value)
+        {
+            await CloudConsentLog.RecordAsync(request.HttpContext);
+        }
+
         return outcome == AppLinkOutcome.Done
             ? Results.Ok(await service.StatusAsync(cancellationToken))
             : Refused(outcome);

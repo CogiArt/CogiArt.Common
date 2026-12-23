@@ -33,7 +33,7 @@
   "app-link.clients.right.speech": "Read the speech input settings",
   "app-link.clients.right.speech-glossary": "Read the word list",
   "app-link.clients.rights-note": "Whoever redeems the code gets these rights (once, within 10 minutes). Afterwards you see them here next to the name and “Disconnect”.",
-  "app-link.clients.share-settings": "Share the common settings too (name, picture, speech input, word list)",
+  "app-link.clients.share-settings": "Share the common settings too (name, picture, speech input, word list; a new cloud service for recordings or text only after consent there)",
   "app-link.clients.shared-settings": "Shared settings",
   "app-link.clients.sign-in": "Shared sign-in",
   "app-link.clients.sign-in-failed": "The code is created, but the shared sign-in is not on. Set the tick at its entry below.",

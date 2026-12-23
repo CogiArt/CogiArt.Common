@@ -7,4 +7,5 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="Name">Its name</param>
 /// <param name="OwnName">The name of the own default model</param>
 /// <param name="OwnOff">True when the own one cannot be kept as it is: switched off, or no longer local</param>
-public sealed record AppLinkDefaultQuestion(string ModelId, string Name, string OwnName, bool OwnOff = false);
+/// <param name="Provider">The name of the provider the offered model belongs to</param>
+public sealed record AppLinkDefaultQuestion(string ModelId, string Name, string OwnName, bool OwnOff = false, string Provider = "");

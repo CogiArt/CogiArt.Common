@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { RecognitionModelId } from './recognition-model.type';
+import { SpeechCloudQuestion } from './speech-cloud-question.interface';
 import { SpeechCleanupServiceStateName } from './speech-cleanup-service-state.type';
 import { SpeechEngineName } from './speech-engine.type';
 
@@ -21,4 +22,5 @@ export interface SpeechSettings {
   readonly localServiceMissing?: boolean;
   /** The app only holds the settings; it neither recognises speech nor reads aloud. */
   readonly settingsOnly?: boolean;
+  readonly cloudQuestions?: readonly SpeechCloudQuestion[];
 }

@@ -15,6 +15,7 @@ using CogiArt.Common.Api.Speech.Transcription;
 using CogiArt.Common.Api.Speech.Voice;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -64,9 +65,15 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<CloudSpeechProviders>();
         services.TryAddScoped<IAppLinkSharedContent, NoAppLinkSharedContent>();
         services.AddScoped<SharedSpeechReader>();
+        services.AddScoped<SpeechCloudConsents>();
+        services.AddScoped<SharedSpeechGate>();
+        services.AddScoped(provider => new SharedSpeechConsentService(
+            provider.GetRequiredService<SpeechSettingsRepository<TContext>>(), provider.GetRequiredService<SharedSpeechReader>(),
+            provider.GetRequiredService<SharedSpeechGate>()));
         services.AddScoped<SpeechSettingsRepository<TContext>>();
         services.AddScoped<ISpeechSettingsRepository>(provider => new SharedSpeechSettingsRepository(
-            provider.GetRequiredService<SpeechSettingsRepository<TContext>>(), provider.GetRequiredService<SharedSpeechReader>()));
+            provider.GetRequiredService<SpeechSettingsRepository<TContext>>(), provider.GetRequiredService<SharedSpeechReader>(),
+            provider.GetRequiredService<SharedSpeechGate>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionSource, SpeechSectionSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionSource, SpeechGlossarySectionSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, SpeechGlossarySectionConsumer>());

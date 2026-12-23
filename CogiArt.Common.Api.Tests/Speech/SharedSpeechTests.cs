@@ -9,6 +9,11 @@ using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
+using CogiArt.Common.Api.Speech.Correction;
+using CogiArt.Common.Api.Speech.PostProcess;
+using CogiArt.Common.Api.Core;
+using Microsoft.Extensions.Options;
 using CogiArt.Common.Api.Speech.Voice;
 using CogiArt.Common.Api.Tests.Testing;
 using Shouldly;
@@ -70,6 +75,8 @@ public class SharedSpeechTests
     [Test]
     public async Task A_cloud_model_does_not_need_a_local_service()
     {
+        _own.Stored!.Engine = SpeechEngine.LocalStt;
+        _own.Stored.RecognitionModel = CloudModel;
         Share(CloudModel);
 
         var found = await Repository(TestSpeechTarget.WithoutLocalStt()).FindAsync(CancellationToken.None);
@@ -166,5 +173,7 @@ public class SharedSpeechTests
             new SharedSpeechSettings(SpeechEngine.LocalStt, true, "supertonic:F1", true, true, model, 800), AppLinkJson.Options);
 
     private SharedSpeechSettingsRepository Repository(LocalSpeechTarget target) =>
-        new(_own, new SharedSpeechReader(_content, target));
+        new(_own, new SharedSpeechReader(_content, target), new SharedSpeechGate(
+            target, new SpeechCloudConsents(_content, new FakeSharedSectionStore(_content)), new NoSpeechCorrectionModel(),
+            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions())));
 }

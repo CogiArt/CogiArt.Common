@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Speech.Correction;
@@ -15,6 +16,9 @@ namespace CogiArt.Common.Api.LlmSpeech;
 public sealed class LlmSpeechCorrectionModel(ConfiguredLlm llm) : ISpeechCorrectionModel
 {
     public string ModelId => llm.ApiModelId;
+
+    public string? CloudService =>
+        AppLinkLocalModelRule.IsLocal(llm.LocalCandidateBaseUrl) ? null : llm.ProviderName is { } provider ? $"{provider} ({llm.ApiModelId})" : llm.ApiModelId;
 
     public bool MasksText => false;
 

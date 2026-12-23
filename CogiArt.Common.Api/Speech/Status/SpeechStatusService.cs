@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Speech.Stt;
 
 namespace CogiArt.Common.Api.Speech.Status;
@@ -21,6 +22,8 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// <param name="cloudProviders">Knows which cloud providers are usable</param>
 /// <param name="models">Knows which speech models are installed</param>
 /// <param name="inventory">Refreshes the installed models</param>
+/// <param name="shared">The settings taken from a linked source</param>
+/// <param name="consent">What of them waits for the owner's consent</param>
 public sealed class SpeechStatusService(
     ISpeechSettingsRepository repository,
     LocalSpeechTarget target,
@@ -28,13 +31,15 @@ public sealed class SpeechStatusService(
     CloudSpeechProviders cloudProviders,
     SpeechModelInstallStatus models,
     SpeechModelInventory inventory,
-    SharedSpeechReader shared)
+    SharedSpeechReader shared,
+    SharedSpeechConsentService? consent = null)
 {
     public async Task<SpeechStatus> GetAsync(CancellationToken cancellationToken)
     {
         var stored = await repository.FindAsync(cancellationToken);
         var status = await StatusOfAsync(target.Resolve(stored), cancellationToken);
-        return status with { PauseMs = stored?.SpeechPauseMs };
+        var waiting = consent is not null && (await consent.PendingAsync(cancellationToken)).Count > 0;
+        return status with { PauseMs = stored?.SpeechPauseMs, CloudConsentNeeded = waiting };
     }
 
     private async Task<SpeechStatus> StatusOfAsync(EffectiveSpeechSettings settings, CancellationToken cancellationToken)

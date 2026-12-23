@@ -87,6 +87,22 @@ describe('SpeechSettingsCardComponent', () => {
   });
 
   describe('settings of a linked app', () => {
+    it('ask before a shared cloud service is used and send the agreement', async () => {
+      await create({ ...LOCAL, managed: true, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI' }] });
+
+      expect(textOf(field('kc-speech-cloud-recognition'))).toContain('OpenAI');
+      field<HTMLButtonElement>('kc-speech-cloud-agree-recognition').click();
+      await settle(fixture);
+
+      const sent = http.expectOne('/api/speech/settings/cloud-consent');
+      expect(sent.request.body).toEqual({ kind: 'recognition', service: 'OpenAI' });
+      await answerSave(sent, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, managed: true });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+      expect(field('kc-speech-cloud-recognition')).toBeNull();
+    });
+
     it('are shown read-only with the pause of the source', async () => {
       await create({ ...LOCAL, managed: true, pauseMs: 900 });
 

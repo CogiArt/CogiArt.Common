@@ -31,6 +31,20 @@
       <p class="note managed-note" id="kc-speech-managed" role="status">{{ 'settings.speech.managed' | translate }}</p>
       <kc-linked-source-link />
     }
+    @for (question of page.settings()?.cloudQuestions ?? []; track question.kind) {
+      <div class="alert alert-warning" [id]="'kc-speech-cloud-' + question.kind" role="status">
+        <p>{{ 'settings.speech.cloud-consent.' + question.kind | translate: { service: question.service } }}</p>
+        <button
+          type="button"
+          class="btn btn-outline-primary"
+          [id]="'kc-speech-cloud-agree-' + question.kind"
+          [disabled]="busy()"
+          (click)="onAgree(question)"
+        >
+          {{ 'settings.speech.cloud-consent.agree' | translate: { service: question.service } }}
+        </button>
+      </div>
+    }
     @if (page.settings()?.localServiceMissing) {
       <p class="alert alert-warning" id="kc-speech-local-missing" role="alert">{{ 'settings.speech.local-missing' | translate }}</p>
     }

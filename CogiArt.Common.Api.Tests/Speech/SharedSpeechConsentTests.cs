@@ -1,0 +1,154 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Speech;
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Correction;
+using CogiArt.Common.Api.Speech.PostProcess;
+using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.Speech;
+
+/// <summary>
+/// Shared settings that would send audio or text to a cloud service the app did not send it to before wait for the owner's consent.
+/// </summary>
+[TestFixture]
+public class SharedSpeechConsentTests
+{
+    private static readonly CloudSpeechModel First = CloudSpeechModels.All[0];
+    private static readonly CloudSpeechModel Second = CloudSpeechModels.All[1];
+
+    private FakeSpeechSettingsRepository _own = null!;
+    private FakeSharedContent _content = null!;
+    private FakeCorrectionModel? _model;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _own = new FakeSpeechSettingsRepository();
+        _content = new FakeSharedContent();
+        _model = null;
+    }
+
+    [TestCase(SpeechEngine.LocalStt)]
+    [TestCase(SpeechEngine.None)]
+    public async Task A_local_or_switched_off_app_keeps_its_own_recognition_until_consent(SpeechEngine engine)
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = engine };
+        Share(First.Id);
+
+        var found = await FindAsync();
+
+        (found.Engine, found.RecognitionModel).ShouldBe((engine, SpeechModelIds.Recognition));
+        (await Questions()).ShouldBe([new SpeechCloudQuestion(SpeechCloudKinds.Recognition, First.ConsentName)]);
+    }
+
+    [Test]
+    public async Task An_app_where_nothing_was_chosen_is_asked_too()
+    {
+        Share(First.Id);
+
+        (await FindAsync()).RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
+    }
+
+    [Test]
+    public async Task Without_a_local_service_nothing_is_sent_before_consent()
+    {
+        Share(First.Id);
+
+        (await FindAsync(TestSpeechTarget.WithoutLocalStt())).Engine.ShouldBe(SpeechEngine.None);
+    }
+
+    [Test]
+    public async Task The_consent_applies_the_source_and_holds_for_this_service_only()
+    {
+        Share(First.Id);
+
+        (await Gate().ConsentAsync(new(SpeechCloudKinds.Recognition, First.ConsentName), Shared(), _own.Stored, CancellationToken.None))
+            .ShouldBeTrue();
+
+        (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
+        (await Questions()).ShouldBeEmpty();
+
+        Share(Second.Id);
+        (await FindAsync()).RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
+        (await Questions()).ShouldBe([new SpeechCloudQuestion(SpeechCloudKinds.Recognition, Second.ConsentName)]);
+    }
+
+    [Test]
+    public async Task A_consent_nobody_asked_for_is_not_stored()
+    {
+        Share(First.Id);
+
+        (await Gate().ConsentAsync(new(SpeechCloudKinds.Recognition, Second.ConsentName), Shared(), _own.Stored, CancellationToken.None))
+            .ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_already_at_this_service_follows_and_one_at_another_stays()
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, RecognitionModel = First.Id };
+        Share(First.Id);
+        (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
+        (await Questions()).ShouldBeEmpty();
+
+        Share(Second.Id);
+        (await FindAsync()).RecognitionModel.ShouldBe(First.Id);
+    }
+
+    [Test]
+    public async Task A_cloud_correction_the_app_did_not_use_waits_for_consent()
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false };
+        _model = FakeCorrectionModel.Says(string.Empty);
+        Share(SpeechModelIds.Recognition);
+
+        (await FindAsync()).AiCorrection.ShouldBe(false);
+        var question = (await Questions()).ShouldHaveSingleItem();
+        question.Kind.ShouldBe(SpeechCloudKinds.Correction);
+
+        await Gate().ConsentAsync(question, Shared(), _own.Stored, CancellationToken.None);
+        (await FindAsync()).AiCorrection.ShouldBe(true);
+    }
+
+    [Test]
+    public async Task A_local_correction_model_needs_no_consent()
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false };
+        _model = FakeCorrectionModel.Says(string.Empty);
+        _model.CloudService = null;
+        Share(SpeechModelIds.Recognition);
+
+        (await FindAsync()).AiCorrection.ShouldBe(true);
+    }
+
+    private void Share(string model) =>
+        _content.Sections[AppLinkProtocol.SpeechSection] = JsonSerializer.SerializeToUtf8Bytes(
+            new SharedSpeechSettings(SpeechEngine.LocalStt, true, "supertonic:F1", true, true, model, 800), AppLinkJson.Options);
+
+    private SharedSpeechSettings Shared() => SharedSpeechReader.Parse(_content.Sections[AppLinkProtocol.SpeechSection])!;
+
+    private SharedSpeechGate Gate(LocalSpeechTarget? target = null)
+    {
+        var resolver = new AppSpeechCorrectionModelResolver(_model);
+        return new SharedSpeechGate(
+            target ?? TestSpeechTarget.Create(), new SpeechCloudConsents(_content, new FakeSharedSectionStore(_content)), resolver,
+            new NoSpeechPostProcessModel(), Options.Create(new CogiArtCommonOptions()));
+    }
+
+    private async Task<SpeechSetting> FindAsync(LocalSpeechTarget? target = null) =>
+        (await new SharedSpeechSettingsRepository(
+                _own, new SharedSpeechReader(_content, target ?? TestSpeechTarget.Create()), Gate(target))
+            .FindAsync(CancellationToken.None))!;
+
+    private async Task<IReadOnlyList<SpeechCloudQuestion>> Questions() =>
+        (await Gate().ApplyAsync(Shared(), _own.Stored, CancellationToken.None)).Questions;
+}

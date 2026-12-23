@@ -5,4 +5,5 @@ export interface AppLinkDefaultQuestion {
   readonly name: string;
   readonly ownName: string;
   readonly ownOff: boolean;
+  readonly provider: string;
 }

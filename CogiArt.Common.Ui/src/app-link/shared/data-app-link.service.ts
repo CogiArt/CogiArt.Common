@@ -86,8 +86,8 @@ export class DataAppLinkService {
     return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }));
   }
 
-  answerDefault(modelId: string, adopt: boolean): Observable<AppLinkStatus> {
-    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, adopt }));
+  answerDefault(modelId: string, provider: string, adopt: boolean): Observable<AppLinkStatus> {
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, provider, adopt }));
   }
 
   refresh(background = false): Observable<AppLinkStatus> {

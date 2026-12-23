@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using CogiArt.Common.Api.Speech.Settings;
 
 namespace CogiArt.Common.Api.Speech.Status;
@@ -12,4 +13,6 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// <param name="Reason">Why it is not ready: <c>NotConfigured</c>, <c>Unreachable</c> or <c>Refused</c>; null when ready</param>
 /// <param name="PauseMs">The quiet time that ends a recording; null when never chosen</param>
 /// <param name="ChosenModel">Whether the chosen recognition model is installed; until it is, Parakeet answers when it is there</param>
-public sealed record SpeechStatus(SpeechEngine Engine, bool Ready, SpeechFailureKind? Reason, SpeechModelInstallState ChosenModel, int? PauseMs = null);
+/// <param name="CloudConsentNeeded">True while a shared cloud service waits for the owner's consent</param>
+public sealed record SpeechStatus(SpeechEngine Engine, bool Ready, SpeechFailureKind? Reason, SpeechModelInstallState ChosenModel, int? PauseMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CloudConsentNeeded = false);

@@ -10,4 +10,6 @@ export interface SpeechStatus {
   readonly reason: SpeechReasonName | null;
   readonly chosenModel: SpeechModelInstallStateName;
   readonly pauseMs?: number | null;
+  /** A shared cloud service waits for the owner's agreement. */
+  readonly cloudConsentNeeded?: boolean;
 }

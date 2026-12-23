@@ -40,6 +40,7 @@ public class AppLinkLinkedTests
 
     private readonly FakeSharedProviders _providers = new();
     private const string OwnModel = "home-model";
+    private const string OfferedProvider = "openai name";
 
     private readonly LogCapture _logs = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
@@ -387,11 +388,24 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task An_answer_naming_another_provider_than_the_offered_one_is_refused()
+    {
+        await ConnectWithLocalDefaultAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().Provider.ShouldBe(OfferedProvider);
+
+        using var answered = await _linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceDefault, new { modelId = "gpt", provider = "Another", adopt = true });
+
+        answered.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+    }
+
+    [Test]
     public async Task The_owner_can_take_the_source_default_instead_of_the_local_one()
     {
         await ConnectWithLocalDefaultAsync();
 
-        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = true });
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", provider = OfferedProvider, adopt = true });
 
         answered.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await DefaultModelIdAsync()).ShouldBe("gpt");
@@ -404,7 +418,7 @@ public class AppLinkLinkedTests
     public async Task A_kept_local_default_is_asked_about_once_per_offered_model()
     {
         await ConnectWithLocalDefaultAsync();
-        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = false });
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", provider = OfferedProvider, adopt = false });
         answered.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
@@ -447,7 +461,7 @@ public class AppLinkLinkedTests
         await SqlAsync("UPDATE llm_provider_setting SET base_url = 'http://localhost:11434/v1/' WHERE provider_id = 'openai'");
         await ConnectAndApplyAsync();
         (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeTrue();
-        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", adopt = false });
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt", provider = OfferedProvider, adopt = false });
         answered.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using var scope = _app.Services.CreateScope();
@@ -476,7 +490,7 @@ public class AppLinkLinkedTests
     {
         await ConnectAndApplyAsync();
 
-        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt-mini", adopt = true });
+        using var answered = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceDefault, new { modelId = "gpt-mini", provider = OfferedProvider, adopt = true });
 
         answered.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await DefaultModelIdAsync()).ShouldBe("gpt");

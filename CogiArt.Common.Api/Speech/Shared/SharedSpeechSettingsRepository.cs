@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 
 namespace CogiArt.Common.Api.Speech.Shared;
 
@@ -11,16 +12,19 @@ namespace CogiArt.Common.Api.Speech.Shared;
 /// </summary>
 /// <param name="own">The app's own row</param>
 /// <param name="shared">The settings taken from the source</param>
-public sealed class SharedSpeechSettingsRepository(ISpeechSettingsRepository own, SharedSpeechReader shared) : ISpeechSettingsRepository
+/// <param name="gate">Holds back what would send audio or text to a new cloud service</param>
+public sealed class SharedSpeechSettingsRepository(
+    ISpeechSettingsRepository own, SharedSpeechReader shared, SharedSpeechGate gate) : ISpeechSettingsRepository
 {
     public async Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken)
     {
-        if (await shared.ReadAsync(cancellationToken) is not { } settings)
+        if (await shared.ReadAsync(cancellationToken) is not { } offered)
         {
             return await own.FindAsync(cancellationToken);
         }
 
         var device = await own.FindAsync(cancellationToken);
+        var settings = (await gate.ApplyAsync(offered, device, cancellationToken)).Applies;
         return new SpeechSetting
         {
             Id = SpeechFieldLimits.SingleRowId,

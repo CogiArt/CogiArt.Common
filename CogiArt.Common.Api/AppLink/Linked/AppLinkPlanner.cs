@@ -262,7 +262,8 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
 
         if (plan.Notes.OwnDefault is { } own && plan.Notes.DefaultInCloud)
         {
-            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(model.ModelId, model.ModelName, own, !CanBeKept(local));
+            plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(
+                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName);
             return;
         }
 

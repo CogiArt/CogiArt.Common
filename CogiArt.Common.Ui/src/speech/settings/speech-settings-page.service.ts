@@ -22,11 +22,14 @@ import { catchError, EMPTY, map, Observable, of, repeat, switchMap, tap } from '
 import { HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SPEECH_MODEL_POLL_MS, SpeechModelInstallState } from '../shared/speech.constants';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
+import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { DataSpeechService } from '../shared/data-speech.service';
 import { SpeechSettingsRevisionService } from './speech-settings-revision.service';
+
+const CLOUD_CONSENT_OUTDATED_KEY = 'settings.speech.cloud-consent.outdated';
 
 @Injectable()
 export class SpeechSettingsPageService {
@@ -65,7 +68,19 @@ export class SpeechSettingsPageService {
   }
 
   save(request: UpdateSpeechSettingsRequest): Observable<WriteResult> {
-    return this.api.updateSettings(request).pipe(
+    return this.written(this.api.updateSettings(request));
+  }
+
+  agree(question: SpeechCloudQuestion): Observable<WriteResult> {
+    return this.written(this.api.agreeToCloud(question), () => {
+      this.load();
+      return CLOUD_CONSENT_OUTDATED_KEY;
+    });
+  }
+
+  /** @param conflict - Text for a 409 of this write; the save route names its own reason */
+  private written(write: Observable<void>, conflict?: () => string): Observable<WriteResult> {
+    return write.pipe(
       tap(() => {
         this.load();
         this.revision.changed();
@@ -74,6 +89,9 @@ export class SpeechSettingsPageService {
       catchError((error: unknown) => {
         if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
         const status = statusOf(error);
+        if (conflict !== undefined && status === HttpStatus.CONFLICT) {
+          return of<WriteResult>({ errorKey: conflict(), sessionEnded: false });
+        }
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
           sessionEnded: status === HttpStatus.UNAUTHORIZED,

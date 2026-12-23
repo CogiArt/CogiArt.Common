@@ -19,6 +19,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Shouldly;
@@ -46,10 +48,11 @@ public class AppLinkSpeechTests
         _providers.Locked = false;
         _source = await AppLinkSourceHost.StartAsync<AppLinkSpeechSourceTestDbContext>(
             _providers, _logs, _time, configure: options => options.Speech.Enabled = true,
-            services: services => services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile
+            services: services =>
             {
-                Picture = TestPictures.Jpeg(),
-            }));
+                services.AddSingleton<ICloudSpeechProviderSource>(new FakeCloudSpeechProviderSource(CloudSpeechModels.All[0].ProviderId));
+                services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile { Picture = TestPictures.Jpeg() });
+            });
         _app = await AppLinkLinkedHost.StartAsync<AppLinkSpeechLinkedTestDbContext>(
             () => new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
             configure: options =>
@@ -118,6 +121,36 @@ public class AppLinkSpeechTests
         voice.GetProperty("replyVoice").GetString().ShouldBe(shared.GetProperty("replyVoice").GetString());
         using var refused = await _linked.PutAsJsonAsync(SpeechRoutes.Settings, new { engine = "None" });
         refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task A_cloud_service_of_the_source_waits_until_the_owner_agrees_in_this_app()
+    {
+        var cloud = CloudSpeechModels.All[0];
+        await UseAsync(_source, async (SpeechSettingsService settings) =>
+            await settings.UpdateAsync(
+                new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, RecognitionModel = cloud.Id }, CancellationToken.None));
+        await ConnectAndApplyAsync();
+        // Both test apps use one database: without this the linked app's own row would already name the service.
+        await UseAsync(_app, async (AppLinkSpeechLinkedTestDbContext context) =>
+            await context.Database.ExecuteSqlRawAsync("TRUNCATE speech_setting"));
+
+        var before = await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Settings);
+        before.GetProperty("recognitionModel").GetString().ShouldBe(SpeechModelIds.Recognition);
+        var question = before.GetProperty("cloudQuestions")[0];
+        question.GetProperty("service").GetString().ShouldBe(cloud.ConsentName);
+        (await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Status)).GetProperty("cloudConsentNeeded").GetBoolean()
+            .ShouldBeTrue();
+
+        using var other = await _linked.PostAsJsonAsync(
+            SpeechRoutes.CloudConsent, new { kind = SpeechCloudKinds.Recognition, service = "Other" });
+        other.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        using var agreed = await _linked.PostAsJsonAsync(SpeechRoutes.CloudConsent, question);
+        agreed.StatusCode.ShouldBe(HttpStatusCode.NoContent, await agreed.Content.ReadAsStringAsync());
+
+        var after = await _linked.GetFromJsonAsync<JsonElement>(SpeechRoutes.Settings);
+        after.GetProperty("recognitionModel").GetString().ShouldBe(cloud.Id);
+        after.TryGetProperty("cloudQuestions", out _).ShouldBeFalse();
     }
 
     [Test]

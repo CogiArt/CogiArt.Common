@@ -33,7 +33,7 @@
   "app-link.clients.right.speech": "Einstellungen der Spracheingabe lesen",
   "app-link.clients.right.speech-glossary": "Wortliste lesen",
   "app-link.clients.rights-note": "Die Rechte bekommt, wer den Code einlöst (einmal, innert 10 Minuten). Danach kannst du sie hier mit Name und „Trennen“ sehen und wegnehmen.",
-  "app-link.clients.share-settings": "Gemeinsame Einstellungen mitteilen (Name, Bild, Spracheingabe, Wörterliste)",
+  "app-link.clients.share-settings": "Gemeinsame Einstellungen mitteilen (Name, Bild, Spracheingabe, Wörterliste; einen neuen Cloud-Dienst für Aufnahmen oder Text erst nach Zustimmung dort)",
   "app-link.clients.shared-settings": "Gemeinsame Einstellungen",
   "app-link.clients.sign-in": "Gemeinsame Anmeldung",
   "app-link.clients.sign-in-failed": "Der Code ist erstellt, die gemeinsame Anmeldung ist aber nicht eingeschaltet. Setze den Haken beim Eintrag unten.",

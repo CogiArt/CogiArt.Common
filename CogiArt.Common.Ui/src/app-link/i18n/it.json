@@ -33,7 +33,7 @@
   "app-link.clients.right.speech": "Leggere le impostazioni dell’input vocale",
   "app-link.clients.right.speech-glossary": "Leggere l’elenco di parole",
   "app-link.clients.rights-note": "I diritti vanno a chi usa il codice (una volta, entro 10 minuti). Poi li vedi qui accanto al nome e a «Disconnetti».",
-  "app-link.clients.share-settings": "Condividi anche le impostazioni comuni (nome, immagine, dettatura, elenco di parole)",
+  "app-link.clients.share-settings": "Condividi anche le impostazioni comuni (nome, immagine, dettatura, elenco di parole; un nuovo servizio cloud per registrazioni o testo solo dopo il consenso lì)",
   "app-link.clients.shared-settings": "Impostazioni comuni",
   "app-link.clients.sign-in": "Accesso comune",
   "app-link.clients.sign-in-failed": "Il codice è stato creato, ma l’accesso comune non è attivo. Metti la spunta nella sua voce qui sotto.",

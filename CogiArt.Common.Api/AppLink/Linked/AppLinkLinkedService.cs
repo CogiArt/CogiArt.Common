@@ -190,7 +190,8 @@ public sealed class AppLinkLinkedService(
     /// and this offered model is not asked about again.
     /// </summary>
     /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when this question is no longer open</returns>
-    public async Task<AppLinkOutcome> AnswerDefaultAsync(string modelId, bool adopt, CancellationToken cancellationToken)
+    public async Task<AppLinkOutcome> AnswerDefaultAsync(
+        string modelId, string provider, bool adopt, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         var source = await store.OpenAsync(cancellationToken);
@@ -200,7 +201,7 @@ public sealed class AppLinkLinkedService(
         }
 
         var notes = ReadNotes(source.Notes);
-        if (notes?.DefaultQuestion is not { } question || question.ModelId != modelId)
+        if (notes?.DefaultQuestion is not { } question || question.ModelId != modelId || question.Provider != provider)
         {
             return AppLinkOutcome.PreviewOutdated;
         }

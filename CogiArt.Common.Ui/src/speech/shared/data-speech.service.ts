@@ -20,6 +20,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { HttpStatus, KC_API_BASE, UiLanguage, kcBackgroundContext } from '../../core';
 import { SPEECH_CORRECT_PARAMETER, SPEECH_LANGUAGE_PARAMETER, WAV_MEDIA_TYPE } from './speech.constants';
+import { SpeechCloudQuestion } from './speech-cloud-question.interface';
 import { SpeechRoutes } from './speech-routes.constants';
 import { SpeechSettings } from './speech-settings.interface';
 import { SpeechStatus } from './speech-status.interface';
@@ -40,6 +41,10 @@ export class DataSpeechService {
 
   updateSettings(body: UpdateSpeechSettingsRequest): Observable<void> {
     return this.http.put<void>(`${this.apiBase}${SpeechRoutes.SETTINGS}`, body);
+  }
+
+  agreeToCloud(question: SpeechCloudQuestion): Observable<void> {
+    return this.http.post<void>(`${this.apiBase}${SpeechRoutes.CLOUD_CONSENT}`, question);
   }
 
   setSpokenReplies(spokenReplies: boolean): Observable<void> {

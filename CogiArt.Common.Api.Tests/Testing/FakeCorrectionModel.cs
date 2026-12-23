@@ -23,6 +23,8 @@ internal sealed partial class FakeCorrectionModel(
 
     public string ModelId => Id;
 
+    public string? CloudService { get; set; } = Id;
+
     public bool MasksText => maskedNames.Length > 0;
 
     internal static FakeCorrectionModel Says(string content, int inputTokens = 0, int outputTokens = 0) =>

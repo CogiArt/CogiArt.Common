@@ -40,4 +40,7 @@ public enum SignInEventKind : short
 
     /// <summary>With the own proof on: a provider was switched on, or the default or a task model was chosen (none needs a proof).</summary>
     AiSettingChanged = 10_002,
+
+    /// <summary>The owner agreed that recordings or texts go to a named cloud service.</summary>
+    CloudConsentGiven = 10_003,
 }

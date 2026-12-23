@@ -79,7 +79,7 @@
             <p class="note" id="kc-app-link-preview-default">
               {{
                 (question.ownOff ? 'app-link.source.default-later-off' : 'app-link.source.default-later')
-                  | translate: { source: shown.sourceName, name: question.name, own: question.ownName }
+                  | translate: { source: shown.sourceName, name: question.provider ? question.name + ' (' + question.provider + ')' : question.name, own: question.ownName }
               }}
             </p>
           }
@@ -107,13 +107,13 @@
             <p>
               {{
                 (question.ownOff ? 'app-link.source.default-question-off' : 'app-link.source.default-question')
-                  | translate: { source: sourceName(), name: question.name, own: question.ownName }
+                  | translate: { source: sourceName(), name: question.provider ? question.name + ' (' + question.provider + ')' : question.name, own: question.ownName }
               }}
             </p>
-            <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, true)">
+            <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question, true)">
               {{ 'app-link.source.default-adopt' | translate }}
             </button>
-            <button type="button" class="btn btn-secondary" id="kc-app-link-default-keep" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, false)">
+            <button type="button" class="btn btn-secondary" id="kc-app-link-default-keep" [disabled]="busy() || locked()" (click)="answerDefault(question, false)">
               {{ (question.ownOff ? 'app-link.source.default-choose' : 'app-link.source.default-keep') | translate }}
             </button>
           </div>

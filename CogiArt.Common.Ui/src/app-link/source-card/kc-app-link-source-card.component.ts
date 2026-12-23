@@ -32,6 +32,7 @@ import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent 
 import { LanguageService } from '../../language';
 import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
 import { safeWebAddress } from '../../core/web-address/safe-web-address.helper';
+import { AppLinkDefaultQuestion } from '../shared/app-link-default-question.interface';
 import { AppLinkEntry } from '../shared/app-link-entry.interface';
 import { AppLinkEntryKind } from '../shared/app-link-entry-kind.type';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
@@ -244,12 +245,12 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     );
   }
 
-  protected answerDefault(modelId: string, adopt: boolean): void {
+  protected answerDefault(question: AppLinkDefaultQuestion, adopt: boolean): void {
     if (this.busy()) return;
     this.followsFocus = true;
     this.errorKey.set(null);
     this.run(
-      this.api.answerDefault(modelId, adopt),
+      this.api.answerDefault(question.modelId, question.provider, adopt),
       (status) => {
         this.accept(status);
         this.page?.load();
