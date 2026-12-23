@@ -2,7 +2,7 @@
 
 /**
  * The rounded card around the content of a conversation panel: a head with the role stripe, the role icon and name, the optional new-conversation
- * command and the close cross, and a scroll area that keeps the newest entry at the bottom. The content is entirely the app's; the frame only emits.
+ * command and the close cross, and a scroll area that keeps the newest entry at the bottom. In the write and conduct role the owner's own bubble takes the role colour. The content is entirely the app's; the frame only emits.
  * @param role - One of the three neutral roles (listen, write, conduct); the stripe and the icon come from the same source as the bar
  * @param roleName - The app's own text for the role: shown in the head, tooltip of the role icon and accessible name of the panel
  * @param showNew - True shows the bin command that asks for a new conversation
@@ -29,6 +29,7 @@ import { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './kc-panel-frame
   host: {
     class: 'card-outline',
     role: 'region',
+    '[attr.data-role]': 'role()',
     '[attr.aria-label]': 'roleName()',
     '(keydown)': 'onKeyDown($event)',
   },

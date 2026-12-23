@@ -31,6 +31,7 @@ import {
   ElementRef,
 } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -217,7 +218,10 @@ export class KcAppLinkClientsCardComponent implements OnInit {
         ),
     });
     dialog.result.then(
-      () => this.send(client),
+      () => {
+        focusCardHeading(this.focusRoot);
+        this.send(client);
+      },
       () => this.busy.set(false),
     );
   }

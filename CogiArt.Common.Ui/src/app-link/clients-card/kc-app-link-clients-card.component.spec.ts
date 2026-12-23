@@ -153,6 +153,22 @@ describe('KcAppLinkClientsCardComponent', () => {
     expect(notifier.success).toHaveBeenCalledWith('app-link.clients.revoked');
   });
 
+  it('moves the focus to the card heading once a revoke is confirmed, never onto a destructive button', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+    const revoke = host.querySelector('.client-revoke') as HTMLElement;
+
+    revoke.focus();
+    await click(revoke);
+    expect(document.activeElement).toBe(byId('kc-app-link-clients-title'));
+    http.expectOne({ method: 'DELETE', url: CLIENTS_URL + '/a1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([]));
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(byId('kc-app-link-clients-title'));
+  });
+
   it('says that the other PC keeps the keys when the revocation cannot reach it', async () => {
     await create(list([{ ...ACTIVE, revocationDeliverable: false }]));
     const configure = mockModal(Promise.resolve(true));

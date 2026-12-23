@@ -81,6 +81,28 @@ describe('KcPanelFrameComponent', () => {
     expect(head.querySelector('.kc-panel-role-icon')!.getAttribute('title')).toBe('Listener');
   });
 
+  it('names its role on the host, so the bubble of the owner takes the role colour', () => {
+    const { host, fixture, part } = setup();
+    host.role.set(KcBarRole.WRITE);
+    fixture.detectChanges();
+    const styles = readFileSync(join(process.cwd(), 'src', 'bar', 'panel', 'kc-panel-frame.component.scss'), 'utf8');
+
+    expect(part<HTMLElement>('kc-panel-frame').getAttribute('data-role')).toBe(KcBarRole.WRITE);
+    for (const role of ['write', 'conduct']) {
+      const fill = `var(--kcRoleFill${role[0].toUpperCase()}${role.slice(1)})`;
+      const rule = new RegExp(`:host\\(\\[data-role='${role}'\\]\\)\\s*\\{([^}]*)\\}`).exec(styles)?.[1] ?? '';
+      expect(rule).toContain(`--assistantOwnBubbleBackground: ${fill};`);
+      expect(rule).toContain('--assistantOwnBubbleText: var(--kcRoleFillText);');
+    }
+    expect(styles).not.toContain("data-role='listen'");
+  });
+
+  it('draws its scrollbar in the colours of the theme', () => {
+    const styles = readFileSync(join(process.cwd(), 'src', 'bar', 'panel', 'kc-panel-frame.component.scss'), 'utf8');
+
+    expect(styles).toMatch(/\.kc-panel-scroll\s*\{[^}]*scrollbar-color:\s*var\(--colorInactive\) var\(--backgroundColorCard\);/);
+  });
+
   it('throws a clear error for an unknown role', () => {
     TestBed.configureTestingModule({ imports: [HostComponent], providers: [kcTestConfig(), kcTestTranslation()] });
     const fixture = TestBed.createComponent(HostComponent);

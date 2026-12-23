@@ -7,6 +7,16 @@
   background-color: var(--backgroundColorCard);
 }
 
+:host([data-role='write']) {
+  --assistantOwnBubbleBackground: var(--kcRoleFillWrite);
+  --assistantOwnBubbleText: var(--kcRoleFillText);
+}
+
+:host([data-role='conduct']) {
+  --assistantOwnBubbleBackground: var(--kcRoleFillConduct);
+  --assistantOwnBubbleText: var(--kcRoleFillText);
+}
+
 .kc-panel-head {
   display: flex;
   align-items: center;
@@ -41,4 +51,5 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-color: var(--colorInactive) var(--backgroundColorCard);
 }

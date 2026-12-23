@@ -384,6 +384,22 @@ describe('KcMcpTokenCardComponent', () => {
       http.expectNone({ method: 'DELETE', url: `${TOKENS_URL}/${ID}` });
     });
 
+    it('moves the focus to the card heading once the revoke is confirmed, never onto a destructive button', async () => {
+      await create();
+      mockModal(Promise.resolve(true));
+      const revoke = rows()[0].querySelector('.token-revoke') as HTMLElement;
+
+      revoke.focus();
+      await click(revoke);
+      await Promise.resolve();
+      http.expectOne({ method: 'DELETE', url: `${TOKENS_URL}/${ID}` }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      http.expectOne((request) => request.method === 'GET' && request.url === TOKENS_URL).flush([REVOKED]);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-mcp-title'));
+    });
+
     it('sends a DELETE after the confirmation and loads the list again', async () => {
       await create();
       mockModal(Promise.resolve(true));

@@ -295,6 +295,16 @@ describe('SpeechGlossaryCardComponent', () => {
     });
   });
 
+  it('does not save on a held Enter that lands in the term field', async () => {
+    await create();
+    await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+
+    field('kc-glossary-term').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+    await settle(fixture);
+
+    http.expectNone(() => true);
+  });
+
   describe('deleting an entry', () => {
     it('sends a DELETE to its id at once, reloads the list and shows a toast', async () => {
       await create();
@@ -308,6 +318,18 @@ describe('SpeechGlossaryCardComponent', () => {
 
       expect(rows().length).toBe(1);
       expect(notifier.success).toHaveBeenCalledExactlyOnceWith('settings.speech.glossary.deleted');
+    });
+
+    it('moves the focus to the card heading, never onto the delete button of a neighbour', async () => {
+      await create();
+      const trash = rows()[1].querySelector('.entry-remove') as HTMLElement;
+
+      trash.focus();
+      await click(trash);
+      await answer(write('DELETE'), null, NO_CONTENT);
+      await reload({ ...LIST, own: [LIST.own[0]] });
+
+      expect(document.activeElement).toBe(field('kc-glossary-title'));
     });
 
     it('says nothing for a delete the app handles itself, shows no toast and loads nothing again', async () => {

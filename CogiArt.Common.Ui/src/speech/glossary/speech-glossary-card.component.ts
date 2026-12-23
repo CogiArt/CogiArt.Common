@@ -32,6 +32,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -51,6 +53,7 @@ const DELETED_KEY = 'settings.speech.glossary.deleted';
 
 @Component({
   selector: 'kc-speech-glossary-card',
+  hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, NgTemplateOutlet],
   providers: [SpeechGlossaryPageService],
   templateUrl: './speech-glossary-card.component.html',
@@ -123,6 +126,7 @@ export class SpeechGlossaryCardComponent implements OnInit {
   protected remove(entry: SpeechGlossaryEntry): void {
     if (this.busy()) return;
     this.clearErrors();
+    focusCardHeading(this.host);
     this.send(this.page.remove(entry.id), DELETED_KEY, false);
   }
 

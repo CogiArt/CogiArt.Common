@@ -17,6 +17,7 @@
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, OnInit, signal, ElementRef } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -143,7 +144,10 @@ export class KcDeviceCardComponent implements OnInit {
         }),
     });
     dialog.result.then(
-      () => this.send(this.page.revoke(device.id), () => this.notifier.success?.(REVOKED_KEY)),
+      () => {
+        focusCardHeading(this.focusRoot);
+        this.send(this.page.revoke(device.id), () => this.notifier.success?.(REVOKED_KEY));
+      },
       () => this.busy.set(false),
     );
   }

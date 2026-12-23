@@ -15,6 +15,7 @@ const ROLES: readonly string[] = ['Listen', 'Write', 'Conduct'];
 const TEXT_RATIO = 4.5;
 const NON_TEXT_RATIO = 3;
 const HEADER_BACKGROUND = '--backgroundColorHeaderNav';
+const INACTIVE_ICON = '--colorInactive';
 
 describe('the app frame', () => {
   const blocks = themeBlocks(readFileSync(join(STYLES, 'color-themes.scss'), 'utf8'));
@@ -33,6 +34,26 @@ describe('the app frame', () => {
     for (const role of ROLES) {
       expect(contrast(colour('--kcRoleStripe' + role, theme), colour(HEADER_BACKGROUND, theme)), role).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
     }
+  });
+
+  it.each([...blocks.keys()])('draws the open page in a role mark at least as strong as the other icons in the %s theme', (theme) => {
+    const rail = colour(HEADER_BACKGROUND, theme);
+    const inactive = contrast(colour(INACTIVE_ICON, theme), rail);
+    for (const role of ROLES) {
+      expect(contrast(colour('--kcRoleMark' + role, theme), rail), role).toBeGreaterThanOrEqual(Math.max(inactive, NON_TEXT_RATIO));
+    }
+  });
+
+  it('takes the colours of the rail icons from the inactive and the mark token', () => {
+    expect(stylesheet).toMatch(/\.kc-frame-nav-link \{[^}]*color:\s*var\(--colorInactive\);/);
+    expect(stylesheet).toMatch(/&\.kc-frame-nav-active \{\s*color:\s*var\(--kcFrameMark\);/);
+    for (const role of ROLES) {
+      expect(stylesheet).toContain(`--kcFrameMark: var(--kcRoleMark${role});`);
+    }
+  });
+
+  it('draws the pale half of the open page icon stronger than the 0.3 of the other icons', () => {
+    expect(stylesheet).toMatch(/\.kc-frame-nav-active ::ng-deep svg \[opacity\] \{\s*opacity:\s*0\.85;/);
   });
 
   it('draws the search placeholder in a text colour that stays readable', () => {

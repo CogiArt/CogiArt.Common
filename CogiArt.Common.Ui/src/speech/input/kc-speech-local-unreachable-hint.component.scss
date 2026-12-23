@@ -21,7 +21,7 @@
   white-space: nowrap;
 }
 
-@container (max-width: #{layout.$narrow-breakpoint}) {
+@container (max-width: #{layout.$shell-bar-width}) {
   .kc-speech-unreachable-actionable .kc-speech-unreachable-text {
     position: absolute;
     width: 1px;

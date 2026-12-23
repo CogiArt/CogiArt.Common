@@ -524,6 +524,20 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(toastTexts()).toEqual(['ai-settings.provider.deleted']);
     });
 
+    it('moves the focus to the card heading once the delete is confirmed, never onto a destructive button', async () => {
+      await open(PROVIDERS, [modelOf({ modelId: 'gpt', providerId: 'openai', isDefault: false })]);
+      mockModal(Promise.resolve(true));
+
+      trashOf(rows()[1]).focus();
+      trashOf(rows()[1]).click();
+      await afterClick();
+      http.expectOne({ method: 'DELETE', url: '/api/llm/providers/openai' }).flush(null, NO_CONTENT);
+      flushReloads([PROVIDERS[0]], []);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-providers-title'));
+    });
+
     it('sends one request when the answer is "yes" and allows the next action afterwards', async () => {
       await open(PROVIDERS);
       mockModal(Promise.resolve(true));
@@ -1073,6 +1087,27 @@ describe('KcLlmProvidersCardComponent with the real edit dialog', () => {
       inModal<HTMLButtonElement>('#kc-provider-discover-close').click();
       await render();
       expect(modalOpen()).toBe(false);
+    });
+
+    it('fetches the models of an adopted local provider at once', async () => {
+      await open();
+      await openDiscoverDialog();
+      const local = { providerId: 'ollama', providerName: 'Ollama', baseUrl: 'http://localhost:11434/v1/', requiresApiKey: false, connectivity: 'Reachable' };
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush({ webSearch: 'NotAvailable', candidates: [local] });
+      await render();
+      inModal<HTMLInputElement>('ngb-modal-window li.candidate input[type="checkbox"]').click();
+      await render();
+      inModal<HTMLButtonElement>('#kc-provider-discover-adopt').click();
+      await render();
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers' });
+      expect(request.request.body).toMatchObject({ isEnabled: true, requiresApiKey: false });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await render();
+
+      const sync = http.expectOne((candidate) => candidate.method === 'POST' && candidate.url.includes('/ollama') && candidate.url.includes('sync'));
+      sync.flush(null, { status: 409, statusText: 'Conflict' });
+      http.match(() => true).forEach((entry) => entry.flush([]));
+      await render();
     });
 
     it('closes when the page ends during the creating, with no toast and no further request', async () => {

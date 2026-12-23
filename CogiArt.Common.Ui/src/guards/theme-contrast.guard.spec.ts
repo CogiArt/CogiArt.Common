@@ -34,6 +34,19 @@ const FIELD_PAIRS: readonly (readonly [string, string])[] = [
   [FIELD_BORDER, CARD_BACKGROUND],
 ];
 
+describe('the native controls follow a dark theme', () => {
+  const scss = readFileSync(THEMES_FILE, 'utf8');
+  const body = (theme: string): string => new RegExp(`^:root\\[data-theme="${theme}"\\]\\s*\\{([\\s\\S]*?)^\\}`, 'm').exec(scss)?.[1] ?? '';
+
+  it.each(['dark', 'oled', 'dimmed'])('declares the dark colour scheme in the %s theme, so scrollbars and menus are dark', (theme) => {
+    expect(body(theme)).toMatch(/color-scheme:\s*dark;/);
+  });
+
+  it.each(['high-contrast', 'blue', 'warm', 'klacks'])('keeps the %s theme light', (theme) => {
+    expect(body(theme)).not.toMatch(/color-scheme:\s*dark;/);
+  });
+});
+
 describe('contrast of the primary action colours in every theme', () => {
   const blocks = themeBlocks(readFileSync(THEMES_FILE, 'utf8'));
   const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));

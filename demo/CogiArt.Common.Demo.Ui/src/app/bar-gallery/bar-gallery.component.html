@@ -8,6 +8,16 @@
           <input class="form-control demo-bar-gallery-field" type="text" [attr.aria-label]="entry.roleName" [kcBarField]="entry.text" [value]="entry.text" />
         }
       </kc-bar>
+      @if (params().panel) {
+        <kc-panel-frame class="demo-bar-gallery-panel" [role]="entry.role" [roleName]="entry.roleName">
+          <div class="demo-bar-gallery-talk">
+            @for (line of answers; track line) {
+              <p>Dummy answer line {{ line }}</p>
+            }
+            <p class="demo-bar-gallery-bubble">{{ question }}</p>
+          </div>
+        </kc-panel-frame>
+      }
     </section>
   }
 </main>

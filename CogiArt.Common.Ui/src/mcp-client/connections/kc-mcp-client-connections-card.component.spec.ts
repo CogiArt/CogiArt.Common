@@ -539,6 +539,19 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(field('kc-mcp-client-empty')).not.toBeNull();
   });
 
+  it('moves the focus to the card heading once a delete is confirmed, never onto a destructive button', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+
+    await choose('.connection-delete');
+    await settle(fixture);
+    http.expectOne((request) => request.method === 'DELETE' && request.url === CONNECTION_URL).flush(null);
+    http.expectOne(CONNECTIONS_URL).flush([]);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(field('kc-mcp-client-title'));
+  });
+
   it('shows the restriction text and disables the writes when a recovery session tries to delete', async () => {
     await create();
     mockModal(Promise.resolve(true));

@@ -354,6 +354,23 @@ describe('KcLlmModelsCardComponent', () => {
     });
   });
 
+  describe('focus after a confirmed delete', () => {
+    it('moves to the card heading, never onto a destructive button', async () => {
+      await open();
+      mockModal(Promise.resolve(true));
+      const trash = buttonOf(rows()[1], 'Delete') as HTMLButtonElement;
+
+      trash.focus();
+      trash.click();
+      await afterClick();
+      http.expectOne({ method: 'DELETE', url: '/api/llm/models/llama' }).flush(null, NO_CONTENT);
+      flushModels([MODELS[0]]);
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-models-title'));
+    });
+  });
+
   describe('add', () => {
     it('opens the add dialog with the injector of the page', async () => {
       await open();

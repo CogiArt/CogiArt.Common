@@ -8,9 +8,9 @@
  * @param params - The settings read from the address: theme (light or dark), whether the microphone hint state is shown and whether the page is narrow
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input } from '@angular/core';
-import { KcBarComponent, KcBarFieldDirective } from '@cogiart/common/bar';
+import { KcBarComponent, KcBarFieldDirective, KcPanelFrameComponent } from '@cogiart/common/bar';
 import { ThemeService } from '@cogiart/common/theme';
-import { BAR_GALLERY_ENTRIES, BAR_GALLERY_PAGE_ID } from './bar-gallery.constants';
+import { BAR_GALLERY_ENTRIES, BAR_GALLERY_PAGE_ID, BAR_GALLERY_PANEL_ANSWERS, BAR_GALLERY_PANEL_QUESTION } from './bar-gallery.constants';
 import { BarGalleryParams } from './bar-gallery-params.interface';
 import { createBarGallerySpeech } from './bar-gallery-speech.fake';
 
@@ -19,7 +19,7 @@ const MULTILINE_FIELD = '.kc-bar-row-multiline textarea';
 
 @Component({
   selector: 'demo-bar-gallery',
-  imports: [KcBarComponent, KcBarFieldDirective],
+  imports: [KcBarComponent, KcBarFieldDirective, KcPanelFrameComponent],
   templateUrl: './bar-gallery.component.html',
   styleUrl: './bar-gallery.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +28,8 @@ export class BarGalleryComponent {
   readonly params = input.required<BarGalleryParams>();
   protected readonly entries = BAR_GALLERY_ENTRIES;
   protected readonly pageId = BAR_GALLERY_PAGE_ID;
+  protected readonly question = BAR_GALLERY_PANEL_QUESTION;
+  protected readonly answers = BAR_GALLERY_PANEL_ANSWERS;
   protected readonly speech = computed(() => createBarGallerySpeech(this.params().hint));
 
   private readonly theme = inject(ThemeService);

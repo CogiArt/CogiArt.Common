@@ -7,7 +7,7 @@
  * @param singleLine - True draws the hint as one line that never wraps: the text is shortened with an ellipsis (full text in its title),
  *   the button stays whole (default false, a paragraph)
  * @param compact - True shows only the button of that line; the text stays for screen readers and in the button's title. A bar
- *   narrower than the narrow breakpoint shows only the button by itself
+ *   up to the width it has in the client shell shows only the button by itself
  */
 import { booleanAttribute, ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';

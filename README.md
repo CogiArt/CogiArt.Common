@@ -225,6 +225,17 @@ Angular 22 and rxjs 7. An npm `file:` dependency with `preserveSymlinks` might b
 }
 ```
 
+**Fonts.** `--fontFamilyBase` is Roboto. The library ships it (woff2, latin and latin-ext, weights 400, 500, 600 and 700, about
+146 KB; OFL-1.1) so that no app loads a font from a foreign server. An app lists the stylesheet in `"styles"`:
+
+```jsonc
+"../common/CogiArt.Common.Ui/src/core/styles/standard-styles/kc-fonts.scss"
+```
+
+The build copies the font files into the app's output. The app then removes its own `@fontsource/roboto` imports, lists Roboto
+(OFL-1.1) in its third-party licences and ships `core/assets/fonts/roboto/OFL.txt` with them. Other scripts (Greek, Cyrillic,
+Vietnamese) and the weight 300 are not included.
+
 `standard-styles` is Auditus' token foundation, apart from one wording change in a comment. Auditus'
 `guide-highlight.scss` (start-greeting guide) is app-specific and stays in Auditus. Styles are written only with the global tokens.
 

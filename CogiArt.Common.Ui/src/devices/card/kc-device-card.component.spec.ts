@@ -111,6 +111,39 @@ describe('KcDeviceCardComponent', () => {
     expect(rows().length).toBe(1);
   });
 
+  it('moves the focus to the card heading once a revoke is confirmed, never onto a destructive button', async () => {
+    await create();
+    mockModal(Promise.resolve(true));
+    const revoke = rows()[0].querySelector('.device-revoke') as HTMLElement;
+
+    revoke.focus();
+    await click(revoke);
+    expect(document.activeElement).toBe(field('kc-devices-title'));
+    http.expectOne((request) => request.method === 'DELETE').flush(null);
+    http.expectOne(DEVICES_URL).flush([REVOKED]);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(field('kc-devices-title'));
+  });
+
+  it('keeps the focus on the card heading after the real question has closed and restored its own focus', async () => {
+    await create();
+    document.body.appendChild(host);
+    const revoke = rows()[0].querySelector('.device-revoke') as HTMLElement;
+
+    revoke.focus();
+    await click(revoke);
+    (document.querySelector('kc-confirm-dialog .btn-danger') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectOne((request) => request.method === 'DELETE').flush(null);
+    http.expectOne(DEVICES_URL).flush([REVOKED]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settle(fixture);
+
+    expect(document.querySelector('kc-confirm-dialog')).toBeNull();
+    expect(document.activeElement).toBe(field('kc-devices-title'));
+  });
+
   it('renames inline with Enter', async () => {
     await create();
 

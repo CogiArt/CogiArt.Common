@@ -30,6 +30,7 @@
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal, ElementRef } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -210,7 +211,10 @@ export class KcMcpTokenCardComponent implements OnInit {
         }),
     });
     dialog.result.then(
-      () => this.sendRevoke(token),
+      () => {
+        focusCardHeading(this.focusRoot);
+        this.sendRevoke(token);
+      },
       () => this.busy.set(false),
     );
   }

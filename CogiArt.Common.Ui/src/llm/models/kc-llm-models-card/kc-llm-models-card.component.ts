@@ -35,6 +35,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { focusCardHeading } from '../../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -79,6 +80,7 @@ export class KcLlmModelsCardComponent {
   protected readonly icons = MODEL_ICONS;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
   private readonly hooks = inject(KC_LLM_HOOKS);
   private readonly syncButton = viewChild<ElementRef<HTMLButtonElement>>('syncButton');
@@ -170,7 +172,10 @@ export class KcLlmModelsCardComponent {
         }),
     });
     dialog.result.then(
-      () => this.finish(this.page.deleteModel(model.modelId)),
+      () => {
+        focusCardHeading(this.host);
+        this.finish(this.page.deleteModel(model.modelId));
+      },
       () => this.busyModelId.set(null),
     );
   }

@@ -12,6 +12,8 @@ import {
   BAR_GALLERY_NARROW_PARAM,
   BAR_GALLERY_PAGE,
   BAR_GALLERY_PAGE_PARAM,
+  BAR_GALLERY_PANEL_ON,
+  BAR_GALLERY_PANEL_PARAM,
   BAR_GALLERY_THEME_PARAM,
   BAR_GALLERY_THEMES,
 } from './bar-gallery.constants';
@@ -25,5 +27,6 @@ export function parseBarGalleryParams(search: string): BarGalleryParams {
     theme: requested ?? BAR_GALLERY_DEFAULT_THEME,
     hint: query.get(BAR_GALLERY_HINT_PARAM) === BAR_GALLERY_HINT_ON,
     narrow: query.get(BAR_GALLERY_NARROW_PARAM) === BAR_GALLERY_NARROW_ON,
+    panel: query.get(BAR_GALLERY_PANEL_PARAM) === BAR_GALLERY_PANEL_ON,
   };
 }

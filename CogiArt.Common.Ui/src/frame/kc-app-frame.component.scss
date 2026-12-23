@@ -13,16 +13,19 @@ $action-height: 44px;
 .kc-bar-role-listen {
   --kcFrameRole: var(--kcRoleStripeListen);
   --kcFrameFill: var(--kcRoleFillListen);
+  --kcFrameMark: var(--kcRoleMarkListen);
 }
 
 .kc-bar-role-write {
   --kcFrameRole: var(--kcRoleStripeWrite);
   --kcFrameFill: var(--kcRoleFillWrite);
+  --kcFrameMark: var(--kcRoleMarkWrite);
 }
 
 .kc-bar-role-conduct {
   --kcFrameRole: var(--kcRoleStripeConduct);
   --kcFrameFill: var(--kcRoleFillConduct);
+  --kcFrameMark: var(--kcRoleMarkConduct);
 }
 
 .kc-frame {
@@ -209,10 +212,15 @@ a.kc-frame-logo {
 .kc-frame-nav-link {
   width: $action-height;
   height: $action-height;
+  color: var(--colorInactive);
 
   &.kc-frame-nav-active {
-    color: var(--kcFrameRole);
+    color: var(--kcFrameMark);
   }
+}
+
+.kc-frame-nav-active ::ng-deep svg [opacity] {
+  opacity: 0.85;
 }
 
 .kc-frame-main {

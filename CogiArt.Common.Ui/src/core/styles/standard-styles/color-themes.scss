@@ -170,6 +170,7 @@ body {
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --VersionNumberColor: #b6b6c3;
   --backgroundColorWorkplace: #34495e;
   --backgroundColorWindow: #17202a;
@@ -306,6 +307,9 @@ body {
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
+  --kcRoleMarkListen: var(--kcRoleStripeListen);
+  --kcRoleMarkWrite: var(--kcRoleStripeWrite);
+  --kcRoleMarkConduct: var(--kcRoleStripeConduct);
 }
 
 :root[data-theme="high-contrast"] {
@@ -452,6 +456,9 @@ body {
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #555555;
   --colorScrollbarButtonActive: #000000;
+  --kcRoleMarkListen: #084a47;
+  --kcRoleMarkWrite: #452d8a;
+  --kcRoleMarkConduct: #1b3f99;
 }
 
 :root[data-theme="blue"] {
@@ -745,6 +752,7 @@ body {
 }
 
 :root[data-theme="oled"] {
+  color-scheme: dark;
   --VersionNumberColor: #555555;
   --backgroundColorWorkplace: #000000;
   --backgroundColorWindow: #000000;
@@ -887,9 +895,13 @@ body {
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
+  --kcRoleMarkListen: #29dcc7;
+  --kcRoleMarkWrite: #cbbdef;
+  --kcRoleMarkConduct: #b0c5f8;
 }
 
 :root[data-theme="dimmed"] {
+  color-scheme: dark;
   --VersionNumberColor: #808080;
   --backgroundColorWorkplace: #2d3436;
   --backgroundColorWindow: #1e272e;
@@ -1034,6 +1046,9 @@ body {
   --standartGreyColor: #6c757d;
   --colorScrollbarButton: #8a929c;
   --colorScrollbarButtonActive: #e5eaee;
+  --kcRoleMarkListen: #29dcc7;
+  --kcRoleMarkWrite: #cbbdef;
+  --kcRoleMarkConduct: #b0c5f8;
 }
 
 :root[data-theme="klacks"] {

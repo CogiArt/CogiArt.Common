@@ -20,7 +20,7 @@
             "polyfills": ["zone.js", "@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "styles": ["../../CogiArt.Common.Ui/src/core/styles/kc-global.scss"],
+            "styles": ["../../CogiArt.Common.Ui/src/core/styles/standard-styles/kc-fonts.scss", "../../CogiArt.Common.Ui/src/core/styles/kc-global.scss"],
             "stylePreprocessorOptions": {
               "includePaths": ["../../CogiArt.Common.Ui/src/core/styles/standard-styles", "node_modules/bootstrap/scss"]
             }

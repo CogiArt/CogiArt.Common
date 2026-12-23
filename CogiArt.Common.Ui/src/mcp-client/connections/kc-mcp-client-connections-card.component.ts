@@ -34,6 +34,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
+import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -287,7 +288,10 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
         }),
     });
     dialog.result.then(
-      () => this.send(this.page.remove(connection.id), () => this.notifier.success?.(DELETED_KEY)),
+      () => {
+        focusCardHeading(this.focusRoot);
+        this.send(this.page.remove(connection.id), () => this.notifier.success?.(DELETED_KEY));
+      },
       () => this.busy.set(false),
     );
   }

@@ -19,6 +19,25 @@
   padding-inline: var(--spaceXl);
 }
 
+.demo-bar-gallery-panel {
+  height: 12rem;
+  margin-block-start: var(--spaceMd);
+}
+
+.demo-bar-gallery-talk {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spaceMd);
+}
+
+.demo-bar-gallery-bubble {
+  align-self: flex-end;
+  padding: var(--spaceXs) var(--spaceLg);
+  border-radius: var(--radiusLg);
+  background-color: var(--assistantOwnBubbleBackground);
+  color: var(--assistantOwnBubbleText);
+}
+
 .demo-bar-gallery-field {
   flex: 1 1 auto;
   min-width: 0;

@@ -29,7 +29,8 @@
  * @param defaultProviderIds - The ids of the providers that own the default model
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal } from '@angular/core';
+import { focusCardHeading } from '../../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -73,6 +74,7 @@ export class KcLlmProvidersCardComponent {
   protected readonly icons = PROVIDER_ICONS;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   private readonly llmHooks = inject(KC_LLM_HOOKS);
@@ -130,7 +132,10 @@ export class KcLlmProvidersCardComponent {
         }),
     });
     dialog.result.then(
-      () => this.delete(provider),
+      () => {
+        focusCardHeading(this.host);
+        this.delete(provider);
+      },
       () => this.busyProviderId.set(null),
     );
   }
