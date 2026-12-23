@@ -2,7 +2,8 @@
 
 /**
  * The jumps the client shell asks this page to make. It keeps the latest one until the page with the section outline takes it,
- * and goes to that page; unsaved input on another page keeps this page and is said with a toast. An app calls start once in
+ * and goes to that page; unsaved input on another page keeps this page and is said with a toast. The section may be the own
+ * role (the shell's settings command while the window stands elsewhere) and is handled like any other. An app calls start once in
  * its main window, not in the bar, so that the shell can reach a window that never showed settings or profile.
  * @param pending - The jump that waits for its page, or null
  * @param take - The page shows this jump now

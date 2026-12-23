@@ -4,7 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { KC_NOTIFIER } from '../../core';
-import { FakeShell, fakeShell } from '../../testing/fake-shell.testing';
+import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KcSectionJumpService } from './kc-section-jump.service';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
 import { KcSectionsConfig } from './kc-sections-config.interface';
@@ -22,7 +22,7 @@ describe('KcSectionJumpService', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', children: [] }]),
-        { provide: DOCUMENT, useValue: Object.create(document, { defaultView: { value: Object.assign(shell.view, { innerHeight: 800 }) } }) },
+        { provide: DOCUMENT, useValue: documentWithShell(shell) },
         { provide: KC_NOTIFIER, useValue: { error: (key: string) => notified.push(key) } },
         { provide: KC_SECTIONS_CONFIG, useValue: config },
       ],
@@ -117,6 +117,39 @@ describe('KcSectionJumpService', () => {
     expect(url()).toBe('/notes');
     expect(notified).toEqual(['frame.sections-unsaved']);
     expect(service.pending()).toBeNull();
+  });
+
+  describe('open for the own role (the settings command of the shell)', () => {
+    const own = { kc: 2, type: 'open', page: 'settings', section: 'write', top: 0 };
+    const roles = { kc: 2, type: 'roles', self: 'write', roles: [] };
+
+    it('goes to the own section from another page and keeps the jump for that page', async () => {
+      const service = await create();
+
+      shell.post(roles);
+      shell.post(own);
+      await settle();
+
+      expect(url()).toBe('/settings');
+      expect(service.pending()).toEqual({ page: 'settings', section: 'write', top: 0 });
+      expect(notified).toEqual([]);
+    });
+
+    it.each([
+      ['unsaved input', { input: () => true }, 'frame.sections-unsaved'],
+      ['a value shown once', { once: () => true }, 'frame.sections-unsaved-once'],
+    ])('stays with %s and says so', async (_label, report, message) => {
+      const service = await create();
+      TestBed.inject(KcUnsavedInputService).register(report);
+
+      shell.post(roles);
+      shell.post(own);
+      await settle();
+
+      expect(url()).toBe('/notes');
+      expect(notified).toEqual([message]);
+      expect(service.pending()).toBeNull();
+    });
   });
 
   it('stays while a value shown once is on the page and names it', async () => {

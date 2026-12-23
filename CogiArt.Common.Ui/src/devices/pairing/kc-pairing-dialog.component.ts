@@ -33,6 +33,7 @@ import { DevicesSettings } from '../shared/devices-settings.interface';
 import { PairingCodeState } from '../shared/pairing-code-state.type';
 import { formatRemaining, remainingSeconds } from './remaining-time.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcKeepPageService } from '../../core/shell/kc-keep-page.service';
 
 const SCOPE_NAME_KEY_PREFIX = 'devices.scope-name.';
 const LINK_SEPARATOR = '://';
@@ -55,6 +56,7 @@ const STILL_WAITING: ReadonlySet<PairingCodeState> = new Set<PairingCodeState>([
 export class KcPairingDialogComponent {
   private readonly page = inject(DevicePageService);
   private readonly document = inject(DOCUMENT);
+  private readonly keptPage = inject(KcKeepPageService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly icons = DEVICES_ICONS;
   protected readonly labelMaxLength = DevicesLimits.LABEL_MAX_LENGTH;
@@ -145,7 +147,7 @@ export class KcPairingDialogComponent {
 
   protected openClient(): void {
     const link = this.created()?.link ?? null;
-    if (link !== null && this.canOpen()) this.document.location.assign(link);
+    if (link !== null && this.canOpen()) this.keptPage.run(() => this.document.location.assign(link));
   }
 
   protected close(): void {

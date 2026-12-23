@@ -103,6 +103,17 @@ describe('KcSetupCardComponent', () => {
     const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
     const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
 
+    it('does not report the code from the setup link, only one that was changed by typing', async () => {
+      history.replaceState(null, '', '/#code=LINK-CODE');
+      await create(SERVER_SETUP);
+      expect(unsaved()).toBe(false);
+
+      await type('kc-setup-code', 'OTHER-CODE');
+      expect(unsaved()).toBe(true);
+      await type('kc-setup-code', '');
+      expect(unsaved()).toBe(false);
+    });
+
     it('reports a typed password, then the recovery codes, and nothing once they are confirmed', async () => {
       await create({ ...SIGNED_OUT, state: 'SetupRequired' });
       expect(unsaved()).toBe(false);

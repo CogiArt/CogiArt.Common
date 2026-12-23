@@ -877,6 +877,73 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(unsaved()).toBe(true);
     });
 
+    it('forgets the add panel once every field is emptied again', async () => {
+      await create();
+      await click(field('kc-mcp-client-add'));
+
+      for (const id of ['kc-mcp-client-add-name', 'kc-mcp-client-add-key', 'kc-mcp-client-add-address', 'kc-mcp-client-add-token']) {
+        typeInto(field<HTMLInputElement>(id), 'abc');
+        expect(unsaved(), id).toBe(true);
+        typeInto(field<HTMLInputElement>(id), '');
+        expect(unsaved(), id).toBe(false);
+      }
+    });
+
+    it('reports the add panel while a save runs and after a failed one only for input that is still there', async () => {
+      await create();
+      await click(field('kc-mcp-client-add'));
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-token'), SECRET);
+      await click(field('kc-mcp-client-add-submit'));
+      expect(unsaved()).toBe(true);
+      http
+        .expectOne((request) => request.method === 'POST' && request.url === CONNECTIONS_URL)
+        .flush({}, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+      expect(unsaved()).toBe(false);
+
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-name'), 'Mail Reader 2');
+      await click(field('kc-mcp-client-add-submit'));
+      http
+        .expectOne((request) => request.method === 'POST' && request.url === CONNECTIONS_URL)
+        .flush({}, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+      expect(unsaved()).toBe(true);
+    });
+
+    it('forgets the token of the credentials form once it is emptied or was cleared by a failed save', async () => {
+      await create();
+      await choose('.connection-replace-secret');
+      typeInto(inRow<HTMLInputElement>('.credentials-secret'), SECRET);
+      typeInto(inRow<HTMLInputElement>('.credentials-secret'), '');
+      expect(unsaved()).toBe(false);
+
+      typeInto(inRow<HTMLInputElement>('.credentials-secret'), SECRET);
+      await click(inRow('.credentials-save'));
+      expect(unsaved()).toBe(true);
+      http.expectOne(`${CONNECTION_URL}/token`).flush({}, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+      expect(unsaved()).toBe(false);
+    });
+
+    it('reports a changed address until it is restored or emptied, also after a failed save', async () => {
+      await create();
+      await choose('.connection-change-address');
+      const address = (): HTMLInputElement => inRow<HTMLInputElement>('.credentials-address');
+      expect(unsaved()).toBe(false);
+
+      typeInto(address(), '');
+      expect(unsaved()).toBe(false);
+      typeInto(address(), CONNECTION.baseUrl);
+      expect(unsaved()).toBe(false);
+      typeInto(address(), 'http://127.0.0.1:5300');
+      expect(unsaved()).toBe(true);
+
+      await click(inRow('.credentials-save'));
+      http.expectOne(`${CONNECTION_URL}/endpoint`).flush({}, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+      expect(unsaved()).toBe(true);
+    });
+
     it('reports a tool choice that is not saved', async () => {
       await create();
       await click(inRow('.connection-tools'));

@@ -4,7 +4,8 @@
  * Takes text another app's bar hands over: it asks the app whether it can take it, answers the client shell at once and changes
  * nothing until the shell commits the same id; without a commit within five seconds the text is discarded. A page that is handing
  * over itself answers busy, and a page without a receiver answers not-ready.
- * @param receiver - The app's check and commit; registering also starts listening to the shell
+ * @param receiver - The app's check and commit; registering also starts listening to the shell,
+ * so only the bar window registers one (the main window listens through KcSectionJumpService, which handles the shell's open)
  * @returns A function that removes the receiver and discards an uncommitted text
  */
 import { inject, Injectable } from '@angular/core';

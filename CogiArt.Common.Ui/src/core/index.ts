@@ -32,6 +32,7 @@ export * from './problem-title.helper';
 export * from './provide-cogiart-common';
 export * from './recovery-restriction.constants';
 export * from './refuse-held-key/kc-refuse-held-key.directive';
+export * from './shell/kc-keep-page.service';
 export * from './shell/kc-shell-bridge.constants';
 export * from './shell/kc-shell-bridge.service';
 export * from './shell/kc-shell-hand-over-mode.type';

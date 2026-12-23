@@ -2,16 +2,18 @@
 
 /**
  * Inline panel of the connections card that adds a connection to another app's tool server: name, key (suggested from the name until
- * the owner types one), address and token. The token is typed into a password field and read from it only at submit; the field is
+ * the owner types one), address and token. The token is typed into a password field and its value is taken only at submit (typing only notes whether it is empty); the field is
  * cleared before the request goes out and when the panel closes, so the token never lands in a signal, the URL or a log. A refusal
  * names the refused fields; the app's optional mcp-client.app.connection-hint (where the owner finds a token in the other app) is shown
- * only when the app brings it. Uses the page service of the card.
+ * only when the app brings it. It reports unsaved input while a field holds text (a suggested key follows the name) or a save runs.
+ * Uses the page service of the card.
  * @param added - Emits once the connection is saved
  * @param closed - Emits when the owner closes the panel
  * @param name - The text of the name field
  * @param key - The text of the key field
  * @param keyTyped - True once the owner typed a key, so the name no longer suggests one
  * @param address - The text of the address field
+ * @param entryFilled - True while the token field holds text; the token itself stays in the field
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, output, signal, viewChild, Injector } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
@@ -51,7 +53,7 @@ export class KcMcpClientAddPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly secretInput = viewChild<ElementRef<HTMLInputElement>>('secretInput');
 
-  protected readonly typed = signal(false);
+  protected readonly entryFilled = signal(false);
   protected readonly name = signal('');
   protected readonly key = signal('');
   protected readonly keyTyped = signal(false);
@@ -60,7 +62,9 @@ export class KcMcpClientAddPanelComponent {
   protected readonly result = signal<McpClientWriteResult | null>(null);
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.typed() });
+    kcReportUnsavedInput({
+      input: () => this.busy() || this.entryFilled() || this.name() !== '' || this.key() !== '' || this.address() !== '',
+    });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
 
@@ -84,6 +88,7 @@ export class KcMcpClientAddPanelComponent {
     if (this.busy() || field === undefined) return;
     const secret = field.value;
     field.value = '';
+    this.entryFilled.set(false);
     this.busy.set(true);
     this.result.set(null);
     this.page
@@ -97,6 +102,10 @@ export class KcMcpClientAddPanelComponent {
         this.result.set(result);
         if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.added.emit();
       });
+  }
+
+  protected readEntry(): void {
+    this.entryFilled.set((this.secretInput()?.nativeElement.value ?? '') !== '');
   }
 
   protected close(): void {

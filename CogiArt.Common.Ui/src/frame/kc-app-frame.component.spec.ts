@@ -21,6 +21,7 @@ import {
   KcIconChatComponent,
   KcIconNotesComponent,
   KcIconTrayComponent,
+  KC_SECTIONS_CONFIG,
 } from './index';
 
 const PAGES: readonly KcFramePage[] = [
@@ -567,5 +568,27 @@ describe('KcAppFrameComponent', () => {
     one('a.kc-frame-logo').dispatchEvent(new FocusEvent('focusin'));
     fixture.detectChanges();
     expect(shown()).toEqual(['Start page']);
+  });
+});
+
+describe('KcAppFrameComponent and closing the page', () => {
+  it('asks before the page closes while the app says it holds unsaved input', () => {
+    let dirty = false;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), kcTestTranslation(), { provide: KC_SECTIONS_CONFIG, useValue: { hasUnsavedInput: () => dirty } }],
+    });
+    useEnglish();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    const asks = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(asks()).toBe(false);
+
+    dirty = true;
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    TestBed.tick();
+    expect(asks()).toBe(true);
+
+    fixture.destroy();
+    expect(asks()).toBe(false);
   });
 });

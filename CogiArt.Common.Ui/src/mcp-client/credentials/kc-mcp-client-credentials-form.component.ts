@@ -2,14 +2,16 @@
 
 /**
  * Inline form of a connection row that replaces the connection's token, or changes its address together with a new token (the API
- * forgets every accepted tool then, the form warns about it). The token is typed into a password field and read from it only at
- * submit; the field is cleared before the request goes out and when the form closes. A refusal names the refused fields. Uses the page
- * service of the card.
+ * forgets every accepted tool then, the form warns about it). The token is typed into a password field and its value is taken only at
+ * submit (typing only notes whether it is empty); the field is cleared before the request goes out and when the form closes. A refusal names the refused fields. It reports
+ * unsaved input while the token field holds text, the address is another non-empty one or a save runs. Uses the page service of the
+ * card.
  * @param connection - The connection whose credentials change
  * @param mode - 'secret' replaces the token, 'address' changes the address and the token
  * @param done - Emits once the change is saved
  * @param closed - Emits when the owner closes the form
  * @param address - The text of the address field
+ * @param entryFilled - True while the token field holds text; the token itself stays in the field
  */
 import {
   ChangeDetectionStrategy,
@@ -51,13 +53,13 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly secretInput = viewChild<ElementRef<HTMLInputElement>>('secretInput');
 
-  protected readonly typed = signal(false);
+  protected readonly entryFilled = signal(false);
   protected readonly address = signal('');
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.typed() });
+    kcReportUnsavedInput({ input: () => this.busy() || this.entryFilled() || this.changedAddress() });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
 
@@ -70,6 +72,7 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
     if (this.busy() || field === undefined) return;
     const secret = field.value;
     field.value = '';
+    this.entryFilled.set(false);
     const id = this.connection().id;
     const write: Observable<McpClientWriteResult> =
       this.mode() === 'address' ? this.page.changeEndpoint(id, this.address(), secret) : this.page.replaceSecret(id, secret);
@@ -87,9 +90,17 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
       });
   }
 
+  protected readEntry(): void {
+    this.entryFilled.set((this.secretInput()?.nativeElement.value ?? '') !== '');
+  }
+
   protected close(): void {
     const field = this.secretInput()?.nativeElement;
     if (field !== undefined) field.value = '';
     this.closed.emit();
+  }
+
+  private changedAddress(): boolean {
+    return this.address() !== '' && this.address() !== this.connection().baseUrl;
   }
 }

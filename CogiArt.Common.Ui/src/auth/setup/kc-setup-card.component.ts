@@ -5,7 +5,8 @@
  * code, taken from a setup link ("#code=..." in the page address, removed from the address and the history at once) or typed. When the
  * API needs an authenticator at setup (server mode), the card starts its set-up with the setup code, shows the QR code and the secret
  * and sends the current code with the setup; the recovery codes of the answer are shown once, and only after they are dismissed does the
- * card load the session state again and emit done (an app that switches pages by the state would hide them otherwise).
+ * card load the session state again and emit done (an app that switches pages by the state would hide them otherwise). A code taken from the link
+ * is not typed input, only a code that was changed and is not empty counts as unsaved.
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, output, signal } from '@angular/core';
@@ -46,13 +47,14 @@ export class KcSetupCardComponent implements OnInit {
   private readonly session = inject(SessionStateService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly linkCode = signal('');
   protected readonly state = this.session.state;
   protected readonly needsSetupCode = computed(() => this.state()?.setupCodeRequired === true);
   protected readonly needsAuthenticator = computed(() => this.state()?.secondFactorRequired === true);
 
   constructor() {
     kcReportUnsavedInput({
-      input: () => this.password() !== '' || this.repeat() !== '' || this.setupCode() !== '',
+      input: () => this.password() !== '' || this.repeat() !== '' || this.typedSetupCode(),
       once: () => this.enrolment() !== null,
     });
   }
@@ -60,7 +62,9 @@ export class KcSetupCardComponent implements OnInit {
   ngOnInit(): void {
     const view = this.document.defaultView;
     const linkCode = view === null ? null : takeSetupLinkCode(view.location, view.history);
-    if (linkCode !== null) this.setupCode.set(linkCode);
+    if (linkCode === null) return;
+    this.linkCode.set(linkCode);
+    this.setupCode.set(linkCode);
   }
 
   protected startAuthenticator(): void {
@@ -105,6 +109,10 @@ export class KcSetupCardComponent implements OnInit {
       .load()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.done.emit());
+  }
+
+  private typedSetupCode(): boolean {
+    return this.setupCode() !== '' && this.setupCode() !== this.linkCode();
   }
 
   private setupCodeValue(): string | undefined {

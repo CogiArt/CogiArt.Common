@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KcShellBridgeService } from './kc-shell-bridge.service';
+import { KcUnsavedInputService } from '../unsaved-input/kc-unsaved-input.service';
 
 const LISTEN = '/__shell/listen?contract=2';
 const roles = { kc: 2, type: 'roles', self: 'write', roles: [{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }] };
@@ -30,6 +31,21 @@ describe('KcShellBridgeService', () => {
     expect(shell.navigations).toEqual([LISTEN]);
     expect(shell.events).toEqual(['listen', 'navigate']);
     expect(bridge.listening()).toBe(true);
+  });
+
+  it('loads its reserved addresses without the question about unsaved input', () => {
+    const shell = fakeShell();
+    const bridge = create(shell);
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+    bridge.start();
+    vi.advanceTimersByTime(2000);
+    TestBed.tick();
+    expect(shell.unload()).toBe(true);
+
+    bridge.requestRoles();
+
+    expect(shell.navigations).toContain('/__shell/roles');
+    expect(shell.asked).toEqual([]);
   });
 
   it('waits a moment before saying so, so a ready signal of the same task is not replaced', () => {

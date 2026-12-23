@@ -7,6 +7,7 @@
  * its page is open; the rail sets --iconStandartColor and --iconSelectedColor, so icons that paint themselves with these tokens
  * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
+ * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
  * @param logoLabel - Accessible name of the logo, usually the app name; without it the logo is decoration
@@ -44,7 +45,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
+  inject,
   input,
   model,
   output,
@@ -57,6 +60,8 @@ import {
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
+import { KcUnsavedInputService } from '../core/unsaved-input/kc-unsaved-input.service';
+import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
 import { KcBarRoleName } from '../bar/kc-bar-role.type';
 import { KcIconFilterComponent } from './icons/kc-icon-filter.component';
@@ -146,6 +151,13 @@ export class KcAppFrameComponent {
     const count = this.notificationCount();
     return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);
   });
+
+  constructor() {
+    const config = inject(KC_SECTIONS_CONFIG);
+    if (config.hasUnsavedInput === undefined) return;
+    const forget = inject(KcUnsavedInputService).watch(() => config.hasUnsavedInput?.() === true);
+    inject(DestroyRef).onDestroy(forget);
+  }
 
   protected iconInputs(icon: Type<unknown>, selected: boolean): Record<string, unknown> {
     const declared = reflectComponentType(icon)?.inputs.some((entry) => entry.templateName === SELECTED_INPUT) === true;

@@ -3,7 +3,9 @@
 /**
  * The message channel between a page and the client shell (contract 2). Nothing is sent and no listener is registered with an
  * older contract, without window.chrome.webview or in a plain browser. A page that takes part calls start once per loaded
- * document: the listener is registered first and the shell learns a moment later that the page listens.
+ * document: the listener is registered first and the shell learns a moment later that the page listens. A page that listens must
+ * handle what the shell posts, so only KcSectionJumpService (main window) and KcHandOverTargetService (bar window) call start.
+ * The reserved addresses keep the page, so loading one never asks about unsaved input.
  * @param listening - start ran in a page that can take part
  * @param self - The role of this page's app as the shell last named it, or null before the first roles message
  * @param roles - The installed apps as the shell last listed them, or null before the first roles message
@@ -13,6 +15,7 @@
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
+import { KcKeepPageService } from './kc-keep-page.service';
 import { kcShellContract, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
@@ -33,6 +36,7 @@ type Webview = Pick<EventTarget, 'addEventListener'>;
 @Injectable({ providedIn: 'root' })
 export class KcShellBridgeService {
   private readonly view = inject(DOCUMENT).defaultView;
+  private readonly keptPage = inject(KcKeepPageService);
   private readonly listeners = new Set<MessageListener>();
   private readonly started = signal(false);
   private readonly selfValue = signal<KcShellRoleName | null>(null);
@@ -59,7 +63,7 @@ export class KcShellBridgeService {
   }
 
   navigate(path: string): void {
-    if (this.started()) this.view?.location.assign(path);
+    if (this.started()) this.keptPage.run(() => this.view?.location.assign(path));
   }
 
   origin(): string {
