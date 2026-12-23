@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.Profile;
 
-/// <summary>Maps <see cref="OwnerProfile"/> to <c>owner_profile</c>.</summary>
+/// <summary>Maps <see cref="OwnerProfile"/> to <c>owner_profile_setting</c>.</summary>
 internal static class ProfileModelConfiguration
 {
     internal static void Apply(ModelBuilder modelBuilder) =>

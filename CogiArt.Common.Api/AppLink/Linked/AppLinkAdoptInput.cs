@@ -8,5 +8,5 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public sealed class AppLinkAdoptInput
 {
     [Required]
-    public List<AppLinkAdoptedProvider> Providers { get; set; } = [];
+    public List<AppLinkAdoptedProvider?>? Providers { get; set; }
 }

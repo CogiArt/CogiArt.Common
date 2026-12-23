@@ -507,7 +507,7 @@ public class AppLinkLinkedTests
 
         using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
         (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
         var provider = (await ProvidersAsync()).ShouldHaveSingleItem();
         provider.IsShared.ShouldBeFalse();
@@ -526,7 +526,7 @@ public class AppLinkLinkedTests
             await RestartAsync(keyRing);
             await ConnectAndApplyAsync();
             using var adopted = await AdoptAsync(("openai", (await ProvidersAsync()).Single().BaseUrl!));
-            adopted.StatusCode.ShouldBe(HttpStatusCode.OK, await adopted.Content.ReadAsStringAsync());
+            adopted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await adopted.Content.ReadAsStringAsync());
 
             await RestartAsync(keyRing);
 
@@ -570,7 +570,7 @@ public class AppLinkLinkedTests
 
         using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
         var models = await ModelsAsync();
         models.Select(model => model.ModelId).ShouldNotContain("other-model");
         models.Count(model => model.IsDefault).ShouldBe(1);
@@ -610,6 +610,84 @@ public class AppLinkLinkedTests
         using var response = await AdoptAsync();
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Adopting_while_the_source_cannot_be_told_says_that_it_still_lists_this_app()
+    {
+        await ConnectAndApplyAsync();
+        var chosen = (await ProvidersAsync()).Single();
+        _wire.Instead = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
+        using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("stillListedAtSource").GetBoolean().ShouldBeTrue();
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
+    }
+
+    [TestCase("{}")]
+    [TestCase("{\"providers\":null}")]
+    [TestCase("{\"providers\":[null]}")]
+    [TestCase("{\"providers\":[]}")]
+    public async Task Adopting_without_a_clear_choice_changes_nothing(string body)
+    {
+        await ConnectAndApplyAsync();
+
+        using var response = await _linked.PostAsync(
+            AppLinkRoutes.SourceAdopt, new StringContent(body, Encoding.UTF8, "application/json"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
+        (await ProvidersAsync()).Single().IsShared.ShouldBeTrue();
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+    }
+
+    [Test]
+    public async Task The_default_does_not_move_to_a_model_whose_provider_cannot_be_used()
+    {
+        Share("other", ApiKey, "other-model");
+        await ConnectAndApplyAsync();
+        await SqlAsync("UPDATE llm_model_setting SET is_default = false");
+        await SqlAsync("UPDATE llm_model_setting SET is_default = true WHERE model_id = 'other-model'");
+        await SqlAsync("UPDATE llm_provider_setting SET protected_api_key = NULL WHERE provider_id = 'openai'");
+        var chosen = (await ProvidersAsync()).Single(provider => provider.ProviderId == "openai");
+
+        using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
+
+        response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+        (await ModelsAsync()).ShouldAllBe(model => !model.IsDefault);
+    }
+
+    [Test]
+    public async Task A_failure_while_the_link_is_removed_leaves_the_copies_as_they_were()
+    {
+        Share("other", ApiKey, "other-model");
+        await ConnectAndApplyAsync();
+        var chosen = (await ProvidersAsync()).Single(provider => provider.ProviderId == "openai");
+        await SqlAsync(
+            "CREATE OR REPLACE FUNCTION app_link_test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql");
+        await SqlAsync("CREATE TRIGGER app_link_test_refuse BEFORE DELETE ON app_link_source FOR EACH ROW EXECUTE FUNCTION app_link_test_refuse()");
+        try
+        {
+            try
+            {
+                using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
+                response.IsSuccessStatusCode.ShouldBeFalse();
+            }
+            catch (Exception exception) when (exception is not ShouldAssertException)
+            {
+                // The test server hands an unhandled failure to the caller.
+            }
+
+            var providers = await ProvidersAsync();
+            providers.Count.ShouldBe(2);
+            providers.ShouldAllBe(provider => provider.IsShared);
+            (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER app_link_test_refuse ON app_link_source; DROP FUNCTION app_link_test_refuse();");
+        }
     }
 
     private Task<HttpResponseMessage> AdoptAsync(params (string ProviderId, string Address)[] providers) =>

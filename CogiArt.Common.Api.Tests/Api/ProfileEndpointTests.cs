@@ -56,6 +56,15 @@ public class ProfileEndpointTests
     }
 
     [Test]
+    public void The_table_has_a_name_that_no_app_uses_for_its_own()
+    {
+        using var context = new ProfileTestDbContext(
+            new DbContextOptionsBuilder<ProfileTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).Options);
+
+        context.Model.FindEntityType(typeof(OwnerProfile))!.GetTableName().ShouldBe("owner_profile_setting");
+    }
+
+    [Test]
     public async Task Name_and_picture_are_stored_and_handed_to_linked_apps()
     {
         var picture = TestPictures.Jpeg();
@@ -63,6 +72,11 @@ public class ProfileEndpointTests
         (await PutPictureAsync(picture, "image/jpeg")).ShouldBe(HttpStatusCode.NoContent);
 
         (await _client.GetFromJsonAsync<ProfileSummary>(Profile)).ShouldBe(new ProfileSummary("Alex Example", true));
+        using (var fetched = await _client.GetAsync(Picture))
+        {
+            fetched.Headers.CacheControl?.NoStore.ShouldBe(true);
+        }
+
         (await _client.GetByteArrayAsync(Picture)).ShouldBe(picture);
         using var scope = _app.Services.CreateScope();
         var shared = await scope.ServiceProvider.GetRequiredService<ISharedProfileReader>().ReadAsync(CancellationToken.None);

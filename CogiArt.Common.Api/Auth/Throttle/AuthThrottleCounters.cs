@@ -12,7 +12,8 @@ namespace CogiArt.Common.Api.Auth.Throttle;
 /// address counter <c>rc:ip:&lt;prefix&gt;</c> and, behind a right password, on <c>rc:global</c> (a wrong password counts on
 /// <c>rc:shadow</c>, which never locks, so both do the same work); every attempt on the recovery-code way also counts like the password way
 /// (<c>pw:global</c> and <c>pw:ip</c>, strike rule included), so that way opens no second door for guessing passwords; the password change of a
-/// session on <c>pwchange:session:&lt;id&gt;</c>; the step-up of a session on <c>stepup:session:&lt;id&gt;</c>. The whole password way
+/// session on <c>pwchange:session:&lt;id&gt;</c>; the step-up of a session on <c>stepup:session:&lt;id&gt;</c>,
+/// that of a session of the shared sign-in also on <c>stepup:linked</c>. The whole password way
 /// escalates only in the server mode. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its
 /// /64 network (also for the strike markers and the remembered addresses); an unknown or unreadable address counts in one shared bucket,
 /// never in none.
@@ -27,6 +28,7 @@ public static class AuthThrottleCounters
     public const string RecoveryPathShadowKey = "rc:shadow";
     public const string RecoveryAddressKeyPrefix = "rc:ip:";
     public const string StepUpKeyPrefix = "stepup:session:";
+    public const string DerivedStepUpKey = "stepup:linked";
     public const string StrikeMarkerKeyPrefix = "pw:strike:";
     public const string StrikeBudgetKey = "pw:strikes";
     public const string GoodAddressKeyPrefix = "pw:good:";
@@ -117,6 +119,9 @@ public static class AuthThrottleCounters
     /// <param name="sessionId">The session that asks for the step-up (or another check of its second factor)</param>
     public static IReadOnlyList<AuthThrottleCounter> ForStepUp(Guid sessionId) =>
         [new(StepUpKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture), StepUpPolicy, AuthThrottleScope.StepUp)];
+
+    /// <summary>The brake all sessions of the shared sign-in share for their step-ups; only they can count on it.</summary>
+    public static AuthThrottleCounter DerivedStepUp { get; } = new(DerivedStepUpKey, StepUpPolicy, AuthThrottleScope.StepUp);
 
     /// <param name="ip">The client address, or null when the server does not know it</param>
     /// <param name="prefix">The key prefix of the way</param>

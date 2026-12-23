@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Llm.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CogiArt.Common.Api.AppLink.Linked;
 
@@ -50,12 +51,20 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
 
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 
+    public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
+        context.Database.BeginTransactionAsync(cancellationToken);
+
     public async Task SaveWithoutSharedAsync(CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         await context.SaveChangesAsync(cancellationToken);
         await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     public async Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken)

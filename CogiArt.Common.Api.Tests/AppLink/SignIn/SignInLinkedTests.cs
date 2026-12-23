@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Net.Http.Headers;
+using CogiArt.Common.Api.Auth.Throttle;
 using Shouldly;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Devices;
@@ -206,6 +207,49 @@ public sealed class SignInLinkedTests
         stepUp.IsSuccessStatusCode.ShouldBeTrue();
         (await DerivedRowAsync()).AuthenticatedUtc.ShouldBeGreaterThan(Now().AddMinutes(-1));
         (await SignedInViaAsync(cookie)).ShouldBe("Source");
+    }
+
+    [Test]
+    public async Task Wrong_own_passwords_are_braked_across_derived_sessions_and_count_on_the_password_way()
+    {
+        const int PerSession = 3;
+        var first = await SignInAsync();
+        for (var attempt = 0; attempt < PerSession; attempt++)
+        {
+            await StepUpAsync(first, "wrong password here");
+        }
+
+        var second = await SignInAsync();
+        var statuses = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < PerSession; attempt++)
+        {
+            statuses.Add(await StepUpAsync(second, "wrong password here"));
+        }
+
+        statuses.ShouldContain(HttpStatusCode.TooManyRequests);
+        await WithLinkedAsync(async context =>
+            (await context.Database.SqlQueryRaw<int>("SELECT failures AS \"Value\" FROM auth_throttle WHERE key = 'pw:global'")
+                .SingleAsync()).ShouldBeGreaterThan(0));
+        // The owner's own session has its own brake and is not held by the derived ones.
+        (await StepUpAsync(_ownCookie, AuthTestHost.Password)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_lock_of_the_password_way_from_outside_does_not_hold_a_derived_step_up()
+    {
+        var cookie = await SignInAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
+        {
+            using var refused = await _linked.PostAsync("/api/session/login", new { password = "wrong password here" });
+        }
+
+        (await StepUpAsync(cookie, AuthTestHost.Password)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private async Task<HttpStatusCode> StepUpAsync(string cookie, string password)
+    {
+        using var response = await _linked.PostAsync("/api/session/step-up", new { password }, cookie);
+        return response.StatusCode;
     }
 
     [Test]

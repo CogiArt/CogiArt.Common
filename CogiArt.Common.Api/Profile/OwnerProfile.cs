@@ -2,7 +2,7 @@
 
 namespace CogiArt.Common.Api.Profile;
 
-/// <summary>The single row of <c>owner_profile</c>.</summary>
+/// <summary>The single row of <c>owner_profile_setting</c>.</summary>
 public class OwnerProfile
 {
     public int Id { get; set; }

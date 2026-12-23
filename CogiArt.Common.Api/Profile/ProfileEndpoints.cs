@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Endpoints;
 using System.Net.Mime;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Auth;
@@ -66,6 +67,7 @@ public static class ProfileEndpoints
 
     private static async Task<IResult> PictureAsync(HttpContext context, IOwnerProfileStore store, CancellationToken cancellationToken)
     {
+        context.Response.Headers.CacheControl = AuthEndpointTexts.NoStore;
         if ((await store.FindAsync(cancellationToken))?.Picture is not { } picture)
         {
             return Results.NotFound();

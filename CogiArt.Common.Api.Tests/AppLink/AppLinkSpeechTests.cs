@@ -134,7 +134,7 @@ public class AppLinkSpeechTests
 
         using var adopted = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceAdopt, new { providers = Array.Empty<object>() });
 
-        adopted.StatusCode.ShouldBe(HttpStatusCode.OK, await adopted.Content.ReadAsStringAsync());
+        adopted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await adopted.Content.ReadAsStringAsync());
         var speech = await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None));
         speech.Managed.ShouldBeFalse();
         speech.PauseMs.ShouldBe(900);
@@ -143,6 +143,59 @@ public class AppLinkSpeechTests
         var profile = await UseAsync(_app, (IOwnerProfileStore store) => store.FindAsync(CancellationToken.None));
         profile!.Name.ShouldBe("Alex Example");
         profile.Picture.ShouldBe(TestPictures.Jpeg());
+    }
+
+    [Test]
+    public async Task A_failure_after_the_copy_leaves_settings_names_profile_and_link_unchanged()
+    {
+        await UseAsync(_source, async (SpeechSettingsService settings) =>
+            await settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, PauseMs = 900 }, CancellationToken.None));
+        await UseAsync(_source, async (SpeechGlossaryService glossary) =>
+            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Fundus", Mishearings = ["fun dus"] }, CancellationToken.None));
+        await ConnectAndApplyAsync();
+        await SqlAsync("TRUNCATE speech_setting, speech_glossary_entry");
+        await SqlAsync(
+            "CREATE OR REPLACE FUNCTION app_link_test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql");
+        await SqlAsync("CREATE TRIGGER app_link_test_refuse BEFORE DELETE ON app_link_source FOR EACH ROW EXECUTE FUNCTION app_link_test_refuse()");
+        try
+        {
+            try
+            {
+                using var adopted = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceAdopt, new { providers = Array.Empty<object>() });
+                adopted.IsSuccessStatusCode.ShouldBeFalse();
+            }
+            catch (Exception exception) when (exception is not ShouldAssertException)
+            {
+                // The test server hands an unhandled failure to the caller.
+            }
+
+            (await CountAsync("speech_setting")).ShouldBe(0);
+            (await CountAsync("speech_glossary_entry")).ShouldBe(0);
+            (await CountAsync("owner_profile_setting")).ShouldBe(0);
+            (await CountAsync("app_link_source")).ShouldBe(1);
+            (await CountAsync("app_link_shared_section")).ShouldBeGreaterThan(0);
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER app_link_test_refuse ON app_link_source; DROP FUNCTION app_link_test_refuse();");
+        }
+    }
+
+    [Test]
+    public async Task Adopting_keeps_the_devices_own_switch_for_reading_aloud()
+    {
+        await UseAsync(_source, async (SpeechSettingsService settings) =>
+            await settings.UpdateAsync(
+                new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, SpokenReplies = true }, CancellationToken.None));
+        await ConnectAndApplyAsync();
+        await SqlAsync("TRUNCATE speech_setting");
+        using var switched = await _linked.PutAsJsonAsync(SpeechRoutes.SpokenReplies, new { spokenReplies = false });
+        switched.EnsureSuccessStatusCode();
+
+        using var adopted = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceAdopt, new { providers = Array.Empty<object>() });
+
+        adopted.IsSuccessStatusCode.ShouldBeTrue(await adopted.Content.ReadAsStringAsync());
+        (await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None))).SpokenReplies.ShouldBeFalse();
     }
 
     [Test]
@@ -155,6 +208,13 @@ public class AppLinkSpeechTests
         status.GetProperty("missingSections").GetArrayLength().ShouldBe(0);
         (await UseAsync(_app, (SpeechGlossaryService glossary) => glossary.GetAsync(CancellationToken.None))).Shared.ShouldNotBeNull();
     }
+
+    private Task SqlAsync(string sql) =>
+        UseAsync(_app, async (AppLinkSpeechLinkedTestDbContext context) => await context.Database.ExecuteSqlRawAsync(sql));
+
+    private Task<int> CountAsync(string table) =>
+        UseAsync(_app, (AppLinkSpeechLinkedTestDbContext context) =>
+            context.Database.SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {table}").SingleAsync());
 
     private static async Task<TResult> UseAsync<TService, TResult>(WebApplication app, Func<TService, Task<TResult>> use)
         where TService : notnull

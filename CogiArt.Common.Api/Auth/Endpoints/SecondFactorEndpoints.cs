@@ -62,7 +62,8 @@ public static class SecondFactorEndpoints
         var device = SignInDeviceReader.Read(request.HttpContext);
         var attempt = new StepUpCodeAttempt(
             session!.Id, device, SignInEventKind.StepUp, input!.Code, owner.HasTotp,
-            () => hasher.Verify(owner.PasswordHash, input.Password!) != OwnerPasswordCheck.Wrong);
+            () => hasher.Verify(owner.PasswordHash, input.Password!) != OwnerPasswordCheck.Wrong,
+            session.AuthMethod == OwnerAuthMethod.Linked);
         var now = time.GetUtcNow().UtcDateTime;
         if (await check.CheckAsync(owner, attempt, now) is { } failed)
         {
@@ -253,7 +254,8 @@ public static class SecondFactorEndpoints
             return Outcome(request.HttpContext, new SecondFactorOutcome(SecondFactorResult.CodeMissing));
         }
 
-        var attempt = new StepUpCodeAttempt(session.Id, SignInDeviceReader.Read(request.HttpContext), kind, code);
+        var attempt = new StepUpCodeAttempt(
+            session.Id, SignInDeviceReader.Read(request.HttpContext), kind, code, Derived: session.AuthMethod == OwnerAuthMethod.Linked);
         return await check.CheckAsync(owner, attempt, now) is { } failed ? Outcome(request.HttpContext, failed) : null;
     }
 

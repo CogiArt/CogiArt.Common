@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.EntityFrameworkCore.Storage;
 using CogiArt.Common.Api.Llm.Settings;
 
 namespace CogiArt.Common.Api.AppLink.Linked;
@@ -22,6 +23,9 @@ public interface IAppLinkLinkedStore
     void Add(AppLinkSource source);
 
     void Add(IEnumerable<LlmProviderSetting> providers, IEnumerable<LlmModelSetting> models);
+
+    /// <summary>One transaction around several saves; the saves of this store join it.</summary>
+    Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
     void Remove(AppLinkSource source);
 

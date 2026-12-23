@@ -16,4 +16,5 @@ public enum AppLinkOutcome
     Busy,
     ApplyFailed,
     OwnProviders,
+    NothingChosen,
 }

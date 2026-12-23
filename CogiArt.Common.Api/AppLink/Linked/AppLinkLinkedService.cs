@@ -35,6 +35,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="sharedContent">The content that counts while the link is active</param>
 /// <param name="profiles">Remembers what the status says about the held profile</param>
 /// <param name="adopter">Copies the shared sections into the own stores</param>
+/// <param name="endpointPolicy">Says which model can take over as the default</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -50,7 +51,8 @@ public sealed class AppLinkLinkedService(
     AppLinkRefreshBrake brake,
     IAppLinkSharedContent sharedContent,
     AppLinkProfileCache profiles,
-    AppLinkSharedAdopter adopter)
+    AppLinkSharedAdopter adopter,
+    LlmEndpointPolicy endpointPolicy)
 {
     private const int DisconnectAttempts = 3;
 
@@ -266,7 +268,8 @@ public sealed class AppLinkLinkedService(
 
             try
             {
-                var stillListed = await RemoveLinkAsync(source, cancellationToken);
+                var tellSource = await RemoveLinkAsync(source, cancellationToken);
+                var stillListed = await tellSource();
                 logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
                 return new AppLinkDisconnected(stillListed);
             }
@@ -282,39 +285,46 @@ public sealed class AppLinkLinkedService(
     /// providers of its own.
     /// </summary>
     /// <param name="chosen">The copies to keep, each with the address the owner was shown</param>
-    /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when a chosen copy or its address is no longer as shown</returns>
-    public async Task<AppLinkOutcome> AdoptAsync(IReadOnlyList<AppLinkAdoptedProvider> chosen, CancellationToken cancellationToken)
+    /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when a chosen copy or its address is no longer as shown;
+    /// <see cref="AppLinkOutcome.NothingChosen"/> when there are copies and none is chosen</returns>
+    public async Task<AppLinkAdoption> AdoptAsync(IReadOnlyList<AppLinkAdoptedProvider> chosen, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         if (await store.OpenAsync(cancellationToken) is not { State: AppLinkLinkState.Active })
         {
-            return AppLinkOutcome.NotConnected;
+            return new AppLinkAdoption(AppLinkOutcome.NotConnected);
         }
 
         using var sync = syncGate.TryEnter();
         if (sync is null)
         {
-            return AppLinkOutcome.Busy;
+            return new AppLinkAdoption(AppLinkOutcome.Busy);
         }
 
         var shown = await store.LoadAsync(tracked: false, cancellationToken);
         if (shown.Providers.Any(provider => !provider.IsShared
             && (!string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })))
         {
-            return AppLinkOutcome.OwnProviders;
+            return new AppLinkAdoption(AppLinkOutcome.OwnProviders);
         }
 
         if (!chosen.All(choice => shown.Providers.Any(provider => provider.IsShared && IsChoice(provider, choice))))
         {
-            return AppLinkOutcome.PreviewOutdated;
+            return new AppLinkAdoption(AppLinkOutcome.PreviewOutdated);
         }
 
+        if (chosen.Count == 0 && shown.Providers.Any(provider => provider.IsShared))
+        {
+            return new AppLinkAdoption(AppLinkOutcome.NothingChosen);
+        }
+
+        await using var transaction = await store.BeginTransactionAsync(cancellationToken);
         await adopter.CopyAsync(cancellationToken);
 
         var source = await store.OpenAsync(cancellationToken);
         if (source is null)
         {
-            return AppLinkOutcome.NotConnected;
+            return new AppLinkAdoption(AppLinkOutcome.NotConnected);
         }
 
         var local = await store.LoadAsync(tracked: true, cancellationToken);
@@ -330,24 +340,28 @@ public sealed class AppLinkLinkedService(
         var droppedModels = local.Models.Where(model => dropped.Any(provider => Owns(provider, model))).ToList();
         if (droppedModels.Any(model => model.IsDefault)
             && local.Models.Except(droppedModels).FirstOrDefault(model =>
-                model.IsEnabled && kept.Any(provider => provider.IsEnabled && Owns(provider, model))) is { } successor)
+                kept.Any(provider => Owns(provider, model) && endpointPolicy.IsUsable(model, provider))) is { } successor)
         {
             successor.IsDefault = true;
         }
 
         store.Remove(dropped, droppedModels);
 
+        Func<Task<bool>> tellSource;
         try
         {
-            await RemoveLinkAsync(source, cancellationToken);
+            tellSource = await RemoveLinkAsync(source, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
-            return AppLinkOutcome.Busy;
+            return new AppLinkAdoption(AppLinkOutcome.Busy);
         }
 
-        logger.LogInformation("Took over {Count} copies as own entries and removed the link", chosen.Count);
-        return AppLinkOutcome.Done;
+        // The source is told only after the commit: no network call while the transaction is open.
+        var stillListed = await tellSource();
+        logger.LogInformation("Took over {Count} copies as own entries and removed the link (source told: {Told})", chosen.Count, !stillListed);
+        return new AppLinkAdoption(AppLinkOutcome.Done, stillListed);
     }
 
     private static bool Owns(LlmProviderSetting provider, LlmModelSetting model) =>
@@ -357,16 +371,16 @@ public sealed class AppLinkLinkedService(
         string.Equals(provider.ProviderId, choice.ProviderId, StringComparison.OrdinalIgnoreCase)
         && string.Equals(provider.BaseUrl, choice.Address, StringComparison.Ordinal);
 
-    /// <summary>Saves the tracked rows without the link and the shared copies, then tells the source.</summary>
-    /// <returns>True when the source could not be told and still lists this app</returns>
-    private async Task<bool> RemoveLinkAsync(AppLinkSource source, CancellationToken cancellationToken)
+    /// <summary>Saves the tracked rows without the link and the shared copies.</summary>
+    /// <returns>Tells the source; true when it could not be told and still lists this app</returns>
+    private async Task<Func<Task<bool>>> RemoveLinkAsync(AppLinkSource source, CancellationToken cancellationToken)
     {
         var address = source.SourceAddress;
         var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
         var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
         store.Remove(source);
         await store.SaveWithoutSharedAsync(cancellationToken);
-        return atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
+        return async () => atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
     }
 
     /// <returns>False when the source could not be reached, so that nothing more is asked of it now</returns>

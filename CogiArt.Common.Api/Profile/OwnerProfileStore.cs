@@ -27,7 +27,7 @@ public sealed class OwnerProfileStore<TContext>(TContext context, TimeProvider t
         var now = time.GetUtcNow().UtcDateTime;
         return context.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO owner_profile (id, name, updated_utc) VALUES ({ProfileTables.SingleRowId}, {name}, {now})
+            INSERT INTO owner_profile_setting (id, name, updated_utc) VALUES ({ProfileTables.SingleRowId}, {name}, {now})
             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, updated_utc = EXCLUDED.updated_utc
             """,
             cancellationToken);
@@ -42,7 +42,7 @@ public sealed class OwnerProfileStore<TContext>(TContext context, TimeProvider t
                 cancellationToken)
             : context.Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO owner_profile (id, name, picture, updated_utc) VALUES ({ProfileTables.SingleRowId}, '', {picture}, {now})
+                INSERT INTO owner_profile_setting (id, name, picture, updated_utc) VALUES ({ProfileTables.SingleRowId}, '', {picture}, {now})
                 ON CONFLICT (id) DO UPDATE SET picture = EXCLUDED.picture, updated_utc = EXCLUDED.updated_utc
                 """,
                 cancellationToken);

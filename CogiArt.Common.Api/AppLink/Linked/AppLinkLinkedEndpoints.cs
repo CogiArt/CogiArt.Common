@@ -152,10 +152,19 @@ public static class AppLinkLinkedEndpoints
             return refusal!;
         }
 
-        var outcome = await service.AdoptAsync(input.Providers, cancellationToken);
-        return outcome == AppLinkOutcome.Done
-            ? Results.Ok(await service.StatusAsync(cancellationToken))
-            : Refused(outcome);
+        var chosen = input.Providers!.OfType<AppLinkAdoptedProvider>().ToList();
+        if (chosen.Count != input.Providers!.Count)
+        {
+            return JsonRequestBody.Refused(AppLinkErrorTexts.BodyKey, AppLinkErrorTexts.BodyNotValid);
+        }
+
+        var adoption = await service.AdoptAsync(chosen, cancellationToken);
+        return adoption switch
+        {
+            { Outcome: not AppLinkOutcome.Done } => Refused(adoption.Outcome),
+            { StillListedAtSource: true } => Results.Ok(new AppLinkDisconnected(true)),
+            _ => Results.NoContent(),
+        };
     }
 
     private static async Task<IResult> AnswerDefaultAsync(
@@ -190,6 +199,7 @@ public static class AppLinkLinkedEndpoints
             AppLinkOutcome.SourceAnswerNotValid => (StatusCodes.Status502BadGateway, AppLinkErrorTexts.SourceAnswerNotValidTitle),
             AppLinkOutcome.AlreadyConnected => (StatusCodes.Status409Conflict, AppLinkErrorTexts.AlreadyConnectedTitle),
             AppLinkOutcome.PreviewOutdated => (StatusCodes.Status409Conflict, AppLinkErrorTexts.PreviewOutdatedTitle),
+            AppLinkOutcome.NothingChosen => (StatusCodes.Status400BadRequest, AppLinkErrorTexts.NothingChosenTitle),
             AppLinkOutcome.OwnProviders => (StatusCodes.Status409Conflict, AppLinkErrorTexts.OwnProvidersTitle),
             AppLinkOutcome.Busy => (StatusCodes.Status409Conflict, AppLinkErrorTexts.BusyTitle),
             AppLinkOutcome.ApplyFailed => (StatusCodes.Status500InternalServerError, AppLinkErrorTexts.ApplyFailedTitle),
