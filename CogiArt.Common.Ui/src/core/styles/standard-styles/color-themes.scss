@@ -16,6 +16,7 @@
   --colorSubHeadline: #b6b6c3;
   --colorLabel: #464e5f;
   --colorInactive: #6a6a6a;
+  --searchPlaceholderColor: #5f5f5f;
   --colorLink: #c82a2a;
   --standartBorderColor: #ced4da;
   --backgroundColorImgIconContainer: white;
@@ -184,6 +185,7 @@ body {
   --colorSubHeadline: #b6b6c3;
   --colorLabel: #b6b6c3;
   --colorInactive: #aab8c4;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #f0a1a1;
   --colorInvalid: #efa2a9;
   --standartBorderColor: #495057;
@@ -320,6 +322,7 @@ body {
   --colorSubHeadline: #333333;
   --colorLabel: #000000;
   --colorInactive: #555555;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #cc0000;
   --standartBorderColor: #000000;
   --backgroundColorImgIconContainer: #ffffff;
@@ -464,6 +467,7 @@ body {
   --colorSubHeadline: #718096;
   --colorLabel: #2d3748;
   --colorInactive: #5a6b80;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #c53030;
   --standartBorderColor: #a0c4e8;
   --backgroundColorImgIconContainer: #ffffff;
@@ -608,6 +612,7 @@ body {
   --colorSubHeadline: #9a8a7b;
   --colorLabel: #5d4e42;
   --colorInactive: #7a6b5f;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #c93838;
   --standartBorderColor: #d0c4b4;
   --backgroundColorImgIconContainer: #fffdf8;
@@ -753,6 +758,7 @@ body {
   --colorSubHeadline: #888888;
   --colorLabel: #aaaaaa;
   --colorInactive: #808080;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #ef9a9a;
   --colorInvalid: #dd3c4b;
   --standartBorderColor: #333333;
@@ -899,6 +905,7 @@ body {
   --colorSubHeadline: #a4a9b3;
   --colorLabel: #c8ccd4;
   --colorInactive: #a4a9b3;
+  --searchPlaceholderColor: var(--colorInactive);
   --colorLink: #ef8a6f;
   --colorInvalid: #ea8891;
   --standartBorderColor: #485460;
@@ -1044,6 +1051,7 @@ body {
   --colorSubHeadline: #b6b6c3;
   --colorLabel: #464e5f;
   --colorInactive: #6a6a6a;
+  --searchPlaceholderColor: #5f5f5f;
   --colorLink: #0b4f4d;
   --standartBorderColor: #ced4da;
   --backgroundColorImgIconContainer: white;

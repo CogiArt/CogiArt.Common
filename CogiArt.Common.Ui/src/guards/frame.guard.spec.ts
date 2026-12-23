@@ -93,7 +93,7 @@ describe('the app frame', () => {
   });
 
   it('draws the search placeholder in a text colour that stays readable', () => {
-    expect(stylesheet).toMatch(/::placeholder\s*\{\s*color:\s*var\(--colorInactive\)/);
+    expect(stylesheet).toMatch(/::placeholder\s*\{\s*color:\s*var\(--searchPlaceholderColor\)/);
   });
 
   it('wraps the header and turns the rail into a row below the narrow breakpoint', () => {
