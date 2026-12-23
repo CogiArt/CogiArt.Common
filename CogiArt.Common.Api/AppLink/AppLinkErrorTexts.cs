@@ -18,6 +18,7 @@ public static class AppLinkErrorTexts
     public const string NotConnectedTitle = "appLinkNotConnected";
     public const string PreviewOutdatedTitle = "appLinkPreviewOutdated";
     public const string BusyTitle = "appLinkBusy";
+    public const string OwnProvidersTitle = "appLinkOwnProviders";
     public const string ApplyFailedTitle = "appLinkApplyFailed";
     public const string BodyKey = "$";
     public const string BodyNotValid = "The body is not a valid JSON request.";

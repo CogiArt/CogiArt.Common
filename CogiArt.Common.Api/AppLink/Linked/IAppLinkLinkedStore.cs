@@ -25,6 +25,8 @@ public interface IAppLinkLinkedStore
 
     void Remove(AppLinkSource source);
 
+    void Remove(IEnumerable<LlmProviderSetting> providers, IEnumerable<LlmModelSetting> models);
+
     /// <summary>Saves the changes and drops every copy of the shared sections, both or neither.</summary>
     Task SaveWithoutSharedAsync(CancellationToken cancellationToken);
 

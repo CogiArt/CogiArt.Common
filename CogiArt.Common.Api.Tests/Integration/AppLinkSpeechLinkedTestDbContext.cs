@@ -9,5 +9,5 @@ namespace CogiArt.Common.Api.Tests.Integration;
 internal sealed class AppLinkSpeechLinkedTestDbContext(DbContextOptions<AppLinkSpeechLinkedTestDbContext> options) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm | CogiArtCommonAreas.AppLinkLinked);
+        modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm | CogiArtCommonAreas.AppLinkLinked | CogiArtCommonAreas.Profile);
 }

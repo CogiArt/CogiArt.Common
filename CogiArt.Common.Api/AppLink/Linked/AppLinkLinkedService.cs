@@ -6,6 +6,7 @@ using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,8 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// The linked side: connect with a code, preview, apply ("use these"), check, disconnect. A copy is stored in one transaction and never
+/// The linked side: connect with a code, preview, apply ("use these"), check, adopt (keep chosen copies as own entries and remove
+/// the link), disconnect. A copy is stored in one transaction and never
 /// while a model update runs. Only a sealed <c>revoked</c> of the source deletes keys; every other failure keeps the copy and shows the
 /// problem.
 /// </summary>
@@ -32,6 +34,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="brake">Lets questions in quick succession reach the source once</param>
 /// <param name="sharedContent">The content that counts while the link is active</param>
 /// <param name="profiles">Remembers what the status says about the held profile</param>
+/// <param name="adopter">Copies the shared sections into the own stores</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -46,7 +49,8 @@ public sealed class AppLinkLinkedService(
     AppLinkSharedSectionSync sharedSync,
     AppLinkRefreshBrake brake,
     IAppLinkSharedContent sharedContent,
-    AppLinkProfileCache profiles)
+    AppLinkProfileCache profiles,
+    AppLinkSharedAdopter adopter)
 {
     private const int DisconnectAttempts = 3;
 
@@ -254,30 +258,105 @@ public sealed class AppLinkLinkedService(
                 return null;
             }
 
-            var address = source.SourceAddress;
-            var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
-            var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
             var local = await store.LoadAsync(tracked: true, cancellationToken);
             foreach (var provider in local.Providers)
             {
                 provider.IsShared = false;
             }
 
-            store.Remove(source);
             try
             {
-                await store.SaveWithoutSharedAsync(cancellationToken);
+                var stillListed = await RemoveLinkAsync(source, cancellationToken);
+                logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
+                return new AppLinkDisconnected(stillListed);
             }
             catch (DbUpdateConcurrencyException) when (attempt < DisconnectAttempts)
             {
-                continue;
             }
-
-            var stillListed = atSource
-                && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
-            logger.LogInformation("Disconnected from the source; the providers stay (source told: {Told})", !stillListed);
-            return new AppLinkDisconnected(stillListed);
         }
+    }
+
+    /// <summary>
+    /// "Adopt", for an app that takes over the source's place: the chosen copies become own entries, every other copy is deleted, the
+    /// shared sections are copied into the own stores, and the link is removed and signed off. Only for an app without usable
+    /// providers of its own.
+    /// </summary>
+    /// <param name="chosen">The copies to keep, each with the address the owner was shown</param>
+    /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when a chosen copy or its address is no longer as shown</returns>
+    public async Task<AppLinkOutcome> AdoptAsync(IReadOnlyList<AppLinkAdoptedProvider> chosen, CancellationToken cancellationToken)
+    {
+        using var lease = await gate.EnterAsync(cancellationToken);
+        if (await store.OpenAsync(cancellationToken) is not { State: AppLinkLinkState.Active })
+        {
+            return AppLinkOutcome.NotConnected;
+        }
+
+        using var sync = syncGate.TryEnter();
+        if (sync is null)
+        {
+            return AppLinkOutcome.Busy;
+        }
+
+        var shown = await store.LoadAsync(tracked: false, cancellationToken);
+        if (shown.Providers.Any(provider => !provider.IsShared
+            && (!string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })))
+        {
+            return AppLinkOutcome.OwnProviders;
+        }
+
+        if (!chosen.All(choice => shown.Providers.Any(provider => provider.IsShared && IsChoice(provider, choice))))
+        {
+            return AppLinkOutcome.PreviewOutdated;
+        }
+
+        await adopter.CopyAsync(cancellationToken);
+
+        var source = await store.OpenAsync(cancellationToken);
+        if (source is null)
+        {
+            return AppLinkOutcome.NotConnected;
+        }
+
+        var local = await store.LoadAsync(tracked: true, cancellationToken);
+        var dropped = local.Providers
+            .Where(provider => provider.IsShared && !chosen.Any(choice => IsChoice(provider, choice)))
+            .ToList();
+        store.Remove(
+            dropped,
+            local.Models.Where(model => dropped.Any(provider =>
+                string.Equals(provider.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase))).ToList());
+        foreach (var provider in local.Providers.Except(dropped))
+        {
+            provider.IsShared = false;
+        }
+
+        try
+        {
+            await RemoveLinkAsync(source, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AppLinkOutcome.Busy;
+        }
+
+        logger.LogInformation("Took over {Count} copies as own entries and removed the link", chosen.Count);
+        return AppLinkOutcome.Done;
+    }
+
+    private static bool IsChoice(LlmProviderSetting provider, AppLinkAdoptedProvider choice) =>
+        string.Equals(provider.ProviderId, choice.ProviderId, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(provider.BaseUrl, choice.Address, StringComparison.Ordinal);
+
+    /// <summary>Saves the tracked rows without the link and the shared copies, then tells the source.</summary>
+    /// <returns>True when the source could not be told and still lists this app</returns>
+    private async Task<bool> RemoveLinkAsync(AppLinkSource source, CancellationToken cancellationToken)
+    {
+        var address = source.SourceAddress;
+        var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
+        var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
+        store.Remove(source);
+        await store.SaveWithoutSharedAsync(cancellationToken);
+        return atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
     }
 
     /// <returns>False when the source could not be reached, so that nothing more is asked of it now</returns>

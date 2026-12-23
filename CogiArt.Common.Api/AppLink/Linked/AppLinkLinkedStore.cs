@@ -42,6 +42,12 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
 
     public void Remove(AppLinkSource source) => context.Set<AppLinkSource>().Remove(source);
 
+    public void Remove(IEnumerable<LlmProviderSetting> providers, IEnumerable<LlmModelSetting> models)
+    {
+        context.Set<LlmModelSetting>().RemoveRange(models);
+        context.Set<LlmProviderSetting>().RemoveRange(providers);
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 
     public async Task SaveWithoutSharedAsync(CancellationToken cancellationToken)

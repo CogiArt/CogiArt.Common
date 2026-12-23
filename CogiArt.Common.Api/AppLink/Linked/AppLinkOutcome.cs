@@ -15,4 +15,5 @@ public enum AppLinkOutcome
     PreviewOutdated,
     Busy,
     ApplyFailed,
+    OwnProviders,
 }

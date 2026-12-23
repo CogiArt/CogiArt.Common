@@ -26,6 +26,7 @@ public static class AppLinkRoutes
     public const string Source = "api/app-link/source";
     public const string SourcePreview = "api/app-link/source/preview";
     public const string SourceApply = "api/app-link/source/apply";
+    public const string SourceAdopt = "api/app-link/source/adopt";
     public const string SourceRefresh = "api/app-link/source/refresh";
     public const string SourceDefault = "api/app-link/source/default";
     public const string SourcePicture = "api/app-link/source/picture";

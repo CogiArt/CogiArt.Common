@@ -18,8 +18,8 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// Maps the linked side: status, the copied picture, connect with a code, preview, apply, the answer about the default model, refresh and disconnect, all pinned to the owner scheme.
-/// Connect and apply decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
+/// Maps the linked side: status, the copied picture, connect with a code, preview, apply, adopt, the answer about the default model, refresh and disconnect, all pinned to the owner scheme.
+/// Connect, apply and adopt decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
 /// <see cref="KcEndpointKind"/>. Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
 /// or a code, and every answer carries <c>Cache-Control: no-store</c>.
 /// </summary>
@@ -68,6 +68,11 @@ public static class AppLinkLinkedEndpoints
         configure(apply, KcEndpointKind.Destructive);
         apply.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(apply, freshSignIn);
+
+        var adopt = routes.MapPost(AppLinkRoutes.SourceAdopt, AdoptAsync);
+        configure(adopt, KcEndpointKind.Destructive);
+        adopt.AddEndpointFilter<ProviderSettingsLockFilter>();
+        AppLinkOwnerRoutes.DemandFreshSignIn(adopt, freshSignIn);
 
         var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync);
         configure(answerDefault, KcEndpointKind.Write);
@@ -138,6 +143,21 @@ public static class AppLinkLinkedEndpoints
             : Refused(outcome);
     }
 
+    private static async Task<IResult> AdoptAsync(
+        HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<AppLinkAdoptInput>(request, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        var outcome = await service.AdoptAsync(input.Providers, cancellationToken);
+        return outcome == AppLinkOutcome.Done
+            ? Results.Ok(await service.StatusAsync(cancellationToken))
+            : Refused(outcome);
+    }
+
     private static async Task<IResult> AnswerDefaultAsync(
         HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
@@ -170,6 +190,7 @@ public static class AppLinkLinkedEndpoints
             AppLinkOutcome.SourceAnswerNotValid => (StatusCodes.Status502BadGateway, AppLinkErrorTexts.SourceAnswerNotValidTitle),
             AppLinkOutcome.AlreadyConnected => (StatusCodes.Status409Conflict, AppLinkErrorTexts.AlreadyConnectedTitle),
             AppLinkOutcome.PreviewOutdated => (StatusCodes.Status409Conflict, AppLinkErrorTexts.PreviewOutdatedTitle),
+            AppLinkOutcome.OwnProviders => (StatusCodes.Status409Conflict, AppLinkErrorTexts.OwnProvidersTitle),
             AppLinkOutcome.Busy => (StatusCodes.Status409Conflict, AppLinkErrorTexts.BusyTitle),
             AppLinkOutcome.ApplyFailed => (StatusCodes.Status500InternalServerError, AppLinkErrorTexts.ApplyFailedTitle),
             _ => (StatusCodes.Status409Conflict, AppLinkErrorTexts.NotConnectedTitle),

@@ -8,7 +8,10 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Glossary;
+using CogiArt.Common.Api.AppLink.Sections;
+using CogiArt.Common.Api.Profile;
 using CogiArt.Common.Api.Speech.Settings;
+using Microsoft.EntityFrameworkCore;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
@@ -42,10 +45,18 @@ public class AppLinkSpeechTests
         _providers.Providers.Clear();
         _providers.Locked = false;
         _source = await AppLinkSourceHost.StartAsync<AppLinkSpeechSourceTestDbContext>(
-            _providers, _logs, _time, configure: options => options.Speech.Enabled = true);
+            _providers, _logs, _time, configure: options => options.Speech.Enabled = true,
+            services: services => services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile
+            {
+                Picture = TestPictures.Jpeg(),
+            }));
         _app = await AppLinkLinkedHost.StartAsync<AppLinkSpeechLinkedTestDbContext>(
             () => new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
-            configure: options => options.Speech.Enabled = true,
+            configure: options =>
+            {
+                options.Speech.Enabled = true;
+                options.Profile.Enabled = true;
+            },
             map: app =>
             {
                 app.MapCogiArtCommonAppLinkLinked(
@@ -107,6 +118,31 @@ public class AppLinkSpeechTests
         voice.GetProperty("replyVoice").GetString().ShouldBe(shared.GetProperty("replyVoice").GetString());
         using var refused = await _linked.PutAsJsonAsync(SpeechRoutes.Settings, new { engine = "None" });
         refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Adopting_writes_the_shared_values_into_the_own_stores()
+    {
+        await UseAsync(_source, async (SpeechSettingsService settings) =>
+            await settings.UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, PauseMs = 900 }, CancellationToken.None));
+        await UseAsync(_source, async (SpeechGlossaryService glossary) =>
+            await glossary.AddAsync(new SpeechGlossaryEntryInput { Term = "Fundus", Mishearings = ["fun dus"] }, CancellationToken.None));
+        await ConnectAndApplyAsync();
+        // Both test apps use one database: the source's rows are removed, so only the held copy can bring the values back.
+        await UseAsync(_app, async (AppLinkSpeechLinkedTestDbContext context) =>
+            await context.Database.ExecuteSqlRawAsync("TRUNCATE speech_setting, speech_glossary_entry"));
+
+        using var adopted = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceAdopt, new { providers = Array.Empty<object>() });
+
+        adopted.StatusCode.ShouldBe(HttpStatusCode.OK, await adopted.Content.ReadAsStringAsync());
+        var speech = await UseAsync(_app, (SpeechSettingsService settings) => settings.GetAsync(CancellationToken.None));
+        speech.Managed.ShouldBeFalse();
+        speech.PauseMs.ShouldBe(900);
+        var names = await UseAsync(_app, (ISpeechGlossaryRepository glossary) => glossary.ListAsync(CancellationToken.None));
+        names.ShouldHaveSingleItem().Term.ShouldBe("Fundus");
+        var profile = await UseAsync(_app, (IOwnerProfileStore store) => store.FindAsync(CancellationToken.None));
+        profile!.Name.ShouldBe("Alex Example");
+        profile.Picture.ShouldBe(TestPictures.Jpeg());
     }
 
     [Test]

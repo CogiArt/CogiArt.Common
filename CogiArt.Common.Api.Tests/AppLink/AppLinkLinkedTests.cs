@@ -18,6 +18,7 @@ using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -495,6 +496,99 @@ public class AppLinkLinkedTests
         await SqlAsync("UPDATE llm_provider_setting SET base_url = 'http://localhost:11434/v1/' WHERE provider_id = 'home'");
         await ConnectAndApplyAsync();
     }
+
+    [Test]
+    public async Task Adopting_keeps_the_chosen_copies_drops_the_others_and_removes_the_link()
+    {
+        Share("other", ApiKey, "other-model");
+        await ConnectAndApplyAsync();
+        var chosen = (await ProvidersAsync()).Single(provider => provider.ProviderId == "openai");
+
+        using var response = await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
+        var provider = (await ProvidersAsync()).ShouldHaveSingleItem();
+        provider.IsShared.ShouldBeFalse();
+        provider.IsEnabled.ShouldBeTrue();
+        Unprotect(provider).ShouldBe(ApiKey);
+        (await ModelsAsync()).Select(model => model.ModelId).ShouldBe(["gpt", "gpt-mini"], ignoreOrder: true);
+        (await SourceClientStatesAsync()).ShouldNotContain("Active");
+    }
+
+    [Test]
+    public async Task An_adopted_key_is_still_readable_after_a_restart_with_the_same_key_ring()
+    {
+        var keyRing = Directory.CreateTempSubdirectory("kc-adopt-keys-");
+        try
+        {
+            await RestartAsync(keyRing);
+            await ConnectAndApplyAsync();
+            using var adopted = await AdoptAsync(("openai", (await ProvidersAsync()).Single().BaseUrl!));
+            adopted.StatusCode.ShouldBe(HttpStatusCode.OK, await adopted.Content.ReadAsStringAsync());
+
+            await RestartAsync(keyRing);
+
+            (await StatusAsync()).State.ShouldBe(AppLinkLinkState.None);
+            Unprotect((await ProvidersAsync()).Single()).ShouldBe(ApiKey);
+        }
+        finally
+        {
+            keyRing.Delete(recursive: true);
+        }
+    }
+
+    private async Task RestartAsync(DirectoryInfo keyRing)
+    {
+        _linked.Dispose();
+        await _app.DisposeAsync();
+        _app = await AppLinkLinkedHost.StartAsync(
+            () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
+            services: services => services.AddSingleton<IDataProtectionProvider>(DataProtectionProvider.Create(keyRing)));
+        _linked = _app.GetTestClient();
+        _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+    }
+
+    [Test]
+    public async Task Adopting_an_address_the_owner_was_not_shown_changes_nothing()
+    {
+        await ConnectAndApplyAsync();
+
+        using var response = await AdoptAsync(("openai", "https://not-shown.example.com/v1/"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldContain(AppLinkErrorTexts.PreviewOutdatedTitle);
+        (await ProvidersAsync()).Single().IsShared.ShouldBeTrue();
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+    }
+
+    [Test]
+    public async Task Only_an_app_without_providers_of_its_own_adopts()
+    {
+        await ConnectAndApplyAsync();
+        await SqlAsync(
+            "INSERT INTO llm_provider_setting (id, provider_id, provider_name, base_url, requires_api_key, is_enabled, is_shared, priority) "
+            + "VALUES (gen_random_uuid(), 'mine', 'Mine', 'http://localhost:11434/v1/', false, true, false, 1)");
+
+        using var response = await AdoptAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldContain(AppLinkErrorTexts.OwnProvidersTitle);
+        (await StatusAsync()).State.ShouldBe(AppLinkLinkState.Active);
+    }
+
+    [Test]
+    public async Task Adopting_without_a_link_is_refused()
+    {
+        using var response = await AdoptAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    private Task<HttpResponseMessage> AdoptAsync(params (string ProviderId, string Address)[] providers) =>
+        _linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceAdopt,
+            new { providers = providers.Select(entry => new { providerId = entry.ProviderId, address = entry.Address }).ToArray() });
 
     [Test]
     public async Task Disconnecting_keeps_the_entries_as_own_ones()
