@@ -1,20 +1,49 @@
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.container-dashboard {
+  @include page.settings-card;
+  box-sizing: border-box;
+  padding: 0;
+  background-color: var(--backgroundColorCard);
+}
+
 .container-header {
+  height: auto;
   margin: 0;
+  padding-top: var(--spaceXl);
 }
 
 .custom-container {
-  margin-top: var(--cardInset);
-  margin-inline-start: var(--cardInset);
-  margin-inline-end: var(--cardInset);
+  padding: var(--spaceLg) var(--cardInset) var(--space3xl);
 }
 
 .language-select {
-  margin-top: var(--space2xl);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--spaceLg);
+  padding-block: var(--spaceSm);
+  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
+
+  label {
+    font-weight: 500;
+  }
 }
 
 .lang-select {
   width: fit-content;
-  margin-inline-start: var(--spaceLg);
+}
+
+.form-text {
+  margin-bottom: 0;
+}
+
+.bottom-border-space {
+  display: none;
 }

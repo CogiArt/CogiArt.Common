@@ -1,0 +1,70 @@
+/// The looks every app shares beside the frame and its cards, loaded once by kc-global.scss (an app with its own global styles
+/// takes this file too): the card grid, the parts inside a note card and the list in the bell panel.
+@use "../page";
+
+.note-grid,
+.card-grid {
+  @include page.card-grid;
+
+  > * {
+    @include page.card-grid-item;
+  }
+}
+
+/// The card rows of settings and profile pages lie in the same grid.
+kc-app-sections .container-profilline {
+  @include page.card-grid;
+  padding-top: 0;
+
+  > * {
+    @include page.card-grid-item;
+  }
+}
+
+.note-card p {
+  margin: 0 0 var(--spaceMd);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.note-excerpt {
+  overflow-wrap: anywhere;
+}
+
+.note-todo-label {
+  display: block;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}
+
+.note-todo {
+  overflow-wrap: anywhere;
+}
+
+.bell-list {
+  max-height: 60vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  a {
+    display: block;
+    padding: var(--spaceSm) var(--spaceMd);
+    overflow-wrap: anywhere;
+    color: var(--standartTextColor);
+  }
+}
+
+.bell-kind {
+  display: block;
+  font-size: var(--fontSizeSmall);
+  font-weight: 600;
+}
+
+.bell-empty {
+  margin: 0;
+  padding: var(--spaceSm) var(--spaceMd);
+}

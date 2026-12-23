@@ -1,5 +1,4 @@
 @use "../../../core/styles/standard-styles/standard-home-page.scss";
-@use "../../../core/styles/layout";
 @use "../../../core/styles/page";
 
 :host {
@@ -23,21 +22,12 @@
   @include page.inline-error;
 }
 
-.container-profilline {
-  flex-wrap: wrap;
-  gap: var(--space2xl);
+:host .container-profilline {
+  @include page.card-grid;
   padding-top: var(--space2xl);
-}
 
-.container-setting-small {
-  display: block;
-  width: min(460px, 100%);
-  margin-inline-end: 0;
-}
-
-@media (max-width: layout.$narrow-breakpoint) {
-  .container-setting-small {
-    height: auto;
-    min-height: 0;
+  > ::ng-deep * {
+    @include page.card-grid-item;
+    max-height: 390px;
   }
 }
