@@ -89,6 +89,33 @@ public sealed class LlmProviderService(
             : new(CreateLlmProviderResult.DuplicateProviderId, false);
     }
 
+    /// <summary>
+    /// Whether a change would send content or a key somewhere else: a new key, or an address other than the stored one. False for an
+    /// unknown or shared provider, whose change is refused anyway.
+    /// </summary>
+    /// <param name="providerId">Id of the stored provider</param>
+    /// <param name="input">The change asked for</param>
+    public async Task<bool> ChangesDestinationAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
+    {
+        if (await repository.ReadProviderAsync(providerId, cancellationToken) is not { IsShared: false } provider)
+        {
+            return false;
+        }
+
+        if (!input.ClearApiKey && !string.IsNullOrWhiteSpace(input.ApiKey))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(input.BaseUrl))
+        {
+            return false;
+        }
+
+        var sent = endpointPolicy.NormalizeBaseUrl(input.BaseUrl, false, false) ?? input.BaseUrl.Trim();
+        return !string.Equals(sent, provider.BaseUrl, StringComparison.Ordinal);
+    }
+
     public async Task<LlmProviderWriteOutcome<UpdateLlmProviderResult>> UpdateAsync(
         string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {

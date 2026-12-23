@@ -31,7 +31,9 @@ namespace CogiArt.Common.Api.Llm;
 /// <see cref="LlmErrorTexts.ManagedElsewhereTitle"/>). A stored endpoint change (create, or a new address or key requirement) is told to the app's
 /// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
-/// update and the model choice stay open. <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
+/// update and the model choice stay open. With the library's Auth area, adding a provider, and a change that sends a new address or a
+/// new key, need a fresh sign-in (<see cref="KcFreshSignIn"/>); an app with own sessions demands that in its callback.
+/// <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
 /// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
 /// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.
 /// </summary>
@@ -42,7 +44,8 @@ public static class LlmEndpoints
         Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
         configure = KcOwnerEndpoints.Marked(configure);
-        if (!routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Llm.Enabled)
+        var options = routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        if (!options.Llm.Enabled)
         {
             throw new InvalidOperationException(KcLlmOptions.AreaNotEnabledMessage);
         }
@@ -52,11 +55,13 @@ public static class LlmEndpoints
                 service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
-        Locked(
-            routes.MapPost(LlmRoutes.Providers, CreateProviderAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
-            KcEndpointKind.SecretWrite,
-            configure);
+        var create = routes.MapPost(LlmRoutes.Providers, CreateProviderAsync)
+            .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes));
+        Locked(create, KcEndpointKind.SecretWrite, configure);
+        if (options.Auth.Enabled)
+        {
+            create.RequireFreshOwnerSignIn();
+        }
 
         Locked(
             routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync)
@@ -181,6 +186,7 @@ public static class LlmEndpoints
         HttpRequest request,
         LlmProviderService service,
         ILlmProviderChangeAudit audit,
+        IOptions<CogiArtCommonOptions> options,
         IOptions<JsonOptions> json,
         CancellationToken cancellationToken)
     {
@@ -188,6 +194,13 @@ public static class LlmEndpoints
         if (input is null)
         {
             return refusal!;
+        }
+
+        if (options.Value.Auth.Enabled
+            && await service.ChangesDestinationAsync(providerId, input, cancellationToken)
+            && KcFreshSignIn.Refusal(request.HttpContext) is { } stale)
+        {
+            return stale;
         }
 
         var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
