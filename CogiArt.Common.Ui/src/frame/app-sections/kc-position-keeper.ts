@@ -5,7 +5,8 @@
  * that scrolls, Tab, a grab of the scrollbar or any other move of the scrolling area it did not make itself.
  * @param target - The heading
  * @param content - The element whose size changes are followed, together with the direct children of the scrolling area
- * @param top - Wanted distance from the top of the window in CSS pixels; null means the top of the scrolling area
+ * @param top - Wanted distance from the top of the window in CSS pixels; null means the top of the scrolling area, and a height
+ * above that area (under the header) counts as its top
  */
 const KEY_EVENT = 'keydown';
 const POINTER_EVENT = 'pointerdown';
@@ -60,7 +61,8 @@ export class KcPositionKeeper {
   private correct(): void {
     const scroller = this.scroller;
     if (scroller === null) return;
-    const wanted = this.top ?? (scroller === this.target.ownerDocument.documentElement ? 0 : scroller.getBoundingClientRect().top);
+    const areaTop = scroller === this.target.ownerDocument.documentElement ? 0 : scroller.getBoundingClientRect().top;
+    const wanted = Math.max(this.top ?? areaTop, areaTop);
     const distance = Math.round(this.target.getBoundingClientRect().top - wanted);
     if (distance !== 0) scroller.scrollTop += distance;
     this.position = scroller.scrollTop;

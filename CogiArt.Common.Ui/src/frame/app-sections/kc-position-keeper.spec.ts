@@ -68,6 +68,13 @@ describe('KcPositionKeeper', () => {
     expect(position()).toBe(70);
   });
 
+  it('never puts the heading above the scrolling area, so a wanted height of 0 stays visible below a header', () => {
+    scroller.getBoundingClientRect = () => ({ top: 70 }) as DOMRect;
+    start(0);
+
+    expect(position()).toBe(70);
+  });
+
   it('corrects again while content loads', () => {
     start(240);
 
