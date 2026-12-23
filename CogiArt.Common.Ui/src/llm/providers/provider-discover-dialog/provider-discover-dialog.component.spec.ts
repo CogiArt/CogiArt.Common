@@ -847,6 +847,18 @@ describe('KcLlmProviderDiscoverDialogComponent', () => {
       await settle(fixture);
       settleReloads();
     });
+    it('cannot search while the confirmation is asked', async () => {
+      await openWith([wireOf('aa')]);
+      await choose(0);
+      await adopt();
+      createRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+
+      expect((host.querySelector('#kc-provider-discover-search') as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it('drops the confirmation when nothing is chosen any more', async () => {
       await openWith([wireOf('aa')]);
       await choose(0);

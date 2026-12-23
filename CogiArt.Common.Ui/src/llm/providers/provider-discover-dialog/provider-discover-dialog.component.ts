@@ -127,7 +127,9 @@ export class KcLlmProviderDiscoverDialogComponent {
   readonly selectedCount = computed(() => this.selectedIds().size);
   readonly createdCount = computed(() => this.results().filter((result) => result.status === 'created').length);
   readonly hasWebCandidates = computed(() => this.candidates().some((candidate) => candidate.source === WEB_SOURCE));
-  readonly canSearch = computed(() => !this.loading() && !this.busy() && !this.searching() && this.errorKey() === null);
+  readonly canSearch = computed(
+    () => !this.loading() && !this.busy() && !this.searching() && this.errorKey() === null && this.stepUp.form() === null,
+  );
   readonly searchNoticeKey = computed(() => {
     const outcome = this.searchOutcome();
     if (outcome === null) return null;

@@ -58,8 +58,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ### When raising an app
 
-- **Dictor:** `AnonymousEndpointGuardTests` (the new anonymous route) and the stand-in `linked` in `login.component.spec.ts`.
+- **Dictor:** `AnonymousEndpointGuardTests` (the new anonymous route) and the stand-in `linked` in `login.component.spec.ts`; the new
+  routes belong in `docs/api.md`.
   The new phase `OWN_CHOSEN` needs a case in `bar.component.ts` (`signInRow`), else it falls to "opening".
 - Every app: code that shows its own sign-in form on `OWN_SIGN_IN` must also do so on `OWN_CHOSEN`; microphone stand-ins that
   are handed over need `failures()`.
-- **Ratio:** `hasHouse` in `fake-shell-bridge.testing.ts`.
+- **Ratio:** `hasHouse` in `fake-shell-bridge.testing.ts`; `BAR_ROLE_RING` in `bar-page.constants.ts` knows three roles only and
+  needs `research` before the fourth app is shown.
