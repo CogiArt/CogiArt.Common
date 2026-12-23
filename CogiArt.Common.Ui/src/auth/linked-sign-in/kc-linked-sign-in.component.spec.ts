@@ -16,6 +16,7 @@ import {
   RELEASE,
   SILENT_ADDRESS,
   signInAddresses,
+  SOURCE_URL,
   START_URL,
   tickShell,
   VISIBLE_ADDRESS,
@@ -40,11 +41,12 @@ describe('KcLinkedSignInComponent', () => {
     await tickShell();
     fixture.detectChanges();
   };
-  const create = async (shell?: LinkedSignInShell): Promise<void> => {
+  const create = async (shell?: LinkedSignInShell, source: string | null = ''): Promise<void> => {
     context = configureLinkedSignIn(shell);
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+    context.http.match(SOURCE_URL).forEach((request) => request.flush({ name: source }));
     await render();
   };
   const password = (): Element | null => host.querySelector('#own-password');
@@ -168,6 +170,40 @@ describe('KcLinkedSignInComponent', () => {
     await answerStart(context.http);
     await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
   });
+
+  it('offers the own password while it waits for the person', async () => {
+    await create();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    fixture.detectChanges();
+    expect(password()).toBeNull();
+
+    host.querySelector<HTMLAnchorElement>('#kc-linked-own-password')?.click();
+    await render();
+
+    expect(password()).not.toBeNull();
+    expect(button()).toBeNull();
+    expect(textOf(host)).toContain('Emergency password');
+  });
+
+  it('shows the password at once and calls it no emergency one when nothing is linked', async () => {
+    await create(undefined, null);
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    fixture.detectChanges();
+
+    expect(password()).not.toBeNull();
+    expect(button()).toBeNull();
+    expect(textOf(host)).not.toContain('Emergency password');
+  });
+
+  it('names the source before anyone is signed in', async () => {
+    await create(undefined, 'Beta');
+
+    expect(textOf(host)).toBe('Opening with your Beta sign-in …');
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'refused' });
+  });
 });
 
 describe('KcSignedOutNoticeComponent', () => {
@@ -190,4 +226,5 @@ describe('KcSignedOutNoticeComponent', () => {
     expect(textOf(fixture.nativeElement as HTMLElement)).toContain('You are signed out.');
     expect(release).toHaveBeenCalledTimes(1);
   });
+
 });

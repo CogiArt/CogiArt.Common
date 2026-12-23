@@ -3,8 +3,8 @@
 /**
  * What an asking app shows instead of its sign-in: <kc-linked-sign-in (signedIn)="..."><ng-template><kc-sign-in-card /></ng-template>
  * </kc-linked-sign-in>. It asks silently once and shows the waiting text meanwhile; the person signs in by a button; the app's own
- * sign-in (the projected template) is created only when nothing else is left, labelled as the emergency password inside the client
- * shell and unchanged in a plain browser.
+ * sign-in (the projected template) is created only when nothing else is left, when the person chooses the own password, or at once
+ * when the app is not linked to any source; inside the client shell and with a link it is labelled as the emergency password.
  * @param sourceName - The name of the app that signs in; without it the name the shell gives, without both a text with no name
  * @param retryOnFocus - Ask silently again when the window gets the focus (the bar)
  * @param signedIn - A session exists now; the app loads its session state
@@ -33,10 +33,19 @@ export class KcLinkedSignInComponent {
   private readonly linked = inject(KcLinkedSignInService);
   private readonly shellHost = inject(KcShellHostService);
   protected readonly phase = this.linked.phase;
-  protected readonly labelled = this.shellHost.isHosted;
+  /** "Emergency password" only when there is something else to sign in with. */
+  protected readonly labelled = computed(
+    () => this.shellHost.isHosted() && (typeof this.linked.connection() === 'string' || this.phase() === KcSignInPhase.SOURCE_UNREACHABLE),
+  );
+  protected readonly showsOwnSignIn = computed(() => {
+    const phase = this.phase();
+    if (phase === KcSignInPhase.OWN_SIGN_IN || phase === KcSignInPhase.SOURCE_UNREACHABLE) return true;
+    return this.linked.connection() === null && (phase === KcSignInPhase.NEEDS_PERSON || phase === KcSignInPhase.WAITING);
+  });
   protected readonly name = computed(() => this.sourceName() ?? this.linked.sourceName());
 
   constructor() {
+    if (this.shellHost.isHosted()) this.linked.loadSource();
     void this.linked.open();
     effect(() => {
       if (this.linked.phase() === KcSignInPhase.SIGNED_IN) untracked(() => this.signedIn.emit());
@@ -45,6 +54,11 @@ export class KcLinkedSignInComponent {
 
   protected signIn(): void {
     void this.linked.signIn();
+  }
+
+  protected useOwnPassword(event: Event): void {
+    event.preventDefault();
+    this.linked.useOwnPassword();
   }
 
   protected onFocus(): void {

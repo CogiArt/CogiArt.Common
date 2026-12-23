@@ -17,6 +17,7 @@ export const ORIGIN = 'http://127.0.0.1:5000';
 export const START_URL = '/api/app-link/sign-in/start';
 export const FINISH_URL = '/api/app-link/sign-in/finish';
 export const APPROVE_URL = '/api/app-link/sign-in/approve';
+export const SOURCE_URL = '/api/app-link/sign-in/source';
 export const LISTEN = '/__shell/listen?contract=2';
 export const ATTEMPT = 'attempt-1';
 export const REQUEST = 'REQUEST_sentinel~1.a';

@@ -7,6 +7,7 @@
 export const KcLinkedSignInRoutes = {
   START: '/app-link/sign-in/start',
   FINISH: '/app-link/sign-in/finish',
+  SOURCE_NAME: '/app-link/sign-in/source',
   APPROVE: '/app-link/sign-in/approve',
 } as const;
 

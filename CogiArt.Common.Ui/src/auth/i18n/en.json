@@ -21,6 +21,7 @@
   "auth.linked.opening-generic": "Opening with your sign-in …",
   "auth.linked.unreachable": "{{name}} cannot be reached right now. Sign in with your own password.",
   "auth.linked.unreachable-generic": "The sign-in cannot be reached right now. Sign in with your own password.",
+  "auth.linked.use-own": "Use your own password",
   "auth.linked.waiting": "Waiting for your sign-in …",
   "auth.log.current": "This session",
   "auth.log.device-unknown": "Unknown device",

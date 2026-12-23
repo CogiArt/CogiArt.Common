@@ -8,7 +8,9 @@
  * a running attempt here too, whether or not the app has a sign-out service yet. Request and release are held
  * only while an attempt runs; every error is dropped here, so neither reaches a log or an error message.
  * @param phase - Where the sign-in stands
- * @param sourceName - The name of the app that signs in, as the shell names it, or null
+ * @param sourceName - The name of the app that signs in: the link's, else as the app's server or the shell names it, or null
+ * @param loadSource - Asks the app's server for the source of the link (the sign-in page has no session)
+ * @param useOwnPassword - The person chose the app's own password: the running attempt ends
  * @param open - The one silent attempt of a page without a session
  * @param retryQuietly - Another silent attempt that changes nothing unless it succeeds (window focus)
  * @param signIn - The person asked for it: the visible sign-in
@@ -51,9 +53,13 @@ export class KcLinkedSignInService {
   private pausedUntil = 0;
   private uses = 0;
 
+  private readonly asked = signal<string | null | undefined>(undefined);
+
   readonly phase = this.current.asReadonly();
+  /** The source's name as the app's server says it; null without a link, undefined while unknown. */
+  readonly connection = this.asked.asReadonly();
   readonly sourceName = computed(() => {
-    const connected = this.linkedSource.source()?.name ?? null;
+    const connected = this.linkedSource.source()?.name || this.asked() || null;
     return connected ?? kcSourcePlace(this.bridge.roles(), null, this.bridge.hasHouse())?.name ?? null;
   });
 
@@ -62,6 +68,18 @@ export class KcLinkedSignInService {
       if (message.type === KcShellMessageType.SIGN_IN_RESULT) this.answer?.(message);
       if (message.type === KcShellMessageType.SIGNED_OUT) this.stop();
     });
+  }
+
+  loadSource(): void {
+    this.api.sourceName().subscribe({
+      next: (answer) => this.asked.set(answer.name),
+      error: () => this.asked.set(undefined),
+    });
+  }
+
+  useOwnPassword(): void {
+    this.cancel();
+    this.current.set(KcSignInPhase.OWN_SIGN_IN);
   }
 
   takesPart(): boolean {

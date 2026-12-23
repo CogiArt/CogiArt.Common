@@ -21,6 +21,7 @@
   "auth.linked.opening-generic": "Öffne mit deiner Anmeldung …",
   "auth.linked.unreachable": "{{name}} ist gerade nicht erreichbar. Melde dich mit deinem eigenen Passwort an.",
   "auth.linked.unreachable-generic": "Die Anmeldung ist gerade nicht erreichbar. Melde dich mit deinem eigenen Passwort an.",
+  "auth.linked.use-own": "Eigenes Passwort verwenden",
   "auth.linked.waiting": "Warte auf deine Anmeldung …",
   "auth.log.current": "Diese Sitzung",
   "auth.log.device-unknown": "Unbekanntes Gerät",

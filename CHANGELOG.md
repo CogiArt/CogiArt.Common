@@ -6,6 +6,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ### Behaviour changes
 
+- **Sign-in of a linked app:** while it waits for the person it offers "Use your own password"; without any link the password
+  field shows at once and is no longer called "emergency password".
 - **Adding and redirecting an AI provider needs a fresh sign-in.** With the library's Auth area, `POST api/llm/providers` and a
   `PUT api/llm/providers/{providerId}` that sends a new key or a different address answer 403 with `X-Kc-Fresh-Sign-In: required`
   when the sign-in is older than the step-up window. Switching, renaming, deleting, the models and the default model are unchanged.

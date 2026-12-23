@@ -2,7 +2,7 @@
 
 /**
  * HTTP client of the shared sign-in below the app's API base (KC_API_BASE). The asking app calls start and finish, the answering
- * app approve. Request and release values pass through and are never kept or logged here.
+ * app approve. sourceName asks, without a session, who the source is. Request and release values pass through and are never kept or logged here.
  * @param attemptId - The attempt the app's server opened
  * @param release - The value that came back to this window with the answer
  * @param background - No click caused the call (silent attempt), so the server does not count it as use
@@ -14,6 +14,7 @@ import { Observable } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext } from '../../core';
 import { KcLinkedSignInRoutes } from './kc-linked-sign-in.constants';
 import { KcSignInApproval } from './kc-sign-in-approval.interface';
+import { KcSignInSourceName } from './kc-sign-in-source-name.interface';
 import { KcSignInStart } from './kc-sign-in-start.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +32,10 @@ export class DataLinkedSignInService {
 
   approve(request: string, background: boolean): Observable<KcSignInApproval> {
     return this.http.post<KcSignInApproval>(this.url(KcLinkedSignInRoutes.APPROVE), { request }, { context: kcBackgroundContext(background) });
+  }
+
+  sourceName(): Observable<KcSignInSourceName> {
+    return this.http.get<KcSignInSourceName>(this.url(KcLinkedSignInRoutes.SOURCE_NAME), { context: kcBackgroundContext(true) });
   }
 
   private url(route: string): string {
