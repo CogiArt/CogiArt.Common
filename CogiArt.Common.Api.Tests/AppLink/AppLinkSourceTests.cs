@@ -496,6 +496,12 @@ public class AppLinkSourceTests
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
     }
 
+    [Test]
+    public async Task An_app_without_the_sign_in_routes_does_not_offer_it()
+    {
+        (await ListAsync()).GetProperty("offersSignIn").GetBoolean().ShouldBeFalse();
+    }
+
     private async Task<HttpStatusCode> ExchangeAsync(AppLinkCode code)
     {
         var (request, keyPair) = LinkedAppProbe.Request(code);

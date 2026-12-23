@@ -39,6 +39,19 @@
         />
         <label class="form-check-label" for="kc-app-link-share-settings">{{ 'app-link.clients.share-settings' | translate }}</label>
       </div>
+      @if (data.offersSignIn) {
+        <div class="form-check">
+          <input
+            #signing
+            class="form-check-input"
+            type="checkbox"
+            id="kc-app-link-sign-in"
+            [checked]="sharesSignIn()"
+            (change)="sharesSignIn.set(signing.checked)"
+          />
+          <label class="form-check-label" for="kc-app-link-sign-in">{{ 'app-link.clients.sign-in' | translate }}</label>
+        </div>
+      }
       <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
         {{ 'app-link.clients.create' | translate }}
       </button>
@@ -137,6 +150,28 @@
                           {{ 'app-link.clients.shared-settings' | translate }}
                         </label>
                       </div>
+                    }
+                    @if (signIns().has(client.id)) {
+                      <div class="form-check">
+                        <input
+                          #signed
+                          class="form-check-input client-sign-in"
+                          type="checkbox"
+                          id="kc-app-link-signs-{{ client.id }}"
+                          [checked]="signIns().get(client.id)"
+                          [disabled]="busy()"
+                          [attr.aria-describedby]="signIns().get(client.id) ? 'kc-app-link-signs-hint-' + client.id : null"
+                          (change)="changeSignIn(client, signed)"
+                        />
+                        <label class="form-check-label" for="kc-app-link-signs-{{ client.id }}">
+                          {{ 'app-link.clients.sign-in' | translate }}
+                        </label>
+                      </div>
+                      @if (signIns().get(client.id)) {
+                        <span class="meta" id="kc-app-link-signs-hint-{{ client.id }}">
+                          {{ 'app-link.clients.sign-in-removal' | translate }}
+                        </span>
+                      }
                     }
                   </div>
                 }

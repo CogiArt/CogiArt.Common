@@ -2,6 +2,7 @@
 
 using System.Buffers.Text;
 using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
@@ -45,8 +46,7 @@ public static class AppLinkSourceEndpoints
 
         AppLinkOwnerRoutes.Require(endpoints, options, ownerScheme, freshSignIn);
         Owner(
-            endpoints.MapGet(AppLinkRoutes.Clients, (AppLinkSourceService service, CancellationToken cancellationToken) =>
-                service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+            endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
         var create = endpoints.MapPost(AppLinkRoutes.Codes, CreateCodeAsync);
         Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
@@ -66,6 +66,14 @@ public static class AppLinkSourceEndpoints
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
         return endpoints;
     }
+
+    private static async Task<AppLinkClientList> ListAsync(
+        AppLinkSourceService service, EndpointDataSource routes, CancellationToken cancellationToken) =>
+        await service.ListAsync(cancellationToken) with { OffersSignIn = Maps(routes, SignInRoutes.Right) && Maps(routes, SignInRoutes.Approve) };
+
+    private static bool Maps(EndpointDataSource routes, string route) =>
+        routes.Endpoints.OfType<RouteEndpoint>()
+            .Any(endpoint => endpoint.RoutePattern.RawText?.EndsWith(route, StringComparison.Ordinal) == true);
 
     private static void Shared(IEndpointRouteBuilder endpoints, string route, string section) =>
         LinkTokenOnly(endpoints.MapGet(

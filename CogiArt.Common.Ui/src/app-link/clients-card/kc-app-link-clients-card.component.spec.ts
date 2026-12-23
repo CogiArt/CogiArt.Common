@@ -21,6 +21,8 @@ const OFFERED = ['profile', 'speech'];
 const list = (clients: unknown[] = [ACTIVE], extra: Record<string, unknown> = {}) =>
   ({ locked: false, linked: false, clients, offeredSharedSections: OFFERED, ...extra });
 const SHARED_URL = `${CLIENTS_URL}/a1/shared-settings`;
+const SIGN_IN_URL = `${CLIENTS_URL}/a1/sign-in`;
+const offering = (clients: unknown[] = [ACTIVE]) => list(clients, { offersSignIn: true });
 
 describe('KcAppLinkClientsCardComponent', () => {
   let fixture: ComponentFixture<KcAppLinkClientsCardComponent>;
@@ -133,6 +135,121 @@ describe('KcAppLinkClientsCardComponent', () => {
 
     expect((host.querySelector('.client-shares') as HTMLInputElement).checked).toBe(false);
     expect(textOf(byId('kc-app-link-clients-error'))).not.toBe('');
+  });
+
+  describe('shared sign-in', () => {
+    const tick = () => host.querySelector<HTMLInputElement>('.client-sign-in');
+    const answer = async (allowed: unknown): Promise<void> => {
+      http.expectOne({ method: 'GET', url: SIGN_IN_URL }).flush({ allowed });
+      await settle(fixture);
+    };
+    const reload = async (allowed: boolean): Promise<void> => {
+      http.expectOne(CLIENTS_URL).flush(offering());
+      await settle(fixture);
+      await answer(allowed);
+    };
+
+    it('shows nothing of it when the source does not offer it', async () => {
+      await create(list([ACTIVE]));
+
+      expect(tick()).toBeNull();
+      expect(byId('kc-app-link-sign-in')).toBeNull();
+    });
+
+    it('shows the state of each connection, and no tick without a clear answer', async () => {
+      await create(offering([ACTIVE, REVOKED]));
+      await answer(true);
+
+      expect(tick()!.checked).toBe(true);
+      expect(host.querySelectorAll('.client-sign-in')).toHaveLength(1);
+      expect(textOf(host.querySelector('.client-rights') as HTMLElement)).toContain('signed out');
+    });
+
+    it('hides the tick when the answer cannot be read', async () => {
+      await create(offering());
+      await answer('yes');
+
+      expect(tick()).toBeNull();
+    });
+
+    it('gives the right with a PUT and takes it away with a DELETE', async () => {
+      await create(offering());
+      await answer(false);
+
+      await click(tick()!);
+      http.expectOne({ method: 'PUT', url: SIGN_IN_URL }).flush(null);
+      await settle(fixture);
+      await reload(true);
+      expect(tick()!.checked).toBe(true);
+
+      await click(tick()!);
+      http.expectOne({ method: 'DELETE', url: SIGN_IN_URL }).flush(null);
+      await settle(fixture);
+      await reload(false);
+      expect(tick()!.checked).toBe(false);
+    });
+
+    it('leaves the tick as it was and asks for a fresh sign-in when that is needed', async () => {
+      await create(offering());
+      await answer(false);
+
+      await click(tick()!);
+      http.expectOne({ method: 'PUT', url: SIGN_IN_URL })
+        .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await reload(false);
+
+      expect(tick()!.checked).toBe(false);
+    });
+
+    it('is not ticked for a new code and then sends no right', async () => {
+      await create(offering([]));
+      expect(byId<HTMLInputElement>('kc-app-link-sign-in').checked).toBe(false);
+
+      await click(byId('kc-app-link-create'));
+      http.expectOne(CODES_URL).flush({ id: 'a1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(offering([{ ...WAITING, id: 'a1' }]));
+      await settle(fixture);
+      await answer(false);
+    });
+
+    it('gives the right once the code is created, never as a section of the code', async () => {
+      await create(offering([]));
+      await click(byId('kc-app-link-sign-in'));
+      await click(byId('kc-app-link-create'));
+      const post = http.expectOne(CODES_URL);
+      expect(post.request.body).toEqual({ sections: ['ai-providers', ...OFFERED] });
+      post.flush({ id: 'a1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+      await settle(fixture);
+
+      http.expectOne({ method: 'PUT', url: SIGN_IN_URL }).flush(null);
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(offering([{ ...WAITING, id: 'a1' }]));
+      await settle(fixture);
+      await answer(true);
+
+      expect(byId<HTMLInputElement>('kc-app-link-code').value).toBe(CODE);
+      expect(textOf(byId('kc-app-link-clients-error'))).toBe('');
+    });
+
+    it('keeps the code and says that the right is not on when giving it fails', async () => {
+      await create(offering([]));
+      await click(byId('kc-app-link-sign-in'));
+      await click(byId('kc-app-link-create'));
+      http.expectOne(CODES_URL).flush({ id: 'a1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+      await settle(fixture);
+
+      http.expectOne(SIGN_IN_URL).flush(null, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(offering([{ ...WAITING, id: 'a1' }]));
+      await settle(fixture);
+      await answer(false);
+
+      expect(byId<HTMLInputElement>('kc-app-link-code').value).toBe(CODE);
+      expect(textOf(byId('kc-app-link-clients-error'))).toContain('not on');
+    });
   });
 
   it('lists the connected apps by their name from the data, the waiting code and the disconnected ones without a button', async () => {

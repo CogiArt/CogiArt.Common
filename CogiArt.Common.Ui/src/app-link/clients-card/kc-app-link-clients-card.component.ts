@@ -9,6 +9,8 @@
  * An app switches the card on by placing it (its API maps the source routes of AppLink).
  * Each connection that is not revoked has one tick for the shared settings, set and taken back without a new code (setting it
  * may ask for a fresh sign-in); further rights of a connection belong below it.
+ * Where the source offers the shared sign-in, each such connection has a second tick for it, shown only once its state was read,
+ * and a new code has one that is not preselected: the right is given after the code exists, and a failure is said.
  * For an app the revocation cannot reach (revocationDeliverable false) the question and a lasting notice say that it keeps the
  * keys and that they must be replaced at the providers.
  * A creation refused for a missing fresh sign-in shows the step-up form of the library. Of several connected apps with one name,
@@ -38,7 +40,7 @@ import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-h
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subscription } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcIconCommandDirective, KcTimestampPipe, LoadedResource, statusOf } from '../../core';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
@@ -60,6 +62,7 @@ import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved
 const CODE_SHOWN_MS = 10 * 60 * 1000;
 const COPIED_RESET_MS = 2000;
 const REVOKED_KEY = 'app-link.clients.revoked';
+const SIGN_IN_FAILED_KEY = 'app-link.clients.sign-in-failed';
 
 const REVOKE_DIALOG = { titleKey: 'app-link.clients.revoke-title', confirmKey: 'app-link.clients.revoke' };
 const REVOKE_MESSAGE_KEY = 'app-link.clients.revoke-message';
@@ -107,6 +110,8 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly busy = signal(false);
   private readonly creating = signal(false);
   protected readonly sharesSettings = signal(true);
+  protected readonly sharesSignIn = signal(false);
+  protected readonly signIns = signal<ReadonlyMap<string, boolean>>(new Map());
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keysKeptBy = signal<string | null>(null);
   protected readonly canCreate = computed(() => {
@@ -141,6 +146,12 @@ export class KcAppLinkClientsCardComponent implements OnInit {
         untracked(() => this.forgetCode());
       }
     });
+    effect((onCleanup) => {
+      const list = this.list();
+      if (list === null) return;
+      const read = untracked(() => this.readSignIns(list));
+      onCleanup(() => read?.unsubscribe());
+    });
     this.destroyRef.onDestroy(() => {
       this.forgetCode();
       this.clearCopiedTimer();
@@ -163,13 +174,11 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.stepUp.close();
     this.forgetCode();
     this.creating.set(true);
+    const withSignIn = this.list()?.offersSignIn === true && this.sharesSignIn();
     this.api
       .createCode([...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])])
       .pipe(
-        finalize(() => {
-          this.busy.set(false);
-          this.creating.set(false);
-        }),
+        finalize(() => this.creating.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -177,9 +186,15 @@ export class KcAppLinkClientsCardComponent implements OnInit {
           this.createdCode.set(created);
           this.focus('#kc-app-link-code');
           this.codeTimer = setTimeout(() => this.forgetCode(), CODE_SHOWN_MS);
-          this.clientList.load();
+          if (withSignIn) {
+            this.giveSignIn(created.id);
+          } else {
+            this.busy.set(false);
+            this.clientList.load();
+          }
         },
         error: (error: unknown) => {
+          this.busy.set(false);
           this.showFailure(error);
           this.clientList.load();
         },
@@ -245,6 +260,63 @@ export class KcAppLinkClientsCardComponent implements OnInit {
           this.clientList.load();
         },
       });
+  }
+
+  protected changeSignIn(client: AppLinkClient, box: HTMLInputElement): void {
+    if (this.busy()) {
+      box.checked = !box.checked;
+      return;
+    }
+    const wanted = box.checked;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.stepUp.close();
+    this.api
+      .setSignIn(client.id, wanted)
+      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.clientList.load(),
+        error: (error: unknown) => {
+          box.checked = !wanted;
+          if (statusOf(error) === HttpStatus.NOT_FOUND) {
+            this.errorKey.set(APP_LINK_CLIENT_GONE_KEY);
+          } else {
+            this.showFailure(error);
+          }
+          this.clientList.load();
+        },
+      });
+  }
+
+  private giveSignIn(clientId: string): void {
+    this.api
+      .setSignIn(clientId, true)
+      .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.clientList.load(),
+        error: (error: unknown) => {
+          this.showFailure(error);
+          this.errorKey.set(SIGN_IN_FAILED_KEY);
+          this.clientList.load();
+        },
+      });
+  }
+
+  private readSignIns(list: AppLinkClientList): Subscription | null {
+    const open = list.offersSignIn ? list.clients.filter((client) => client.state !== 'Revoked') : [];
+    if (open.length === 0) {
+      this.signIns.set(new Map());
+      return null;
+    }
+    const reads = open.map((client) =>
+      this.api.signIn(client.id).pipe(
+        catchError(() => of(null)),
+        map((allowed) => [client.id, allowed] as const),
+      ),
+    );
+    return forkJoin(reads).subscribe((answers) =>
+      this.signIns.set(new Map(answers.filter((answer): answer is readonly [string, boolean] => answer[1] !== null))),
+    );
   }
 
   protected revoke(client: AppLinkClient): void {

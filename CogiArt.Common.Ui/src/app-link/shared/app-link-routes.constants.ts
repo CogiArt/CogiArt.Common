@@ -20,3 +20,5 @@ export const APP_LINK_BASE_SECTIONS: readonly string[] = ['ai-providers'];
 export const appLinkClientRoute = (clientId: string): string => `${AppLinkRoutes.CLIENTS}/${encodeURIComponent(clientId)}`;
 
 export const appLinkSharedSettingsRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/shared-settings`;
+
+export const appLinkSignInRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/sign-in`;

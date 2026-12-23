@@ -98,5 +98,6 @@ export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
       sharedSections: textsOf(client['sharedSections']),
     })),
     offeredSharedSections: textsOf(list['offeredSharedSections']),
+    offersSignIn: list['offersSignIn'] === true,
   };
 }

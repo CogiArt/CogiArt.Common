@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
@@ -14,6 +15,7 @@ using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -50,6 +52,7 @@ public sealed class SignInSourceAuthTests
             },
             map: app =>
             {
+                app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
                 app.MapCogiArtCommonSignInSource((_, _) => { });
                 app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
             });
@@ -210,6 +213,57 @@ public sealed class SignInSourceAuthTests
 
         (await _link.StatusAsync(Guid.NewGuid())).SinceSignOutEverywhere.ShouldNotBeNull()
             .ShouldBe(TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public async Task The_client_list_says_that_sign_in_is_offered()
+    {
+        using var response = await _host.GetAsync("/" + AppLinkRoutes.Clients, _cookie);
+
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("offersSignIn").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Removing_the_shared_settings_keeps_the_sign_in_right_and_its_yes()
+    {
+        await SetSectionsAsync("ai-providers,profile,sign-in");
+        var (attempt, reference) = await CollectedAsync();
+
+        using var response = await _host.SendAsync(
+            HttpMethod.Delete, "/" + AppLinkRoutes.ClientSharedSettings.Replace("{clientId:guid}", _link.Id.ToString()),
+            cookie: _cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SectionsAsync()).ShouldBe("ai-providers,sign-in");
+        (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Alive);
+    }
+
+    [Test]
+    public async Task Taking_the_right_away_keeps_the_shared_settings()
+    {
+        await SetSectionsAsync("ai-providers,profile,sign-in");
+
+        (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+
+        (await SectionsAsync()).ShouldBe("ai-providers,profile");
+    }
+
+    [Test]
+    public async Task A_right_given_to_a_new_code_holds_after_the_exchange()
+    {
+        using var created = await _host.PostAsync("/" + AppLinkRoutes.Codes, new { sections = new[] { "ai-providers" } }, _cookie);
+        var answer = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = answer.GetProperty("id").GetGuid();
+        using var given = await _host.SendAsync(HttpMethod.Put, RightRoute(id), cookie: _cookie);
+        given.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var (request, keyPair) = LinkedAppProbe.Request(AppLinkCode.Parse(answer.GetProperty("code").GetString()!)!);
+        keyPair.Dispose();
+        using var exchanged = await _host.App.GetTestClient().PostAsJsonAsync("/" + AppLinkRoutes.Exchange, request);
+        using var read = await _host.GetAsync(RightRoute(id), _cookie);
+
+        exchanged.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("allowed").GetBoolean().ShouldBeTrue();
     }
 
     private static string RightRoute(Guid linkId) => $"/api/app-link/clients/{linkId}/sign-in";
