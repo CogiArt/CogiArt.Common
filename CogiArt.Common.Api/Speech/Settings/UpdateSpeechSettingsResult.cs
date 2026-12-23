@@ -8,4 +8,10 @@ public enum UpdateSpeechSettingsResult
     ReplyVoiceNotAllowed = 1,
     RecognitionModelNotAllowed = 2,
     ManagedElsewhere = 3,
+    /// <summary>A cloud model was chosen with another host than it has now, or with none.</summary>
+    CloudHostChanged = 4,
+    /// <summary>A session opened with a recovery code may not agree to a cloud service.</summary>
+    CloudConsentRestricted = 5,
+    /// <summary>Stored, and the owner agreed to a cloud service with it.</summary>
+    UpdatedAndCloudAgreed = 6,
 }

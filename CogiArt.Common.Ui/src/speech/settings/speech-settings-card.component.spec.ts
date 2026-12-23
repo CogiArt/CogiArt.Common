@@ -134,6 +134,43 @@ describe('SpeechSettingsCardComponent', () => {
       await settle(fixture);
     });
 
+    it('name the host of a cloud model where it is chosen, and send it with the choice', async () => {
+      const cloudModelHosts = [{ model: 'cloud-groq', host: 'api.groq.example.com' }] as const;
+      await create({ ...LOCAL, engine: 'None', localModelsAvailable: false, usableCloudModels: ['cloud-groq'], cloudModelHosts });
+      expect(field('kc-speech-use-cloud-groq').textContent).toContain('api.groq.example.com');
+
+      field<HTMLButtonElement>('kc-speech-use-cloud-groq').click();
+      await settle(fixture);
+
+      const sent = put();
+      expect(sent.request.body).toEqual({ engine: 'LocalStt', recognitionModel: 'cloud-groq', recognitionHost: 'api.groq.example.com' });
+      await answerSave(sent, { status: 409, statusText: 'Conflict' });
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, localModelsAvailable: false });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+      expect(host.querySelector('#kc-speech-error')?.textContent).toContain('is no longer the one shown');
+    });
+
+    it('name the host in the list of models and send it from there', async () => {
+      await create({ ...LOCAL, usableCloudModels: ['cloud-groq'], cloudModelHosts: [{ model: 'cloud-groq', host: 'api.groq.example.com' }] });
+      const select = field<HTMLSelectElement>('kc-speech-model');
+      expect(select.querySelector('option[value="cloud-groq"]')?.textContent).toContain('api.groq.example.com');
+
+      select.value = 'cloud-groq';
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+
+      expect(put().request.body).toEqual({ engine: 'LocalStt', recognitionModel: 'cloud-groq', recognitionHost: 'api.groq.example.com' });
+    });
+
+    it('offer no second button beside an open question', async () => {
+      const cloudQuestions = [{ kind: 'recognition', service: 'Groq', host: 'api.groq.example.com' }] as const;
+      await create({ ...LOCAL, engine: 'None', localModelsAvailable: false, usableCloudModels: ['cloud-groq'], cloudQuestions });
+
+      expect(field('kc-speech-cloud-recognition')).not.toBeNull();
+      expect(field('kc-speech-choose-cloud')).toBeNull();
+    });
+
     it('are shown read-only with the pause of the source', async () => {
       await create({ ...LOCAL, managed: true, pauseMs: 900 });
 

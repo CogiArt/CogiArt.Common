@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Speech.Status;
@@ -179,15 +180,32 @@ public static class SpeechEndpoints
             return refusal!;
         }
 
-        return await service.UpdateAsync(input, cancellationToken) switch
+        var http = request.HttpContext;
+        var result = await service.UpdateAsync(input, OwnerSessionFeature.Of(http) is not { RecoveryRestricted: true }, cancellationToken);
+        if (result == UpdateSpeechSettingsResult.UpdatedAndCloudAgreed)
         {
-            UpdateSpeechSettingsResult.Updated => Results.NoContent(),
+            await CloudConsentLog.RecordAsync(http);
+            Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", SpeechCloudKinds.Recognition, input.RecognitionHost);
+        }
+
+        return result switch
+        {
+            UpdateSpeechSettingsResult.Updated or UpdateSpeechSettingsResult.UpdatedAndCloudAgreed => Results.NoContent(),
+            UpdateSpeechSettingsResult.CloudHostChanged => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: SpeechErrorTexts.CloudHostChangedTitle),
+            UpdateSpeechSettingsResult.CloudConsentRestricted => RecoveryRefused(http),
             UpdateSpeechSettingsResult.ManagedElsewhere => Results.Problem(
                 statusCode: StatusCodes.Status409Conflict, title: SpeechErrorTexts.ManagedElsewhereTitle),
             UpdateSpeechSettingsResult.RecognitionModelNotAllowed =>
                 Refused(SpeechErrorTexts.RecognitionModelKey, SpeechErrorTexts.RecognitionModelNotAllowed),
             _ => Refused(SpeechErrorTexts.ReplyVoiceKey, SpeechErrorTexts.ReplyVoiceNotAllowed),
         };
+    }
+
+    private static IResult RecoveryRefused(HttpContext http)
+    {
+        http.Response.Headers[KcRecoveryRestriction.HeaderName] = KcRecoveryRestriction.HeaderValue;
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> SetSpokenRepliesAsync(

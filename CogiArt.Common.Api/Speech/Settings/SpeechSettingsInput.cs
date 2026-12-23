@@ -13,6 +13,8 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="AiCorrection">Whether the recognised text of the assistant bar is corrected by the default model; null keeps the value that applies</param>
 /// <param name="Cleanup">Whether the recognised German text of the assistant bar is cleaned by the local cleanup service; null keeps the value that applies</param>
 /// <param name="RecognitionModel">The model that turns speech into text, one of <see cref="SpeechModelIds.RecognitionChoices"/>; null keeps the model that applies</param>
+/// <param name="RecognitionHost">The host shown for a cloud model being chosen (<c>cloudModelHosts</c>); a choice with another or none is refused
+/// with 409</param>
 public sealed class SpeechSettingsInput
 {
     [Required]
@@ -33,4 +35,7 @@ public sealed class SpeechSettingsInput
 
     [MaxLength(SpeechFieldLimits.RecognitionModelLength)]
     public string? RecognitionModel { get; set; }
+
+    [MaxLength(SpeechFieldLimits.HostLength)]
+    public string? RecognitionHost { get; set; }
 }

@@ -737,6 +737,20 @@ public class AppLinkLinkedTests
         Unprotect(provider).ShouldBe(ApiKey);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_cloud_consents_of_this_device_survive_a_real_disconnect_and_an_adoption(bool adopt)
+    {
+        await ConnectAndApplyAsync();
+        var chosen = (await ProvidersAsync()).Single();
+        await WriteConsentAsync();
+
+        using var response = adopt ? await AdoptAsync((chosen.ProviderId, chosen.BaseUrl!)) : await _linked.DeleteAsync(AppLinkRoutes.Source);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ReadConsentAsync()).ShouldNotBeNull();
+    }
+
     [Test]
     public async Task Disconnecting_signs_off_at_the_source()
     {
@@ -1116,6 +1130,21 @@ public class AppLinkLinkedTests
         await store.ClearAsync(CancellationToken.None);
 
         (await store.ReadLocalAsync(AppLinkLocalSections.SpeechCloudConsent, CancellationToken.None)).ShouldBe(new byte[] { 1, 2 });
+    }
+
+    private async Task WriteConsentAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>().SaveAsync(
+            new AppLinkSharedSection { Section = AppLinkLocalSections.SpeechCloudConsent, State = AppLinkSharedSectionState.Held, Content = [1, 2] },
+            CancellationToken.None);
+    }
+
+    private async Task<byte[]?> ReadConsentAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>()
+            .ReadLocalAsync(AppLinkLocalSections.SpeechCloudConsent, CancellationToken.None);
     }
 
     private async Task<string> CreateCodeAsync()

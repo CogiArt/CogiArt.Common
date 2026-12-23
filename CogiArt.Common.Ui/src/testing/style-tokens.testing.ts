@@ -39,7 +39,7 @@ export const GLOBAL_CUSTOM_PROPERTY_FILES: readonly string[] = [
   'src/core/styles/standard-styles/standard-bootstrap-accents.scss',
 ];
 
-// Third-party rules copied unchanged; font-awesome-rules are checked against the installed package instead.
+// Third-party rules copied unchanged; the icon rules are checked against the installed package instead.
 export const COPIED_STYLE_FILES: readonly string[] = ['src/core/styles/standard-styles/kc-icons.scss'];
 
 export const FOREIGN_CUSTOM_PROPERTIES: readonly ForeignCustomProperty[] = [];

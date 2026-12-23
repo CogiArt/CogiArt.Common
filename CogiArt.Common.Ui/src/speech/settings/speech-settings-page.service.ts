@@ -30,6 +30,7 @@ import { DataSpeechService } from '../shared/data-speech.service';
 import { SpeechSettingsRevisionService } from './speech-settings-revision.service';
 
 const CLOUD_CONSENT_OUTDATED_KEY = 'settings.speech.cloud-consent.outdated';
+const CLOUD_HOST_CHANGED_KEY = 'settings.speech.cloud-host-changed';
 
 @Injectable()
 export class SpeechSettingsPageService {
@@ -68,18 +69,23 @@ export class SpeechSettingsPageService {
   }
 
   save(request: UpdateSpeechSettingsRequest): Observable<WriteResult> {
-    return this.written(this.api.updateSettings(request));
+    const write = this.api.updateSettings(request);
+    if (request.recognitionHost === undefined) return this.written(write);
+    return this.written(write, () => this.hostOutdated(CLOUD_HOST_CHANGED_KEY));
   }
 
   agree(question: SpeechCloudQuestion): Observable<WriteResult> {
-    return this.written(this.api.agreeToCloud(question), () => {
-      this.load();
-      return CLOUD_CONSENT_OUTDATED_KEY;
-    });
+    return this.written(this.api.agreeToCloud(question), () => this.hostOutdated(CLOUD_CONSENT_OUTDATED_KEY));
   }
 
   withdraw(question: SpeechCloudQuestion): Observable<WriteResult> {
     return this.written(this.api.withdrawCloud(question));
+  }
+
+  // The address moved since it was shown: show the present one with the text.
+  private hostOutdated(key: string): string {
+    this.load();
+    return key;
   }
 
   /** @param conflict - Text for a 409 of this write; the save route names its own reason */

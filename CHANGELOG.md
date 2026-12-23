@@ -12,9 +12,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - `GET api/speech/status`: without a local service the reason is `NoLocalService` while nothing is chosen and `NotConfigured` once the owner switched speech off; `cloudConsentNeeded` is true only when the recognition waits.
 - Existing linked apps: cloud correction stops until the owner agrees to its provider and host.
 - `CloudSpeechProviders.EffectiveRecognitionModelAsync` is removed.
-- Font Awesome writes no style element any more (`autoAddCss` off); its rules are part of `kc-global.scss` and `kc-adopt.scss`. An app that does not load `kc-global.scss` must load them itself.
+- Font Awesome writes no style element any more (`autoAddCss` off): `kc-global.scss` and `kc-adopt.scss` carry the icon rules themselves (`kc-icons.scss`, copied from Font Awesome, no package path). An app that loads neither must load the rules itself.
 - The file button follows the theme.
-- `kc-global.scss` and `kc-adopt.scss` carry the icon rules themselves (`kc-icons.scss`, copied from Font Awesome); no package path is needed.
 - A fake of `SpeechInputController` in an app's tests needs `consentNeeded`.
 
 ## Unreleased (cloud use: provider and host, nothing by itself)
@@ -29,7 +28,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - The bar says on the microphone that speech input needs the owner's permission and leads to the settings; the card shows the host, takes consent back and offers the cloud services where there is no local one.
 - Where the own choice goes to the same cloud provider and nobody agreed to its host, speech is off (also after taking consent back). Consents are kept over a disconnect. Hosts and addresses shown for a confirmation are in their ASCII form (`KcDisplayHost`, `kcDisplayAddress`). Disconnecting does not adopt a cloud model nobody agreed to.
 - `IAppLinkSharedSectionStore` has `ReadLocalAsync`; `ClearAsync` keeps the local sections.
-- An own cloud recognition choice is bound to the provider and its host. In an app linked to a source, another host (a background sync can change it) switches speech off until the owner agrees; existing own cloud choices are asked once.
+- An own cloud recognition choice is bound to the provider and its host wherever the app has the app-link store (`AddCogiArtCommonAppLinkLinked`), connected or not: **an existing own cloud choice is off after raising the version until the owner agrees once**, and again after its address moves (a background sync can do that).
+- Choosing a cloud model is that agreement: `GET api/speech/settings` names `cloudModelHosts`, and a `PUT` that chooses a cloud model (another one than stored, or with which speech is switched on again) sends `recognitionHost`; another or no host is a 409, a session opened with a recovery code gets 403 for a new one, and it is one sign-in log row. Saving anything else answers no open question.
+- While an own choice waits, `GET api/speech/settings` still shows it as stored; `status` says `cloudConsentNeeded`.
+- An agreement holds for the same provider and host also when another source shares it.
+- Adopting keeps an own cloud choice the owner agreed to.
 - `ISpeechCorrectionModel.CloudService` is now a `SpeechCloudService(Name, Host)`.
 
 ## Unreleased (hand-over)

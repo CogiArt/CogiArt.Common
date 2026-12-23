@@ -48,10 +48,14 @@ public sealed class SpeechSettingsService(
 {
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
     {
-        var stored = await repository.FindAsync(cancellationToken);
         var fromSource = await shared.ReadAsync(cancellationToken);
+        // The own choice is shown as stored also while it waits for consent: saving something else must not write "off" over it.
+        var stored = fromSource is null && consent is not null
+            ? await consent.StoredChoiceAsync(cancellationToken)
+            : await repository.FindAsync(cancellationToken);
         var settings = target.Resolve(stored);
         var verdict = consent is null ? null : await consent.VerdictAsync(cancellationToken);
+        var usable = await cloudProviders.ListUsableAsync(cancellationToken);
         return new SpeechSettingsSummary(
             settings.Engine,
             settings.SpokenReplies,
@@ -61,7 +65,7 @@ public sealed class SpeechSettingsService(
             await CleanupServiceAsync(cancellationToken),
             slowness.OftenSlow,
             settings.RecognitionModel,
-            await cloudProviders.ListUsableAsync(cancellationToken),
+            usable,
             target.LocalAvailable,
             options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged,
             stored?.SpeechPauseMs,
@@ -69,11 +73,18 @@ public sealed class SpeechSettingsService(
             fromSource is not null && shared.LocalServiceMissing(fromSource),
             options.Value.Speech.SettingsOnly,
             verdict?.Questions is { Count: > 0 } questions ? questions : null,
-            verdict?.Agreed is { Count: > 0 } agreed ? agreed : null);
+            verdict?.Agreed is { Count: > 0 } agreed ? agreed : null,
+            fromSource is null ? await HostsAsync(usable, cancellationToken) : null);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
-    public async Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
+    /// <summary>For code of the app itself; a request passes what its session may.</summary>
+    public Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
+        UpdateAsync(input, true, cancellationToken);
+
+    /// <param name="mayAgree">False for a session that may not agree to a cloud service (opened with a recovery code)</param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    public async Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, bool mayAgree, CancellationToken cancellationToken)
     {
         if (await shared.ReadAsync(cancellationToken) is not null)
         {
@@ -90,13 +101,28 @@ public sealed class SpeechSettingsService(
             return UpdateSpeechSettingsResult.RecognitionModelNotAllowed;
         }
 
+        var agreement = await ChosenCloudModelAsync(input, cancellationToken);
+        var agreesAnew = false;
+        if (agreement is { } choice)
+        {
+            if (!string.Equals(choice.Host, input.RecognitionHost, StringComparison.Ordinal))
+            {
+                return UpdateSpeechSettingsResult.CloudHostChanged;
+            }
+
+            agreesAnew = !await consent!.IsAllowedAsync(choice.Model, cancellationToken);
+            if (agreesAnew && !mayAgree)
+            {
+                return UpdateSpeechSettingsResult.CloudConsentRestricted;
+            }
+        }
+
         await repository.SaveAsync(
             input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, input.Cleanup, input.RecognitionModel,
             time.GetUtcNow().UtcDateTime, cancellationToken);
-        // The owner's explicit choice is the permission for this provider at its present host; no other write records one.
-        if (input.RecognitionModel is { } chosen && consent is not null)
+        if (agreesAnew)
         {
-            await consent.RememberAsync(chosen, cancellationToken);
+            await consent!.RememberAsync(agreement!.Model, cancellationToken);
         }
 
         if (input.PauseMs is { } pauseMs)
@@ -105,7 +131,47 @@ public sealed class SpeechSettingsService(
         }
 
         installTrigger.Request();
-        return UpdateSpeechSettingsResult.Updated;
+        return agreesAnew ? UpdateSpeechSettingsResult.UpdatedAndCloudAgreed : UpdateSpeechSettingsResult.Updated;
+    }
+
+    /// <summary>
+    /// The cloud model this change chooses: another one than stored, or the one with which speech is switched on again. Saving the form
+    /// with the model already in use chooses nothing, so an open question stays open.
+    /// </summary>
+    private async Task<SpeechCloudModelHost?> ChosenCloudModelAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
+    {
+        if (consent is null || input.RecognitionModel is not { } model || input.Engine == SpeechEngine.None)
+        {
+            return null;
+        }
+
+        var previous = await consent.StoredChoiceAsync(cancellationToken);
+        if (previous is not null && previous.Engine != SpeechEngine.None
+            && string.Equals(target.Resolve(previous).RecognitionModel, model, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return await consent.HostOfAsync(model, cancellationToken) is { } host ? new SpeechCloudModelHost(model, host) : null;
+    }
+
+    private async Task<IReadOnlyList<SpeechCloudModelHost>?> HostsAsync(IReadOnlyList<string> models, CancellationToken cancellationToken)
+    {
+        if (consent is null)
+        {
+            return null;
+        }
+
+        var hosts = new List<SpeechCloudModelHost>();
+        foreach (var model in models)
+        {
+            if (await consent.HostOfAsync(model, cancellationToken) is { } host)
+            {
+                hosts.Add(new SpeechCloudModelHost(model, host));
+            }
+        }
+
+        return hosts.Count > 0 ? hosts : null;
     }
 
     private async Task<SpeechCleanupServiceState> CleanupServiceAsync(CancellationToken cancellationToken)

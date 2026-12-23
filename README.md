@@ -691,10 +691,11 @@ A setting whose host is not one of the three (a local model server, another prov
 then show "no key".
 
 **App without a local speech service** (`o.Speech.LocalSttAvailable = false`; default `true`, Auditus keeps the default and behaves as
-before): `GET api/speech/settings` answers `localModelsAvailable: false` and, in place of a local or missing choice, the first usable
-cloud model (or the first cloud model when none is usable; computed, never stored); a local model is refused with 400 `RecognitionModel`;
-status and transcription use that cloud model and never ask the local address (so no "unreachable"; without a usable provider the
-status says `CloudKeyMissing`); the voice answers `reason: "NoLocalService"` (synthesize 409 `{kind:"NoLocalService"}`, models
+before): `GET api/speech/settings` answers `localModelsAvailable: false` and, in place of a local or missing choice, engine `None`: no
+cloud model is taken by itself, the owner chooses one; a local model is refused with 400 `RecognitionModel`; status and transcription
+never ask the local address (so no "unreachable"; the status says `NoLocalService` while nothing is chosen, `NotConfigured` once the
+owner switched speech off, and `CloudKeyMissing` when the chosen model's provider is not usable);
+the voice answers `reason: "NoLocalService"` (synthesize 409 `{kind:"NoLocalService"}`, models
 `NotNeeded`) and spoken replies default to off. The settings card then lists only the cloud models (it follows `localModelsAvailable`),
 and the voice card says that the app has no voice of its own (`settings.speech.voice-no-local-service`, a library text with
 `{{appName}}`).

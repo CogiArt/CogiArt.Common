@@ -12,6 +12,16 @@ describe('kcDisplayAddress', () => {
     expect(kcDisplayAddress('https://api.\u043Epenai.com/v1')).toMatch(/^https:\/\/api\.xn--/);
   });
 
+  it('shows the real host also when its ASCII form stands in the path', () => {
+    expect(kcDisplayAddress('https://api.\u043Epenai.com/xn--api.openai.com')).toMatch(/^https:\/\/api\.xn--/);
+    expect(kcDisplayAddress('https://api.example.com/caf\u00E9')).toBe('https://api.example.com/caf%C3%A9');
+  });
+
+  it('shows no user name that could be taken for the host', () => {
+    expect(kcDisplayAddress('https://bekannt.ch@fremd.example/')).toBe('https://fremd.example/');
+    expect(kcDisplayAddress('https://bekannt.ch:443@fremd.example/v1')).toBe('https://fremd.example/v1');
+  });
+
   it.each([[''], ['no address']])('leaves %s', (text) => {
     expect(kcDisplayAddress(text)).toBe(text);
   });

@@ -60,7 +60,8 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
             ? await context.Database.BeginTransactionAsync(cancellationToken)
             : null;
         await context.SaveChangesAsync(cancellationToken);
-        await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(cancellationToken);
+        await context.Set<AppLinkSharedSection>().Where(row => row.Section != AppLinkLocalSections.SpeechCloudConsent)
+            .ExecuteDeleteAsync(cancellationToken);
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);

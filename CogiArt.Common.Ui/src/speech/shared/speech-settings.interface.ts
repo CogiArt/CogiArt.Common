@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { RecognitionModelId } from './recognition-model.type';
+import { SpeechCloudModelHost } from './speech-cloud-model-host.interface';
 import { SpeechCloudQuestion } from './speech-cloud-question.interface';
 import { SpeechCleanupServiceStateName } from './speech-cleanup-service-state.type';
 import { SpeechEngineName } from './speech-engine.type';
@@ -24,4 +25,6 @@ export interface SpeechSettings {
   readonly settingsOnly?: boolean;
   readonly cloudQuestions?: readonly SpeechCloudQuestion[];
   readonly cloudAgreed?: readonly SpeechCloudQuestion[];
+  /** Given where choosing a cloud model is an agreement; a choice then carries the host. */
+  readonly cloudModelHosts?: readonly SpeechCloudModelHost[];
 }

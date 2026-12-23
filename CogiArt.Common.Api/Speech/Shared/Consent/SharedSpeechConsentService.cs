@@ -26,6 +26,15 @@ public sealed class SharedSpeechConsentService(ISpeechSettingsRepository own, Sh
         return new SpeechCloudVerdict(verdict.Questions, verdict.Agreed);
     }
 
+    /// <summary>The app's own row as stored, also while its cloud choice waits.</summary>
+    public Task<SpeechSetting?> StoredChoiceAsync(CancellationToken cancellationToken) => own.FindAsync(cancellationToken);
+
+    public Task<string?> HostOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
+        gate.HostOfAsync(recognitionModel, cancellationToken);
+
+    public Task<bool> IsAllowedAsync(string recognitionModel, CancellationToken cancellationToken) =>
+        gate.IsAllowedAsync(recognitionModel, cancellationToken);
+
     /// <summary>Records the host of a recognition model the owner chose here.</summary>
     public Task RememberAsync(string recognitionModel, CancellationToken cancellationToken) =>
         gate.RememberAsync(recognitionModel, cancellationToken);

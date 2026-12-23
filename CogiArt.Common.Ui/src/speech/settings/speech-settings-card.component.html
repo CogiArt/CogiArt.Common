@@ -67,6 +67,9 @@
         @for (model of usableCloudModels(); track model.id) {
           <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy()" (click)="onUseCloud(model.id)">
             {{ 'settings.speech.choose-cloud.use' | translate: { service: model.name } }}
+            @if (cloudHosts().get(model.id); as host) {
+              <span class="cloud-host">{{ host }}</span>
+            }
           </button>
         } @empty {
           <p>{{ 'settings.speech.choose-cloud.no-key' | translate }}</p>
@@ -126,7 +129,7 @@
               @for (model of cloudModels; track model.id) {
                 @let usable = stored.usableCloudModels.includes(model.id);
                 <option [value]="model.id" [selected]="stored.recognitionModel === model.id" [disabled]="!usable">
-                  {{ model.name }}{{ usable ? '' : ' – ' + ('settings.speech.model-no-key' | translate) }}
+                  {{ model.name }}{{ cloudHosts().has(model.id) ? ' – ' + cloudHosts().get(model.id) : '' }}{{ usable ? '' : ' – ' + ('settings.speech.model-no-key' | translate) }}
                 </option>
               }
             </optgroup>

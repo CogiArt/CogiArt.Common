@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
@@ -222,6 +223,34 @@ public class SharedSpeechConsentTests
 
         (await OwnAsync()).Engine.ShouldBe(SpeechEngine.LocalStt);
         (await Pending()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Adopting_keeps_an_own_cloud_choice_the_owner_allowed_while_the_source_waits()
+    {
+        await ChooseAsync(Second.Id);
+        Share(First.Id);
+
+        await AdoptAsync();
+
+        _own.Stored!.RecognitionModel.ShouldBe(Second.Id);
+    }
+
+    [Test]
+    public async Task Adopting_takes_no_cloud_model_nobody_allowed()
+    {
+        _own.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, RecognitionModel = Second.Id };
+        Share(First.Id);
+
+        await AdoptAsync();
+
+        _own.Stored!.RecognitionModel.ShouldBe(SpeechModelIds.Recognition);
+    }
+
+    private Task AdoptAsync()
+    {
+        var reader = new SharedSpeechReader(_content, TestSpeechTarget.Create());
+        return new AppLinkSharedAdopter(_content, TimeProvider.System, reader, Repository(), consent: Consents()).CopyAsync(CancellationToken.None);
     }
 
     // What the settings service does when the owner chooses.

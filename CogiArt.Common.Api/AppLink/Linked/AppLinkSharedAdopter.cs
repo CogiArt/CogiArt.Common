@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
@@ -50,8 +49,7 @@ public sealed class AppLinkSharedAdopter(
         var effective = await speechSettings.FindAsync(cancellationToken);
         var model = effective?.RecognitionModel ?? shared.RecognitionModel;
         // A cloud model nobody agreed to does not become the own choice.
-        if (CloudSpeechModels.Find(model) is not null && consent is not null
-            && (await consent.VerdictAsync(cancellationToken))?.Agreed.Any(agreed => agreed.Kind == SpeechCloudKinds.Recognition) != true)
+        if (consent is not null && !await consent.IsAllowedAsync(model, cancellationToken))
         {
             model = SpeechModelIds.Recognition;
         }

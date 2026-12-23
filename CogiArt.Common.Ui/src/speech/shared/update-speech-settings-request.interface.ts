@@ -11,4 +11,5 @@ export interface UpdateSpeechSettingsRequest {
   readonly cleanup?: boolean;
   readonly recognitionModel?: RecognitionModelId;
   readonly pauseMs?: number;
+  readonly recognitionHost?: string;
 }

@@ -79,10 +79,14 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected readonly cloudMustBeChosen = computed(() => {
     const stored = this.page.settings();
-    return stored !== null && stored.managed !== true && stored.localModelsAvailable === false && stored.engine === SpeechEngine.NONE;
+    return stored !== null && stored.managed !== true && stored.localModelsAvailable === false && stored.engine === SpeechEngine.NONE && (stored.cloudQuestions?.length ?? 0) === 0;
   });
   protected readonly usableCloudModels = computed(() =>
     CLOUD_RECOGNITION_MODELS.filter((model) => this.page.settings()?.usableCloudModels.includes(model.id)),
+  );
+
+  protected readonly cloudHosts = computed(
+    () => new Map<string, string>(this.page.settings()?.cloudModelHosts?.map((entry) => [entry.model, entry.host]) ?? []),
   );
 
   constructor() {
@@ -111,7 +115,7 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.recognitionModel ?? RecognitionModel.PARAKEET;
       return;
     }
-    this.save({ engine: stored.engine, recognitionModel }, () => (select.value = stored.recognitionModel));
+    this.save(this.choice(stored.engine, recognitionModel), () => (select.value = stored.recognitionModel));
   }
 
   protected onAiCorrection(input: HTMLInputElement): void {
@@ -158,8 +162,13 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected onUseCloud(recognitionModel: (typeof CLOUD_RECOGNITION_MODELS)[number]['id']): void {
     if (!this.busy()) {
-      this.save({ engine: SpeechEngine.LOCAL_STT, recognitionModel }, () => undefined);
+      this.save(this.choice(SpeechEngine.LOCAL_STT, recognitionModel), () => undefined);
     }
+  }
+
+  private choice(engine: UpdateSpeechSettingsRequest['engine'], recognitionModel: NonNullable<UpdateSpeechSettingsRequest['recognitionModel']>): UpdateSpeechSettingsRequest {
+    const recognitionHost = this.cloudHosts().get(recognitionModel);
+    return recognitionHost === undefined ? { engine, recognitionModel } : { engine, recognitionModel, recognitionHost };
   }
 
   private save(request: UpdateSpeechSettingsRequest, revert: () => void): void {
