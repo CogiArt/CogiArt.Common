@@ -5,7 +5,7 @@
  * (signed out) or the settings page with a sign-out button (signed in); a load that failed shows its text and a retry. Each time the
  * owner is signed in, the server preferences load again (the first load at start may have met a 401). The address ?page=bar-gallery shows only the bar gallery page (no session, no server call); it is the page of the screenshot gate npm run bar-gallery. ?page=frame shows only the
  * app frame page the same way; it is the page of npm run frame-gallery. ?page=app-link shows only the two AppLink cards with fake data, ?page=sections only the section outline with a stand-in host.
- * ?page=house-bar is the hidden page of a house: it starts answering the shell with a session and leaves its address without one.
+ * ?page=house-bar is the hidden page of a house: it starts answering the client with a session and leaves its address without one.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';

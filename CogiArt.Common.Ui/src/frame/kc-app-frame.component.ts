@@ -226,9 +226,8 @@ export class KcAppFrameComponent {
     });
     const notifier = inject(KC_NOTIFIER, { optional: true });
     const forget = this.bridge.onMessage((message) => {
-      if (!this.inHouse()) return;
       if (message.type === KcShellMessageType.OPEN_RESULT && message.role === KC_SHELL_HOME) notifier?.error(HOUSE_FAILED_KEY);
-      if (message.type !== KcShellMessageType.NAV_OPEN) return;
+      if (message.type !== KcShellMessageType.NAV_OPEN || !this.inHouse()) return;
       const page = this.pages().find((entry) => entry.id === message.id && entry.symbol !== undefined);
       if (page !== undefined) void this.router.navigateByUrl(page.path);
     });

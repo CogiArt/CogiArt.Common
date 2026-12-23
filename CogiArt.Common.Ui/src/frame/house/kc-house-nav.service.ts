@@ -8,7 +8,7 @@
  * @param openHouse - Opens the house at its settings or profile
  * @param openFrontItem - In the house: back to a page of the front app
  */
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable } from '@angular/core';
 import {
   KC_SECTION_OPEN_PAGE_PARAM,
   KC_SECTION_OPEN_PATH,
@@ -19,7 +19,6 @@ import {
   KC_SHELL_NAV_OPEN_PATH,
   kcShellNavAddress,
   KcShellBridgeService,
-  KcShellMessageType,
   KcShellNavItem,
 } from '../../core';
 import { KcHouseFront } from './kc-house-front.interface';
@@ -27,18 +26,12 @@ import { KcHouseFront } from './kc-house-front.interface';
 @Injectable({ providedIn: 'root' })
 export class KcHouseNavService {
   private readonly bridge = inject(KcShellBridgeService);
-  private readonly frontValue = signal<KcHouseFront | null>(null);
   private reported: string | null = null;
 
-  readonly front = this.frontValue.asReadonly();
-
-  constructor() {
-    this.bridge.onMessage((message) => {
-      if (message.type !== KcShellMessageType.NAV) return;
-      const { role, page, items } = message;
-      this.frontValue.set({ role, page, items });
-    });
-  }
+  readonly front = computed<KcHouseFront | null>(() => {
+    const nav = this.bridge.nav();
+    return nav === null ? null : { role: nav.role, page: nav.page, items: nav.items };
+  });
 
   report(items: readonly KcShellNavItem[]): void {
     const address = kcShellNavAddress(items);

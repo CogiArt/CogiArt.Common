@@ -46,10 +46,12 @@ export class KcShellBridgeService {
   private announced = false;
   private readonly selfValue = signal<KcShellPlaceName | null>(null);
   private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
+  private readonly navValue = signal<Extract<KcShellMessage, { type: 'nav' }> | null>(null);
 
   readonly listening = this.started.asReadonly();
   readonly self = this.selfValue.asReadonly();
   readonly roles = this.rolesValue.asReadonly();
+  readonly nav = this.navValue.asReadonly();
 
   start(): void {
     const webview = this.webview();
@@ -122,6 +124,7 @@ export class KcShellBridgeService {
       this.selfValue.set(message.self);
       this.rolesValue.set(message.roles);
     }
+    if (message.type === KcShellMessageType.NAV) this.navValue.set(message);
     this.listeners.forEach((listener) => listener(message));
   }
 }

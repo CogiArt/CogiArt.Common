@@ -5,6 +5,7 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { KC_NOTIFIER } from '../../core/kc-tokens';
+import { KcShellBridgeService } from '../../core/shell/kc-shell-bridge.service';
 import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../../testing/kc-translation.testing';
@@ -90,8 +91,20 @@ describe('the frame with a house', () => {
     expect(shell.navigations).toContain('/__shell/open?role=home&page=profile&top=0');
   });
 
-  it('says so when the house cannot be opened', async () => {
-    await setup(withHouse(), { sharedInHouse: true });
+  it('keeps what the shell said before the frame of the house was there', async () => {
+    shell = withHouse();
+    TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: documentWithShell(shell) }] });
+    TestBed.inject(KcShellBridgeService).start();
+
+    shell.post({ kc: 2, type: 'nav', role: 'write', page: 'settings', items: [] });
+
+    expect(TestBed.inject(KcHouseNavService).front()).toEqual({ role: 'write', page: 'settings', items: [] });
+  });
+
+  it('says so when the house cannot be opened, also from a card before the app shares its settings', async () => {
+    await setup(withHouse());
+    TestBed.inject(KcShellBridgeService).start();
+    await settle();
     const notifier = TestBed.inject(KC_NOTIFIER);
 
     shell.post({ kc: 2, type: 'open-result', role: 'home', status: 'failed', reason: 'unavailable' });
