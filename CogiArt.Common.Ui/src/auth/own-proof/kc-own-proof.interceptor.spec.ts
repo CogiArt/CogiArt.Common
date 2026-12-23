@@ -13,6 +13,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { throwError } from 'rxjs';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
+import { SIGNED_OUT, SESSION_URL } from '../shared/auth-test-setup.testing';
+import { SessionStateService } from '../shared/session-state.service';
 import { kcOwnProofInterceptor } from './kc-own-proof.interceptor';
 
 const URL_PATH = '/api/app-link/codes';
@@ -128,6 +130,30 @@ describe('kcOwnProofInterceptor', () => {
     await settle();
     expect(opened).toBe(2);
     controller().expectOne(URL_PATH).flush(null);
+  });
+
+  it('closes the dialog on sign-out and asks no waiting request anything', async () => {
+    let opened = 0;
+    let dismissed = 0;
+    const opener = TestBed.inject(KC_DIALOG_OPENER) as unknown as { open: (...args: unknown[]) => unknown };
+    opener.open = () => {
+      opened += 1;
+      return { result: new Promise(() => undefined), dismiss: () => (dismissed += 1) };
+    };
+    const failures: number[] = [];
+    const post = (body: object) =>
+      http().post(URL_PATH, body).subscribe({ error: (error: HttpErrorResponse) => failures.push(error.status) });
+    post({ first: true });
+    post({ second: true });
+    for (const request of controller().match(URL_PATH)) request.flush(null, { status: 403, statusText: 'no', headers: PROOF_HEADERS });
+    await settle();
+
+    TestBed.inject(SessionStateService).load().subscribe();
+    controller().expectOne(SESSION_URL).flush(SIGNED_OUT);
+    TestBed.tick();
+    await settle();
+
+    expect([opened, dismissed, failures]).toEqual([1, 1, [403, 403]]);
   });
 
   it('gives the error that follows a right proof as it is', async () => {

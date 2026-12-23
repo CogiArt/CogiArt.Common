@@ -48,7 +48,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
       return () => dialog.dismiss();
     });
 
-  const ask = (question: Omit<KcOwnProofQuestion, 'action'>): Observable<KcOwnProof | null> => turns.take(() => open(question));
+  const ask = (question: Omit<KcOwnProofQuestion, 'action'>): Observable<KcOwnProof | null> => turns.take(() => open(question), null);
 
   const handle = (error: unknown, first: unknown): Observable<never> | ReturnType<typeof next> => {
     if (!(error instanceof HttpErrorResponse) || error.headers.get(FRESH_SIGN_IN_HEADER) !== OWN_PROOF_VALUE) {
