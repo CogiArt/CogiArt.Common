@@ -212,6 +212,8 @@ a.kc-frame-logo {
   box-sizing: border-box;
   width: $panel-width;
   max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - #{layout.$header-height} - var(--spaceXl));
+  overflow-y: auto;
   padding: var(--spaceLg) var(--spaceXl);
   border: var(--borderWidthThin) solid var(--cardBorderColor);
   border-radius: var(--radiusMd);
@@ -351,7 +353,22 @@ a.kc-frame-logo {
     gap: var(--spaceSm);
     min-height: layout.$header-height;
     padding: var(--spaceSm) var(--spaceLg);
+    position: relative;
     reading-flow: flex-visual;
+  }
+
+  .kc-frame-bell-box {
+    position: static;
+  }
+
+  .kc-frame-bell-panel {
+    top: calc(var(--spaceSm) + #{$logo-ring} + var(--spaceMd));
+    inset-inline: var(--spaceLg) auto;
+    max-width: calc(100% - 2 * var(--spaceLg));
+  }
+
+  .kc-frame-header:not(:has(.kc-frame-search)) .kc-frame-bell-panel {
+    inset-inline: auto var(--spaceLg);
   }
 
   .kc-frame-logo {

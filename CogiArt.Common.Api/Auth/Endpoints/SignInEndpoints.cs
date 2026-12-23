@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -128,9 +129,15 @@ public static class SignInEndpoints
 
     public static async Task<IResult> SignOutAsync(
         HttpContext context, IOwnerSessionRepository sessions, SignInEventRecorder recorder, TimeProvider time,
-        IOptions<CogiArtCommonOptions> options)
+        IOptions<CogiArtCommonOptions> options, [FromServices] IEnumerable<IOwnerSessionGate> gates)
     {
-        if (await OwnerCookieSession.ReadAsync(context) is { } session
+        var current = await OwnerCookieSession.ReadAsync(context);
+        foreach (var gate in gates)
+        {
+            await gate.SigningOutAsync(context, current, context.RequestAborted);
+        }
+
+        if (current is { } session
             && await sessions.RevokeAsync(session.Id, time.GetUtcNow().UtcDateTime))
         {
             await recorder.RecordAsync(SignInEventKind.SignOut, SignInEventOutcome.Succeeded, null, SignInDeviceReader.Read(context), session.Id);

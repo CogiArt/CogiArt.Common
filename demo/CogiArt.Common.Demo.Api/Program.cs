@@ -23,11 +23,14 @@ using CogiArt.Common.Api.Speech.PostProcess;
 using CogiArt.Common.Demo.Api;
 using CogiArt.Common.Demo.Api.DemoMcp;
 using CogiArt.Common.Demo.Api.DemoMcpClient;
+using CogiArt.Common.Demo.Api.DemoSignIn;
 using CogiArt.Common.Demo.Api.FakeLlm;
 using CogiArt.Common.Demo.Api.FakeStt;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
+// With Demo:SignIn:Role=Source|Linked this host shows only the shared sign-in instead (DemoSignInHost,
+// scripts/demo-sign-in-check.ps1).
 // Demo host of the library: the preferences and the speech area over the database cogiart_common_demo (migrated at start), the
 // supported UI languages from Demo:SupportedUiLanguages and the demo request header on every endpoint that writes (every kind but
 // Read). Speech runs without any real service or key: Demo:Speech points the library at the fake speech service and the fake
@@ -57,6 +60,13 @@ using Microsoft.EntityFrameworkCore;
 // refuses the start), and it starts only with a public origin below example.org or example.com (DemoServerGuard: its fake services answer
 // without a sign-in); there the first setup needs the setup code (Demo:Auth:SetupCodeFile) and an authenticator.
 var builder = WebApplication.CreateBuilder(args);
+
+var signInRole = builder.Configuration.GetValue<DemoSignInRole>(DemoSignInSettings.RoleKey);
+if (signInRole != DemoSignInRole.None)
+{
+    await DemoSignInHost.RunAsync(builder, signInRole);
+    return 0;
+}
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)
     ?? throw new InvalidOperationException($"Connection string '{DemoSettings.ConnectionStringName}' is missing.");
