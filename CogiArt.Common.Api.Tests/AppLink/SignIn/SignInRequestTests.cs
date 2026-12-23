@@ -9,6 +9,9 @@ namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 public class SignInRequestTests
 {
     private const string FragmentSafe = "^[A-Za-z0-9._-]+$";
+    private const string ShellSafe = "^[A-Za-z0-9._~-]+$";
+    private const int ShellRequestLimit = 1024;
+    private const int ShellReleaseLimit = 256;
 
     [Test]
     public void A_request_is_formatted_and_read_as_the_vector()
@@ -33,6 +36,23 @@ public class SignInRequestTests
         text.ShouldMatch(FragmentSafe);
         text.Length.ShouldBeLessThanOrEqualTo(SignInLimits.MaxRequestLength);
         text.ShouldNotContain(SignInVectors.Verifier);
+    }
+
+    [Test]
+    public void Request_and_release_value_stay_within_the_limits_of_the_shell()
+    {
+        foreach (var kind in Enum.GetValues<SignInKind>())
+        {
+            var request = SignInRequest.Create(Guid.NewGuid(), Guid.NewGuid(), SignInVerifier.Create(), kind).Format();
+
+            request.ShouldMatch(ShellSafe);
+            request.Length.ShouldBeLessThanOrEqualTo(ShellRequestLimit);
+        }
+
+        var release = SignInReleaseValue.Create().Format();
+        release.ShouldMatch(ShellSafe);
+        release.Length.ShouldBeLessThanOrEqualTo(ShellReleaseLimit);
+        SignInLimits.MaxRequestLength.ShouldBeLessThanOrEqualTo(ShellRequestLimit);
     }
 
     [Test]

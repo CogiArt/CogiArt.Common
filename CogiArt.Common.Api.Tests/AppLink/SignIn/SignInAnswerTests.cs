@@ -180,14 +180,11 @@ public class SignInAnswerTests
     [Test]
     public void No_label_of_the_link_protocol_is_used_twice()
     {
-        var labels = new[] { typeof(AppLinkProtocol), typeof(SignInProtocol) }
-            .SelectMany(type => type.GetFields(BindingFlags.Public | BindingFlags.Static))
-            .Where(field => field.Name.EndsWith("Label", StringComparison.Ordinal))
-            .Select(field => (string)field.GetRawConstantValue()!)
-            .ToList();
+        var signIn = Labels(typeof(SignInProtocol));
 
-        labels.Count.ShouldBe(8);
-        labels.ShouldBeUnique();
+        signIn.Count.ShouldBe(3);
+        signIn.ShouldBeUnique();
+        signIn.Intersect(Labels(typeof(AppLinkProtocol))).ShouldBeEmpty();
     }
 
     [Test]
@@ -246,6 +243,7 @@ public class SignInAnswerTests
     [TestCase("{\"state\":\"alive\",\"State\":\"alive\",\"sessionReference\":null,\"remainingSeconds\":120,\"secondsSinceSignOutEverywhere\":null}")]
     [TestCase("{\"state\":\"alive\",\"sessionReference\":\"x\",\"remainingSeconds\":120,\"secondsSinceSignOutEverywhere\":null}")]
     [TestCase("{\"state\":\"ended\",\"sessionReference\":null,\"remainingSeconds\":5,\"secondsSinceSignOutEverywhere\":null}")]
+    [TestCase("{\"state\":\"yes\",\"sessionReference\":null," + Nulls + "}")]
     [TestCase("null")]
     [TestCase("not json")]
     public void A_sealed_status_that_breaks_the_format_is_unreadable(string content) =>
@@ -297,6 +295,12 @@ public class SignInAnswerTests
     [TestCase(HttpStatusCode.TooManyRequests, SignInResultKind.Unreadable)]
     public void A_failed_call_is_classified_and_never_a_yes(HttpStatusCode? status, SignInResultKind expected) =>
         SignInResult.FromFailedCall(status).Kind.ShouldBe(expected);
+
+    private static List<string> Labels(Type protocol) =>
+        protocol.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.Name.EndsWith("Label", StringComparison.Ordinal))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
 
     private static SignInAnswerContext Collect(SignInKind kind = SignInKind.Open) =>
         new(SignInVectors.LinkId, kind, SignInVectors.AttemptId, null, Number);

@@ -22,6 +22,10 @@ public static class SignInAnswers
     /// <param name="linkKey">The link key</param>
     /// <param name="context">The question being answered</param>
     /// <param name="result">Alive, ended or revoked</param>
+    /// <exception cref="ArgumentException">
+    /// The other side would not read this answer; in particular alive with less than one whole second left, which the source
+    /// answers as ended.
+    /// </exception>
     public static AppLinkSealedResponse Seal(
         SignInAnswerPurpose purpose, byte[] linkKey, SignInAnswerContext context, SignInResult result)
     {
@@ -37,9 +41,16 @@ public static class SignInAnswers
             throw new ArgumentException("This answer does not fit the question.", nameof(result));
         }
 
-        return AppLinkSealedResponse.From(AppLinkCrypto.Seal(
+        var sealedAnswer = AppLinkCrypto.Seal(
             Key(purpose, linkKey, context), JsonSerializer.SerializeToUtf8Bytes(content, SignInAnswerContent.Json),
-            AssociatedData(context)));
+            AssociatedData(context));
+        return new AppLinkSealedResponse
+        {
+            Version = SignInProtocol.Version,
+            Nonce = Base64Url.EncodeToString(sealedAnswer.Nonce),
+            Cipher = Base64Url.EncodeToString(sealedAnswer.Cipher),
+            Tag = Base64Url.EncodeToString(sealedAnswer.Tag),
+        };
     }
 
     /// <param name="purpose">The answer asked for</param>
@@ -58,7 +69,7 @@ public static class SignInAnswers
         try
         {
             var response = JsonSerializer.Deserialize<AppLinkSealedResponse>(body, AppLinkJson.Options);
-            if (response is null || response.Version != AppLinkProtocol.Version)
+            if (response is null || response.Version != SignInProtocol.Version)
             {
                 return SignInResult.Unreadable;
             }
