@@ -63,6 +63,9 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<ISpeechSettingsRepository>(provider => new SharedSpeechSettingsRepository(
             provider.GetRequiredService<SpeechSettingsRepository<TContext>>(), provider.GetRequiredService<SharedSpeechReader>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionSource, SpeechSectionSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionSource, SpeechGlossarySectionSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, SpeechGlossarySectionConsumer>());
+        services.AddScoped<SharedGlossaryReader>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, SpeechSectionConsumer>());
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
         services.AddScoped<SpeechSettingsService>();

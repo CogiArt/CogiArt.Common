@@ -8,4 +8,6 @@ namespace CogiArt.Common.Api.Speech.Glossary;
 /// </summary>
 /// <param name="BuiltIn">The built-in names, ordered by term; empty when the app has none</param>
 /// <param name="Own">The owner's entries, ordered by term</param>
-public sealed record SpeechGlossarySummary(IReadOnlyList<SpeechGlossaryBuiltInSummary> BuiltIn, IReadOnlyList<SpeechGlossaryEntrySummary> Own);
+/// <param name="Shared">The names taken from a linked app, ordered by term; read only here</param>
+public sealed record SpeechGlossarySummary(IReadOnlyList<SpeechGlossaryBuiltInSummary> BuiltIn, IReadOnlyList<SpeechGlossaryEntrySummary> Own,
+    IReadOnlyList<SpeechGlossaryBuiltInSummary> Shared);

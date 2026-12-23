@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Correction;
@@ -136,5 +138,6 @@ public class SpeechTranscriptRefinerMergedTests
             _corrector,
             _postProcessor,
             NullLogger<SpeechTranscriptRefiner>.Instance,
-            _time);
+            _time,
+            new SharedGlossaryReader(new NoAppLinkSharedContent()));
 }

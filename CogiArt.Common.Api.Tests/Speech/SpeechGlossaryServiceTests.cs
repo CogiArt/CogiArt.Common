@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Tests.Testing;
@@ -157,5 +159,6 @@ public class SpeechGlossaryServiceTests
         _repository.Entries.ShouldBeEmpty();
     }
 
-    private SpeechGlossaryService CreateService() => new(_repository, Options.Create(_options), _time);
+    private SpeechGlossaryService CreateService() => new(
+        _repository, Options.Create(_options), _time, new SharedGlossaryReader(new NoAppLinkSharedContent()));
 }

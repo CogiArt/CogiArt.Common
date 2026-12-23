@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Speech.Shared;
 using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Speech.Glossary;
@@ -14,7 +15,8 @@ namespace CogiArt.Common.Api.Speech.Glossary;
 /// <param name="repository">Reads and stores the owner's entries</param>
 /// <param name="options">The app's built-in name list</param>
 /// <param name="time">Names the time of a change</param>
-public sealed class SpeechGlossaryService(ISpeechGlossaryRepository repository, IOptions<CogiArtCommonOptions> options, TimeProvider time)
+public sealed class SpeechGlossaryService(
+    ISpeechGlossaryRepository repository, IOptions<CogiArtCommonOptions> options, TimeProvider time, SharedGlossaryReader linked)
 {
     public async Task<SpeechGlossarySummary> GetAsync(CancellationToken cancellationToken)
     {
@@ -24,10 +26,15 @@ public sealed class SpeechGlossaryService(ISpeechGlossaryRepository repository, 
                 group.Key, group.SelectMany(rule => rule.Mishearings).Distinct(StringComparer.OrdinalIgnoreCase).ToList()))
             .OrderBy(entry => entry.Term, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var own = (await repository.ListAsync(cancellationToken))
-            .Select(entry => new SpeechGlossaryEntrySummary(entry.Id, entry.Term, entry.Mishearings))
+        var shared = (await linked.ReadAsync(cancellationToken))
+            .Select(entry => new SpeechGlossaryBuiltInSummary(entry.Term, entry.Mishearings))
+            .OrderBy(entry => entry.Term, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new SpeechGlossarySummary(builtIn, own);
+        var sharedTerms = shared.Select(entry => entry.Term).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = (await repository.ListAsync(cancellationToken))
+            .Select(entry => new SpeechGlossaryEntrySummary(entry.Id, entry.Term, entry.Mishearings, sharedTerms.Contains(entry.Term)))
+            .ToList();
+        return new SpeechGlossarySummary(builtIn, own, shared);
     }
 
     public async Task<SpeechGlossaryWriteResult> AddAsync(SpeechGlossaryEntryInput input, CancellationToken cancellationToken)

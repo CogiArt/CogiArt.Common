@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Correction;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.PostProcess;
+using CogiArt.Common.Api.Speech.Shared;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -34,6 +35,7 @@ namespace CogiArt.Common.Api.Speech.Transcription;
 /// <param name="postProcessor">Asks the model of the merged post-processing</param>
 /// <param name="logger">Receives the type of an exception of a step, never text</param>
 /// <param name="time">Measures the steps and their shared budget</param>
+/// <param name="linked">The names taken from a linked app</param>
 public sealed class SpeechTranscriptRefiner(
     ISpeechGlossaryRepository glossary,
     IOptions<CogiArtCommonOptions> options,
@@ -41,7 +43,8 @@ public sealed class SpeechTranscriptRefiner(
     ISpeechAiCorrector corrector,
     ISpeechPostProcessor postProcessor,
     ILogger<SpeechTranscriptRefiner> logger,
-    TimeProvider time) : ISpeechTranscriptRefiner
+    TimeProvider time,
+    SharedGlossaryReader linked) : ISpeechTranscriptRefiner
 {
     private const string StepCleanup = "cleanup";
     private const string StepCorrection = "AI correction";
@@ -59,7 +62,7 @@ public sealed class SpeechTranscriptRefiner(
         string named;
         try
         {
-            own = await glossary.ListAsync(cancellationToken);
+            own = await linked.MergeAsync(await glossary.ListAsync(cancellationToken), cancellationToken);
             var rules = own.Select(entry => new SpeechGlossaryRule(entry.Term, entry.Mishearings)).Concat(builtIn);
             named = SpeechGlossaryApplier.Apply(text, language, rules);
         }

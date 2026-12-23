@@ -5,6 +5,7 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared;
@@ -104,6 +105,27 @@ public class SharedSpeechTests
     [TestCase("not json")]
     public void Anything_else_is_refused(string content) =>
         new SpeechSectionConsumer(new SpeechModelInstallTrigger()).Accepts(System.Text.Encoding.UTF8.GetBytes(content)).ShouldBeFalse();
+
+    [Test]
+    public async Task Shared_names_come_on_top_and_win_for_the_same_term()
+    {
+        _content.Sections[AppLinkProtocol.SpeechGlossarySection] =
+            JsonSerializer.SerializeToUtf8Bytes(new[] { new SharedGlossaryEntry("Qwen", ["Quen"]) }, AppLinkJson.Options);
+        SpeechGlossaryEntry[] own = [new() { Term = "qwen", Mishearings = ["Kwen"] }, new() { Term = "Ada", Mishearings = ["Aida"] }];
+
+        var merged = await new SharedGlossaryReader(_content).MergeAsync(own, CancellationToken.None);
+
+        merged.Select(entry => entry.Term).ShouldBe(["Qwen", "Ada"]);
+        merged[0].Mishearings.ShouldBe(["Quen"]);
+        own.Length.ShouldBe(2);
+    }
+
+    [TestCase("""[{"term":"","mishearings":[]}]""")]
+    [TestCase("""[{"term":"Ada"}]""")]
+    [TestCase("""[null]""")]
+    [TestCase("""{"term":"Ada"}""")]
+    public void A_name_list_that_breaks_the_limits_is_refused(string content) =>
+        new SpeechGlossarySectionConsumer().Accepts(System.Text.Encoding.UTF8.GetBytes(content)).ShouldBeFalse();
 
     private void Share(string model) =>
         _content.Sections[AppLinkProtocol.SpeechSection] = JsonSerializer.SerializeToUtf8Bytes(

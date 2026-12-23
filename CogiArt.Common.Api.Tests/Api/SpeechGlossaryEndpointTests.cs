@@ -54,7 +54,7 @@ public class SpeechGlossaryEndpointTests
     {
         var list = await GetAsync();
 
-        list.EnumerateObject().Select(property => property.Name).ShouldBe(["builtIn", "own"]);
+        list.EnumerateObject().Select(property => property.Name).ShouldBe(["builtIn", "own", "shared"]);
         list.GetProperty("own").GetArrayLength().ShouldBe(0);
         var builtIn = list.GetProperty("builtIn").EnumerateArray().ToList();
         var merged = builtIn.Single(entry => entry.GetProperty("term").GetString() == "Auditus");
@@ -85,7 +85,7 @@ public class SpeechGlossaryEndpointTests
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         response.Headers.Location.ShouldBeNull();
         var created = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        created.EnumerateObject().Select(property => property.Name).ShouldBe(["id", "term", "mishearings"]);
+        created.EnumerateObject().Select(property => property.Name).ShouldBe(["id", "term", "mishearings", "overridden"]);
         created.GetProperty("term").GetString().ShouldBe("Rösti Bar");
         created.GetProperty("mishearings").EnumerateArray().Select(value => value.GetString()).ShouldBe(["Rösti Baar", "Rosti Bar"]);
         var id = created.GetProperty("id").GetGuid();

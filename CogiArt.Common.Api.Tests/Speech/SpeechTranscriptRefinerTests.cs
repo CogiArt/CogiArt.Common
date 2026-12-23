@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Correction;
 using CogiArt.Common.Api.Speech.Glossary;
@@ -30,6 +31,7 @@ public class SpeechTranscriptRefinerTests
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(30);
 
     private ISpeechGlossaryRepository _glossary = null!;
+    private readonly FakeSharedContent _shared = new();
     private ISpeechAiCorrector _corrector = null!;
     private ISpeechCleaner _cleaner = null!;
     private List<SpeechGlossaryEntry> _own = null!;
@@ -335,5 +337,6 @@ public class SpeechTranscriptRefinerTests
             _corrector,
             Substitute.For<ISpeechPostProcessor>(),
             NullLogger<SpeechTranscriptRefiner>.Instance,
-            _time);
+            _time,
+            new SharedGlossaryReader(_shared));
 }

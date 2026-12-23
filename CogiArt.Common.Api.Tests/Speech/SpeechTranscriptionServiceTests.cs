@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Core.Usage;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cleanup;
@@ -387,7 +389,8 @@ public class SpeechTranscriptionServiceTests
         cleaner.CleanAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(SpeechStepResult.Skipped);
         _refiner = new SpeechTranscriptRefiner(
             new FakeSpeechGlossaryRepository(), TestSpeechTarget.Options(new KcSpeechOptions()), cleaner, corrector,
-            Substitute.For<ISpeechPostProcessor>(), NullLogger<SpeechTranscriptRefiner>.Instance, _time);
+            Substitute.For<ISpeechPostProcessor>(), NullLogger<SpeechTranscriptRefiner>.Instance, _time,
+            new SharedGlossaryReader(new NoAppLinkSharedContent()));
         _handler = Handler(new CloudSpeechProviders(new NoCloudSpeechProviders()));
 
         var call = _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
