@@ -61,6 +61,10 @@ export class DataAppLinkService {
     return this.http.post<unknown>(this.url(AppLinkRoutes.APPLY), { contentTag }).pipe(map(normalizeAppLinkStatus));
   }
 
+  answerDefault(modelId: string, adopt: boolean): Observable<AppLinkStatus> {
+    return this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, adopt }).pipe(map(normalizeAppLinkStatus));
+  }
+
   refresh(): Observable<AppLinkStatus> {
     return this.http.post<unknown>(this.url(AppLinkRoutes.REFRESH), null).pipe(map(normalizeAppLinkStatus));
   }

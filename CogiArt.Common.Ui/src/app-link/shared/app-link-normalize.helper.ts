@@ -11,6 +11,7 @@ import {
   APP_LINK_PROBLEMS,
 } from './app-link-names.constants';
 import { appLinkName } from './app-link-name.helper';
+import { AppLinkDefaultQuestion } from './app-link-default-question.interface';
 import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkNotes } from './app-link-notes.interface';
 import { AppLinkPreview } from './app-link-preview.interface';
@@ -24,6 +25,12 @@ const textsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? v
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+function questionOf(value: unknown): AppLinkDefaultQuestion | null {
+  const question = objectOf(value);
+  const modelId = textOf(question['modelId']);
+  return modelId === '' ? null : { modelId, name: textOf(question['name']), ownName: textOf(question['ownName']) };
+}
+
 function notesOf(value: unknown): AppLinkNotes {
   const notes = objectOf(value);
   return {
@@ -34,6 +41,8 @@ function notesOf(value: unknown): AppLinkNotes {
       baseUrl: textOrNull(entry['baseUrl']),
     })),
     defaultNotUsable: textOrNull(notes['defaultNotUsable']),
+    defaultNow: textOrNull(notes['defaultNow']),
+    defaultQuestion: questionOf(notes['defaultQuestion']),
     skippedModels: textsOf(notes['skippedModels']),
     switchedOffModels: textsOf(notes['switchedOffModels']),
     onlyAtSource: textsOf(notes['onlyAtSource']),

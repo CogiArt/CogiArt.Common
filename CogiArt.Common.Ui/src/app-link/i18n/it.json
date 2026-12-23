@@ -54,7 +54,12 @@
   "app-link.source.code": "Codice di collegamento dell'altra app",
   "app-link.source.connect": "Collega",
   "app-link.source.connected-to": "Collegata a {{name}}",
+  "app-link.source.default-adopt": "Usalo",
+  "app-link.source.default-keep": "Tieni quello locale",
+  "app-link.source.default-later": "Il tuo modello locale predefinito «{{own}}» resta per ora. Ti verrà chiesto se «{{name}}» di {{source}} deve sostituirlo.",
   "app-link.source.default-not-usable": "Il modello predefinito di {{source}} («{{name}}») non è utilizzabile qui. Questa app mantiene il proprio.",
+  "app-link.source.default-now": "Modello predefinito ora: «{{name}}» (di {{source}}).",
+  "app-link.source.default-question": "{{source}} usa «{{name}}» come modello predefinito. Qui finora era il modello locale «{{own}}». Usarlo? I tuoi testi andranno allora a un servizio su Internet.",
   "app-link.source.disconnect": "Scollega",
   "app-link.source.disconnect-message": "Le voci restano qui come proprie di questa app. {{name}} non le modificherà più.",
   "app-link.source.disconnect-title": "Scollegare?",
@@ -85,6 +90,7 @@
   "app-link.source.revoked": "{{name}} ha terminato il collegamento. Le chiavi condivise sono state eliminate qui.",
   "app-link.source.show-preview": "Mostra anteprima",
   "app-link.source.skipped-models": "Modelli ignorati (il loro ID appartiene già a un altro fornitore qui, o non è adatto): {{names}}",
+  "app-link.source.speech-follows": "Se {{source}} condivide anche l’input vocale, anche questo segue. L’audio può allora andare al servizio usato da {{source}}.",
   "app-link.source.switched-off-models": "Modelli disattivati: {{names}}",
   "app-link.source.title": "Impostazioni da un'altra app"
 }

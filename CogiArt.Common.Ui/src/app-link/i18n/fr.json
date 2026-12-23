@@ -54,7 +54,12 @@
   "app-link.source.code": "Code de liaison de l'autre application",
   "app-link.source.connect": "Connecter",
   "app-link.source.connected-to": "Connecté à {{name}}",
+  "app-link.source.default-adopt": "L’utiliser",
+  "app-link.source.default-keep": "Garder le modèle local",
+  "app-link.source.default-later": "Votre modèle local par défaut «{{own}}» reste pour l’instant. La question vous sera posée si «{{name}}» de {{source}} doit le remplacer.",
   "app-link.source.default-not-usable": "Le modèle par défaut de {{source}} («{{name}}») n’est pas utilisable ici. Cette application garde le sien.",
+  "app-link.source.default-now": "Modèle par défaut actuel : «{{name}}» (de {{source}}).",
+  "app-link.source.default-question": "{{source}} utilise «{{name}}» comme modèle par défaut. Ici, c’était jusqu’à présent le modèle local «{{own}}». L’utiliser ? Vos textes iront alors à un service sur Internet.",
   "app-link.source.disconnect": "Déconnecter",
   "app-link.source.disconnect-message": "Les entrées restent ici comme propres à cette application. {{name}} ne les modifiera plus.",
   "app-link.source.disconnect-title": "Déconnecter ?",
@@ -85,6 +90,7 @@
   "app-link.source.revoked": "{{name}} a mis fin à la connexion. Les clés partagées ont été supprimées ici.",
   "app-link.source.show-preview": "Voir l'aperçu",
   "app-link.source.skipped-models": "Modèles ignorés (leur identifiant appartient déjà à un autre fournisseur ici, ou ne convient pas) : {{names}}",
+  "app-link.source.speech-follows": "Si {{source}} partage aussi la saisie vocale, elle suit également. L’audio peut alors aller au service utilisé par {{source}}.",
   "app-link.source.switched-off-models": "Modèles désactivés : {{names}}",
   "app-link.source.title": "Réglages d'une autre application"
 }

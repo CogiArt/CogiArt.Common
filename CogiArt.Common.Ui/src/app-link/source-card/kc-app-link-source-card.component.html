@@ -75,6 +75,12 @@
           </p>
           <p class="note">{{ 'app-link.source.preview-intro' | translate: { name: shown.sourceName } }}</p>
           <ng-container *ngTemplateOutlet="notes; context: { entries: shown.notes.providers, data: shown.notes, source: shown.sourceName }" />
+          @if (shown.notes.defaultQuestion; as question) {
+            <p class="note" id="kc-app-link-preview-default">
+              {{ 'app-link.source.default-later' | translate: { source: shown.sourceName, name: question.name, own: question.ownName } }}
+            </p>
+          }
+          <p class="note" id="kc-app-link-preview-speech">{{ 'app-link.source.speech-follows' | translate: { source: shown.sourceName } }}</p>
           @if (locked()) {
             <p class="note">{{ 'ai-settings.provider.locked' | translate }}</p>
           } @else {
@@ -90,6 +96,17 @@
       }
 
       @if (view() === 'active') {
+        @if (status()?.notes?.defaultQuestion; as question) {
+          <div class="alert alert-warning default-question" id="kc-app-link-default-question" role="group">
+            <p>{{ 'app-link.source.default-question' | translate: { source: sourceName(), name: question.name, own: question.ownName } }}</p>
+            <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, true)">
+              {{ 'app-link.source.default-adopt' | translate }}
+            </button>
+            <button type="button" class="btn btn-secondary" id="kc-app-link-default-keep" [disabled]="busy() || locked()" (click)="answerDefault(question.modelId, false)">
+              {{ 'app-link.source.default-keep' | translate }}
+            </button>
+          </div>
+        }
         @if (status()?.missingSections?.length) {
           <p class="note" id="kc-app-link-missing-sections">{{ 'app-link.source.missing-sections' | translate: { name: sourceName() } }}</p>
         }
@@ -129,6 +146,9 @@
     }
     @if (data.skippedModels.length > 0) {
       <li class="line">{{ 'app-link.source.skipped-models' | translate: { names: joined(data.skippedModels) } }}</li>
+    }
+    @if (data.defaultNow) {
+      <li class="line default-now">{{ 'app-link.source.default-now' | translate: { source: source, name: data.defaultNow } }}</li>
     }
     @if (data.defaultNotUsable) {
       <li class="line default-not-usable">{{ 'app-link.source.default-not-usable' | translate: { source: source, name: data.defaultNotUsable } }}</li>

@@ -242,6 +242,22 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     );
   }
 
+  protected answerDefault(modelId: string, adopt: boolean): void {
+    if (this.busy()) return;
+    this.followsFocus = true;
+    this.errorKey.set(null);
+    this.run(
+      this.api.answerDefault(modelId, adopt),
+      (status) => {
+        this.accept(status);
+        this.page?.load();
+      },
+      (key) => {
+        if (key === APP_LINK_PREVIEW_OUTDATED_KEY || key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
+      },
+    );
+  }
+
   protected refresh(): void {
     if (this.busy()) return;
     this.followsFocus = true;

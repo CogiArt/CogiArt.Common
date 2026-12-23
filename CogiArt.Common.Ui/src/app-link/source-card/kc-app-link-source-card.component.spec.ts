@@ -256,6 +256,39 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(load).toHaveBeenCalled();
     });
 
+    it('says which default model applies from the source', async () => {
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultNow: 'Big Model' } });
+
+      expect(textOf(host)).toContain('Big Model');
+      expect(byId('kc-app-link-default-question')).toBeNull();
+    });
+
+    it.each([
+      ['kc-app-link-default-adopt', true],
+      ['kc-app-link-default-keep', false],
+    ])('asks before a local default is replaced and sends the answer of %s', async (button, adopt) => {
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model' };
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
+      const question = textOf(byId('kc-app-link-default-question'));
+      expect(question).toContain('Big Model');
+      expect(question).toContain('Home Model');
+      load.mockClear();
+
+      await click(byId(button));
+      const post = http.expectOne({ method: 'POST', url: SOURCE_URL + '/default' });
+      expect(post.request.body).toEqual({ modelId: 'big', adopt });
+      await answer(post, { ...ACTIVE, notes: NOTES });
+
+      expect(byId('kc-app-link-default-question')).toBeNull();
+      expect(load).toHaveBeenCalled();
+    });
+
+    it('says before Use these that speech follows the source and audio may go to its service', async () => {
+      await createPreview();
+
+      expect(textOf(byId('kc-app-link-preview-speech'))).toContain('audio');
+    });
+
     it('keeps checking the source a quiet button, so a card never shows two filled ones for it', async () => {
       await createActive();
 

@@ -54,7 +54,12 @@
   "app-link.source.code": "Verbindungscode der anderen App",
   "app-link.source.connect": "Verbinden",
   "app-link.source.connected-to": "Verbunden mit {{name}}",
+  "app-link.source.default-adopt": "Übernehmen",
+  "app-link.source.default-keep": "Lokales behalten",
+  "app-link.source.default-later": "Dein lokales Standardmodell «{{own}}» bleibt vorerst. Ob «{{name}}» von {{source}} es ersetzt, wirst du gefragt.",
   "app-link.source.default-not-usable": "Das Standardmodell von {{source}} («{{name}}») lässt sich hier nicht nutzen. Das eigene bleibt.",
+  "app-link.source.default-now": "Standardmodell jetzt: «{{name}}» (von {{source}}).",
+  "app-link.source.default-question": "{{source}} nutzt «{{name}}» als Standardmodell. Hier ist es bisher das lokale Modell «{{own}}». Übernehmen? Deine Texte gehen dann an einen Dienst im Internet.",
   "app-link.source.disconnect": "Verbindung trennen",
   "app-link.source.disconnect-message": "Die Einträge bleiben hier als eigene dieser App. {{name}} ändert sie dann nicht mehr.",
   "app-link.source.disconnect-title": "Verbindung trennen?",
@@ -85,6 +90,7 @@
   "app-link.source.revoked": "{{name}} hat die Verbindung beendet. Die geteilten Schlüssel wurden hier gelöscht.",
   "app-link.source.show-preview": "Vorschau ansehen",
   "app-link.source.skipped-models": "Übersprungene Modelle (ihre Kennung gehört hier schon zu einem anderen Anbieter oder passt nicht): {{names}}",
+  "app-link.source.speech-follows": "Teilt {{source}} auch die Spracheingabe, folgt sie ebenfalls dort. Ton kann dann an den Dienst gehen, den {{source}} nutzt.",
   "app-link.source.switched-off-models": "Ausgeschaltete Modelle: {{names}}",
   "app-link.source.title": "Einstellungen von einer anderen App"
 }
