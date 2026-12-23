@@ -9,6 +9,7 @@ using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
@@ -36,6 +37,7 @@ public class AppLinkProfileTests
     private int _requests;
     private HttpClient _linked = null!;
     private HttpClient _sourceOwner = null!;
+    private FailingCommandInterceptor _failing = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -353,6 +355,29 @@ public class AppLinkProfileTests
     }
 
     [Test]
+    public async Task A_disconnect_that_fails_midway_leaves_the_link_and_the_copy_as_they_were()
+    {
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared", "https://api.example.com/v1/", true));
+        await ConnectAndApplyAsync();
+        var before = await LinkedStateAsync();
+        before.Copies.ShouldBeGreaterThan(0);
+        before.SharedProviders.ShouldBe(1);
+        _failing.Fragment = "DELETE FROM app_link_shared_section";
+
+        var status = await TryDisconnectAsync();
+
+        _failing.Failed.ShouldBe(1);
+        status.ShouldNotBe(HttpStatusCode.NoContent);
+        (await LinkedStateAsync()).ShouldBe(before);
+        (await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients))
+            .GetProperty("clients")[0].GetProperty("revokedUtc").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        _failing.Fragment = null;
+        (await TryDisconnectAsync()).ShouldBe(HttpStatusCode.NoContent);
+        (await LinkedStateAsync()).ShouldBe((0, 0, 0));
+    }
+
+    [Test]
     public async Task A_disconnect_at_the_source_removes_the_copy()
     {
         await ConnectAndApplyAsync();
@@ -379,10 +404,12 @@ public class AppLinkProfileTests
         });
         _refusal = null;
         _unreachable = false;
+        _failing = new FailingCommandInterceptor();
         _app = await AppLinkLinkedHost.StartAsync(
             () => new BareRefusalHandler(
                 Intercept, new SwitchableSourceHandler(_source.GetTestServer().CreateHandler())),
-            _logs, _time);
+            _logs, _time,
+            services: services => services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_failing)));
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -431,6 +458,29 @@ public class AppLinkProfileTests
         using var applied = await _linked.PostAsJsonAsync(
             AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
         applied.EnsureSuccessStatusCode();
+    }
+
+    private async Task<HttpStatusCode> TryDisconnectAsync()
+    {
+        try
+        {
+            using var response = await _linked.DeleteAsync(AppLinkRoutes.Source);
+            return response.StatusCode;
+        }
+        catch (InvalidOperationException)
+        {
+            return HttpStatusCode.InternalServerError;
+        }
+    }
+
+    private async Task<(int Links, int Copies, int SharedProviders)> LinkedStateAsync()
+    {
+        (int, int, int) state = default;
+        await InLinkedAsync(async context => state = (
+            await context.Set<AppLinkSource>().CountAsync(),
+            await context.Set<AppLinkSharedSection>().CountAsync(),
+            await context.Set<LlmProviderSetting>().CountAsync(provider => provider.IsShared)));
+        return state;
     }
 
     private async Task<string> StoredSectionsAsync()
