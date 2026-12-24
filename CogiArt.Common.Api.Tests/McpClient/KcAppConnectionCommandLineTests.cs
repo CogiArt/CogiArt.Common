@@ -256,6 +256,26 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
+    public async Task The_owners_list_says_who_made_the_connection_and_how_its_renewal_goes()
+    {
+        await PairAsync(First);
+        await RunAsync("", "--app-connection", "renew", App);
+        var failed = (await Connections.ListAsync(CancellationToken.None)).Single();
+        failed.MadeBySetup.ShouldBeTrue();
+        failed.TokenRenewalFailedUtc.ShouldBe(Now);
+        failed.TokenRenewedUtc.ShouldBeNull();
+
+        _peer.Token = Second;
+        await RunAsync(Line(Second), "--app-connection", "renew", App);
+        var renewed = (await Connections.ListAsync(CancellationToken.None)).Single();
+        renewed.TokenRenewedUtc.ShouldBe(Now);
+        renewed.TokenRenewalFailedUtc.ShouldBeNull();
+
+        await Connections.ReplaceTokenAsync(renewed.Id, Second);
+        (await Connections.ListAsync(CancellationToken.None)).Single().MadeBySetup.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Renewing_takes_the_secret_from_the_pipe_and_keeps_the_connection()
     {
         await PairAsync(First);

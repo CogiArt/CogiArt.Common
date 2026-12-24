@@ -184,7 +184,7 @@ public static class McpClientEndpoints
     private static IResult Answer(McpClientConnectionOutcome outcome) =>
         outcome == McpClientConnectionOutcome.Saved ? Results.NoContent() : Refusal(outcome);
 
-    private static IResult Refusal(McpClientConnectionOutcome outcome) => outcome switch
+    internal static IResult Refusal(McpClientConnectionOutcome outcome) => outcome switch
     {
         McpClientConnectionOutcome.NotFound => Results.NotFound(),
         McpClientConnectionOutcome.TooManyConnections =>
@@ -198,6 +198,8 @@ public static class McpClientEndpoints
         McpClientConnectionOutcome.HostNotAllowed => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.HostNotAllowed),
         McpClientConnectionOutcome.HttpNotOnServer => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.HttpNotOnServer),
         McpClientConnectionOutcome.BaseUrlIsSelf => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlIsSelf),
+        McpClientConnectionOutcome.InvalidTokenExpiry =>
+            JsonRequestBody.Refused(McpClientEndpointTexts.TokenExpiresUtcKey, McpClientEndpointTexts.TokenExpiresUtcNotValid),
         _ => JsonRequestBody.Refused(McpClientEndpointTexts.TokenKey, McpClientEndpointTexts.TokenNotValid),
     };
 

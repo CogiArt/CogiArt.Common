@@ -29,6 +29,7 @@ export * from './shared/mcp-client-limits.constants';
 export * from './shared/mcp-client-routes.constants';
 export * from './shared/mcp-client-settings.interface';
 export * from './shared/mcp-client-text-keys.constants';
+export * from './shared/mcp-client-token-notice.helper';
 export * from './shared/mcp-client-tool-counts.interface';
 export * from './shared/mcp-client-tool-hints.interface';
 export * from './shared/mcp-client-tool-policy.type';

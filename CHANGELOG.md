@@ -21,6 +21,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
   option `Mcp.AppPartners`; without partners nothing changes. The owner reset now keeps a row issued for another app and revokes it.
   Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync` and `DenyAppAsync` are new.
+- **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
+  automatic renewal, warns from 14 days before the end and when renewing fails, and says what to do once it has expired. The list carries
+  `tokenRenewedUtc`, `tokenRenewalFailedUtc` and `madeBySetup`; `McpClientConnection` (UI) has these and `tokenExpiresUtc` as required
+  fields, so typed test data of an app needs them. `InvalidTokenExpiry` is answered under the field `TokenExpiresUtc`.
 - **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the fixed tool list and
   `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status`), the receiving end of `--app-token issue|renew`.
 - **McpClient: the secret of a connection a setup made can be renewed.** `McpClientTokenRenewalService`; apps add a migration (nullable
