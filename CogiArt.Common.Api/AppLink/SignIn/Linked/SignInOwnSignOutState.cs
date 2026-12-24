@@ -15,6 +15,9 @@ public class SignInOwnSignOutState
     /// <summary>The latest signal dealt with.</summary>
     public DateTime AppliedUtc { get; set; }
 
-    /// <summary>The signal for which own sessions were ended last.</summary>
+    /// <summary>When, by this app's clock, own sessions were last ended: the day without another such end starts here.</summary>
     public DateTime? OwnEndedUtc { get; set; }
+
+    /// <summary>When, by this app's clock, the owner was last told that own sessions stayed open.</summary>
+    public DateTime? KeptUtc { get; set; }
 }

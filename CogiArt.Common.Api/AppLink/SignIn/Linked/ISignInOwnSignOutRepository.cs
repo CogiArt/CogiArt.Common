@@ -11,5 +11,5 @@ public interface ISignInOwnSignOutRepository
     Task StartAsync(Guid linkId, DateTime appliedUtc);
 
     /// <returns>False when the state is no longer at <paramref name="expectedAppliedUtc"/></returns>
-    Task<bool> TryMoveAsync(Guid linkId, DateTime expectedAppliedUtc, DateTime appliedUtc, DateTime? ownEndedUtc);
+    Task<bool> TryMoveAsync(DateTime expectedAppliedUtc, SignInOwnSignOutState next);
 }

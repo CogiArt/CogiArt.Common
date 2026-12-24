@@ -11,7 +11,9 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <param name="store">The link row</param>
 /// <param name="sessions">The sessions the sign-in works on</param>
 /// <param name="attempts">The open attempts</param>
-public sealed class SignInOnlyLink(IAppLinkLinkedStore store, ISignInLinkedSessions sessions, SignInAttemptStore attempts)
+/// <param name="rows">The sign-in rows</param>
+public sealed class SignInOnlyLink(
+    IAppLinkLinkedStore store, ISignInLinkedSessions sessions, SignInAttemptStore attempts, ISignInLinkedRepository rows)
 {
     /// <returns>False when the app was not linked</returns>
     public async Task<bool> DisconnectAsync(CancellationToken cancellationToken)
@@ -28,6 +30,7 @@ public sealed class SignInOnlyLink(IAppLinkLinkedStore store, ISignInLinkedSessi
             store.Remove(link);
             await store.SaveAsync(cancellationToken);
             await sessions.RevokeDerivedAsync();
+            await rows.RemoveDerivedRowsAsync(null);
         }
 
         return true;

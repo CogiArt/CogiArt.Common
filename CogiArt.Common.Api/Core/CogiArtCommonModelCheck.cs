@@ -145,6 +145,7 @@ public static class CogiArtCommonModelCheck
     /// <param name="mcpClientEnabled">The McpClient switch</param>
     /// <param name="appLinkSourceEnabled">The AppLink source switch</param>
     /// <param name="appLinkLinkedEnabled">The switch of the linked side of AppLink</param>
+    /// <param name="signInOnlyEnabled">The switch of the sign-in-only side</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,

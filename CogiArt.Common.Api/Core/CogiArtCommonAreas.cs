@@ -9,7 +9,8 @@ namespace CogiArt.Common.Api.Core;
 /// the Auth tables (owner, sessions, recovery codes, brake, sign-in log) only with <see cref="Auth"/>; the Devices tables only with
 /// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>; the table of the
 /// connected apps only with <see cref="AppLinkSource"/>; the table of the own source only with <see cref="AppLinkLinked"/>;
-/// the tables of the shared sign-in only with <see cref="SignInSource"/> or <see cref="SignInLinked"/>; the profile table only with <see cref="Profile"/>.
+/// the tables of the shared sign-in only with <see cref="SignInSource"/>, <see cref="SignInLinked"/> or <see cref="SignInOnly"/> (an app
+/// with sessions of its own, AppLink.SignInOnlyEnabled); the profile table only with <see cref="Profile"/>.
 /// </summary>
 [Flags]
 public enum CogiArtCommonAreas

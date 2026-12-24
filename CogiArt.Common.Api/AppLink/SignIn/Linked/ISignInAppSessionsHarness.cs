@@ -21,6 +21,12 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when the session counts as freshly confirmed, by password, code or passkey</returns>
     Task<bool> IsFreshAsync(Guid sessionId);
 
+    /// <returns>The latest end the app has stored for that session</returns>
+    Task<DateTime> EndsAtAsync(Guid sessionId);
+
+    /// <returns>True when a sign-in with the app's own credential is still checked; false when a brake refuses it unchecked</returns>
+    Task<bool> OwnSignInIsCheckedAsync();
+
     /// <summary>Offers a wrong proof of the owner from that session.</summary>
     /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
     Task<bool> WrongProofIsCheckedAsync(Guid sessionId);

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Tests.Testing;
 using NUnit.Framework;
 using Shouldly;
 
@@ -15,13 +16,15 @@ public sealed class SignInOnlySessionsTests
     private FakeAppSessions _app = null!;
     private SignInOnlySessions _sessions = null!;
     private DateTime _start;
+    private ManualTimeProvider _time = null!;
 
     [SetUp]
     public void SetUp()
     {
         _app = new FakeAppSessions();
         _start = _app.Now;
-        _sessions = new SignInOnlySessions(_app, new FakeOwnSignOutRepository(), TimeProvider.System);
+        _time = new ManualTimeProvider(new DateTimeOffset(_start, TimeSpan.Zero));
+        _sessions = new SignInOnlySessions(_app, new FakeOwnSignOutRepository(), null!, _time);
     }
 
     private async Task<(Guid Own, Guid Derived)> OpenBothAsync()
@@ -99,10 +102,12 @@ public sealed class SignInOnlySessionsTests
         await _sessions.SignedOutEverywhereAsync(Link, _start);
         for (var minute = 1; minute <= 60; minute++)
         {
+            _time.Advance(TimeSpan.FromMinutes(1));
             await _sessions.SignedOutEverywhereAsync(Link, _start.AddMinutes(minute));
         }
 
         _app.OwnEnds.Count.ShouldBe(1);
+        _app.Kept.Count.ShouldBe(1);
     }
 
     [Test]
@@ -110,10 +115,23 @@ public sealed class SignInOnlySessionsTests
     {
         await _sessions.SignedOutEverywhereAsync(Link, null);
         await _sessions.SignedOutEverywhereAsync(Link, _start);
+        _time.Advance(TimeSpan.FromHours(23));
         await _sessions.SignedOutEverywhereAsync(Link, _start.AddHours(23));
+        _time.Advance(TimeSpan.FromHours(2));
         await _sessions.SignedOutEverywhereAsync(Link, _start.AddHours(25));
 
         _app.OwnEnds.ShouldBe([_start, _start.AddHours(25)]);
+    }
+
+    [Test]
+    public async Task The_day_counts_on_the_apps_clock_not_on_what_the_source_says()
+    {
+        await _sessions.SignedOutEverywhereAsync(Link, null);
+        await _sessions.SignedOutEverywhereAsync(Link, _start);
+
+        await _sessions.SignedOutEverywhereAsync(Link, _start.AddDays(3));
+
+        _app.OwnEnds.Count.ShouldBe(1);
     }
 
     [Test]

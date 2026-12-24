@@ -24,6 +24,11 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => app.DisplacesOwn = true), SignInAppSessionsContract.OwnDisplaced },
         new object[] { (Action<FakeAppSessions>)(app => app.BrakesPerSession = true), SignInAppSessionsContract.NoSharedBrake },
         new object[] { (Action<FakeAppSessions>)(app => app.DerivedEndingEndsOwn = true), SignInAppSessionsContract.OwnEndedAsDerived },
+        new object[] { (Action<FakeAppSessions>)(app => app.RevokesOwnById = true), SignInAppSessionsContract.OwnRevokedAsDerived },
+        new object[] { (Action<FakeAppSessions>)(app => app.ForgetsTheEnd = true), SignInAppSessionsContract.CapNotStored },
+        new object[] { (Action<FakeAppSessions>)(app => app.IgnoresDerivedUntil = true), SignInAppSessionsContract.DerivedEndedTooEarly },
+        new object[] { (Action<FakeAppSessions>)(app => app.IgnoresOwnUntil = true), SignInAppSessionsContract.OwnEndedTooEarly },
+        new object[] { (Action<FakeAppSessions>)(app => app.BrakeHoldsOwnToo = true), SignInAppSessionsContract.BrakeHoldsOwn },
     ];
 
     [TestCaseSource(nameof(Broken))]

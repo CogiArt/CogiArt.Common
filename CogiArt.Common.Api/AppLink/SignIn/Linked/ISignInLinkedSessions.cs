@@ -17,6 +17,9 @@ public interface ISignInLinkedSessions
     /// <summary>The source no longer accepts the link: what was derived from it ends.</summary>
     Task RevokeDerivedAsync();
 
+    /// <summary>Removes what is kept about derived sessions that have ended for good.</summary>
+    Task TidyAsync();
+
     /// <param name="linkId">The link the answer came over</param>
     /// <param name="signalUtc">When the owner signed out everywhere at the source; null when the answer names no such moment</param>
     Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc);

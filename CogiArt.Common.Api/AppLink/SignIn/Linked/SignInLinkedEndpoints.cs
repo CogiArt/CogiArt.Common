@@ -48,7 +48,6 @@ public static class SignInLinkedEndpoints
     private static IEndpointRouteBuilder Map(
         IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
-
         var flood = endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>();
         Anonymous(endpoints.MapPost(SignInRoutes.Start, StartAsync), flood, configure);
         Anonymous(endpoints.MapPost(SignInRoutes.Finish, FinishAsync), flood, configure);

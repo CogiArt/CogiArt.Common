@@ -12,12 +12,17 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// when a session signs out.
 ///
 /// The rules below are part of the contract; <see cref="SignInAppSessionsContract"/> checks those that can be checked from outside.
-/// 1. A derived session is never fresh and never counts as confirmed with a passkey, whatever its age.
+/// 1. The sign-in through the source alone never makes a session fresh, and never counts as confirmed with a passkey. A right proof
+///    given afterwards (until the source offers one, at the app's own door or with its passkey) may make it fresh for the usual time,
+///    never a restricted session.
 /// 2. A derived session ends no later than the moment it is given.
 /// 3. When the app limits how many sessions there are, a derived session displaces only derived ones, never an own one.
 /// 4. All derived sessions share one brake for proofs of their own (password, code), apart from the brake of the sign-in itself:
 ///    a new derived session gives no new tries.
 /// 5. Nothing here ever changes the app's own credentials.
+/// 6. Derived sessions have their own way of opening; the app's issuer for its own sign-ins (which marks them fresh and displaces any
+///    session) is not used.
+/// 7. A derived session alone never disconnects the app: <see cref="SignInOnlyLink"/> is called behind the app's own proof.
 /// </summary>
 public interface ISignInAppSessions
 {
@@ -49,8 +54,8 @@ public interface ISignInAppSessions
     Task EndOwnOpenedUntilAsync(DateTime untilUtc);
 
     /// <summary>
-    /// The owner signed out everywhere at the source again within a day: the own sessions stay open. The app writes it to its log and
-    /// says it to the owner.
+    /// The owner signed out everywhere at the source again within a day: the own sessions stay open. The library calls this once per
+    /// such day; the app writes it to its log and says it to the owner.
     /// </summary>
     Task OwnSessionsKeptAsync(DateTime signalUtc);
 }

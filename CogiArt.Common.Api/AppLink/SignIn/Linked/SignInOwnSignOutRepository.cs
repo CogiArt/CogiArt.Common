@@ -31,10 +31,11 @@ public sealed class SignInOwnSignOutRepository<TContext>(TContext context) : ISi
         }
     }
 
-    public async Task<bool> TryMoveAsync(Guid linkId, DateTime expectedAppliedUtc, DateTime appliedUtc, DateTime? ownEndedUtc) =>
+    public async Task<bool> TryMoveAsync(DateTime expectedAppliedUtc, SignInOwnSignOutState next) =>
         await context.Set<SignInOwnSignOutState>()
-            .Where(row => row.LinkId == linkId && row.AppliedUtc == expectedAppliedUtc)
+            .Where(row => row.LinkId == next.LinkId && row.AppliedUtc == expectedAppliedUtc)
             .ExecuteUpdateAsync(
-                set => set.SetProperty(row => row.AppliedUtc, appliedUtc).SetProperty(row => row.OwnEndedUtc, ownEndedUtc),
+                set => set.SetProperty(row => row.AppliedUtc, next.AppliedUtc).SetProperty(row => row.OwnEndedUtc, next.OwnEndedUtc)
+                    .SetProperty(row => row.KeptUtc, next.KeptUtc),
                 CancellationToken.None) == 1;
 }

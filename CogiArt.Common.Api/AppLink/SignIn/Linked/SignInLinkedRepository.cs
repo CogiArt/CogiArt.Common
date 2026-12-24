@@ -67,6 +67,10 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
         context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc)).Where(session => session.CreatedUtc <= createdUntilUtc)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
 
+    public Task RemoveDerivedRowsAsync(DateTime? endedBeforeUtc) =>
+        context.Set<SignInDerivedSession>().Where(row => endedBeforeUtc == null || row.SourceEndsUtc < endedBeforeUtc)
+            .ExecuteDeleteAsync(CancellationToken.None);
+
     public Task AddSignOffAsync(SignInPendingSignOff signOff) => AddAsync(signOff);
 
     public Task<List<SignInPendingSignOff>> ListSignOffsAsync(CancellationToken cancellationToken) =>

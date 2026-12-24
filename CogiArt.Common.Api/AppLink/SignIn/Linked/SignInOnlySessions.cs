@@ -11,8 +11,10 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// </summary>
 /// <param name="app">The app's sessions</param>
 /// <param name="signOuts">How far the signal was followed</param>
+/// <param name="rows">The sign-in rows</param>
 /// <param name="time">The clock</param>
-public sealed class SignInOnlySessions(ISignInAppSessions app, ISignInOwnSignOutRepository signOuts, TimeProvider time)
+public sealed class SignInOnlySessions(
+    ISignInAppSessions app, ISignInOwnSignOutRepository signOuts, ISignInLinkedRepository rows, TimeProvider time)
     : ISignInLinkedSessions
 {
     /// <summary>The source names whole seconds ago, and an answer takes a moment: the same signal does not look the same twice.</summary>
@@ -20,13 +22,15 @@ public sealed class SignInOnlySessions(ISignInAppSessions app, ISignInOwnSignOut
 
     public static readonly TimeSpan OwnSessionsBlock = TimeSpan.FromHours(24);
 
+    public Task TidyAsync() => rows.RemoveDerivedRowsAsync(Now());
+
     public Task<bool> IsActiveAsync(Guid sessionId) => app.IsActiveAsync(sessionId);
 
     public Task RevokeAsync(Guid sessionId) => app.RevokeDerivedAsync(sessionId);
 
     public Task RevokeForLinkAsync() => RevokeDerivedAsync();
 
-    public Task RevokeDerivedAsync() => app.EndDerivedOpenedUntilAsync(time.GetUtcNow().UtcDateTime);
+    public Task RevokeDerivedAsync() => app.EndDerivedOpenedUntilAsync(Now());
 
     public async Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc)
     {
@@ -48,17 +52,27 @@ public sealed class SignInOnlySessions(ISignInAppSessions app, ISignInOwnSignOut
             return;
         }
 
-        var blocked = state.OwnEndedUtc is { } ended && signal - ended < OwnSessionsBlock;
+        var now = Now();
+        // A clock set back counts as still within the day.
+        var blocked = state.OwnEndedUtc is { } ended && now - ended < OwnSessionsBlock;
+        // The owner is told once per block, not with every further signal.
+        var tell = blocked && !(state.KeptUtc >= state.OwnEndedUtc);
         if (!blocked)
         {
             await app.EndOwnOpenedUntilAsync(signal);
         }
 
-        if (await signOuts.TryMoveAsync(linkId, state.AppliedUtc, signal, blocked ? state.OwnEndedUtc : signal) && blocked)
+        var next = new SignInOwnSignOutState
+        {
+            LinkId = linkId, AppliedUtc = signal, OwnEndedUtc = blocked ? state.OwnEndedUtc : now, KeptUtc = tell ? now : state.KeptUtc,
+        };
+        if (await signOuts.TryMoveAsync(state.AppliedUtc, next) && tell)
         {
             await app.OwnSessionsKeptAsync(signal);
         }
     }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public Task<string?> OwnerStampAsync(CancellationToken cancellationToken) => app.OwnerStampAsync(cancellationToken);
 

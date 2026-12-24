@@ -33,6 +33,9 @@ public sealed class LibrarySignInSessions(
 
     public Task RevokeDerivedAsync() => rows.EndDerivedAsync(Now());
 
+    // The rows go with the sessions they belong to.
+    public Task TidyAsync() => Task.CompletedTask;
+
     public Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc) =>
         signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
 

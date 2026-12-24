@@ -11,6 +11,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
@@ -91,6 +92,47 @@ public sealed class SignInOnlyTests
 
         derived.Derived.ShouldBeTrue();
         derived.EndsUtc.ShouldBeLessThanOrEqualTo(Now() + TimeSpan.FromDays(6));
+    }
+
+    [Test]
+    public async Task A_link_marked_revoked_leaves_the_own_session_that_notices_it()
+    {
+        var own = await _app.OpenOwnAsync();
+        var derived = await SignInAsync();
+        await WithLinkedAsync((context, _) => context.Set<AppLinkSource>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkLinkState.Revoked)));
+
+        (await HoldsAsync(own, isDerived: false)).ShouldBeTrue();
+
+        (await _app.IsActiveAsync(derived.Id)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_that_is_a_source_itself_and_has_no_library_accounts_takes_the_sign_in()
+    {
+        await using var both = await AppLinkSourceHost.StartAsync<SignInOnlySourceTestDbContext>(
+            new FakeSharedProviders(), time: _time,
+            services: services =>
+            {
+                services.AddSingleton<ISignInAppSessions>(_app);
+                PointAtTheSource(services);
+            },
+            configure: options => options.AppLink.SignInOnlyEnabled = true,
+            map: host =>
+            {
+                host.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                host.MapCogiArtCommonSignInOnly((_, _) => { });
+            });
+        await ConnectAsync<SignInOnlySourceTestDbContext>(both.Services);
+        using var client = both.GetTestClient();
+
+        await SignInAsync(client);
+        using var owner = both.GetTestClient();
+        owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        using var code = await owner.PostAsync(AppLinkRoutes.Codes, null);
+
+        code.IsSuccessStatusCode.ShouldBeTrue();
     }
 
     [Test]
@@ -179,34 +221,46 @@ public sealed class SignInOnlyTests
                     services.AddSingleton<ISignInAppSessions>(app);
                 }
 
-                services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
-                {
-                    options.HandlerLifetime = Timeout.InfiniteTimeSpan;
-                    options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
-                });
+                PointAtTheSource(services);
             },
             map: host => host.MapCogiArtCommonSignInOnly((_, _) => { }));
 
-    private Task ConnectAsync() =>
-        WithLinkedAsync(async (context, services) =>
+    private void PointAtTheSource(IServiceCollection services) =>
+        services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
         {
-            var protector = services.GetRequiredService<AppLinkSecretProtector>();
-            context.Add(new AppLinkSource
-            {
-                Id = AppLinkSource.SingleId,
-                LinkId = _link.Id,
-                SourceAddress = AppLinkSourceHost.SourceAddress,
-                SourceName = "Example Source",
-                ProtectedToken = protector.Protect(Encoding.UTF8.GetBytes(_link.Token)),
-                ProtectedLinkKey = protector.Protect(_link.Key),
-                State = AppLinkLinkState.Active,
-            });
-            await context.SaveChangesAsync();
+            options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+            options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
         });
 
-    private async Task<FakeAppSession> SignInAsync()
+    private Task ConnectAsync() => ConnectAsync<SignInOnlyTestDbContext>(_linked.App.Services);
+
+    // Every host protects with keys of its own, so the link is written by the host that reads it.
+    private async Task ConnectAsync<TContext>(IServiceProvider app)
+        where TContext : DbContext
     {
-        using var started = await _linked.PostAsync(SignInRoutes.Start);
+        await using var scope = app.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<TContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<AppLinkSecretProtector>();
+        await context.Set<AppLinkSource>().ExecuteDeleteAsync();
+        context.Add(new AppLinkSource
+        {
+            Id = AppLinkSource.SingleId,
+            LinkId = _link.Id,
+            SourceAddress = AppLinkSourceHost.SourceAddress,
+            SourceName = "Example Source",
+            ProtectedToken = protector.Protect(Encoding.UTF8.GetBytes(_link.Token)),
+            ProtectedLinkKey = protector.Protect(_link.Key),
+            State = AppLinkLinkState.Active,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private Task<FakeAppSession> SignInAsync() => SignInAsync(_linked.App.GetTestClient());
+
+    private async Task<FakeAppSession> SignInAsync(HttpClient linked)
+    {
+        using var begin = SameOrigin(SignInRoutes.Start);
+        using var started = await linked.SendAsync(begin);
         started.StatusCode.ShouldBe(HttpStatusCode.OK);
         var start = (await started.Content.ReadFromJsonAsync<SignInStartAnswer>())!;
         var cookie = started.Headers.GetValues(HeaderNames.SetCookie).Single().Split(';')[0];
@@ -221,10 +275,19 @@ public sealed class SignInOnlyTests
         var answer = (await approved.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
         answer.Status.ShouldBe(SignInApproveStatuses.Done);
 
-        using var finished = await _linked.PostAsync(
-            SignInRoutes.Finish, new { attemptId = start.AttemptId, release = answer.Release }, cookie);
+        using var finish = SameOrigin(SignInRoutes.Finish);
+        finish.Content = JsonContent.Create(new { attemptId = start.AttemptId, release = answer.Release });
+        finish.Headers.Add(HeaderNames.Cookie, cookie);
+        using var finished = await linked.SendAsync(finish);
         finished.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         return _app.Rows.Last(row => row.Derived);
+    }
+
+    private static HttpRequestMessage SameOrigin(string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        return request;
     }
 
     private async Task<bool> HoldsAsync(Guid sessionId, bool isDerived)

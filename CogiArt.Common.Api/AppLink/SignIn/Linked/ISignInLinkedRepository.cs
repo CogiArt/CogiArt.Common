@@ -32,6 +32,9 @@ public interface ISignInLinkedRepository
     /// <summary>Revokes every active owner session opened at or before <paramref name="createdUntilUtc"/>.</summary>
     Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc);
 
+    /// <summary>Removes the rows of derived sessions whose latest end has passed; null removes all.</summary>
+    Task RemoveDerivedRowsAsync(DateTime? endedBeforeUtc);
+
     Task AddSignOffAsync(SignInPendingSignOff signOff);
 
     Task<List<SignInPendingSignOff>> ListSignOffsAsync(CancellationToken cancellationToken);

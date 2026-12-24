@@ -39,6 +39,7 @@ public sealed class SignInDeliveryService(IServiceScopeFactory scopes, TimeProvi
             var keeper = scope.ServiceProvider.GetRequiredService<SignInSessionKeeper>();
             await keeper.ApplyRevocationAsync(cancellationToken);
             await keeper.DeliverSignOffsAsync(cancellationToken);
+            await keeper.TidyAsync();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

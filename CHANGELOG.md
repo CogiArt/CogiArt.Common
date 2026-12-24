@@ -12,7 +12,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Sign-in only (`AppLink.SignInOnlyEnabled`, `CogiArtCommonAreas.SignInOnly`).** For an app with sessions of its own that takes
   nothing but the sign-in; it may be a source itself. The app registers `ISignInAppSessions` before `AddCogiArtCommon`, maps
   `MapCogiArtCommonSignInOnly`, calls `SignInSessionKeeper.HoldsAsync` on every request of every session, adds a migration for the
-  new tables, and runs `SignInAppSessionsContract.CheckAsync` in its own tests. It does not connect by itself (no pairing yet).
+  new tables, and runs `SignInAppSessionsContract.CheckAsync` in its own tests. "Signed out everywhere" signals less than 30 seconds
+  apart count as one. In the server mode a sign-in still refuses to start. It does not connect by itself (no pairing yet).
   Apps with `LinkedEnabled` change nothing and need no migration.
 - **AppLink: the consent for the shared settings names what is shared.** The tick of a new code lists only the parts this app offers
   (name and picture only with a profile), says that the word list may contain names of people, mentions cloud services only with

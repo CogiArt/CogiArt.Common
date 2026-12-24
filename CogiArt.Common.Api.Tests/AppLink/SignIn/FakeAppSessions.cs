@@ -31,6 +31,18 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     internal bool DerivedEndingEndsOwn { get; set; }
 
+    internal bool RevokesOwnById { get; set; }
+
+    internal bool ForgetsTheEnd { get; set; }
+
+    internal bool IgnoresDerivedUntil { get; set; }
+
+    internal bool IgnoresOwnUntil { get; set; }
+
+    internal bool BrakeHoldsOwnToo { get; set; }
+
+    private bool Locked => _derivedFailures >= ProofTries;
+
     public ISignInAppSessions Sessions => this;
 
     public int SessionLimit => 4;
@@ -46,8 +58,18 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public Task<bool> IsFreshAsync(Guid sessionId) => Task.FromResult(DerivedAreFresh);
 
+    public Task<DateTime> EndsAtAsync(Guid sessionId) =>
+        Task.FromResult(ForgetsTheEnd ? DateTime.MaxValue : Rows.Single(row => row.Id == sessionId).EndsUtc);
+
+    public Task<bool> OwnSignInIsCheckedAsync() => Task.FromResult(!(BrakeHoldsOwnToo && Locked));
+
     public Task<bool> WrongProofIsCheckedAsync(Guid sessionId)
     {
+        if (!Rows.Single(row => row.Id == sessionId).Derived)
+        {
+            return Task.FromResult(!(BrakeHoldsOwnToo && Locked));
+        }
+
         var failures = BrakesPerSession ? _failuresBySession.GetValueOrDefault(sessionId) : _derivedFailures;
         if (failures >= ProofTries)
         {
@@ -90,15 +112,15 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public Task<bool> IsActiveAsync(Guid sessionId) => Task.FromResult(Rows.Any(row => row.Id == sessionId && Active(row)));
 
-    public Task RevokeDerivedAsync(Guid sessionId) => End(row => row.Id == sessionId && row.Derived);
+    public Task RevokeDerivedAsync(Guid sessionId) => End(row => row.Id == sessionId && (row.Derived || RevokesOwnById));
 
     public Task EndDerivedOpenedUntilAsync(DateTime untilUtc) =>
-        End(row => (row.Derived || DerivedEndingEndsOwn) && row.OpenedUtc <= untilUtc);
+        End(row => (row.Derived || DerivedEndingEndsOwn) && (IgnoresDerivedUntil || row.OpenedUtc <= untilUtc));
 
     public Task EndOwnOpenedUntilAsync(DateTime untilUtc)
     {
         OwnEnds.Add(untilUtc);
-        return End(row => !row.Derived && row.OpenedUtc <= untilUtc);
+        return End(row => !row.Derived && (IgnoresOwnUntil || row.OpenedUtc <= untilUtc));
     }
 
     public Task OwnSessionsKeptAsync(DateTime signalUtc)

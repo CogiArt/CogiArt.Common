@@ -11,7 +11,7 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
 
     public Task<SignInOwnSignOutState?> ReadAsync() => Task.FromResult(_state is null
         ? null
-        : new SignInOwnSignOutState { LinkId = _state.LinkId, AppliedUtc = _state.AppliedUtc, OwnEndedUtc = _state.OwnEndedUtc });
+        : Copy(_state));
 
     public Task StartAsync(Guid linkId, DateTime appliedUtc)
     {
@@ -19,15 +19,17 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
         return Task.CompletedTask;
     }
 
-    public Task<bool> TryMoveAsync(Guid linkId, DateTime expectedAppliedUtc, DateTime appliedUtc, DateTime? ownEndedUtc)
+    public Task<bool> TryMoveAsync(DateTime expectedAppliedUtc, SignInOwnSignOutState next)
     {
-        if (_state is null || _state.LinkId != linkId || _state.AppliedUtc != expectedAppliedUtc)
+        if (_state is null || _state.LinkId != next.LinkId || _state.AppliedUtc != expectedAppliedUtc)
         {
             return Task.FromResult(false);
         }
 
-        _state.AppliedUtc = appliedUtc;
-        _state.OwnEndedUtc = ownEndedUtc;
+        _state = Copy(next);
         return Task.FromResult(true);
     }
+
+    private static SignInOwnSignOutState Copy(SignInOwnSignOutState state) =>
+        new() { LinkId = state.LinkId, AppliedUtc = state.AppliedUtc, OwnEndedUtc = state.OwnEndedUtc, KeptUtc = state.KeptUtc };
 }

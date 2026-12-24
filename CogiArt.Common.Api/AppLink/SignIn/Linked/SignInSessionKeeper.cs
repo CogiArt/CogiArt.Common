@@ -52,7 +52,8 @@ public sealed class SignInSessionKeeper(
         var link = await links.ReadAsync(cancellationToken);
         if (await ApplyRevocationAsync(link, cancellationToken))
         {
-            return false;
+            // What the revocation ends is decided by the sessions: an app's own session stays.
+            return await sessions.IsActiveAsync(sessionId);
         }
 
         var row = await rows.FindSessionAsync(sessionId, cancellationToken);
@@ -188,7 +189,10 @@ public sealed class SignInSessionKeeper(
     public async Task<bool> ApplyRevocationAsync(CancellationToken cancellationToken) =>
         await ApplyRevocationAsync(await links.ReadAsync(cancellationToken), cancellationToken);
 
-    /// <summary>The link was revoked: every session ends, also those signed in with the own password.</summary>
+    /// <summary>
+    /// The link was revoked. With the library's sessions every session ends, also those signed in with the own password; in an app
+    /// with sessions of its own only the derived ones.
+    /// </summary>
     public async Task LinkRevokedAsync(Guid linkId)
     {
         if (await IsRevocationAppliedAsync(linkId))
@@ -249,6 +253,9 @@ public sealed class SignInSessionKeeper(
     /// Deletes the attempt cookies that lead to nothing any more: no open attempt and no session opened from it. The others stay, so a
     /// second window keeps its attempt and a sign-out still reaches a session whose finish answer is under way.
     /// </summary>
+    /// <summary>Removes what is kept about derived sessions that have ended for good.</summary>
+    public Task TidyAsync() => sessions.TidyAsync();
+
     public async Task DropStaleCookiesAsync(HttpContext context, CancellationToken cancellationToken)
     {
         var mode = options.Value.Hosting.Mode;
