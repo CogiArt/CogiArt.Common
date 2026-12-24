@@ -12,11 +12,11 @@ public interface IEmergencyLinkAppRepository : IEmergencyLinkRepository
     /// <returns>False when no open link has this hash</returns>
     Task<bool> ClaimAsync(string valueHash, Guid sessionId, DateTime nowUtc);
 
-    /// <summary>The app opened no session: the link can be used again, unless it was ended meanwhile.</summary>
-    Task ReleaseAsync(Guid sessionId);
+    /// <summary>The app opened no session: the link can be used again, unless it was ended or a newer one was created meanwhile.</summary>
+    Task ReleaseAsync(Guid sessionId, DateTime nowUtc);
 
-    /// <returns>True while the link of the session is not ended and the session is within its fixed time</returns>
-    Task<bool> HoldsAsync(Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken);
+    /// <returns>Null when no link opened this session; true while its link is not ended and it is within its fixed time</returns>
+    Task<bool?> HoldsAsync(Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>Ends the sessions of earlier links.</summary>
     Task EndOthersAsync(Guid sessionId, DateTime nowUtc);

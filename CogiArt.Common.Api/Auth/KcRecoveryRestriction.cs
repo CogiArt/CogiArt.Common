@@ -70,6 +70,12 @@ public static class KcRecoveryRestriction
             .Order(StringComparer.Ordinal)
             .ToList();
 
+    /// <param name="endpoints">The app's endpoints</param>
+    /// <returns>The gated endpoints the session of an emergency link must not reach; an app with sessions of its own refuses it there itself</returns>
+    public static IReadOnlyList<Endpoint> ClosedToEmergencyLink(IEnumerable<Endpoint> endpoints) =>
+        endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<KcRecoveryGateMetadata>() is not null
+            && endpoint.Metadata.GetMetadata<KcRecoveryAllowedMetadata>() is not { AlsoEmergencyLink: true }).ToList();
+
     /// <param name="endpoint">An endpoint of the app</param>
     /// <returns>Whether it carries an authorization requirement (an authorize entry or a policy) and no allow-anonymous</returns>
     public static bool RequiresAuthorization(Endpoint endpoint) =>

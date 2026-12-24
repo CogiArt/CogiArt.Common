@@ -24,7 +24,7 @@ public sealed class EmergencyLinkAppSignIn(
         await keeper.ApplyRevocationAsync(cancellationToken);
         var now = time.GetUtcNow().UtcDateTime;
         if (await app.EmergencySessionOfAsync(http) is { } present
-                ? await links.HoldsAsync(present, now, cancellationToken) && await app.IsActiveAsync(present)
+                ? await links.HoldsAsync(present, now, cancellationToken) == true && await app.IsActiveAsync(present)
                 : await app.HasSessionAsync(http))
         {
             return true;
@@ -51,7 +51,7 @@ public sealed class EmergencyLinkAppSignIn(
         {
             if (secret is null)
             {
-                await links.ReleaseAsync(session.Id);
+                await links.ReleaseAsync(session.Id, time.GetUtcNow().UtcDateTime);
             }
         }
 

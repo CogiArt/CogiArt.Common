@@ -36,17 +36,21 @@ public sealed class EmergencyLinkAppRepository<TContext>(TContext context, ISign
         await OpenLinks(valueHash, nowUtc).ExecuteUpdateAsync(
             set => set.SetProperty(link => link.UsedUtc, nowUtc).SetProperty(link => link.SessionId, sessionId), CancellationToken.None) == 1;
 
-    public Task ReleaseAsync(Guid sessionId) =>
+    // Creating a link locks the table, so this either sees the newer link or is seen by it.
+    public Task ReleaseAsync(Guid sessionId, DateTime nowUtc) =>
         Links.Where(link => link.SessionId == sessionId && link.InvalidatedUtc == null).ExecuteUpdateAsync(
-            set => set.SetProperty(link => link.UsedUtc, (DateTime?)null).SetProperty(link => link.SessionId, (Guid?)null),
+            set => set.SetProperty(link => link.UsedUtc, (DateTime?)null).SetProperty(link => link.SessionId, (Guid?)null)
+                .SetProperty(
+                    link => link.InvalidatedUtc,
+                    link => Links.Any(other => other.Id != link.Id && other.CreatedUtc >= link.CreatedUtc) ? nowUtc : (DateTime?)null),
             CancellationToken.None);
 
-    public Task<bool> HoldsAsync(Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken)
+    public Task<bool?> HoldsAsync(Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken)
     {
         var openedAfter = nowUtc - EmergencyLinkRules.SessionLifetime;
-        return Links.AnyAsync(
-            link => link.SessionId == sessionId && link.InvalidatedUtc == null && link.UsedUtc <= nowUtc && link.UsedUtc > openedAfter,
-            cancellationToken);
+        return Links.Where(link => link.SessionId == sessionId)
+            .Select(link => (bool?)(link.InvalidatedUtc == null && link.UsedUtc <= nowUtc && link.UsedUtc > openedAfter))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public Task EndOthersAsync(Guid sessionId, DateTime nowUtc) =>

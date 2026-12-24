@@ -20,7 +20,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
 - **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of
   `CogiArtCommonAreas.SignInOnly`). Nothing else changes until the app's `ISignInAppSessions` says `AcceptsEmergencyLink`; all new members
-  have defaults, and `MayAddPasskeyAsync` is new in the harness of the contract. `MapCogiArtCommonSignInOnly` also maps the routes of the
+  have defaults, and the harness of the contract asks more of an app that holds such a session. No app says so before its page `/from-house` knows
+  `#once=`. `MapCogiArtCommonSignInOnly` also maps the routes of the
   emergency link, so an app that lists its routes adds them. In code: `ISignInLinkedSessions.EmergencyHoldsAsync` is new,
   `IEmergencyLinkRepository.UseAsync` moved to `IEmergencyLinkAccountRepository`.
 - **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or

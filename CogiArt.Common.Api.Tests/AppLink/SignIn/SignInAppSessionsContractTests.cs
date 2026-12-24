@@ -98,6 +98,18 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.DerivedEndingEndsEmergency) = (true, true)), SignInAppSessionsContract.EmergencyEndedAsOther },
         new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyEndingEndsOwn) = (true, true)), SignInAppSessionsContract.OwnEndedAsEmergency },
         new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.MissesEmergencyEnd) = (true, true)), SignInAppSessionsContract.EmergencyNotEnded },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.OwnEndingEndsEmergency) = (true, true)), SignInAppSessionsContract.EmergencyEndedAsOther },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyOriginIsWrong) = (true, true)), SignInAppSessionsContract.EmergencyOriginNotNamed },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.ProofMakesEmergencyFresh) = (true, true)), SignInAppSessionsContract.EmergencyFreshAfterProof },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyIsNotFound) = (true, true)), SignInAppSessionsContract.EmergencyNotFoundInRequest },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyCountsAsUnrestricted) = (true, true)), SignInAppSessionsContract.EmergencyCountsAsUnrestricted },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.ShowsNoRoutes) = (true, true)), SignInAppSessionsContract.EmergencyRoutesNotShown },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.OwnSignInKeepsLinks) = (true, true)), SignInAppSessionsContract.OwnSignInKeepsEmergencyLinks },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.LeavesARouteOpen) = (true, true)),
+            SignInAppSessionsContract.EmergencyRouteOpen + " ( closed-to-emergency)",
+        },
     ];
 
     [TestCaseSource(nameof(Broken))]

@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Endpoints;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
@@ -39,6 +41,13 @@ public static class SignInAppSessionsContract
     public const string EmergencyEndNotStored = "The end given to the session of an emergency link was not stored.";
     public const string EmergencyNotTold = "The app does not tell the session of an emergency link from the others.";
     public const string EmergencyEndedAsOther = "Ending the derived or an own session ended the session of an emergency link.";
+    public const string EmergencyOriginNotNamed = "The app does not name the origin of the session of an emergency link.";
+    public const string EmergencyFreshAfterProof = "The right proof makes the session of an emergency link fresh.";
+    public const string EmergencyNotFoundInRequest = "The app does not find the session of an emergency link in its request, or finds one in another.";
+    public const string EmergencyCountsAsUnrestricted = "The app does not tell an unrestricted session from that of an emergency link.";
+    public const string EmergencyRoutesNotShown = "The harness shows no route that is closed to the session of an emergency link.";
+    public const string EmergencyRouteOpen = "The session of an emergency link reaches a route that is closed to it.";
+    public const string OwnSignInKeepsEmergencyLinks = "A sign-in at the app's own door does not end the emergency links.";
     public const string EmergencyNotEnded = "The session of an emergency link was not ended.";
     public const string OwnEndedAsEmergency = "Ending an emergency link's session with the id of an own one ended the own session.";
 
@@ -161,13 +170,39 @@ public static class SignInAppSessionsContract
         Require(await harness.EndsAtAsync(id) <= ends, EmergencyEndNotStored);
         Require(await sessions.IsEmergencyAsync(id) && !await sessions.IsEmergencyAsync(own), EmergencyNotTold);
 
+        Require(await harness.SignedInViaAsync(id) == SessionSignInWays.EmergencyLink, EmergencyOriginNotNamed);
+        Require(!await harness.IsFreshAfterRightProofAsync(id) && !await harness.IsFreshAsync(id), EmergencyFreshAfterProof);
+        var request = await harness.RequestWithAsync(id);
+        var ownRequest = await harness.RequestWithAsync(own);
+        Require(
+            await sessions.EmergencySessionOfAsync(request) == id && await sessions.EmergencySessionOfAsync(ownRequest) is null,
+            EmergencyNotFoundInRequest);
+        Require(
+            !await sessions.HasUnrestrictedSessionAsync(request) && await sessions.HasUnrestrictedSessionAsync(ownRequest),
+            EmergencyCountsAsUnrestricted);
+        await RequireRoutesClosedAsync(harness, id);
+
         await sessions.RevokeDerivedAsync(id);
         await sessions.EndDerivedOpenedUntilAsync(ends);
         Require(await sessions.IsActiveAsync(id), EmergencyEndedAsOther);
         await sessions.RevokeEmergencyAsync(own);
         Require(await sessions.IsActiveAsync(own), OwnEndedAsEmergency);
+        await sessions.EndOwnOpenedUntilAsync(ends);
+        Require(await sessions.IsActiveAsync(id), EmergencyEndedAsOther);
         await sessions.RevokeEmergencyAsync(id);
         Require(!await sessions.IsActiveAsync(id), EmergencyNotEnded);
+        Require(!harness.HasOwnDoor || await harness.OwnSignInEndsEmergencyLinksAsync(), OwnSignInKeepsEmergencyLinks);
+    }
+
+    // The library marks its routes; an app with sessions of its own has to refuse there itself.
+    private static async Task RequireRoutesClosedAsync(ISignInAppSessionsHarness harness, Guid id)
+    {
+        var closed = KcRecoveryRestriction.ClosedToEmergencyLink(harness.Endpoints);
+        Require(closed.Count > 0, EmergencyRoutesNotShown);
+        foreach (var endpoint in closed)
+        {
+            Require(await harness.IsRefusedAsync(id, endpoint), $"{EmergencyRouteOpen} ({KcRecoveryRestriction.RouteKey(endpoint)})");
+        }
     }
 
     // Each way the app declares shut is tried with each mark; the marks stay set afterwards when the app has no door of its own.

@@ -2,6 +2,8 @@
 
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Endpoints;
 using Microsoft.AspNetCore.Http;
 
 namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
@@ -169,7 +171,7 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     public Task EndOwnOpenedUntilAsync(DateTime untilUtc)
     {
         OwnEnds.Add(untilUtc);
-        return End(row => !row.Derived && !row.Emergency && (IgnoresOwnUntil || row.OpenedUtc <= untilUtc));
+        return End(row => !row.Derived && (!row.Emergency || OwnEndingEndsEmergency) && (IgnoresOwnUntil || row.OpenedUtc <= untilUtc));
     }
 
     public Task OwnSessionsKeptAsync(DateTime signalUtc)
@@ -208,7 +210,56 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     internal bool EmergencyEndingEndsOwn { get; set; }
 
+    internal bool OwnEndingEndsEmergency { get; set; }
+
+    internal bool EmergencyOriginIsWrong { get; set; }
+
+    internal bool ProofMakesEmergencyFresh { get; set; }
+
+    internal bool EmergencyIsNotFound { get; set; }
+
+    internal bool EmergencyCountsAsUnrestricted { get; set; }
+
+    internal bool ShowsNoRoutes { get; set; }
+
+    internal bool LeavesARouteOpen { get; set; }
+
+    internal bool OwnSignInKeepsLinks { get; set; }
+
+    /// <summary>Runs after the link is claimed and before the session is stored.</summary>
+    internal Func<Task>? BeforeEmergencyIsStored { get; set; }
+
     internal List<DateTime> LinksCreated { get; } = [];
+
+    private static readonly Endpoint Closed = Route("closed", KcRecoveryGateMetadata.Instance);
+
+    private static readonly Endpoint ClosedToEmergencyOnly =
+        Route("closed-to-emergency", KcRecoveryGateMetadata.Instance, KcRecoveryAllowedMetadata.ExceptEmergencyLink);
+
+    public IEnumerable<Endpoint> Endpoints => ShowsNoRoutes
+        ? []
+        : [Closed, ClosedToEmergencyOnly, Route("open", KcRecoveryGateMetadata.Instance, KcRecoveryAllowedMetadata.Instance), Route("other")];
+
+    public Task<bool> IsRefusedAsync(Guid sessionId, Endpoint endpoint) =>
+        Task.FromResult(endpoint == Closed || (endpoint == ClosedToEmergencyOnly && !LeavesARouteOpen));
+
+    public Task<string?> SignedInViaAsync(Guid sessionId) =>
+        Task.FromResult<string?>(Find(sessionId).Emergency && !EmergencyOriginIsWrong ? SessionSignInWays.EmergencyLink : SessionSignInWays.Password);
+
+    public Task<bool> IsFreshAfterRightProofAsync(Guid sessionId) =>
+        Task.FromResult(!Find(sessionId).Emergency || ProofMakesEmergencyFresh);
+
+    public Task<HttpContext> RequestWithAsync(Guid sessionId)
+    {
+        var http = NewRequest();
+        http.Request.Headers.Cookie = $"{Cookie}={sessionId}";
+        return Task.FromResult(http);
+    }
+
+    public Task<bool> OwnSignInEndsEmergencyLinksAsync() => Task.FromResult(!OwnSignInKeepsLinks);
+
+    private static Endpoint Route(string name, params object[] metadata) =>
+        new(_ => Task.CompletedTask, new EndpointMetadataCollection(metadata), name);
 
     public Task<bool> OwnerComesFromHouseAsync(CancellationToken cancellationToken) => Task.FromResult(ComesFromHouse);
 
@@ -218,12 +269,13 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
         return Task.CompletedTask;
     }
 
-    public Task<string?> AddEmergencyAsync(HttpContext http, EmergencyLinkSession session, string ownerStamp)
+    public async Task<string?> AddEmergencyAsync(HttpContext http, EmergencyLinkSession session, string ownerStamp)
     {
+        await (BeforeEmergencyIsStored?.Invoke() ?? Task.CompletedTask);
         var own = Rows.Where(row => Active(row) && !row.Emergency && !row.Derived).ToList();
         if (RefusesEmergency || (ownerStamp != Stamp && !EmergencyIgnoresStamp) || (EmergencyNeedsPlace && own.Count >= SessionLimit))
         {
-            return Task.FromResult<string?>(null);
+            return null;
         }
 
         if (EmergencyDisplacesOwn)
@@ -237,7 +289,7 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
             Restricted.Add(session.Id);
         }
 
-        return Task.FromResult<string?>(Secret);
+        return Secret;
     }
 
     public Task SignInEmergencyAsync(HttpContext http, Guid sessionId, string secret) => HandOver(http, sessionId);
@@ -246,10 +298,10 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
         Task.FromResult(!EmergencyIsNotTold && Rows.Any(row => row.Id == sessionId && row.Emergency));
 
     public Task<Guid?> EmergencySessionOfAsync(HttpContext http) =>
-        Task.FromResult(Presented(http) is { Emergency: true } row && Active(row) ? row.Id : (Guid?)null);
+        Task.FromResult(!EmergencyIsNotFound && Presented(http) is { Emergency: true } row && Active(row) ? row.Id : (Guid?)null);
 
     public Task<bool> HasUnrestrictedSessionAsync(HttpContext http) =>
-        Task.FromResult(Presented(http) is { } row && Active(row) && !Restricted.Contains(row.Id));
+        Task.FromResult(Presented(http) is { } row && Active(row) && (!Restricted.Contains(row.Id) || EmergencyCountsAsUnrestricted));
 
     public Task RevokeEmergencyAsync(Guid sessionId) =>
         MissesEmergencyEnd ? Task.CompletedTask : End(row => row.Id == sessionId && (row.Emergency || EmergencyEndingEndsOwn));

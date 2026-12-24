@@ -328,6 +328,55 @@ public sealed class SignInOnlyTests
         (await HoldsAsync(session.Id, isDerived: true)).ShouldBeFalse();
     }
 
+    [TestCase("time")]
+    [TestCase("revoke-all")]
+    [TestCase("signed out everywhere")]
+    [TestCase("disconnected")]
+    public async Task Every_end_reaches_the_session_also_when_the_app_calls_it_its_own_and_no_longer_accepts_any(string end)
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeTrue();
+        (_app.EmergencyIsNotTold, _app.AcceptsEmergencyLink, _app.MissesEmergencyEnd) = (true, false, true);
+
+        switch (end)
+        {
+            case "time":
+                _time.Advance(EmergencyLinkRules.SessionLifetime);
+                break;
+            case "revoke-all":
+                (await CommandAsync(end)).ExitCode.ShouldBe(0);
+                break;
+            case "signed out everywhere":
+                _time.Advance(TimeSpan.FromMinutes(5));
+                _source.SignedOutEverywhereUtc = Now();
+                _time.Advance(TimeSpan.FromMinutes(2));
+                break;
+            default:
+                await using (var scope = _linked.App.Services.CreateAsyncScope())
+                {
+                    await scope.ServiceProvider.GetRequiredService<SignInOnlyLink>().DisconnectAsync(CancellationToken.None);
+                }
+
+                break;
+        }
+
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_link_the_app_opened_no_session_for_stays_ended_when_a_newer_one_came_meanwhile()
+    {
+        var value = await CreateLinkAsync();
+        var newer = string.Empty;
+        _app.RefusesEmergency = true;
+        _app.BeforeEmergencyIsStored = async () => newer = await CreateLinkAsync();
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.Conflict);
+        (_app.RefusesEmergency, _app.BeforeEmergencyIsStored) = (false, null);
+
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.Conflict);
+        (await PresentAsync(newer)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Test]
     public async Task A_session_whose_link_is_not_known_ends()
     {

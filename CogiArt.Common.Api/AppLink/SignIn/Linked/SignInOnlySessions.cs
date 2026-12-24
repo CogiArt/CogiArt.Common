@@ -13,7 +13,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <param name="app">The app's sessions</param>
 /// <param name="signOuts">How far the signal was followed</param>
 /// <param name="rows">The sign-in rows</param>
-/// <param name="emergencyLinks">The emergency links; touched only when the app holds their sessions</param>
+/// <param name="emergencyLinks">The emergency links; their rows decide, whatever the app says about a session</param>
 /// <param name="time">The clock</param>
 public sealed class SignInOnlySessions(
     ISignInAppSessions app, ISignInOwnSignOutRepository signOuts, ISignInLinkedRepository rows, IEmergencyLinkAppRepository emergencyLinks,
@@ -27,23 +27,21 @@ public sealed class SignInOnlySessions(
 
     public Task TidyAsync() => rows.RemoveDerivedRowsAsync(Now());
 
-    public Task<bool> IsActiveAsync(Guid sessionId) => app.IsActiveAsync(sessionId);
+    public async Task<bool> IsActiveAsync(Guid sessionId) =>
+        await EmergencyHoldsAsync(sessionId, CancellationToken.None) != false && await app.IsActiveAsync(sessionId);
 
     public Task RevokeAsync(Guid sessionId) => app.RevokeDerivedAsync(sessionId);
 
     public async Task<bool?> EmergencyHoldsAsync(Guid sessionId, CancellationToken cancellationToken)
     {
-        if (!app.AcceptsEmergencyLink || !await app.IsEmergencyAsync(sessionId))
+        var now = Now();
+        var holds = await emergencyLinks.HoldsAsync(sessionId, now, cancellationToken);
+        if (holds == true || (holds is null && !await app.IsEmergencyAsync(sessionId)))
         {
-            return null;
+            return holds;
         }
 
-        if (await emergencyLinks.HoldsAsync(sessionId, Now(), cancellationToken))
-        {
-            return true;
-        }
-
-        await emergencyLinks.EndSessionAsync(sessionId, Now());
+        await emergencyLinks.EndSessionAsync(sessionId, now);
         // Also without a row of its link, which would have ended it.
         await app.RevokeEmergencyAsync(sessionId);
         return false;
@@ -52,7 +50,7 @@ public sealed class SignInOnlySessions(
     public async Task RevokeForLinkAsync()
     {
         await RevokeDerivedAsync();
-        await EndEmergencyLinksAsync();
+        await emergencyLinks.RevokeAllAsync(Now());
     }
 
     public Task RevokeDerivedAsync() => app.EndDerivedOpenedUntilAsync(Now());
@@ -62,11 +60,8 @@ public sealed class SignInOnlySessions(
         if (signalUtc is { } until)
         {
             await app.EndDerivedOpenedUntilAsync(until);
-            if (app.AcceptsEmergencyLink)
-            {
-                // Counted from the link on: the signal may be older than the session and newer than the link.
-                await emergencyLinks.EndCreatedUntilAsync(until, Now());
-            }
+            // Counted from the link on: the signal may be older than the session and newer than the link.
+            await emergencyLinks.EndCreatedUntilAsync(until, Now());
         }
 
         var state = await signOuts.ReadAsync();
@@ -120,7 +115,7 @@ public sealed class SignInOnlySessions(
             : await app.AddDerivedAsync(http, sessionId, sourceEndsUtc, ownerStamp);
         if (secret is not null && !restricted)
         {
-            await EndEmergencyLinksAsync();
+            await emergencyLinks.RevokeAllAsync(Now());
         }
         else if (secret is not null && emergency is { } replaced)
         {
@@ -130,7 +125,6 @@ public sealed class SignInOnlySessions(
         return secret;
     }
 
-    private Task EndEmergencyLinksAsync() => app.AcceptsEmergencyLink ? emergencyLinks.RevokeAllAsync(Now()) : Task.CompletedTask;
     public Task SignInAsync(HttpContext http, Guid sessionId, string secret) =>
         app.SignInDerivedAsync(http, sessionId, secret);
 }

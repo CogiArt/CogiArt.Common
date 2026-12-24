@@ -27,7 +27,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// 8. The session of an emergency link is neither derived nor own: only <see cref="RevokeEmergencyAsync"/> ends it early. It is restricted
 ///    like one after an emergency way at the source, on every route the app keeps from such a session (the library's too), never becomes
 ///    fresh, adds no passkey, names its origin "EmergencyLink" and ends at the moment given. It always finds a place, also when own
-///    sessions fill every one, and displaces none of them.
+///    sessions fill every one, and displaces none of them. After a sign-in at a door of its own the app calls
+///    <see cref="IEmergencyLinkRepository.RevokeAllAsync"/>, as the library does after one at the source.
 /// </summary>
 public interface ISignInAppSessions
 {

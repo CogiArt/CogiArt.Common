@@ -26,7 +26,7 @@ internal static class EmergencyLinkEndpoints
 
     /// <summary>For an app with sessions of its own, which says whether a request has an unrestricted one.</summary>
     internal static void MapForAppSessions(IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure) =>
-        Map(endpoints, notices => notices.AddEndpointFilter(RequireUnrestrictedAppSessionAsync), configure);
+        Map(endpoints, notices => notices.RequireUnrestrictedOwnerSession().AddEndpointFilter(RequireUnrestrictedAppSessionAsync), configure);
 
     private static void Map(
         IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder> protect, Action<RouteHandlerBuilder, KcEndpointKind> configure)

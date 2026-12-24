@@ -59,4 +59,25 @@ public interface ISignInAppSessionsHarness
     /// <summary>Asked only when the app holds sessions of emergency links.</summary>
     /// <returns>True when that session could add a passkey</returns>
     Task<bool> MayAddPasskeyAsync(Guid sessionId) => Task.FromResult(true);
+
+    /// <returns>What the app's session state names as the origin of that session</returns>
+    Task<string?> SignedInViaAsync(Guid sessionId) => Task.FromResult<string?>(null);
+
+    /// <summary>Offers the right proof of the owner from that session.</summary>
+    /// <returns>True when the session counts as freshly confirmed afterwards</returns>
+    Task<bool> IsFreshAfterRightProofAsync(Guid sessionId) => Task.FromResult(true);
+
+    /// <returns>A request that carries that session, as its browser sends it</returns>
+    Task<HttpContext> RequestWithAsync(Guid sessionId) => Task.FromResult(NewRequest());
+
+    /// <summary>Every endpoint of the running app.</summary>
+    IEnumerable<Endpoint> Endpoints => [];
+
+    /// <summary>Calls an endpoint of <see cref="Endpoints"/> with that session.</summary>
+    /// <returns>True when the app refused it before the route did anything</returns>
+    Task<bool> IsRefusedAsync(Guid sessionId, Endpoint endpoint) => Task.FromResult(false);
+
+    /// <summary>Signs in at the app's own door. Asked only when <see cref="HasOwnDoor"/>.</summary>
+    /// <returns>True when the app called <see cref="Emergency.IEmergencyLinkRepository.RevokeAllAsync"/> for it</returns>
+    Task<bool> OwnSignInEndsEmergencyLinksAsync() => Task.FromResult(false);
 }
