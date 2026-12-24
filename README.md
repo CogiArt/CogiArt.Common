@@ -1694,11 +1694,11 @@ delete nothing. Only when both ways are gone, everything the old keys protected 
    `/etc/<app>/keyring-certificate.pfx` aside, take the lines `Security__KeyRingCertificatePath` and
    `Security__KeyRingCertificatePassword` out of `/etc/<app>/<app>.env` (keep a copy), and run setup again.
 4. Start the service; the start creates the first key. Every session cookie is now void.
-5. Reset the sign-in: `<app>-owner --reset-owner --confirm`, then restart and set up anew (`--setup-link`). This is needed wherever the
-   owner has an authenticator, as in the server mode: its secret cannot be opened, so no code is accepted. A recovery code still signs
-   in, but that session is restricted and can neither set up a new authenticator nor change the AI providers. In an app whose owner
-   signs in at the house the reset removes the unreadable link; connect the app to the house again instead of setting it up. A reset
-   also removes recovery codes, MCP tokens, paired devices and connections to other apps.
+5. Where the owner has an authenticator, as in the server mode, reset the sign-in: `<app>-owner --reset-owner --confirm`, then restart and
+   set up anew (`--setup-link`). Its secret cannot be opened, so no code is accepted; a recovery code still signs in, but that session is
+   restricted and can neither set up a new authenticator nor change the AI providers. A reset also removes recovery codes, MCP tokens,
+   paired devices and connections to other apps. An app whose owner signs in at the house has no authenticator of its own: instead of a
+   reset, pair it with the house again (`--pair-offer` there, piped into `--link-to-house` here), which replaces the link.
 6. Enter again what the old keys protected: the API keys of the AI providers, the connections to and from other apps, and whatever the
    app protects itself. The keys of the audit trails are replaced by themselves; new entries do not compare with older ones.
 
@@ -2236,7 +2236,7 @@ everywhere" (after the link was made) or "the link to this app was revoked", the
 revocation only after the use: the first question to the house then ends that session, and it takes a second link. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
 In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
 only its path; it refuses (4) a folder that another account owns or may write to, also for root. It does not look at the folders above it:
-put it below a folder only this account or the administrator writes to. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+put it below a folder only this account or the administrator writes to. Exit codes: 0; 1 failed, in the server mode also for a key ring the start would refuse; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
 api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
