@@ -37,6 +37,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/health":
             healthy = psql("-c", "SELECT 1") == 0
             self.answer(200 if healthy else 503, "Healthy" if healthy else "Unhealthy")
+        elif self.path == "/headers":
+            self.answer(200, f"{self.headers.get('X-Forwarded-For')}|{self.headers.get('Forwarded')}")
         else:
             self.answer(200, "reached " + self.path)
 

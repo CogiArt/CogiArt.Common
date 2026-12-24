@@ -23,12 +23,13 @@ sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" 
 web() { curl -sk --max-time 10 --resolve "$1.localhost:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.localhost$2"; }
 expect() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; }
 
-release() { # <app> <version> <migration> [BROKEN]
+release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time the archive carries
   local folder="$out/releases/$1-$2"
   mkdir -p "$folder/api"
   cp "$here/app.py" "$folder/api/"
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
+  [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
   (cd "$out" && sha256sum "$1-$2.tar.gz" > "$1-$2.tar.gz.sha256")
 }
@@ -39,6 +40,9 @@ for app in kcalpha kcbeta; do release "$app" v1 "$v1"; done
 release kcalpha v2 "$v2"
 release kcalpha v3 "$v2 DELETE FROM note; CREATE TABLE broken(x int);" BROKEN
 release kcalpha v4 "$v2"
+release kcalpha v5 "$v2"
+RELEASE_TIME=2001-01-01 release kcalpha v6 "$v2"
+release kcbeta v2 "$v2"
 
 step "check mode changes nothing"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --check | tee "$out/check.log"
@@ -76,6 +80,9 @@ printf '@kcalpha_owner remote_ip 127.0.0.1/32\nhandle @kcalpha_owner {\n\timport
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
 expect "$(web kcalpha /health -H 'Authorization: Bearer MARKER-AUTH-93c1' -H 'Cookie: s=MARKER-COOKIE-93c1')" 200 "allowed address"
 expect "$(cat "$out/body")" Healthy "health body"
+expect "$(web kcalpha /headers -D "$out/headers" -H 'X-Forwarded-For: 198.51.100.7' -H 'Forwarded: for=198.51.100.7')" 200 "forwarded headers"
+expect "$(cat "$out/body")" "127.0.0.1|None" "the forwarded address the app sees"
+! grep -qi '^server:' "$out/headers" || fail "the Server header reached the client"
 expect "$(web kcalpha /mcp)" 403 "blocked path"
 expect "$(web kcalpha /MCP/x)" 403 "blocked path in capitals"
 expect "$(web kcbeta /health)" 403 "the other app stays closed"
@@ -90,6 +97,12 @@ step "separation"
 ! runuser -u kcalpha -- psql -X -d kcbeta -c 'SELECT 1' >/dev/null 2>&1 || fail "one app opens the other's database"
 ! runuser -u kcalpha -- curl -fs --unix-socket /run/kcbeta/api.sock http://x/health >/dev/null 2>&1 || fail "one app opens the other's socket"
 ! runuser -u kcalpha -- cat /etc/kcbeta/kcbeta.env >/dev/null 2>&1 || fail "one app reads the other's settings"
+
+step "check mode of install and backup changes nothing"
+files_before="$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)"
+kcbeta-install-release "$out/kcbeta-v2.tar.gz" --check
+kcbeta-backup nightly --check
+expect "$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)" "$files_before" "check mode wrote files"
 
 step "upgrade keeps the data"
 kcalpha-install-release "$out/kcalpha-v2.tar.gz"
@@ -112,6 +125,10 @@ step "a wrong checksum is refused"
 printf 'x' >> "$out/kcalpha-v4.tar.gz"
 ! kcalpha-install-release "$out/kcalpha-v4.tar.gz" || fail "a damaged archive was accepted"
 [[ ! -e /opt/kcalpha/releases/kcalpha-v4 ]] || fail "a damaged archive was unpacked"
+
+mv "$out/kcalpha-v5.tar.gz.sha256" "$out/v5.sha256"
+! kcalpha-install-release "$out/kcalpha-v5.tar.gz" || fail "an archive without checksum was accepted"
+mv "$out/v5.sha256" "$out/kcalpha-v5.tar.gz.sha256"
 
 step "backup, retention, restore"
 echo "a document" > /var/lib/kcalpha/document.txt
@@ -138,6 +155,15 @@ expect "$(sql kcbeta "SELECT string_agg(text, ',') FROM note")" "beta data" "the
 expect "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE 'kcbeta%'")" 1 "the other app's databases"
 expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-v1 "the other app's release"
 expect "$(kcalpha-owner --whoami)" kcalpha "the user of the owner command"
+
+step "three releases are kept, by the time of their install"
+sleep 1
+kcalpha-install-release "$out/kcalpha-v5.tar.gz"
+sleep 1
+kcalpha-install-release "$out/kcalpha-v6.tar.gz"
+expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"
+kcalpha-install-release --rollback
+expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
 
 echo
 echo "All checks passed."
