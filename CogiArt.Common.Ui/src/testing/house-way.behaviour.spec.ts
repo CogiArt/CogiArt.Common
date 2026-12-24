@@ -125,6 +125,8 @@ describe.each([
     driver.way.leave({ ...answer });
     expect(driver.left()).toBe(0);
     driver.way.leave(answer);
+    expect(driver.way.shown()).toBeNull();
+    expect(driver.arrive()).toBe(true);
     await driver.refuse();
     driver.way.leave('refused');
 

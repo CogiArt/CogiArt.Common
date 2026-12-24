@@ -38,8 +38,8 @@ describe('KcHouseWayService: may the owner allow', () => {
     expect(fake.way.mayAllow()).toBe(true);
   });
 
-  it('takes a cancelled proof for no refusal of the session', async () => {
-    const fake = fakeHouseWay({ kind: 'fresh', answers: [forbidden({ 'X-Kc-Fresh-Sign-In': 'proof' })] });
+  it.each(['proof', 'required'])('takes a cancelled or missing proof (%s) for no refusal of the session', async (mark) => {
+    const fake = fakeHouseWay({ kind: 'fresh', answers: [forbidden({ 'X-Kc-Fresh-Sign-In': mark })] });
     fake.way.takeFromAddress();
 
     await expect(fake.way.approveFresh()).rejects.toBeInstanceOf(HttpErrorResponse);

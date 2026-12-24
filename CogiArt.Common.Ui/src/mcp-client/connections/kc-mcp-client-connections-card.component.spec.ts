@@ -313,6 +313,23 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
     });
 
+    it('drops the kept token after five minutes without a proof and says to start again', async () => {
+      await create();
+      await fill(await open());
+      vi.useFakeTimers();
+      (field('kc-mcp-client-add-submit') as HTMLElement).click();
+      http.expectOne((request) => request.method === 'POST').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      fixture.detectChanges();
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+
+      vi.advanceTimersByTime(300_000);
+      fixture.detectChanges();
+      vi.useRealTimers();
+
+      expect(field('kc-step-up')).toBeNull();
+      expect(textOf(field('kc-mcp-client-add-error'))).toContain('start again');
+    });
+
     it('suggests the key from the name, keeps the token in a password field and sends it once in the body', async () => {
       await create();
       const secretInput = await open();
@@ -507,6 +524,24 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     repeated.flush(null);
     http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
     await settle(fixture);
+  });
+
+  it('drops the new token of a replacement after five minutes without a proof', async () => {
+    await create();
+    await choose('.connection-replace-secret');
+    (row().querySelector('.credentials-secret') as HTMLInputElement).value = 'new-secret';
+    vi.useFakeTimers();
+    (row().querySelector('.credentials-save') as HTMLElement).click();
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    fixture.detectChanges();
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+
+    vi.advanceTimersByTime(300_000);
+    fixture.detectChanges();
+    vi.useRealTimers();
+
+    expect(field('kc-step-up')).toBeNull();
+    expect(textOf(row().querySelector('.credentials-error') as HTMLElement)).toContain('start again');
   });
 
   it('renames inline with Enter and keeps the switch', async () => {

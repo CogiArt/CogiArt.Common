@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Core.Tokens;
 using Microsoft.AspNetCore.Authorization;
@@ -207,6 +208,7 @@ public static class AppLinkSourceEndpoints
 
     private static async Task<IResult> ExchangeAsync(
         HttpRequest request, AppLinkSourceService service, AppLinkExchangeBrake brake, IAppLinkEvents events,
+        OwnerSecurityNotifier notifier,
         ILogger<AppLinkSourceService> logger,
         IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
@@ -251,6 +253,7 @@ public static class AppLinkSourceEndpoints
             logger.LogError("The app's alarm for link {LinkId} failed ({ExceptionType})", outcome.LinkId, exception.GetType().Name);
         }
 
+        await notifier.TellAsync(outcome.LinkId, OwnerSecurityNoticeKind.AppConnected, outcome.AppName);
         return Results.Json(outcome.Response, json.Value.SerializerOptions);
     }
 

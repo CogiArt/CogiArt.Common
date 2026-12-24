@@ -33,6 +33,8 @@ import { suggestConnectionKey } from '../shared/suggest-connection-key.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
+import { KC_HOUSE_START_AGAIN_KEY } from '../../house-return/kc-house-failure.helper';
+import { MCP_CLIENT_WRITE_OK } from '../shared/mcp-client-write-failure.helper';
 
 const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
 
@@ -125,6 +127,11 @@ export class KcMcpClientAddPanelComponent {
   protected cancelProof(): void {
     this.repeat.set(null);
     this.result.set(null);
+  }
+
+  protected lapse(): void {
+    this.repeat.set(null);
+    this.result.set({ ...MCP_CLIENT_WRITE_OK, errorKey: KC_HOUSE_START_AGAIN_KEY });
   }
 
   protected readEntry(): void {

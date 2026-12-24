@@ -6,6 +6,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Llm.Audit;
 using CogiArt.Common.Api.Llm.Discovery;
+using CogiArt.Common.Api.Llm.Outgoing;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
@@ -33,7 +34,8 @@ namespace CogiArt.Common.Api.Llm;
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
 /// update and the model choice stay open. With the library's Auth area, adding a provider, and a change that sends a new address or a
 /// new key, need a fresh sign-in (<see cref="KcFreshSignIn"/>); an app with own sessions demands that in its callback. While the owner
-/// signs in at the house, switching an internet provider on needs the proof given there, too.
+/// signs in at the house, switching an internet provider on needs the proof given there, too, and so does every change after which a
+/// model on the internet answers where a local one or none did, or one of the house where an own one did (<see cref="LlmOutgoingCheck"/>).
 /// <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
 /// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
 /// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.
@@ -94,13 +96,13 @@ public static class LlmEndpoints
             KcEndpointKind.Write);
 
         configure(
-            routes.MapPost(LlmRoutes.ModelSync, (LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, null, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+            routes.MapPost(LlmRoutes.ModelSync, (HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
+                SyncAsync(http, service, null, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
-            routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, providerId, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+            routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
+                SyncAsync(http, service, providerId, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
@@ -210,17 +212,32 @@ public static class LlmEndpoints
             return unproven;
         }
 
+        return await LlmOutgoingProof.ChangeAsync(
+            request.HttpContext,
+            check => check.OfProviderChangeAsync(providerId, input, cancellationToken),
+            () => StoreProviderChangeAsync(providerId, input, redirects, request.HttpContext, service, audit, cancellationToken));
+    }
+
+    private static async Task<IResult> StoreProviderChangeAsync(
+        string providerId,
+        LlmProviderUpdateInput input,
+        bool redirects,
+        HttpContext http,
+        LlmProviderService service,
+        ILlmProviderChangeAudit audit,
+        CancellationToken cancellationToken)
+    {
         // A redirect was proven, so it is not an unproven change.
         var switchesOn = !redirects && await service.SwitchesOnAsync(providerId, input, cancellationToken);
         var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
         if (switchesOn && outcome.Result == UpdateLlmProviderResult.Updated)
         {
-            await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
+            await LlmUnprovenChangeLog.RecordAsync(http);
         }
 
         if (outcome.EndpointChanged)
         {
-            await audit.EndpointChangedAsync(providerId, request.HttpContext, cancellationToken);
+            await audit.EndpointChangedAsync(providerId, http, cancellationToken);
         }
 
         return outcome.Result switch
@@ -236,14 +253,18 @@ public static class LlmEndpoints
         };
     }
 
-    private static async Task<IResult> DeleteProviderAsync(string providerId, LlmProviderService service, CancellationToken cancellationToken) =>
-        await service.DeleteAsync(providerId, cancellationToken) switch
-        {
-            DeleteLlmProviderResult.Deleted => Results.NoContent(),
-            DeleteLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
-            DeleteLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
-            _ => Status(StatusCodes.Status409Conflict),
-        };
+    private static async Task<IResult> DeleteProviderAsync(
+        string providerId, HttpContext http, LlmProviderService service, CancellationToken cancellationToken) =>
+        await LlmOutgoingProof.ChangeAsync(
+            http,
+            check => check.OfProviderRemovalAsync(providerId, cancellationToken),
+            async () => await service.DeleteAsync(providerId, cancellationToken) switch
+            {
+                DeleteLlmProviderResult.Deleted => Results.NoContent(),
+                DeleteLlmProviderResult.UnknownProvider => Status(StatusCodes.Status404NotFound),
+                DeleteLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
+                _ => Status(StatusCodes.Status409Conflict),
+            });
 
     private static async Task<IResult> AddModelAsync(
         HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
@@ -263,8 +284,14 @@ public static class LlmEndpoints
         };
     }
 
-    private static async Task<IResult> SyncAsync(LlmModelSyncService service, string? providerId, CancellationToken cancellationToken)
+    private static async Task<IResult> SyncAsync(
+        HttpContext http, LlmModelSyncService service, string? providerId, CancellationToken cancellationToken)
     {
+        if (await LlmOutgoingProof.RefusalAsync(http, check => check.OfModelUpdateAsync(providerId, cancellationToken)) is { } unproven)
+        {
+            return unproven;
+        }
+
         var result = await service.SyncAsync(providerId, cancellationToken);
         return result is null ? Status(StatusCodes.Status409Conflict) : Results.Ok(result);
     }
@@ -292,40 +319,54 @@ public static class LlmEndpoints
             return refusal!;
         }
 
-        return await service.SetEnabledAsync(modelId, input.IsEnabled!.Value, cancellationToken) switch
-        {
-            SetLlmModelEnabledResult.Done => Results.NoContent(),
-            SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
-            SetLlmModelEnabledResult.ManagedElsewhere => ManagedElsewhere(),
-            _ => Status(StatusCodes.Status409Conflict),
-        };
+        var isEnabled = input.IsEnabled!.Value;
+        return await LlmOutgoingProof.ChangeAsync(
+            request.HttpContext,
+            check => check.OfModelSwitchAsync(modelId, isEnabled, cancellationToken),
+            async () => await service.SetEnabledAsync(modelId, isEnabled, cancellationToken) switch
+            {
+                SetLlmModelEnabledResult.Done => Results.NoContent(),
+                SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+                SetLlmModelEnabledResult.ManagedElsewhere => ManagedElsewhere(),
+                _ => Status(StatusCodes.Status409Conflict),
+            });
     }
 
-    private static async Task<IResult> DeleteModelAsync(string modelId, LlmModelService service, CancellationToken cancellationToken) =>
-        await service.DeleteAsync(modelId, cancellationToken) switch
-        {
-            DeleteLlmModelResult.Deleted => Results.NoContent(),
-            DeleteLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
-            DeleteLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
-            _ => Status(StatusCodes.Status409Conflict),
-        };
+    private static async Task<IResult> DeleteModelAsync(
+        string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken) =>
+        await LlmOutgoingProof.ChangeAsync(
+            http,
+            check => check.OfModelRemovalAsync(modelId, cancellationToken),
+            async () => await service.DeleteAsync(modelId, cancellationToken) switch
+            {
+                DeleteLlmModelResult.Deleted => Results.NoContent(),
+                DeleteLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+                DeleteLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
+                _ => Status(StatusCodes.Status409Conflict),
+            });
 
     private static async Task<IResult> SetDefaultModelAsync(
         string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken)
     {
-        var result = await service.SetDefaultAsync(modelId, cancellationToken);
-        if (result == SetDefaultLlmModelResult.Done)
-        {
-            await LlmUnprovenChangeLog.RecordAsync(http);
-        }
+        return await LlmOutgoingProof.ChangeAsync(
+            http,
+            check => check.OfDefaultAsync(modelId, cancellationToken),
+            async () =>
+            {
+                var result = await service.SetDefaultAsync(modelId, cancellationToken);
+                if (result == SetDefaultLlmModelResult.Done)
+                {
+                    await LlmUnprovenChangeLog.RecordAsync(http);
+                }
 
-        return result switch
-        {
-            SetDefaultLlmModelResult.Done => Results.NoContent(),
-            SetDefaultLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
-            SetDefaultLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
-            _ => Status(StatusCodes.Status409Conflict),
-        };
+                return result switch
+                {
+                    SetDefaultLlmModelResult.Done => Results.NoContent(),
+                    SetDefaultLlmModelResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+                    SetDefaultLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
+                    _ => Status(StatusCodes.Status409Conflict),
+                };
+            });
     }
 
     private static async Task<IResult> SetTaskModelAsync(
@@ -337,18 +378,24 @@ public static class LlmEndpoints
             return refusal!;
         }
 
-        var result = await service.SetAsync(taskKey, input.ModelId, cancellationToken);
-        if (result == SetLlmTaskModelResult.Done)
-        {
-            await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
-        }
+        return await LlmOutgoingProof.ChangeAsync(
+            request.HttpContext,
+            check => check.OfTaskAsync(taskKey, input.ModelId, cancellationToken),
+            async () =>
+            {
+                var result = await service.SetAsync(taskKey, input.ModelId, cancellationToken);
+                if (result == SetLlmTaskModelResult.Done)
+                {
+                    await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
+                }
 
-        return result switch
-        {
-            SetLlmTaskModelResult.Done => Results.NoContent(),
-            SetLlmTaskModelResult.ModelNotUsable => Status(StatusCodes.Status409Conflict),
-            _ => Status(StatusCodes.Status404NotFound),
-        };
+                return result switch
+                {
+                    SetLlmTaskModelResult.Done => Results.NoContent(),
+                    SetLlmTaskModelResult.ModelNotUsable => Status(StatusCodes.Status409Conflict),
+                    _ => Status(StatusCodes.Status404NotFound),
+                };
+            });
     }
 
     private static Task<(TInput? Input, IResult? Refusal)> ReadAsync<TInput>(

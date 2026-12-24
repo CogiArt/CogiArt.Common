@@ -181,13 +181,18 @@ public static class SpeechEndpoints
         }
 
         var http = request.HttpContext;
-        if (KcFreshSignIn.AsksAtHouse(http) && await service.SendsOutAnewAsync(input, cancellationToken)
-            && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
+        var mayAgree = OwnerSessionFeature.Of(http) is not { RecoveryRestricted: true };
+        var result = await service.UpdateAsync(input, mayAgree, !KcFreshSignIn.AsksAtHouse(http), cancellationToken);
+        if (result == UpdateSpeechSettingsResult.ProofNeeded)
         {
-            return unproven;
+            if (await KcFreshSignIn.RefusalAsync(http) is { } unproven)
+            {
+                return unproven;
+            }
+
+            result = await service.UpdateAsync(input, mayAgree, true, cancellationToken);
         }
 
-        var result = await service.UpdateAsync(input, OwnerSessionFeature.Of(http) is not { RecoveryRestricted: true }, cancellationToken);
         if (result == UpdateSpeechSettingsResult.UpdatedAndCloudAgreed)
         {
             await CloudConsentLog.RecordAsync(http);

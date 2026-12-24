@@ -14,9 +14,12 @@
  * longer read as the cause (keyUnreadableProviderId), the row says so instead, with the provider's name: that the default model
  * answers (effective model set) or that the task runs without a model; the stored model is then not called switched off. A choice is saved at once; a refusal is shown below its row and the select returns to the stored choice;
  * so it does, without a text, when the app handles the error itself (the write then completes without an answer).
+ * A choice refused for a missing proof at the house also shows the step below its row; after it the same choice is sent once
+ * more, Cancel drops it.
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
  * @param errors - i18n key of the last refusal per task key
+ * @param repeat - The task and the call that wait for the owner's proof; null while no proof is asked
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -31,6 +34,9 @@ import { LlmTask } from '../../shared/llm-task.interface';
 import { TaskModelOption } from './task-model-option.interface';
 import { TaskKeyUnreadableHint } from './task-key-unreadable-hint.interface';
 import { TaskNoModelTexts } from './task-no-model-texts.interface';
+import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
+import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 
 const DEFAULT_VALUE = '';
 const SPEECH_TASK_NO_MODEL_TEXTS: Readonly<Record<string, TaskNoModelTexts>> = {
@@ -43,7 +49,8 @@ const KEY_UNREADABLE_NO_MODEL_KEY = 'ai-settings.task.key-unreadable-no-model';
 
 @Component({
   selector: 'kc-llm-task-models-card',
-  imports: [TranslateModule, KcExplanationComponent],
+  hostDirectives: [KcRefuseHeldKeyDirective],
+  imports: [TranslateModule, KcExplanationComponent, KcStepUpAgainComponent],
   templateUrl: './kc-llm-task-models-card.component.html',
   styleUrl: './kc-llm-task-models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +62,7 @@ export class KcLlmTaskModelsCardComponent {
   protected readonly defaultValue = DEFAULT_VALUE;
   protected readonly savingTaskKey = signal<string | null>(null);
   protected readonly errors = signal<Readonly<Record<string, string>>>({});
+  protected readonly repeat = signal<{ readonly taskKey: string; readonly run: () => void } | null>(null);
 
   protected readonly defaultModelName = computed(() =>
     this.page.defaultModelProblem() === null ? (this.page.models().find((model) => model.isDefault)?.modelName ?? null) : null,
@@ -106,8 +114,26 @@ export class KcLlmTaskModelsCardComponent {
   }
 
   protected choose(task: LlmTask, select: HTMLSelectElement): void {
+    this.cancelProof();
+    this.send(task, select, select.value === DEFAULT_VALUE ? null : select.value);
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.run();
+  }
+
+  protected cancelProof(): void {
+    const repeat = this.repeat();
+    if (repeat === null) return;
+    this.repeat.set(null);
+    this.setError(repeat.taskKey, null);
+  }
+
+  // The select shows the stored choice again while the proof is asked; the same choice is sent once more after it.
+  private send(task: LlmTask, select: HTMLSelectElement, modelId: string | null): void {
     const previous = this.selectedValue(task);
-    const modelId = select.value === DEFAULT_VALUE ? null : select.value;
     let answered = false;
     this.savingTaskKey.set(task.taskKey);
     this.setError(task.taskKey, null);
@@ -123,6 +149,7 @@ export class KcLlmTaskModelsCardComponent {
           if (errorKey === null) return;
           this.setError(task.taskKey, errorKey);
           select.value = previous;
+          if (errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set({ taskKey: task.taskKey, run: () => this.send(task, select, modelId) });
         },
         complete: () => {
           if (!answered) select.value = previous;

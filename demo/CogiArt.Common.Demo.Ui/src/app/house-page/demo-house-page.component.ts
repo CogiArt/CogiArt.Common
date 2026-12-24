@@ -2,7 +2,7 @@
 
 /**
  * Stand-in for the house's page /allow, only as far as the walk through the sign-in needs it (npm run house-way-walk): it takes the
- * request from its address, offers to allow or refuse it, and leaves for the return page with the answer. The real page is the
+ * request from its address, offers to allow it (and, for a proof, to refuse it), and leaves for the return page with the answer. The real page is the
  * house's own.
  */
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
@@ -17,15 +17,17 @@ import { expireDemoHouseRequest } from './demo-house-clock';
       <section class="card">
         <div class="card-body">
           <h3 class="container-header">House (stand-in)</h3>
+          <p role="status">{{ answer() }}</p>
           @if (way.shown(); as shown) {
             <p id="demo-house-question">An app asks to sign in ({{ shown.kind }}).</p>
-            <p role="status">{{ answer() }}</p>
             @if (way.mayAllow()) {
               <button type="button" class="btn btn-primary" id="demo-house-allow" (click)="allow()">Allow</button>
             } @else {
               <p id="demo-house-may-not">{{ mayNotKey | translate }}</p>
             }
-            <button type="button" class="btn btn-secondary" id="demo-house-refuse" (click)="refuse()">That was not me</button>
+            @if (shown.kind === 'fresh') {
+              <button type="button" class="btn btn-secondary" id="demo-house-refuse" (click)="refuse()">That was not me</button>
+            }
             <button type="button" class="btn btn-link" id="demo-house-expire" (click)="expire()">Let the five minutes pass</button>
           } @else if (way.expired()) {
             <p id="demo-house-expired">This request has expired. Start again in the app.</p>

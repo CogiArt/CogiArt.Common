@@ -100,7 +100,7 @@
   "auth.log.title": "Anmeldungen",
   "auth.once.about": "Dieser Notfall-Link öffnet diese App ein einziges Mal, für höchstens vier Stunden und eingeschränkt. Heikle Dinge gehen damit nicht.",
   "auth.once.failed": "Das hat gerade nicht geklappt. Versuche es noch einmal.",
-  "auth.once.invalid": "Dieser Notfall-Link ist nicht mehr gültig (abgelaufen, schon benutzt oder widerrufen). Wer den Rechner oder Server betreut, erstellt mit --emergency-link einen neuen; öffne ihn in einem neuen Tab.",
+  "auth.once.invalid": "Dieser Notfall-Link ist nicht mehr gültig (abgelaufen, schon benutzt oder widerrufen). Wer den Rechner oder Server betreut, kann einen neuen erstellen; öffne ihn in einem neuen Tab.",
   "auth.once.open": "Notfall-Zugang öffnen",
   "auth.password": "Passwort",
   "auth.proof.action.app-code": "Einen Code für eine andere App erstellen",
