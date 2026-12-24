@@ -6,6 +6,7 @@
   "auth.error.code-wrong": "Il codice non è corretto. Usa il codice attuale della tua app.",
   "auth.error.fresh-sign-in": "Conferma prima ancora una volta che sei tu, poi riprova.",
   "auth.error.no-enrolment": "Avvia prima la configurazione dell'app di autenticazione (vale solo per poco tempo).",
+  "auth.error.not-from-here": "Questo si fa nell'accesso comune. In questa app per ora non è possibile.",
   "auth.error.not-possible": "Al momento non è possibile. Ricarica la pagina.",
   "auth.error.password-mismatch": "Le due password non coincidono.",
   "auth.error.password-rules": "La password deve avere da {{min}} a {{max}} caratteri.",

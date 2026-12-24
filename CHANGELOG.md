@@ -28,7 +28,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
   `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
-  `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. Without both marks nothing changes. Nothing sets the column yet.
+  `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
+  with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks nothing changes. Nothing sets the column yet.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and
