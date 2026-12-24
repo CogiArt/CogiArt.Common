@@ -193,6 +193,19 @@ describe('appearance shared through the client shell', () => {
     expect(http.expectOne('/api/preferences/theme').request.body).toEqual({ theme: 'oled' });
   });
 
+  it('goes back to what was shown before a refused choice, not to the value the app holds', async () => {
+    await start();
+    post('oled', 'en');
+    load('light', 'en');
+    await settle();
+
+    preferences.changeTheme('warm');
+    http.expectOne('/api/preferences/theme').flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(theme.theme()).toBe('oled');
+    expect(reported().at(-1)).toBe(`${APPEARANCE}theme=oled&language=en&by=owner`);
+  });
+
   it('lets a panel listen and show, but never send a value', async () => {
     await start({ panel: true });
 

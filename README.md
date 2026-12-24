@@ -1161,7 +1161,8 @@ Server requirements (acceptance points):
 
 A source shares a model service on loopback only with a linked app that proves to run on the same computer. "The same computer" means
 exactly the same user profile: the app writes a file into it that the source has to read. An administrator or another program of that
-user is not held off by this. When source and app run under different accounts (for example as Windows services), the local model
+user is not held off by this. If the user connects a foreign program in both directions, it can pose as the
+same link. When source and app run under different accounts (for example as Windows services), the local model
 service is never shared; the same holds in the server mode and for a link made over another address than loopback.
 
 ### 8. MCP (access tokens for external AI tools, the MCP route, jobs)
