@@ -4,6 +4,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+**When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
+partners.
+
+| Area | What to do |
+| --- | --- |
+| Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess = ThisMachine`, else the app does not start.** |
+| McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
+| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
+
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the
   default stays 90. Tokens that exist keep their expiry.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
@@ -19,10 +29,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `FindActiveByHashAsync` also finds a renewed secret that waits, a revocation drops that secret, and the cleanup spares rows with
   `issued_for`.
 - **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
-  option `Mcp.AppPartners`; without partners nothing changes. The owner reset now keeps a row issued for another app and revokes it.
+  option `Mcp.AppPartners`; without partners no command does anything, but the migration is needed all the same. The owner reset now keeps a row issued for another app and revokes it.
   Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync`,
   `DenyAppAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
-  command. `--app-token revoke-all` is for after a restore.
+  command. `--app-token revoke-all` is for after a restore. "A new yes is needed" is exit code 7 with both commands, "run it again after the first
+  start" is 8.
 - **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
   automatic renewal, warns from 14 days before the end and when renewing fails, and says what to do once it has expired. The list carries
   `tokenRenewedUtc`, `tokenRenewalFailedUtc` and `madeBySetup`; `McpClientConnection` (UI) has these and `tokenExpiresUtc` as required
@@ -39,7 +50,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   and on the receiving side `--app-connection separate-all`.
 - **McpClient: the secret of a connection a setup made can be renewed.** `McpClientTokenRenewalService`; apps add a migration (nullable
   columns `remote_token_id`, `token_renewed_utc`, `token_renewal_failed_utc`, `previous_token_protected`, `previous_display_suffix`, `previous_token_expires_utc` in
-  `mcp_client_connection`). `setup_token_set_utc` and `setup_base_url` belong to the same migration. New audit kind `TokenRenewed`. An app that implements `IMcpClientRepository` itself: `ProtectedTokensAsync`
+  `mcp_client_connection`). The nullable columns `setup_token_set_utc` and `setup_base_url` belong to the same migration. New audit kind `TokenRenewed`. An app that implements `IMcpClientRepository` itself: `ProtectedTokensAsync`
   also returns `previous_token_protected`.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
