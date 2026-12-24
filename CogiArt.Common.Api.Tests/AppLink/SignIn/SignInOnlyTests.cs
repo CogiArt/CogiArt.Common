@@ -473,6 +473,22 @@ public sealed class SignInOnlyTests
         error.ShouldContain(reason);
     }
 
+    [Test]
+    public async Task Disconnecting_ends_the_session_of_an_emergency_link_at_once_and_leaves_own_ones()
+    {
+        var own = await _app.OpenOwnAsync();
+        var session = await UseLinkAsync(await CreateLinkAsync());
+
+        await using (var scope = _linked.App.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<SignInOnlyLink>().DisconnectAsync(CancellationToken.None)).ShouldBeTrue();
+        }
+
+        (await _app.IsActiveAsync(session.Id)).ShouldBeFalse();
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+        (await _app.IsActiveAsync(own)).ShouldBeTrue();
+    }
+
     private async Task<string> CreateLinkAsync()
     {
         _app.AcceptsEmergencyLink = true;

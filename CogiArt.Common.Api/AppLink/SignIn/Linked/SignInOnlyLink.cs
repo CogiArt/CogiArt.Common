@@ -29,7 +29,8 @@ public sealed class SignInOnlyLink(
 
             store.Remove(link);
             await store.SaveAsync(cancellationToken);
-            await sessions.RevokeDerivedAsync();
+            // Like a link the source revoked: the derived sessions and that of an emergency link end, the app's own stay.
+            await sessions.RevokeForLinkAsync();
             await rows.RemoveDerivedRowsAsync(null);
         }
 
