@@ -9,4 +9,5 @@ public enum SignInOwnWay
     Proof = 1,
     RecoveryCode = 2,
     Setup = 3,
+    Passkey = 4,
 }

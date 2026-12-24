@@ -1,0 +1,228 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Core;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CogiArt.Common.Api.AppLink.Linked;
+
+/// <summary>
+/// The pairing root does on this machine: exchange and apply in one step, then the link is attested as one of this server. With
+/// <c>Auth.SignInAtHouse</c> the owner is marked as coming from the house and every session ends. No route calls it.
+/// </summary>
+/// <param name="store">The link row</param>
+/// <param name="client">The exchange with the source</param>
+/// <param name="protector">Protects the link's secrets</param>
+/// <param name="gate">One write of the link at a time</param>
+/// <param name="options">The AppLink, Auth and hosting settings</param>
+/// <param name="time">The clock</param>
+/// <param name="logger">Receives what happened, without any secret</param>
+/// <param name="linked">The linked side, in an app that takes over the source's settings</param>
+/// <param name="owners">The library's owner, in an app with the Auth area</param>
+/// <param name="sessions">The library's sessions, in an app with the Auth area</param>
+/// <param name="keeper">The sign-in's sessions, where the sign-in is registered</param>
+/// <param name="links">Opens the stored link, where the sign-in is registered</param>
+/// <param name="signIn">The sign-in calls, where the sign-in is registered</param>
+/// <param name="derivedSessions">The sessions that came from the house, where the sign-in is registered</param>
+/// <param name="derivedRows">Their rows, where the sign-in is registered</param>
+public sealed class AppLinkPairingService(
+    IAppLinkLinkedStore store,
+    AppLinkSourceClient client,
+    AppLinkSecretProtector protector,
+    AppLinkGate gate,
+    IOptions<CogiArtCommonOptions> options,
+    TimeProvider time,
+    ILogger<AppLinkPairingService> logger,
+    AppLinkLinkedService? linked = null,
+    IOwnerAccountRepository? owners = null,
+    IOwnerSessionRepository? sessions = null,
+    SignInSessionKeeper? keeper = null,
+    SignInLinkReader? links = null,
+    SignInSourceClient? signIn = null,
+    ISignInLinkedSessions? derivedSessions = null,
+    ISignInLinkedRepository? derivedRows = null)
+{
+    /// <param name="codeText">The code of the house's pairing offer</param>
+    public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
+    {
+        var common = options.Value;
+        if (common.AppLink.ReturnOriginFor(common.Hosting) is null)
+        {
+            return AppLinkPairingOutcome.NoReturnOrigin;
+        }
+
+        var connected = linked is null
+            ? await ConnectAsync(codeText, cancellationToken)
+            : await linked.ConnectAsync(codeText, replace: true, cancellationToken);
+        if (connected.Outcome != AppLinkOutcome.Done)
+        {
+            return OutcomeOf(connected);
+        }
+
+        if (!await AttestAsync(connected.LinkId, cancellationToken))
+        {
+            return AppLinkPairingOutcome.ChangedMeanwhile;
+        }
+
+        var applied = linked is null || await ApplyAsync(linked, cancellationToken);
+        if ((await store.ReadAsync(cancellationToken))?.LinkId != connected.LinkId)
+        {
+            return AppLinkPairingOutcome.ChangedMeanwhile;
+        }
+
+        if (!applied)
+        {
+            await linked!.DisconnectAsync(CancellationToken.None);
+            return AppLinkPairingOutcome.NotApplied;
+        }
+
+        await MarkHouseOwnerAsync();
+        await AskHouseAsync(cancellationToken);
+        logger.LogInformation("Paired with the house by root");
+        return AppLinkPairingOutcome.Paired;
+    }
+
+    /// <summary>
+    /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
+    /// paired again.
+    /// </summary>
+    /// <returns>False on a database from before the attested link, which has nothing to forget</returns>
+    public async Task<bool> ForgetSameServerAsync(CancellationToken cancellationToken)
+    {
+        // A restore asks before the start, when the column may still be missing.
+        if (!await store.KnowsAttestationAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        using var lease = await gate.EnterAsync(cancellationToken);
+        if (await store.OpenAsync(cancellationToken) is { } source)
+        {
+            source.SameServerLinkId = null;
+            await store.SaveAsync(cancellationToken);
+        }
+
+        // The restored sessions that came from the house go with it.
+        if (derivedSessions is not null && derivedRows is not null)
+        {
+            await derivedSessions.RevokeDerivedAsync();
+            await derivedRows.RemoveDerivedRowsAsync(null);
+        }
+
+        return true;
+    }
+
+    // An app without copied settings: the link is all there is.
+    private async Task<AppLinkConnectResult> ConnectAsync(string codeText, CancellationToken cancellationToken)
+    {
+        var common = options.Value;
+        var code = AppLinkCodeExchange.Read(codeText, common.Hosting.IsServer);
+        if (code is null)
+        {
+            return new AppLinkConnectResult(AppLinkOutcome.CodeNotValid);
+        }
+
+        using var lease = await gate.EnterAsync(cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, cancellationToken);
+        if (exchanged.Grant is not { } grant)
+        {
+            return new AppLinkConnectResult(
+                AppLinkCodeExchange.OutcomeOf(exchanged.Problem), ReturnOriginDiffers: exchanged.ReturnOriginDiffers);
+        }
+
+        var existing = await store.OpenAsync(cancellationToken);
+        var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
+        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime);
+        source.State = AppLinkLinkState.Active;
+        if (existing is null)
+        {
+            store.Add(source);
+        }
+
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new AppLinkConnectResult(AppLinkOutcome.Busy);
+        }
+
+        return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
+    }
+
+    // Only the link this pairing received: what another connect wrote meanwhile is never attested.
+    private async Task<bool> AttestAsync(Guid linkId, CancellationToken cancellationToken)
+    {
+        using var lease = await gate.EnterAsync(cancellationToken);
+        if (await store.OpenAsync(cancellationToken) is not { } source || source.LinkId != linkId)
+        {
+            return false;
+        }
+
+        source.SameServerLinkId = linkId;
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ApplyAsync(AppLinkLinkedService service, CancellationToken cancellationToken)
+    {
+        var preview = await service.PreviewAsync(cancellationToken);
+        return preview.Preview is { } shown
+            && await service.ApplyAsync(shown.ContentTag, cancellationToken) == AppLinkOutcome.Done;
+    }
+
+    // Only with the setting: a mark without it closes the door of an app that keeps its own sign-in.
+    private async Task MarkHouseOwnerAsync()
+    {
+        var auth = options.Value.Auth;
+        if (!auth.Enabled || !auth.SignInAtHouse || owners is null || sessions is null)
+        {
+            return;
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        await owners.MarkSignInAtHouseAsync(now);
+        await sessions.RevokeOthersAsync(null, now);
+    }
+
+    // Asked once, so that nothing changed at the house falls between the pairing and the first question.
+    private async Task AskHouseAsync(CancellationToken cancellationToken)
+    {
+        if (keeper is null || links is null || signIn is null
+            || await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken) is not { } active)
+        {
+            return;
+        }
+
+        var call = await signIn.StatusAsync(
+            active,
+            new SignInStatusRequest { AttemptId = Guid.NewGuid(), Kind = SignInKinds.Text(SignInKind.Open) },
+            SignInKind.Open);
+        await keeper.ApplyAsync(active.LinkId, null, call);
+    }
+
+    private static AppLinkPairingOutcome OutcomeOf(AppLinkConnectResult connected) => connected switch
+    {
+        { ReturnOriginDiffers: true } => AppLinkPairingOutcome.ReturnOriginDiffers,
+        { Outcome: AppLinkOutcome.CodeNotValid } => AppLinkPairingOutcome.CodeNotValid,
+        { Outcome: AppLinkOutcome.CodeRefused } => AppLinkPairingOutcome.CodeRefused,
+        { Outcome: AppLinkOutcome.SourceUnreachable } => AppLinkPairingOutcome.SourceUnreachable,
+        { Outcome: AppLinkOutcome.Busy } => AppLinkPairingOutcome.ChangedMeanwhile,
+        _ => AppLinkPairingOutcome.SourceAnswerNotValid,
+    };
+}

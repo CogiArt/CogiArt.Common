@@ -34,6 +34,17 @@ public class AppLinkClient
     [MaxLength(AppLinkLimits.SectionsLength)]
     public string AllowedSections { get; set; } = string.Empty;
 
+    /// <summary>The app name a pairing offer of root is bound to; null for a code from the web page.</summary>
+    [MaxLength(AppLinkLimits.NameLength)]
+    public string? PairingAppName { get; set; }
+
+    /// <summary>Where the browser is sent back to; set only by a pairing offer of root.</summary>
+    [MaxLength(Protocol.AppLinkReturnOrigin.MaxLength)]
+    public string? ReturnOrigin { get; set; }
+
+    /// <summary>Paired by root on this machine: the link answers only programs of this server.</summary>
+    public bool PairedByRoot { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime? LastUsedUtc { get; set; }

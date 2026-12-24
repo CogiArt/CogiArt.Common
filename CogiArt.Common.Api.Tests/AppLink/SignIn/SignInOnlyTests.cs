@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -68,8 +69,15 @@ public sealed class SignInOnlyTests
                 services.AddScoped(provider =>
                     new SignInSourceTestDbContextAccessor(provider.GetRequiredService<SignInSourceTestDbContext>()));
                 services.AddCogiArtCommonSignInSource<SignInSourceTestDbContext>();
+                // A link paired by root answers only this server.
+                services.AddSingleton<IStartupFilter, LoopbackConnectionFilter>();
             },
-            map: app => app.MapCogiArtCommonSignInSource((_, _) => { }));
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonSignInSource((_, _) => { });
+            });
         _link = await SignInTestLink.CreateAsync(_sourceHost);
         _wire = new SwitchableSourceHandler(_sourceHost.GetTestServer().CreateHandler());
         _linked = await StartLinkedAsync(_app);
@@ -110,6 +118,34 @@ public sealed class SignInOnlyTests
         _time.Advance(TimeSpan.FromMinutes(5));
 
         (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_with_the_sign_in_only_is_paired_by_root_and_signs_in_over_the_new_link()
+    {
+        var earlier = await SignInAsync();
+        string code;
+        await using (var scope = _sourceHost.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(LinkedAppProbe.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        var messages = new StringWriter();
+        (await KcPairingCommandLine.RunAsync(
+            _linked.App.Services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code)),
+            TextWriter.Null, messages, inputIsRedirected: true, outputIsPipe: false))
+            .ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+
+        await WithLinkedAsync(async (context, _) =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.State.ShouldBe(AppLinkLinkState.Active);
+            source.SameServerLinkId.ShouldBe(source.LinkId);
+            source.LinkId.ShouldNotBe(_link.Id);
+        });
+        (await HoldsAsync(earlier.Id, isDerived: true)).ShouldBeFalse();
+        (await HoldsAsync((await SignInAsync()).Id, isDerived: true)).ShouldBeTrue();
     }
 
     [TestCase(false)]
@@ -258,6 +294,8 @@ public sealed class SignInOnlyTests
             {
                 options.AppLink.SignInOnlyEnabled = true;
                 options.AppLink.SecretPurpose = "tests.app-link.v1";
+                options.AppLink.AppName = LinkedAppProbe.AppName;
+                options.AppLink.ReturnOrigin = onServer ? null : "http://127.0.0.1:5100";
                 if (onServer)
                 {
                     options.Hosting.Mode = KcHostingMode.Server;
@@ -276,12 +314,16 @@ public sealed class SignInOnlyTests
             },
             map: host => host.MapCogiArtCommonSignInOnly((_, _) => { }));
 
-    private void PointAtTheSource(IServiceCollection services) =>
+    private void PointAtTheSource(IServiceCollection services)
+    {
+        // The source's name leads to this machine here, as the hosts file makes it on a server.
+        services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
         services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
         {
             options.HandlerLifetime = Timeout.InfiniteTimeSpan;
             options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
         });
+    }
 
     private Task ConnectAsync() => ConnectAsync<SignInOnlyTestDbContext>(_linked.App.Services);
 

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.AppLink.Protocol;
@@ -37,6 +39,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="profiles">Remembers what the status says about the held profile</param>
 /// <param name="adopter">Copies the shared sections into the own stores</param>
 /// <param name="endpointPolicy">Says which model can take over as the default</param>
+/// <param name="recorder">Writes the sign-in log, in an app with the Auth area</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -55,7 +58,8 @@ public sealed class AppLinkLinkedService(
     AppLinkSharedAdopter adopter,
     LlmEndpointPolicy endpointPolicy,
     LlmProviderRest rest,
-    AppLinkSameMachineFolder sameMachine)
+    AppLinkSameMachineFolder sameMachine,
+    SignInEventRecorder? recorder = null)
 {
     private const int DisconnectAttempts = 3;
 
@@ -99,60 +103,58 @@ public sealed class AppLinkLinkedService(
     public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
         (await ReadProfileAsync(cancellationToken))?.Picture;
 
-    public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
+    public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken) =>
+        (await ConnectAsync(codeText, replace: false, cancellationToken)).Outcome;
+
+    /// <param name="replace">Pair again: a working link is replaced, and only once the new code was accepted</param>
+    internal async Task<AppLinkConnectResult> ConnectAsync(string codeText, bool replace, CancellationToken cancellationToken)
     {
-        var code = AppLinkCode.Parse(codeText);
+        var code = AppLinkCodeExchange.Read(codeText, options.Value.Hosting.IsServer);
         if (code is null)
         {
-            return AppLinkOutcome.CodeNotValid;
+            return new AppLinkConnectResult(AppLinkOutcome.CodeNotValid);
         }
 
         using var lease = await gate.EnterAsync(cancellationToken);
         var existing = await store.OpenAsync(cancellationToken);
-        if (existing is { State: AppLinkLinkState.Active } && CanOpenSecrets(existing))
+        if (!replace && existing is { State: AppLinkLinkState.Active } && CanOpenSecrets(existing))
         {
-            return AppLinkOutcome.AlreadyConnected;
+            return new AppLinkConnectResult(AppLinkOutcome.AlreadyConnected);
         }
 
-        var appName = TextSanitizer.CleanName(options.Value.AppLink.AppName, AppLinkLimits.NameLength);
-        var (grant, problem) = await client.ExchangeAsync(code, appName, cancellationToken);
-        if (grant is null)
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, cancellationToken);
+        if (exchanged.Grant is not { } grant)
         {
-            return problem switch
-            {
-                AppLinkProblem.Refused => AppLinkOutcome.CodeRefused,
-                AppLinkProblem.Unreachable => AppLinkOutcome.SourceUnreachable,
-                _ => AppLinkOutcome.SourceAnswerNotValid,
-            };
+            return new AppLinkConnectResult(
+                AppLinkCodeExchange.OutcomeOf(exchanged.Problem), ReturnOriginDiffers: exchanged.ReturnOriginDiffers);
         }
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        source.LinkId = grant.LinkId;
-        // What root attested was the link before this one.
-        source.SameServerLinkId = null;
-        source.SourceAddress = code.Address;
-        source.SourceName = TextSanitizer.CleanName(grant.SourceName, AppLinkLimits.NameLength);
-        source.ProtectedToken = protector.Protect(System.Text.Encoding.UTF8.GetBytes(grant.Token));
-        source.ProtectedLinkKey = protector.Protect(grant.LinkKey);
-        source.State = AppLinkLinkState.Preview;
-        source.LastCheckUtc = Now();
-        source.LastSuccessUtc = null;
-        source.Problem = AppLinkProblem.None;
-        source.ContentTag = null;
-        source.Notes = null;
+        AppLinkSourceRow.Fill(source, grant, code, protector, Now());
         await shared.ClearAsync(cancellationToken);
         if (existing is null)
         {
             store.Add(source);
         }
 
-        await store.SaveAsync(cancellationToken);
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new AppLinkConnectResult(AppLinkOutcome.Busy);
+        }
+
         logger.LogInformation("Connected on link {LinkId}; waiting for the owner", source.LinkId);
-        return AppLinkOutcome.Done;
+        return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
     }
 
     /// <summary>Fetches the content and tells what applying it would do. Nothing of it is stored.</summary>
-    public async Task<AppLinkPreviewResult> PreviewAsync(CancellationToken cancellationToken)
+    public Task<AppLinkPreviewResult> PreviewAsync(CancellationToken cancellationToken) =>
+        UnlessRewrittenAsync(() => PreviewUnguardedAsync(cancellationToken), new AppLinkPreviewResult(AppLinkOutcome.Busy, null));
+
+    private async Task<AppLinkPreviewResult> PreviewUnguardedAsync(CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         var source = await store.OpenAsync(cancellationToken);
@@ -179,7 +181,10 @@ public sealed class AppLinkLinkedService(
 
     /// <summary>"Use these": applies what the owner saw in the preview.</summary>
     /// <param name="previewedTag">The tag of the preview; the source's content and the own entries it replaces must be unchanged</param>
-    public async Task<AppLinkOutcome> ApplyAsync(string previewedTag, CancellationToken cancellationToken)
+    public Task<AppLinkOutcome> ApplyAsync(string previewedTag, CancellationToken cancellationToken) =>
+        UnlessRewrittenAsync(() => ApplyUnguardedAsync(previewedTag, cancellationToken), AppLinkOutcome.Busy);
+
+    private async Task<AppLinkOutcome> ApplyUnguardedAsync(string previewedTag, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         var source = await store.OpenAsync(cancellationToken);
@@ -214,7 +219,11 @@ public sealed class AppLinkLinkedService(
     /// and this offered model is not asked about again.
     /// </summary>
     /// <returns><see cref="AppLinkOutcome.PreviewOutdated"/> when this question is no longer open</returns>
-    public async Task<AppLinkOutcome> AnswerDefaultAsync(
+    public Task<AppLinkOutcome> AnswerDefaultAsync(
+        string modelId, string provider, string host, bool adopt, CancellationToken cancellationToken) =>
+        UnlessRewrittenAsync(() => AnswerDefaultUnguardedAsync(modelId, provider, host, adopt, cancellationToken), AppLinkOutcome.Busy);
+
+    private async Task<AppLinkOutcome> AnswerDefaultUnguardedAsync(
         string modelId, string provider, string host, bool adopt, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
@@ -259,10 +268,18 @@ public sealed class AppLinkLinkedService(
         using (await gate.EnterAsync(cancellationToken))
         {
             var source = await store.OpenAsync(cancellationToken);
-            if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active } && brake.TryPass()
-                && await CheckAsync(source, cancellationToken))
+            if (source is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active } && brake.TryPass())
             {
-                await CheckSharedAsync(cancellationToken);
+                // Rewritten meanwhile: nothing of this check is stored, the next one reads the new link.
+                await UnlessRewrittenAsync(async () =>
+                {
+                    if (await CheckAsync(source, cancellationToken))
+                    {
+                        await CheckSharedAsync(cancellationToken);
+                    }
+
+                    return true;
+                }, false);
             }
         }
 
@@ -388,6 +405,19 @@ public sealed class AppLinkLinkedService(
         var stillListed = await tellSource();
         logger.LogInformation("Took over {Count} copies as own entries and removed the link (source told: {Told})", chosen.Count, !stillListed);
         return new AppLinkAdoption(AppLinkOutcome.Done, stillListed);
+    }
+
+    // Another process may write the link row between the read and the save; then nothing of this one is written.
+    private static async Task<T> UnlessRewrittenAsync<T>(Func<Task<T>> action, T rewritten)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return rewritten;
+        }
     }
 
     private static bool Owns(LlmProviderSetting provider, LlmModelSetting model) =>
@@ -565,6 +595,9 @@ public sealed class AppLinkLinkedService(
         CancellationToken cancellationToken)
     {
         var confirmedByOwner = previewedTag is not null;
+        // On a link root attested, a new address was entered at the house with a proof there: it counts, and the notes still say it.
+        var attested = source.SameServerLinkId == source.LinkId;
+        onSameMachine |= attested;
         try
         {
             var local = await store.LoadAsync(tracked: true, cancellationToken);
@@ -582,6 +615,7 @@ public sealed class AppLinkLinkedService(
             var plan = planner.Plan(
                 local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
             store.Add(plan.NewProviders, plan.NewModels);
+            var movedAddresses = plan.Notes.AddressChanges.Count;
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
             source.LastSuccessUtc = source.LastCheckUtc;
@@ -596,10 +630,11 @@ public sealed class AppLinkLinkedService(
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
             var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
-            await (confirmedByOwner
+            await (confirmedByOwner || attested
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));
             await transaction.CommitAsync(cancellationToken);
+            await RecordMovedAddressesAsync(movedAddresses);
             logger.LogInformation("The source's providers were taken over");
             return AppLinkOutcome.Done;
         }
@@ -619,6 +654,17 @@ public sealed class AppLinkLinkedService(
             }
 
             return AppLinkOutcome.ApplyFailed;
+        }
+    }
+
+    // Written without a request: the change comes from the house, not from a device.
+    private async Task RecordMovedAddressesAsync(int count)
+    {
+        for (var written = 0; recorder is not null && written < count; written++)
+        {
+            await recorder.RecordAsync(
+                SignInEventKind.AiAddressChanged, SignInEventOutcome.Succeeded, null,
+                new SignInDevice(default, default, null), null);
         }
     }
 

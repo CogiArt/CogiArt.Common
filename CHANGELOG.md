@@ -4,6 +4,18 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
+  `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
+  nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
+  (in the server mode the public origin stands in); a pairing needs it. Breaking for an app that implements
+  `IAppLinkClientRepository` itself: `RevokeAllAsync` is new (and for `IAppLinkLinkedStore`: `KnowsAttestationAsync`). A pairing ends
+  the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
+  in the server mode a return origin is https. `app_link_source.link_id` is now a concurrency token (no migration).
+- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
+  pairing or a changed address; the library has no way to send such a notice.
+- **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
+  does not connect. A link root attested is called only while the source's host name leads to this machine.
+
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
 
@@ -12,6 +24,7 @@ partners.
 | Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess` to `Closed` or `ThisMachine`, else the app does not start; declare the partners in both cases.** |
 | McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
 | Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
 - **Sign-in at the house in a plain browser, the app's side.** The sign-in card shows a button that leads to the house (in the client
@@ -87,18 +100,19 @@ partners.
   fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
 - **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
   the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
-  Nothing sets it yet.
+  Root's pairing sets it.
 - **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
   `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
   `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
   with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
-  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks nothing changes. Nothing sets the column yet.
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Nothing sets the column yet.
   Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
   member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
 - **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members
-  `HasOwnDoor`, `SetHouseMarksAsync` and `OwnDoorAcceptsAsync`, all without a default; with `HasOwnDoor` false the contract takes every way (sign-in,
-  proof, recovery code, setup) with the same credential: accepted without a mark of the house, refused with each mark and both.
+  `HasOwnDoor`, `OwnWay`, `SetHouseMarksAsync`, `OwnDoorAcceptsAsync` and `IsRestrictedAsync`, all without a default; each way an app declares shut
+  (`SignInOwnWay`: sign-in, proof, recovery code, setup, passkey) is taken with the same credential: accepted without a mark of the
+  house, refused with each mark and both. Without a door of its own an app may declare no way open.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and

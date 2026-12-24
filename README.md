@@ -2459,6 +2459,28 @@ taken back. An app that cannot tell whether a conversation is marked marks the r
 longer found (restart, expiry, evicted) runs no calls. So in one model answer with two calls, the second waits already while the first is still under way. The column is new
 (`reaches_outside`, nullable): the app adds a migration; an older version keeps running on the new schema.
 
+**Pairing with the house (root).** On the server the two apps are connected by commands, not on the web page. The app's own setting
+`CogiArtCommonOptions.AppLink.ReturnOrigin` says where a browser reaches it (scheme, host and port; in the server mode the public
+origin stands in). One line joins the two sides:
+
+`house --pair-offer <app> --return-origin <origin> | app --link-to-house`
+
+- The code goes through the pipe only; the house writes it into nothing else and never takes it as an argument. It works once, for
+  the named app, from the same server.
+- `--link-to-house` connects, takes over the offered settings and attests the link as one of this server. With
+  `Auth.SignInAtHouse` it also marks the owner as coming from the house and ends every session. Running the line again pairs anew
+  and ends the earlier link.
+- The token of a link paired this way answers only programs of the house's server, and the app calls such a house only while its
+  host name leads to this machine (a hosts entry for the service **and** the command).
+- `house --disconnect-all-apps` ends every link. After an app's data was restored, run `app --forget-same-server` before it starts,
+  then pair again.
+- The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
+  server mode a return origin is https.
+- A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
+  a changed address.
+- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
+  sides (`set -o pipefail`, `PIPESTATUS`).
+
 **Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
 `run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok
 result of the same connection in the same run, so the app can pass no text and the question does not wait for the owner. Only a

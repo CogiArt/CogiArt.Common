@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Endpoints;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using CogiArt.Common.Api.Core;
@@ -70,6 +71,12 @@ public sealed class AppLinkTokenAuthenticationHandler(
                 Context.Items[BrakedKey] = true;
             }
 
+            return AuthenticateResult.Fail(FailureMessage);
+        }
+
+        // Paired by root on this machine: the token is worth nothing from elsewhere.
+        if (link.PairedByRoot && !KcThisServerRequest.Is(Context))
+        {
             return AuthenticateResult.Fail(FailureMessage);
         }
 

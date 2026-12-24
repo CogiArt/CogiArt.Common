@@ -13,6 +13,7 @@ internal static class AppLinkSourceModelConfiguration
         {
             entity.ToTable(AppLinkTables.Client);
             entity.Property(client => client.State).HasConversion<string>().HasMaxLength(AppLinkLimits.StateLength);
+            entity.Property(client => client.PairedByRoot).HasDefaultValue(false);
             entity.HasIndex(client => client.CodeHash).IsUnique();
             entity.HasIndex(client => client.TokenHash).IsUnique();
         });

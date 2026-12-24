@@ -40,4 +40,7 @@ public interface IAppLinkLinkedStore
     /// Saves and makes a model the only default, in one transaction: the old default is cleared first, as the table allows one.
     /// </summary>
     Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken);
+
+    /// <returns>False on a database from before the attested link</returns>
+    Task<bool> KnowsAttestationAsync(CancellationToken cancellationToken);
 }

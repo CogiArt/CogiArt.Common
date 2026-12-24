@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Llm.Settings;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -18,6 +21,7 @@ using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +45,7 @@ namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 public sealed class SignInLinkedTests
 {
     private const string SourceSession = "session-1";
+    private const string OtherSecret = "written-by-another-process";
     private const string SourceAddress = "http://localhost/";
 
     private ManualTimeProvider _time = null!;
@@ -51,17 +56,21 @@ public sealed class SignInLinkedTests
     private SwitchableSourceHandler _wire = null!;
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
+    private readonly FixedNameResolver _names = new();
+    private readonly AfterSourceSaveInterceptor _afterSave = new();
+    private FakeSharedProviders _providers = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        _providers = new FakeSharedProviders();
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _sessions = new FakeSignInSessions();
         SourceLives(TimeSpan.FromDays(6));
         _logs = new LogCapture();
         _source = await AppLinkSourceHost.StartAsync(
-            new FakeSharedProviders(), _logs, _time,
+            _providers, _logs, _time,
             services: services =>
             {
                 services.AddDbContext<SignInSourceTestDbContext>(options =>
@@ -70,10 +79,18 @@ public sealed class SignInLinkedTests
                 services.AddScoped(provider =>
                     new SignInSourceTestDbContextAccessor(provider.GetRequiredService<SignInSourceTestDbContext>()));
                 services.AddCogiArtCommonSignInSource<SignInSourceTestDbContext>();
+                // A link paired by root answers only this server.
+                services.AddSingleton<IStartupFilter, LoopbackConnectionFilter>();
             },
-            map: app => app.MapCogiArtCommonSignInSource((_, _) => { }));
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonSignInSource((_, _) => { });
+            });
         _link = await SignInTestLink.CreateAsync(_source);
         _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler());
+        _names.Address = IPAddress.Loopback;
         _linked = await StartLinkedAsync(atHouseOnServer: false);
         _ownCookie = await _linked.SetUpOwnerAsync();
         await ConnectAsync();
@@ -85,6 +102,7 @@ public sealed class SignInLinkedTests
             time: _time, logs: _logs, serverMode: atHouseOnServer,
             common: options =>
             {
+                options.AppLink.ReturnOrigin = atHouseOnServer ? null : "http://127.0.0.1:5100";
                 if (atHouseOnServer)
                 {
                     options.Hosting.Mode = KcHostingMode.Server;
@@ -112,6 +130,8 @@ public sealed class SignInLinkedTests
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
+                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_afterSave));
+                services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
             {
@@ -140,7 +160,9 @@ public sealed class SignInLinkedTests
             await context.Set<OwnerAccount>().ExecuteDeleteAsync();
             await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(_time.GetUtcNow().UtcDateTime);
             await context.Set<AppLinkSource>()
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, row => row.LinkId));
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, row => row.LinkId)
+                    // In the server mode the source is reached by https only.
+                    .SetProperty(row => row.SourceAddress, row => row.SourceAddress.Replace("http://", "https://")));
         });
 
         var cookie = await SignInAsync();
@@ -155,6 +177,248 @@ public sealed class SignInLinkedTests
         using var disconnect = await _linked.SendAsync(HttpMethod.Delete, "/" + AppLinkRoutes.Source, cookie: cookie);
         disconnect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
     }
+
+    [Test]
+    public async Task Pairing_by_root_marks_the_owner_ends_every_session_and_the_house_signs_in()
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        var offered = new StringWriter();
+        var messages = new StringWriter();
+        (await KcPairingCommandLine.RunAsync(
+            _source.Services, [KcPairingCommandLine.OfferSwitch, AppLinkLinkedHost.AppName, KcPairingCommandLine.ReturnOriginSwitch, "https://app.example.test"],
+            TextReader.Null, offered, messages, inputIsRedirected: false, outputIsPipe: true))
+            .ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+        messages.ToString().ShouldNotContain(offered.ToString().Trim()[AppLinkPairingCodeLine.Mark.Length..]);
+
+        (await KcPairingCommandLine.RunAsync(
+            _linked.App.Services, [KcPairingCommandLine.LinkSwitch], new StringReader("a log line\n" + offered),
+            TextWriter.Null, messages, inputIsRedirected: true, outputIsPipe: false))
+            .ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+
+        await WithLinkedAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.State.ShouldBe(AppLinkLinkState.Active);
+            source.SameServerLinkId.ShouldBe(source.LinkId);
+            source.LinkId.ShouldNotBe(_link.Id);
+            (await context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).SignInAtHouse.ShouldBe(true);
+        });
+        await WithLinkedAsync(async context =>
+            (await context.Set<OwnerSession>().AsNoTracking().CountAsync(session => session.RevokedUtc == null)).ShouldBe(0));
+
+        var cookie = await SignInAsync();
+
+        (await SignedInViaAsync(cookie)).ShouldBe("Source");
+        using var connect = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code = "x" }, cookie);
+        connect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+
+        // A name that leads elsewhere: the attested link is not called at all.
+        _names.Address = IPAddress.Parse("192.0.2.7");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        _time.Advance(SignInLimits.StatusInterval);
+        await IsSignedInAsync(cookie);
+        calls.ShouldBe(0);
+
+        (await KcPairingCommandLine.RunAsync(
+            _linked.App.Services, [KcPairingCommandLine.ForgetSameServerSwitch], TextReader.Null, TextWriter.Null, messages,
+            inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode);
+        await WithLinkedAsync(async context =>
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
+    }
+
+    [Test]
+    public async Task Pairing_without_the_house_setting_marks_nobody_and_takes_a_new_address_of_the_house()
+    {
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://one.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt")));
+        string code;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(AppLinkLinkedHost.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        await WithLinkedAsync(async (context, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkPairingOutcome.Paired));
+
+        await WithLinkedAsync(async context =>
+            (await context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).SignInAtHouse.ShouldNotBe(true));
+        (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+
+        _providers.Providers[0] = FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://two.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt"));
+        _time.Advance(TimeSpan.FromDays(1));
+        await WithLinkedAsync(async (context, services) =>
+        {
+            await services.GetRequiredService<AppLinkLinkedService>().RefreshAsync(CancellationToken.None);
+        });
+
+        await WithLinkedAsync(async context =>
+        {
+            var provider = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "openai");
+            provider.BaseUrl.ShouldBe("https://two.example.com/v1/");
+            provider.IsEnabled.ShouldBeTrue();
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).Notes!.ShouldContain("https://one.example.com/v1/");
+            (await context.Set<SignInEvent>().AsNoTracking().CountAsync(row => row.Kind == SignInEventKind.AiAddressChanged))
+                .ShouldBe(1);
+        });
+    }
+
+    [Test]
+    public async Task Pairing_takes_one_code_only()
+    {
+        var offered = AppLinkPairingCodeLine.Write(await OfferedCodeAsync("http://127.0.0.1:5100"));
+
+        await WithLinkedAsync(async (_, services) =>
+        {
+            var messages = new StringWriter();
+            (await KcPairingCommandLine.RunAsync(
+                services, [KcPairingCommandLine.LinkSwitch], new StringReader(offered + "\n" + offered), TextWriter.Null, messages,
+                inputIsRedirected: true, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.NoSecretExitCode, messages.ToString());
+        });
+    }
+
+    [Test]
+    public async Task On_a_server_a_code_for_an_http_address_is_not_used()
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        var code = AppLinkCode.Create("http://127.0.0.1:5090").Format();
+
+        await PairShouldEndAsync(code, AppLinkPairingOutcome.CodeNotValid);
+    }
+
+    [Test]
+    public async Task A_pairing_whose_settings_cannot_be_fetched_is_removed_again()
+    {
+        var code = await OfferedCodeAsync("http://127.0.0.1:5100");
+        _wire.Before = request => request.RequestUri!.AbsolutePath.Contains("sections", StringComparison.Ordinal)
+            ? throw new HttpRequestException()
+            : Task.CompletedTask;
+
+        await PairShouldEndAsync(code, AppLinkPairingOutcome.NotApplied);
+
+        await WithLinkedAsync(async context => (await context.Set<AppLinkSource>().AnyAsync()).ShouldBeFalse());
+    }
+
+    [Test]
+    public async Task A_code_offered_for_another_origin_leaves_the_earlier_link_as_it_is()
+    {
+        var code = await OfferedCodeAsync("http://127.0.0.1:5999");
+
+        await PairShouldEndAsync(code, AppLinkPairingOutcome.ReturnOriginDiffers);
+
+        await WithLinkedAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.LinkId.ShouldBe(_link.Id);
+            source.State.ShouldBe(AppLinkLinkState.Active);
+        });
+    }
+
+    private async Task<string> OfferedCodeAsync(string origin)
+    {
+        await using var scope = _source.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+            .OfferPairingAsync(AppLinkLinkedHost.AppName, origin, CancellationToken.None)).Created!.Code;
+    }
+
+    private Task PairShouldEndAsync(string code, AppLinkPairingOutcome outcome) =>
+        WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None)).ShouldBe(outcome));
+
+    [Test]
+    public async Task Forgetting_on_a_database_from_before_the_attested_link_has_nothing_to_do()
+    {
+        await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id TO same_server_link_id_aside"));
+        try
+        {
+            await WithLinkedAsync(async (_, services) =>
+            {
+                var messages = new StringWriter();
+                (await KcPairingCommandLine.RunAsync(
+                    services, [KcPairingCommandLine.ForgetSameServerSwitch], TextReader.Null, TextWriter.Null, messages,
+                    inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+            });
+        }
+        finally
+        {
+            await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
+        }
+    }
+
+    [Test]
+    public async Task A_web_connect_that_ends_during_the_pairing_is_not_attested()
+    {
+        string code = null!;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(AppLinkLinkedHost.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        var other = Guid.NewGuid();
+        _afterSave.Once(() => WriteAsAnotherProcessAsync(other));
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkPairingOutcome.ChangedMeanwhile));
+
+        await WithLinkedAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.LinkId.ShouldBe(other);
+            source.SameServerLinkId.ShouldBeNull();
+        });
+    }
+
+    [Test]
+    public async Task A_revocation_of_the_old_link_leaves_a_link_another_process_wrote_meanwhile()
+    {
+        await WithSourceAsync(context => context.Set<AppLinkClient>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+        var other = Guid.NewGuid();
+        var written = false;
+        _wire.Before = async _ =>
+        {
+            if (!written)
+            {
+                written = true;
+                await WriteAsAnotherProcessAsync(other);
+            }
+        };
+
+        await WithLinkedAsync(async (_, services) =>
+            await services.GetRequiredService<AppLinkLinkedService>().RefreshAsync(CancellationToken.None));
+
+        written.ShouldBeTrue();
+        await WithLinkedAsync(async context =>
+        {
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.LinkId.ShouldBe(other);
+            source.State.ShouldBe(AppLinkLinkState.Preview);
+            source.ProtectedToken.ShouldBe(OtherSecret);
+            source.ProtectedLinkKey.ShouldBe(OtherSecret);
+        });
+    }
+
+    // A context of its own, as the other process has one.
+    private Task WriteAsAnotherProcessAsync(Guid linkId) =>
+        WithLinkedAsync(async context =>
+            await context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set
+                .SetProperty(row => row.LinkId, linkId)
+                .SetProperty(row => row.State, AppLinkLinkState.Preview)
+                .SetProperty(row => row.ProtectedToken, OtherSecret)
+                .SetProperty(row => row.ProtectedLinkKey, OtherSecret)));
 
     [Test]
     public async Task A_yes_of_the_source_opens_a_session_that_is_never_fresh_and_never_outlives_the_source()

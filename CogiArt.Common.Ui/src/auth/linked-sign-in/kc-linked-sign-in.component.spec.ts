@@ -95,6 +95,15 @@ describe('KcLinkedSignInComponent', () => {
     await answerStart(context.http);
   });
 
+  it('at the house says that the sign-in cannot be reached without naming a password', async () => {
+    await create(undefined, 'Alpha', true);
+    context.http.expectOne(START_URL).flush({ reason: 'unreachable' }, { status: 409, statusText: 'x' });
+    await render();
+
+    expect(textOf(host)).toContain('Alpha cannot be reached right now. Try again in a moment.');
+    expect(textOf(host)).not.toContain('password');
+  });
+
   it('offers the button when the person is needed, and asks visibly on it', async () => {
     await create();
     await answerStart(context.http);

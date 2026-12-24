@@ -45,6 +45,11 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public bool HasOwnDoor { get; set; } = true;
 
+    internal Dictionary<SignInOwnWay, SignInOwnWayState> Ways { get; } = [];
+
+    public SignInOwnWayState OwnWay(SignInOwnWay way) =>
+        Ways.TryGetValue(way, out var state) ? state : HasOwnDoor ? SignInOwnWayState.Open : SignInOwnWayState.Shut;
+
     /// <summary>What a way does despite a mark, or refuses despite none: the broken cases of the contract.</summary>
     internal (SignInOwnWay Way, bool Setting, bool Row)? OpenDespite { get; set; }
 
@@ -62,7 +67,7 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     {
         var marked = _marks.Setting || _marks.Row;
         var accepted = !marked ? ShutWithoutMarks != way
-            : HasOwnDoor || OpenDespite == (way, _marks.Setting, _marks.Row);
+            : OwnWay(way) != SignInOwnWayState.Shut || OpenDespite == (way, _marks.Setting, _marks.Row);
         return Task.FromResult(accepted);
     }
 

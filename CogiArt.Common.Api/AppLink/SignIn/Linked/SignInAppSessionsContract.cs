@@ -14,6 +14,7 @@ public static class SignInAppSessionsContract
     public const string CapIgnored = "A derived session outlives the latest end it was given.";
     public const string OwnDoorShut = "Without a mark of the house the right credential does not get through the app's own door.";
     public const string OwnDoorOpen = "A mark of the house is set, and a way of the app's own door still lets the owner through.";
+    public const string OwnDoorDeclaredOpen = "The app has no door of its own, so no way of it may be declared open with a mark.";
     public const string RestrictedNotHeld = "A restricted derived session is not held as restricted, is fresh, or outlives the end of derived sessions.";
     public const string CapNotStored = "The latest end given to a derived session was not stored.";
     public const string OwnRevokedAsDerived = "Revoking a derived session with the id of an own one ended the own session.";
@@ -93,6 +94,8 @@ public static class SignInAppSessionsContract
 
         // Before the brake is filled: what is declared about the own door has to be what the app does.
         await RequireOwnDoorAsDeclaredAsync(harness);
+        // Trying the setup takes the owner away and back, so the stamp may be another one now.
+        stamp = await sessions.OwnerStampAsync(CancellationToken.None) ?? throw new InvalidOperationException("The check needs an owner.");
 
         var tries = 0;
         while (await harness.WrongProofIsCheckedAsync(await RequiredAsync(harness, later, stamp)))
@@ -107,15 +110,22 @@ public static class SignInAppSessionsContract
         }
     }
 
-    // An app without a door of its own is left with both marks set.
+    // Each way the app declares shut is tried with each mark; the marks stay set afterwards when the app has no door of its own.
     private static async Task RequireOwnDoorAsDeclaredAsync(ISignInAppSessionsHarness harness)
     {
-        var ways = harness.HasOwnDoor ? [SignInOwnWay.SignIn] : Enum.GetValues<SignInOwnWay>();
-        foreach (var way in ways)
+        foreach (var way in Enum.GetValues<SignInOwnWay>())
         {
+            var state = harness.OwnWay(way);
+            Require(harness.HasOwnDoor || state != SignInOwnWayState.Open, $"{OwnDoorDeclaredOpen} ({way})");
+            Require(way != SignInOwnWay.SignIn || state != SignInOwnWayState.Absent, $"{OwnDoorShut} ({way})");
+            if (state == SignInOwnWayState.Absent || (state == SignInOwnWayState.Open && way != SignInOwnWay.SignIn))
+            {
+                continue;
+            }
+
             await harness.SetHouseMarksAsync(setting: false, row: false);
             Require(await harness.OwnDoorAcceptsAsync(way), $"{OwnDoorShut} ({way})");
-            if (harness.HasOwnDoor)
+            if (state != SignInOwnWayState.Shut)
             {
                 continue;
             }

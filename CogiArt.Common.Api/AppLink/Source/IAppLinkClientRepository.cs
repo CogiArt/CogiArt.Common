@@ -34,4 +34,8 @@ public interface IAppLinkClientRepository
 
     /// <summary>Removes expired waiting codes and links revoked before <paramref name="revokedBeforeUtc"/>.</summary>
     Task PurgeAsync(DateTime nowUtc, DateTime revokedBeforeUtc, CancellationToken cancellationToken);
+
+    /// <summary>Ends every link without loading a row: waiting codes are deleted, active links revoked.</summary>
+    /// <returns>How many links were ended</returns>
+    Task<int> RevokeAllAsync(DateTime revokedUtc, CancellationToken cancellationToken);
 }
