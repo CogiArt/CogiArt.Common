@@ -20,7 +20,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   answers `returnOrigin`. The attempt cookie is named `kc_signin_<link id>_<attempt id>`; attempts open during the update start again.
   `finish` checks the link also when a session exists. **Raise server and pages together:** an older page sends no asking side. In
   code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
-  signatures. No migration of its own.
+  signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
+  hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
