@@ -107,6 +107,7 @@ report_connections() {
   for entry in $CONNECTS_TO; do
     note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
   done
+  release_pairs || return 0
   [[ "$IS_HOUSE" != yes ]] || note "no app is paired with $APP any more; pair each one anew: $APP-owner --pair-offer <name of the app> --return-origin https://<its host> | <app>-owner --link-to-house"
   [[ -z "$HOUSE_APP" ]] || note "pair $APP with $HOUSE_APP anew: $HOUSE_APP-owner --pair-offer <name of $APP> --return-origin https://$(public_host) | $APP-owner --link-to-house"
 }

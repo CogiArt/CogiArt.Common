@@ -29,6 +29,9 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   mkdir -p "$folder/api"
   cp "$here/app.py" "$folder/api/"
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
+  # The release itself says that it has root's pairing commands.
+  mkdir -p "$folder/deploy"
+  printf 'PAIRING_COMMANDS=yes\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -484,6 +487,38 @@ stays_closed "after a failed disconnect"
 env_drop kcalpha Test__Fail
 finish_alpha || { cat "$out/finish.log" >&2; fail "the restore of the house was not finished"; }
 no_marks "after the finish of the house"
+
+step "a pairing command that never ends is stopped, and the app stays closed"
+env_line kcalpha Test__Hang=disconnect-all-apps
+! KC_COMMAND_SECONDS=5 restore_alpha || fail "the restore was reported as done"
+stays_closed "after a hanging disconnect"
+env_drop kcalpha Test__Hang
+finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished after the hanging disconnect"; }
+
+step "a release without the pairing commands is not asked: it starts, and root is told"
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$release_conf" "$release_conf.aside"
+# Would hang if it were called.
+env_line kcalpha Test__Hang=disconnect-all-apps
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with an older release failed"; }
+grep -q 'NOT ENDED' "$out/closed.log" || fail "root is not told"
+! grep -q 'no app is paired with kcalpha any more' "$out/closed.log" || fail "the restore claims the pairings ended"
+expect "$(web kcalpha /health)" 200 "the older release runs"
+no_marks "with a release without the commands"
+env_drop kcalpha Test__Hang
+mv "$release_conf.aside" "$release_conf"
+
+step "a rollback to a release without the pairing commands does not ask it either"
+env_line kcalpha Test__Fail=disconnect-all-apps
+! restore_alpha || fail "the restore was reported as done"
+previous_conf="$(cat /opt/kcalpha/previous)/deploy/app.conf"
+mv "$previous_conf" "$previous_conf.aside"
+kcalpha-install-release --rollback > "$out/old-rollback.log" 2>&1 || { cat "$out/old-rollback.log" >&2; fail "rollback to the older release"; }
+grep -q 'NOT ENDED' "$out/old-rollback.log" || fail "root is not told at the rollback"
+no_marks "after the rollback to the older release"
+mv "$previous_conf.aside" "$previous_conf"
+env_drop kcalpha Test__Fail
+kcalpha-install-release --rollback || fail "the rollback forward"
 pair > "$out/pair-third.log" 2>&1 || fail "not paired after the restore of the house"
 env_line kcbeta Test__Fail=forget-same-server
 beta_latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"

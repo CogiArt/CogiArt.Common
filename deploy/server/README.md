@@ -166,7 +166,10 @@ in). Look at the exit code of both sides (`set -o pipefail`).
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
 which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
-as one of this server (`--forget-same-server`); both are then paired again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
+run these two only when the installed release says it has them: `PAIRING_COMMANDS=yes` in the `deploy/app.conf` **of the release**
+(a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
+pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
