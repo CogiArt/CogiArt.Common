@@ -53,7 +53,7 @@ finish() {
   if ((!consistent)); then
     say "Database and files do not belong together: $UNIT stays stopped."
   elif ((stopped)) && [[ -e "$CURRENT" ]]; then
-    systemctl start "$UNIT"
+    ((status == 0)) || { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
   fi
   report_leftovers
   exit "$status"

@@ -111,8 +111,11 @@ finish() {
     if ((switched)); then
       go_back
     else
-      ((!stopped)) || systemctl start "$UNIT"
       rm -rf -- "$target"
+      if ((stopped)); then
+        if systemctl start "$UNIT" && healthy; then say "Nothing was switched; $(basename "$previous") runs again."
+        else say "Nothing was switched, but $(basename "$previous") does not get healthy again; see journalctl -u $UNIT."; fi
+      fi
     fi
   fi
   [[ -z "$work" ]] || ((keep_work)) || rm -rf -- "$work"
