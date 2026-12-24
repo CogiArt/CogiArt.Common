@@ -114,7 +114,7 @@ load_config() {
     [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
     [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
   fi
-  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
+  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
   # The names of CONNECTS_TO become parts of paths and unit names, and each app knows the other by its APP: an app's partner key

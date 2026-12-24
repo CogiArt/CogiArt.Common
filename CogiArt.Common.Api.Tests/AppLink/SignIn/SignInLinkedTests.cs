@@ -448,8 +448,14 @@ public sealed class SignInLinkedTests
         (await KcOwnerCommandLine.RunAsync(
             fresh.App.Services, [KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.ConfirmSwitch], output, error))
             .ShouldBe(KcOwnerCommandLine.SucceededExitCode);
-
         output.ToString().ShouldContain(KcOwnerCommandLine.HouseSettingOn);
+
+        // The row is gone, the setting is not yet: the app stays closed, and a second run goes through.
+        (await KcOwnerCommandLine.RunAsync(fresh.App.Services, [KcOwnerCommandLine.SetupLinkSwitch], output, error))
+            .ShouldBe(KcOwnerCommandLine.FailedExitCode);
+        (await KcOwnerCommandLine.RunAsync(
+            fresh.App.Services, [KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.ConfirmSwitch], output, error))
+            .ShouldBe(KcOwnerCommandLine.SucceededExitCode);
     }
 
     [Test]

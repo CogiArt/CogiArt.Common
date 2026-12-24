@@ -49,6 +49,10 @@ public sealed class OwnerReset<TContext>(
 
     public bool CanSignInAtHouse => context.Model.FindEntityType(typeof(AppLinkSource)) is not null;
 
+    public async Task<bool> HasHouseTraceAsync(CancellationToken cancellationToken) =>
+        await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, cancellationToken)
+        || (CanSignInAtHouse && await context.Set<AppLinkSource>().AnyAsync(cancellationToken));
+
     public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken) =>
         (await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any();
 
