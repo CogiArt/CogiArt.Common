@@ -40,7 +40,7 @@ describe('DataMcpClientService', () => {
   });
 
   it('sends every write once to its route and the token only in the body', () => {
-    service.addConnection({ key: 'mail', name: 'Mail', baseUrl: 'http://127.0.0.1:5100', token: SECRET }).subscribe();
+    service.addConnection({ key: 'mail', name: 'Mail', baseUrl: 'http://127.0.0.1:5100', token: SECRET, reachesOutside: true }).subscribe();
     service.updateConnection(ID, 'Mail', false).subscribe();
     service.changeEndpoint(ID, 'http://127.0.0.1:5200', SECRET).subscribe();
     service.replaceSecret(ID, SECRET).subscribe();
@@ -50,7 +50,7 @@ describe('DataMcpClientService', () => {
     service.setPolicy(ID, 'Confirm', 'fp-1').subscribe();
 
     const add = http.expectOne({ method: 'POST', url: '/api/mcp-client/connections' });
-    expect(add.request.body).toEqual({ key: 'mail', name: 'Mail', baseUrl: 'http://127.0.0.1:5100', token: SECRET });
+    expect(add.request.body).toEqual({ key: 'mail', name: 'Mail', baseUrl: 'http://127.0.0.1:5100', token: SECRET, reachesOutside: true });
     expect(http.expectOne({ method: 'PUT', url: `/api/mcp-client/connections/${ENCODED}` }).request.body).toEqual({ name: 'Mail', enabled: false });
     const endpoint = http.expectOne({ method: 'PUT', url: `/api/mcp-client/connections/${ENCODED}/endpoint` });
     expect(endpoint.request.body).toEqual({ baseUrl: 'http://127.0.0.1:5200', token: SECRET });

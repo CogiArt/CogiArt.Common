@@ -9,4 +9,5 @@ export interface AddMcpClientConnectionRequest {
   readonly name: string;
   readonly baseUrl: string;
   readonly token: string;
+  readonly reachesOutside: boolean;
 }

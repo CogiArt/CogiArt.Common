@@ -2337,6 +2337,18 @@ question) only for a tool whose hints say it only reads and destroys nothing. Th
 live text. When the server name seen at a check differs from the one the tools were accepted under, every tool is off
 (`serverChanged`) until the owner accepts again.
 
+**Reaching outside.** Each connection carries the owner's switch "can pass things on" (`reachesOutside`): the other app can send
+content to the internet or to other people. It is on for every new and every existing connection (a row without a value counts as on),
+is never taken from the server, and is on again after a new address. Turning it off needs a fresh sign-in. The one rule, decided when
+a call is about to run (not when the model asked for it): **the run carries foreign content and the connection reaches outside** →
+the call waits for the owner like `Confirm`, also a read-only `Allowed` one; the pending call says why (`reason`:
+`ForeignContentOutward`, otherwise `ToolPolicy`; the UI entry exports `MCP_CLIENT_CONFIRM_REASON_KEYS` for the app's card). A run is
+marked by every call that goes out (also a confirmed one, whatever it answers) and by the app with `run.MarkForeignContent()`: for
+pasted or remembered text, and for every run that continues a conversation that was marked, before its first call. The mark is never
+taken back. An app that cannot tell whether a conversation is marked marks the run. A new run is unmarked, and a run that is no
+longer found (restart, expiry, evicted) runs no calls. So in one model answer with two calls, the second waits already while the first is still under way. The column is new
+(`reaches_outside`, nullable): the app adds a migration; an older version keeps running on the new schema.
+
 **Token scopes (Q1).** At every test and refresh the client reads the server capability `cogiart-common/token-scope` (`{"scopes":
 [...]}`, see section 8) from `ServerCapabilities.Experimental` and stores the list in `scopes_seen` (JSON list, entries cleaned like
 names, cut to whole entries within 200 characters). Missing, or of any other shape, it is "not reported" (`scopesSeen: null`), never an
@@ -2347,7 +2359,7 @@ only:** the client never allows or refuses anything because of it; what a token 
 object, size) → secret scan (any stored token of the owner refuses the call: every key, string and number, each alone and joined,
 folded (control, format and white-space characters removed, lower case), percent-decoded, base64 runs (standard or URL-safe, any
 alignment) and hex runs decoded up to 8192 characters) → budget → the same writing
-call with the same arguments as any earlier write of the run refuses (`RepeatedWriteRefused`) → `Confirm` stores a waiting call without
+call with the same arguments as any earlier write of the run refuses (`RepeatedWriteRefused`) → a call that waits (`Confirm`, or the rule under "Reaching outside") is stored without
 any network (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
 the waiting call already stored, without a second audit row; at most `McpClientRun.MaxPendingPerRun` = 5 wait at a time, more answer
 `TooManyPendingCalls`; expired ones are dropped when a run begins or is found; a confirmation runs only while the accepted tool, the
@@ -2389,7 +2401,7 @@ abort while the tool runs and after the answer started; the confirmation stays u
 call aborted before the send still throw the cancellation without an audit row (there is no "cancelled" outcome); a read now throws it
 as `McpClientCallAbortedAfterSendException`, an `OperationCanceledException` carrying the caller's token.
 
-**Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token, and for a policy that switches a tool on (Confirm or Allowed; Off never needs it);
+**Owner routes** (cookie scheme, recovery gate first; a recovery session reads only; fresh sign-in for add, address and token, and for a policy that switches a tool on (Confirm or Allowed; Off never needs it), and for `reachesOutside: false` on a connection that has it on;
 16 KB bodies; `no-store`; enums as names): `GET settings`, `GET/POST connections`, `PUT/DELETE connections/{id}`,
 `PUT connections/{id}/endpoint`, `PUT connections/{id}/token`, `POST connections/{id}/test`, `POST connections/{id}/tools/refresh`,
 `GET connections/{id}/tools`, `PUT tools/{toolId}/policy` (`{ policy, fingerprint }`), `GET audit?page=&pageSize=&connectionId=`
@@ -2402,7 +2414,7 @@ or confirms a tool: that is the app's chat route.
 where the results of the other apps go, e.g. "through your AI provider"; always visible), the add form (key suggested from the name,
 token as a password field, cleared on submit and close, never kept in a signal), the list (address, token as `…` + last four, status
 with last check, the server seen at the last check **next to** the accepted one, tool counts with a marker for new or changed tools),
-test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a
+the switch "can pass things on" (in the add form, on, and on each connection), test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a
 changed tool and the choice Off/Confirm/Allowed (Allowed only for read-only tools). `<kc-mcp-client-audit-card />`: the audit, paged,
 filter by connection; an `OutcomeUnknown` row shows "Result unknown: may have been carried out" and below it the notice naming the
 connection (`MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY` = `mcp-client.call.outcome-unknown`, parameter `MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM`

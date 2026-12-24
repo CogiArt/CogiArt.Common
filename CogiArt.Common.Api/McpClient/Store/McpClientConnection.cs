@@ -36,6 +36,12 @@ public class McpClientConnection
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// Whether the other app can pass content on to the internet or to other people, as the owner says; never taken from the server.
+    /// Null (a row written before this column, or by an older version of the app) counts as yes.
+    /// </summary>
+    public bool? ReachesOutside { get; set; }
+
     [MaxLength(McpClientFieldLimits.ServerNameLength)]
     public string? ServerName { get; set; }
 

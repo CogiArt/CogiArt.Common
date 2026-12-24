@@ -39,3 +39,4 @@ export * from './shared/mcp-client-write-failure.helper';
 export * from './shared/mcp-client-write-result.interface';
 export * from './shared/suggest-connection-key.helper';
 export * from './tools-panel/kc-mcp-client-tools-panel.component';
+export * from './shared/mcp-client-confirm-reason.constants';

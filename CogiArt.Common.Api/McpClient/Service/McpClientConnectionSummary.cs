@@ -10,8 +10,10 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// at the last check stand the ones the owner accepted tools from; <see cref="ServerChanged"/> is true when the seen name differs (then
 /// every tool is off until accepted again). <see cref="ScopesSeen"/> are the scopes the server reported for the token at the last check
 /// (null: not reported); information only.
+/// <see cref="ReachesOutside"/> is the owner's switch: the other app can pass content to the internet or to other people.
 /// </summary>
 public sealed record McpClientConnectionSummary(
     Guid Id, string Key, string Name, string BaseUrl, string DisplaySuffix, DateTime TokenSetUtc, bool Enabled, string? ServerName,
     string? ServerVersion, string? AcceptedServerName, string? AcceptedServerVersion, bool ServerChanged, string? ProtocolVersion,
-    IReadOnlyList<string>? ScopesSeen, DateTime? LastCheckedUtc, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientConnectionStatus>))] McpClientConnectionStatus LastStatus, McpClientToolCounts ToolCounts);
+    IReadOnlyList<string>? ScopesSeen, DateTime? LastCheckedUtc, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientConnectionStatus>))] McpClientConnectionStatus LastStatus, McpClientToolCounts ToolCounts,
+    bool ReachesOutside);

@@ -81,12 +81,12 @@ export class McpClientPageService {
     if (this.openToolsId() !== null) this.toolResource.load();
   }
 
-  add(key: string, name: string, baseUrl: string, secret: string): Observable<McpClientWriteResult> {
-    return this.write(this.api.addConnection({ key: key.trim(), name: name.trim(), baseUrl: baseUrl.trim(), token: secret }), null);
+  add(key: string, name: string, baseUrl: string, secret: string, reachesOutside: boolean): Observable<McpClientWriteResult> {
+    return this.write(this.api.addConnection({ key: key.trim(), name: name.trim(), baseUrl: baseUrl.trim(), token: secret, reachesOutside }), null);
   }
 
-  update(connection: McpClientConnection, name: string, enabled: boolean): Observable<McpClientWriteResult> {
-    return this.write(this.api.updateConnection(connection.id, name.trim(), enabled), null);
+  update(connection: McpClientConnection, name: string, enabled: boolean, reachesOutside?: boolean): Observable<McpClientWriteResult> {
+    return this.write(this.api.updateConnection(connection.id, name.trim(), enabled, reachesOutside), null);
   }
 
   changeEndpoint(connectionId: string, baseUrl: string, secret: string): Observable<McpClientWriteResult> {

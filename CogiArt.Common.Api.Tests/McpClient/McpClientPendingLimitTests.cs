@@ -37,7 +37,7 @@ public class McpClientPendingLimitTests
         _peer = await McpPeerHost.StartAsync(Token);
         _time = new ManualTimeProvider(Start);
         _services = McpClientServices.Build(_time, options => options.MaxToolCallsPerRun = Budget, services => services.AddSingleton<ICurrentOwnerId>(new TestOwnerId()));
-        var connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token)).Connection!.Id;
+        var connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token, reachesOutside: false)).Connection!.Id;
         var tools = Scoped<McpClientToolService>();
         foreach (var tool in (await tools.RefreshAsync(connectionId, CancellationToken.None))!.Tools!)
         {

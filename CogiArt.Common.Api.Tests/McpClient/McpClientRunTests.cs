@@ -46,7 +46,7 @@ public class McpClientRunTests
         _time = new ManualTimeProvider(Start);
         _owner = new TestOwnerId();
         _services = McpClientServices.Build(_time, options => options.MaxToolCallsPerRun = 3, services => services.AddSingleton<ICurrentOwnerId>(_owner));
-        _connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token)).Connection!.Id;
+        _connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token, reachesOutside: false)).Connection!.Id;
         await Scoped<McpClientConnectionService>().AddAsync("other", "Other app", "http://127.0.0.1:9/mcp", OtherToken);
         var tools = Scoped<McpClientToolService>();
         foreach (var tool in (await tools.RefreshAsync(_connectionId, CancellationToken.None))!.Tools!)

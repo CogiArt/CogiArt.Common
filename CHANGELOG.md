@@ -4,6 +4,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **McpClient: tools that reach outside (behaviour change, on for every connection).** Once a run carries foreign content, a call to a
+  connection that can pass things on waits for the owner, also a read-only `Allowed` tool. Every tool call marks the run, so from the
+  second call on such a connection asks, until the owner turns its switch off. Apps: add a migration (nullable column
+  `mcp_client_connection.reaches_outside`), call `run.MarkForeignContent()` for pasted, remembered and carried-over text, and show
+  `McpClientPendingCall.Reason` on the confirmation card. A loop that polls another app's tool (a job waiter) asks too unless that
+  connection is switched to stay inside. `McpClientPendingCall` has a new required constructor parameter `Reason`. An app that cannot tell whether a conversation holds
+  foreign text marks the run. **Ratio:** its `ForeignContent` flag gates no call (it travels to the run view and the spoken text) and
+  stays as the carrier across runs, which expire here; nothing of Ratio's decides about tool calls beside this rule. Ratio adds:
+  `run.MarkForeignContent()` when the flag is set (in `OrchestrationService` for a continued run, and in `OrchestrationRunLoop` before
+  the first round for pasted or remembered text); `CardSources` stays (it names where the text came from).
 - A refused theme or language write goes back to what was shown before, is not sent again and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.
 - AI settings: the empty status line takes no room and the cards follow the grid spacing.

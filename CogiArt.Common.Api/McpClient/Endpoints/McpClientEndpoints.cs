@@ -103,7 +103,7 @@ public static class McpClientEndpoints
             return refusal;
         }
 
-        var result = await connections.AddAsync(input!.Key, input.Name, input.BaseUrl, input.Token);
+        var result = await connections.AddAsync(input!.Key, input.Name, input.BaseUrl, input.Token, input.ReachesOutside);
         if (result.Outcome != McpClientConnectionOutcome.Saved)
         {
             return Refusal(result.Outcome);
@@ -118,7 +118,19 @@ public static class McpClientEndpoints
         Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         var (input, refusal) = await ReadAsync<McpClientConnectionUpdateInput>(http.Request, json, cancellationToken);
-        return refusal ?? Answer((await connections.UpdateAsync(connectionId, input!.Name, input.Enabled)).Outcome);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        // Saying that a connection stays inside switches a protection off, like switching a tool on.
+        if (input!.ReachesOutside == false && await connections.ReachesOutsideAsync(connectionId, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(http) is { } stale)
+        {
+            return stale;
+        }
+
+        return Answer((await connections.UpdateAsync(connectionId, input.Name, input.Enabled, input.ReachesOutside)).Outcome);
     }
 
     private static async Task<IResult> ChangeEndpointAsync(
