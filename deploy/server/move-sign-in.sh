@@ -84,9 +84,7 @@ open_again() { # <why>
 ready() {
   local answer status
   [[ ! -e "$root_file" ]] || die "$root_file exists although no move runs; look at it and remove it. Nothing was changed."
-  release_has way-back "/opt/$APP/current" \
-    || die "The installed release of $APP does not list way-back in RELEASE_COMMANDS, so its link to the house cannot be asked; nothing was changed."
-  answer="$(owner_of "$APP" --way-back --ask-house)" || die "$APP cannot tell its link to the house; nothing was changed."
+  answer="$(owner_of "$APP" --move-state --ask-house)" || die "$APP cannot tell its link to the house; nothing was changed."
   [[ "$(value_of "$answer" house-link)" == paired && "$(value_of "$answer" house-answer)" == holds ]] \
     || die "The link of $APP to $HOUSE_APP does not stand; pair them first. Nothing was changed."
   status="$(import_check)"
@@ -112,8 +110,10 @@ house_holds() { # <why the import failed, or empty>
 
 write_root_file() {
   change "write $root_file"
-  printf '%s\n' "$number" > "$root_file.next" && chmod 0644 "$root_file.next" && mv -f -- "$root_file.next" "$root_file" \
-    && sync -- "$root_file" "/etc/$APP" || stays_closed "$root_file could not be written."
+  # The service reads it and does not start when it cannot, so the rights are set and never left to the umask. Whole or not at all.
+  printf '%s\n' "$number" > "$root_file.next" && chown root:root "$root_file.next" && chmod 0644 "$root_file.next" \
+    && sync -- "$root_file.next" && mv -f -- "$root_file.next" "$root_file" && sync -- "/etc/$APP" \
+    || stays_closed "$root_file could not be written."
 }
 commit() {
   change "switch the sign-in of $APP to $HOUSE_APP"

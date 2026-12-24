@@ -669,11 +669,9 @@ for side in kcbeta kcalpha; do
   refused_move "$side without the word" "release of $side does not list owner-handover"
   cp "$out/app.conf.aside" "$side_conf"
 done
-side_conf="$(readlink -f /opt/kcbeta/current)/deploy/app.conf"
-cp "$side_conf" "$out/app.conf.aside"
-sed -i 's/ way-back//' "$side_conf"
-refused_move "no way-back" "does not list way-back"
-cp "$out/app.conf.aside" "$side_conf"
+sql kcalpha "UPDATE app_link SET revoked = true"
+refused_move "a link the house ended" "does not stand"
+sql kcalpha "UPDATE app_link SET revoked = false"
 cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || true
 mkdir -p /opt/kcbeta/releases/kcbeta-nomark/deploy
 printf 'RELEASE_COMMANDS=pairing\n' > /opt/kcbeta/releases/kcbeta-nomark/deploy/app.conf
@@ -718,7 +716,9 @@ cat "$out/move.log" >> "$out/move-all.log"
 [[ -s "$out/watched" ]] || fail "the processes were not watched during the pipe"
 [[ ! -s "$out/seen" ]] || fail "the message was in an argument or the environment of a process"
 moved "after the move"
-expect "$(stat -c '%U %a' "$root_file")" "root 644" "the file of root"
+expect "$(stat -c '%U:%G %a' "$root_file")" "root:root 644" "the file of root"
+# The app's service starts only when its user reads the file, through the folder as well.
+expect "$(cd / && runuser -u kcbeta -- cat "$root_file")" "$(cat "$root_file")" "the file of root read by the service's user"
 expect "$(cat "$root_file")" "$(sql kcalpha "SELECT number FROM house_account")" "the number in the file of root"
 ! grep -D skip -rlaF -f "$out/marker" /etc /run /var/log /var/lib/kcalpha /var/lib/kcbeta /var/backups 2>/dev/null | grep . || fail "the message is in a file"
 

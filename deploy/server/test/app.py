@@ -308,7 +308,7 @@ def connection_command(verb, app, address, again):
 HEADER = "cogiart-owner-handover 1"
 
 
-# The app that gives: --move-state | --move-begin | --move-export | --move-commit <number> | --move-abort <number>.
+# The app that gives: --move-state [--ask-house] | --move-begin | --move-export | --move-commit <number> | --move-abort <number>.
 def move_command(verb, number):
     misbehave(verb)
     row = query("SELECT number, done FROM app_move;")
@@ -319,6 +319,12 @@ def move_command(verb, number):
         print("state=" + ("none" if not stored else "moved" if done == "t" else "running"))
         if stored:
             print("handover=" + stored)
+        if number == "--ask-house":
+            link = query("SELECT secret, address, attested FROM house_link;")
+            secret, address, attested = link.split("|") if link else ("", "", "f")
+            print("house-link=" + ("paired" if attested == "t" else "none"))
+            answer = accepted(address + "/link", secret) if link else "none"
+            print("house-answer=" + {True: "holds", False: "ended", None: "unreachable"}.get(answer, "none"))
         sys.exit(0)
     if verb == "move-begin":
         if done == "t":

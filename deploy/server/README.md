@@ -132,7 +132,7 @@ notes-move-sign-in
 
 The app gives, the house takes, and root only connects the two: `notes-owner --move-export` writes the owner's sign-in into a pipe
 that `<house>-owner --owner-import` reads. Both apps need `owner-handover` in `RELEASE_COMMANDS`, the release the app would roll back to
-`owner-mark`, the app also `way-back`; the two are paired and the house has no account. The order: a backup of both, `--move-begin`
+`owner-mark`; the two are paired (the app says so with `--move-state --ask-house`) and the house has no account. The order: a backup of both, `--move-begin`
 (the app takes no sign-in from here on), the pipe, the question `--owner-handover <number>` whose answer decides, root's file
 `/etc/<app>/sign-in-at-house`, `--move-commit`, a backup of the house. The app is opened again only when the house says it has not
 taken the sign-in over or has no account. After any interruption, run the same command again.
