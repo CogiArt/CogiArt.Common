@@ -4,7 +4,8 @@
  * The jumps the client shell asks this page to make. It keeps the latest one until the page with the section outline takes it,
  * and goes to that page; unsaved input on another page keeps this page and is said with a toast, or, without KC_NOTIFIER, kept in
  * refused for the section outline to show until the next navigation. The section may be the own
- * role (the shell's settings command while the window stands elsewhere) and is handled like any other. An app calls start once in
+ * role (the shell's settings command while the window stands elsewhere) and is handled like any other. The chat panel passes every
+ * such jump over, so it never leaves the conversation. An app calls start once in
  * its main window, not in the bar, so that the shell can reach a window that never showed settings or profile.
  * @param pending - The jump that waits for its page, or null
  * @param refused - The i18n key of a refused jump that no toast said, or null
@@ -17,6 +18,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { KC_NOTIFIER, KcShellBridgeService, KcShellMessage, KcShellMessageType } from '../../core';
 import { KC_SHELL_ITEM_PAGE } from '../../core/shell/kc-shell-item.constants';
+import { KC_SHELL_PANEL_PATH } from '../../core/shell/kc-shell.constants';
 import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
 import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.helper';
 import { KcSectionJump } from './kc-section-jump.interface';
@@ -69,6 +71,7 @@ export class KcSectionJumpService {
   }
 
   private receive({ page, section, top }: Extract<KcShellMessage, { type: 'open'; top: number }>): void {
+    if (this.view?.location?.pathname === KC_SHELL_PANEL_PATH) return;
     this.refusal.set(null);
     this.waiting.set({ page, section: section ?? KC_SECTION_ALL_APPS, top: Math.min(Math.max(top, 0), this.view?.innerHeight ?? 0) });
     const path = this.config.paths?.[page] ?? KC_SECTION_DEFAULT_PATHS[page];

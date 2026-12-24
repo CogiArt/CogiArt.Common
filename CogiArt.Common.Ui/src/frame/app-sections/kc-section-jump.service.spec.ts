@@ -152,6 +152,20 @@ describe('KcSectionJumpService', () => {
     });
   });
 
+  it.each([false, true])('passes over a jump to a section in the chat panel (unsaved input: %s), so the conversation stays', async (unsaved) => {
+    const service = await create({ hasUnsavedInput: () => unsaved }, '/panel');
+    (shell.view['location'] as { pathname?: string }).pathname = '/panel';
+
+    shell.post(open('settings'));
+    shell.post(open('profile'));
+    await settle();
+
+    expect(url()).toBe('/panel');
+    expect(service.pending()).toBeNull();
+    expect(service.refused()).toBeNull();
+    expect(notified).toEqual([]);
+  });
+
   it('stays while a value shown once is on the page and names it', async () => {
     await create();
     TestBed.inject(KcUnsavedInputService).register({ once: () => true });

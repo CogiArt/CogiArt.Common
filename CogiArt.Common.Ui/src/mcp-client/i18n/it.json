@@ -100,7 +100,7 @@
   "mcp-client.deleted": "Collegamento eliminato.",
   "mcp-client.empty": "Ancora nessuna app collegata.",
   "mcp-client.error.base-url": "L’indirizzo non viene accettato. Usa http solo per un indirizzo sul computer su cui gira {{appName}}, https solo per un host che {{appName}} consente, e non l’indirizzo di {{appName}} stesso.",
-  "mcp-client.error.base-url-server": "L’indirizzo non viene accettato. Su un server deve iniziare con https e portare a un host che {{appName}} consente.",
+  "mcp-client.error.base-url-server": "L’indirizzo non viene accettato. Su un server deve iniziare con https, portare a un host che {{appName}} consente e non essere l’indirizzo di {{appName}} stesso.",
   "mcp-client.error.fresh-sign-in": "Conferma prima ancora una volta che sei tu (accedi di nuovo), poi riprova.",
   "mcp-client.error.gone": "Questo collegamento o strumento non esiste più. L’elenco è stato ricaricato.",
   "mcp-client.error.key": "La sigla non viene accettata. Usa da 1 a {{max}} lettere minuscole o cifre, iniziando con una lettera, che nessun altro collegamento usa.",

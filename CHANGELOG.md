@@ -18,6 +18,8 @@ partners.
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no
   change.
+- **Frame: no jump to a section in the chat panel (behaviour change).** On `/panel`, a shell `open` for settings or profile is
+  passed over, so the conversation stays. A jump to one entry is unchanged. Nothing to change in an app.
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the
   default stays 90. Tokens that exist keep their expiry.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a

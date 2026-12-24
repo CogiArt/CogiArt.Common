@@ -735,13 +735,32 @@ describe('SpeechSettingsCardComponent', () => {
       slider.dispatchEvent(new Event('change'));
       await settle(fixture);
 
-      expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBe('1800');
+      expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBeNull();
       const request = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
       expect(request.request.body).toEqual({ engine: 'LocalStt', pauseMs: 1800 });
       request.flush(null, NO_CONTENT);
+      expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBe('1800');
       http.expectOne(SETTINGS_URL).flush({ ...LOCAL, pauseMs: 1800 });
       http.expectOne(STATUS_URL).flush(READY);
       await settle(fixture);
+    });
+
+    it('keeps the old pause, in the slider and in this browser, when the server refuses', async () => {
+      await create();
+      const slider = field<HTMLInputElement>('kc-speech-pause');
+
+      slider.value = '1800';
+      slider.dispatchEvent(new Event('input'));
+      await settle(fixture);
+      slider.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      await answerSave(put(), { status: 500, statusText: 'x' });
+
+      expect(slider.value).toBe('1000');
+      expect(textOf(field('kc-speech-pause-value'))).toBe('1000 ms');
+      expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBeNull();
+      expect(errorText()).toBe('That did not work. Please try again.');
+      expect(notifier.success).not.toHaveBeenCalled();
     });
 
     it('starts from the pause stored in this browser', async () => {
