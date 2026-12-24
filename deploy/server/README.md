@@ -37,7 +37,8 @@ RETENTION_DAYS=14
 - `BLOCKED_PATHS`: paths the proxy answers with 403 even for allowed addresses.
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 
-The app listens on the unix socket it gets as `Urls` (`/run/<app>/api.sock`) and makes it readable and writable for its group.
+The app listens on the unix socket it gets as `Urls` (`/run/<app>/api.sock`) and makes it readable and writable for its group
+(mode 0660): the proxy's user reaches it through an access list on that folder.
 
 A release is `<app>-<version>.tar.gz` with the one top folder `<app>-<version>/`, plain files and folders only. The published app is
 in its folder `api/` (the working folder of the service), and `ENTRY` names a file of it. The build run reports the archive's SHA-256.
@@ -47,14 +48,21 @@ in its folder `api/` (the working folder of the service), and `ENTRY` names a fi
 Copy `deploy/server` of the CogiArt.Common commit the app is built with, together with the app's `deploy/app.conf` and settings
 example, to a folder under `/root`, and the release archive into a folder only root can write to (not directly into `/tmp`).
 
+When the scripts come out of the release archive, check it **before** unpacking anything, because they run as root:
+`echo "<sha256>  <archive>" | sha256sum --check`, with the sum the build run reported, not one that lies beside the archive.
+
 ## On the server, as root
 
 Before the first run: take a snapshot of the server, run with `--check`, and work inside `tmux` so that a lost connection does not
 matter. A reload of Caddy by setup also takes over changes to the Caddyfile that were made by hand and not loaded yet.
 
+Setup never restarts Caddy, so sites that are served already stay up. When Caddy does not take the new configuration (for example
+because another program holds port 443), it runs as before, the app's site file is put back and setup names who listens.
+`<public-host>` is a name with at least two labels and not below `.localhost`, the apps' own rule.
+
 ```
 ./setup.sh ../app.conf <public-host> --check     # what would change
-./setup.sh ../app.conf <public-host>             # --restart-caddy when it asks for it (every site pauses for a moment)
+./setup.sh ../app.conf <public-host>
 <app>-install-release <archive.tar.gz> <sha256>  # --check
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer

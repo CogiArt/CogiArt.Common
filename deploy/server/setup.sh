@@ -7,7 +7,7 @@
 # a firewall or an existing Caddyfile. It stops before the first change when something of the app's name (user, group, database,
 # unit, site, folder, command) exists and was not created by it: /etc/<app>/server.conf is its mark, written first. It never prints a secret and never overwrites a settings file, key or allowlist.
 #
-# Usage (as root): setup.sh <app.conf> <public-host> [--check] [--restart-caddy]
+# Usage (as root): setup.sh <app.conf> <public-host> [--check]
 
 set -euo pipefail
 umask 022
@@ -17,18 +17,18 @@ readonly here
 # shellcheck source=lib.sh
 source "$here/lib.sh"
 
-config="" host="" restart_caddy=0
+config="" host=""
 for argument in "$@"; do
   case "$argument" in
     --check) CHECK=1 ;;
-    --restart-caddy) restart_caddy=1 ;;
     *) if [[ -z "$config" ]]; then config="$argument"; elif [[ -z "$host" ]]; then host="$argument"; else die "Unknown argument $argument."; fi ;;
   esac
 done
-[[ -n "$config" && -n "$host" ]] || die "Usage: setup.sh <app.conf> <public-host> [--check] [--restart-caddy]"
+[[ -n "$config" && -n "$host" ]] || die "Usage: setup.sh <app.conf> <public-host> [--check]"
 require_root
 load_config "$config"
-[[ "$host" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "'$host' is not a host name."
+# The apps' own rule for their public address (KcPublicOriginRule): a name of at least two labels, never below .localhost.
+[[ "$host" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ && "$host" != *.localhost ]] || die "'$host' is not a public host name."
 config_dir="$(cd "$(dirname "$config")" && pwd)"
 ((CHECK)) || lock_app 0
 caddyfile=/etc/caddy/Caddyfile
@@ -90,6 +90,7 @@ command -v openssl >/dev/null || missing+=(openssl)
 command -v age >/dev/null || missing+=(age)
 command -v pg_lsclusters >/dev/null || missing+=(postgresql)
 command -v caddy >/dev/null || missing+=(caddy)
+command -v setfacl >/dev/null || missing+=(acl)
 if [[ "$EXEC" == */dotnet\ * ]] && ! dotnet --list-runtimes 2>/dev/null | grep '^Microsoft.AspNetCore.App 10\.' >/dev/null; then
   missing+=(aspnetcore-runtime-10.0)
 fi
@@ -233,21 +234,29 @@ install_text "$site" 0644 "$(render "$here/templates/site.caddy")"
 if [[ -f "$caddyfile" ]] && ! grep -E '^[[:space:]]*import[[:space:]]+(/etc/caddy/)?sites/\*(\.caddy)?[[:space:]]*$' "$caddyfile" >/dev/null; then
   note "$caddyfile does not import the sites folder (not changed). Add this line to serve $APP: import /etc/caddy/sites/*.caddy"
 fi
-if id caddy >/dev/null 2>&1 && ! id -nG caddy | tr ' ' '\n' | grep -x "$PROXY_GROUP" >/dev/null \
-  && change "add the user caddy to $PROXY_GROUP (effective after a restart of Caddy)"; then
-  usermod -aG "$PROXY_GROUP" caddy
-fi
 if ((!CHECK)) && command -v caddy >/dev/null; then
-  if ! caddy validate --config "$caddyfile" --adapter caddyfile >/dev/null 2>&1; then
+  # The site goes back to what Caddy runs, so that a later restart does not load what was refused.
+  restore_site() {
     if [[ -n "$previous_site" ]]; then printf '%s\n' "$previous_site" > "$site"; else rm -f "$site"; fi
+  }
+  # not_taken <what>: Caddy keeps the configuration it has; says who listens on the web ports.
+  not_taken() {
+    restore_site
+    say "Who listens on the web ports:"
+    ss -ltnp '( sport = :80 or sport = :443 )' >&2 || true
+    die "Caddy did not $1 the new configuration; it runs as before and the site file is as before. See journalctl -u caddy, then run setup again."
+  }
+  if ! caddy validate --config "$caddyfile" --adapter caddyfile >/dev/null 2>&1; then
+    restore_site
     die "Caddy refuses the configuration with the new site; the site is as before and Caddy was not reloaded."
   fi
   # What Caddy last took over is recorded, so a reload that failed is made up by the next run.
   loaded="$CONF_DIR/caddy-site.sha256"
   site_sum="$(sha256sum "$site" | cut -d' ' -f1)"
+  # Never a restart: it would interrupt every site of this server.
   if ! systemctl is-active --quiet caddy; then
     if change "start and enable caddy"; then
-      systemctl enable --now caddy >/dev/null 2>&1
+      systemctl enable --now caddy >/dev/null 2>&1 || not_taken "start with"
       printf '%s\n' "$site_sum" > "$loaded"
     fi
   elif [[ "$(cat "$loaded" 2>/dev/null || true)" != "$site_sum" ]] && change "reload caddy (configuration validated)"; then
@@ -257,17 +266,8 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
       if systemctl reload caddy; then reloaded=1; break; fi
       sleep 2
     done
-    ((reloaded)) || die "Caddy did not reload; see journalctl -u caddy, then run setup again."
+    ((reloaded)) || not_taken "take"
     printf '%s\n' "$site_sum" > "$loaded"
-  fi
-  gid="$(getent group "$PROXY_GROUP" | cut -d: -f3)"
-  pid="$(systemctl show -p MainPID --value caddy)"
-  if [[ "$pid" != 0 ]] && ! grep '^Groups:' "/proc/$pid/status" | tr -s '[:space:]' '\n' | grep -x "$gid" >/dev/null; then
-    if ((restart_caddy)); then
-      if change "restart caddy for the new group (every site of this server pauses for a moment)"; then systemctl restart caddy; fi
-    else
-      note "Caddy does not have the group $PROXY_GROUP yet; run this again with --restart-caddy (every site pauses for a moment)."
-    fi
   fi
 fi
 
