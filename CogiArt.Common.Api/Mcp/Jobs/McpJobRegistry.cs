@@ -19,7 +19,9 @@ namespace CogiArt.Common.Api.Mcp.Jobs;
 /// owner) once more, after it is registered: a revocation written between the sign-in and the start is then either seen by that read
 /// or followed by a cancellation that finds the job, so the work never runs for a revoked token. A job must call
 /// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Its token and owner are read again when the work
-/// ended: a job whose token is no longer active by then is cancelled and its result dropped. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
+/// ended: a job whose token is no longer active by then is cancelled and its result dropped.
+/// <see cref="McpJobState.Cancelled"/> and <see cref="McpJobState.Failed"/> do not mean that nothing happened: the work may have run, in
+/// part or to its end, and what it stored stays. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
 /// running per token, <see cref="KcMcpLimits.JobsPerOwner"/> per owner, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
 /// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
 /// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
@@ -41,6 +43,8 @@ public sealed class McpJobRegistry(
     IHostApplicationLifetime? lifetime = null)
 {
     private const string JobFailedMessage = "An MCP job failed ({ExceptionType})";
+    private const string CheckFailedMessage = "An MCP job ended, but the check after its work failed ({ExceptionType}); its result was dropped.";
+    private const string ResultDroppedMessage = "An MCP job ended after its token stopped being active or it was cancelled; its result was dropped.";
     private const string JobsOutlivedStopMessage = "{Count} MCP job(s) did not end within {Seconds} s of the stop; the host stops without them.";
     private static readonly TimeSpan StartWindow = TimeSpan.FromHours(1);
 
@@ -191,6 +195,7 @@ public sealed class McpJobRegistry(
     {
         var state = McpJobState.Failed;
         JsonNode? result = null;
+        var worked = false;
         try
         {
             if (!await IsActiveAsync(job.Caller, job.Cancellation.Token))
@@ -202,15 +207,24 @@ public sealed class McpJobRegistry(
             await using var scope = scopes.CreateAsyncScope();
             var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller, cancellationToken));
             result = await work(context, job.Cancellation.Token);
+            worked = true;
             state = await IsActiveAsync(job.Caller, job.Cancellation.Token) ? McpJobState.Succeeded : McpJobState.Cancelled;
+            if (state == McpJobState.Cancelled)
+            {
+                logger.LogInformation(ResultDroppedMessage);
+            }
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {
             state = McpJobState.Cancelled;
+            if (worked)
+            {
+                logger.LogInformation(ResultDroppedMessage);
+            }
         }
         catch (Exception exception)
         {
-            logger.LogWarning(JobFailedMessage, exception.GetType().Name);
+            logger.LogWarning(worked ? CheckFailedMessage : JobFailedMessage, exception.GetType().Name);
         }
         finally
         {
