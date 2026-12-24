@@ -283,6 +283,7 @@ puts back the database alone and says what may have to be entered anew.
 
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
+The same applies when the database could not be renamed in such a run: the mark stays even though both may still be as before.
 When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,
 finish the restore with it, then upgrade.
 Without an installed release the first one does it before it starts. A backup from before the connections has no place for the no yet: the
