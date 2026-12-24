@@ -41,6 +41,9 @@ public interface IAppLinkLinkedStore
     /// </summary>
     Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken);
 
+    /// <returns>True while the database is older than the program</returns>
+    Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken);
+
     /// <returns>False on a database from before the attested link</returns>
     Task<bool> KnowsAttestationAsync(CancellationToken cancellationToken);
 }

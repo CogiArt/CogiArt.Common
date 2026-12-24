@@ -35,6 +35,7 @@ public class AppLinkProfileTests
     private HttpStatusCode? _refusal;
     private bool _unreachable;
     private int _requests;
+    private Action<HttpRequestMessage>? _onRequest;
     private HttpClient _linked = null!;
     private HttpClient _sourceOwner = null!;
     private FailingCommandInterceptor _failing = null!;
@@ -46,6 +47,7 @@ public class AppLinkProfileTests
         _profile.Picture = TestPictures.Jpeg();
         _profile.Name = "Alex Example";
         _profile.Broken = false;
+        _onRequest = null;
         await StartAsync(withProfile: true);
     }
 
@@ -355,6 +357,31 @@ public class AppLinkProfileTests
     }
 
     [Test]
+    public async Task A_section_of_the_earlier_link_is_not_stored_under_a_new_one()
+    {
+        await ConnectAndApplyAsync(sections: [AppLinkProtocol.AiProvidersSection]);
+        using (var shared = await _sourceOwner.PostAsync(await SharedSettingsRouteAsync(), null))
+        {
+            shared.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        _onRequest = request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("profile", StringComparison.Ordinal))
+            {
+                InLinkedAsync(context => context.Set<AppLinkSource>()
+                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.LinkId, Guid.NewGuid()))).GetAwaiter().GetResult();
+            }
+        };
+
+        await RefreshAsync();
+
+        // The note that the earlier link had no right to it stays; nothing of the content is taken.
+        await InLinkedAsync(async context =>
+            (await context.Set<AppLinkSharedSection>().AnyAsync(row => row.State == AppLinkSharedSectionState.Held)).ShouldBeFalse());
+    }
+
+    [Test]
     public async Task A_disconnect_that_fails_midway_leaves_the_link_and_the_copy_as_they_were()
     {
         _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared", "https://api.example.com/v1/", true));
@@ -492,6 +519,7 @@ public class AppLinkProfileTests
 
     private HttpStatusCode? Intercept(HttpRequestMessage request)
     {
+        _onRequest?.Invoke(request);
         _requests++;
         if (_unreachable)
         {

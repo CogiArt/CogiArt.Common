@@ -21,6 +21,9 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
         return context.Set<AppLinkSource>().FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken) =>
+        (await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any();
+
     public Task<bool> KnowsAttestationAsync(CancellationToken cancellationToken) =>
         AppConnectionSchema.HasAsync(context.Set<AppLinkSource>().Select(source => source.SameServerLinkId), cancellationToken);
 

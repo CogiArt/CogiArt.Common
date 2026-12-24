@@ -69,13 +69,18 @@ public sealed class OwnerCookieEvents(
         return true;
     }
 
-    // At the house only what the house opened counts; otherwise a server owner needs the authenticator.
+    // At the house only what the house or an emergency link opened counts, and such a link nowhere else; otherwise a server owner needs the authenticator.
     private bool OwnerRulesHold(ValidatedOwnerSession session, OwnerAccount? owner, bool atHouse)
     {
         var common = options.Value;
         if (atHouse)
         {
-            return session.AuthMethod == OwnerAuthMethod.Linked;
+            return session.AuthMethod is OwnerAuthMethod.Linked or OwnerAuthMethod.EmergencyLink;
+        }
+
+        if (session.AuthMethod == OwnerAuthMethod.EmergencyLink)
+        {
+            return false;
         }
 
         return !common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) || owner?.HasTotp == true;

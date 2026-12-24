@@ -40,6 +40,8 @@ if [[ -z "$answer" && ! -t 0 ]]; then
 fi
 require_partner "$partner"
 [[ -e "$CURRENT" ]] || die "$APP has no release installed yet."
+require_connection_commands "$APP"
+require_connection_commands "$partner"
 
 # What both apps remember decides whether a yes may do anything. Only states known here count.
 require_undecided() {

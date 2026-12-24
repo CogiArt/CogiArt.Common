@@ -30,12 +30,15 @@ public sealed class SignInSourceService(
     private static readonly TimeSpan MinimumRemaining = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ApprovalRetention = TimeSpan.FromDays(Auth.Sessions.OwnerSessionDefaults.AbsoluteDays);
 
-    public async Task<SignInApproveAnswer> ApproveAsync(HttpContext http, string requestText, CancellationToken cancellationToken)
+    /// <summary>
+    /// Says yes for the owner's session. Which app gets the answer is decided by the link named in the request alone; the asking side
+    /// can only be compared with it.
+    /// </summary>
+    public async Task<SignInApproveAnswer> ApproveAsync(HttpContext http, SignInApproveInput input, CancellationToken cancellationToken)
     {
-        var refused = new SignInApproveAnswer();
-        if (SignInRequest.Parse(requestText) is not { } request)
+        if (SignInRequest.Parse(input.Request) is not { } request)
         {
-            return refused;
+            return Refused();
         }
 
         var session = await sessions.CurrentAsync(http, cancellationToken);
@@ -44,12 +47,26 @@ public sealed class SignInSourceService(
             return new SignInApproveAnswer { Status = SignInApproveStatuses.SignedOut };
         }
 
+        if (SignInAskingSide.FormRefusal(input) is { } unclear)
+        {
+            return Refused(unclear);
+        }
+
         var client = await clients.FindAsync(request.LinkId, cancellationToken);
-        if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active
-            || !await right.IsGrantedAsync(request.LinkId, cancellationToken)
+        if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active)
+        {
+            return Refused();
+        }
+
+        if (SignInAskingSide.LinkRefusal(input, client.ReturnOrigin) is { } foreign)
+        {
+            return Refused(foreign);
+        }
+
+        if (!await right.IsGrantedAsync(request.LinkId, cancellationToken)
             || (session.Restricted && !await HoldsRestrictedAsync(session, cancellationToken)))
         {
-            return refused;
+            return Refused();
         }
 
         var now = Now();
@@ -69,11 +86,15 @@ public sealed class SignInSourceService(
         };
         if (!await approvals.TryAddAsync(approval))
         {
-            return refused;
+            return Refused();
         }
 
         logger.LogInformation("A sign-in was approved for link {LinkId}", request.LinkId);
-        return new SignInApproveAnswer { Status = SignInApproveStatuses.Done, Release = release.Format() };
+        return new SignInApproveAnswer
+        {
+            Status = SignInApproveStatuses.Done, Release = release.Format(), ReturnAddress = SignInPages.ReturnAddress(client.ReturnOrigin!),
+            Restricted = session.Restricted,
+        };
     }
 
     /// <returns>The sealed answer; null when the link's key cannot be opened</returns>
@@ -139,6 +160,8 @@ public sealed class SignInSourceService(
         var context = new SignInAnswerContext(linkId, kind, request.AttemptId, request.SessionReference, requestNumber);
         return SignInAnswers.Seal(SignInAnswerPurpose.SignOff, linkKey, context, result);
     }
+
+    private static SignInApproveAnswer Refused(string reason = SignInApproveReasons.NotAllowed) => new() { Reason = reason };
 
     private async Task<SignInResult> YesAsync(
         Guid linkId, SignInKind kind, SignInCollectRequest request, CancellationToken cancellationToken)

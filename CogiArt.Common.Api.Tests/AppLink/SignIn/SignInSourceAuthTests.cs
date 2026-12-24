@@ -98,7 +98,7 @@ public sealed class SignInSourceAuthTests
         var verifier = SignInVerifier.Create();
         var attempt = Guid.NewGuid();
         var request = SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
-        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request, way = "browser" }, _cookie);
         var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
 
         var result = await _link.CollectAsync(attempt, verifier, approved.Release!, acceptsRestricted: accepts);
@@ -119,7 +119,7 @@ public sealed class SignInSourceAuthTests
         var verifier = SignInVerifier.Create();
         var attempt = Guid.NewGuid();
         var request = SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
-        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request, way = "browser" }, _cookie);
         var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
         var reference = (await _link.CollectAsync(attempt, verifier, approved.Release!, acceptsRestricted: true)).SessionReference!;
         (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Alive);
@@ -146,7 +146,7 @@ public sealed class SignInSourceAuthTests
 
         var verifier = SignInVerifier.Create();
         var request = SignInRequest.Create(_link.Id, Guid.NewGuid(), verifier, SignInKind.Open).Format();
-        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request, way = "browser" }, _cookie);
         var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
 
         approved.Status.ShouldNotBe(SignInApproveStatuses.Done);
@@ -238,7 +238,7 @@ public sealed class SignInSourceAuthTests
         var open = Guid.NewGuid();
         var verifier = SignInVerifier.Create();
         var request = SignInRequest.Create(_link.Id, open, verifier, SignInKind.Open).Format();
-        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request, way = "browser" }, _cookie);
         var release = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!.Release!;
 
         (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
@@ -352,7 +352,7 @@ public sealed class SignInSourceAuthTests
         var attempt = Guid.NewGuid();
         var verifier = SignInVerifier.Create();
         var request = SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
-        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request, way = "browser" }, _cookie);
         var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
         approved.Status.ShouldBe(SignInApproveStatuses.Done);
         var result = await _link.CollectAsync(attempt, verifier, approved.Release!);

@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Settings;
@@ -117,7 +118,7 @@ public static class CogiArtCommonModelCheck
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
 
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
-    private static readonly Type[] SignInOnlyEntities = [typeof(AppLinkSource), typeof(SignInDerivedSession), typeof(SignInOwnSignOutState)];
+    private static readonly Type[] SignInOnlyEntities = [typeof(AppLinkSource), typeof(SignInDerivedSession), typeof(SignInOwnSignOutState), typeof(EmergencyLink)];
 
     private static readonly Type[] AppLinkSourceEntities = [typeof(AppLinkClient)];
 

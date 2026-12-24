@@ -78,9 +78,10 @@ public static class KcFreshSignIn
 
     private static IResult? NotFromHere(HttpContext http)
     {
-        // A restricted session from the source never becomes fresh, at the house or not.
+        // A restricted session from the source or an emergency link never becomes fresh, at the house or not.
         if (http.Features.Get<OwnerSessionFeature>() is not { } feature
-            || (!feature.AtHouse && feature.Session is not { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked }))
+            || (!feature.AtHouse
+                && feature.Session is not { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked or OwnerAuthMethod.EmergencyLink }))
         {
             return null;
         }

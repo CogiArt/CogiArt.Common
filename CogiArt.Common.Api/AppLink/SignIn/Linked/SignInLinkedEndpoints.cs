@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core.Tokens;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
@@ -15,8 +16,9 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>
 /// Maps start, finish and the source's name of the linked app. All are anonymous (there is no session yet) behind a flood limit; the
-/// app's callback attaches its write guard to start and finish. The name route answers <c>{"name": …}</c>, null without a usable link,
-/// and nothing else about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
+/// app's callback attaches its write guard to start and finish. The name route answers <c>{"name": …, "returnOrigin": …}</c>: the name
+/// is null without a usable link, the origin is this app's own setting, and nothing else is said about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
+/// Both ways also map the routes of the emergency link (<see cref="EmergencyLinkEndpoints"/>).
 /// </summary>
 public static class SignInLinkedEndpoints
 {
@@ -29,6 +31,7 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException("The shared sign-in needs AppLink.LinkedEnabled and the Auth area.");
         }
 
+        EmergencyLinkEndpoints.Map(endpoints, options.Auth.SchemeName, configure);
         return Map(endpoints, configure);
     }
 
@@ -42,6 +45,7 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
         }
 
+        EmergencyLinkEndpoints.MapForAppSessions(endpoints, configure);
         return Map(endpoints, configure);
     }
 
@@ -75,25 +79,25 @@ public static class SignInLinkedEndpoints
         if (outcome.Answer is null)
         {
             return Results.Json(
-                new SignInStartRefusal(outcome.Refusal!), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict);
+                new SignInRefusal(outcome.Refusal!), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict);
         }
 
-        SignInAttemptCookie.Write(context, options.Value.Hosting.Mode, outcome.Answer.AttemptId, outcome.Verifier!);
+        SignInAttemptCookie.Write(context, options.Value.Hosting.Mode, outcome.LinkId, outcome.Answer.AttemptId, outcome.Verifier!);
         return Results.Json(outcome.Answer, json.Value.SerializerOptions);
     }
 
     private static async Task<IResult> SourceNameAsync(
-        HttpContext context, SignInLinkReader links, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpContext context, SignInLinkReader links, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         var source = await links.ReadAsync(cancellationToken);
         var name = links.Open(source) is null ? null : source!.SourceName;
-        return Results.Json(new SignInSourceName(name), json.Value.SerializerOptions);
+        return Results.Json(new SignInSourceName(name, options.Value.AppLink.ReturnOriginFor(options.Value.Hosting)), json.Value.SerializerOptions);
     }
 
     private static async Task<IResult> FinishAsync(
-        HttpRequest request, SignInLinkedService service, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
-        CancellationToken cancellationToken)
+        HttpRequest request, SignInLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         var context = request.HttpContext;
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
@@ -105,14 +109,8 @@ public static class SignInLinkedEndpoints
             return refusal!;
         }
 
-        var mode = options.Value.Hosting.Mode;
-        var cookie = SignInAttemptCookie.Read(context, mode, input.AttemptId);
-        if (!await service.FinishAsync(context, input.AttemptId, cookie, input.Release, cancellationToken))
-        {
-            return Results.StatusCode(StatusCodes.Status409Conflict);
-        }
-
-        SignInAttemptCookie.Delete(context, mode, input.AttemptId);
-        return Results.NoContent();
+        return await service.FinishAsync(context, input.AttemptId, input.Release, cancellationToken) is { } reason
+            ? Results.Json(new SignInRefusal(reason), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict)
+            : Results.NoContent();
     }
 }

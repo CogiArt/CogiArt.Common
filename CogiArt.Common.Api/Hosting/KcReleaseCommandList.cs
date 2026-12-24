@@ -1,0 +1,45 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Hosting;
+
+/// <summary>
+/// For a guard test of an app: whether the RELEASE_COMMANDS entry of its deploy/app.conf fits the command lines its sources call.
+/// The server scripts run a switch only when the entry lists its set, and a program that is asked a switch it does not handle starts
+/// as a server.
+/// </summary>
+public static class KcReleaseCommandList
+{
+    private const string Key = "RELEASE_COMMANDS=";
+    private const string Pairing = "pairing";
+    private const string Connections = "connections";
+    private const string KeyRingCheck = "key-ring-check";
+
+    private static readonly (string Set, string[] CommandLines)[] Known =
+    [
+        (Pairing, ["KcPairingCommandLine"]),
+        (Connections, ["KcAppTokenCommandLine", "KcAppConnectionCommandLine"]),
+    ];
+
+    /// <param name="appConf">The text of the app's deploy/app.conf</param>
+    /// <param name="sources">The texts of the app project's source files</param>
+    /// <returns>One sentence per difference; empty when the entry fits. The key ring check is accepted unverified</returns>
+    public static IReadOnlyList<string> Problems(string appConf, IReadOnlyCollection<string> sources)
+    {
+        var line = appConf.Split('\n').Select(text => text.Trim()).LastOrDefault(text => text.StartsWith(Key, StringComparison.Ordinal));
+        var listed = line?[Key.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        var problems = listed.Except([Pairing, Connections, KeyRingCheck]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
+            .ToList();
+        foreach (var (set, commandLines) in Known)
+        {
+            var called = commandLines.Any(name => sources.Any(source => source.Contains(name + ".RunAsync", StringComparison.Ordinal)));
+            if (called != listed.Contains(set))
+            {
+                problems.Add(called
+                    ? $"The app calls the {set} commands, but RELEASE_COMMANDS does not list {set}."
+                    : $"RELEASE_COMMANDS lists {set}, but no source calls {string.Join(" or ", commandLines)}.");
+            }
+        }
+
+        return problems;
+    }
+}

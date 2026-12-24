@@ -57,4 +57,25 @@ describe('KcSignInLogCardComponent', () => {
     await settle(fixture);
     expect((host.querySelector('#kc-sign-in-log-older') as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('names the creation and the use of an emergency link', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne('/api/session/events?page=1&pageSize=20').flush({
+      items: [
+        { ...EVENT, kind: 10006, method: 5 },
+        { ...EVENT, kind: 10005, method: 5 },
+      ],
+      totalCount: 2,
+      page: 1,
+      pageSize: 20,
+    });
+    await settle(fixture);
+
+    const rows = Array.from(host.querySelectorAll('.event-row')).map((row) => textOf(row));
+    expect(rows[0]).toContain('Opened with an emergency link');
+    expect(rows[1]).toContain('Emergency link created');
+  });
 });

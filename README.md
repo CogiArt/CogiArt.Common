@@ -2178,11 +2178,45 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   user profile folder (DPAPI on Windows, unencrypted elsewhere), the IIS registry key or, with neither, memory only (the server-mode
   start check requires the app's own persisted, protected one).
 
+**Emergency link (`--emergency-link`).** For an app whose owner signs in at the house, when the house does not let the owner in. Root
+runs `dotnet MyApp.dll --emergency-link` (part of `KcOwnerCommandLine`); the link is written to a terminal only, works once within ten
+minutes and opens `<AppLink.ReturnOrigin>/from-house#once=…`. The session lasts four hours, is restricted like one after a recovery
+code, never becomes fresh, says yes to no other app and may not search for, add or sync AI models. The use of the link asks the house nothing;
+afterwards the session asks it like any other. While the house does not answer, the session goes on. When the house answers "signed out
+everywhere" (after the link was made) or "the link to this app was revoked", the session ends, also when the app learns of the
+revocation only after the use: the first question to the house then ends that session, and it takes a second link. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
+In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
+only its path; it refuses (4) a folder that another account owns or may write to, also for root. It does not look at the folders above it:
+put it below a folder only this account or the administrator writes to. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
+`POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
+api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
+
+An app with sessions of its own (`AppLink.SignInOnlyEnabled`) gives emergency links once its `ISignInAppSessions` says
+`AcceptsEmergencyLink` and implements the members after it. The library creates and uses the link and names the session's id, start and
+end; the app stores it restricted, never fresh, without the right to add a passkey and with the origin `EmergencyLink`, finds it a place
+also when own sessions fill every one, displaces none of them, and does the logging and the notice to the owner. The row of the link
+decides: `SignInSessionKeeper.HoldsAsync`, asked on every request, ends the session at its time, after a clock that was turned back and
+after every end above, also when the app missed it. A token the house refuses ends derived sessions only. An app whose owner can also sign
+in at its own door calls `IEmergencyLinkRepository.RevokeAllAsync` after such a sign-in. No app switches `AcceptsEmergencyLink` on before
+its page `/from-house` knows `#once=`. `SignInAppSessionsContract` checks the rules;
+its harness also names the app's endpoints, and the app has to refuse such a session on every route
+`KcRecoveryRestriction.ClosedToEmergencyLink` lists. Of the owner commands such an app hands on `--emergency-link` only.
+
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
 `signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
 `X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
+
+**In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
+has to be updated. An app that signs in at the house adds in its UI:
+
+- the route `from-house` with `KcHouseReturnComponent` (`src/house-return`), without a guard or resolver and exempt from any move
+  of signed-out pages to the sign-in (the fragment is the answer of the house and has to reach the page);
+- nothing for the button, it comes with `kc-sign-in-card`;
+- `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
+  the app is taken from it, and without it the owner lands on the start page.
 
 
 ### 12. Devices (device pairing, opt-in)
@@ -2481,6 +2515,8 @@ origin stands in). One line joins the two sides:
   then pair again.
 - The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
   server mode a return origin is https.
+- When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
+  the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
 - Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
@@ -2715,4 +2751,3 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   A sign-in page, a 401 handled by `afterUnauthorized` or a `signedIn()` ends those retries, so a new session is never ended.
 - **Source unreachable.** A 409 `unreachable` shows the own sign-in with a sentence saying so; `sign-out-pending` does the same
   after a click and only shows the button after a silent attempt.
-

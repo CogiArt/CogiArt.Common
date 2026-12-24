@@ -26,7 +26,10 @@ public interface IOwnerSessionRepository
     /// <summary>Writes the last use and the new idle end, only when the session was last seen before <paramref name="seenBeforeUtc"/>.</summary>
     Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken);
 
-    /// <summary>Renews the freshness of an active session after a step-up; nothing else changes.</summary>
+    /// <summary>
+    /// Renews the freshness of an active session after a step-up; nothing else changes. False also for the session of an emergency link,
+    /// which no proof makes fresh.
+    /// </summary>
     Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc);
 
     /// <summary>Revokes one active session.</summary>

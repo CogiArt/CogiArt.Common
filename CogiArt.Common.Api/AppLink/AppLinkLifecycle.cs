@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Llm.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -10,16 +11,23 @@ namespace CogiArt.Common.Api.AppLink;
 /// <summary>
 /// The owner reset of the AppLink area. A linked app loses its link and every provider it inherited, with the copied key and (by
 /// cascade) the models and their task choices; what the owner entered stays. A source app deletes the waiting codes and revokes every
-/// connected app; a revoked row stays, so the app is told and drops its copy. Each part does nothing when the app's model has no table
+/// connected app; a revoked row stays, so the app is told and drops its copy. The open emergency links and their session end; the
+/// owner's notice of a used one stays. Each part does nothing when the app's model has no table
 /// for it.
 /// </summary>
 public static class AppLinkLifecycle
 {
-    /// <param name="context">The app's database context, inside the reset's transaction</param>
+    /// <summary>The owner signed in normally: the open emergency links and the session of a used one end.</summary>
+    /// <param name="context">The app's database context, inside the sign-in's transaction, which holds the lock of the owner row</param>
+    /// <param name="nowUtc">The time of the sign-in</param>
+    internal static Task OwnerSignedInAsync(DbContext context, DateTime nowUtc) => EmergencyLinkLifecycle.EndAllAsync(context, nowUtc);
+
+    /// <param name="context">The app's database context, inside the reset's transaction, which holds the lock of the owner row</param>
     /// <param name="occurredUtc">The time of the reset</param>
     public static async Task ResetAsync(DbContext context, DateTime occurredUtc)
     {
         var none = CancellationToken.None;
+        await EmergencyLinkLifecycle.EndAllAsync(context, occurredUtc);
         if (context.Model.FindEntityType(typeof(AppLinkSource)) is not null)
         {
             await context.Set<AppLinkSource>().ExecuteDeleteAsync(none);
