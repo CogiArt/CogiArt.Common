@@ -7,8 +7,9 @@
  * change is saved at once. The engine is saved as soon as it is chosen (the model the same way; until a newly chosen one is loaded a hint says that Parakeet stands in), one save at a time (the select is busy and disabled while it
  * runs); a refusal puts the select back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app
  * offers one) and reloads the settings and the state. The
- * slider of the speech pause (the silence that ends a recording of the assistant microphone) is stored at the server and in this
- * browser when the slider is let go, never per step. While the settings come from a linked app (managed) every control is read-only
+ * slider of the speech pause (the silence that ends a recording of the assistant microphone) is saved when the slider is let go,
+ * never per step: at the server first and in this browser only when the server took it (a refusal puts the slider back); without
+ * settings to save to (not loaded, or managed) it is stored in this browser at once. While the settings come from a linked app (managed) every control is read-only
  * and a note says so. A cloud service of those settings this app did not send to before is named with a button to agree; until then the app keeps its own choice; when that app recognises speech locally and this device has no local service, the card says that speech input is off. When Klacks.Stt does not answer, the state says in words
  * that the speech recognition is not running and how the app starts it (speech.status.unreachable, a text of the app). The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
@@ -141,11 +142,17 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   protected savePause(value: string): void {
-    this.preferences.setPauseMs(Number(value));
+    const pauseMs = clampPauseMs(Number(value));
     const stored = this.page.settings();
-    if (stored !== null && stored.managed !== true) {
-      this.save({ engine: stored.engine, pauseMs: clampPauseMs(Number(value)) }, () => undefined);
+    if (stored === null || stored.managed === true) {
+      this.preferences.setPauseMs(pauseMs);
+      return;
     }
+    this.save(
+      { engine: stored.engine, pauseMs },
+      () => this.pauseMs.set(this.preferences.pauseMs()),
+      () => this.preferences.setPauseMs(pauseMs),
+    );
   }
 
   protected onAgree(question: SpeechCloudQuestion): void {
@@ -171,11 +178,11 @@ export class SpeechSettingsCardComponent implements OnInit {
     return recognitionHost === undefined ? { engine, recognitionModel } : { engine, recognitionModel, recognitionHost };
   }
 
-  private save(request: UpdateSpeechSettingsRequest, revert: () => void): void {
-    this.write(this.page.save(request), revert);
+  private save(request: UpdateSpeechSettingsRequest, revert: () => void, keep?: () => void): void {
+    this.write(this.page.save(request), revert, keep);
   }
 
-  private write(result: Observable<WriteResult>, revert: () => void): void {
+  private write(result: Observable<WriteResult>, revert: () => void, keep?: () => void): void {
     this.busy.set(true);
     this.errorKey.set(null);
     result
@@ -194,6 +201,7 @@ export class SpeechSettingsCardComponent implements OnInit {
           revert();
           return;
         }
+        keep?.();
         this.notifier.success?.(COMMON_SAVED_KEY);
       });
   }
