@@ -50,11 +50,24 @@ describe('KcSignInCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('offers no password where the owner signs in at the house', async () => {
+  it('offers no password where the owner signs in at the house, but in a plain browser the button that leads there', async () => {
     await create(false, true);
+    http.expectOne('/api/app-link/sign-in/source').flush({ name: 'Home', returnOrigin: null });
+    await settle(fixture);
 
     expect(field('kc-sign-in-password')).toBeNull();
-    expect(host.querySelector('#kc-sign-in-at-house')).not.toBeNull();
+    expect(host.querySelector('#kc-sign-in-at-house #kc-house-sign-in')).not.toBeNull();
+  });
+
+  it('asks for a newer client where the shell passes no sign-in on', async () => {
+    (window as unknown as Record<string, unknown>)['__KC_SHELL__'] = { contract: 2 };
+    try {
+      await create(false, true);
+
+      expect(textOf(host.querySelector('#kc-sign-in-at-house'))).toBe('Update the desktop client, then start again.');
+    } finally {
+      delete (window as unknown as Record<string, unknown>)['__KC_SHELL__'];
+    }
   });
 
   it('aborts a running sign-in when the shell signs out, and reports no success', async () => {

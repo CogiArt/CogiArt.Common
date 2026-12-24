@@ -14,7 +14,8 @@ import { collectFiles } from '../testing/source-files.testing';
 
 const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const isSource = (path: string): boolean => path.endsWith('.ts') && !path.endsWith('.spec.ts') && !path.endsWith('.testing.ts');
-const FULL_LOAD_AFTER_UPDATE = 'reload/kc-page-loader.token.ts';
+/** These leave the page on purpose, so a window with unsaved input asks: the full load after an update, and the way to the house. */
+const LEAVES_THE_PAGE = ['reload/kc-page-loader.token.ts', 'house-return/kc-house-sign-in.component.ts'];
 const filesMatching = (pattern: RegExp): string[] =>
   collectFiles(SRC_ROOT, isSource)
     .filter((file) => pattern.test(readFileSync(file, 'utf8')))
@@ -37,7 +38,7 @@ describe('signals to the client shell (guard)', () => {
 
   it('loads an address only as a navigation that keeps the page', () => {
     const lines = collectFiles(SRC_ROOT, isSource)
-      .filter((file) => relative(SRC_ROOT, file).replaceAll('\\', '/') !== FULL_LOAD_AFTER_UPDATE)
+      .filter((file) => !LEAVES_THE_PAGE.includes(relative(SRC_ROOT, file).replaceAll('\\', '/')))
       .flatMap((file) => readFileSync(file, 'utf8').split('\n'));
 
     expect(lines.filter((line) => line.includes('location.assign(') && !line.includes('keptPage.run('))).toEqual([]);

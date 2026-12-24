@@ -16,6 +16,7 @@ import { firstValueFrom, Subject, takeUntil } from 'rxjs';
 import { HttpStatus, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus, statusOf } from '../../core';
 import { KC_SHELL_REF_PARAM, KC_SHELL_SIGN_IN_RESULT_PATH, KC_SHELL_STATUS_PARAM } from '../../core/shell/kc-shell-bridge.constants';
 import { isSignInRelease } from '../../core/shell/kc-shell-sign-in-value.helper';
+import { parseKcHouseOrigin } from '../../house-way/kc-house-origin.helper';
 import { DataLinkedSignInService } from './data-linked-sign-in.service';
 import { KcSignInApproval } from './kc-sign-in-approval.interface';
 
@@ -73,7 +74,7 @@ export class KcSignInAnswerService {
   private async approve(message: SignInRequestMessage): Promise<void> {
     const signInsBefore = this.signIns;
     const generation = this.generation;
-    const approval = await this.ask(message.request, message.mode === KcShellSignInMode.SILENT);
+    const approval = await this.ask(message, message.mode === KcShellSignInMode.SILENT);
     if (generation !== this.generation) return;
     if (approval.status === KcShellSignInStatus.DONE && isSignInRelease(approval.release)) {
       this.reply(message.ref, KcShellSignInStatus.DONE, approval.release);
@@ -88,9 +89,9 @@ export class KcSignInAnswerService {
     }
   }
 
-  private async ask(request: string, background: boolean): Promise<KcSignInApproval> {
+  private async ask({ request, origin }: SignInRequestMessage, background: boolean): Promise<KcSignInApproval> {
     try {
-      return await firstValueFrom(this.api.approve(request, background).pipe(takeUntil(this.aborted)));
+      return await firstValueFrom(this.api.approve(request, background, parseKcHouseOrigin(origin)).pipe(takeUntil(this.aborted)));
     } catch (error) {
       const signedOut = statusOf(error) === HttpStatus.UNAUTHORIZED;
       return { status: signedOut ? KcShellSignInStatus.SIGNED_OUT : KcShellSignInStatus.REFUSED };
