@@ -703,6 +703,7 @@ function fakeSpeech() {
     listening: signal(false),
     uncorrected: signal(false),
     transcripts: new Subject<RecognisedSpeech>(),
+    lockMicrophone: vi.fn(),
     press: vi.fn(),
     talk: vi.fn(),
     endTalk: vi.fn(),
@@ -811,6 +812,14 @@ describe('KcBarComponent microphone', () => {
   });
 
   describe('microphoneLocked', () => {
+    it('tells the speech controller, so no speech interruption listens while locked', () => {
+      const { host, fake, settle } = setup();
+      host.locked.set(true);
+      settle();
+
+      expect(fake.lockMicrophone).toHaveBeenLastCalledWith(true);
+    });
+
     it('is unlocked by default: the icon is not marked disabled and a click presses', () => {
       const { part, fake } = setup();
 

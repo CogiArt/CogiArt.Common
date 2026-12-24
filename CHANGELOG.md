@@ -2,6 +2,20 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a locked input hears no interruption)
+
+- While `microphoneLocked` of the bar is true, speech interruption does not listen; a running listening ends at once
+  (`SpeechInputController.lockMicrophone`).
+
+## Unreleased (instance proof for the desktop shell)
+
+- `app.MapCogiArtCommonInstanceProof(dataFolder)`: the anonymous `GET api/instance/ping?nonce=<64 hex>` and the file
+  `<dataFolder>/instance-secret` (hex, new at every start, current user only), written once the app listens; 404 from elsewhere,
+  through a proxy and in the server mode. Same contract as Dictor's.
+- Dictor: replace `InstanceSecret` and the ping action by this call; `busy` stays in Dictor. `Security:InstanceSecretPath` has no
+  counterpart: the file is always below the data folder.
+- Ratio and Home: add the call, and add `GET api/instance/ping` to the test of anonymous endpoints.
+
 ## Unreleased (a provider rests after its address moved)
 
 - A check of the source that runs by itself (also "check now") and moves a provider's scheme, host or port outside this machine and

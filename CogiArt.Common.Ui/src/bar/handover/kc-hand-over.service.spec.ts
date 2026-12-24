@@ -84,6 +84,7 @@ describe('KcHandOverService', () => {
       },
       talk: () => undefined,
       endTalk: () => undefined,
+      lockMicrophone: () => undefined,
       available: signal(true),
       localUnreachable: signal(false),
       consentNeeded: signal(false),

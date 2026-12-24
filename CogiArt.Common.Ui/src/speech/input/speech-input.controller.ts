@@ -29,7 +29,7 @@
  * permission in the middle of a reply) and no other recording holds or opens it: it keeps only the last moment in memory and sends
  * nothing. Speech above the raised threshold in every block for long enough stops the voice and turns the listening into a normal
  * recording that keeps the start of the sentence; only answers count, never a sample sentence or a text read aloud. The listening
- * ends with the switch and with cancel at once, and 500 ms after the voice stopped (a short stall of the answer does not close and
+ * ends with the switch, with cancel and when the page locks the input (lockMicrophone) at once, and 500 ms after the voice stopped (a short stall of the answer does not close and
  * reopen the microphone); listening says that the microphone listens and is still its own, for the icon of the bar. While the
  * microphone only listens, a missing or muted microphone is ignored and nothing is shown (a muted microphone hears no speech, so it
  * never interrupts); a recording begun by interrupting names them like any other, and runs the app's beforeRecording too, after
@@ -115,6 +115,7 @@ export class SpeechInputController {
   private readonly params = signal<Readonly<Record<string, string>>>(NO_PARAMS);
   private readonly correction = signal<SpeechCorrection | null>(null);
   private readonly localDown = signal(false);
+  private readonly locked = signal(false);
   private fellBack = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private request: Subscription | null = null;
@@ -176,7 +177,7 @@ export class SpeechInputController {
       });
     });
     effect(() => {
-      const bargeIn = this.preferences.bargeIn() && this.available();
+      const bargeIn = this.preferences.bargeIn() && this.available() && !this.locked();
       const answering = this.output.answering();
       untracked(() => {
         if (bargeIn && answering) {
@@ -250,6 +251,12 @@ export class SpeechInputController {
    */
   failures(): number {
     return this.failureCount;
+  }
+
+  /** The page wants no recording: nothing listens for a speech interruption until it unlocks again. */
+  lockMicrophone(locked: boolean): void {
+    this.locked.set(locked);
+    if (locked) this.stopListening();
   }
 
   clearMessage(): void {
@@ -335,7 +342,7 @@ export class SpeechInputController {
   }
 
   private async listen(): Promise<void> {
-    if (this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
+    if (this.locked() || this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
     this.monitoring = true;
     this.activity = VOICE_ACTIVITY_START;
     const run = ++this.run;
@@ -378,6 +385,7 @@ export class SpeechInputController {
   }
 
   private bargeIn(): void {
+    if (this.locked()) return;
     this.clearTimer();
     this.clearLinger();
     this.monitoring = false;

@@ -1262,6 +1262,34 @@ describe('SpeechInputController', () => {
   });
 
   describe('speech interruption', () => {
+    it('does not listen while the page locked the input, and listens again after it unlocked it', async () => {
+      preferences.bargeIn.set(true);
+      ready();
+      microphone.lockMicrophone(true);
+      await startReply();
+      expect(capture.start).not.toHaveBeenCalled();
+
+      microphone.lockMicrophone(false);
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.listening()).toBe(true);
+    });
+
+    it('ends a running listening when the page locks the input, so speech interrupts nothing', async () => {
+      preferences.bargeIn.set(true);
+      ready();
+      await startReply();
+
+      microphone.lockMicrophone(true);
+      blocks(1, 100);
+
+      expect(capture.release).toHaveBeenCalled();
+      expect(microphone.listening()).toBe(false);
+      expect(output.stop).not.toHaveBeenCalled();
+      expect(microphone.phase()).toBe('idle');
+    });
+
     describe('in a hidden window', () => {
       let visibility: DocumentVisibilityState;
       const changeVisibility = (state: DocumentVisibilityState): void => {
