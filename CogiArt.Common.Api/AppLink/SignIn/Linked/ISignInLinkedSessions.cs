@@ -1,0 +1,36 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>The sessions the shared sign-in works on. It opens and ends them only through this.</summary>
+public interface ISignInLinkedSessions
+{
+    Task<bool> IsActiveAsync(Guid sessionId);
+
+    Task RevokeAsync(Guid sessionId);
+
+    /// <summary>The source revoked the link.</summary>
+    Task RevokeForLinkAsync();
+
+    /// <summary>The source no longer accepts the link: what was derived from it ends.</summary>
+    Task RevokeDerivedAsync();
+
+    /// <param name="linkId">The link the answer came over</param>
+    /// <param name="signalUtc">When the owner signed out everywhere at the source; null when the answer names no such moment</param>
+    Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc);
+
+    /// <returns>A value that changes with the owner's credential; null without an owner</returns>
+    Task<string?> OwnerStampAsync(CancellationToken cancellationToken);
+
+    /// <returns>True when the request already carries a valid session</returns>
+    Task<bool> HasSessionAsync(HttpContext http);
+
+    /// <summary>Stores a derived session, never a fresh one.</summary>
+    /// <returns>The session's secret; null when it was not stored</returns>
+    Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp);
+
+    /// <summary>Hands the stored session's secret to the browser and records the sign-in.</summary>
+    Task SignInAsync(HttpContext http, Guid sessionId, string secret);
+}

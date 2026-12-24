@@ -18,7 +18,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <param name="links">The link row</param>
 /// <param name="rows">The sign-in rows</param>
 /// <param name="source">The source's sign-in routes</param>
-/// <param name="sessions">The owner sessions</param>
+/// <param name="sessions">The sessions the sign-in works on</param>
 /// <param name="attempts">The open attempts</param>
 /// <param name="uses">The sessions used since the last question</param>
 /// <param name="protector">Protects the session reference</param>
@@ -29,7 +29,7 @@ public sealed class SignInSessionKeeper(
     SignInLinkReader links,
     ISignInLinkedRepository rows,
     SignInSourceClient source,
-    IOwnerSessionRepository sessions,
+    ISignInLinkedSessions sessions,
     SignInAttemptStore attempts,
     SignInUseStore uses,
     AppLinkSecretProtector protector,
@@ -39,7 +39,15 @@ public sealed class SignInSessionKeeper(
 {
     private static readonly TimeSpan SignOffRetention = TimeSpan.FromDays(OwnerSessionDefaults.AbsoluteDays);
 
-    public async Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken)
+    public Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken) =>
+        HoldsAsync(context, session.Id, session.AuthMethod == OwnerAuthMethod.Linked, cancellationToken);
+
+    /// <param name="context">The request that presented the session</param>
+    /// <param name="sessionId">The session</param>
+    /// <param name="isDerived">True when the session says it was opened by the shared sign-in</param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    /// <returns>False when the session must end</returns>
+    public async Task<bool> HoldsAsync(HttpContext context, Guid sessionId, bool isDerived, CancellationToken cancellationToken)
     {
         var link = await links.ReadAsync(cancellationToken);
         if (await ApplyRevocationAsync(link, cancellationToken))
@@ -47,17 +55,17 @@ public sealed class SignInSessionKeeper(
             return false;
         }
 
-        var row = await rows.FindSessionAsync(session.Id, cancellationToken);
+        var row = await rows.FindSessionAsync(sessionId, cancellationToken);
         var now = Now();
-        if (row is null ? session.AuthMethod == OwnerAuthMethod.Linked : !Holds(row, link, now))
+        if (row is null ? isDerived : !Holds(row, link, now))
         {
-            await sessions.RevokeAsync(session.Id, now);
+            await sessions.RevokeAsync(sessionId);
             return false;
         }
 
         if (row is not null && !KcBackgroundRequest.IsMarked(context))
         {
-            uses.Mark(session.Id);
+            uses.Mark(sessionId);
         }
 
         if (await UsableAsync(link, cancellationToken) is not { } active || !await ClaimAsync(row, now))
@@ -68,7 +76,7 @@ public sealed class SignInSessionKeeper(
         var reference = row is null ? null : Reference(row.ProtectedReference);
         if (row is not null && reference is null)
         {
-            await sessions.RevokeAsync(session.Id, now);
+            await sessions.RevokeAsync(sessionId);
             return false;
         }
 
@@ -77,25 +85,30 @@ public sealed class SignInSessionKeeper(
             new SignInStatusRequest
             {
                 AttemptId = row?.AttemptId ?? Guid.NewGuid(), Kind = SignInKinds.Text(row?.Kind ?? SignInKind.Open),
-                SessionReference = reference, Used = row is not null && uses.Take(session.Id),
+                SessionReference = reference, Used = row is not null && uses.Take(sessionId),
             },
             row?.Kind ?? SignInKind.Open);
         await ApplyAsync(active.LinkId, row, call);
-        return await sessions.IsActiveAsync(session.Id, Now(), CancellationToken.None);
+        return await sessions.IsActiveAsync(sessionId);
     }
 
     /// <summary>
     /// Ends what a sign-out of this browser must end besides its own session: all open attempts, and the sessions already opened from
     /// attempts this browser still holds a cookie of (their finish answer has not arrived, so it does not know them yet).
     /// </summary>
-    public async Task SigningOutAsync(HttpContext context, ValidatedOwnerSession? session, CancellationToken cancellationToken)
+    public Task SigningOutAsync(HttpContext context, ValidatedOwnerSession? session, CancellationToken cancellationToken) =>
+        SigningOutAsync(context, session?.Id);
+
+    /// <param name="context">The request that signs out; its attempt cookies are read</param>
+    /// <param name="sessionId">The session that signs out; null when none is left</param>
+    public async Task SigningOutAsync(HttpContext context, Guid? sessionId)
     {
         var mode = options.Value.Hosting.Mode;
         var queued = false;
         using (await attempts.EnterAsync(CancellationToken.None))
         {
             attempts.Clear();
-            if (session is not null && await rows.FindSessionAsync(session.Id, CancellationToken.None) is { } own)
+            if (sessionId is { } signingOut && await rows.FindSessionAsync(signingOut, CancellationToken.None) is { } own)
             {
                 await QueueSignOffAsync(own);
                 queued = true;
@@ -104,10 +117,10 @@ public sealed class SignInSessionKeeper(
             foreach (var (attemptId, verifier) in SignInAttemptCookie.Held(context, mode))
             {
                 if (await rows.FindSessionByAttemptAsync(attemptId, CancellationToken.None) is { } opened
-                    && opened.SessionId != session?.Id && SignInVerifier.Parse(verifier)?.Matches(opened.VerifierHash) == true)
+                    && opened.SessionId != sessionId && SignInVerifier.Parse(verifier)?.Matches(opened.VerifierHash) == true)
                 {
                     await QueueSignOffAsync(opened);
-                    await sessions.RevokeAsync(opened.SessionId, Now());
+                    await sessions.RevokeAsync(opened.SessionId);
                     queued = true;
                 }
 
@@ -191,11 +204,11 @@ public sealed class SignInSessionKeeper(
                 return;
             }
 
-            await sessions.RevokeOthersAsync(null, Now());
+            await sessions.RevokeForLinkAsync();
             await rows.MarkRevocationAppliedAsync(linkId);
         }
 
-        logger.LogWarning("The link was revoked at the source; every session ended");
+        logger.LogWarning("The link was revoked at the source; what follows the source ended");
     }
 
     /// <summary>Applies what a call to the source said.</summary>
@@ -208,7 +221,7 @@ public sealed class SignInSessionKeeper(
         var result = call.Result;
         if (call.TokenRefused)
         {
-            await rows.EndDerivedAsync(now);
+            await sessions.RevokeDerivedAsync();
             return;
         }
 
@@ -218,7 +231,7 @@ public sealed class SignInSessionKeeper(
         }
         else if (row is not null && result.Kind == SignInResultKind.Ended)
         {
-            await sessions.RevokeAsync(row.SessionId, now);
+            await sessions.RevokeAsync(row.SessionId);
         }
         else if (row is not null && result is { Kind: SignInResultKind.Alive, Remaining: { } remaining })
         {
@@ -226,9 +239,9 @@ public sealed class SignInSessionKeeper(
             await rows.ConfirmSessionAsync(row.SessionId, now, ends < row.SourceEndsUtc ? ends : row.SourceEndsUtc);
         }
 
-        if (result.SinceSignOutEverywhere is { } since)
+        if (result.Kind is SignInResultKind.Alive or SignInResultKind.Ended || result.SinceSignOutEverywhere is not null)
         {
-            await rows.EndOpenedUntilAsync(now - since, now);
+            await sessions.SignedOutEverywhereAsync(linkId, result.SinceSignOutEverywhere is { } since ? now - since : null);
         }
     }
 
