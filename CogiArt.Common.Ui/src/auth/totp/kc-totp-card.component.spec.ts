@@ -90,6 +90,28 @@ describe('KcTotpCardComponent', () => {
     expect(textOf(host.querySelector('#kc-totp-left'))).toContain('10');
   });
 
+  it('does not call the code or the password wrong when the sign-in changed during the set-up', async () => {
+    const errorAfter = async (status: number): Promise<string> => {
+      await type('kc-totp-confirm-code', '123456');
+      await click('kc-totp-confirm');
+      http.expectOne('/api/session/totp').flush(null, { status, statusText: 'x' });
+      await settle(fixture);
+      return textOf(host.querySelector('#kc-totp-error'));
+    };
+    await create(OFF);
+    await click('kc-totp-start');
+    http.expectOne('/api/session/totp/enrolment').flush(ENROLMENT);
+    await settle(fixture);
+
+    const wrongPasswordOrCode = await errorAfter(401);
+    const wrongCode = await errorAfter(422);
+    const changed = await errorAfter(409);
+
+    expect(changed).not.toBe('');
+    expect(changed).not.toContain('auth.error');
+    expect([wrongPasswordOrCode, wrongCode]).not.toContain(changed);
+  });
+
   it('shows the step-up form when the API asks for a fresh sign-in, and the hint to repeat after it', async () => {
     await create(ON);
     await type('kc-totp-code', '111111');

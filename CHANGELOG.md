@@ -11,6 +11,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   code only while the session is active and the number unchanged: 401 when the session ended meanwhile, an empty 409 when only the number
   moved. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
   No migration.
+- **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
+  `POST api/session/totp` answered 401 then, which reads as a wrong password; it is an empty 409 now, as with the other steps. An ended
+  session stays 401, a wrong code 422. Nothing to do in an app.
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.
