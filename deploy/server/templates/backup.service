@@ -9,6 +9,7 @@ Requires=postgresql.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec=6h
 ExecStart=/usr/local/sbin/@APP@-backup nightly
 Nice=10
 IOSchedulingClass=idle

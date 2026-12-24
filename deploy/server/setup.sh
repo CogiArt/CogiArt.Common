@@ -30,6 +30,7 @@ require_root
 load_config "$config"
 [[ "$host" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "'$host' is not a host name."
 config_dir="$(cd "$(dirname "$config")" && pwd)"
+((CHECK)) || lock_app 0
 caddyfile=/etc/caddy/Caddyfile
 site="/etc/caddy/sites/$APP.caddy"
 allowlist="/etc/caddy/$APP-allowlist.caddy"
@@ -58,10 +59,6 @@ folder() {
 }
 
 [[ -f "$config_dir/$ENV_EXAMPLE" ]] || die "The settings example $config_dir/$ENV_EXAMPLE is missing."
-for package in $APT_PACKAGES; do
-  # apt reads a trailing + as "install": only a package of exactly that name may carry one.
-  [[ "$package" != *+ ]] || apt-cache pkgnames | grep -Fx -- "$package" >/dev/null || die "APT_PACKAGES: no package '$package'."
-done
 
 refuse() { die "$1 exists and was not created by these scripts; nothing was changed. Choose another APP or remove it by hand."; }
 
@@ -108,6 +105,10 @@ fi
 
 if ((${#missing[@]})) && change "install packages: ${missing[*]}"; then
   apt-get update -qq
+  for package in "${missing[@]}"; do
+    # apt reads a trailing + as "install": only a package of exactly that name may carry one.
+    [[ "$package" != *+ ]] || apt-cache pkgnames | grep -Fx -- "$package" >/dev/null || die "APT_PACKAGES: no package '$package'."
+  done
   DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends --no-remove \
     -o Dpkg::Options::=--force-confold -- "${missing[@]}" >/dev/null
 fi
@@ -264,4 +265,4 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
   fi
 fi
 
-echo "Done. Next: $APP-install-release <archive.tar.gz>"
+echo "Done. Next: $APP-install-release <archive.tar.gz> <sha256 from the build run>"

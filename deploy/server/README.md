@@ -74,6 +74,18 @@ Only one of install, backup and restore runs per app at a time; a nightly backup
 - A release that does not get healthy during an upgrade is taken out: the previous one comes back with the database as it was before,
   and the migrated database stays as `<app>_failed_<time>`. If even that restore fails, the service stays stopped and the message
   names the folder with the unencrypted dump.
+  To bring the database back by hand then (as root; `XXXXXX` is the folder the message names):
+
+  ```
+  runuser -u postgres -- createdb -O <app> -T template0 -E UTF8 <app>_recover
+  runuser -u postgres -- psql -c 'REVOKE CONNECT ON DATABASE <app>_recover FROM PUBLIC'
+  runuser -u <app> -- pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error \
+    --dbname=<app>_recover < /var/backups/kc/<app>/.rollback-XXXXXX/dump
+  runuser -u postgres -- psql -c 'BEGIN; ALTER DATABASE <app> RENAME TO <app>_failed_manual; ALTER DATABASE <app>_recover RENAME TO <app>; COMMIT;'
+  systemctl start <app>
+  rm -r /var/backups/kc/<app>/.rollback-XXXXXX
+  ```
+
 - `--rollback` switches to the release that ran before and **leaves the database as it is**: the older release must cope with it.
 - `<app>-restore` puts a backup in place of the database. Add `--files` when the files must be of the same moment, for example after
   files were lost or changed wrongly, or on a new server; without it the files stay as they are.

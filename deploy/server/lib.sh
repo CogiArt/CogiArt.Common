@@ -76,15 +76,18 @@ require_setup() { is_set_up || die "$APP is not set up by these scripts; run set
 # One job per app at a time: install, backup, restore. A backup started by an install runs under its lock.
 lock_app() { # <seconds to wait>
   [[ "${KC_LOCK_HELD:-}" != "$APP" ]] || return 0
-  exec 9>"/run/kc-$APP.lock"
+  # A folder of root's own: an app that could open the lock file could hold the lock.
+  install -d -m 0700 /run/kc
+  exec 9>"/run/kc/$APP.lock"
   flock -w "$1" 9 || die "Another install, backup or restore of $APP is running."
   export KC_LOCK_HELD="$APP"
 }
 
 # Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.
-pg() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d postgres "$@"); }
+pg() { (cd / && runuser -u postgres -- env PGOPTIONS='-c search_path=pg_catalog' psql -X -v ON_ERROR_STOP=1 -tAq -d postgres "$@"); }
 # Everything that touches data runs as the app's user (peer sign-in over the local socket).
-as_app() { (cd / && runuser -u "$APP" -- "$@"); }
+# With an empty environment: nothing of root's shell reaches a process that runs as the app's user.
+as_app() { (cd / && runuser -u "$APP" -- env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"); }
 app_sql() { as_app psql -h /var/run/postgresql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"; }
 dump_database() { as_app pg_dump -h /var/run/postgresql --format=custom --no-owner --no-privileges --dbname="$APP"; }
 restore_dump() { as_app pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1" < "$2"; }
@@ -122,18 +125,23 @@ unswap_database() {
 free_kb() { df -Pk "$1" | awk 'NR==2{print $4}'; }
 
 # Room for the dump, the second database and the encrypted copies, asked before anything is stopped.
-require_space() {
-  local database data reserve="${KC_SPACE_RESERVE_KB:-102400}"
+# Backup files to be restored are counted too; unpacked and loaded they are several times their size.
+require_space() { # [backup file...]
+  local database data file backup=0 reserve="${KC_SPACE_RESERVE_KB:-102400}"
   database=$(($(pg -c "SELECT pg_database_size('$APP')") / 1024))
-  data="$(du -sk "$DATA" | cut -f1)"
-  (($(free_kb "$BACKUPS") > 3 * database + 2 * data + reserve)) || die "Not enough free space for $BACKUPS."
-  (($(free_kb "$(pg -c 'SHOW data_directory')") > 2 * database + reserve)) || die "Not enough free space for PostgreSQL."
+  # du fails on a file the running app deletes meanwhile; its total is still printed.
+  data="$(du -sk "$DATA" 2>/dev/null | cut -f1 || true)"
+  [[ "$data" =~ ^[0-9]+$ ]] || die "The size of $DATA cannot be read."
+  for file in "$@"; do backup=$((backup + $(stat -c %s "$file") / 1024)); done
+  (($(free_kb "$BACKUPS") > 3 * database + 2 * data + 2 * backup + reserve)) || die "Not enough free space for $BACKUPS."
+  (($(free_kb "$(pg -c 'SHOW data_directory')") > 2 * database + 5 * backup + reserve)) || die "Not enough free space for PostgreSQL."
+  (($(free_kb "$(dirname "$DATA")") > 5 * backup + reserve)) || die "Not enough free space beside $DATA."
 }
 
 report_leftovers() {
   local kept dumps
-  kept="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_(failed|before)_[0-9]{14}$'")"
-  [[ -z "$kept" ]] || note "databases kept from earlier restores (delete by hand when not needed): $kept"
+  kept="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_(failed|before|verify|new)_[0-9]{14}$'")"
+  [[ -z "$kept" ]] || note "databases left from earlier runs (delete by hand when not needed): $kept"
   dumps="$(find "$BACKUPS" -maxdepth 1 -type d \( -name '.rollback-*' -o -name '.restore-*' \))"
   [[ -z "$dumps" ]] || note "folders with unencrypted dumps left behind: ${dumps//$'\n'/ }"
 }
