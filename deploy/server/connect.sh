@@ -78,7 +78,15 @@ lock_apps 0 "$APP" "$partner" || die "Another install, backup, restore or renewa
 
 if [[ "$answer" == no ]]; then
   owner_of "$partner" --app-token deny "$APP" || die "$partner did not take the no."
-  owner_of "$APP" --app-connection separate "$partner" \
+  # 1: the running app may just have written the connection. 3: it is the owner's own and stays.
+  status=1
+  for _ in 1 2 3; do
+    status=0
+    owner_of "$APP" --app-connection separate "$partner" || status=$?
+    ((status == 1)) || break
+    sleep 2
+  done
+  ((status == 0 || status == 3)) \
     || die "$partner took the no and $APP has no access any more, but $APP still holds the useless secret. Run the command again."
   echo "Noted: no. To decide anew later: $APP-connect $partner --again"
   exit 0
