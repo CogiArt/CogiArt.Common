@@ -69,6 +69,42 @@ public sealed class EmergencyLinkTests
     }
 
     [Test]
+    public async Task Forgetting_after_a_restore_ends_the_links_and_their_session()
+    {
+        var cookie = await _app.UseAsync(await _app.CreateAsync());
+        var open = await _app.CreateAsync();
+
+        await ForgetAsync();
+
+        (await _app.IsSignedInAsync(cookie)).ShouldBeFalse();
+        (await _app.StatusOfAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Forgetting_on_a_database_from_before_the_emergency_links_still_ends_the_rest()
+    {
+        await _app.ConnectAsync();
+        var cookie = await _app.OpenAsHouseAsync();
+        await RenameAsync("emergency_link", "emergency_link_aside");
+        try
+        {
+            await ForgetAsync();
+        }
+        finally
+        {
+            await RenameAsync("emergency_link_aside", "emergency_link");
+        }
+
+        (await _app.IsSignedInAsync(cookie)).ShouldBeFalse();
+    }
+
+    private Task ForgetAsync() => _app.WithAsync(async services =>
+        (await services.GetRequiredService<AppLinkPairingService>().ForgetSameServerAsync(CancellationToken.None)).ShouldBeTrue());
+
+    private Task RenameAsync(string from, string to) => _app.WithAsync(services =>
+        services.GetRequiredService<SignInLinkedTestDbContext>().Database.ExecuteSqlRawAsync("ALTER TABLE " + from + " RENAME TO " + to));
+
+    [Test]
     public async Task A_clock_turned_back_makes_no_link_and_no_session_valid_again()
     {
         var cookie = await _app.UseAsync(await _app.CreateAsync());
