@@ -10,7 +10,8 @@
 # not know the command and starts as a service) or asks for another run after the first start; Test__State is a state nobody knows;
 # Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
 # the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
-# right after it answered received; Test__Slow is a verb that waits while its pipe is open.
+# right after it answered received; Test__Slow is a verb that waits while its pipe is open; Test__Catch makes a hanging verb answer SIGTERM
+# with exit code 0.
 
 import datetime
 import hashlib
@@ -19,6 +20,7 @@ import json
 import os
 import pwd
 import secrets
+import signal
 import socket
 import socketserver
 import ssl
@@ -104,6 +106,9 @@ def misbehave(verb):
     if os.environ.get("Test__Fail") == verb:
         say(1, "The command failed.")
     if os.environ.get("Test__Hang") == verb:
+        # Like a host that shuts down cleanly on SIGTERM: the command would answer 0 without having done its work.
+        if os.environ.get("Test__Catch") == verb:
+            signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
         # The unit of this command, so the dry run can stop it.
         with open(f"/var/lib/{NAME}/hanging", "w") as hanging, open("/proc/self/cgroup") as group:
             hanging.write(group.read().strip().rsplit("/", 1)[-1])

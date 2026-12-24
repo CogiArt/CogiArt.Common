@@ -883,16 +883,20 @@ giver_kept="$(kept kcalpha)"
 ! move || fail "reported as done although the house has no account"
 grep -q 'was not backed up' "$out/move.log" || fail "root is not told that the account is gone"
 expect "$(kept kcalpha)" "$giver_kept" "no backup of a house without the account"
-# The same word of the restore protects the other scripts: a stopped command of theirs is a failure.
+# The shell in front of every command protects the other scripts: a stopped command is a failure, also one that catches SIGTERM and
+# answers 0.
 env_line kcalpha Test__Hang=revoke-all
+env_line kcalpha Test__Catch=revoke-all
 rm -f /var/lib/kcalpha/hanging
 kcalpha-owner --app-token revoke-all > /dev/null 2>&1 &
 running=$!
 for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
+sleep 1
 env_drop kcalpha Test__Hang
+env_drop kcalpha Test__Catch
 systemctl stop "$(cat /var/lib/kcalpha/hanging)"
 status=0; wait "$running" || status=$?
-expect "$status" 143 "a command of an app stopped by SIGTERM"
+expect "$status" 143 "a command of an app that answers 0 when stopped by SIGTERM"
 
 step "while a move runs no release changes; after it only releases that know the mark"
 start_afresh
@@ -908,9 +912,19 @@ sql kcbeta "INSERT INTO app_move VALUES ('11111111-1111-1111-1111-111111111111',
 refused_install "an install during a move" "is being moved" "$out/kcbeta-mk1.tar.gz" "$(cat "$out/kcbeta-mk1.sum")"
 refused_install "a rollback during a move" "is being moved" --rollback
 sql kcbeta "DELETE FROM app_move"
+RELEASE_WORDS="pairing way-back owner-mark" release kcbeta oldtarget "$v2"
+env_line kcbeta Test__Fail=move-state
+refused_install "no answer and a release that does not know a move" "does not list owner-handover" "$out/kcbeta-oldtarget.tar.gz" "$(cat "$out/kcbeta-oldtarget.sum")"
+[[ ! -e /opt/kcbeta/releases/kcbeta-oldtarget ]] || fail "the release that does not know a move stayed"
+env_drop kcbeta Test__Fail
+# A broken release, or one whose database is older, must not hold the app: a release that knows a move replaces it.
 env_line kcbeta Test__Silent=move-state
-refused_install "an install without the answer" "cannot tell whether" "$out/kcbeta-mk1.tar.gz" "$(cat "$out/kcbeta-mk1.sum")"
+kcbeta-install-release "$out/kcbeta-mk1.tar.gz" "$(cat "$out/kcbeta-mk1.sum")" > "$out/refused.log" 2>&1 \
+  || { cat "$out/refused.log" >&2; fail "an install without the answer"; }
+grep -q 'NOTE: kcbeta could not tell' "$out/refused.log" || fail "root is not told that the state is unknown"
 env_drop kcbeta Test__Silent
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-mk1 "the release after an install without the answer"
+installed=/opt/kcbeta/releases/kcbeta-mk1
 echo 11111111-1111-1111-1111-111111111111 > "$root_file"
 chmod 0644 "$root_file"
 sql kcbeta "INSERT INTO app_move VALUES ('11111111-1111-1111-1111-111111111111', true)"
