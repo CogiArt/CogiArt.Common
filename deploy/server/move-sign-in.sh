@@ -197,11 +197,7 @@ change "hand the sign-in of $APP to $HOUSE_APP (handover $number)"
 "/usr/local/sbin/$APP-owner" --move-export < /dev/null | "/usr/local/sbin/$HOUSE_APP-owner" --owner-import > /dev/null \
   && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
 failed=""
-if ((sides[0] || sides[1])); then
-  # A command that lost its caller may still run: an import that ends after the app is open again would open both doors.
-  stop_commands "$APP" "$HOUSE_APP" || stays_closed "A command of $APP or $HOUSE_APP could not be stopped."
-  failed=" The export ended with ${sides[0]}, the import with ${sides[1]}."
-fi
+((sides[0] == 0 && sides[1] == 0)) || failed=" The export ended with ${sides[0]}, the import with ${sides[1]}."
 house_holds "$failed" || exit 1
 write_root_file
 commit
