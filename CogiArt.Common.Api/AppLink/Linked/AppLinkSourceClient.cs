@@ -81,6 +81,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         {
             request.Headers.Add(AppLinkRoutes.SameMachineHeader, sameMachineId);
         }
+
         var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {

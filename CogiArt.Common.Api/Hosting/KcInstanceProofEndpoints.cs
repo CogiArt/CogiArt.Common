@@ -21,7 +21,6 @@ public static class KcInstanceProofEndpoints
 
     private const int NonceHexDigits = 64;
 
-
     /// <summary>
     /// Maps the ping and hands this start's secret to <see cref="KcInstanceSecretPublisher"/>, which writes it into the data folder once
     /// the app listens: a second start that cannot take the port writes nothing. A folder that cannot be written fails the start. In the
