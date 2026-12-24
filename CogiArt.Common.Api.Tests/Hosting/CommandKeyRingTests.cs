@@ -21,6 +21,7 @@ namespace CogiArt.Common.Api.Tests.Hosting;
 public class CommandKeyRingTests
 {
     private const string Purpose = "CogiArt.Common.Tests.CommandKeyRing";
+    private const string WayOut = "Restore the key ring certificate or the key folder from the backup and delete nothing.";
 
     private string _folder = null!;
     private string _ring = null!;
@@ -73,6 +74,7 @@ public class CommandKeyRingTests
         await run(services, error);
 
         error.ToString().ShouldContain(KcKeyRingCheck.RoundTripProblem);
+        error.ToString().ShouldContain(WayOut);
         Snapshot().ShouldBe(before);
     }
 
