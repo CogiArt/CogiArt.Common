@@ -19,6 +19,7 @@ partners.
 | Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess = ThisMachine`, else the app does not start.** |
 | McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
 | Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
