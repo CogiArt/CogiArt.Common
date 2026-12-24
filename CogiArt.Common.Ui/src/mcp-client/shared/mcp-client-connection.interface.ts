@@ -3,7 +3,9 @@
 /**
  * One connection to another app's tool server as the API lists it: never the token, only its last characters (displaySuffix). Next to
  * the server name and version seen at the last check stand the ones the owner accepted tools from; serverChanged is true when the seen
- * name differs (every tool is off then until accepted again). reachesOutside is the owner's switch.
+ * name differs (every tool is off then until accepted again). reachesOutside is the owner's switch. tokenExpiresUtc is when the other
+ * app stops taking the token (null: not known). madeBySetup is true for a connection a setup made and renews by itself; then
+ * tokenRenewedUtc is its last renewal and tokenRenewalFailedUtc since when renewing fails (null: it does not).
  */
 import { McpClientConnectionStatus } from './mcp-client-connection-status.type';
 import { McpClientToolCounts } from './mcp-client-tool-counts.interface';
@@ -27,4 +29,8 @@ export interface McpClientConnection {
   readonly lastCheckedUtc: string | null;
   readonly lastStatus: McpClientConnectionStatus;
   readonly toolCounts: McpClientToolCounts;
+  readonly tokenExpiresUtc: string | null;
+  readonly tokenRenewedUtc: string | null;
+  readonly tokenRenewalFailedUtc: string | null;
+  readonly madeBySetup: boolean;
 }

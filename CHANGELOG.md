@@ -4,6 +4,22 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+**When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
+partners.
+
+| Area | What to do |
+| --- | --- |
+| Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess = ThisMachine`, else the app does not start.** |
+| McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
+| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
+
+- **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
+  `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
+  `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no
+  change.
+- **Frame: no jump to a section in the chat panel (behaviour change).** On `/panel`, a shell `open` for settings or profile is
+  passed over, so the conversation stays. A jump to one entry is unchanged. Nothing to change in an app.
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the
   default stays 90. Tokens that exist keep their expiry.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
@@ -12,6 +28,36 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Mcp: a job gives out its result only while its token is active (behaviour change).** Token and owner are read again when the work
   ended; a revocation written by another process, an expiry or a disabled owner meanwhile makes the job `Cancelled` without a result.
   The app still calls `IsTokenActiveAsync` right before it persists anything.
+- **Mcp: the secret of a token issued for another app can be renewed in its row.** Apps with the Mcp area: add a migration (nullable
+  columns `issued_for`, `renewed_utc`, `renewal_hash`, `renewal_suffix`, `renewal_expires_utc`, `renewal_set_utc` in
+  `mcp_access_token`, unique indexes on `issued_for` and `renewal_hash`). `McpTokenSummary` has two more optional parameters. Breaking
+  for an app that implements `IMcpTokenRepository` itself: `OfferRenewalAsync` and `TakeOverRenewalAsync` are new,
+  `FindActiveByHashAsync` also finds a renewed secret that waits, a revocation drops that secret, and the cleanup spares rows with
+  `issued_for`.
+- **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
+  option `Mcp.AppPartners`; without partners no command does anything, but the migration is needed all the same. The owner reset now keeps a row issued for another app and revokes it.
+  Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync`,
+  `DenyAppAsync`, `KnowsAppTokensAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
+  command. `--app-token revoke-all` is for after a restore. "A new yes is needed" is exit code 7 with both commands, "run it again after the first
+  start" is 8.
+- **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
+  automatic renewal, warns from 14 days before the end and when renewing fails, and says what to do once it has expired. The list carries
+  `tokenRenewedUtc`, `tokenRenewalFailedUtc` and `madeBySetup`; `McpClientConnection` (UI) has these and `tokenExpiresUtc` as required
+  fields, so typed test data of an app needs them. `InvalidTokenExpiry` is answered under the field `TokenExpiresUtc`.
+- **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the other app's server name and the
+  fixed tool list and `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status|changes|accept|separate|separate-all`), the receiving end of
+  `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
+  else the start stops. `StaysInside` on a partner starts its connection with "can pass things on" off. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
+  deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,
+  `KnowsSetupConnectionsAsync`, `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
+- **Going back to an older version after apps were connected:** go back only to a version that has these columns and tables. An older one
+  does not know the owner's no: undoing the migration deletes it, and the old cleanup removes revoked tokens after `TokenRetentionDays`.
+  If an app has to go back further, run `--app-token deny <app>` for every app the owner said no to once the newer version is back,
+  and on the receiving side `--app-connection separate-all`.
+- **McpClient: the secret of a connection a setup made can be renewed.** `McpClientTokenRenewalService`; apps add a migration (nullable
+  columns `remote_token_id`, `token_renewed_utc`, `token_renewal_failed_utc`, `previous_token_protected`, `previous_display_suffix`, `previous_token_expires_utc` in
+  `mcp_client_connection`). The nullable columns `setup_token_set_utc` and `setup_base_url` belong to the same migration. New audit kind `TokenRenewed`. An app that implements `IMcpClientRepository` itself: `ProtectedTokensAsync`
+  also returns `previous_token_protected`.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
   `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list
@@ -22,6 +68,33 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   With `kc-panel-frame` there is nothing else to wire: the frame shows a failed jump. A panel without that frame shows
   `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
   empties it at the next jump and when the page is hidden.
+- **A restricted session is refused what needs more, also without any setting (behaviour change).** An app session opened through a
+  restricted yes (the owner signed in at the source with an emergency code) answers every route with a fresh sign-in or
+  `RefusedAtHouse` with 403 `X-Kc-Fresh-Sign-In: not-from-here`. The way out: sign in normally at the source, then open the app
+  again. A source says yes to such a session only while there was no normal sign-in since it began (`SignInSourceSession.StartedUtc`;
+  an own `ISignInSourceSessions` without it gives a restricted session no sign-in).
+- **An app with a sign-in form of its own reads `signInAtHouse` itself** from the session state and shows no password field then.
+- **`Auth.SignInAtHouse` without the Auth area stops the start** (it closed nothing there; an app with its own accounts does not use
+  it). The owner reset keeps an owner of the house: an empty marked row takes the old one's place, no setup opens.
+- **A restricted sign-in reaches apps that can hold it (a migration for every sign-in source).** `app_sign_in_approval` has the new
+  column `restricted`, and an app with sessions of its own on the source side answers
+  `ISignInSourceSessions.SignedInNormallySinceAsync` (the default says yes, which ends such a sign-in at once). An app of its own sessions opts in with
+  `ISignInAppSessions.AcceptsRestricted` and `AddRestrictedDerivedAsync`; the library's accounts accept it. Such a session is never
+  fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
+- **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
+  the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
+  Nothing sets it yet.
+- **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
+  `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
+  alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
+  `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
+  with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks nothing changes. Nothing sets the column yet.
+  Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
+  member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
+- **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members
+  `HasOwnDoor`, `SetHouseMarksAsync` and `OwnDoorAcceptsAsync`, all without a default; with `HasOwnDoor` false the contract takes every way (sign-in,
+  proof, recovery code, setup) with the same credential: accepted without a mark of the house, refused with each mark and both.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and

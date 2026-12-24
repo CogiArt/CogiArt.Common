@@ -12,4 +12,7 @@ public sealed class SignInActiveLink
     public required string Token { get; init; }
 
     public required byte[] Key { get; init; }
+
+    /// <summary>True when root attested this very link as one to a source on the same server.</summary>
+    public bool SameServer { get; init; }
 }

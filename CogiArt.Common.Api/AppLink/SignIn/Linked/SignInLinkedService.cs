@@ -38,7 +38,7 @@ public sealed class SignInLinkedService(
         var generation = attempts.Generation;
         await keeper.ApplyRevocationAsync(cancellationToken);
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
-        if (link is null || options.Value.Hosting.IsServer || await sessions.OwnerStampAsync(cancellationToken) is null)
+        if (link is null || !MaySignInOver(link) || await sessions.OwnerStampAsync(cancellationToken) is null)
         {
             return Refused(SignInStartReasons.NotLinked);
         }
@@ -102,7 +102,7 @@ public sealed class SignInLinkedService(
         }
 
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
-        if (link is null || link.LinkId != attempt.LinkId || options.Value.Hosting.IsServer
+        if (link is null || link.LinkId != attempt.LinkId || !MaySignInOver(link)
             || await sessions.OwnerStampAsync(cancellationToken) is not { } ownerStamp || SignInReleaseValue.Parse(release) is null)
         {
             return false;
@@ -113,6 +113,7 @@ public sealed class SignInLinkedService(
             new SignInCollectRequest
             {
                 AttemptId = attemptId, Kind = SignInKinds.Text(SignInKind.Open), Verifier = verifier.Format(), ReleaseValue = release,
+                AcceptsRestricted = sessions.AcceptsRestricted,
             },
             SignInKind.Open);
         if (call.TokenRefused || call.Result.Kind == SignInResultKind.Revoked)
@@ -122,11 +123,13 @@ public sealed class SignInLinkedService(
         }
 
         return call.Result is { Kind: SignInResultKind.Alive, SessionReference: { } reference, Remaining: { } remaining }
-            && await OpenAsync(http, link, attempt, ownerStamp, reference, remaining);
+            && (!call.Result.Restricted || sessions.AcceptsRestricted)
+            && await OpenAsync(http, link, attempt, ownerStamp, reference, remaining, call.Result.Restricted);
     }
 
     private async Task<bool> OpenAsync(
-        HttpContext http, SignInActiveLink link, SignInAttempt attempt, string ownerStamp, string reference, TimeSpan remaining)
+        HttpContext http, SignInActiveLink link, SignInAttempt attempt, string ownerStamp, string reference, TimeSpan remaining,
+        bool restricted)
     {
         var now = Now();
         var sourceEnds = now + remaining;
@@ -141,7 +144,7 @@ public sealed class SignInLinkedService(
         using (await attempts.EnterAsync(CancellationToken.None))
         {
             if ((await rows.ListSignOffsAsync(CancellationToken.None)).Count > 0 || !attempts.Remove(attempt.Id)
-                || (secret = await sessions.AddAsync(http, sessionId, sourceEnds, ownerStamp)) is null)
+                || (secret = await sessions.AddAsync(http, sessionId, sourceEnds, ownerStamp, restricted)) is null)
             {
                 return false;
             }
@@ -152,6 +155,9 @@ public sealed class SignInLinkedService(
         await sessions.SignInAsync(http, sessionId, secret);
         return true;
     }
+
+    // On a server the sign-in runs only over a link to a source on that very server.
+    private bool MaySignInOver(SignInActiveLink link) => !options.Value.Hosting.IsServer || link.SameServer;
 
     private static SignInStartOutcome Refused(string reason) => new() { Refusal = reason };
 

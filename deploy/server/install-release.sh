@@ -44,12 +44,14 @@ if ((rollback)); then
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
   trap '' HUP INT TERM PIPE
   switch_release "$target"
-  if systemctl restart "$UNIT" && healthy; then
+  if settle_restore && systemctl restart "$UNIT" && healthy; then
     printf '%s\n' "$previous" > "$BASE/previous"
+    repeat_ending || say "$STILL_TO_REPEAT"
     say "Rolled back to $(basename "$target")."
     exit 0
   fi
   switch_release "$previous"
+  [[ ! -e "$CLOSED_MARK" ]] || die "$STILL_CLOSED"
   systemctl restart "$UNIT"
   healthy || die "$(basename "$target") does not get healthy, and neither does $(basename "$previous") again."
   die "$(basename "$target") does not get healthy; back on $(basename "$previous")."
@@ -75,6 +77,8 @@ target="$RELEASES/$name"
 change "install $name into $target and switch to it" || exit 0
 
 work="" switched=0 done_well=0 stopped=0 keep_work=0
+# What a restore left open. The dump before the install is of this moment, so with it these marks come back.
+closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)" repeat_before="$(cat "$REPEAT_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
 go_back() {
@@ -89,10 +93,20 @@ go_back() {
     say "The release could not be switched back: $UNIT stays stopped; the dump as before stays in $work."
   else
     rm -rf -- "$target"
+    [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
+    [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
     if prepare_database "$work/dump" && swap_database failed; then
+      if ! settle_restore; then
+        say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"
+        return
+      fi
       systemctl start "$UNIT"
-      if healthy; then say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB."
-      else say "The previous release does not get healthy either; see journalctl -u $UNIT."; fi
+      if healthy; then
+        repeat_ending || say "$STILL_TO_REPEAT"
+        say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB."
+      else
+        say "The previous release does not get healthy either; see journalctl -u $UNIT."
+      fi
     else
       [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
       keep_work=1
@@ -113,7 +127,8 @@ finish() {
     else
       rm -rf -- "$target"
       if ((stopped)); then
-        if systemctl start "$UNIT" && healthy; then say "Nothing was switched; $(basename "$previous") runs again."
+        if [[ -e "$CLOSED_MARK" ]]; then say "Nothing was switched. $STILL_CLOSED"
+        elif systemctl start "$UNIT" && healthy; then say "Nothing was switched; $(basename "$previous") runs again."
         else say "Nothing was switched, but $(basename "$previous") does not get healthy again; see journalctl -u $UNIT."; fi
       fi
     fi
@@ -145,9 +160,11 @@ fi
 
 switched=1
 switch_release "$target"
+settle_restore || die "$name could not end the access to and from other apps that a restore brought back."
 systemctl restart "$UNIT"
 healthy || die "$name does not get healthy."
 done_well=1
+repeat_ending || say "$STILL_TO_REPEAT"
 [[ -z "$previous" ]] || printf '%s\n' "$previous" > "$BASE/previous"
 
 others=3

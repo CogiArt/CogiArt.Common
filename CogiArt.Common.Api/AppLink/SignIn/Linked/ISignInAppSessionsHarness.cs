@@ -27,6 +27,27 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when a sign-in with the app's own credential is still checked; false when a brake refuses it unchecked</returns>
     Task<bool> OwnSignInIsCheckedAsync();
 
+    /// <summary>
+    /// False when the app gives up its own sign-in once the owner comes from the house. The contract then tries every way with the
+    /// same right credential: without a mark it has to be accepted, with each mark alone and with both it has to be refused.
+    /// </summary>
+    bool HasOwnDoor { get; }
+
+    /// <summary>Puts the app's two marks of an owner who comes from the house; an app with a door of its own may ignore it.</summary>
+    /// <param name="setting">The installation setting</param>
+    /// <param name="row">The mark beside the owner's data</param>
+    Task SetHouseMarksAsync(bool setting, bool row);
+
+    /// <summary>
+    /// Takes one way of the app's own door with what would be the owner's right credential, from a state in which only the marks can
+    /// stand against it (for the setup: no owner yet). With an own door only <see cref="SignInOwnWay.SignIn"/> is asked.
+    /// </summary>
+    /// <returns>True when the app let it through</returns>
+    Task<bool> OwnDoorAcceptsAsync(SignInOwnWay way);
+
+    /// <returns>True when the app treats that session as a restricted one</returns>
+    Task<bool> IsRestrictedAsync(Guid sessionId);
+
     /// <summary>Offers a wrong proof of the owner from that session.</summary>
     /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
     Task<bool> WrongProofIsCheckedAsync(Guid sessionId);

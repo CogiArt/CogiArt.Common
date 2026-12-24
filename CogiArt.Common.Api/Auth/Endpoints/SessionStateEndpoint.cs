@@ -23,15 +23,16 @@ public static class SessionStateEndpoint
         var common = options.Value;
         var owner = await owners.FindAsync(cancellationToken);
         var session = owner is null ? null : await OwnerCookieSession.ReadAsync(context);
-        var state = owner is null ? SessionStates.SetupRequired
+        var atHouse = common.Auth.SignsInAtHouse(owner);
+        var state = owner is null && !atHouse ? SessionStates.SetupRequired
             : session is null ? SessionStates.SignedOut
             : SessionStates.SignedIn;
         var secondFactor = owner is null ? common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) : owner.HasTotp;
         return Results.Json(
             new SessionStateSummary(
-                state, OwnerPasswordRules.MinLength, OwnerPasswordRules.MaxLength, owner is null && gate.IsRequired, secondFactor, false,
+                state, OwnerPasswordRules.MinLength, OwnerPasswordRules.MaxLength, owner is null && !atHouse && gate.IsRequired, secondFactor && !atHouse, false,
                 common.Hosting.IsServer, SessionSignInWays.Of(session),
-                session?.RecoveryRestricted ?? false),
+                session?.RecoveryRestricted ?? false, atHouse),
             json.Value.SerializerOptions);
     }
 }

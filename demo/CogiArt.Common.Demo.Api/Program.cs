@@ -12,8 +12,11 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Clients;
 using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Endpoints;
+using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Mcp.Tools;
+using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.McpClient.Endpoints;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
@@ -53,7 +56,7 @@ using Microsoft.EntityFrameworkCore;
 // library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
 // header stays an extra on writes), the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
 // migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
-// --setup-link instead of starting (KcOwnerCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
+// --setup-link instead of starting (KcOwnerCommandLine), or with --app-token issue|renew|deny|status partner (KcAppTokenCommandLine), or with --app-connection pair partner <address> | tools|due|renew|status partner (KcAppConnectionCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
 // UseForwardedHeaders. Demo:Hosting is bound into the hosting options; the server profile (ASPNETCORE_ENVIRONMENT=Server,
 // appsettings.Server.json) switches the server mode on with its own database, persists the key ring to Hosting.KeyRingPath and
 // protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a certificate the start check
@@ -141,6 +144,13 @@ builder.Services.AddCogiArtCommon<DemoDbContext>(options =>
     options.Devices.LinkScheme = DemoSettings.DeviceLinkScheme;
     options.McpClient.Enabled = true;
     options.McpClient.SecretPurpose = DemoPeerSettings.SecretPurpose;
+    if (!options.Hosting.IsServer)
+    {
+        // In the server mode partners also need Mcp.ServerAccess = ThisMachine and McpClient.HttpsHostsOnThisMachine = true.
+        options.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", options.Mcp.DefaultScope)];
+        options.McpClient.AppPartners =
+            [new KcMcpClientAppPartner("partner", "Partner app", DemoPeerSettings.ServerName, [DemoPeerSettings.ListToolName])];
+    }
 });
 builder.Services.AddProblemDetails();
 
@@ -148,6 +158,16 @@ var app = builder.Build();
 if (KcOwnerCommandLine.IsRequested(args))
 {
     return await KcOwnerCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);
+}
+
+if (KcAppTokenCommandLine.IsRequested(args))
+{
+    return await KcAppTokenCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);
+}
+
+if (KcAppConnectionCommandLine.IsRequested(args))
+{
+    return await KcAppConnectionCommandLine.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
 }
 
 await using (var scope = app.Services.CreateAsyncScope())

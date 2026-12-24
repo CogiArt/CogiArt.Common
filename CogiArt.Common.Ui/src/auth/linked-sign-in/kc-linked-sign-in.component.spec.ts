@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { textOf } from '../../testing/dom.testing';
+import { SessionStateService } from '../shared/session-state.service';
+import { KC_SIGN_IN_SILENT_WAIT_MS } from './kc-linked-sign-in.constants';
 import { KcLinkedSignInComponent } from './kc-linked-sign-in.component';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
@@ -42,8 +44,11 @@ describe('KcLinkedSignInComponent', () => {
     await tickShell();
     fixture.detectChanges();
   };
-  const create = async (shell?: LinkedSignInShell, source: string | null = ''): Promise<void> => {
-    context = configureLinkedSignIn(shell);
+  const create = async (shell?: LinkedSignInShell, source: string | null = '', atHouse = false): Promise<void> => {
+    context = configureLinkedSignIn(
+      shell,
+      atHouse ? [{ provide: SessionStateService, useValue: { state: signal({ signInAtHouse: true }) } }] : [],
+    );
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
@@ -75,6 +80,19 @@ describe('KcLinkedSignInComponent', () => {
 
     expect(fixture.componentInstance.count).toBe(1);
     expect(password()).toBeNull();
+  });
+
+  it('at the house shows why the silent try ended and a button instead of the card', async () => {
+    await create(undefined, 'Alpha', true);
+    await answerStart(context.http);
+    await vi.advanceTimersByTimeAsync(KC_SIGN_IN_SILENT_WAIT_MS);
+    fixture.detectChanges();
+
+    expect(password()).toBeNull();
+    expect(host.querySelector('#kc-linked-own-password')).toBeNull();
+    expect(textOf(host)).toContain('Sign in');
+    button()?.click();
+    await answerStart(context.http);
   });
 
   it('offers the button when the person is needed, and asks visibly on it', async () => {

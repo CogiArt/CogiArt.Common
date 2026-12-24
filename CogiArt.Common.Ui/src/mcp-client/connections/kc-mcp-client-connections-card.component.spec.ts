@@ -51,6 +51,10 @@ const CONNECTION: McpClientConnection = {
   lastStatus: 'Ok',
   reachesOutside: true,
   toolCounts: { accepted: 2, new: 1, changed: 1, gone: 0, unusable: 0 },
+  tokenExpiresUtc: null,
+  tokenRenewedUtc: null,
+  tokenRenewalFailedUtc: null,
+  madeBySetup: false,
 };
 const TOOL: McpClientTool = {
   id: 't-new',
@@ -197,6 +201,40 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(textOf(inRow('.connection-counts'))).toContain('2');
     expect(inRow('.connection-review')).not.toBeNull();
     expect(inRow('.connection-server-changed')).toBeNull();
+  });
+
+  it('says that the end of the token is not known instead of leaving it out', async () => {
+    await create();
+
+    expect(inRow('.connection-token-end').textContent).toContain('not known');
+    expect(inRow('.connection-token-renewed')).toBeNull();
+    expect(inRow('.connection-token-notice')).toBeNull();
+  });
+
+  it('shows the end and the last renewal of a connection a setup made', async () => {
+    await create([{ ...CONNECTION, madeBySetup: true, tokenExpiresUtc: '2999-05-06T10:00:00Z', tokenRenewedUtc: '2026-12-03T10:00:00Z' }]);
+
+    expect(inRow('.connection-token-end').textContent).toContain('2999');
+    expect(inRow('.connection-token-renewed').textContent).toContain('2026');
+    expect(inRow('.connection-token-notice')).toBeNull();
+  });
+
+  it('says what to do when the token has expired', async () => {
+    await create([{ ...CONNECTION, tokenExpiresUtc: '2020-05-06T10:00:00Z' }]);
+
+    const notice = inRow('.connection-token-notice');
+    expect(notice.classList).toContain('alert-danger');
+    expect(notice.textContent).toContain('2020');
+    expect(notice.textContent).toContain('"Mail reader" no longer lets this app in');
+    expect(notice.textContent).toContain('Replace token');
+  });
+
+  it('warns when the token is no longer renewed', async () => {
+    await create([{ ...CONNECTION, madeBySetup: true, tokenExpiresUtc: '2999-05-06T10:00:00Z', tokenRenewalFailedUtc: '2026-12-04T10:00:00Z' }]);
+
+    const notice = inRow('.connection-token-notice');
+    expect(notice.classList).toContain('alert-warning');
+    expect(notice.textContent).toContain('could not be renewed since');
   });
 
   it('warns when another server answers and shows the seen and the accepted name and version', async () => {

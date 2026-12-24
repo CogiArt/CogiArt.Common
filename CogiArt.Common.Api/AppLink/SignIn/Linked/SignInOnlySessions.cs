@@ -78,8 +78,12 @@ public sealed class SignInOnlySessions(
 
     public Task<bool> HasSessionAsync(HttpContext http) => app.HasSessionAsync(http);
 
-    public Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp) =>
-        app.AddDerivedAsync(http, sessionId, sourceEndsUtc, ownerStamp);
+    public bool AcceptsRestricted => app.AcceptsRestricted;
+
+    public Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted) =>
+        restricted
+            ? app.AddRestrictedDerivedAsync(http, sessionId, sourceEndsUtc, ownerStamp)
+            : app.AddDerivedAsync(http, sessionId, sourceEndsUtc, ownerStamp);
 
     public Task SignInAsync(HttpContext http, Guid sessionId, string secret) =>
         app.SignInDerivedAsync(http, sessionId, secret);

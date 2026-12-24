@@ -31,4 +31,8 @@ internal sealed class SignInAnswerContent
 
     [JsonRequired]
     public int? SecondsSinceSignOutEverywhere { get; init; }
+
+    // Sent only to an app that asked for it: an older one refuses members it does not know.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Restricted { get; init; }
 }

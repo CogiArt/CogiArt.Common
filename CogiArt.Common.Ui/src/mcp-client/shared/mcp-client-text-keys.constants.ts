@@ -73,6 +73,8 @@ export const MCP_CLIENT_AUDIT_KIND_KEYS: Readonly<Record<McpClientAuditKind, str
   EndpointChanged: 'mcp-client.audit.kind.endpoint-changed',
   OutwardSwitchedOff: 'mcp-client.audit.kind.outward-switched-off',
   JobPolled: 'mcp-client.audit.kind.job-polled',
+  TokenRenewed: 'mcp-client.audit.kind.token-renewed',
+  ConnectionSeparated: 'mcp-client.audit.kind.connection-separated',
 };
 export const MCP_CLIENT_OTHER_AUDIT_KIND_KEY = 'mcp-client.audit.kind.other';
 

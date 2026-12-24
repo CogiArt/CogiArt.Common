@@ -24,6 +24,7 @@ namespace CogiArt.Common.Api.Mcp.Auth;
 /// passes. Then exactly one <c>Authorization</c> header, scheme <c>Bearer</c> in any letter case, a well-formed token of the app's
 /// prefix; its SHA-256 is looked up through the unique index and only a token neither revoked nor expired at this moment, whose owner
 /// the app's <see cref="IMcpOwnerGate"/> calls active, signs in (an inactive owner's token fails like an unknown one).
+/// A renewed secret that still waits takes the token over here, after the origin and owner checks (<see cref="IMcpTokenRepository.TakeOverRenewalAsync"/>).
 /// Every failure with a header present (two headers, another scheme, a bearer without token, wrong shape, unknown, revoked or expired token)
 /// counts for the brake; every refusal gets the same answer: 401 with <c>WWW-Authenticate: Bearer</c> and an empty body. The last use
 /// is written at most once per interval. Neither header nor token nor hash is logged. Every failure is counted before any wait the
@@ -82,12 +83,18 @@ public sealed class McpTokenAuthenticationHandler(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var token = wellFormed
-            ? await tokens.FindActiveByHashAsync(McpTokenGenerator.Hash(plainKey), now, CancellationToken.None)
-            : null;
+        var hash = wellFormed ? McpTokenGenerator.Hash(plainKey) : string.Empty;
+        var token = wellFormed ? await tokens.FindActiveByHashAsync(hash, now, CancellationToken.None) : null;
         if (token is not null && !await owners.IsOwnerActiveAsync(token.OwnerId, CancellationToken.None))
         {
             token = null;
+        }
+
+        if (token is not null && token.TokenHash != hash && !await tokens.TakeOverRenewalAsync(token.Id, hash, now, CancellationToken.None))
+        {
+            // Another request took the renewed secret over first (then it is the token's secret now), or it was revoked or replaced.
+            token = await tokens.FindActiveByHashAsync(hash, now, CancellationToken.None);
+            token = token?.TokenHash == hash ? token : null;
         }
 
         if (token is null)

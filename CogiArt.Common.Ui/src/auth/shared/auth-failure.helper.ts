@@ -12,7 +12,7 @@ import { errorKeyFor, hasProblemDetailsKey, HttpStatus, isRecoveryRestricted, st
 import { AuthErrorKeys } from './auth-error-keys.constants';
 import { AuthFailure } from './auth-failure.interface';
 import { OWN_PROOF_VALUE } from '../own-proof/kc-own-proof.constants';
-import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED, RETRY_AFTER_HEADER } from './auth-routes.constants';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED, NOT_FROM_HERE_VALUE, RETRY_AFTER_HEADER } from './auth-routes.constants';
 
 const UNPROCESSABLE = 422;
 const CODE_FIELD = 'Code';
@@ -31,6 +31,9 @@ export function authFailure(error: unknown): AuthFailure {
   const response = error instanceof HttpErrorResponse ? error : null;
   if (isRecoveryRestricted(error)) {
     return { errorKey: AuthErrorKeys.RECOVERY_RESTRICTED, retryAfterSeconds: null, freshSignInRequired: false };
+  }
+  if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === NOT_FROM_HERE_VALUE) {
+    return { errorKey: AuthErrorKeys.NOT_FROM_HERE, retryAfterSeconds: null, freshSignInRequired: false };
   }
   if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === FRESH_SIGN_IN_REQUIRED) {
     return { errorKey: AuthErrorKeys.FRESH_SIGN_IN, retryAfterSeconds: null, freshSignInRequired: true };

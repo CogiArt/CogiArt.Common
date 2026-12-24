@@ -56,6 +56,13 @@ public sealed partial class KcMcpOptions
         "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters), DefaultScope must be null or one of " +
         "them, and ConfirmScopes must be distinct declared scopes other than DefaultScope.";
 
+    public const string AppPartnersElsewhereMessage =
+        "MCP AppPartners in the server mode need ServerAccess = ThisMachine: a setup issues tokens only for apps of the same server.";
+
+    public const string InvalidAppPartnerMessage =
+        "MCP AppPartners must have distinct keys (a lower-case letter, then up to 11 letters or digits), a label of 1 to 60 characters " +
+        "without control or format characters, and a declared scope that needs no confirmation (null only when no scopes are declared).";
+
     public const string InconsistentLimitsMessage =
         "MCP limits must nest: CallsPerToken <= CallsPerOwner < CallsGlobal and JobsPerToken <= JobsPerOwner < JobsPerProcess, so one " +
         "owner can never fill the global call window or every job slot.";
@@ -135,6 +142,9 @@ public sealed partial class KcMcpOptions
     /// </summary>
     public IReadOnlyList<string> ConfirmScopes { get; set; } = [];
 
+    /// <summary>The other apps a setup may issue a token for with <see cref="Tokens.KcAppTokenCommandLine"/>. Empty (default): none.</summary>
+    public IReadOnlyList<KcMcpAppPartner> AppPartners { get; set; } = [];
+
     public KcMcpLimits Limits { get; set; } = new();
 
     internal static bool IsTokenPrefixValid(string? prefix) => prefix is not null && TokenPrefixPattern().IsMatch(prefix);
@@ -170,6 +180,16 @@ public sealed partial class KcMcpOptions
         && ConfirmScopes.All(scope => scope is not null && Scopes.Contains(scope, StringComparer.Ordinal)
             && !string.Equals(scope, DefaultScope, StringComparison.Ordinal))
         && ConfirmScopes.Distinct(StringComparer.Ordinal).Count() == ConfirmScopes.Count;
+
+    internal bool AreAppPartnersValid() =>
+        AppPartners is not null
+        && AppPartners.All(partner => partner is not null
+            && McpClient.Service.McpClientInputRules.IsKeyValid(partner.App)
+            && Tokens.McpTokenService.IsLabelValid(partner.Label)
+            && (partner.Scope is null
+                ? Scopes is { Count: 0 }
+                : Scopes is not null && Scopes.Contains(partner.Scope, StringComparer.Ordinal) && !NeedsConfirmation(partner.Scope)))
+        && AppPartners.Select(partner => partner.App).Distinct(StringComparer.Ordinal).Count() == AppPartners.Count;
 
     internal bool NeedsConfirmation(string? scope) => scope is not null && ConfirmScopes.Contains(scope, StringComparer.Ordinal);
 

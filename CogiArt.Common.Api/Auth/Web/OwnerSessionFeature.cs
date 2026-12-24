@@ -12,6 +12,9 @@ namespace CogiArt.Common.Api.Auth.Web;
 /// <param name="Session">The validated session</param>
 public sealed record OwnerSessionFeature(ValidatedOwnerSession Session)
 {
+    /// <summary>True when the owner signs in at the house: nothing sensitive is done from this session.</summary>
+    public bool AtHouse { get; init; }
+
     /// <param name="context">The current request</param>
     /// <returns>The validated session of the request, or null without a valid session cookie</returns>
     public static ValidatedOwnerSession? Of(HttpContext context) => context.Features.Get<OwnerSessionFeature>()?.Session;

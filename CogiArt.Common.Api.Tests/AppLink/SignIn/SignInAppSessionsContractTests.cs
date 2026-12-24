@@ -18,6 +18,22 @@ public sealed class SignInAppSessionsContractTests
         await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
     }
 
+    [Test]
+    public async Task Sessions_that_hold_restricted_ones_pass_too()
+    {
+        var app = new FakeAppSessions { AcceptsRestricted = true };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
+    [Test]
+    public async Task Sessions_of_an_app_without_a_door_of_its_own_pass_and_its_brake_is_not_asked_about_one()
+    {
+        var app = new FakeAppSessions { HasOwnDoor = false, BrakeHoldsOwnToo = true };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
     private static readonly object[] Broken =
     [
         new object[] { (Action<FakeAppSessions>)(app => app.DerivedAreFresh = true), SignInAppSessionsContract.DerivedFresh },
@@ -29,6 +45,26 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresDerivedUntil = true), SignInAppSessionsContract.DerivedEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresOwnUntil = true), SignInAppSessionsContract.OwnEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.BrakeHoldsOwnToo = true), SignInAppSessionsContract.BrakeHoldsOwn },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => app.ShutWithoutMarks = SignInOwnWay.SignIn),
+            SignInAppSessionsContract.OwnDoorShut + " (SignIn)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.OpenDespite) = (false, (SignInOwnWay.RecoveryCode, false, true))),
+            SignInAppSessionsContract.OwnDoorOpen + " (RecoveryCode, setting False, row True)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.OpenDespite) = (false, (SignInOwnWay.Setup, true, false))),
+            SignInAppSessionsContract.OwnDoorOpen + " (Setup, setting True, row False)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),
+            SignInAppSessionsContract.RestrictedNotHeld,
+        },
     ];
 
     [TestCaseSource(nameof(Broken))]

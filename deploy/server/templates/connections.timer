@@ -1,0 +1,14 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Written by setup.sh: daily look at the connections of @APP@; a missed run is made up after boot.
+
+[Unit]
+Description=Daily look at the connections of @APP@
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -56,7 +56,9 @@ internal static class AppLinkOwnerRoutes
     {
         if (freshSignIn.PolicyName is { } policy)
         {
+            // The app's own policy does not know the house.
             builder.RequireAuthorization(policy);
+            builder.RefusedAtHouse();
         }
         else
         {

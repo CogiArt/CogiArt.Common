@@ -41,6 +41,48 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     internal bool BrakeHoldsOwnToo { get; set; }
 
+    public bool AcceptsRestricted { get; set; }
+
+    public bool HasOwnDoor { get; set; } = true;
+
+    /// <summary>What a way does despite a mark, or refuses despite none: the broken cases of the contract.</summary>
+    internal (SignInOwnWay Way, bool Setting, bool Row)? OpenDespite { get; set; }
+
+    internal SignInOwnWay? ShutWithoutMarks { get; set; }
+
+    private (bool Setting, bool Row) _marks;
+
+    public Task SetHouseMarksAsync(bool setting, bool row)
+    {
+        _marks = (setting, row);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> OwnDoorAcceptsAsync(SignInOwnWay way)
+    {
+        var marked = _marks.Setting || _marks.Row;
+        var accepted = !marked ? ShutWithoutMarks != way
+            : HasOwnDoor || OpenDespite == (way, _marks.Setting, _marks.Row);
+        return Task.FromResult(accepted);
+    }
+
+    internal bool ForgetsTheRestriction { get; set; }
+
+    internal HashSet<Guid> Restricted { get; } = [];
+
+    public Task<bool> IsRestrictedAsync(Guid sessionId) => Task.FromResult(Restricted.Contains(sessionId));
+
+    public async Task<string?> AddRestrictedDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp)
+    {
+        var secret = await AddDerivedAsync(http, sessionId, endsAtLatestUtc, ownerStamp);
+        if (secret is not null && !ForgetsTheRestriction)
+        {
+            Restricted.Add(sessionId);
+        }
+
+        return secret;
+    }
+
     private bool Locked => _derivedFailures >= ProofTries;
 
     public ISignInAppSessions Sessions => this;

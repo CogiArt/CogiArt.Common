@@ -45,22 +45,15 @@ render() {
   paths=""
   for path in $SAME_SERVER_PATHS; do paths+=" $path $path/*"; done
   if [[ -n "$paths" ]]; then
-    blocked+="${blocked:+\n}\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
+    blocked+="${blocked:+\n}$(closed_to_others "$SAME_SERVER_PATHS")"
     same="\t@same_server {\n\t\tpath$paths\n\t\tremote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @same_server {\n\t\timport ${APP}_upstream\n\t}\n"
   fi
-  local private=""
+  # The daily look may wait 600 seconds twice for each app, beside its commands.
+  local private="" entry limit=600
+  for entry in $CONNECTS_TO; do limit=$((limit + 2000)); done
   [[ "$PRIVATE_HOSTS" != yes ]] || private="BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
   sed -e "s|@HOSTS@|$private|" -e "s|@BLOCKED@|$blocked|" -e "s|@SAME_SERVER@|$same|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
-    -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
-}
-
-# install_text <target> <mode> <text>: writes a file of this app only when it differs.
-install_text() {
-  if [[ -f "$1" ]] && [[ "$(cat "$1")" == "$3" ]]; then return 0; fi
-  change "write $1" || return 0
-  install -d -m 0755 "$(dirname "$1")"
-  printf '%s\n' "$3" > "$1"
-  chmod "$2" "$1"
+    -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" -e "s|@CONNECTIONS_LIMIT@|$limit|g" "$1"
 }
 
 folder() {
@@ -76,12 +69,12 @@ refuse() { die "$1 exists and was not created by these scripts; nothing was chan
 refuse_foreign() {
   local thing command unit
   for thing in "$CONF_DIR" "$BASE" "$DATA" "$site" "$allowlist"; do [[ ! -e "$thing" ]] || refuse "$thing"; done
-  for command in install-release backup restore owner; do
+  for command in install-release backup restore owner connect; do
     [[ ! -e "/usr/local/sbin/$APP-$command" ]] || refuse "/usr/local/sbin/$APP-$command"
   done
   ! id "$APP" >/dev/null 2>&1 || refuse "the user $APP"
   for thing in "$APP" "$PROXY_GROUP"; do ! getent group "$thing" >/dev/null || refuse "the group $thing"; done
-  for unit in "$UNIT" "$APP-backup.service" "$APP-backup.timer"; do
+  for unit in "$UNIT" "$APP-backup.service" "$APP-backup.timer" "$APP-connections.service" "$APP-connections.timer"; do
     ! systemctl cat "$unit" >/dev/null 2>&1 || refuse "the unit $unit"
   done
   if command -v pg_lsclusters >/dev/null && [[ -n "$(pg_lsclusters -h)" ]]; then
@@ -95,7 +88,23 @@ is_set_up || refuse_foreign
 # The unit's own hosts file only counts when files are asked before every other source.
 [[ "$PRIVATE_HOSTS" != yes ]] || grep -Eq '^hosts:[[:space:]]+files([[:space:]]|$)' /etc/nsswitch.conf \
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
+install_scripts() {
+  local script
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh; do
+    install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
+  done
+}
+old_partners=""
+if is_set_up; then
+  # First the scripts: the ones as before may not know a new key of app.conf, and a timer may run them at any moment.
+  install_scripts
+  old_partners="$(conf_value "$CONF_DIR/server.conf" CONNECTS_TO)"
+fi
 install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
+for entry in $old_partners; do
+  [[ " $CONNECTS_TO " != *" ${entry%%=*}="* ]] || continue
+  note "CONNECTS_TO names ${entry%%=*} no longer: a connection that exists goes on until its secret ends. To end it now: ${entry%%=*}-owner --app-token deny $APP; $APP-owner --app-connection separate ${entry%%=*}"
+done
 
 echo "== Packages"
 missing=()
@@ -213,38 +222,20 @@ install_text "$CONF_DIR/host" 0644 "$host"
 [[ -z "$old_host" || "$old_host" == "$host" ]] \
   || note "the host name was $old_host: $ENV_FILE may still name it; change it there and restart $UNIT."
 
-# A hosts file of the unit alone: the listed names of this server resolve to loopback for this app and for nobody else.
 if [[ "$PRIVATE_HOSTS" == yes ]]; then
   names="$CONF_DIR/same-server-names"
   if [[ ! -f "$names" ]] && change "write the empty list $names"; then
     printf '# Public names of apps on this server that %s calls, one per line. Run setup again after a change.\n' "$APP" > "$names"
   fi
-  own=""
-  while IFS= read -r name || [[ -n "$name" ]]; do
-    name="${name%$'\r'}"
-    [[ -z "$name" || "$name" == \#* ]] && continue
-    [[ "$name" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ ]] || die "$names: '$name' is not a public host name."
-    own+="$name "
-  done < <(cat "$names" 2>/dev/null || true)
-  # A line of the server's own file that names one of them would win over ours.
-  # Only the listed names leave a line of the server's file; its other names keep resolving.
-  content="$(awk -v own="$own" 'BEGIN { split(own, list, " "); for (i in list) mine[list[i]] = 1 }
-    /^[[:space:]]*(#|$)/ { print; next }
-    { body = $0; sub(/#.*/, "", body); count = split(body, field); line = field[1]; kept = 0; dropped = 0
-      for (i = 2; i <= count; i++) if (tolower(field[i]) in mine) dropped = 1; else { line = line " " field[i]; kept = 1 }
-      if (!dropped) print; else if (kept) print line }' /etc/hosts)"
-  for name in $own; do content+=$'\n'"127.0.0.1 $name"; done
   hosts_before="$(cat "$CONF_DIR/hosts" 2>/dev/null || true)"
-  install_text "$CONF_DIR/hosts" 0644 "$content"
+  write_private_hosts
   if [[ -n "$hosts_before" && "$hosts_before" != "$(cat "$CONF_DIR/hosts")" ]] && systemctl is-active --quiet "$UNIT"; then
     note "$CONF_DIR/hosts changed and $UNIT still sees the old one: systemctl restart $UNIT"
   fi
 fi
 
 echo "== Scripts and units"
-for script in lib.sh install-release.sh backup.sh restore.sh; do
-  install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
-done
+install_scripts
 for command in install-release backup restore; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
@@ -253,14 +244,22 @@ owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
-# Only warnings of the app's log beside the answer of the command.
+# Only warnings of the app's log beside the answer of the command. A command that does not end is stopped after KC_COMMAND_SECONDS: an
+# app version that does not know the command may start as a service instead.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
+  -p RuntimeMaxSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
   -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"
 install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"
 install_text "/etc/systemd/system/$APP-backup.service" 0644 "$(render "$here/templates/backup.service")"
 install_text "/etc/systemd/system/$APP-backup.timer" 0644 "$(render "$here/templates/backup.timer")"
+if [[ -n "$CONNECTS_TO" ]]; then
+  install_text "/usr/local/sbin/$APP-connect" 0755 "#!/bin/sh
+exec bash $LIB_DIR/connect.sh $CONF_DIR/server.conf \"\$@\""
+  install_text "/etc/systemd/system/$APP-connections.service" 0644 "$(render "$here/templates/connections.service")"
+  install_text "/etc/systemd/system/$APP-connections.timer" 0644 "$(render "$here/templates/connections.timer")"
+fi
 if ((!CHECK)); then
   systemctl daemon-reload
 fi
@@ -269,6 +268,9 @@ if ! systemctl is-enabled --quiet "$UNIT" 2>/dev/null && change "enable $UNIT (s
 fi
 if ! systemctl is-active --quiet "$APP-backup.timer" && change "enable the nightly backup timer"; then
   systemctl enable --now "$APP-backup.timer" >/dev/null 2>&1
+fi
+if [[ -n "$CONNECTS_TO" ]] && ! systemctl is-active --quiet "$APP-connections.timer" && change "enable the daily connections timer"; then
+  systemctl enable --now "$APP-connections.timer" >/dev/null 2>&1
 fi
 
 if [[ -n "$unit_before" && "$unit_before" != "$(cat "/etc/systemd/system/$UNIT")" ]] && systemctl is-active --quiet "$UNIT"; then
@@ -327,6 +329,9 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
 fi
 
 echo "Done. Next: $APP-install-release <archive.tar.gz> <sha256 from the build run>"
+for entry in $CONNECTS_TO; do
+  echo "To connect $APP with ${entry%%=*}, once both have a release: $APP-connect ${entry%%=*}"
+done
 
 # What install-release compares a new release with.
 install_text "$CONF_DIR/setup.sum" 0644 "$(setup_sum "$config" "$here")"

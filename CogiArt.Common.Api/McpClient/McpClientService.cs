@@ -28,7 +28,7 @@ namespace CogiArt.Common.Api.McpClient;
 /// <param name="framer">Frames a result</param>
 /// <param name="logger">Receives the type of an unforeseen failure, never content</param>
 internal sealed class McpClientService(
-    IMcpClientRepository repository, ICurrentOwnerId owner, McpClientToolService tools, McpClientRunRegistry registry,
+    IMcpClientRepository repository, ICurrentOwnerId owner, McpClientToolService tools, McpClientTokenRenewalService renewals, McpClientRunRegistry registry,
     McpClientTokenProtector protector, RemoteMcpServerClient remote, McpClientAuditHmac hmac, IOptions<CogiArtCommonOptions> options,
     TimeProvider time, IMcpClientResultFramer framer, ILogger<McpClientService> logger) : IKcMcpClientService
 {
@@ -82,7 +82,7 @@ internal sealed class McpClientService(
     public override string ToString() => nameof(McpClientService);
 
     private McpClientRun Handle(McpClientRunState state) =>
-        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time, tools, framer, logger));
+        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time, tools, renewals, framer, logger));
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 }

@@ -9,6 +9,12 @@ public interface IOwnerAccountRepository
 {
     Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Writes the mark of an owner who comes from the house: on the existing row, whose other content stays, or on a new one without
+    /// a password. For the pairing step root runs; no route calls it.
+    /// </summary>
+    Task MarkSignInAtHouseAsync(DateTime nowUtc);
+
     /// <summary>Adds the owner (and its first recovery codes) only while none exists; false when another setup came first.</summary>
     Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes);
 

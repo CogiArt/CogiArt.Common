@@ -15,4 +15,5 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// </summary>
 internal sealed record McpClientRunContext(
     IMcpClientRepository Repository, McpClientTokenProtector Protector, RemoteMcpServerClient Remote, McpClientAuditHmac Hmac,
-    IOptions<CogiArtCommonOptions> Options, TimeProvider Time, McpClientToolService Tools, IMcpClientResultFramer Framer, ILogger Logger);
+    IOptions<CogiArtCommonOptions> Options, TimeProvider Time, McpClientToolService Tools,
+    McpClientTokenRenewalService Renewals, IMcpClientResultFramer Framer, ILogger Logger);

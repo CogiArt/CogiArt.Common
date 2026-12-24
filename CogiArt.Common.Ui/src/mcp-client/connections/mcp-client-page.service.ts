@@ -22,6 +22,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
 import { DataMcpClientService } from '../shared/data-mcp-client.service';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
@@ -150,6 +151,7 @@ export class McpClientPageService {
     if (error instanceof HttpErrorResponse && status === HttpStatus.FORBIDDEN && error.headers.get(MCP_CLIENT_FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE) {
       return { ...MCP_CLIENT_WRITE_OK, errorKey: AuthErrorKeys.PROOF_NEEDED };
     }
+    if (authFailure(error).errorKey === AuthErrorKeys.NOT_FROM_HERE) return { ...MCP_CLIENT_WRITE_OK, errorKey: AuthErrorKeys.NOT_FROM_HERE };
     const result = mcpClientWriteFailure(
       status,
       error instanceof HttpErrorResponse ? error.error : null,

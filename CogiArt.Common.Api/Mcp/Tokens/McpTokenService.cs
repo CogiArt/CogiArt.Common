@@ -61,9 +61,7 @@ public sealed class McpTokenService(
     {
         var mcp = options.Value.Mcp;
         var trimmed = label?.Trim() ?? string.Empty;
-        if (trimmed.Length is 0 or > McpFieldLimits.LabelLength
-            || TextSanitizer.Clean(trimmed, McpFieldLimits.LabelLength, allowLineBreaks: false) != trimmed
-            || HasFormatCharacter(trimmed))
+        if (!IsLabelValid(trimmed))
         {
             return new McpTokenCreateResult(McpTokenCreateOutcome.InvalidLabel, null);
         }
@@ -111,7 +109,7 @@ public sealed class McpTokenService(
         var counts = await CountsAsync(stored.Select(token => token.Id).ToList(), cancellationToken);
         return stored.Select(token => new McpTokenSummary(
                 token.Id, token.Label, prefix, token.DisplaySuffix, token.Scope, token.StateAt(now), token.CreatedUtc, token.ExpiresUtc,
-                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, token.Id)))
+                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, token.Id), token.IssuedFor, token.RenewedUtc))
             .ToList();
     }
 
@@ -160,6 +158,13 @@ public sealed class McpTokenService(
 
     private static int? CountOf(IReadOnlyDictionary<Guid, int>? counts, Guid tokenId) =>
         counts is null ? null : Math.Max(counts.GetValueOrDefault(tokenId), 0);
+
+    /// <param name="label">A label without outer spaces</param>
+    internal static bool IsLabelValid(string? label) =>
+        label is { Length: > 0 and <= McpFieldLimits.LabelLength }
+        && label.Trim() == label
+        && TextSanitizer.Clean(label, McpFieldLimits.LabelLength, allowLineBreaks: false) == label
+        && !HasFormatCharacter(label);
 
     private static bool HasFormatCharacter(string label) =>
         label.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format);

@@ -27,6 +27,7 @@ public sealed class SignInLinkReader(IAppLinkLinkedStore store, AppLinkSecretPro
             : new SignInActiveLink
             {
                 LinkId = source.LinkId, Address = source.SourceAddress, Token = Encoding.UTF8.GetString(token), Key = key,
+                SameServer = source.SameServerLinkId == source.LinkId,
             };
     }
 }

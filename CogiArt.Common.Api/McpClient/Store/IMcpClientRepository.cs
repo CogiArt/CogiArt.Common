@@ -15,7 +15,18 @@ public interface IMcpClientRepository
 
     Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits);
 
-    Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit);
+    /// <summary>Deletes the connection and writes the audit row and, when given, the owner's no to its app; one transaction.</summary>
+    Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit, McpClientAppRefusal? refusal);
+
+    /// <summary>False for a restored database from before the connections a setup makes, until the app's migration ran.</summary>
+    Task<bool> KnowsSetupConnectionsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The owner's no to an app; null when none stands. Removed or added ones are written by the next save.</summary>
+    Task<McpClientAppRefusal?> FindRefusalAsync(int ownerId, string app, CancellationToken cancellationToken);
+
+    void AddRefusal(McpClientAppRefusal refusal);
+
+    void RemoveRefusal(McpClientAppRefusal refusal);
 
     Task<IReadOnlyList<McpClientTool>> ToolsAsync(Guid connectionId, CancellationToken cancellationToken);
 
@@ -27,7 +38,7 @@ public interface IMcpClientRepository
     /// <summary>A tool by id and its connection, as stored now (not tracked); both null for another owner's tool.</summary>
     Task<McpClientResolvedTool> ResolveAsync(int ownerId, Guid toolId, CancellationToken cancellationToken);
 
-    /// <summary>The protected tokens of every connection of the owner, as stored now.</summary>
+    /// <summary>The protected tokens of every connection of the owner, as stored now; also one kept beside a renewed secret.</summary>
     Task<IReadOnlyList<string>> ProtectedTokensAsync(int ownerId, CancellationToken cancellationToken);
 
     void AddTool(McpClientTool tool);

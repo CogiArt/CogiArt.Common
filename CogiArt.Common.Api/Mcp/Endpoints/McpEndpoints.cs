@@ -56,7 +56,7 @@ public static class McpEndpoints
         Owner(endpoints.MapGet(McpRoutes.Settings, Settings).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
             service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
-        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
+        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync).RefusedAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)

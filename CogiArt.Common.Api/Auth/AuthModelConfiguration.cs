@@ -26,6 +26,7 @@ internal static class AuthModelConfiguration
                 table.HasCheckConstraint(AuthTables.OwnerTotpName, AuthTables.OwnerTotp);
             });
             entity.Property(owner => owner.Id).ValueGeneratedNever();
+            entity.Property(owner => owner.SignInAtHouse).HasDefaultValue(false);
             entity.Ignore(owner => owner.HasTotp);
         });
 

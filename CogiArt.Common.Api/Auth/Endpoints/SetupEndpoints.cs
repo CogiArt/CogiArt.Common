@@ -59,7 +59,7 @@ public static class SetupEndpoints
         }
 
         var common = options.Value;
-        if (await owners.FindAsync(cancellationToken) is not null)
+        if (common.Auth.SignInAtHouse || await owners.FindAsync(cancellationToken) is not null)
         {
             return common.Hosting.IsServer ? Results.NotFound() : Results.Conflict();
         }

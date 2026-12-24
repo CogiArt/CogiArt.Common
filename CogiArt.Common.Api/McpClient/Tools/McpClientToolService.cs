@@ -117,7 +117,14 @@ public sealed partial class McpClientToolService(
         return (await repository.ToolsAsync(connection.Id, cancellationToken)).Select(tool => Summary(tool, connection)).ToList();
     }
 
-    public async Task<McpClientPolicyOutcome> SetPolicyAsync(Guid toolId, McpClientToolPolicy policy, string? fingerprint)
+    public Task<McpClientPolicyOutcome> SetPolicyAsync(Guid toolId, McpClientToolPolicy policy, string? fingerprint) =>
+        SetPolicyAsync(toolId, policy, fingerprint, keepOff: false);
+
+    /// <summary>Accepts a tool as it was shown and sets it to "ask"; one that is off stays off.</summary>
+    internal Task<McpClientPolicyOutcome> AcceptShownAsync(Guid toolId, string? fingerprint) =>
+        SetPolicyAsync(toolId, McpClientToolPolicy.Confirm, fingerprint, keepOff: true);
+
+    private async Task<McpClientPolicyOutcome> SetPolicyAsync(Guid toolId, McpClientToolPolicy policy, string? fingerprint, bool keepOff)
     {
         var none = CancellationToken.None;
         if (await repository.FindToolAsync(owner.Value, toolId, none) is not { } tool
@@ -144,6 +151,7 @@ public sealed partial class McpClientToolService(
             }
 
             await AcceptAsync(tool, connection);
+            policy = keepOff && tool.Policy == McpClientToolPolicy.Off ? McpClientToolPolicy.Off : policy;
         }
 
         tool.Policy = policy;
@@ -167,7 +175,8 @@ public sealed partial class McpClientToolService(
             tool.Id, tool.Name, tool.Title, tool.Description, Schema(tool.InputSchema),
             new McpClientToolHints(tool.ReadOnlyHint, tool.DestructiveHint, tool.IdempotentHint, tool.OpenWorldHint), McpClientToolStates.Of(tool),
             tool.Policy, McpClientToolStates.Effective(tool, connection), mayBeAllowed ? McpClientToolPolicy.Allowed : McpClientToolPolicy.Confirm,
-            mayBeAllowed, tool.SeenFingerprint, accepted, tool.UnusableReason, tool.FirstSeenUtc, tool.LastSeenUtc, tool.AcceptedUtc, tool.GoneUtc);
+            mayBeAllowed, tool.SeenFingerprint, accepted, tool.UnusableReason, tool.FirstSeenUtc, tool.LastSeenUtc, tool.AcceptedUtc, tool.GoneUtc,
+            tool.HadHiddenCharacters);
     }
 
     internal static JsonElement Schema(string? json) =>
@@ -291,6 +300,8 @@ public sealed partial class McpClientToolService(
         var description = tool.Description ?? string.Empty;
         row.Title = Clean(tool.Title, McpClientFieldLimits.ToolTitleLength, allowLineBreaks: false);
         row.Description = Clean(description, Settings.MaxToolDescriptionChars, allowLineBreaks: true) ?? string.Empty;
+        row.HadHiddenCharacters = !string.Equals(row.Title ?? string.Empty, tool.Title ?? string.Empty, StringComparison.Ordinal)
+            || !string.Equals(row.Description, description, StringComparison.Ordinal);
         row.InputSchema = Encoding.UTF8.GetByteCount(schema) > Settings.MaxToolSchemaBytes ? EmptySchema : schema;
         row.ReadOnlyHint = tool.Annotations?.ReadOnlyHint;
         row.DestructiveHint = tool.Annotations?.DestructiveHint;

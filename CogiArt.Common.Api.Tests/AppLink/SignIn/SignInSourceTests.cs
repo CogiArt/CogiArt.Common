@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Protocol;
+using System.Security.Cryptography;
 using Shouldly;
 using System.Net;
 using System.Net.Http.Json;
@@ -73,11 +75,31 @@ public sealed class SignInSourceTests
     }
 
     [Test]
-    public async Task A_restricted_session_gives_no_yes()
+    public async Task A_collect_with_a_member_the_source_does_not_know_is_answered()
     {
-        _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true };
+        // A newer app sends members an older source does not know, such as acceptsRestricted.
+        var request = Request(out var attempt, out var verifier);
+        var approved = await ApproveAsync(request);
+        var number = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
+        var body = new
+        {
+            attemptId = attempt, kind = SignInKinds.Text(SignInKind.Open), verifier = verifier.Format(), releaseValue = approved.Release,
+            somethingNewer = true,
+        };
 
-        (await ApproveAsync(Request(out _, out _))).Status.ShouldBe(SignInApproveStatuses.Refused);
+        using var response = await _link.PostAsync(SignInRoutes.Collect, body, number);
+
+        (await _link.ReadAsync(response, SignInAnswerPurpose.Approval, attempt, null, number)).Kind.ShouldBe(SignInResultKind.Alive);
+    }
+
+    [Test]
+    public async Task A_restricted_session_gives_an_app_that_cannot_hold_it_no_yes()
+    {
+        _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true, StartedUtc = _time.GetUtcNow().UtcDateTime };
+        var request = Request(out var attempt, out var verifier);
+        var approved = await ApproveAsync(request);
+
+        (await _link.CollectAsync(attempt, verifier, approved.Release!)).Kind.ShouldBe(SignInResultKind.Ended);
     }
 
     [TestCase("ai-providers", AppLinkClientState.Active)]
@@ -131,7 +153,7 @@ public sealed class SignInSourceTests
         }
         else
         {
-            _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true };
+            _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true, StartedUtc = _time.GetUtcNow().UtcDateTime };
         }
 
         (await _link.CollectAsync(attempt, verifier, release)).Kind.ShouldBe(SignInResultKind.Ended);

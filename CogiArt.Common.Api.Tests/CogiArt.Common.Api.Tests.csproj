@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -30,6 +31,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CogiArt.Common.Api\CogiArt.Common.Api.csproj" />
+    <ProjectReference Include="..\demo\CogiArt.Common.Demo.Api\CogiArt.Common.Demo.Api.csproj" />
   </ItemGroup>
+
+  <!-- The demo is referenced for its model only; its settings would reach every test host. -->
+  <Target Name="LeaveDemoSettingsOut" AfterTargets="Build">
+    <Delete Files="$(OutDir)appsettings.json;$(OutDir)appsettings.Server.json" />
+  </Target>
 
 </Project>

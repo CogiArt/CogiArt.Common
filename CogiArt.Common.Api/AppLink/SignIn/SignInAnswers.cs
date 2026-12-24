@@ -35,6 +35,7 @@ public static class SignInAnswers
             SessionReference = result.SessionReference,
             RemainingSeconds = Seconds(result.Remaining),
             SecondsSinceSignOutEverywhere = Seconds(result.SinceSignOutEverywhere),
+            Restricted = result.Restricted ? true : null,
         };
         if (ToResult(purpose, context, content) is null)
         {
@@ -92,7 +93,8 @@ public static class SignInAnswers
         var remaining = content.RemainingSeconds;
         var since = content.SecondsSinceSignOutEverywhere;
         var reference = content.SessionReference;
-        if (since < 0)
+        // Only a yes that opens a session can be a restricted one.
+        if (since < 0 || (content.Restricted is not null && (purpose != SignInAnswerPurpose.Approval || content.State != SignInAnswerStates.Alive)))
         {
             return null;
         }
@@ -118,7 +120,7 @@ public static class SignInAnswers
         var sinceTime = Time(since);
         return content.State switch
         {
-            SignInAnswerStates.Alive => SignInResult.Alive(reference, Time(remaining), sinceTime),
+            SignInAnswerStates.Alive => SignInResult.Alive(reference, Time(remaining), sinceTime, content.Restricted == true),
             SignInAnswerStates.Ended => SignInResult.Ended(sinceTime),
             SignInAnswerStates.Revoked => SignInResult.Revoked(sinceTime),
             _ => null,
