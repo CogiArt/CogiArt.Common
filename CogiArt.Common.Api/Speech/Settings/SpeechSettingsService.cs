@@ -110,7 +110,7 @@ public sealed class SpeechSettingsService(
                 return UpdateSpeechSettingsResult.CloudHostChanged;
             }
 
-            agreesAnew = !await consent!.IsAllowedAsync(choice.Model, cancellationToken);
+            agreesAnew = !await consent!.IsAgreedAsync(choice, cancellationToken);
             if (agreesAnew && !mayAgree)
             {
                 return UpdateSpeechSettingsResult.CloudConsentRestricted;
@@ -122,7 +122,7 @@ public sealed class SpeechSettingsService(
             time.GetUtcNow().UtcDateTime, cancellationToken);
         if (agreesAnew)
         {
-            await consent!.RememberAsync(agreement!.Model, cancellationToken);
+            await consent!.AgreeAsync(agreement!, cancellationToken);
         }
 
         if (input.PauseMs is { } pauseMs)
@@ -138,7 +138,7 @@ public sealed class SpeechSettingsService(
     /// The cloud model this change chooses: another one than stored, or the one with which speech is switched on again. Saving the form
     /// with the model already in use chooses nothing, so an open question stays open.
     /// </summary>
-    private async Task<SpeechCloudModelHost?> ChosenCloudModelAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
+    private async Task<SpeechCloudQuestion?> ChosenCloudModelAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
     {
         if (consent is null || input.RecognitionModel is not { } model || input.Engine == SpeechEngine.None)
         {
@@ -152,7 +152,7 @@ public sealed class SpeechSettingsService(
             return null;
         }
 
-        return await consent.HostOfAsync(model, cancellationToken) is { } host ? new SpeechCloudModelHost(model, host) : null;
+        return await consent.QuestionOfAsync(model, cancellationToken);
     }
 
     private async Task<IReadOnlyList<SpeechCloudModelHost>?> HostsAsync(IReadOnlyList<string> models, CancellationToken cancellationToken)
@@ -165,9 +165,9 @@ public sealed class SpeechSettingsService(
         var hosts = new List<SpeechCloudModelHost>();
         foreach (var model in models)
         {
-            if (await consent.HostOfAsync(model, cancellationToken) is { } host)
+            if (await consent.QuestionOfAsync(model, cancellationToken) is { } question)
             {
-                hosts.Add(new SpeechCloudModelHost(model, host));
+                hosts.Add(new SpeechCloudModelHost(model, question.Host));
             }
         }
 

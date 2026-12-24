@@ -4,11 +4,16 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
 using NUnit.Framework;
 using Shouldly;
 
@@ -36,6 +41,7 @@ public class SpeechOwnCloudConsentEndpointTests
     private FakeCloudSpeechProviderSource _providers = null!;
     private TestHost _host = null!;
     private RestrictedSessionStartupFilter _session = null!;
+    private ISignInEventRepository _log = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -44,12 +50,16 @@ public class SpeechOwnCloudConsentEndpointTests
         _providers = new FakeCloudSpeechProviderSource(Cloud.ProviderId) { Handler = new HttpClientHandler() };
         var store = new FakeSharedSectionStore(new FakeSharedContent());
         _session = new RestrictedSessionStartupFilter();
+        _log = Substitute.For<ISignInEventRepository>();
         _host = await TestHost.StartSpeechAsync(overrides: services =>
         {
             services.AddSingleton<ICloudSpeechProviderSource>(_providers);
             services.AddSingleton<IAppLinkSharedSectionStore>(store);
             services.AddSingleton<IStartupFilter>(_session);
+            services.AddSingleton(new SignInEventRecorder(_log, TimeProvider.System, NullLogger<SignInEventRecorder>.Instance));
         });
+        // Switched on after the start, so that only the sign-in log sees an auth area; the host does not set one up.
+        _host.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.Enabled = true;
         await SaveAsync(new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = Host });
     }
 
@@ -143,6 +153,25 @@ public class SpeechOwnCloudConsentEndpointTests
         (await _host.Client.PostAsJsonAsync(ConsentPath, question)).EnsureSuccessStatusCode();
 
         await ShouldSendAsync();
+    }
+
+    [Test]
+    public async Task A_new_agreement_by_saving_is_one_row_of_the_sign_in_log()
+    {
+        await _log.Received(1).AddAsync(Arg.Is<SignInEvent>(entry => entry.Kind == SignInEventKind.CloudConsentGiven));
+    }
+
+    [Test]
+    public async Task The_agreement_is_to_the_host_that_was_compared_also_when_the_address_moves_meanwhile()
+    {
+        await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
+        _providers.Address = MovedAddress;
+        _providers.ClientCreated = () => _providers.Address = "https://third.test/v1/";
+
+        await SaveAsync(new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });
+        _providers.ClientCreated = null;
+
+        await ShouldWaitAsync();
     }
 
     private async Task SaveAsync(object body) => (await _host.Client.PutAsJsonAsync(SettingsPath, body)).EnsureSuccessStatusCode();

@@ -19,6 +19,9 @@ internal sealed class FakeCloudSpeechProviderSource(params string[] usable) : IC
 
     internal int ClientsCreated { get; private set; }
 
+    /// <summary>Runs after each client, for an address that moves between two looks at it.</summary>
+    internal Action? ClientCreated { get; set; }
+
     public Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlySet<string>>(usable.ToHashSet(StringComparer.Ordinal));
 
@@ -30,6 +33,8 @@ internal sealed class FakeCloudSpeechProviderSource(params string[] usable) : IC
         }
 
         ClientsCreated++;
-        return Task.FromResult<HttpClient?>(new HttpClient(Handler, disposeHandler: false) { BaseAddress = new Uri(Address) });
+        var client = new HttpClient(Handler, disposeHandler: false) { BaseAddress = new Uri(Address) };
+        ClientCreated?.Invoke();
+        return Task.FromResult<HttpClient?>(client);
     }
 }

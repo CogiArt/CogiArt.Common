@@ -85,9 +85,13 @@ public sealed class SharedSpeechGate(
             : new SpeechCloudVerdict([question], []);
     }
 
-    /// <returns>The host a recording of this model would go to; null for a local model and where the app keeps no consents</returns>
-    public async Task<string?> HostOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
-        consents.CanKeep ? (await RecognitionAsync(recognitionModel, cancellationToken))?.Host : null;
+    /// <returns>What choosing this model agrees to, with the host a recording would go to now; null for a local model and where the app
+    /// keeps no consents</returns>
+    public async Task<SpeechCloudQuestion?> QuestionOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
+        consents.CanKeep ? await RecognitionAsync(recognitionModel, cancellationToken) : null;
+
+    public async Task<bool> IsAgreedAsync(SpeechCloudQuestion question, CancellationToken cancellationToken) =>
+        (await consents.ReadAsync(cancellationToken)).Contains(Key(question));
 
     /// <summary>True for a local model and for a cloud one whose provider at its present host the owner agreed to.</summary>
     public async Task<bool> IsAllowedAsync(string recognitionModel, CancellationToken cancellationToken) =>
