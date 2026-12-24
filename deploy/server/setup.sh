@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -292,6 +292,10 @@ done
 if [[ -n "$HOUSE_APP" && -n "$HOUSE_SIGN_IN_SETTING" ]]; then
   install_text "/usr/local/sbin/$APP-join-house" 0755 "#!/bin/sh
 exec bash $LIB_DIR/join-house.sh $CONF_DIR/server.conf \"\$@\""
+fi
+if [[ -n "$HOUSE_APP" ]]; then
+  install_text "/usr/local/sbin/$APP-move-sign-in" 0755 "#!/bin/sh
+exec bash $LIB_DIR/move-sign-in.sh $CONF_DIR/server.conf \"\$@\""
 fi
 owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"

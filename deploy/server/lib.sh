@@ -155,7 +155,7 @@ load_config() {
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
   cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
-    "$2/way-back.sh" "$2/join-house.sh" \
+    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
     "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
     "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
@@ -210,7 +210,8 @@ mark() { # <file> <what is to do>
 
 # Whether a release has a set of commands: named in RELEASE_COMMANDS of ITS deploy/app.conf, not in the server's copy, which a rollback
 # leaves as it is. Without a release folder, the installed one. A release without a command does not refuse the switch: it migrates the
-# database and starts as a server. Known: pairing, connections, key-ring-check.
+# database and starts as a server. Known: pairing, connections, key-ring-check,
+# way-back, emergency-link, owner-handover, owner-mark.
 release_has() { # <command set> [<release folder>]
   local conf="${2:-$CURRENT}/deploy/app.conf"
   [[ -f "$conf" ]] && [[ " $(conf_value "$conf" RELEASE_COMMANDS) " == *" $1 "* ]]

@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Moves the owner's sign-in of an app to the house of this server: the app gives, the house takes, root only connects the two.
+# The message with the owner's password hash and authenticator secret goes through one pipe between the two commands; this script
+# never reads it. The app's door is closed before the message is made and is opened again only when the house says it has not taken
+# it, or has no account. A run that was cut at any point is finished, or undone, by running the command again: the app and the house
+# are asked where they stand, nothing is remembered here. --check only says whether a run could start, and changes nothing.
+# The configuration file needs two lines, APP and HOUSE_APP, so an app that these scripts did not set up can give as well. Both apps
+# are reached as /usr/local/sbin/<app>-owner and -backup, with their releases in /opt/<app> and their lock /run/kc/<app>.lock.
+#
+# Usage (as root): move-sign-in.sh <configuration file> [--check]
+
+set -euo pipefail
+umask 077
+
+# shellcheck source=lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+config="${1:?configuration file}"; shift
+while (($#)); do
+  case "$1" in
+    --check) CHECK=1 ;;
+    *) die "Unknown argument $1." ;;
+  esac
+  shift
+done
+require_root
+[[ -f "$config" ]] || die "No configuration file $config."
+APP="$(conf_value "$config" APP)" HOUSE_APP="$(conf_value "$config" HOUSE_APP)"
+for name in "$APP" "$HOUSE_APP"; do
+  [[ "$name" =~ ^[a-z][a-z0-9_]{1,30}$ ]] || die "$config needs APP=<app> and HOUSE_APP=<house>."
+done
+[[ "$APP" != "$HOUSE_APP" ]] || die "APP and HOUSE_APP must differ."
+readonly root_file="/etc/$APP/sign-in-at-house"
+readonly number_shape='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+export KC_COMMAND_SECONDS="${KC_COMMAND_SECONDS:-120}"
+
+# Checked before any command is run: a release without it would start a second server.
+root_only "/etc/$APP" || die "/etc/$APP is missing, or does not belong to root alone."
+[[ -x "/usr/local/sbin/$APP-owner" && -x "/usr/local/sbin/$APP-backup" && -e "/opt/$APP/current" ]] \
+  || die "$APP is not installed here with $APP-owner, $APP-backup and a release."
+require_partner "$HOUSE_APP"
+for name in "$APP" "$HOUSE_APP"; do
+  release_has owner-handover "/opt/$name/current" \
+    || die "The installed release of $name does not list owner-handover in RELEASE_COMMANDS; nothing was changed."
+done
+# The release a rollback would switch to has to know the mark, or it would open the door again.
+current="$(readlink -f "/opt/$APP/current")"
+rollback="$(cat "/opt/$APP/previous" 2>/dev/null || true)"
+[[ -n "$rollback" ]] || rollback="$(find "/opt/$APP/releases" -mindepth 1 -maxdepth 1 -type d -name "$APP-*" ! -path "$current" \
+  -printf '%T@ %p\n' | sort -rn | sed -n '1s/^[^ ]* //p')"
+[[ ! -d "$rollback" || "$rollback" -ef "$current" ]] || release_has owner-mark "$rollback" \
+  || die "The release $APP would roll back to, $(basename "$rollback"), does not list owner-mark in RELEASE_COMMANDS; nothing was changed. Install one more release of $APP."
+((CHECK)) || lock_apps 0 "$APP" "$HOUSE_APP" || die "Another install, backup, restore or move of $APP or $HOUSE_APP is running."
+require_finished "$APP" "$HOUSE_APP"
+systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
+
+value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p"; }
+
+state="" number=""
+read_move() {
+  local answer
+  answer="$(owner_of "$APP" --move-state)" || die "$APP cannot tell the state of a move; nothing was changed."
+  state="$(value_of "$answer" state)" number="$(value_of "$answer" handover)"
+  [[ "$state" == none || "$state" == moved || ("$state" == running && "$number" =~ $number_shape) ]] \
+    || die "$APP does not tell the state of a move; nothing was changed."
+}
+backup_of() { KC_LOCK_HELD="$1" "/usr/local/sbin/$1-backup" pre-deploy < /dev/null; }
+import_check() { local status=0; owner_of "$HOUSE_APP" --owner-import --check || status=$?; echo "$status"; }
+# The word decides, not the exit code.
+house_has() {
+  local answer
+  answer="$(owner_of "$HOUSE_APP" --owner-handover "$number")" || true
+  value_of "$answer" handover
+}
+stays_closed() { die "$1 Nothing was switched; $APP takes no sign-in until the move ends. Run this again when the cause is solved."; }
+open_again() { # <why>
+  owner_of "$APP" --move-abort "$number" || stays_closed "$1 $APP did not open its door again."
+  say "$1 $APP is open again."
+}
+
+ready() {
+  local answer status
+  [[ ! -e "$root_file" ]] || die "$root_file exists although no move runs; look at it and remove it. Nothing was changed."
+  release_has way-back "/opt/$APP/current" \
+    || die "The installed release of $APP does not list way-back in RELEASE_COMMANDS, so its link to the house cannot be asked; nothing was changed."
+  answer="$(owner_of "$APP" --way-back --ask-house)" || die "$APP cannot tell its link to the house; nothing was changed."
+  [[ "$(value_of "$answer" house-link)" == paired && "$(value_of "$answer" house-answer)" == holds ]] \
+    || die "The link of $APP to $HOUSE_APP does not stand; pair them first. Nothing was changed."
+  status="$(import_check)"
+  [[ "$status" != 6 ]] || die "$HOUSE_APP has an account already; this move goes into a house without one. Nothing was changed."
+  [[ "$status" == 0 ]] || die "$HOUSE_APP cannot take a sign-in now (--owner-import --check answered $status); nothing was changed."
+}
+
+# Steps 4 and 4a: what the house says about the number. Returns 1 when the app was opened again.
+house_holds() { # <why the import failed, or empty>
+  local answer status
+  answer="$(house_has)"
+  case "$answer" in
+    received) ;;
+    not-received) open_again "$HOUSE_APP has not taken the sign-in over.$1"; return 1 ;;
+    *) stays_closed "$HOUSE_APP cannot tell whether it has taken the sign-in over." ;;
+  esac
+  # Received alone is not enough: the house may have been reset since.
+  status="$(import_check)"
+  [[ "$status" != 0 ]] || { open_again "$HOUSE_APP has no account."; return 1; }
+  [[ "$status" == 6 ]] || stays_closed "$HOUSE_APP cannot say that it has the account (--owner-import --check answered $status)."
+}
+
+write_root_file() {
+  change "write $root_file"
+  printf '%s\n' "$number" > "$root_file.next" && chmod 0644 "$root_file.next" && mv -f -- "$root_file.next" "$root_file" \
+    && sync -- "$root_file" "/etc/$APP" || stays_closed "$root_file could not be written."
+}
+commit() {
+  change "switch the sign-in of $APP to $HOUSE_APP"
+  owner_of "$APP" --move-commit "$number" || die "$APP did not switch. $HOUSE_APP has the account and $APP takes no sign-in. Run this again."
+}
+house_backup() {
+  change "back up $HOUSE_APP, which now holds the account"
+  backup_of "$HOUSE_APP" \
+    || die "The move is done and stays, but the backup of $HOUSE_APP failed: until one succeeds, the account is in no backup made after the move. Solve the cause and run this again."
+  echo "The owner of $APP signs in at $HOUSE_APP."
+}
+
+read_move
+if ((CHECK)); then
+  case "$state" in
+    moved) echo "Moved already; a run would only back up $HOUSE_APP." ;;
+    running) echo "A move is running and $APP takes no sign-in; a run would finish or undo it." ;;
+    none) ready; echo "Ready: $APP can hand its sign-in to $HOUSE_APP. Nothing was changed." ;;
+  esac
+  exit 0
+fi
+
+# A lost terminal does not stop the job.
+trap '' HUP PIPE
+if [[ "$state" == moved ]]; then
+  house_backup
+  exit 0
+fi
+if [[ "$state" == running ]]; then
+  if [[ -e "$root_file" ]]; then
+    commit
+    house_backup
+    exit 0
+  fi
+  if house_holds ""; then
+    write_root_file
+    commit
+    house_backup
+    exit 0
+  fi
+fi
+
+ready
+change "back up $APP and $HOUSE_APP"
+backup_of "$APP" || die "The backup of $APP failed; nothing was changed."
+backup_of "$HOUSE_APP" || die "The backup of $HOUSE_APP failed; nothing was changed."
+
+change "close the sign-in of $APP and begin the move"
+answer="$(owner_of "$APP" --move-begin)" || die "$APP did not begin the move (exit code $?). Run this again; it first asks where $APP stands."
+number="$(value_of "$answer" handover)"
+[[ "$number" =~ $number_shape ]] || die "$APP named no handover number. Run this again; it first asks where $APP stands."
+
+change "hand the sign-in of $APP to $HOUSE_APP (handover $number)"
+"/usr/local/sbin/$APP-owner" --move-export < /dev/null | "/usr/local/sbin/$HOUSE_APP-owner" --owner-import > /dev/null \
+  && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
+failed=""
+((sides[0] == 0 && sides[1] == 0)) || failed=" The export ended with ${sides[0]}, the import with ${sides[1]}."
+house_holds "$failed" || exit 1
+write_root_file
+commit
+house_backup

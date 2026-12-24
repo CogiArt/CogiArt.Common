@@ -4,11 +4,13 @@
 # fails after that when the release holds a file BROKEN, and serves HTTP on the unix socket of its service like a CogiArt app.
 # It also plays the commands of CogiArt.Common that connect two apps (--app-token, --app-connection) and that pair an app with its
 # house (--pair-offer, --link-to-house, --disconnect-all-apps, --forget-same-server) with their verbs and exit codes,
+# The move of the owner's sign-in to the house: --move-* in the app that gives, --owner-import and --owner-handover in the house; all
 # in tables of its own database. Its secrets start with "kcsecret-", so the dry run finds one that reached a log.
 # Settings that make it misbehave: Test__Fail, Test__Hang and Test__Later name a verb that fails, never ends (like an app version that does
 # not know the command and starts as a service) or asks for another run after the first start; Test__State is a state nobody knows;
 # Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
-# the connection the owner's own for separate.
+# the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
+# right after it answered received; Test__Slow is a verb that waits while its pipe is open.
 
 import datetime
 import hashlib
@@ -65,6 +67,9 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS app_link(app text PRIMARY KEY, revoked boolean, origin text, waiting text, hash text);"
     "CREATE TABLE IF NOT EXISTS house_link(secret text, address text, attested boolean);"
     "CREATE TABLE IF NOT EXISTS app_owner(origin text);"
+    "CREATE TABLE IF NOT EXISTS app_move(number text, done boolean);"
+    "CREATE TABLE IF NOT EXISTS house_account(number text, material text);"
+    "CREATE TABLE IF NOT EXISTS house_closed(number text);"
 )
 
 
@@ -300,6 +305,89 @@ def connection_command(verb, app, address, again):
     say(4, "The secret is stored, but the app could not be asked.")
 
 
+HEADER = "cogiart-owner-handover 1"
+
+
+# The app that gives: --move-state | --move-begin | --move-export | --move-commit <number> | --move-abort <number>.
+def move_command(verb, number):
+    misbehave(verb)
+    row = query("SELECT number, done FROM app_move;")
+    stored, done = row.split("|") if row else ("", "f")
+    root_file = f"/etc/{NAME}/sign-in-at-house"
+    written = open(root_file).read().strip() if os.path.exists(root_file) else None
+    if verb == "move-state":
+        print("state=" + ("none" if not stored else "moved" if done == "t" else "running"))
+        if stored:
+            print("handover=" + stored)
+        sys.exit(0)
+    if verb == "move-begin":
+        if done == "t":
+            say(7, "Moved already.")
+        if not stored:
+            stored = str(uuid.uuid4())
+            query(f"INSERT INTO app_move VALUES ('{stored}', false);")
+        print("handover=" + stored)
+        sys.exit(0)
+    if verb == "move-export":
+        if not stat.S_ISFIFO(os.fstat(1).st_mode):
+            say(2, "The message is written into a pipe only.")
+        if not stored or done == "t":
+            say(7, "No move is running.")
+        material = "kcsecret-move-" + secrets.token_hex(24)
+        print(HEADER + "\n" + json.dumps({"handover": stored, "secret": material}) + "\nend " + stored, flush=True)
+        sys.exit(0)
+    if verb == "move-commit":
+        if number != stored or (done != "t" and written != number):
+            say(7, "No such move, or root's file does not name it.")
+        query("UPDATE app_move SET done = true;")
+        sys.exit(0)
+    if verb == "move-abort":
+        if stored and (done == "t" or number != stored or written is not None):
+            say(7, "Not opened.")
+        query("DELETE FROM app_move;")
+        sys.exit(0)
+    say(2, "Usage")
+
+
+# The house: --owner-import [--check] with the message on the standard input, --owner-handover <number>.
+def house_command(verb, argument):
+    account = query("SELECT number FROM house_account;")
+    if verb == "owner-import" and argument == "--check":
+        misbehave("owner-import-check")
+        sys.exit(6 if account else 0)
+    misbehave(verb)
+    if verb == "owner-handover":
+        if account == argument:
+            if os.environ.get("Test__Fail") == "reset-after-handover":
+                query(f"DELETE FROM house_account; INSERT INTO house_closed VALUES ('{argument}');")
+            print("handover=received")
+            sys.exit(0)
+        query(f"INSERT INTO house_closed VALUES ('{argument}');")
+        print("handover=not-received")
+        sys.exit(3)
+    if not stat.S_ISFIFO(os.fstat(0).st_mode):
+        say(2, "The message is read from a pipe only.")
+    lines = sys.stdin.read().split("\n")
+    if os.environ.get("Test__Slow") == verb:
+        time.sleep(3)
+    if len(lines) != 4 or lines[0] != HEADER or lines[3]:
+        say(5, "The message is not valid.")
+    content = json.loads(lines[1])
+    number = content["handover"]
+    if lines[2] != "end " + number:
+        say(5, "The message is not valid.")
+    if query(f"SELECT 1 FROM house_closed WHERE number = '{number}';"):
+        say(7, "This number is closed.")
+    if account and account != number:
+        say(6, "The house has an account.")
+    if not account:
+        query(f"INSERT INTO house_account VALUES ('{number}', '{content['secret']}');")
+    if os.environ.get("Test__Fail") == "owner-import-late":
+        say(1, "The answer got lost.")
+    print("handover=" + number)
+    sys.exit(0)
+
+
 # The owner command: run with the settings file only, so before anything that needs the environment of the unit.
 if sys.argv[1:2] == ["--resolve"]:
     print(socket.gethostbyname(sys.argv[2]))
@@ -307,6 +395,10 @@ if sys.argv[1:2] == ["--resolve"]:
 if sys.argv[1:2] == ["--whoami"]:
     print(NAME)
     sys.exit(0)
+if sys.argv[1:] and sys.argv[1].startswith("--move-"):
+    move_command(sys.argv[1][2:], sys.argv[2] if len(sys.argv) > 2 else "")
+if sys.argv[1:] and sys.argv[1] in ("--owner-import", "--owner-handover"):
+    house_command(sys.argv[1][2:], sys.argv[2] if len(sys.argv) > 2 else "")
 if sys.argv[1:2] == ["--way-back"]:
     way_back_command(sys.argv[2:])
 if sys.argv[1:] == ["--reset-owner"]:
