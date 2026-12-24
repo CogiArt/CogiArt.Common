@@ -210,10 +210,32 @@ public class AppLinkPlannerTests
         plan.Notes.DefaultInCloud.ShouldBeFalse();
     }
 
-    [TestCase(false, true, false)]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void An_own_default_whose_provider_is_off_but_holds_a_key_is_not_replaced_without_asking(bool cloudOffered)
+    {
+        var protector = Protector();
+        var (provider, model) = OwnDefaultAt("https://own.example.com/v1/", protector.Protect(OwnKey), requiresApiKey: true);
+        provider.IsEnabled = false;
+        var content = cloudOffered
+            ? new AppLinkAiContent { Providers = [Entry("cloud", models: [FakeSharedProviders.Model("source-model")])], DefaultModelId = "source-model" }
+            : LocalContent();
+
+        var plan = Planner(protector).Plan(
+            new AppLinkLocalSettings([provider], [model]), content, confirmedByOwner: false, sameMachine: true);
+
+        plan.NewDefault.ShouldBeNull();
+        var question = plan.Notes.DefaultQuestion.ShouldNotBeNull();
+        (question.ModelId, question.OwnName, question.OwnOff).ShouldBe(("source-model", model.ModelName, true));
+        plan.Notes.DefaultInCloud.ShouldBe(cloudOffered);
+        provider.IsEnabled.ShouldBeFalse();
+    }
+
     [TestCase(true, false, false)]
+    [TestCase(false, false, false)]
     [TestCase(true, true, true)]
-    public void A_default_whose_cloud_provider_is_off_has_no_key_or_is_the_source_s_follows_at_once(bool isOn, bool hasKey, bool isShared)
+    [TestCase(false, true, true)]
+    public void A_default_whose_cloud_provider_lacks_its_key_or_is_the_source_s_follows_at_once(bool isOn, bool hasKey, bool isShared)
     {
         var protector = Protector();
         var (provider, model) = OwnDefaultAt("https://own.example.com/v1/", hasKey ? protector.Protect(OwnKey) : null, requiresApiKey: true);

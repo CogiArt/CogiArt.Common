@@ -2566,9 +2566,12 @@ origin stands in). One line joins the two sides:
 - `--link-to-house` never replaces a provider the app holds as its own (with a key, or a switched-on one that needs none): the own
   entry stays in use, the house's waits, and the command names it and says where to agree (card "Settings from another app", "Show
   preview", "Use these"). All other providers of the house are taken over at once.
-- An own default model stays as well, while its provider is an own one in use (also one on the internet): the card asks whether the
-  house's replaces it, the command says so, and a declined model is not asked about again. The same holds for every automatic check.
-  An app without an own default model, or whose default came from the house, follows the house at once. "Use these" takes the house's
+- An own default model stays as well, when the owner recognisably chose it: a key of their own is stored at its provider, switched on or
+  off, or the provider needs none and is switched on. The card asks whether the house's replaces it, the command says so, and a declined
+  model is not asked about again. The same holds for every automatic check. Once noted, the choice counts for as long as the
+  connection lasts, also when the provider is switched off or loses its key, so an open question stays open; a default model that cannot be used is not replaced by another one until then.
+  An app without a default model, with one at a provider that lacks its key, or whose default came from the house, follows at once.
+  Known limit: pairing again clears these notes, so if the own key was removed in between, the app follows the house at once. "Use these" takes the house's
   default as its preview shows.
 - Until the app has taken over an AI provider of the house over this connection, nothing is deleted: it keeps using the providers it
   copied earlier, with their keys, and the command and the card say so. One the app refuses, or that waits for the owner's consent

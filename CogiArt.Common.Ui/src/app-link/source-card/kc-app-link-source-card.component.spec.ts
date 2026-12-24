@@ -335,11 +335,14 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(load).toHaveBeenCalled();
     });
 
-    it('offers to choose oneself, not to keep the local model, when that one is switched off', async () => {
+    it('offers to choose oneself, not to keep the own model, when that one cannot be used', async () => {
       const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', ownOff: true };
-      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion, defaultInCloud: true } });
 
-      expect(textOf(byId('kc-app-link-default-question'))).toContain('switched off');
+      const question = textOf(byId('kc-app-link-default-question'));
+      expect(question).toContain('Your own default model «Home Model» cannot be used at the moment');
+      expect(question).toContain('runs at a service on the internet');
+      expect(question).not.toContain('local');
       expect(textOf(byId('kc-app-link-default-keep'))).toBe('Choose myself');
     });
 

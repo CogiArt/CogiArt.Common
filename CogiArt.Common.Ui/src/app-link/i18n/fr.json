@@ -77,7 +77,7 @@
   "app-link.source.default-not-usable": "Le modèle par défaut de {{source}} («{{name}}») n’est pas utilisable ici. Cette application garde le sien.",
   "app-link.source.default-now": "Modèle par défaut actuel : «{{name}}» (de {{source}}).",
   "app-link.source.default-question": "{{source}} utilise «{{name}}» comme modèle par défaut. Ici, c’était jusqu’à présent «{{own}}». Utiliser celui de {{source}} ? Vos textes iront alors à un autre service d’IA.",
-  "app-link.source.default-question-off": "{{source}} utilise «{{name}}» comme modèle par défaut. Votre modèle local «{{own}}» est maintenant désactivé. Utiliser «{{name}}» ? Vos textes iront alors à un service sur Internet. Avec « Choisir moi-même », vous désignez ensuite le modèle par défaut dans les modèles.",
+  "app-link.source.default-question-off": "{{source}} utilise «{{name}}» comme modèle par défaut. Votre propre modèle par défaut «{{own}}» n’est pas utilisable pour le moment ; aucun autre ne le remplace avant votre décision. Utiliser celui de {{source}} ? Vos textes iront alors à un autre service d’IA. Avec « Choisir moi-même », vous désignez ensuite le modèle par défaut dans les modèles.",
   "app-link.source.disconnect": "Déconnecter",
   "app-link.source.disconnect-message": "Les entrées restent ici avec leurs clés, comme propres à cette application. {{name}} ne les modifiera plus.",
   "app-link.source.disconnect-title": "Déconnecter ?",
