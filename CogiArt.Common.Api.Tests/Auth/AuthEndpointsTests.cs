@@ -258,6 +258,16 @@ public class AuthEndpointsTests
     }
 
     [Test]
+    public async Task Without_the_proof_a_password_change_without_the_current_password_is_refused()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+
+        (await host.PostAsync("/api/session/password", new { newPassword = "a new long password" }, cookie))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
     public async Task A_password_change_after_fifteen_minutes_asks_for_a_fresh_sign_in()
     {
         var time = new ManualTimeProvider(Start);

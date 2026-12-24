@@ -2,15 +2,18 @@
 
 /**
  * Modal body of the own proof: password and authenticator code for exactly the request that waits; it closes with both and keeps
- * neither. The other modes only tell why the request cannot be confirmed now.
+ * neither. The code is asked only while an authenticator is set up, or when that cannot be read. The other modes only tell why the
+ * request cannot be confirmed now.
  * @param question - Mode, the action that names what is confirmed, and the error of the last try
  */
-import { ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { inputValue } from '../shared/auth-form.helper';
+import { DataAuthService } from '../shared/data-auth.service';
 import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
 import { KcOwnProof } from './kc-own-proof.interface';
 
@@ -25,15 +28,19 @@ import { KcOwnProof } from './kc-own-proof.interface';
 export class KcOwnProofDialogComponent {
   protected readonly activeModal = inject(NgbActiveModal);
   private readonly injector = inject(Injector);
+  private readonly api = inject(DataAuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly question = signal<KcOwnProofQuestion>({ mode: 'confirm', action: null, errorKey: null });
   protected readonly password = signal('');
   protected readonly code = signal('');
+  protected readonly codeWanted = signal(false);
   protected readonly inputValue = inputValue;
 
   configure(question: KcOwnProofQuestion): void {
     this.question.set(question);
     focusAfterRender(this.injector, this.root, question.mode === 'confirm' ? 'input' : 'button');
+    if (question.mode === 'confirm') this.readAuthenticator();
   }
 
   protected submit(): void {
@@ -43,5 +50,15 @@ export class KcOwnProofDialogComponent {
     this.password.set('');
     this.code.set('');
     this.activeModal.close(proof);
+  }
+
+  private readAuthenticator(): void {
+    this.api
+      .secondFactor()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => this.codeWanted.set(status.totpEnabled !== false),
+        error: () => this.codeWanted.set(true),
+      });
   }
 }

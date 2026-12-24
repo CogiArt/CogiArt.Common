@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -13,14 +14,15 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.Auth.Endpoints;
 
 /// <summary>
-/// The owner's own routes (signed in by the Auth cookie): the password change (fresh sign-in; the current password is counted on the
+/// The owner's own routes (signed in by the Auth cookie): the password change (fresh sign-in or own proof; a current password is counted on the
 /// session's brake before it is hashed; 422 when wrong; the other sessions end) and the sign-in log (newest first, never a session id).
 /// </summary>
 public static class OwnerAccountEndpoints
 {
     public static async Task<IResult> ChangePasswordAsync(
         HttpRequest request, IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, IAuthThrottleRepository throttle,
-        SignInEventRecorder recorder, TimeProvider time, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        SignInEventRecorder recorder, TimeProvider time, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
     {
         var context = request.HttpContext;
         if (OwnerSessionFeature.Of(context) is not { } session)
@@ -41,6 +43,12 @@ public static class OwnerAccountEndpoints
             return JsonRequestBody.Refused(AuthEndpointTexts.PasswordKey, AuthEndpointTexts.PasswordNotValid);
         }
 
+        // With the own proof the password was just verified on this request.
+        if (input.CurrentPassword is null && !options.Value.Auth.OwnProofPerAction)
+        {
+            return JsonRequestBody.Refused(AuthEndpointTexts.BodyKey, AuthEndpointTexts.BodyNotValid);
+        }
+
         var owner = await owners.FindAsync(cancellationToken);
         if (owner is null)
         {
@@ -55,7 +63,7 @@ public static class OwnerAccountEndpoints
             return AuthResults.TooManyAttempts(context, wait);
         }
 
-        if (hasher.Verify(owner.PasswordHash, input.CurrentPassword!) == OwnerPasswordCheck.Wrong)
+        if (input.CurrentPassword is { } current && hasher.Verify(owner.PasswordHash, current) == OwnerPasswordCheck.Wrong)
         {
             await recorder.RecordFailureAsync(SignInEventKind.PasswordChange, OwnerAuthMethod.Password, device, session.Id, reservation);
             return Results.UnprocessableEntity();

@@ -7,6 +7,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - `deploy/server`: shared server scripts (setup, release install with rollback, backup, restore) driven by one `deploy/app.conf` per app; see `deploy/server/README.md`.
 - The last jump of the shell wins also between an entry and a section; a failed answer is named only for the jump asked last.
 - A sign-in refused because too many are open says so.
+- The own-proof dialog asks for a code only while an authenticator is set up (it reads `GET api/session/second-factor`); the button
+  of a device pairing reads like the button of the device card. File inputs no longer look disabled. German says "Authenticator-App".
+- With `OwnProofPerAction`, `POST api/session/password` needs no `currentPassword`: a password page asks the current one only without
+  the proof. It names its request with `ownProofContext(KC_OWN_PROOF_ACTIONS.passwordChange)`.
 
 ## Unreleased (a locked input hears no interruption)
 

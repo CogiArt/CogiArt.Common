@@ -265,6 +265,29 @@ public class OwnProofTests
     }
 
     [Test]
+    public async Task With_the_proof_a_password_change_needs_the_current_password_only_once()
+    {
+        await EnrolledAsync();
+
+        var answer = await SendAsync(HttpMethod.Post, "/api/session/password", new { newPassword = "a new long password" },
+            Proof(AuthTestHost.Password, NextCode()));
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.NoContent, await answer.Content.ReadAsStringAsync());
+        (await _host!.PostAsync("/api/session/login", new { password = "a new long password" })).StatusCode.ShouldNotBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
+    public async Task With_the_proof_a_current_password_that_is_sent_along_must_still_be_right()
+    {
+        await EnrolledAsync();
+
+        var answer = await SendAsync(HttpMethod.Post, "/api/session/password",
+            new { currentPassword = "wrong password!", newPassword = "a new long password" }, Proof(AuthTestHost.Password, NextCode()));
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
     public async Task Confirming_the_authenticator_needs_neither_proof_nor_fresh_sign_in_and_one_code_is_asked()
     {
         var host = await StartAsync();

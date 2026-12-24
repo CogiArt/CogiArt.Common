@@ -28,7 +28,8 @@ export const KC_OWN_PROOF_ROUTES: Readonly<Record<keyof typeof KC_OWN_PROOF_ACTI
   totpStart: ['POST api/session/totp/enrolment'],
   totpDisable: ['POST api/session/totp/disable'],
   recoveryCodes: ['POST api/session/recovery-codes'],
+  passwordChange: ['POST api/session/password'],
 };
 
-/** Demanding routes the library's pages never call: no words for them until a caller exists. */
-export const KC_OWN_PROOF_ROUTES_WITHOUT_CALLER: readonly string[] = ['POST api/session/password', 'POST api/app-link/source/adopt'];
+/** Demanding routes the library's pages never call: no words for them until a caller exists. The password page is the app's. */
+export const KC_OWN_PROOF_ROUTES_WITHOUT_CALLER: readonly string[] = ['POST api/app-link/source/adopt'];

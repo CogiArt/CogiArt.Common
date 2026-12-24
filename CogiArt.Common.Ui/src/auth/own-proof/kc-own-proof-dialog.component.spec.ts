@@ -1,7 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { KC_API_BASE } from '../../core';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KC_OWN_PROOF_ACTIONS } from './kc-own-proof-actions.constants';
@@ -12,12 +15,16 @@ describe('KcOwnProofDialogComponent', () => {
   let fixture: ComponentFixture<KcOwnProofDialogComponent>;
   let host: HTMLElement;
   let closed: unknown[];
+  let http: HttpTestingController;
 
-  const create = async (question: Partial<KcOwnProofQuestion> = {}): Promise<void> => {
+  const create = async (question: Partial<KcOwnProofQuestion> = {}, enrolled: boolean | null = true): Promise<void> => {
     closed = [];
     TestBed.configureTestingModule({
       providers: [
         kcTestTranslation(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: KC_API_BASE, useValue: '/api' },
         { provide: NgbActiveModal, useValue: { close: (value: unknown) => closed.push(value), dismiss: () => undefined } },
       ],
     });
@@ -26,6 +33,14 @@ describe('KcOwnProofDialogComponent', () => {
     host = fixture.nativeElement as HTMLElement;
     document.body.appendChild(host);
     fixture.componentInstance.configure({ mode: 'confirm', action: null, errorKey: null, ...question });
+    http = TestBed.inject(HttpTestingController);
+    if ((question.mode ?? 'confirm') === 'confirm') {
+      const status = http.expectOne('/api/session/second-factor');
+      if (enrolled === null) status.flush(null, { status: 500, statusText: 'Error' });
+      else status.flush({ totpEnabled: enrolled });
+    } else {
+      http.expectNone('/api/session/second-factor');
+    }
     await settle(fixture);
   };
 
@@ -59,6 +74,25 @@ describe('KcOwnProofDialogComponent', () => {
     submit();
 
     expect(closed).toEqual([{ password: 'secret', code: undefined }]);
+  });
+
+  it('asks for no code while no authenticator is set up', async () => {
+    await create({}, false);
+
+    expect(field('kc-own-proof-code')).toBeNull();
+    expect(textOf(host.querySelector('.modal-body p') as HTMLElement)).not.toContain('code');
+  });
+
+  it('asks for the code when the state of the authenticator cannot be read', async () => {
+    await create({}, null);
+
+    expect(field('kc-own-proof-code')).not.toBeNull();
+  });
+
+  it('names a pairing with the words of the button that started it', async () => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.devicePair } });
+
+    expect(textOf(field('kc-own-proof-submit'))).toBe('Connect TestClient');
   });
 
   it('shows the host on its own line, never in the text with the name', async () => {

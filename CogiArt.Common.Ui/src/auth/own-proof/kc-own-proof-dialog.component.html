@@ -5,7 +5,7 @@
   <div class="modal-body">
     @switch (question().mode) {
       @case ('confirm') {
-        <p>{{ 'auth.proof.hint' | translate }}</p>
+        <p>{{ (codeWanted() ? 'auth.proof.hint' : 'auth.proof.hint-password') | translate }}</p>
         @if (question().action; as action) {
           <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target } }}</p>
           @if (action.host) {
@@ -32,21 +32,21 @@
             (input)="password.set(inputValue($event))"
           />
         </div>
-        <div class="field">
-          <label class="form-label" for="kc-own-proof-code">{{ 'auth.code' | translate }}</label>
-          <input
-            class="form-control"
-            type="text"
-            id="kc-own-proof-code"
-            name="one-time-code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            aria-describedby="kc-own-proof-code-hint"
-            [value]="code()"
-            (input)="code.set(inputValue($event))"
-          />
-          <div class="form-text" id="kc-own-proof-code-hint">{{ 'auth.proof.code-hint' | translate }}</div>
-        </div>
+        @if (codeWanted()) {
+          <div class="field">
+            <label class="form-label" for="kc-own-proof-code">{{ 'auth.code' | translate }}</label>
+            <input
+              class="form-control"
+              type="text"
+              id="kc-own-proof-code"
+              name="one-time-code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              [value]="code()"
+              (input)="code.set(inputValue($event))"
+            />
+          </div>
+        }
       }
       @case ('locked') {
         <p>{{ 'auth.proof.locked' | translate }}</p>
@@ -67,7 +67,7 @@
     </button>
     @if (question().mode === 'confirm') {
       <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === ''">
-        {{ (question().action?.button ?? 'auth.step-up.confirm') | translate }}
+        {{ (question().action?.button ?? 'auth.step-up.confirm') | translate: { client: ('devices.app.client-name' | translate) } }}
       </button>
     }
   </div>

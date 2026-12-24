@@ -12,6 +12,6 @@
   "common.saved": "Gespeichert.",
   "common.yes": "Ja",
   "errors.generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
-  "errors.recovery-restricted": "Diese Sitzung ist eingeschränkt, weil du dich mit einem Wiederherstellungscode angemeldet hast. Melde dich stattdessen mit deinem Passwort und einem Code deiner Authentifizierungs-App an. Ist die App verloren, bitte die Person, die den Server betreibt, die Anmeldung zurückzusetzen; danach richtest du sie neu ein.",
+  "errors.recovery-restricted": "Diese Sitzung ist eingeschränkt, weil du dich mit einem Wiederherstellungscode angemeldet hast. Melde dich stattdessen mit deinem Passwort und einem Code deiner Authenticator-App an. Ist die App verloren, bitte die Person, die den Server betreibt, die Anmeldung zurückzusetzen; danach richtest du sie neu ein.",
   "errors.unreachable": "{{appName}} antwortet nicht. Läuft das Programm noch?"
 }
