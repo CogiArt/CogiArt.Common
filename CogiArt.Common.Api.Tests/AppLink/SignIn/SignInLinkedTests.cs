@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using System.Net;
@@ -517,6 +518,30 @@ public sealed class SignInLinkedTests
             var model = await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.ModelId == "own-model");
             services.GetRequiredService<LlmEndpointPolicy>().IsUsable(model, provider).ShouldBeTrue();
             (await services.GetRequiredService<LlmProviderRest>().IsRestingAsync(provider, CancellationToken.None)).ShouldBeFalse();
+        });
+    }
+
+    [Test]
+    public async Task Pairing_asks_about_an_own_default_model_whose_provider_is_switched_off_and_nothing_answers_meanwhile()
+    {
+        await AddOwnAsync("https://own.example.com/v1/", "sk-test-own-1234567890", isOn: false);
+        ShareAtHouse(defaultModel: "mistral-model");
+
+        var said = await LinkToHouseAsync();
+
+        foreach (var words in new[]
+        {
+            "«Own model», which cannot be used at the moment", "«Choose myself»", "«Selbst wählen»", "« Choisir moi-même »", "«Scelgo io»",
+        })
+        {
+            said.ShouldContain(words, Case.Sensitive);
+        }
+
+        said.ShouldNotContain("«Keep the current one»");
+        await WithLinkedAsync(async (context, services) =>
+        {
+            (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe("own-model");
+            (await services.GetRequiredService<ILlmProviderFactory>().ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
         });
     }
 

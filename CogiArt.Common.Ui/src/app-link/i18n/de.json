@@ -77,7 +77,7 @@
   "app-link.source.default-not-usable": "Das Standardmodell von {{source}} («{{name}}») lässt sich hier nicht nutzen. Das eigene bleibt.",
   "app-link.source.default-now": "Standardmodell jetzt: «{{name}}» (von {{source}}).",
   "app-link.source.default-question": "{{source}} nutzt «{{name}}» als Standardmodell. Hier ist es bisher «{{own}}». Das von {{source}} übernehmen? Deine Texte gehen dann an einen anderen KI-Dienst.",
-  "app-link.source.default-question-off": "{{source}} nutzt «{{name}}» als Standardmodell. Dein lokales Modell «{{own}}» ist jetzt ausgeschaltet. «{{name}}» übernehmen? Deine Texte gehen dann an einen Dienst im Internet. Mit «Selbst wählen» bestimmst du das Standardmodell danach bei den Modellen.",
+  "app-link.source.default-question-off": "{{source}} nutzt «{{name}}» als Standardmodell. Dein eigenes Standardmodell «{{own}}» lässt sich zurzeit nicht nutzen; bis du entscheidest, springt kein anderes ein. Das von {{source}} übernehmen? Deine Texte gehen dann an einen anderen KI-Dienst. Mit «Selbst wählen» bestimmst du das Standardmodell danach bei den Modellen.",
   "app-link.source.disconnect": "Verbindung trennen",
   "app-link.source.disconnect-message": "Die Einträge bleiben hier samt Schlüssel als eigene dieser App. {{name}} ändert sie dann nicht mehr.",
   "app-link.source.disconnect-title": "Verbindung trennen?",

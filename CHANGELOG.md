@@ -18,7 +18,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **AppLink: an own default model is not replaced without asking (behaviour change).** So far only a local one was asked about; now
   also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
   automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
-  `--link-to-house` names an open question. "Use these" is unchanged.
+  `--link-to-house` names an open question. "Use these" is unchanged. This also holds while that provider is switched off but holds a
+  key: the default then does not work, and no other model stands in, until the owner answers. An open question stays open when the
+  provider is switched off or loses its key, because a choice once noted counts for as long as the connection lasts. Else a default at a provider that needs a key and has none is no choice and follows at once.
+  `app-link.source.default-question-off` has a new text.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
