@@ -194,6 +194,39 @@ public class KeyRingWriteOrderTests
         await ShouldBeRefusedUnchangedAsync(_right);
     }
 
+    [Test]
+    public async Task Without_key_generation_the_check_accepts_one_expired_key_of_the_right_certificate_without_a_write()
+    {
+        await StartAndProtectAsync(_ring, _right);
+        Expire(_ring);
+        var before = Snapshot(_ring);
+
+        CheckWithoutKeyGeneration(_right).ShouldBeEmpty();
+
+        Snapshot(_ring).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task Without_key_generation_the_check_refuses_one_expired_key_of_another_certificate_without_a_write()
+    {
+        await StartAndProtectAsync(_ring, _right);
+        Expire(_ring);
+        var before = Snapshot(_ring);
+
+        CheckWithoutKeyGeneration(_wrong).ShouldBe([KcKeyRingCheck.RoundTripProblem]);
+
+        Snapshot(_ring).ShouldBe(before);
+    }
+
+    private IReadOnlyList<string> CheckWithoutKeyGeneration(X509Certificate2 certificate)
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(_ring)).ProtectKeysWithCertificate(certificate)
+            .DisableAutomaticKeyGeneration();
+        using var provider = services.BuildServiceProvider();
+        return KcKeyRingCheck.RoundTripProblems(provider, DateTimeOffset.UtcNow);
+    }
+
     private X509Certificate2 Certificate(string name, bool withPrivateKey = true) =>
         TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(_folder, name), Password, withPrivateKey), Password);
 
