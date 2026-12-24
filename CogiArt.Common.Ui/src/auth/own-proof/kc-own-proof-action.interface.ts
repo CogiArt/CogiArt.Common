@@ -4,6 +4,8 @@
 export interface KcOwnProofAction {
   readonly text: string;
   readonly button: string;
+  /** Instead of the usual words above the fields, for a yes that opens more than this one call. */
+  readonly hint?: string;
   readonly target?: string;
   /** Shown on a line of its own: the freely chosen name never says where data goes. */
   readonly host?: string;

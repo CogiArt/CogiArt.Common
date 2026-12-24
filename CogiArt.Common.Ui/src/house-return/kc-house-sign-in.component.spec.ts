@@ -34,7 +34,7 @@ describe('KcHouseSignInComponent', () => {
 
   it('says where it leads, and on a click goes to the house with the request', async () => {
     await create();
-    expect(text()).toContain('You will be taken to “Our house”.');
+    expect(text()).toContain('One click takes you to “Our house”.');
     expect(context.went).toEqual([]);
 
     await click();

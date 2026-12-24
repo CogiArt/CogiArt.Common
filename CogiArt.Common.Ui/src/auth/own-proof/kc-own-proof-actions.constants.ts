@@ -5,6 +5,7 @@ export const KC_OWN_PROOF_ACTIONS = {
   appCode: { text: 'auth.proof.action.app-code', button: 'auth.proof.button.app-code' },
   appShare: { text: 'auth.proof.action.app-share', button: 'auth.proof.button.app-share' },
   appSignIn: { text: 'auth.proof.action.app-sign-in', button: 'auth.proof.button.app-sign-in' },
+  appFresh: { text: 'auth.proof.action.app-fresh', button: 'auth.proof.button.app-fresh', hint: 'auth.proof.hint-app-fresh' },
   appRevoke: { text: 'auth.proof.action.app-revoke', button: 'auth.proof.button.app-revoke' },
   sourceConnect: { text: 'auth.proof.action.source-connect', button: 'auth.proof.button.source-connect' },
   sourceApply: { text: 'auth.proof.action.source-apply', button: 'auth.proof.button.source-apply' },
