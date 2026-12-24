@@ -98,9 +98,15 @@ def later(days):
 
 
 def misbehave(verb):
+    # A command that did nothing and answers 0, as systemd-run reports one that a signal ended.
+    if os.environ.get("Test__Silent") == verb:
+        sys.exit(0)
     if os.environ.get("Test__Fail") == verb:
         say(1, "The command failed.")
     if os.environ.get("Test__Hang") == verb:
+        # The unit of this command, so the dry run can stop it.
+        with open(f"/var/lib/{NAME}/hanging", "w") as hanging, open("/proc/self/cgroup") as group:
+            hanging.write(group.read().strip().rsplit("/", 1)[-1])
         time.sleep(600)
     if verb in ("revoke-all", "separate-all"):
         old = query("SELECT to_regclass('app_token') IS NULL;", tables="") == "t"
@@ -359,7 +365,9 @@ def move_command(verb, number):
 def house_command(verb, argument):
     account = query("SELECT number FROM house_account;")
     if verb == "owner-import" and argument == "--check":
-        misbehave("owner-import-check")
+        # 4a alone: the check of a house that has the account.
+        misbehave("owner-import-check-4a" if account else "owner-import-check")
+        print("account=present" if account else "account=none", flush=True)
         sys.exit(6 if account else 0)
     misbehave(verb)
     if verb == "owner-handover":

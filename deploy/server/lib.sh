@@ -155,7 +155,7 @@ load_config() {
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
   cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
-    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" \
+    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
     "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
     "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
@@ -224,7 +224,7 @@ command_of_release() { # <release folder> <switch> [<argument>...]
   # shellcheck disable=SC2086
   systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
     -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
-    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" /bin/bash "$LIB_DIR/run-command.sh" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
 }
 
 # Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the

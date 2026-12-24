@@ -136,6 +136,9 @@ that `<house>-owner --owner-import` reads. Both apps need `owner-handover` in `R
 (the app takes no sign-in from here on), the pipe, the question `--owner-handover <number>` whose answer decides, root's file
 `/etc/<app>/sign-in-at-house`, `--move-commit`, a backup of the house. The app is opened again only when the house says it has not
 taken the sign-in over or has no account. After any interruption, run the same command again.
+Success is only reported after the app says so itself (`--move-state`), and the house's answer to `--owner-import --check` counts
+only with its word `account=none` or `account=present`. While a move runs, `<app>-install-release` refuses to install and to roll back;
+afterwards it takes releases that list `owner-mark` only.
 If root's file is there although the app shows no move (a backup of the app from before the move), keep the file: start the app once,
 it completes the switch by itself.
 

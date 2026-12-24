@@ -41,9 +41,26 @@ require_setup
 previous=""
 [[ ! -L "$CURRENT" ]] || previous="$(readlink -f "$CURRENT")"
 
+# The move of the app's sign-in to its house (move-sign-in.sh). While it runs no release changes; only an app that gives is asked, a
+# house lists owner-handover too and has no such command.
+if [[ -n "$HOUSE_APP" ]] && release_has owner-handover; then
+  moving="$(owner_of "$APP" --move-state)" || moving=""
+  case "$(tr -d '\r' <<< "$moving" | sed -n 's/^state=//p')" in
+    none | moved) ;;
+    running) die "The sign-in of $APP is being moved to $HOUSE_APP; nothing was changed. Finish or undo that first: $APP-move-sign-in" ;;
+    *) die "$APP cannot tell whether its sign-in is being moved; nothing was changed." ;;
+  esac
+fi
+# Once root's file is there, a release that does not know the mark would accept the old password again.
+require_mark_known() { # <release folder>
+  [[ ! -e "$CONF_DIR/sign-in-at-house" ]] || release_has owner-mark "$1" \
+    || die "$(basename "$1") does not list owner-mark in RELEASE_COMMANDS, and the sign-in of $APP has moved to its house; nothing was switched."
+}
+
 if ((rollback)); then
   target="$(cat "$BASE/previous" 2>/dev/null || true)"
   [[ -n "$previous" && -n "$target" && -d "$target" && "$target" != "$previous" ]] || die "No release to roll back to."
+  require_mark_known "$target"
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
   trap '' HUP INT TERM PIPE
   # An older release would take the session of an emergency link for a normal one. The release that runs now ends links and sessions,
@@ -165,6 +182,7 @@ chmod -R ug-s "$target"
 # The archive carries its build time; pruning goes by the time of the install.
 touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
+require_mark_known "$target"
 
 # Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked. The word it
 # prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). "empty" is an app without a key yet: that goes on for a

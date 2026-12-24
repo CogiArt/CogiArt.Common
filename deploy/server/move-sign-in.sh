@@ -26,7 +26,7 @@ while (($#)); do
   shift
 done
 require_root
-[[ -f "$config" ]] || die "No configuration file $config."
+[[ -f "$config" ]] && root_only "$config" || die "$config is missing, or does not belong to root alone."
 APP="$(conf_value "$config" APP)" HOUSE_APP="$(conf_value "$config" HOUSE_APP)"
 for name in "$APP" "$HOUSE_APP"; do
   [[ "$name" =~ ^[a-z][a-z0-9_]{1,30}$ ]] || die "$config needs APP=<app> and HOUSE_APP=<house>."
@@ -41,6 +41,8 @@ root_only "/etc/$APP" || die "/etc/$APP is missing, or does not belong to root a
 [[ -x "/usr/local/sbin/$APP-owner" && -x "/usr/local/sbin/$APP-backup" && -e "/opt/$APP/current" ]] \
   || die "$APP is not installed here with $APP-owner, $APP-backup and a release."
 require_partner "$HOUSE_APP"
+# Held from here on, so the releases judged below are the ones the move meets.
+((CHECK)) || lock_apps 0 "$APP" "$HOUSE_APP" || die "Another install, backup, restore or move of $APP or $HOUSE_APP is running."
 for name in "$APP" "$HOUSE_APP"; do
   release_has owner-handover "/opt/$name/current" \
     || die "The installed release of $name does not list owner-handover in RELEASE_COMMANDS; nothing was changed."
@@ -48,11 +50,10 @@ done
 # The release a rollback would switch to has to know the mark, or it would open the door again.
 current="$(readlink -f "/opt/$APP/current")"
 rollback="$(cat "/opt/$APP/previous" 2>/dev/null || true)"
-[[ -n "$rollback" ]] || rollback="$(find "/opt/$APP/releases" -mindepth 1 -maxdepth 1 -type d -name "$APP-*" ! -path "$current" \
+[[ -n "$rollback" && -d "$rollback" ]] || rollback="$(find "/opt/$APP/releases" -mindepth 1 -maxdepth 1 -type d -name "$APP-*" ! -path "$current" \
   -printf '%T@ %p\n' | sort -rn | sed -n '1s/^[^ ]* //p')"
 [[ ! -d "$rollback" || "$rollback" -ef "$current" ]] || release_has owner-mark "$rollback" \
   || die "The release $APP would roll back to, $(basename "$rollback"), does not list owner-mark in RELEASE_COMMANDS; nothing was changed. Install one more release of $APP."
-((CHECK)) || lock_apps 0 "$APP" "$HOUSE_APP" || die "Another install, backup, restore or move of $APP or $HOUSE_APP is running."
 require_finished "$APP" "$HOUSE_APP"
 systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
 
@@ -61,23 +62,34 @@ value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p"; }
 state="" number=""
 read_move() {
   local answer
-  answer="$(owner_of "$APP" --move-state)" || die "$APP cannot tell the state of a move; nothing was changed."
+  answer="$(owner_of "$APP" --move-state)" || die "$APP cannot tell the state of a move. Run this again when the cause is solved."
   state="$(value_of "$answer" state)" number="$(value_of "$answer" handover)"
   [[ "$state" == none || "$state" == moved || ("$state" == running && "$number" =~ $number_shape) ]] \
-    || die "$APP does not tell the state of a move; nothing was changed."
+    || die "$APP does not tell the state of a move. Run this again when the cause is solved."
 }
 backup_of() { KC_LOCK_HELD="$1" "/usr/local/sbin/$1-backup" pre-deploy < /dev/null; }
-# The exit code alone: a warning of the house beside it must not count.
-import_check() { local status=0; owner_of "$HOUSE_APP" --owner-import --check > /dev/null || status=$?; echo "$status"; }
+# Word and exit code together: a command ended by a signal may answer 0 and say nothing.
+import_check() {
+  local answer status=0
+  answer="$(owner_of "$HOUSE_APP" --owner-import --check)" || status=$?
+  case "$status $(value_of "$answer" account)" in
+    "0 none") echo none ;;
+    "6 present") echo present ;;
+    *) echo "unclear, exit code $status" ;;
+  esac
+}
 # The word decides, not the exit code.
 house_has() {
   local answer
   answer="$(owner_of "$HOUSE_APP" --owner-handover "$number")" || true
   value_of "$answer" handover
 }
-stays_closed() { die "$1 Nothing was switched; $APP takes no sign-in until the move ends. Run this again when the cause is solved."; }
+readonly way_out="The way out without the house, at a terminal: $APP-owner --move-back --confirm (a new password)."
+stays_closed() { die "$1 Nothing was switched; $APP takes no sign-in until the move ends. Run this again when the cause is solved. $way_out"; }
 open_again() { # <why>
   owner_of "$APP" --move-abort "$number" || stays_closed "$1 $APP did not open its door again."
+  read_move
+  [[ "$state" == none ]] || stays_closed "$1 $APP does not say that its door is open again."
   say "$1 $APP is open again."
 }
 
@@ -89,8 +101,8 @@ ready() {
   [[ "$(value_of "$answer" house-link)" == paired && "$(value_of "$answer" house-answer)" == holds ]] \
     || die "The link of $APP to $HOUSE_APP does not stand; pair them first. Nothing was changed."
   status="$(import_check)"
-  [[ "$status" != 6 ]] || die "$HOUSE_APP has an account already; this move goes into a house without one. Nothing was changed."
-  [[ "$status" == 0 ]] || die "$HOUSE_APP cannot take a sign-in now (--owner-import --check answered $status); nothing was changed."
+  [[ "$status" != present ]] || die "$HOUSE_APP has an account already; this move goes into a house without one. Nothing was changed."
+  [[ "$status" == none ]] || die "$HOUSE_APP cannot take a sign-in now (--owner-import --check: $status); nothing was changed."
 }
 
 # Steps 4 and 4a: what the house says about the number. Returns 1 when the house has not taken it and the app is open again, so a run
@@ -105,8 +117,8 @@ house_holds() { # <why the import failed, or empty>
   esac
   # Received alone is not enough: the house may have been reset since.
   status="$(import_check)"
-  [[ "$status" != 0 ]] || { open_again "$HOUSE_APP has no account."; exit 1; }
-  [[ "$status" == 6 ]] || stays_closed "$HOUSE_APP cannot say that it has the account (--owner-import --check answered $status)."
+  [[ "$status" != none ]] || { open_again "$HOUSE_APP has no account."; exit 1; }
+  [[ "$status" == present ]] || stays_closed "$HOUSE_APP cannot say that it has the account (--owner-import --check: $status)."
 }
 
 write_root_file() {
@@ -117,10 +129,18 @@ write_root_file() {
     || stays_closed "$root_file could not be written."
 }
 commit() {
+  local failed="$HOUSE_APP has the account and $APP takes no sign-in."
+  [[ "$(tr -d '\r' < "$root_file")" == "$number" ]] \
+    || die "$root_file names another handover than the running move, so nothing was switched. $failed Keep the file. $way_out"
   change "switch the sign-in of $APP to $HOUSE_APP"
-  owner_of "$APP" --move-commit "$number" || die "$APP did not switch. $HOUSE_APP has the account and $APP takes no sign-in. Run this again."
+  owner_of "$APP" --move-commit "$number" || die "$APP did not switch. $failed Run this again. $way_out"
+  read_move
+  [[ "$state" == moved ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
 }
 house_backup() {
+  local account
+  account="$(import_check)"
+  [[ "$account" == present ]] || die "$APP has moved its sign-in, but $HOUSE_APP does not say that it has the account (--owner-import --check: $account), so it was not backed up. Without the account in the house, restore the backup of $HOUSE_APP made after the move. $way_out"
   change "back up $HOUSE_APP, which now holds the account"
   backup_of "$HOUSE_APP" \
     || die "The move is done and stays, but the backup of $HOUSE_APP failed: until one succeeds, the account is in no backup made after the move. Solve the cause and run this again."
