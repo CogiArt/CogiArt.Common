@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Setup;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
@@ -42,6 +43,7 @@ internal static class CommandSwitches
     internal static readonly IReadOnlyList<string> Additions =
     [
         KcOwnerCommandLine.ConfirmSwitch,
+        KcOwnerCommandLine.AskHouseSwitch,
         KcPairingCommandLine.ReturnOriginSwitch,
         KcAppTokenCommandLine.AgainSwitch,
         SetupLinkCommand.FileSwitch,
@@ -49,7 +51,12 @@ internal static class CommandSwitches
     ];
 
     /// <summary>A switch that is no command with the check and no addition, with the reason.</summary>
-    internal static readonly IReadOnlyDictionary<string, string> Exceptions = new Dictionary<string, string>(StringComparer.Ordinal);
+    internal static readonly IReadOnlyDictionary<string, string> Exceptions = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [KcKeyRingCheckCommandLine.CheckSwitch] =
+            "It is the check itself: it writes nothing, runs before the app's host and answers instead of refusing: " +
+            "KcKeyRingCheckCommandLineTests.",
+    };
 
     /// <summary>A verb of a checked command that runs without the check, with the reason; it has its own proof and is no case.</summary>
     internal static readonly IReadOnlyDictionary<string, string> VerbExceptions = new Dictionary<string, string>(StringComparer.Ordinal)

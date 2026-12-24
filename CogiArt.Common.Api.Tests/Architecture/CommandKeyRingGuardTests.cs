@@ -18,6 +18,9 @@ public partial class CommandKeyRingGuardTests
     private const string CommandMember = "bool IsRequested(string[]";
     private const string SharedCheckCall = "KcCommandKeyRingCheck.RefusesAsync(";
 
+    // The check itself: read-only, and it runs before the app's host, so there is nothing to refuse.
+    private const string TheCheckItself = "KcKeyRingCheckCommandLine.cs";
+
     private static readonly string[] KnownCommands =
         ["KcAppConnectionCommandLine.cs", "KcAppTokenCommandLine.cs", "KcOwnerCommandLine.cs", "KcPairingCommandLine.cs"];
 
@@ -30,7 +33,8 @@ public partial class CommandKeyRingGuardTests
             .ToList();
 
         KnownCommands.ShouldBeSubsetOf(commands.Select(path => Path.GetFileName(path)!).ToArray());
-        commands.Where(path => !File.ReadAllText(path).Contains(SharedCheckCall, StringComparison.Ordinal))
+        commands.Where(path => Path.GetFileName(path) != TheCheckItself)
+            .Where(path => !File.ReadAllText(path).Contains(SharedCheckCall, StringComparison.Ordinal))
             .Select(RepositoryPaths.Relative)
             .ShouldBeEmpty();
     }
