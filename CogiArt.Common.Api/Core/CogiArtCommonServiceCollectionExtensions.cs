@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink;
@@ -190,6 +191,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<OwnerSecurityNotifier>();
         services.TryAddScoped<ICurrentOwnerId, SingleOwnerId>();
         services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();

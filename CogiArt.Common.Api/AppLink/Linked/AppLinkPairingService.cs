@@ -9,6 +9,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -37,6 +38,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="derivedRows">Their rows, where the sign-in is registered</param>
 /// <param name="emergencyLinks">The emergency links, where the sign-in is registered</param>
 /// <param name="localState">Tells the other apps of this computer that the owner now comes from the house</param>
+/// <param name="notifier">Tells the owner, in an app that takes notices</param>
 public sealed class AppLinkPairingService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -54,7 +56,8 @@ public sealed class AppLinkPairingService(
     ISignInLinkedSessions? derivedSessions = null,
     ISignInLinkedRepository? derivedRows = null,
     IEmergencyLinkRepository? emergencyLinks = null,
-    LocalAppStateFile? localState = null)
+    LocalAppStateFile? localState = null,
+    OwnerSecurityNotifier? notifier = null)
 {
     /// <param name="codeText">The code of the house's pairing offer</param>
     public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
@@ -85,7 +88,8 @@ public sealed class AppLinkPairingService(
         }
 
         var applied = linked is null || await linked.ApplyWithoutConsentAsync(cancellationToken) == AppLinkOutcome.Done;
-        if ((await store.ReadAsync(cancellationToken))?.LinkId != connected.LinkId)
+        var paired = await store.ReadAsync(cancellationToken);
+        if (paired?.LinkId != connected.LinkId)
         {
             return AppLinkPairingOutcome.ChangedMeanwhile;
         }
@@ -97,6 +101,11 @@ public sealed class AppLinkPairingService(
         }
 
         await MarkHouseOwnerAsync();
+        if (notifier is not null)
+        {
+            await notifier.TellAsync(paired.LinkId, OwnerSecurityNoticeKind.ConnectedToHouse, paired.SourceName);
+        }
+
         await AskHouseAsync(cancellationToken);
         logger.LogInformation("Paired with the house by root");
         return AppLinkPairingOutcome.Paired;
