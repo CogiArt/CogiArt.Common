@@ -67,6 +67,35 @@ public class SignInAnswerTests
         read.Remaining.ShouldBe(approval.Remaining);
     }
 
+    [TestCase(SignInResultKind.Alive)]
+    [TestCase(SignInResultKind.Ended)]
+    [TestCase(SignInResultKind.Revoked)]
+    public void A_status_can_carry_the_number_of_the_credentials(SignInResultKind kind)
+    {
+        const long version = (1L << 48) + 7;
+        var context = new SignInAnswerContext(SignInVectors.LinkId, SignInKind.Open, Guid.Empty, null, Number);
+        var plain = kind switch
+        {
+            SignInResultKind.Alive => SignInResult.Alive(),
+            SignInResultKind.Ended => SignInResult.Ended(),
+            _ => SignInResult.Revoked(),
+        };
+
+        var read = Read(SignInAnswerPurpose.Status, context, Sealed(SignInAnswerPurpose.Status, context, plain.WithCredentialVersion(version)));
+
+        read.Kind.ShouldBe(kind);
+        read.CredentialVersion.ShouldBe(version);
+        Read(SignInAnswerPurpose.Status, context, Sealed(SignInAnswerPurpose.Status, context, plain)).CredentialVersion.ShouldBeNull();
+    }
+
+    [Test]
+    public void Only_a_status_carries_the_number_of_the_credentials()
+    {
+        Should.Throw<ArgumentException>(() => Sealed(
+            SignInAnswerPurpose.Approval, Collect(), SignInResult.Alive(SignInVectors.Reference, Hour).WithCredentialVersion(7)));
+        Should.Throw<ArgumentException>(() => Sealed(SignInAnswerPurpose.SignOff, Session(), SignInResult.Ended().WithCredentialVersion(7)));
+    }
+
     [Test]
     public void A_status_without_a_session_reference_carries_only_the_sign_out()
     {

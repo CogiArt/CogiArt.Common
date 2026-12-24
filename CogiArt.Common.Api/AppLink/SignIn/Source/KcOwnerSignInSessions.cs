@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
@@ -65,6 +66,9 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
                 && entry.Method != OwnerAuthMethod.PasswordRecoveryCode && entry.Method != OwnerAuthMethod.Linked
                 && entry.Method != OwnerAuthMethod.EmergencyLink,
             cancellationToken);
+
+    public async Task<long?> CredentialVersionAsync(CancellationToken cancellationToken) =>
+        await context.Set<OwnerAccount>().AsNoTracking().Select(owner => (long?)owner.CredentialVersion).FirstOrDefaultAsync(cancellationToken);
 
     public async Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>
         (await context.Set<SignInSignOutMark>().AsNoTracking().FirstOrDefaultAsync(cancellationToken))?.OccurredUtc;

@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Core.Tokens;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -49,6 +50,15 @@ public static class SignInLinkedEndpoints
         if (!options.AppLink.SignInOnlyEnabled)
         {
             throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
+        }
+
+        using (var scope = endpoints.ServiceProvider.CreateScope())
+        {
+            if (!scope.ServiceProvider.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IOwnerSecurityNotices))
+                && scope.ServiceProvider.GetRequiredService<ISignInAppSessions>().ReportsHouseChanges)
+            {
+                throw new InvalidOperationException(KcAppLinkOptions.ReportsWithoutNoticesMessage);
+            }
         }
 
         MapFreshStart(endpoints, configure);

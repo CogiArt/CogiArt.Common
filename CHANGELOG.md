@@ -4,6 +4,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **An app with sessions of its own learns that the access at the house changed.** The house names the number of the owner's credentials
+  (`OwnerAccount.CredentialVersion`) in its sealed status answer, to an app that asks for it, also with "ended" and "revoked". Another
+  number than the last one of this link ends the derived sessions of the app, never an own one; the first number of a link ends nothing.
+  With `ISignInAppSessions.ReportsHouseChanges` (new, default false; needs `IOwnerSecurityNotices`, else the start fails) the app also asks
+  in the background, at the start and every five minutes, without naming a session, and its owner is told: `HouseCredentialsChanged`
+  (password, authenticator or recovery codes changed, or signed out everywhere; it is not known which: name all four),
+  `HouseUnreachable` (no answer for about an hour) and `HouseReachableAgain`. A notice counts as taken when `NoticeAsync` returned;
+  after a failure or 5 seconds it comes again with the next question and the same id. An older house names no number and an older app does
+  not ask for it: nothing changes for them. **Apps with `AppLink.SignInOnlyEnabled`: add a migration** (seven nullable columns in
+  `app_sign_in_own_sign_out`: `credential_version`, `house_name`, `change_notice_id`, `change_notice_utc`, `silent_utc`,
+  `silent_notice_id`, `back_notice_id`). No migration for the others. A source with sessions of its own can name a number with
+  `ISignInSourceSessions.CredentialVersionAsync`. Breaking for an app that implements `ISignInLinkedSessions` or
+  `ISignInOwnSignOutRepository` itself (new members).
+- **Security notices: several moved AI addresses share one time limit.** They are handed over one after the other within 5 seconds in
+  all, so a slow app does not hold up a disconnection. `OwnerSecurityNotifier.TellAsync` returns whether the app took the notice.
 - **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
   `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
   authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
@@ -46,11 +61,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   show the step when the answer asks for it and then send the same change again, as do the access tokens, the pairing code and
   the other writes of the tool connections (`kc-step-up-again`). New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
 - **Security notices to the owner.** An app that registers `IOwnerSecurityNotices` is told when an app connected to it, when root connected
-  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. These three events
-  and no other change of the access. The name can come from the app that connects and may be an address: show it in quotation marks and
+  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. At first only these three
+  events; the ones of the house are named above. The name can come from the app that connects and may be an address: show it in quotation marks and
   never as a link. The library calls it once the change is stored, in a scope of its own; a failure, or an app that takes longer than 5
   seconds, is logged and changes nothing. Without an
-  implementation nothing happens and the sign-in log says it as before. No migration in the library; the app keeps its open notices.
+  implementation nothing is told: the sign-in log names a connected app and a moved address as before, but not the connection root made. No migration in the library; the app keeps its open notices.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at

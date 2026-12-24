@@ -46,6 +46,13 @@ public sealed class LibrarySignInSessions(
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
         (await owners.FindAsync(cancellationToken))?.CredentialVersion.ToString(CultureInfo.InvariantCulture);
 
+    // Here "signed out everywhere" and the end of the source's session do it all.
+    public bool FollowsCredentials => false;
+
+    public Task<long?> CredentialVersionAsync(Guid linkId) => Task.FromResult<long?>(null);
+
+    public Task FollowCredentialsAsync(SignInActiveLink link, long? known, long version) => Task.CompletedTask;
+
     public bool AcceptsRestricted => true;
 
     // The session of an emergency link does not count: the sign-in at the house takes its place.

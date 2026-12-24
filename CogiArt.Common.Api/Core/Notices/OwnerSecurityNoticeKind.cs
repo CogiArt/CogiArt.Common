@@ -13,4 +13,16 @@ public enum OwnerSecurityNoticeKind
 
     /// <summary>At the linked app: the source moved an AI service to another address. The name is the one of the service.</summary>
     AiAddressChanged = 2,
+
+    /// <summary>
+    /// At a linked app with sessions of its own: at the source the password, the authenticator or the recovery codes were changed, or
+    /// the owner signed out everywhere; it is not known which. The name is the one of the source.
+    /// </summary>
+    HouseCredentialsChanged = 3,
+
+    /// <summary>At a linked app with sessions of its own: the source has not answered for about an hour. The name is the one of the source.</summary>
+    HouseUnreachable = 4,
+
+    /// <summary>At a linked app with sessions of its own: the source answers again. The name is the one of the source.</summary>
+    HouseReachableAgain = 5,
 }

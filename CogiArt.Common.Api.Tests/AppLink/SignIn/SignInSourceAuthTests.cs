@@ -11,6 +11,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
@@ -74,6 +75,39 @@ public sealed class SignInSourceAuthTests
 
         using var after = await _host.GetAsync("/api/session/events", _cookie);
         after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task The_number_of_the_credentials_travels_on_wish_only_also_with_ended_and_revoked()
+    {
+        var before = await CredentialVersionAsync();
+        (await _link.StatusAsync(Guid.NewGuid())).CredentialVersion.ShouldBeNull();
+        (await _link.StatusAsync(Guid.NewGuid(), wantsCredentialVersion: true)).CredentialVersion.ShouldBe(before);
+
+        using var changed = await _host.PostAsync(
+            "/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "another long password" }, _cookie);
+        changed.IsSuccessStatusCode.ShouldBeTrue(changed.StatusCode.ToString());
+
+        (await _link.StatusAsync(Guid.NewGuid(), wantsCredentialVersion: true)).CredentialVersion.ShouldBe(before + 1);
+        var ended = await _link.StatusAsync(Guid.NewGuid(), SignInSessionReference.Create(), wantsCredentialVersion: true);
+        ended.Kind.ShouldBe(SignInResultKind.Ended);
+        ended.CredentialVersion.ShouldBe(before + 1);
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<AppLinkClient>()
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked));
+        }
+
+        var revoked = await _link.StatusAsync(Guid.NewGuid(), wantsCredentialVersion: true);
+        revoked.Kind.ShouldBe(SignInResultKind.Revoked);
+        revoked.CredentialVersion.ShouldBe(before + 1);
+    }
+
+    private async Task<long> CredentialVersionAsync()
+    {
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<OwnerAccount>()
+            .AsNoTracking().SingleAsync()).CredentialVersion;
     }
 
     [Test]

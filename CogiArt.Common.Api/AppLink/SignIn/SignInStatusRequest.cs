@@ -28,4 +28,10 @@ public sealed class SignInStatusRequest
 
     /// <summary>The app was really used since the last question, which counts at the source as a use of its session.</summary>
     public bool Used { get; init; }
+
+    /// <summary>
+    /// The app wants <see cref="SignInResult.CredentialVersion"/> in the answer. Only on this wish, because an older app refuses an
+    /// answer with a member it does not know; an older source ignores the wish.
+    /// </summary>
+    public bool WantsCredentialVersion { get; set; }
 }

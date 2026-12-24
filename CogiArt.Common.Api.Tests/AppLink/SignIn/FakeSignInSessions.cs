@@ -37,6 +37,10 @@ internal sealed class FakeSignInSessions : ISignInSourceSessions
         return Task.CompletedTask;
     }
 
+    internal long? CredentialVersion { get; set; }
+
+    public Task<long?> CredentialVersionAsync(CancellationToken cancellationToken) => Task.FromResult(CredentialVersion);
+
     internal bool SignedInNormally { get; set; }
 
     public Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>

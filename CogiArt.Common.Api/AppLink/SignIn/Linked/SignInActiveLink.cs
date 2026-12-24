@@ -7,6 +7,9 @@ public sealed class SignInActiveLink
 {
     public required Guid LinkId { get; init; }
 
+    /// <summary>The name the source gave itself.</summary>
+    public string Name { get; init; } = string.Empty;
+
     public required string Address { get; init; }
 
     public required string Token { get; init; }

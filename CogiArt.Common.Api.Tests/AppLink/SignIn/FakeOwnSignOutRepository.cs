@@ -15,7 +15,11 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
 
     public Task StartAsync(Guid linkId, DateTime appliedUtc)
     {
-        _state = new SignInOwnSignOutState { LinkId = linkId, AppliedUtc = appliedUtc };
+        _state = new SignInOwnSignOutState
+        {
+            LinkId = linkId, AppliedUtc = appliedUtc, HouseName = _state?.HouseName, ChangeNoticeId = _state?.ChangeNoticeId,
+            ChangeNoticeUtc = _state?.ChangeNoticeUtc,
+        };
         return Task.CompletedTask;
     }
 
@@ -26,10 +30,43 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
             return Task.FromResult(false);
         }
 
-        _state = Copy(next);
+        _state.AppliedUtc = next.AppliedUtc;
+        _state.OwnEndedUtc = next.OwnEndedUtc;
+        _state.KeptUtc = next.KeptUtc;
         return Task.FromResult(true);
     }
 
+    public Task<bool> TryFollowCredentialsAsync(Guid linkId, long? expected, long version, SignInHouseChange? notice)
+    {
+        if (_state is null || _state.LinkId != linkId || _state.CredentialVersion != expected)
+        {
+            return Task.FromResult(false);
+        }
+
+        _state.CredentialVersion = version;
+        if (notice is not null)
+        {
+            _state.HouseName = notice.HouseName;
+            _state.ChangeNoticeId = notice.NoticeId;
+            _state.ChangeNoticeUtc = notice.OccurredUtc;
+        }
+
+        return Task.FromResult(true);
+    }
+
+    public Task MarkSilentAsync(Guid linkId, string houseName, DateTime sinceUtc) => throw new NotSupportedException();
+
+    public Task ChangeToldAsync(Guid noticeId) => throw new NotSupportedException();
+
+    public Task SilenceToldAsync(Guid noticeId) => throw new NotSupportedException();
+
+    public Task BackToldAsync(Guid noticeId) => throw new NotSupportedException();
+
     private static SignInOwnSignOutState Copy(SignInOwnSignOutState state) =>
-        new() { LinkId = state.LinkId, AppliedUtc = state.AppliedUtc, OwnEndedUtc = state.OwnEndedUtc, KeptUtc = state.KeptUtc };
+        new()
+        {
+            LinkId = state.LinkId, AppliedUtc = state.AppliedUtc, OwnEndedUtc = state.OwnEndedUtc, KeptUtc = state.KeptUtc,
+            CredentialVersion = state.CredentialVersion, HouseName = state.HouseName, ChangeNoticeId = state.ChangeNoticeId,
+            ChangeNoticeUtc = state.ChangeNoticeUtc,
+        };
 }

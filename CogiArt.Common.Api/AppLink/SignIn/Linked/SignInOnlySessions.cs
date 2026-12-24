@@ -97,6 +97,37 @@ public sealed class SignInOnlySessions(
         }
     }
 
+    public bool FollowsCredentials => true;
+
+    public async Task<long?> CredentialVersionAsync(Guid linkId) =>
+        await signOuts.ReadAsync() is { } state && state.LinkId == linkId ? state.CredentialVersion : null;
+
+    public async Task FollowCredentialsAsync(SignInActiveLink link, long? known, long version)
+    {
+        if (version == known)
+        {
+            return;
+        }
+
+        if (known is null)
+        {
+            // The first number of a link says nothing about a change.
+            await signOuts.TryFollowCredentialsAsync(link.LinkId, null, version, null);
+            return;
+        }
+
+        if (await CredentialVersionAsync(link.LinkId) != known)
+        {
+            return;
+        }
+
+        // The sessions first: when the write is lost, the next answer does both again.
+        var now = Now();
+        await app.EndDerivedOpenedUntilAsync(now);
+        await signOuts.TryFollowCredentialsAsync(
+            link.LinkId, known, version, app.ReportsHouseChanges ? new SignInHouseChange(Guid.NewGuid(), link.Name, now) : null);
+    }
+
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
     public Task<string?> OwnerStampAsync(CancellationToken cancellationToken) => app.OwnerStampAsync(cancellationToken);

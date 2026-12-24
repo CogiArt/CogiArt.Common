@@ -70,8 +70,9 @@ public sealed class SignInLinkedService(
             return Refused(SignInStartReasons.SignOutPending);
         }
 
-        var call = await source.StatusAsync(
+        var call = await keeper.AskAsync(
             link,
+            null,
             new SignInStatusRequest
             {
                 // The question of a sign-in names no attempt; the one of a proof announces its own.
@@ -79,7 +80,6 @@ public sealed class SignInLinkedService(
                 VerifierHash = kind == SignInKind.Fresh ? verifier.Hash() : null,
             },
             kind);
-        await keeper.ApplyAsync(link.LinkId, null, call);
         if (call.TokenRefused || call.Result.Kind == SignInResultKind.Revoked)
         {
             return Refused(call.TokenRefused ? SignInStartReasons.NotLinked : SignInStartReasons.LinkEnded);

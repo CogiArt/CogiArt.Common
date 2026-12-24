@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.Core.Notices;
 using Microsoft.AspNetCore.Http;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
@@ -89,6 +90,13 @@ public interface ISignInAppSessions
     /// such day; the app writes it to its log and says it to the owner.
     /// </summary>
     Task OwnSessionsKeptAsync(DateTime signalUtc);
+
+    /// <summary>
+    /// True when the app tells its owner about the source: the password, the authenticator or the recovery codes there were changed or
+    /// the owner signed out everywhere, the source cannot be reached, it can be reached again. The library then asks the source at the start and every
+    /// five minutes and hands the notices to the app's <see cref="IOwnerSecurityNotices"/>, which has to be registered.
+    /// </summary>
+    bool ReportsHouseChanges => false;
 
     /// <summary>
     /// True when the app holds the session of an emergency link (rule 8) and implements every member below. An app that leaves this false
