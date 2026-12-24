@@ -8,6 +8,8 @@ import { KC_NOTIFIER, KcShellBridgeService, KcShellNoticeService } from '../../c
 import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
 import { KcSectionsConfig } from '../app-sections/kc-sections-config.interface';
+import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
+import { KC_SHELL_LISTEN_DELAY_MS } from '../../core/shell/kc-shell-bridge.constants';
 import { KcSectionJumpService } from '../app-sections/kc-section-jump.service';
 import { KcItemJumpService } from './kc-item-jump.service';
 
@@ -20,8 +22,8 @@ describe('KcItemJumpService', () => {
   let notified: string[];
   const signedIn = signal(true);
 
-  const create = async (openItem: unknown = true, config: KcSectionsConfig = {}, at = '/notes', openItemFromPanel?: unknown): Promise<KcItemJumpService> => {
-    shell = fakeShell(2, true, undefined, undefined, undefined, undefined, openItem, openItemFromPanel);
+  const create = async (openItem: unknown = true, config: KcSectionsConfig = {}, at = '/notes', openItemFromPanel?: unknown, appearance?: unknown): Promise<KcItemJumpService> => {
+    shell = fakeShell(2, true, undefined, appearance, undefined, undefined, openItem, openItemFromPanel);
     notified = [];
     signedIn.set(true);
     TestBed.configureTestingModule({
@@ -170,8 +172,8 @@ describe('KcItemJumpService', () => {
   });
 
   describe('in the chat panel', () => {
-    const inPanel = async (openItem: unknown, openItemFromPanel: unknown): Promise<KcItemJumpService> => {
-      const service = await create(openItem, {}, '/panel', openItemFromPanel);
+    const inPanel = async (openItem: unknown, openItemFromPanel: unknown, appearance?: unknown): Promise<KcItemJumpService> => {
+      const service = await create(openItem, {}, '/panel', openItemFromPanel, appearance);
       (shell.view['location'] as { pathname: string }).pathname = '/panel';
       return service;
     };
@@ -210,6 +212,87 @@ describe('KcItemJumpService', () => {
       expect(notified).toEqual([]);
       service.jump('listen', OTHER);
       expect(notice.text()).toBeNull();
+    });
+  });
+
+  describe('in the chat panel, around a jump', () => {
+    const asked = `/__shell/open?role=listen&page=item&item=${ITEM}`;
+    const notFront = { kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'not-front' };
+    let clock = 0;
+
+    const jumped = async (appearance?: unknown): Promise<KcItemJumpService> => {
+      const service = await create(true, {}, '/panel', true, appearance);
+      (shell.view['location'] as { pathname: string }).pathname = '/panel';
+      service.jump('listen', ITEM);
+      await vi.waitFor(() => expect(shell.navigations).toContain(asked), { timeout: 3000 });
+      return service;
+    };
+    const visibility = (state: DocumentVisibilityState): void => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const sent = (): number => shell.navigations.filter((path) => path === asked).length;
+    const settleListen = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, KC_SHELL_LISTEN_DELAY_MS * 2));
+
+    beforeEach(() => {
+      clock = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('asks once for two clicks and again after a moment', async () => {
+      const service = await create(true, {}, '/panel', true);
+      (shell.view['location'] as { pathname: string }).pathname = '/panel';
+
+      expect(service.jump('listen', ITEM)).toBe(true);
+      expect(service.jump('listen', ITEM)).toBe(true);
+      await vi.waitFor(() => expect(sent()).toBe(1), { timeout: 3000 });
+      await settleListen();
+      expect(sent()).toBe(1);
+
+      clock = 60_000;
+      service.jump('listen', ITEM);
+      await vi.waitFor(() => expect(sent()).toBe(2), { timeout: 3000 });
+    });
+
+    it('asks again at once after a failed jump', async () => {
+      const service = await jumped();
+      shell.post({ ...notFront, reason: 'unavailable' });
+
+      service.jump('listen', ITEM);
+
+      await vi.waitFor(() => expect(sent()).toBe(2), { timeout: 3000 });
+    });
+
+    it('passes over not-front while the page is hidden, the answer to a second click', async () => {
+      await jumped();
+      visibility('hidden');
+
+      shell.post(notFront);
+
+      expect(TestBed.inject(KcShellNoticeService).text()).toBeNull();
+    });
+
+    it('says not-front while the page is shown, and drops it once the page is hidden', async () => {
+      await jumped();
+      const notice = TestBed.inject(KcShellNoticeService);
+
+      shell.post(notFront);
+      expect(notice.text()).toBe('frame.item-jump-failed');
+      visibility('visible');
+      expect(notice.text()).toBe('frame.item-jump-failed');
+      visibility('hidden');
+
+      expect(notice.text()).toBeNull();
+    });
+
+    it('never sends the appearance, also from a panel without the panel frame', async () => {
+      await jumped(true);
+
+      TestBed.inject(KcShellAppearanceService).report('dark', 'de');
+      await settleListen();
+
+      expect(shell.navigations.filter((path) => path.startsWith('/__shell/appearance'))).toEqual([]);
     });
   });
 

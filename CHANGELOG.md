@@ -6,8 +6,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Frame: a jump to one entry from the chat panel.** On the page `/panel`, `KcItemJumpService.offered()` now asks for the marker
   property `openItemFromPanel` (`openItem` alone offers nothing there, so a panel with an older client shows no jump). To offer
-  one, the panel renders its command only when `offered()` and calls `jump(role, item)`, as in the main window; nothing to wire.
-  A failed jump is shown by `kc-panel-frame`; a panel without that frame reads `KcShellNoticeService.text`.
+  one, the panel renders its command only when `offered()` and calls `jump(role, item)`, as in the main window.
+  With `kc-panel-frame` there is nothing else to wire: the frame shows a failed jump. A panel without that frame shows
+  `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
+  empties it at the next jump and when the page is hidden.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and
