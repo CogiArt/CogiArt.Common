@@ -1,15 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.RegularExpressions;
+using CogiArt.Common.Api.Tests.Hosting;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Architecture;
 
 /// <summary>
 /// Every command of the app's command line passes the shared key ring check: a library source file named <c>…CommandLine.cs</c>, or
-/// one that answers <c>IsRequested(string[])</c>, calls it.
+/// one that answers <c>IsRequested(string[])</c>, calls it. A call somewhere in a file does not show that every switch passes it, so
+/// every switch of the library is listed in <see cref="CommandSwitches"/>, where each command is also run.
 /// </summary>
 [TestFixture]
-public class CommandKeyRingGuardTests
+public partial class CommandKeyRingGuardTests
 {
     private const string CommandFileSuffix = "CommandLine.cs";
     private const string CommandMember = "bool IsRequested(string[]";
@@ -31,4 +34,25 @@ public class CommandKeyRingGuardTests
             .Select(RepositoryPaths.Relative)
             .ShouldBeEmpty();
     }
+
+    [Test]
+    public void Every_switch_of_the_library_is_in_exactly_one_list()
+    {
+        var inSources = RepositoryPaths.LibrarySourceFiles()
+            .SelectMany(path => SwitchLiteral().Matches(File.ReadAllText(path)).Select(match => match.Groups[1].Value))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var listed = CommandSwitches.CheckedSwitches
+            .Concat(CommandSwitches.Additions)
+            .Concat(CommandSwitches.Exceptions.Keys)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        listed.ShouldBe(inSources);
+        CommandSwitches.Exceptions.Values.ShouldAllBe(reason => !string.IsNullOrWhiteSpace(reason));
+    }
+
+    [GeneratedRegex("\"(--[a-z][a-z0-9-]*)\"")]
+    private static partial Regex SwitchLiteral();
 }
