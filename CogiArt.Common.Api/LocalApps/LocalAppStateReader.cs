@@ -32,7 +32,7 @@ internal static class LocalAppStateReader
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return new LocalAppFinding(folder, HasOwner: false);
+                return new LocalAppFinding(null, HasOwner: false);
             }
         }
 

@@ -2542,8 +2542,28 @@ origin stands in). One line joins the two sides:
   the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
-- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
-  sides (`set -o pipefail`, `PIPESTATUS`).
+- The offer also names itself in the pipe (`cogiart-pairing-offer:<id>`, no secret; the app skips the line).
+  `house --withdraw-pairing <id>` takes this one offer back: an unused code goes, a connection made with it ends. Every other connection
+  stays. It answers 0 also when there is nothing left to take back.
+- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in, 9 this app has no such
+  side. In a pipe look at both sides (`set -o pipefail`, `PIPESTATUS`).
+
+**Pairing from an installer on a PC (`tools/CogiArt.Common.PairTool`, program `cogiart-pair`).** The tool runs both commands itself and
+hands the code over in memory: no shell, no file, and no code on a command line, on the screen or in a log.
+
+`cogiart-pair --name <app> --return-origin <origin> [--house-folder <folder>] [--app-folder <folder>] --house <program> [arguments] --app <program> [arguments]`
+
+- Everything after a program belongs to it and stands before the switch of the pairing, so a side can also be `dotnet app.dll` or a
+  program that runs the command under another account. The tool assumes nothing about accounts; both programs inherit its environment.
+- A program runs in the folder it lies in, where it finds its settings; one without a full path needs its folder option.
+- The house must be running. The app gets the code only after the house's command ended with 0. Only exit codes decide.
+- Unless the app ends with 0, also when it takes too long or the run is stopped, the tool takes the offer back, so the house keeps no
+  connection the app does not use. An earlier connection stays when the app had not used the code yet; afterwards it has ended, and the app
+  has to be paired again.
+- Exit codes: 0 paired; 1, 2, 4, 5 and 9 as above, from the side that refused; 3 a program could not be started; 6 the offer could
+  not be taken back, pair again; 7 a program did not end in time or the run was stopped. 5 also means a house whose version does not
+  name its offer.
+- Not covered: when the tool itself is ended by force, nothing takes the offer back. The next pairing of that app ends what is left.
 
 **Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
 `run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok
