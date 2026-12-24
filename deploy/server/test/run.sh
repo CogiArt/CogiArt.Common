@@ -184,6 +184,15 @@ sed -i '/^not a name$/d' /etc/kcbeta/same-server-names
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcbeta'")" 7 "the connection limit of the role"
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcalpha'")" -1 "no limit where none is asked for"
 
+step "a path moves from blocked to same-server by another run of setup, as an installed app is upgraded"
+mkdir "$out/moved"
+cp "$here/test.env.example" "$out/moved/"
+sed -e 's|^BLOCKED_PATHS=.*|BLOCKED_PATHS=/mcp /local|' -e 's|^SAME_SERVER_PATHS=.*|SAME_SERVER_PATHS=|' "$here/kcbeta.conf" > "$out/moved/app.conf"
+bash "$scripts/setup.sh" "$out/moved/app.conf" kcbeta.local > "$out/moved.log" 2>&1 || fail "setup with the path blocked"
+expect "$(web kcbeta /local)" 403 "the path while it is blocked"
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/moved-back.log" 2>&1 || fail "setup with the path for this server"
+expect "$(web kcbeta /local)" 200 "the path after the move"
+
 step "separation"
 ! runuser -u kcalpha -- psql -X -d kcbeta -c 'SELECT 1' >/dev/null 2>&1 || fail "one app opens the other's database"
 ! runuser -u kcalpha -- curl -fs --unix-socket /run/kcbeta/api.sock http://x/health >/dev/null 2>&1 || fail "one app opens the other's socket"
@@ -289,7 +298,7 @@ cp "$here/test.env.example" "$out/gamma/"
 ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.local || fail "setup took over foreign names"
 expect "$(foreign)" "$before" "foreign unit and database"
 ! id kcepsilon >/dev/null 2>&1 || fail "setup created a user beside foreign things"
-for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots; do
+for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots SAME_SERVER_PATHS=/MCP DB_CONNECTION_LIMIT=0; do
   { grep -v "^${line%%=*}=" "$here/kcbeta.conf" | sed -e 's/^APP=kcbeta$/APP=kcdelta/'; echo "$line"; } > "$out/gamma/app.conf"
   ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.local --check || fail "accepted: $line"
 done

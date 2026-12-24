@@ -1184,6 +1184,7 @@ builder.Services.AddCogiArtCommon<AppDbContext>(o =>
     o.Mcp.ServerInstructions = "...";           // optional
     // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
     // o.Mcp.OriginMode = McpOriginMode.AllowList; o.Mcp.AllowedOrigins = ["https://..."];
+    // o.Mcp.ServerAccess = McpServerAccess.ThisMachine;  // server mode: AsRouted (default), Closed, or only programs of this server
 });
 builder.Services.AddCogiArtCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
