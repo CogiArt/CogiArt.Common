@@ -45,10 +45,26 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public bool HasOwnDoor { get; set; } = true;
 
-    /// <summary>What the door really does, apart from what is declared.</summary>
-    internal bool? DoorOpens { get; set; }
+    /// <summary>What a way does despite a mark, or refuses despite none: the broken cases of the contract.</summary>
+    internal (SignInOwnWay Way, bool Setting, bool Row)? OpenDespite { get; set; }
 
-    public Task<bool> OwnSignInIsAcceptedAsync() => Task.FromResult(DoorOpens ?? HasOwnDoor);
+    internal SignInOwnWay? ShutWithoutMarks { get; set; }
+
+    private (bool Setting, bool Row) _marks;
+
+    public Task SetHouseMarksAsync(bool setting, bool row)
+    {
+        _marks = (setting, row);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> OwnDoorAcceptsAsync(SignInOwnWay way)
+    {
+        var marked = _marks.Setting || _marks.Row;
+        var accepted = !marked ? ShutWithoutMarks != way
+            : HasOwnDoor || OpenDespite == (way, _marks.Setting, _marks.Row);
+        return Task.FromResult(accepted);
+    }
 
     internal bool ForgetsTheRestriction { get; set; }
 

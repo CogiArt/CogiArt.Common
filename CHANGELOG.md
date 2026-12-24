@@ -47,7 +47,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
   member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
 - **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members
-  `HasOwnDoor` and `OwnSignInIsAcceptedAsync`, both without a default,; with `HasOwnDoor` false the contract demands that a sign-in of the app's own is refused.
+  `HasOwnDoor`, `SetHouseMarksAsync` and `OwnDoorAcceptsAsync`, all without a default; with `HasOwnDoor` false the contract takes every way (sign-in,
+  proof, recovery code, setup) with the same credential: accepted without a mark of the house, refused with each mark and both.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and

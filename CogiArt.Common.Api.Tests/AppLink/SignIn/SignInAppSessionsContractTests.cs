@@ -45,11 +45,20 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresDerivedUntil = true), SignInAppSessionsContract.DerivedEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresOwnUntil = true), SignInAppSessionsContract.OwnEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.BrakeHoldsOwnToo = true), SignInAppSessionsContract.BrakeHoldsOwn },
-        new object[] { (Action<FakeAppSessions>)(app => app.DoorOpens = false), SignInAppSessionsContract.OwnDoorShut },
         new object[]
         {
-            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.DoorOpens) = (false, true)),
-            SignInAppSessionsContract.OwnDoorOpen,
+            (Action<FakeAppSessions>)(app => app.ShutWithoutMarks = SignInOwnWay.SignIn),
+            SignInAppSessionsContract.OwnDoorShut + " (SignIn)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.OpenDespite) = (false, (SignInOwnWay.RecoveryCode, false, true))),
+            SignInAppSessionsContract.OwnDoorOpen + " (RecoveryCode, setting False, row True)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.OpenDespite) = (false, (SignInOwnWay.Setup, true, false))),
+            SignInAppSessionsContract.OwnDoorOpen + " (Setup, setting True, row False)",
         },
         new object[]
         {
