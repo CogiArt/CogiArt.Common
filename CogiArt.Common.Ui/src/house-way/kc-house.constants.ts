@@ -5,12 +5,16 @@
  * @param KC_HOUSE_PAGE_PATH - The page of the house that answers a request
  * @param KC_HOUSE_RETURN_PATH - The page of every app the answer comes back to
  * @param KcHouseRoutes - The routes of the house below its API base
+ * @param KC_HOUSE_REQUEST_MS - How long a taken request can be answered
  */
+import { KcLinkedSignInRoutes } from '../auth/linked-sign-in/kc-linked-sign-in.constants';
+
 export const KC_HOUSE_PAGE_PATH = '/allow';
 export const KC_HOUSE_RETURN_PATH = '/from-house';
+export const KC_HOUSE_REQUEST_MS = 300_000;
 
 export const KcHouseRoutes = {
-  APPROVE: '/app-link/sign-in/approve',
+  APPROVE: KcLinkedSignInRoutes.APPROVE,
   APPROVE_FRESH: '/app-link/sign-in/approve-fresh',
   REFUSE: '/app-link/sign-in/refuse',
 } as const;

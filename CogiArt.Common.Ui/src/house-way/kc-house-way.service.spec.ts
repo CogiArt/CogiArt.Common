@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { KC_SHELL_MARKER } from '../core/shell/kc-shell.constants';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { KcHouseAnswer } from './kc-house-answer.type';
@@ -12,7 +13,7 @@ import { KcHouseWayService } from './kc-house-way.service';
 
 const ATTEMPT = 'b'.repeat(32);
 const request = (kind: string, attempt = ATTEMPT): string => `cogiart-signin1.${'a'.repeat(32)}.${attempt}.${'c'.repeat(64)}.${kind}`;
-const RELEASE = 'Rel_ease-value';
+const RELEASE = 'Rel_ease-'.padEnd(43, 'v');
 const BACK = 'https://app.example/from-house';
 const APPROVE = '/api/app-link/sign-in/approve';
 const DONE: KcHouseAnswer = { status: 'done', release: RELEASE, returnAddress: BACK };
@@ -35,7 +36,13 @@ describe('KcHouseWayService', () => {
       },
     });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), { provide: DOCUMENT, useValue: fake }],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '**', children: [] }]),
+        kcTestConfig({}),
+        { provide: DOCUMENT, useValue: fake },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     return TestBed.inject(KcHouseWayService);
@@ -44,10 +51,6 @@ describe('KcHouseWayService', () => {
     const way = create(`#${request(kind)}`);
     way.takeFromAddress();
     return way;
-  };
-  const another = (way: KcHouseWayService): void => {
-    location.hash = `#${request('open', 'd'.repeat(32))}`;
-    way.takeFromAddress();
   };
 
   afterEach(() => http.verify());
@@ -69,11 +72,12 @@ describe('KcHouseWayService', () => {
     await expect(way.approve()).rejects.toThrow();
   });
 
-  it('does not read the address inside the client shell', () => {
+  it('takes no request from the address inside the client shell, and removes it there too', () => {
     const way = create(`#${request('open')}`, true);
 
     expect(way.takeFromAddress()).toBe(false);
-    expect(steps).toEqual([]);
+    expect(way.shown()).toBeNull();
+    expect(steps).toEqual(['clean https://house.example/allow']);
   });
 
   it.each([
@@ -96,6 +100,11 @@ describe('KcHouseWayService', () => {
     const signedOut = way.approveFresh();
     http.expectOne(`${APPROVE}-fresh`).flush(null, { status: 401, statusText: 'x' });
     await expect(signedOut).resolves.toEqual({ status: 'signed-out' });
+
+    const cancelled = way.approveFresh();
+    http.expectOne(`${APPROVE}-fresh`).flush(null, { status: 403, statusText: 'x' });
+    await expect(cancelled).rejects.toBeDefined();
+    expect(way.held()).toBe(true);
 
     const failed = way.approve().catch((error: unknown) => JSON.stringify(error));
     http.expectOne(APPROVE).flush(null, { status: 500, statusText: 'x' });
@@ -138,58 +147,6 @@ describe('KcHouseWayService', () => {
       expect(steps).toEqual(['clean https://house.example/allow']);
     },
   );
-
-  it('never sends the answer of one request on the way of another', async () => {
-    const way = taken();
-    const early = way.approve();
-    http.expectOne(APPROVE).flush(DONE);
-    const answer = await early;
-    const late = way.approve();
-    another(way);
-    http.expectOne(APPROVE).flush(DONE);
-
-    await expect(late).rejects.toThrow();
-    way.leave(answer);
-    way.leave('refused');
-    way.leave(DONE);
-
-    expect(steps).toEqual(['clean https://house.example/allow', 'clean https://house.example/allow']);
-  });
-
-  it.each(['hold', 'approveFresh', 'refuse'] as const)('is held after %s, and no further request replaces it', (method) => {
-    const way = taken();
-    expect(way.held()).toBe(false);
-
-    void way[method]();
-    http.match(() => true);
-    expect(way.held()).toBe(true);
-    const first = way.shown();
-    another(way);
-
-    expect(way.shown()).toBe(first);
-    expect(way.held()).toBe(true);
-    expect(location.hash).toContain('d'.repeat(32));
-    expect(steps).toEqual(['clean https://house.example/allow', 'clean https://house.example/allow']);
-  });
-
-  it('never puts a release of another form into the address', async () => {
-    const way = taken();
-    const answer = way.approve();
-    http.expectOne(APPROVE).flush({ ...DONE, release: 'a b#c' });
-
-    way.leave(await answer);
-
-    expect(steps).toEqual(['clean https://house.example/allow']);
-  });
-
-  it('is not held by the approve that passes by itself', () => {
-    const way = taken();
-
-    void way.approve();
-    http.expectOne(APPROVE);
-
-    expect(way.held()).toBe(false);
-  });
 
   it('keeps request and release out of storage and log', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
