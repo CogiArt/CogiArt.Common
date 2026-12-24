@@ -51,6 +51,10 @@ partners.
   `deploy/server/README.md`. A pairing command of a side the app does not have now ends with exit code 9 (before 1), which the
   restore does not count as a failure.
   An app guards the entry with a test on `KcReleaseCommandList.Problems`.
+- **Sign-in at the house in a plain browser, the app's side.** The sign-in card shows a button that leads to the house (in the client
+  shell without the sign-in relay: the text to update the client). **An app that signs in at the house adds the route `from-house` with
+  `KcHouseReturnComponent` (`src/house-return`)**, without a guard or resolver and exempt from any move of signed-out pages to the
+  sign-in. It needs the server routes of the same way; take it only together with them.
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no
