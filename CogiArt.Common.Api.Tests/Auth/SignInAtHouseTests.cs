@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.McpClient.Store;
 using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
@@ -156,11 +157,55 @@ public sealed class SignInAtHouseTests
         // Refuses on its own: no password, no setup and no setup code at the house.
         "POST api/session/login", "POST api/session/logout", "POST api/session/setup", "POST api/session/setup/authenticator",
         "POST api/session/setup/code",
-        // Asks for no fresh sign-in in any app: names, checks and the policy of one tool.
+        // Asks for no fresh sign-in in any app: names and checks.
         "POST api/mcp-client/connections/{connectionId:guid}/test",
         "POST api/mcp-client/connections/{connectionId:guid}/tools/refresh", "PUT api/devices/{deviceId:guid}",
+        // Only partly open: refused for the bodies that loosen something, see The_partly_open_routes_refuse_what_loosens.
         "PUT api/mcp-client/connections/{connectionId:guid}", "PUT api/mcp-client/tools/{toolId:guid}/policy",
     ];
+
+    // Areas this host does not map, so their writing routes are not listed above: LLM providers and models, the app link, the
+    // sign-in right, speech and the profile.
+
+    [Test]
+    public async Task The_partly_open_routes_refuse_what_loosens()
+    {
+        string cookie;
+        await using (var before = await AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(common: Areas))
+        {
+            cookie = await before.SetUpOwnerAsync();
+        }
+
+        await using var app = await AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(
+            common: Areas, map: host => host.MapCogiArtCommonMcpClient((_, _) => { }));
+        var connectionId = Guid.NewGuid();
+        await using (var scope = app.App.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<OwnProofAreasTestDbContext>();
+            context.Add(new McpClientConnection
+            {
+                Id = connectionId, Key = "other", Name = "Other", BaseUrl = "https://other.example.test/mcp/", ReachesOutside = true,
+                CreatedUtc = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+            await context.Set<OwnerAccount>().ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, true));
+            await context.Set<OwnerSession>()
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.AuthMethod, OwnerAuthMethod.Linked));
+        }
+
+        var loosening = new (string Path, object Body)[]
+        {
+            ($"/api/mcp-client/connections/{connectionId}", new { name = "Other", enabled = true, reachesOutside = false }),
+            ($"/api/mcp-client/tools/{Guid.NewGuid()}/policy", new { policy = "Allowed", fingerprint = "f" }),
+        };
+        foreach (var (path, body) in loosening)
+        {
+            using var response = await app.SendAsync(HttpMethod.Put, path, body, cookie);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
+            response.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue], path);
+        }
+    }
 
     [TestCase(true, true)]
     [TestCase(true, false)]
