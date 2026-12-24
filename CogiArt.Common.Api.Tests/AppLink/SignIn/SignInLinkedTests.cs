@@ -423,6 +423,20 @@ public sealed class SignInLinkedTests
         }
     }
 
+    [Test]
+    public async Task Pairing_takes_the_default_of_the_house_at_once_without_an_own_one_and_follows_it_when_paired_again()
+    {
+        ShareAtHouse(defaultModel: "openai-model");
+
+        foreach (var expected in new[] { "openai-model", "mistral-model" })
+        {
+            _providers.DefaultModelId = expected;
+            (await LinkToHouseAsync()).ShouldNotContain("default model");
+            await WithLinkedAsync(async context =>
+                (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe(expected));
+        }
+    }
+
     private const string HouseOpenAiKey = "sk-test-house-openai-0123";
     private const string HouseMistralKey = "sk-test-house-mistral-456";
 
@@ -472,15 +486,32 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
-    public async Task The_model_of_a_waiting_provider_stays_usable_beside_another_default_of_the_house()
+    public async Task Pairing_leaves_an_own_default_model_and_names_the_open_question()
     {
         await AddOwnAsync("https://own.example.com/v1/", "sk-test-own-1234567890", isOn: true);
         ShareAtHouse(defaultModel: "mistral-model");
 
-        await LinkToHouseAsync();
+        for (var pairing = 0; pairing < 2; pairing++)
+        {
+            var said = await LinkToHouseAsync();
+            foreach (var words in new[]
+            {
+                "The default model here stays «Own model»", "Das Standardmodell bleibt hier «Own model»",
+                "Le modèle par défaut reste ici « Own model »", "Il modello predefinito qui resta «Own model»",
+                "«mistral-model name» (mistral name, mistral.example.com)",
+            })
+            {
+                said.ShouldContain(words, Case.Sensitive);
+            }
+
+            said.ShouldNotContain(HouseMistralKey);
+        }
 
         await WithLinkedAsync(async (context, services) =>
         {
+            var question = (await services.GetRequiredService<AppLinkLinkedService>().StatusAsync(CancellationToken.None)).Notes!.DefaultQuestion;
+            question.ShouldNotBeNull().ModelId.ShouldBe("mistral-model");
+            (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe("own-model");
             var provider = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "openai");
             var model = await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.ModelId == "own-model");
             services.GetRequiredService<LlmEndpointPolicy>().IsUsable(model, provider).ShouldBeTrue();

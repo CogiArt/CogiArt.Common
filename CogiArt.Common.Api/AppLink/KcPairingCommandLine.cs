@@ -189,6 +189,7 @@ public static class KcPairingCommandLine
         [
             .. notes.KeptUntilShared.Count > 0 ? AppLinkKeptProvidersTexts.InAllLanguages(house, notes.KeptUntilShared) : [],
             .. waiting.Count > 0 ? AppLinkWaitingProvidersTexts.InAllLanguages(house, waiting) : [],
+            .. notes.DefaultQuestion is { } question ? AppLinkDefaultQuestionTexts.InAllLanguages(house, question) : [],
         ];
         foreach (var sentence in sentences)
         {

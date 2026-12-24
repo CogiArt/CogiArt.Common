@@ -137,6 +137,9 @@
             @if (question.host) {
               <p class="cloud-host">{{ question.host }}</p>
             }
+            @if (status()?.notes?.defaultInCloud && !question.ownOff) {
+              <p>{{ 'app-link.source.default-cloud' | translate: { source: sourceName() } }}</p>
+            }
             <button type="button" class="btn btn-secondary" id="kc-app-link-default-adopt" [disabled]="busy() || locked()" (click)="answerDefault(question, true)">
               {{ 'app-link.source.default-adopt' | translate }}
             </button>
