@@ -134,9 +134,17 @@ public class KcMcpOptionsTests
     [Test]
     public void A_nested_route_starts() => Value(options => options.Route = "/api/mcp").Mcp.Route.ShouldBe("/api/mcp");
 
-    [Test]
-    public void A_zero_lifetime_stops_the_start() =>
-        StartFails(options => options.TokenLifetimeDays = 0).ShouldContain(KcMcpOptions.InvalidNumberMessage);
+    [TestCase(-1)]
+    [TestCase(0)]
+    [TestCase(366)]
+    [TestCase(int.MaxValue)]
+    public void A_token_lifetime_outside_1_to_365_days_stops_the_start(int days) =>
+        StartFails(options => options.TokenLifetimeDays = days).ShouldContain(KcMcpOptions.InvalidNumberMessage);
+
+    [TestCase(1)]
+    [TestCase(365)]
+    public void A_token_lifetime_of_1_to_365_days_starts(int days) =>
+        Value(options => options.TokenLifetimeDays = days).Mcp.TokenLifetimeDays.ShouldBe(days);
 
     [Test]
     public void The_job_wait_defaults_to_25_seconds_in_milliseconds() => new KcMcpLimits().JobWaitMilliseconds.ShouldBe(25_000);

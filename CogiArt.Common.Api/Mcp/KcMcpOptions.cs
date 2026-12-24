@@ -8,7 +8,7 @@ namespace CogiArt.Common.Api.Mcp;
 /// The MCP area: access for external AI tools through one MCP route with tokens the owner creates and revokes. Off by default; switched
 /// on with <see cref="Enabled"/> inside the <c>AddCogiArtCommon</c> callback. The app names the token prefix (<see cref="TokenPrefix"/>,
 /// lower case, ending in <c>_</c>, e.g. <c>myapp_mcp_</c>) and the server name it reports (<see cref="ServerName"/>); the library
-/// names no app. Tokens live <see cref="TokenLifetimeDays"/> days, at most <see cref="MaxActiveTokensPerOwner"/> per owner are active,
+/// names no app. Tokens live <see cref="TokenLifetimeDays"/> days (never longer than <see cref="MaxTokenLifetimeDays"/>), at most <see cref="MaxActiveTokensPerOwner"/> per owner are active,
 /// their last use is written at most once per <see cref="LastUsedWriteIntervalSeconds"/>. The route (<see cref="Route"/>, default
 /// <c>/mcp</c>) takes bodies up to <see cref="MaxRequestBodyBytes"/>; <see cref="OriginMode"/> and <see cref="AllowedOrigins"/> decide
 /// about browser origins. <see cref="Scopes"/> are app-defined words a token may carry (e.g. what it may see); the app's tools read
@@ -17,6 +17,7 @@ namespace CogiArt.Common.Api.Mcp;
 public sealed partial class KcMcpOptions
 {
     public const int DefaultTokenLifetimeDays = 90;
+    public const int MaxTokenLifetimeDays = 365;
     public const int DefaultMaxActiveTokensPerOwner = 10;
     public const int DefaultLastUsedWriteIntervalSeconds = 60;
     public const int DefaultMaxRequestBodyBytes = 64 * 1024;
@@ -46,7 +47,7 @@ public sealed partial class KcMcpOptions
         "MCP Route must be an absolute path like /mcp (lower case, no trailing slash, no query).";
 
     public const string InvalidNumberMessage =
-        "MCP TokenLifetimeDays, MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero, and Limits.MaxResultChars between 8000 and 60000.";
+        "MCP TokenLifetimeDays (1-365), MaxActiveTokensPerOwner, LastUsedWriteIntervalSeconds, MaxRequestBodyBytes, TokenRetentionDays and every limit must be greater than zero, and Limits.MaxResultChars between 8000 and 60000.";
 
     public const string InvalidOriginMessage =
         "MCP AllowedOrigins must be origins like https://host or https://host:port (no path, no query, no trailing slash).";
@@ -145,7 +146,7 @@ public sealed partial class KcMcpOptions
     internal static bool IsRouteValid(string? route) => route is not null && RoutePattern().IsMatch(route);
 
     internal bool AreNumbersValid() =>
-        TokenLifetimeDays > 0 && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0 && TokenRetentionDays > 0
+        TokenLifetimeDays is > 0 and <= MaxTokenLifetimeDays && MaxActiveTokensPerOwner > 0 && LastUsedWriteIntervalSeconds > 0 && MaxRequestBodyBytes > 0 && TokenRetentionDays > 0
         && Limits is not null && Limits.AreValid();
 
     internal bool IsUntrustedContentNoticeValid() =>
