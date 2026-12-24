@@ -86,6 +86,74 @@ describe('SpeechSettingsCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  describe('a change the house wants proof for', () => {
+    const REQUIRED = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
+    const proven = async (): Promise<void> => {
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      field<HTMLButtonElement>('kc-step-up-submit').click();
+      await settle(fixture);
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+    };
+
+    it('repeats the agreement to a cloud service once confirmed', async () => {
+      await create({ ...LOCAL, managed: true, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' }] });
+      field<HTMLButtonElement>('kc-speech-cloud-agree-recognition').click();
+      await settle(fixture);
+      http.expectOne('/api/speech/settings/cloud-consent').flush(null, REQUIRED);
+      await settle(fixture);
+
+      await proven();
+
+      const repeated = http.expectOne('/api/speech/settings/cloud-consent');
+      expect(repeated.request.body).toEqual({ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' });
+      expect(field('kc-step-up')).toBeNull();
+      repeated.flush(null, NO_CONTENT);
+      await settle(fixture);
+      http.expectOne(SETTINGS_URL).flush(LOCAL);
+      http.expectOne(STATUS_URL).flush(READY);
+    });
+
+    it('keeps the old cloud model until the proof, then sends the chosen one', async () => {
+      await create();
+      const model = field<HTMLSelectElement>('kc-speech-model');
+      typeInto(model, 'cloud-groq');
+      await settle(fixture);
+      put().flush(null, REQUIRED);
+      await settle(fixture);
+      expect(model.value).toBe(LOCAL.recognitionModel);
+
+      await proven();
+
+      const repeated = put();
+      expect(repeated.request.body).toEqual({ engine: 'LocalStt', recognitionModel: 'cloud-groq' });
+      repeated.flush(null, NO_CONTENT);
+      await settle(fixture);
+      http.expectOne(SETTINGS_URL).flush(LOCAL);
+      http.expectOne(STATUS_URL).flush(READY);
+    });
+
+    it('leaves the switch off and sends nothing more after Cancel', async () => {
+      await create({ ...LOCAL, aiCorrection: false });
+      const toggle = field<HTMLInputElement>('kc-speech-ai-correction');
+      toggle.click();
+      await settle(fixture);
+      put().flush(null, REQUIRED);
+      await settle(fixture);
+      expect(toggle.checked).toBe(false);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+
+      field<HTMLButtonElement>('kc-speech-proof-cancel').click();
+      await settle(fixture);
+
+      expect(field('kc-step-up')).toBeNull();
+      expect(errorText()).toBe('');
+    });
+  });
+
   describe('settings of a linked app', () => {
     it('ask before a shared cloud service is used and send the agreement', async () => {
       await create({ ...LOCAL, managed: true, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' }] });

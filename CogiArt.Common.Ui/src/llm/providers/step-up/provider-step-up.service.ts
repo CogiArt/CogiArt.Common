@@ -25,7 +25,7 @@ export class ProviderStepUpService {
       .secondFactor()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (status) => this.current.set({ needsCode: status.totpEnabled === true, linked: isLinkedSession(this.session.state()) }),
+        next: (status) => this.current.set({ needsCode: status.totpEnabled === true, linked: isLinkedSession(this.session.state()) && this.session.state()?.signInAtHouse !== true }),
         error: () => this.current.set(null),
       });
   }

@@ -19,7 +19,8 @@
  * and shows a hint when recent smoothings were often too slow (the server never switches it off). When the app post-processes in one
  * merged call (postProcessMerged), the AI correction switch is named for smoothing and correcting, a note says plainly that without a
  * model chosen for the task "speech-postprocess" the text stays as recognised, and the local smoothing switch is left out. The card provides the page service,
- * so the data ends with it.
+ * so the data ends with it. A save the house wants proof for puts the control back, shows the step before a sensitive change and, once
+ * confirmed, sends the same save again.
  * @param busy - A save of the engine is running
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
@@ -32,6 +33,10 @@ import { finalize, Observable } from 'rxjs';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
+import { ProviderStepUpService } from '../../llm/providers/step-up/provider-step-up.service';
+import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { SpeechPause } from '../shared/speech-input.constants';
 import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
 import { COMMON_SAVED_KEY, WriteResult, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
@@ -44,8 +49,9 @@ import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 
 @Component({
   selector: 'kc-speech-settings-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent],
-  providers: [SpeechSettingsPageService],
+  hostDirectives: [KcRefuseHeldKeyDirective],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpFormComponent],
+  providers: [SpeechSettingsPageService, ProviderStepUpService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +61,8 @@ export class SpeechSettingsCardComponent implements OnInit {
   private readonly preferences = inject(SpeechInputPreferencesService);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly stepUp = inject(ProviderStepUpService);
+  private repeat: (() => void) | null = null;
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
   protected readonly engines = SpeechEngine;
@@ -157,13 +165,13 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected onAgree(question: SpeechCloudQuestion): void {
     if (!this.busy()) {
-      this.write(this.page.agree(question), () => undefined);
+      this.write(() => this.page.agree(question), () => undefined);
     }
   }
 
   protected onWithdraw(question: SpeechCloudQuestion): void {
     if (!this.busy()) {
-      this.write(this.page.withdraw(question), () => undefined);
+      this.write(() => this.page.withdraw(question), () => undefined);
     }
   }
 
@@ -179,13 +187,26 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   private save(request: UpdateSpeechSettingsRequest, revert: () => void, keep?: () => void): void {
-    this.write(this.page.save(request), revert, keep);
+    this.write(() => this.page.save(request), revert, keep);
   }
 
-  private write(result: Observable<WriteResult>, revert: () => void, keep?: () => void): void {
+  protected proven(): void {
+    const repeat = this.repeat;
+    this.cancelProof();
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat = null;
+    this.stepUp.close();
+    this.errorKey.set(null);
+  }
+
+  private write(send: () => Observable<WriteResult>, revert: () => void, keep?: () => void): void {
+    this.cancelProof();
     this.busy.set(true);
     this.errorKey.set(null);
-    result
+    send()
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -199,6 +220,10 @@ export class SpeechSettingsCardComponent implements OnInit {
         this.errorKey.set(result.errorKey);
         if (result.errorKey !== null) {
           revert();
+          if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
+            this.repeat = () => this.write(send, revert, keep);
+            this.stepUp.offer();
+          }
           return;
         }
         keep?.();

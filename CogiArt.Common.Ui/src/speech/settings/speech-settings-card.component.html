@@ -268,5 +268,10 @@
         <p class="error-text">{{ key | translate }}</p>
       }
     </div>
+
+    @if (stepUp.form(); as form) {
+      <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="proven()" />
+      <button type="button" class="btn btn-secondary" id="kc-speech-proof-cancel" (click)="cancelProof()">{{ 'common.cancel' | translate }}</button>
+    }
   </div>
 </section>
