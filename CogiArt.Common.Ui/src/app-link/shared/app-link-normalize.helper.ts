@@ -47,6 +47,7 @@ function notesOf(value: unknown): AppLinkNotes {
     skippedModels: textsOf(notes['skippedModels']),
     switchedOffModels: textsOf(notes['switchedOffModels']),
     onlyAtSource: textsOf(notes['onlyAtSource']),
+    keptUntilShared: textsOf(notes['keptUntilShared']),
     addressChanges: listOf(notes['addressChanges']).map((change) => ({
       providerName: textOf(change['providerName']),
       oldAddress: textOf(change['oldAddress']),

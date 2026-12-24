@@ -43,7 +43,8 @@ public class AppLinkPlannerTests
             ],
         };
 
-        var plan = Planner(protector).Plan(new AppLinkLocalSettings([own, shared], []), content, confirmedByOwner: true);
+        var plan = Planner(protector).Plan(
+            new AppLinkLocalSettings([own, shared], []), content, confirmedByOwner: true, sourceHasShared: true);
 
         plan.Notes.Providers.Count.ShouldBe(3);
         plan.Notes.Providers.ShouldAllBe(entry => entry.Kind == AppLinkEntryKind.AddressRefused);
@@ -53,6 +54,58 @@ public class AppLinkPlannerTests
         protector.Unprotect(own.ProtectedApiKey!).ShouldBe(OwnKey);
         shared.IsEnabled.ShouldBeFalse();
         shared.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [TestCase("earlier", "http://models.example.com/v1/", "sk-test-shared")]
+    [TestCase("other", "http://models.example.com/v1/", "sk-test-shared")]
+    [TestCase("other", "https://192.168.1.20/v1/", "sk-test-shared")]
+    [TestCase("other", "https://models.example.com/v1/", null)]
+    public void A_provider_that_is_refused_here_does_not_count_as_shared_and_the_earlier_copies_stay(
+        string id, string address, string? key)
+    {
+        var protector = Protector();
+        var earlier = Provider("earlier", protector.Protect(OwnKey), isShared: true);
+        var model = new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = "earlier-model", ModelName = "Earlier model", ProviderId = "earlier", IsEnabled = true,
+            IsDefault = true,
+        };
+        var local = new AppLinkLocalSettings([earlier], [model]);
+        var refused = new AppLinkAiContent { Providers = [FakeSharedProviders.Provider(id, key, address)] };
+
+        var first = Planner(protector).Plan(local, refused, confirmedByOwner: true);
+        ShouldStay();
+        first.Notes.Providers.ShouldContain(entry =>
+            entry.ProviderId == id && (entry.Kind == AppLinkEntryKind.AddressRefused || entry.Kind == AppLinkEntryKind.NotAccepted));
+        first.Notes.KeptUntilShared.ShouldBe(["earlier"]);
+
+        // Nor does it count at the next check, when the source has withdrawn it again.
+        Planner(protector).Plan(
+            local, new AppLinkAiContent(), confirmedByOwner: false, sourceHasShared: first.Notes.SourceHasShared());
+        ShouldStay();
+
+        void ShouldStay()
+        {
+            earlier.IsEnabled.ShouldBeTrue();
+            protector.Unprotect(earlier.ProtectedApiKey.ShouldNotBeNull()).ShouldBe(OwnKey);
+            model.IsEnabled.ShouldBeTrue();
+        }
+    }
+
+    [Test]
+    public void What_was_taken_over_once_counts_also_after_the_source_only_offers_what_is_refused_here()
+    {
+        var protector = Protector();
+        var taken = Provider("taken", protector.Protect(OwnKey), isShared: true);
+        var local = new AppLinkLocalSettings([taken], []);
+        var refused = new AppLinkAiContent { Providers = [FakeSharedProviders.Provider("taken", null)] };
+
+        var plan = Planner(protector).Plan(local, refused, confirmedByOwner: false, sourceHasShared: true);
+        plan.Notes.Providers.ShouldHaveSingleItem().Kind.ShouldBe(AppLinkEntryKind.NotAccepted);
+        Planner(protector).Plan(local, new AppLinkAiContent(), confirmedByOwner: false, sourceHasShared: plan.Notes.SourceHasShared());
+
+        taken.IsEnabled.ShouldBeFalse();
+        taken.ProtectedApiKey.ShouldBeNull();
     }
 
     [Test]

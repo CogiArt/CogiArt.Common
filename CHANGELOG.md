@@ -4,6 +4,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
+  of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
+  refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.
+  From the first one taken over on the app follows the source completely, including deletions. A disconnection made at the source
+  deletes the copied keys only in that case as well; else the copies stay as own providers. No migration; `AppLinkNotes` has the new
+  members `KeptUntilShared` and `TookOverProvider`, and a revoked link can carry notes.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
