@@ -3,7 +3,7 @@ name: Server deploy scripts
 
 on:
   push:
-    branches: [main, feat/server-deploy]
+    branches: [main]
     paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
   pull_request:
     paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
