@@ -100,7 +100,7 @@
   "auth.log.title": "Connexions",
   "auth.once.about": "Ce lien de secours ouvre cette application une seule fois, pour quatre heures au plus et avec des restrictions. Les opérations sensibles ne sont pas possibles.",
   "auth.once.failed": "Cela n’a pas fonctionné. Réessayez.",
-  "auth.once.invalid": "Ce lien de secours n’est plus valable (expiré, déjà utilisé ou révoqué). La personne qui gère l’ordinateur ou le serveur en crée un nouveau avec --emergency-link ; ouvrez-le dans un nouvel onglet.",
+  "auth.once.invalid": "Ce lien de secours n’est plus valable (expiré, déjà utilisé ou révoqué). La personne qui gère l’ordinateur ou le serveur peut en créer un nouveau ; ouvrez-le dans un nouvel onglet.",
   "auth.once.open": "Ouvrir l’accès de secours",
   "auth.password": "Mot de passe",
   "auth.proof.action.app-code": "Créer un code pour une autre application",
