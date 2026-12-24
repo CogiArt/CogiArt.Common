@@ -118,7 +118,8 @@ kcbeta-backup nightly --check
 expect "$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)" "$files_before" "check mode wrote files"
 
 step "upgrade keeps the data"
-ship kcalpha v2
+ship kcalpha v2 2>&1 | tee "$out/upgrade.log"
+! grep -q 'unencrypted dumps' "$out/upgrade.log" || fail "the dump folder of the running install was reported as left behind"
 expect "$(sql kcalpha "SELECT string_agg(text, ',') FROM note")" "alpha data" "data after upgrade"
 expect "$(sql kcalpha "SELECT to_regclass('tag') IS NOT NULL")" t "migration"
 ls /var/backups/kc/kcalpha/kcalpha-pre-deploy-*.dump.age >/dev/null || fail "no backup before the upgrade"
