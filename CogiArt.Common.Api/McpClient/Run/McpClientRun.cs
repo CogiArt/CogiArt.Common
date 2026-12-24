@@ -254,7 +254,8 @@ public sealed class McpClientRun
         var (connection, tool) = await ResolveAsync(toolKey, cancellationToken);
         if (connection is null || tool is null)
         {
-            return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.JobPolled, connection, null);
+            return await RefuseAsync(
+                McpClientCallOutcome.ToolUnknown, McpClientAuditKind.JobPolled, connection, HashedToolKeyPrefix + await _services.Hmac.OfAsync(toolKey));
         }
 
         var refusal = PollRefusal(connection, tool);
@@ -535,7 +536,8 @@ public sealed class McpClientRun
         await AuditAsync(
             kind, connection, tool.Name, outcome, tool.Policy, durationMs, requestBytes, Encoding.UTF8.GetByteCount(text), argumentsHmac,
             await _services.Hmac.OfAsync(text));
-        if (outcome == McpClientCallOutcome.Ok)
+        // An error answer to a question ends its job; an error of another call says nothing about the job.
+        if (outcome == McpClientCallOutcome.Ok || kind == McpClientAuditKind.JobPolled)
         {
             var asked = kind == McpClientAuditKind.JobPolled
                 && Guid.TryParse(values[McpClientJobProtocol.JobIdKey]?.GetValue<string>(), out var jobId)

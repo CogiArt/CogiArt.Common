@@ -16,7 +16,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the library read from the last result of the same connection. A reading tool set to Allowed only; at most 60 questions and 15
   minutes per job. Questions have their own budget, `McpClient.MaxJobPollsPerRun` (default and most 120, an app can only lower it),
   one count per run for all jobs; they take no tool call. An answer to a question can end its job, never start or renew one.
-  Apps give the model only the last answer of a job, not the ones in between. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
+  Apps give the model only the last answer of a job, not the ones in between. An error answer to a question ends the job. A
+  question the caller cancels after it was sent has no log row (as for every reading call) and has used its share of the budget. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
 - **McpClient: `NoRunningJob` does not mean finished.** It only says that there is nothing to ask about. Report success only when
   the last answer says so in so many words.
 - **McpClient: nothing in an answer gets past the log.** A result without content or with empty entries is taken as cut off. Any
@@ -28,7 +29,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   connection that can pass things on waits for the owner, also a read-only `Allowed` tool. Every tool call marks the run, so from the
   second call on such a connection asks, until the owner turns its switch off. Apps: add a migration (nullable column
   `mcp_client_connection.reaches_outside`), call `run.MarkForeignContent()` for pasted, remembered and carried-over text, and show
-  `McpClientPendingCall.Reason` on the confirmation card. A loop that polls another app's tool (a job waiter) asks too unless that
+  `McpClientPendingCall.Reason` on the confirmation card. A loop that polls another app's tool with `CallToolAsync` (a job waiter) asks too unless that
   connection is switched to stay inside. Breaking for apps that
   build these themselves: `McpClientPendingCall` has a new required constructor parameter `Reason`,
   `McpClientConnectionSummary` a new one `ReachesOutside`; in the UI `McpClientConnection` and `AddMcpClientConnectionRequest` have the

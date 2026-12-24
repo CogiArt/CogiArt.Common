@@ -39,6 +39,7 @@ public class McpClientJobPollTests
     private Guid _connectionId;
     private string _status = "working";
     private string _jobId = JobId;
+    private bool _error;
 
     [SetUp]
     public async Task SetUp()
@@ -47,7 +48,13 @@ public class McpClientJobPollTests
         _status = "working";
         _jobId = JobId;
         _peer = await McpPeerHost.StartAsync(Token);
-        _peer.OnCall = _ => McpPeerHost.Text($"{{\"data\":{{\"status\":\"{_status}\",\"jobId\":\"{_jobId}\"}}}}");
+        _error = false;
+        _peer.OnCall = _ => Answer($"{{\"data\":{{\"status\":\"{_status}\",\"jobId\":\"{_jobId}\"}}}}");
+        await BuildAsync(Polls);
+    }
+
+    private async Task BuildAsync(int polls)
+    {
         _time = new ManualTimeProvider(Start);
         var owner = new TestOwnerId();
         _services = McpClientServices.Build(
@@ -55,7 +62,7 @@ public class McpClientJobPollTests
             options =>
             {
                 options.MaxToolCallsPerRun = Budget;
-                options.MaxJobPollsPerRun = Polls;
+                options.MaxJobPollsPerRun = polls;
             },
             services => services.AddSingleton<ICurrentOwnerId>(owner));
         _connectionId = await ConnectAsync("peer");
@@ -186,7 +193,7 @@ public class McpClientJobPollTests
         _peer.OnCall = answer;
         for (var index = 1; index < Polls; index++)
         {
-            (await run.PollJobAsync(index % 2 == 0 ? ReadKey : OtherReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+            (await run.PollJobAsync(OtherReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
         }
 
         (await run.PollJobAsync(OtherReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.CallBudgetExceeded);
@@ -261,12 +268,60 @@ public class McpClientJobPollTests
     }
 
     [Test]
+    public async Task An_error_answer_to_a_question_ends_the_job()
+    {
+        var run = await StartedAsync();
+        _error = true;
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolError);
+        _error = false;
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+    }
+
+    [Test]
+    public async Task One_job_is_asked_about_at_most_sixty_times()
+    {
+        await _services.DisposeAsync();
+        await TestDatabase.ResetAsync();
+        await BuildAsync(KcMcpClientOptions.DefaultMaxJobPollsPerRun);
+        var run = await StartedAsync();
+        for (var index = 0; index < McpClientJobProtocol.MaxPolls; index++)
+        {
+            (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        }
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+        McpClientJobProtocol.MaxPolls.ShouldBe(60);
+    }
+
+    [Test]
+    public async Task A_question_to_an_unknown_tool_is_logged_with_the_hash_of_its_name()
+    {
+        var run = await StartedAsync();
+
+        (await run.PollJobAsync("peer__send_it_all", CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
+
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var row = await context.Set<McpClientCall>().SingleAsync(entry => entry.Kind == McpClientAuditKind.JobPolled);
+        row.ToolName.ShouldNotBeNull().ShouldStartWith(McpClientRun.HashedToolKeyPrefix);
+        row.ToolName.ShouldNotContain("send_it_all");
+    }
+
+    [Test]
     public async Task A_job_is_not_asked_for_longer_than_its_time()
     {
         var run = await StartedAsync();
         _time.Advance(TimeSpan.FromMinutes(McpClientJobProtocol.MaxMinutes) + TimeSpan.FromSeconds(1));
 
         (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+    }
+
+    private CallToolResult Answer(string text)
+    {
+        var result = McpPeerHost.Text(text);
+        result.IsError = _error;
+        return result;
     }
 
     private async Task<McpClientRun> StartedAsync()

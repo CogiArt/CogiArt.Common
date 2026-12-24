@@ -6,10 +6,12 @@ describe('the reset of the page between tests', () => {
   it('is left something by one test', () => {
     globalThis.localStorage.setItem(KEY, 'de');
     document.documentElement.lang = 'de';
+    document.documentElement.setAttribute('data-theme', 'dark');
   });
 
   it('finds nothing of it in the next one', () => {
     expect(globalThis.localStorage.getItem(KEY)).toBeNull();
     expect(document.documentElement.getAttribute('lang')).toBeNull();
+    expect(document.documentElement.getAttribute('data-theme')).toBeNull();
   });
 });
