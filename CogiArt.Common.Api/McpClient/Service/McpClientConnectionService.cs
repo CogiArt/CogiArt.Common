@@ -66,6 +66,12 @@ public sealed class McpClientConnectionService(
             DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
         };
         var outcome = await repository.AddAsync(connection, options.Value.McpClient.MaxConnections, Audit(McpClientAuditKind.ConnectionAdded, connection));
+        if (outcome == McpClientAddOutcome.Added && reachesOutside == false)
+        {
+            repository.AddAudit(Audit(McpClientAuditKind.OutwardSwitchedOff, connection));
+            await repository.SaveAsync();
+        }
+
         return outcome switch
         {
             McpClientAddOutcome.Added => new(McpClientConnectionOutcome.Saved, Summary(connection, [])),
@@ -89,6 +95,11 @@ public sealed class McpClientConnectionService(
 
         connection.Name = label;
         connection.Enabled = enabled;
+        if (reachesOutside == false && (connection.ReachesOutside ?? true))
+        {
+            repository.AddAudit(Audit(McpClientAuditKind.OutwardSwitchedOff, connection));
+        }
+
         connection.ReachesOutside = reachesOutside ?? connection.ReachesOutside;
         connection.UpdatedUtc = Now();
         repository.AddAudit(Audit(McpClientAuditKind.ConnectionChanged, connection));

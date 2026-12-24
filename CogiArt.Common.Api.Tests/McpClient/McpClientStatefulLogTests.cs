@@ -53,7 +53,7 @@ public class McpClientStatefulLogTests
             (await tools.SetPolicyAsync(tool.Id, tool.SuggestedPolicy, tool.SeenFingerprint)).ShouldBe(McpClientPolicyOutcome.Saved);
         }
 
-        var run = Scoped<IKcMcpClientService>(services).BeginRun();
+        var run = Scoped<IKcMcpClientService>(services).BeginRun(false);
         (await run.CallToolAsync(ConnectionKey + KeySeparator + McpPeerHost.ReadToolName, new JsonObject { [FilterArgument] = FilterValue }, CancellationToken.None))
             .Outcome.ShouldBe(McpClientCallOutcome.Ok);
         var client = services.GetRequiredService<RemoteMcpServerClient>();

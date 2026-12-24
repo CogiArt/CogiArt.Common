@@ -35,6 +35,8 @@ public static class McpClientCallTexts
     public const string TokenUnreadable = "The stored access token can no longer be read; the owner must enter it again.";
     public const string ServerChanged = "The other app's server did not answer under the accepted name; the call was not sent. The owner must review the connection.";
     public const string OutcomeUnknown = "The call may have been carried out, but its result is unknown. Do not retry it; ask the owner to check in the other app.";
+    public const string PollNotAllowed = "Only a reading tool set to run without asking can be asked about a job.";
+    public const string NoRunningJob = "There is no running job to ask about.";
     public const string TooManyPendingCalls = "Too many calls of this request wait for the owner; wait for the owner's answer first.";
 
     /// <param name="outcome">An outcome</param>
@@ -66,6 +68,8 @@ public static class McpClientCallTexts
         McpClientCallOutcome.TooManyPendingCalls => TooManyPendingCalls,
         McpClientCallOutcome.ServerChanged => ServerChanged,
         McpClientCallOutcome.OutcomeUnknown => OutcomeUnknown,
+        McpClientCallOutcome.PollNotAllowed => PollNotAllowed,
+        McpClientCallOutcome.NoRunningJob => NoRunningJob,
         _ => Declined,
     };
 }

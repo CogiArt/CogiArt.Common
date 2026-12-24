@@ -89,7 +89,7 @@ public class McpClientRunTests
             ],
         };
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
         var frame = result.Content!;
@@ -108,7 +108,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_writing_tool_waits_runs_the_stored_arguments_once()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var before = _peer.Requests;
 
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
@@ -129,7 +129,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_waiting_call_expires()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
         _time.Advance(TimeSpan.FromMinutes(11));
 
@@ -140,7 +140,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_tool_changed_before_the_confirmation_is_refused()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
         var changed = McpPeerHost.WriteTool();
         changed.Description = "Creates and sends an item.";
@@ -154,7 +154,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_tool_switched_off_before_the_confirmation_is_refused_as_off()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
         var write = (await Scoped<McpClientToolService>().ToolsAsync(_connectionId, CancellationToken.None))!.Single(tool => tool.Name == McpPeerHost.WriteToolName);
         await Scoped<McpClientToolService>().SetPolicyAsync(write.Id, McpClientToolPolicy.Off, null);
@@ -166,7 +166,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_waiting_call_does_not_run_against_a_new_address_even_when_its_tool_was_accepted_again()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
         await using var moved = await McpPeerHost.StartAsync("moved_peer_token_A12");
         (await Scoped<McpClientConnectionService>().ChangeEndpointAsync(_connectionId, moved.BaseUrl, "moved_peer_token_A12")).Outcome
@@ -185,7 +185,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_waiting_call_does_not_run_with_a_replaced_token()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
         _time.Advance(TimeSpan.FromSeconds(1));
         (await Scoped<McpClientConnectionService>().ReplaceTokenAsync(_connectionId, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
@@ -197,7 +197,7 @@ public class McpClientRunTests
     [Test]
     public async Task The_call_budget_holds()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         for (var index = 0; index < 3; index++)
         {
             (await run.CallToolAsync(ReadKey, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
@@ -210,7 +210,7 @@ public class McpClientRunTests
     [Test]
     public async Task Arguments_carrying_a_stored_token_of_another_connection_are_refused()
     {
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = new JsonArray("see " + OtherToken) }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = new JsonArray("see " + OtherToken) }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.SecretInArguments);
         _peer.CallArguments.ShouldBeEmpty();
@@ -221,7 +221,7 @@ public class McpClientRunTests
     {
         var disguised = string.Join("\u200B", OtherToken.ToUpperInvariant().ToCharArray());
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = disguised }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = disguised }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.SecretInArguments);
         _peer.CallArguments.ShouldBeEmpty();
@@ -232,7 +232,7 @@ public class McpClientRunTests
     {
         _peer.OnCall = _ => McpPeerHost.Text("leaked " + OtherToken + " and " + Token);
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
         var text = result.Content!.ToJsonString();
@@ -244,7 +244,7 @@ public class McpClientRunTests
     [Test]
     public async Task An_unknown_tool_key_is_audited_as_an_hmac_only()
     {
-        (await Service.BeginRun().CallToolAsync("peer__" + OtherToken, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
+        (await Service.BeginRun(false).CallToolAsync("peer__" + OtherToken, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
 
         var audit = await LastAuditAsync();
         audit.ToolName!.ShouldNotContain(OtherToken);
@@ -254,7 +254,7 @@ public class McpClientRunTests
     [Test]
     public async Task Refusals_before_the_network()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         (await run.CallToolAsync("peer__nothing", null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
         (await run.CallToolAsync("nokey", null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
         (await run.CallToolAsync(ReadKey, new JsonArray(1), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.ArgumentsInvalid);
@@ -275,7 +275,7 @@ public class McpClientRunTests
     {
         _peer.Token = "rotated_on_the_other_side";
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Unauthorized);
         result.Text.ShouldBe(McpClientCallTexts.Unauthorized);
@@ -285,7 +285,7 @@ public class McpClientRunTests
     [Test]
     public async Task A_decline_is_audited_and_drops_the_call()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "x" }, CancellationToken.None);
 
         await run.DeclineAsync(waiting.Pending!.Id, CancellationToken.None);
@@ -297,7 +297,7 @@ public class McpClientRunTests
     [Test]
     public async Task Another_owners_run_is_not_found()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         _owner.Value = 2;
 
         Service.FindRun(run.Id).ShouldBeNull();
@@ -311,7 +311,7 @@ public class McpClientRunTests
     public async Task The_audit_keeps_no_text()
     {
         _peer.OnCall = _ => McpPeerHost.Text("secret result text");
-        await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "secret argument text" }, CancellationToken.None);
+        await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "secret argument text" }, CancellationToken.None);
 
         await using var context = TestDatabase.CreateMcpClientContext();
         var rows = await context.Set<McpClientCall>().AsNoTracking().ToListAsync();
@@ -321,7 +321,7 @@ public class McpClientRunTests
     [Test]
     public async Task The_sweep_deletes_audit_rows_past_the_retention()
     {
-        await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+        await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None);
         _time.Advance(TimeSpan.FromDays(181));
 
         var sweep = new McpClientAuditSweepService(

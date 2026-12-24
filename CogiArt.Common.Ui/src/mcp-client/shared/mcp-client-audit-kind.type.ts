@@ -11,4 +11,6 @@ export type McpClientAuditKind =
   | 'PolicyChanged'
   | 'ConfirmationGiven'
   | 'ConfirmationDeclined'
-  | 'EndpointChanged';
+  | 'EndpointChanged'
+  | 'OutwardSwitchedOff'
+  | 'JobPolled';

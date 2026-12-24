@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.McpClient.Run;
@@ -24,6 +25,7 @@ public class McpClientOutwardTests
 {
     private const string Token = "peer_token_outward_A1";
     private const string ReadKey = "peer__" + McpPeerHost.ReadToolName;
+    private const string WriteKey = "peer__" + McpPeerHost.WriteToolName;
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
     private McpPeerHost _peer = null!;
     private ServiceProvider _services = null!;
@@ -63,7 +65,7 @@ public class McpClientOutwardTests
     [Test]
     public async Task The_first_result_marks_the_run_and_the_next_call_waits_with_the_reason()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         run.ForeignContent.ShouldBeFalse();
 
         (await run.CallToolAsync(ReadKey, Filter("a"), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
@@ -79,7 +81,7 @@ public class McpClientOutwardTests
     [Test]
     public async Task A_run_the_app_marks_waits_from_the_first_call()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         run.MarkForeignContent();
 
         var result = await run.CallToolAsync(ReadKey, null, CancellationToken.None);
@@ -92,7 +94,7 @@ public class McpClientOutwardTests
     [Test]
     public async Task A_second_call_does_not_slip_through_beside_one_that_is_still_under_way()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         using var arrived = new SemaphoreSlim(0);
         using var release = new ManualResetEventSlim();
         var answer = _peer.OnCall;
@@ -116,7 +118,7 @@ public class McpClientOutwardTests
     public async Task A_connection_the_owner_says_stays_inside_runs_as_before()
     {
         await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", true, reachesOutside: false);
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         run.MarkForeignContent();
 
         (await run.CallToolAsync(ReadKey, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
@@ -130,7 +132,7 @@ public class McpClientOutwardTests
             await context.Database.ExecuteSqlRawAsync("UPDATE mcp_client_connection SET reaches_outside = NULL");
         }
 
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         run.MarkForeignContent();
 
         (await run.CallToolAsync(ReadKey, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
@@ -150,10 +152,74 @@ public class McpClientOutwardTests
     }
 
     [Test]
-    public void The_reasons_the_pages_know_are_these()
+    public async Task A_tool_set_to_ask_says_so()
     {
-        Enum.GetNames<McpClientConfirmReason>().ShouldBe(["ToolPolicy", "ForeignContentOutward"]);
+        var waiting = await Service.BeginRun(false).CallToolAsync(WriteKey, Text("x"), CancellationToken.None);
+
+        waiting.Pending!.Reason.ShouldBe(McpClientConfirmReason.ToolPolicy);
     }
+
+    [Test]
+    public async Task A_confirmed_call_marks_a_run_that_was_unmarked()
+    {
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, Text("x"), CancellationToken.None);
+        run.ForeignContent.ShouldBeFalse();
+
+        (await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+
+        run.ForeignContent.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_waiting_call_names_the_new_reason_once_the_run_is_marked()
+    {
+        var run = Service.BeginRun(false);
+        var first = await run.CallToolAsync(WriteKey, Text("x"), CancellationToken.None);
+        run.MarkForeignContent();
+
+        var again = await run.CallToolAsync(WriteKey, Text("x"), CancellationToken.None);
+
+        again.Pending!.Id.ShouldBe(first.Pending!.Id);
+        again.Pending.Reason.ShouldBe(McpClientConfirmReason.ForeignContentOutward);
+    }
+
+    [Test]
+    public void The_page_has_a_sentence_for_every_reason_but_the_tool_setting()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            RepoRoot(), "CogiArt.Common.Ui", "src", "mcp-client", "shared", "mcp-client-confirm-reason.constants.ts"));
+        var known = Regex.Matches(source, @"^\s+(\w+): 'mcp-client\.confirm\.", RegexOptions.Multiline).Select(match => match.Groups[1].Value);
+
+        known.ShouldBe(Enum.GetNames<McpClientConfirmReason>().Except([nameof(McpClientConfirmReason.ToolPolicy)]), ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Another_server_under_the_address_counts_as_reaching_outside_again()
+    {
+        await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", true, reachesOutside: false);
+        await using (var context = TestDatabase.CreateMcpClientContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("UPDATE mcp_client_connection SET accepted_server_name = 'another-server'");
+        }
+
+        await Scoped<McpClientToolService>().RefreshAsync(_connectionId, CancellationToken.None);
+
+        (await Scoped<McpClientConnectionService>().ListAsync(CancellationToken.None)).Single().ReachesOutside.ShouldBeTrue();
+    }
+
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CHANGELOG.md")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory!.FullName;
+    }
+
+    private static JsonObject Text(string value) => new() { ["text"] = value };
 
     private static JsonObject Filter(string value) => new() { ["filter"] = value };
 

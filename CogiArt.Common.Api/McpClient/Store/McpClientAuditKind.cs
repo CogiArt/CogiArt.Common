@@ -19,4 +19,10 @@ public enum McpClientAuditKind : short
     ConfirmationGiven = 8,
     ConfirmationDeclined = 9,
     EndpointChanged = 10,
+
+    /// <summary>The owner said a connection stays inside: from then on it runs without asking because of foreign content.</summary>
+    OutwardSwitchedOff = 11,
+
+    /// <summary>A question about a running job (<see cref="Run.McpClientRun.PollJobAsync"/>).</summary>
+    JobPolled = 12,
 }

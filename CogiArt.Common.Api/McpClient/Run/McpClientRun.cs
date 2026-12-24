@@ -136,6 +136,12 @@ public sealed class McpClientRun
                 : null;
             if (same is not null)
             {
+                if (same.Call.Reason != reason)
+                {
+                    same = same with { Call = same.Call with { Reason = reason!.Value } };
+                    _state.Pending[same.Id] = same;
+                }
+
                 pending = same;
                 waitingAlready = true;
             }
@@ -231,6 +237,66 @@ public sealed class McpClientRun
             await TokensAsync(cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// Asks a tool about the job that the last Ok result of the same connection named as still running. The job id is the only argument
+    /// and the library's own copy of it, so the app can pass no text; that is why this does not wait for the owner although the run
+    /// carries foreign content. Only a tool that reads and is set to Allowed is asked, and the connection must be unchanged. Each
+    /// question takes a call of the run's budget; one job is asked at most <see cref="McpClientJobProtocol.MaxPolls"/> times and for
+    /// <see cref="McpClientJobProtocol.MaxMinutes"/> minutes, and no longer once an answer no longer says it works. It is for the app's
+    /// own code: never offer it to the model as a tool.
+    /// </summary>
+    /// <param name="toolKey">The tool to ask, a constant of the app</param>
+    /// <param name="cancellationToken">Ends the call early</param>
+    public async Task<McpClientCallResult> PollJobAsync(string toolKey, CancellationToken cancellationToken)
+    {
+        var (connection, tool) = await ResolveAsync(toolKey, cancellationToken);
+        if (connection is null || tool is null)
+        {
+            return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.JobPolled, connection, null);
+        }
+
+        var refusal = Refusal(connection, tool)
+            ?? (tool.AcceptedReadOnlyHint == true && tool.Policy == McpClientToolPolicy.Allowed ? null : McpClientCallOutcome.PollNotAllowed);
+        McpClientJob? job = null;
+        if (refusal is null)
+        {
+            lock (_state.Gate)
+            {
+                if (!_state.Jobs.TryGetValue(connection.Id, out var known) || !StillAsked(known, connection))
+                {
+                    refusal = McpClientCallOutcome.NoRunningJob;
+                }
+                else if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+                {
+                    refusal = McpClientCallOutcome.CallBudgetExceeded;
+                }
+                else
+                {
+                    _state.CallsUsed++;
+                    _state.ForeignContent = true;
+                    job = known with { Polls = known.Polls + 1 };
+                    _state.Jobs[connection.Id] = job;
+                }
+            }
+        }
+
+        if (job is null)
+        {
+            return await RefuseAsync(refusal!.Value, McpClientAuditKind.JobPolled, connection, tool.Name);
+        }
+
+        var values = new JsonObject { [McpClientJobProtocol.JobIdKey] = job.JobId.ToString("D") };
+        var canonical = values.ToJsonString();
+        return await ExecuteAsync(
+            McpClientAuditKind.JobPolled, connection, tool, values, await _services.Hmac.OfAsync(canonical), Encoding.UTF8.GetByteCount(canonical),
+            await TokensAsync(cancellationToken), cancellationToken);
+    }
+
+    private bool StillAsked(McpClientJob job, McpClientConnection connection) =>
+        job.Polls < McpClientJobProtocol.MaxPolls && Now() <= job.SinceUtc.AddMinutes(McpClientJobProtocol.MaxMinutes)
+        && string.Equals(job.BaseUrl, connection.BaseUrl, StringComparison.Ordinal) && job.TokenSetUtc == connection.TokenSetUtc
+        && string.Equals(job.AcceptedServerName, connection.AcceptedServerName, StringComparison.Ordinal);
+
     /// <summary>The owner declined: the waiting call is dropped and audited.</summary>
     /// <param name="pendingCallId">The waiting call's id</param>
     /// <param name="cancellationToken">Not used beyond the audit</param>
@@ -260,6 +326,21 @@ public sealed class McpClientRun
         McpClientRemoteFailure.ServerChanged or McpClientRemoteFailure.VersionChanged => McpClientCallOutcome.ServerChanged,
         _ => McpClientCallOutcome.Unreachable,
     };
+
+    private void KeepJob(McpClientConnection connection, Guid? jobId)
+    {
+        lock (_state.Gate)
+        {
+            if (jobId is not { } id)
+            {
+                _state.Jobs.Remove(connection.Id);
+            }
+            else if (!_state.Jobs.TryGetValue(connection.Id, out var known) || known.JobId != id)
+            {
+                _state.Jobs[connection.Id] = new McpClientJob(id, connection.BaseUrl, connection.TokenSetUtc, connection.AcceptedServerName, Now(), 0);
+            }
+        }
+    }
 
     private KcMcpClientOptions Settings => _services.Options.Value.McpClient;
 
@@ -415,6 +496,10 @@ public sealed class McpClientRun
             McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
         var text = frame.ToJsonString();
         var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
+        if (outcome == McpClientCallOutcome.Ok)
+        {
+            KeepJob(connection, McpClientJobReader.Working(frame));
+        }
         await AuditAsync(
             kind, connection, tool.Name, outcome, tool.Policy, durationMs, requestBytes, Encoding.UTF8.GetByteCount(text), argumentsHmac,
             await _services.Hmac.OfAsync(text));

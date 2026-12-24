@@ -63,8 +63,16 @@ internal sealed class McpClientService(
         return new McpClientCatalog(descriptors, states);
     }
 
-    public McpClientRun BeginRun() =>
-        Handle(registry.Begin(owner.Value, Now(), TimeSpan.FromMinutes(options.Value.McpClient.RunLifetimeMinutes)));
+    public McpClientRun BeginRun(bool foreignContent)
+    {
+        var run = Handle(registry.Begin(owner.Value, Now(), TimeSpan.FromMinutes(options.Value.McpClient.RunLifetimeMinutes)));
+        if (foreignContent)
+        {
+            run.MarkForeignContent();
+        }
+
+        return run;
+    }
 
     public McpClientRun? FindRun(Guid runId) => registry.Find(owner.Value, runId, Now()) is { } state ? Handle(state) : null;
 

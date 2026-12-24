@@ -71,6 +71,8 @@ export const MCP_CLIENT_AUDIT_KIND_KEYS: Readonly<Record<McpClientAuditKind, str
   ConfirmationGiven: 'mcp-client.audit.kind.confirmation-given',
   ConfirmationDeclined: 'mcp-client.audit.kind.confirmation-declined',
   EndpointChanged: 'mcp-client.audit.kind.endpoint-changed',
+  OutwardSwitchedOff: 'mcp-client.audit.kind.outward-switched-off',
+  JobPolled: 'mcp-client.audit.kind.job-polled',
 };
 export const MCP_CLIENT_OTHER_AUDIT_KIND_KEY = 'mcp-client.audit.kind.other';
 
@@ -102,6 +104,8 @@ export const MCP_CLIENT_CALL_OUTCOME_KEYS: Readonly<Record<McpClientCallOutcome,
   ServerChanged: 'mcp-client.audit.outcome.server-changed',
   TooManyPendingCalls: 'mcp-client.audit.outcome.too-many-pending-calls',
   OutcomeUnknown: 'mcp-client.audit.outcome.outcome-unknown',
+  PollNotAllowed: 'mcp-client.audit.outcome.poll-not-allowed',
+  NoRunningJob: 'mcp-client.audit.outcome.no-running-job',
 };
 
 /**

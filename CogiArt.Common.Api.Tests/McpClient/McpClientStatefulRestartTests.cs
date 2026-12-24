@@ -188,7 +188,7 @@ public class McpClientStatefulRestartTests
         }
     }
 
-    private McpClientRun Run() => Scoped<IKcMcpClientService>().BeginRun();
+    private McpClientRun Run() => Scoped<IKcMcpClientService>().BeginRun(false);
 
     private static string ReadKey => ConnectionKey + KeySeparator + McpPeerHost.ReadToolName;
 

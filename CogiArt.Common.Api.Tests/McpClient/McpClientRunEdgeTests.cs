@@ -69,7 +69,7 @@ public class McpClientRunEdgeTests
         _peer.StallCalls = true;
         var watch = Stopwatch.StartNew();
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Timeout);
         watch.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(DeadlineSeconds - 0.1));
@@ -84,7 +84,7 @@ public class McpClientRunEdgeTests
     {
         _peer.OnCall = _ => McpPeerHost.Text(new string('a', MaxResultChars - 1) + "\U0001F600" + "tail");
 
-        var frame = (await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None)).Content!;
+        var frame = (await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None)).Content!;
 
         frame["truncated"]!.GetValue<bool>().ShouldBeTrue();
         var text = frame["data"]![0]!.GetValue<string>();
@@ -101,7 +101,7 @@ public class McpClientRunEdgeTests
             StructuredContent = JsonSerializer.SerializeToElement(new { note = "bad\u0007\u202Etext" }),
         };
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, null, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, null, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.ToolError);
         result.Content!["isError"]!.GetValue<bool>().ShouldBeTrue();
@@ -116,7 +116,7 @@ public class McpClientRunEdgeTests
             await context.Set<McpClientConnection>().ExecuteUpdateAsync(setters => setters.SetProperty(row => row.TokenProtected, "CfDJ8broken"));
         }
 
-        (await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "x" }, CancellationToken.None)).Outcome
+        (await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "x" }, CancellationToken.None)).Outcome
             .ShouldBe(McpClientCallOutcome.TokenUnreadable);
         (await Scoped<McpClientToolService>().TestAsync(_connectionId, CancellationToken.None))!.Status.ShouldBe(McpClientConnectionStatus.TokenUnreadable);
         var catalog = await Service.GetCatalogAsync(McpClientCatalogMode.Refresh, CancellationToken.None);
@@ -128,7 +128,7 @@ public class McpClientRunEdgeTests
     [Test]
     public async Task Another_owner_sees_none_of_the_audit_also_after_a_delete()
     {
-        await Service.BeginRun().CallToolAsync("peer__nothing", null, CancellationToken.None);
+        await Service.BeginRun(false).CallToolAsync("peer__nothing", null, CancellationToken.None);
         await Scoped<McpClientConnectionService>().DeleteAsync(_connectionId);
         var repository = Scoped<IMcpClientRepository>();
         (await repository.CountAuditAsync(1, null, CancellationToken.None)).ShouldBeGreaterThan(0);

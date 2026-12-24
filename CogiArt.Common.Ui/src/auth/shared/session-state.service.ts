@@ -8,6 +8,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, Observable, of, switchMap, tap } from 'rxjs';
 import { errorKeyFor, KcSessionRestrictionService, statusOf } from '../../core';
+import { KcSessionEndService } from '../../core/session/kc-session-end.service';
 import { DataAuthService } from './data-auth.service';
 import { SessionState } from './session-state.interface';
 
@@ -15,6 +16,7 @@ import { SessionState } from './session-state.interface';
 export class SessionStateService {
   private readonly api = inject(DataAuthService);
   private readonly restriction = inject(KcSessionRestrictionService);
+  private readonly sessionEnd = inject(KcSessionEndService);
   private readonly current = signal<SessionState | null>(null);
   private readonly error = signal<string | null>(null);
 
@@ -27,6 +29,7 @@ export class SessionStateService {
         this.current.set(state);
         this.error.set(null);
         this.restriction.set(state.recoveryRestricted === true);
+        if (state.state === 'SignedOut') this.sessionEnd.end();
       }),
       catchError((error: unknown) => {
         this.error.set(errorKeyFor(statusOf(error), {}));

@@ -4,16 +4,27 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **McpClient: `BeginRun(bool foreignContent)`** (breaking): the app says at the start whether the conversation already holds content
+  that is not the owner's own words; an app that cannot tell says true. Another server answering under a connection's address switches
+  "can pass things on" on again.
+- **McpClient: `run.PollJobAsync(toolKey)`** asks about a job that still runs without a confirmation: the only argument is the job id
+  the library read from the last result of the same connection. A reading tool set to Allowed only; counts against the run's call
+  budget; at most 60 questions and 15 minutes per job. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
 - **McpClient: tools that reach outside (behaviour change, on for every connection).** Once a run carries foreign content, a call to a
   connection that can pass things on waits for the owner, also a read-only `Allowed` tool. Every tool call marks the run, so from the
   second call on such a connection asks, until the owner turns its switch off. Apps: add a migration (nullable column
   `mcp_client_connection.reaches_outside`), call `run.MarkForeignContent()` for pasted, remembered and carried-over text, and show
   `McpClientPendingCall.Reason` on the confirmation card. A loop that polls another app's tool (a job waiter) asks too unless that
-  connection is switched to stay inside. `McpClientPendingCall` has a new required constructor parameter `Reason`. An app that cannot tell whether a conversation holds
-  foreign text marks the run. **Ratio:** its `ForeignContent` flag gates no call (it travels to the run view and the spoken text) and
-  stays as the carrier across runs, which expire here; nothing of Ratio's decides about tool calls beside this rule. Ratio adds:
-  `run.MarkForeignContent()` when the flag is set (in `OrchestrationService` for a continued run, and in `OrchestrationRunLoop` before
-  the first round for pasted or remembered text); `CardSources` stays (it names where the text came from).
+  connection is switched to stay inside. Breaking for apps that
+  build these themselves: `McpClientPendingCall` has a new required constructor parameter `Reason`,
+  `McpClientConnectionSummary` a new one `ReachesOutside`; in the UI `McpClientConnection` and `AddMcpClientConnectionRequest` have the
+  required field `reachesOutside` and `McpClientPageService.add` a required fifth parameter. New: `MCP_CLIENT_CONFIRM_REASON_KEYS`,
+  the audit kind `OutwardSwitchedOff` (the owner switched the guard of a connection off). An app that cannot tell whether a
+  conversation holds foreign text marks the run. **Ratio:** its own flag for foreign content decides no tool call (it is shown and
+  read out) and stays as what carries the fact from one run to the next, because runs expire here; no second rule about tool calls
+  remains. Ratio passes the flag to `BeginRun` and calls `run.MarkForeignContent()` when text is pasted or remembered later;
+  its job waiter uses `run.PollJobAsync`. What
+  Ratio shows about where text came from stays.
 - A refused theme or language write goes back to what was shown before, is not sent again and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.
 - AI settings: the empty status line takes no room and the cards follow the grid spacing.

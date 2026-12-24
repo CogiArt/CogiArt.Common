@@ -38,4 +38,6 @@ public enum McpClientCallOutcome : short
     TooManyPendingCalls = 24,
     ServerChanged = 25,
     OutcomeUnknown = 26,
+    PollNotAllowed = 27,
+    NoRunningJob = 28,
 }

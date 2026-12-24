@@ -34,7 +34,7 @@ public static class DemoMcpClientRoutes
 
     private static async Task<IResult> CallAsync(DemoMcpClientCallInput input, IKcMcpClientService mcp, CancellationToken cancellationToken)
     {
-        var run = input.RunId is { } id ? mcp.FindRun(id) : mcp.BeginRun();
+        var run = input.RunId is { } id ? mcp.FindRun(id) : mcp.BeginRun(false);
         if (run is null)
         {
             return Results.NotFound();

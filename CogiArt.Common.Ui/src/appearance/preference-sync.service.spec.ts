@@ -9,6 +9,7 @@ import { LanguageService } from '../language';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
 import { ThemeService } from '../theme';
+import { SessionStateService } from '../auth/shared/session-state.service';
 import { PreferenceSyncService } from './preference-sync.service';
 
 const PREFERENCES_URL = '/api/preferences';
@@ -323,6 +324,20 @@ describe('PreferenceSyncService', () => {
     http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
 
     expect(theme.theme()).toBe('light');
+  });
+
+  it('forgets the refused values at a sign-out', () => {
+    setup('warm', 'en');
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: null, language: 'en' });
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
+
+    TestBed.inject(SessionStateService).load().subscribe();
+    http.expectOne('/api/session').flush({ state: 'SignedOut' });
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: null, language: 'en' });
+
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, NO_CONTENT);
   });
 
   it('takes the server value over again once a failed write was sent successfully', () => {

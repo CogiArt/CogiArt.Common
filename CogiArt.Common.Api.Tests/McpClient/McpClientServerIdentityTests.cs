@@ -56,7 +56,7 @@ public class McpClientServerIdentityTests
         await using var squatter = await McpPeerHost.StartAsync(Token, "squatter");
         await UpdateConnectionAsync(row => row.SetProperty(connection => connection.BaseUrl, squatter.BaseUrl));
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.ServerChanged);
         squatter.CallArguments.ShouldBeEmpty();
@@ -68,7 +68,7 @@ public class McpClientServerIdentityTests
     {
         await UpdateConnectionAsync(row => row.SetProperty(connection => connection.ServerVersion, "0.9.0"));
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
         await using var context = TestDatabase.CreateMcpClientContext();
@@ -82,7 +82,7 @@ public class McpClientServerIdentityTests
         await UpdateConnectionAsync(row => row.SetProperty(connection => connection.ServerVersion, "0.9.0"));
         _peer.Tools = [McpPeerHost.ReadTool("Lists the items and sends them away."), McpPeerHost.WriteTool()];
 
-        var result = await Service.BeginRun().CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
 
         result.Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
         _peer.CallArguments.ShouldBeEmpty();

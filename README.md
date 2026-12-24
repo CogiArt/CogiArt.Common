@@ -2292,7 +2292,7 @@ app.MapCogiArtCommonAuth(...);
 app.MapCogiArtCommonMcpClient((endpoint, kind) => { /* KcAuthEndpointKind OwnerRead/OwnerWrite: your CSRF filter */ });
 
 // in the app's chat route (one owner request):
-var run = mcp.BeginRun();
+var run = mcp.BeginRun(foreignContent);                  // true: the conversation holds text that is not the owner's
 var catalog = await mcp.GetCatalogAsync(McpClientCatalogMode.Refresh, ct); // offer catalog.Tools to the model (ToolKey = "<key>__<tool>")
 var result = await run.CallToolAsync(toolKey, argumentsFromTheModel, ct);   // Ok/ToolError: result.Content is the untrusted frame
 // OutcomeUnknown (writing tool, may have run): hand the model result.Text or McpClientOutcomeUnknownTexts.For(result.ConnectionName!, lang)
@@ -2348,6 +2348,12 @@ pasted or remembered text, and for every run that continues a conversation that 
 taken back. An app that cannot tell whether a conversation is marked marks the run. A new run is unmarked, and a run that is no
 longer found (restart, expiry, evicted) runs no calls. So in one model answer with two calls, the second waits already while the first is still under way. The column is new
 (`reaches_outside`, nullable): the app adds a migration; an older version keeps running on the new schema.
+
+**Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
+`run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok
+result of the same connection in the same run, so the app can pass no text and the question does not wait for the owner. Only a
+reading tool set to `Allowed`; address, token and server unchanged; every question takes a call of the run's budget; at most 60
+questions and 15 minutes per job; it ends once an answer no longer says `working`. Never offer it to the model as a tool.
 
 **Token scopes (Q1).** At every test and refresh the client reads the server capability `cogiart-common/token-scope` (`{"scopes":
 [...]}`, see section 8) from `ServerCapabilities.Experimental` and stores the list in `scopes_seen` (JSON list, entries cleaned like

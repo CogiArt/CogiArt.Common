@@ -25,7 +25,8 @@
  */
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
-import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
+import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcShellBridgeService, KcShellMessageType, statusOf, UiLanguage } from '../core';
+import { KcSessionEndService } from '../core/session/kc-session-end.service';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
 import { DataPreferencesService } from './data-preferences.service';
@@ -68,6 +69,18 @@ export class PreferenceSyncService {
   );
 
   readonly failures: Observable<string> = this.failureKeys.asObservable();
+
+  constructor() {
+    inject(KcSessionEndService).ended.subscribe(() => this.forgetSession());
+    inject(KcShellBridgeService).onMessage((message) => {
+      if (message.type === KcShellMessageType.SIGNED_OUT) this.forgetSession();
+    });
+  }
+
+  private forgetSession(): void {
+    this.themeWrites.forgetSession();
+    this.languageWrites.forgetSession();
+  }
 
   load(): void {
     const load = ++this.loads;

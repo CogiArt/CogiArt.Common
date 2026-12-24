@@ -80,7 +80,7 @@ public class McpClientOutcomeUnknownTests
             (await tools.SetPolicyAsync(tool.Id, tool.SuggestedPolicy, tool.SeenFingerprint)).ShouldBe(McpClientPolicyOutcome.Saved);
         }
 
-        _run = Scoped<IKcMcpClientService>().BeginRun();
+        _run = Scoped<IKcMcpClientService>().BeginRun(false);
     }
 
     [TearDown]

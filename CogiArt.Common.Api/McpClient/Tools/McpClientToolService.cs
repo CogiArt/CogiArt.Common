@@ -238,6 +238,11 @@ public sealed partial class McpClientToolService(
         {
             connection.ServerName = McpClientServerIdentity.Name(server.Name);
             connection.ServerVersion = McpClientServerIdentity.Version(server.Version);
+            if (McpClientToolStates.ServerChanged(connection))
+            {
+                // What the owner said about the other app does not hold for another one.
+                connection.ReachesOutside = true;
+            }
             connection.ProtocolVersion = Clip(server.ProtocolVersion, McpClientFieldLimits.ProtocolVersionLength);
             connection.ScopesSeen = McpClientTokenScopes.Serialize(server.Scopes);
         }

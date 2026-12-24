@@ -130,6 +130,21 @@ public class McpClientEndpointsTests
     }
 
     [Test]
+    public async Task A_fresh_owner_switches_the_guard_off_and_the_log_says_so()
+    {
+        var cookie = await _host.SetUpOwnerAsync();
+        var id = (await Json(await Add(cookie, "peer", Token))).GetProperty("id").GetString();
+
+        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Peer", enabled = true, reachesOutside = false }, cookie))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var listed = (await Json(await _host.GetAsync("/api/mcp-client/connections", cookie))).EnumerateArray().Single();
+        listed.GetProperty("reachesOutside").GetBoolean().ShouldBeFalse();
+        var audit = await Json(await _host.GetAsync("/api/mcp-client/audit?page=1&pageSize=50", cookie));
+        audit.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("kind").GetString()).ShouldContain("OutwardSwitchedOff");
+    }
+
+    [Test]
     public async Task No_cookie_a_stale_session_and_a_recovery_session()
     {
         (await _host.GetAsync("/api/mcp-client/connections")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

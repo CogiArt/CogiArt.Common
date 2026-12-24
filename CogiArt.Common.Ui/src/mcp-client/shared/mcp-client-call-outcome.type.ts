@@ -27,4 +27,6 @@ export type McpClientCallOutcome =
   | 'TokenUnreadable'
   | 'TooManyPendingCalls'
   | 'ServerChanged'
-  | 'OutcomeUnknown';
+  | 'OutcomeUnknown'
+  | 'PollNotAllowed'
+  | 'NoRunningJob';

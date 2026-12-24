@@ -63,6 +63,12 @@ export class PreferenceWriteQueue<T> {
       .subscribe();
   }
 
+  /** Drops what belongs to the owner's session: which values the server refused and what to go back to. */
+  forgetSession(): void {
+    this.refused.clear();
+    this.fallback = undefined;
+  }
+
   markLoad(): number | null {
     return this.pending > 0 ? null : this.queued;
   }

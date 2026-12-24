@@ -55,7 +55,7 @@ public class McpClientPendingLimitTests
     [Test]
     public async Task A_waiting_call_counts_against_the_budget_once()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var first = await run.CallToolAsync(WriteKey, Text("a"), CancellationToken.None);
         await run.CallToolAsync(WriteKey, Text("b"), CancellationToken.None);
         await run.CallToolAsync(WriteKey, Text("c"), CancellationToken.None);
@@ -74,7 +74,7 @@ public class McpClientPendingLimitTests
     [Test]
     public async Task A_run_holds_a_bounded_number_of_waiting_calls()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         for (var index = 0; index < McpClientRun.MaxPendingPerRun; index++)
         {
             (await run.CallToolAsync(WriteKey, Text("item " + index), CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
@@ -86,7 +86,7 @@ public class McpClientPendingLimitTests
     [Test]
     public async Task An_identical_waiting_call_is_the_same_one()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var first = await run.CallToolAsync(WriteKey, Text("same"), CancellationToken.None);
         var audits = await AuditCountAsync(run.Id);
 
@@ -101,7 +101,7 @@ public class McpClientPendingLimitTests
     [Test]
     public async Task Expired_waiting_calls_are_dropped_when_the_run_is_found()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         for (var index = 0; index < McpClientRun.MaxPendingPerRun; index++)
         {
             await run.CallToolAsync(WriteKey, Text("item " + index), CancellationToken.None);
@@ -116,7 +116,7 @@ public class McpClientPendingLimitTests
     [Test]
     public async Task Every_write_of_the_run_is_remembered_not_only_the_last()
     {
-        var run = Service.BeginRun();
+        var run = Service.BeginRun(false);
         var first = await run.CallToolAsync(WriteKey, Text("a"), CancellationToken.None);
         (await run.ConfirmAsync(first.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
         var second = await run.CallToolAsync(WriteKey, Text("b"), CancellationToken.None);

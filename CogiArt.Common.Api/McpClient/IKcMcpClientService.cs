@@ -14,7 +14,9 @@ public interface IKcMcpClientService
     Task<McpClientCatalog> GetCatalogAsync(McpClientCatalogMode mode, CancellationToken cancellationToken);
 
     /// <summary>A new run for one owner request.</summary>
-    McpClientRun BeginRun();
+    /// <param name="foreignContent">Whether the conversation this run belongs to already holds content that is not the owner's own words
+    /// (pasted, remembered, or from a tool in an earlier run). An app that cannot tell says true.</param>
+    McpClientRun BeginRun(bool foreignContent);
 
     /// <summary>A run begun earlier by the same owner, or null when unknown, expired or another owner's.</summary>
     McpClientRun? FindRun(Guid runId);
