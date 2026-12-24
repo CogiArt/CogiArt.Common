@@ -84,6 +84,10 @@ public sealed class McpAppTokenService(
         return true;
     }
 
+    /// <summary>False for a restored database from before the tokens for other apps, until the app's migration ran.</summary>
+    /// <param name="cancellationToken">Ends the read early</param>
+    public Task<bool> IsStoreReadyAsync(CancellationToken cancellationToken) => tokens.KnowsAppTokensAsync(cancellationToken);
+
     /// <summary>
     /// For after a restore, before the app starts, when old rows count again: revokes every token issued for another app and writes a no for
     /// every partner without one, so only a new yes issues again.

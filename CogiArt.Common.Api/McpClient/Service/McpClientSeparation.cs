@@ -20,16 +20,32 @@ public sealed class McpClientSeparation(
 {
     /// <param name="cancellationToken">Ends the read early</param>
     /// <returns>How many connections lost their secret</returns>
-    public Task<int> SeparateAllAsync(CancellationToken cancellationToken) => SeparateAsync(null, cancellationToken);
+    public async Task<int> SeparateAllAsync(CancellationToken cancellationToken) =>
+        await SeparateAsync(await repository.ListAsync(owner.Value, cancellationToken), null, cancellationToken);
 
     /// <summary>The same for one partner, after the owner said no to it.</summary>
-    /// <param name="app">The partner's key; null for every partner and every connection a setup made</param>
+    /// <param name="app">The partner's key</param>
     /// <param name="cancellationToken">Ends the read early</param>
-    /// <returns>How many connections lost their secret</returns>
-    public async Task<int> SeparateAsync(string? app, CancellationToken cancellationToken)
+    /// <returns>False when the connection is the owner's own; it is left alone and no no is written</returns>
+    public async Task<bool> SeparateAsync(string app, CancellationToken cancellationToken)
+    {
+        var connections = (await repository.ListAsync(owner.Value, cancellationToken)).Where(connection => connection.Key == app).ToList();
+        if (connections.Any(connection => connection.SetupTokenId is null))
+        {
+            return false;
+        }
+
+        await SeparateAsync(connections, app, cancellationToken);
+        return true;
+    }
+
+    /// <summary>False for a restored database from before the connections a setup makes, until the app's migration ran.</summary>
+    /// <param name="cancellationToken">Ends the read early</param>
+    public Task<bool> IsStoreReadyAsync(CancellationToken cancellationToken) => repository.KnowsSetupConnectionsAsync(cancellationToken);
+
+    private async Task<int> SeparateAsync(IReadOnlyList<McpClientConnection> connections, string? app, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var connections = (await repository.ListAsync(owner.Value, cancellationToken)).Where(connection => app is null || connection.Key == app).ToList();
         var separated = connections.Where(connection => connection.SetupTokenId is not null).ToList();
         var apps = options.Value.McpClient.AppPartners.Select(partner => partner.App).Where(partner => app is null || partner == app)
             .Except(connections.Select(connection => connection.Key), StringComparer.Ordinal)
