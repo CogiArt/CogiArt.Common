@@ -50,6 +50,12 @@ if sys.argv[1:2] == ["--way-back"]:
         if os.environ.get("Test__Fail") == "way-back-late":
             sys.exit(1)
     sys.exit(0)
+# The emergency link itself goes to a terminal only; the stand-in says what it sees.
+if sys.argv[1:] == ["--emergency-link"]:
+    if not sys.stdout.isatty():
+        sys.exit(2)
+    print("the output is a terminal")
+    sys.exit(0)
 # Before an older release: which release was asked to end the emergency links.
 if sys.argv[1:] == ["--emergency-link", "revoke-all"]:
     if os.environ.get("Test__Fail") == "emergency-link":

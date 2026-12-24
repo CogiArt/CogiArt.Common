@@ -853,6 +853,11 @@ kcalpha-install-release --rollback
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
 expect "$(cat /var/lib/kcalpha/emergency-ended)" kcalpha-v6 "the newer release ends the emergency links before the older one starts"
 
+step "the app sees a terminal under its owner command only when root has one"
+script -qec 'kcalpha-owner --emergency-link' /dev/null > "$out/terminal.log" < /dev/null || { cat "$out/terminal.log" >&2; fail "the app saw no terminal"; }
+grep -q 'the output is a terminal' "$out/terminal.log" || fail "the stand-in did not answer"
+! kcalpha-owner --emergency-link > "$out/no-terminal.log" 2>&1 || fail "a redirected output passed for a terminal"
+
 alpha_is() { # <release> <what>
   expect "$(readlink -f /opt/kcalpha/current)" "/opt/kcalpha/releases/$1" "$2: current release"
   expect "$(web kcalpha /health)" 200 "$2: health"
