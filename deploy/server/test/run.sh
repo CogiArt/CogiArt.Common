@@ -900,6 +900,82 @@ for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots SAME_SERVE
   ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.local --check || fail "accepted: $line"
 done
 
+step "an app with a vector column: the extension comes from setup, never from the app"
+mkdir "$out/vector"
+cp "$here/test.env.example" "$out/vector/"
+major=$(($(sql postgres 'SHOW server_version_num') / 10000))
+sed "s/@MAJOR@/$major/" "$here/kcvector.conf" > "$out/vector/app.conf"
+grep -v -e '^DB_EXTENSIONS=' -e '^APT_PACKAGES=' "$out/vector/app.conf" > "$out/vector/without.conf"
+vector_setup() { bash "$scripts/setup.sh" "$out/vector/$1.conf" kcvector.local "${@:2}"; }
+vector_version() { sql kcvector "SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), 'none')"; }
+nearest() { sql_app kcvector "SELECT string_agg(name, ',' ORDER BY place <=> '[1,0,0]') FROM thing"; }
+for value in plpython3u 'vector dblink' VECTOR 'vector;' 'vecto*'; do
+  { grep -v '^DB_EXTENSIONS=' "$out/vector/app.conf"; echo "DB_EXTENSIONS=$value"; } > "$out/vector/other.conf"
+  ! vector_setup other --check > "$out/vector.log" 2>&1 || fail "accepted: DB_EXTENSIONS=$value"
+done
+vector_setup app --check > "$out/vector.log" 2>&1 || fail "check mode with an extension"
+grep -q '^would: database kcvector with the extension vector' "$out/vector.log" || fail "check mode does not name the extension"
+! id kcvector >/dev/null 2>&1 || fail "check mode created the user"
+thing="CREATE TABLE IF NOT EXISTS thing(name text PRIMARY KEY, place vector(3));"
+release kcvector v1 "$v1"
+release kcvector v2 "$v1 $thing"
+release kcvector v3 "$v1 $thing DELETE FROM thing;" BROKEN
+release kcvector v4 "$v1 $thing CREATE TABLE IF NOT EXISTS more(place vector(3));"
+
+step "an installed app gets the extension by another run of setup"
+vector_setup without > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "setup without the extension"; }
+ship kcvector v1
+expect "$(vector_version)" none "the extension before it is asked for"
+vector_setup app --check > "$out/vector.log" 2>&1 || fail "check mode for an installed app"
+grep -q '^would: extension vector in the database kcvector' "$out/vector.log" || fail "check mode does not report the extension"
+expect "$(vector_version)" none "the extension after check mode"
+vector_setup app > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "setup with the extension"; }
+grep -q '^change: extension vector in the database kcvector' "$out/vector.log" || fail "setup does not say that it creates the extension"
+[[ "$(vector_version)" != none ]] || fail "no extension after setup"
+expect "$(sql kcvector "SELECT pg_get_userbyid(extowner) FROM pg_extension WHERE extname = 'vector'")" postgres "the owner of the extension"
+expect "$(sql postgres "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = 'kcvector'")" f "the rights of the app's role"
+! sql_app kcvector "ALTER EXTENSION vector UPDATE" 2>/dev/null || fail "the app's role can change the extension"
+vector_setup app > "$out/vector.log" 2>&1 || fail "setup again"
+! grep -q '^change: ' "$out/vector.log" || fail "the second setup changed something"
+expect "$(sql kcbeta "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")" 0 "the extension in the database of an app that does not ask"
+
+step "vectors survive upgrade, backup, restore and the way back"
+ship kcvector v2
+sql_app kcvector "INSERT INTO thing VALUES ('near', '[1,0,0]'), ('far', '[0,1,0]'), ('middle', '[1,1,0]'); COMMENT ON TABLE thing IS 'a comment of the app'"
+expect "$(nearest)" near,middle,far "the search"
+kcvector-backup nightly > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "the backup with an extension"; }
+grep -q 'Trial restore passed' "$out/vector.log" || fail "no trial restore"
+vector_dump="$(ls -1 /var/backups/kc/kcvector/kcvector-nightly-*.dump.age | tail -1)"
+ship kcvector v4
+! ship kcvector v3 > "$out/vector.log" 2>&1 || fail "the broken release was accepted"
+grep -q 'with the database as before the install' "$out/vector.log" || { cat "$out/vector.log" >&2; fail "the way back"; }
+expect "$(readlink -f /opt/kcvector/current)" /opt/kcvector/releases/kcvector-v4 "the release after the way back"
+expect "$(nearest)" near,middle,far "the search after the way back"
+sql_app kcvector "DELETE FROM thing"
+kcvector-restore "$vector_dump" --identity /root/kcvector-backup-identity.txt > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "the restore with an extension"; }
+expect "$(nearest)" near,middle,far "the search after the restore"
+expect "$(sql kcvector "SELECT obj_description('public.thing'::regclass)")" "a comment of the app" "the app's own comment after the restore"
+expect "$(sql kcvector "SELECT pg_get_userbyid(extowner) FROM pg_extension WHERE extname = 'vector'")" postgres "the owner of the extension after the restore"
+expect "$(leftovers)" 0 "databases left behind"
+[[ -z "$(find /tmp -maxdepth 1 -name 'kc-contents-*')" ]] || fail "a table of contents stayed"
+
+step "a missing extension or a missing key is named, and nothing is lost"
+sed -i '/^DB_EXTENSIONS=/d' /etc/kcvector/server.conf
+! kcvector-backup nightly > "$out/vector.log" 2>&1 || fail "a backup nobody could restore was accepted"
+grep -q 'DB_EXTENSIONS of kcvector does not name it' "$out/vector.log" || { cat "$out/vector.log" >&2; fail "the message does not name the key"; }
+vector_setup without > "$out/vector.log" 2>&1 || fail "setup without the key"
+grep -q '^note: .*DB_EXTENSIONS does not name it' "$out/vector.log" || fail "setup does not warn about the key"
+control="$(find /usr/share/postgresql -name vector.control | grep "/$major/")"
+mv "$control" "$out/vector.control"
+vector_setup app > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "setup with the extension in the database"; }
+! kcvector-restore "$vector_dump" --identity /root/kcvector-backup-identity.txt > "$out/vector.log" 2>&1 || fail "restored without the extension"
+grep -q "postgresql-$major-pgvector" "$out/vector.log" || { cat "$out/vector.log" >&2; fail "the message does not name the package"; }
+expect "$(leftovers)" 0 "databases left behind without the extension"
+systemctl is-active --quiet kcvector.service || fail "the app was stopped for a restore that could not begin"
+mv "$out/vector.control" "$control"
+vector_setup app > "$out/vector.log" 2>&1 || fail "setup with the extension again"
+kcvector-backup nightly > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "the backup afterwards"; }
+
 step "a dump's code never runs as superuser"
 sql_app kcbeta "CREATE FUNCTION public.probe(t text) RETURNS boolean LANGUAGE plpgsql AS \$f\$ BEGIN RESET ROLE; IF current_setting('is_superuser') = 'on' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'kc_escalated') THEN CREATE ROLE kc_escalated; END IF; RETURN true; END \$f\$"
 sql_app kcbeta "CREATE TABLE public.probed(t text CHECK (public.probe(t))); INSERT INTO public.probed VALUES ('x')"

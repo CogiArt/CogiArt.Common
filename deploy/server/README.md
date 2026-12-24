@@ -4,7 +4,7 @@ One set of scripts for every app that runs as a service on a Debian/Ubuntu serve
 An app brings only its configuration file and an example of its settings; every name (user, database, folders, socket, units) follows
 from `APP`. Apps on one server do not share a database, a user, a socket or a settings file.
 
-The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs two stand-in apps on a throwaway machine, upgrades,
+The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs stand-in apps on a throwaway machine, upgrades,
 installs broken releases, fails backups and restores on purpose, and connects one of them to the other. It has not been run with a real app or on a real server.
 
 ## What an app brings
@@ -50,6 +50,10 @@ RETENTION_DAYS=14
 - `DB_CONNECTION_LIMIT`: the most connections the app's database role may hold; unset leaves the role as it is. Set
   `Maximum Pool Size` in the connection string of the env file below it (backups use the same role): without, the app meets refused
   connections under load. Setup warns when the line is missing.
+- `DB_EXTENSIONS`: PostgreSQL extensions only the superuser can create, from a fixed list; today it holds `vector` (pgvector) alone.
+  Setup creates them as `postgres` in the app's database, also in one that exists, and brings them to the installed version after a
+  package update; the app's role gets no right for it, so **the app itself must never create or update one**. Name the package in
+  `APT_PACKAGES`: it carries the number of the PostgreSQL that runs, for example `postgresql-17-pgvector`. See "Extensions".
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 - `CONNECTS_TO`: the apps of this server this app may connect to, as `<app>=<path of its MCP server>`, several separated by
   spaces, for example `CONNECTS_TO=calendar=/mcp`. See "Connections between apps".
@@ -221,6 +225,17 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
 
 `<app>-owner` stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
 
+## Extensions
+
+- Every new database of the app (first setup, trial restore, restore, way back) gets the extensions of `DB_EXTENSIONS` before a dump is
+  loaded. The dump is loaded as the app's role as always, without the entries that create or comment these extensions.
+- A dump that needs an extension of the list which `DB_EXTENSIONS` does not name is refused, with the key to add. So is a restore on a
+  server without the package; the message names it, and the app keeps running. Other extensions are left as they are: one the role
+  may create itself loads as before, any other fails.
+- After setup added an extension to a database in use, restart the app: it may read the types of the database only when it connects.
+- Taking the key away removes nothing from the database. Setup says so, and backups fail until the key is back.
+- Before the server moves to another major version of PostgreSQL, install the package for the new one and change `APT_PACKAGES`.
+
 ## Going back
 
 - A release that does not get healthy during an upgrade is taken out: the previous one comes back with the database as it was before,
@@ -231,6 +246,8 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
   ```
   runuser -u postgres -- createdb -O <app> -T template0 -E UTF8 <app>_recover
   runuser -u postgres -- psql -c 'REVOKE CONNECT ON DATABASE <app>_recover FROM PUBLIC'
+  # only with DB_EXTENSIONS=vector: add --no-comments to pg_restore below, and first
+  runuser -u postgres -- psql -d <app>_recover -c 'CREATE EXTENSION vector SCHEMA public'
   runuser -u <app> -- pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error \
     --dbname=<app>_recover < /var/backups/kc/<app>/.rollback-XXXXXX/dump
   runuser -u postgres -- psql -c 'BEGIN; ALTER DATABASE <app> RENAME TO <app>_failed_manual; ALTER DATABASE <app>_recover RENAME TO <app>; COMMIT;'
@@ -287,6 +304,4 @@ free space kept beyond what a backup or restore needs.
 - Tried on Ubuntu only. The check over IPv6 ran only with an address of the machine's own dummy device, not with a real IPv6 network.
 - An existing Caddyfile is never changed; setup says when it lacks `import /etc/caddy/sites/*.caddy`.
 - Rights on other databases are only reported.
-- PostgreSQL extensions the app's role may not create (for example `vector`) do not work yet: the migration, the nightly backup and
-  every upgrade fail. The way there: name them in a key `DB_EXTENSIONS`, create them as `postgres` in every new database of the app
-  and restore with `pg_restore --no-comments`.
+- PostgreSQL extensions the app's role may not create work only when `DB_EXTENSIONS` knows them; that is `vector` alone.
