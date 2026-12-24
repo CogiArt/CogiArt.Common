@@ -4,6 +4,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { KcShellNoticeService } from '../../core';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcBarRole } from '../kc-bar-role.constants';
@@ -54,6 +55,22 @@ describe('KcPanelFrameComponent', () => {
   };
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('shows what the shell could not do as an alert until the panel is closed or cleared', () => {
+    const { fixture, part } = setup();
+    const notice = TestBed.inject(KcShellNoticeService);
+    expect(part('[role="alert"]')).toBeNull();
+
+    for (const command of ['.kc-panel-close', '.kc-panel-new']) {
+      notice.text.set('frame.item-jump-failed');
+      fixture.detectChanges();
+      expect(part('[role="alert"]')).not.toBeNull();
+
+      part<HTMLButtonElement>(command).click();
+      fixture.detectChanges();
+      expect(part('[role="alert"]')).toBeNull();
+    }
+  });
 
   it('is a region named by the role name and carries the card class and no inline style', () => {
     const { part, root } = setup();
