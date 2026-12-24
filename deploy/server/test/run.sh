@@ -48,6 +48,7 @@ release kcbeta v2 "$v2"
 release kcbeta v0 "$v1" BROKEN
 release kcalpha v7 "$v2"
 release kcalpha v11 "$v2"
+release kcalpha v12 "$v2"
 for version in v8 v9 v10; do release kcalpha "$version" "$v2" BROKEN; done
 
 # ship <app> <version> [more]: installs with the checksum as the build run would report it.
@@ -140,7 +141,7 @@ printf 'x' >> "$out/kcalpha-v4.tar.gz"
 ! ship kcalpha v4 || fail "a damaged archive was accepted"
 [[ ! -e /opt/kcalpha/releases/kcalpha-v4 ]] || fail "a damaged archive was unpacked"
 
-! kcalpha-install-release "$out/kcalpha-v5.tar.gz" || fail "an archive was accepted without its expected checksum"
+! kcalpha-install-release "$out/kcalpha-v12.tar.gz" || fail "an archive was accepted without its expected checksum"
 
 step "backup, retention, restore"
 echo "a document" > /var/lib/kcalpha/document.txt
