@@ -128,32 +128,38 @@ pending_before="$(cat "$PENDING_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
 # Keeps the service closed, also after a reboot, when database and release may not fit together.
-stay_closed() { mark "$CLOSED_MARK" "$closed_before mixed" || say "The mark $CLOSED_MARK could not be written."; }
+stay_closed() { mark "$CLOSED_MARK" "$closed_before release" || say "The mark $CLOSED_MARK could not be written."; }
+FIT_AGAIN="When database and release fit together: $APP-restore --finish --files-checked"
 go_back() {
   say "The new release does not work: going back."
+  # For restore.sh --finish, when this does not get to its end: the release before, and since when the databases may have changed places.
+  [[ -z "$previous" ]] || printf '%s %s\n' "$(basename "$previous")" "$(date -u +%Y%m%d%H%M%S)" > "$work/release-before" \
+    || say "The release before could not be noted in $work."
   # No command of the release that goes may still work on the database that comes back.
   if ! stop_commands "$APP"; then
     keep_work=1
     stay_closed
     systemctl stop "$UNIT"
-    say "A command of $APP could not be stopped: nothing was switched back, $UNIT stays stopped; the dump as before stays in $work."
+    say "A command of $APP could not be stopped: nothing was switched back, $UNIT stays stopped; the dump as before stays in $work. $FIT_AGAIN"
     return
   fi
   systemctl stop "$UNIT"
+  # From before the switch until database and release fit again, so also a run that is killed in between leaves the app closed.
+  [[ -z "$previous" ]] || stay_closed
   if [[ -z "$previous" ]]; then
     rm -f "$CURRENT"
     rm -rf -- "$target"
     say "There is no previous release; the service is stopped."
   elif ! switch_release "$previous"; then
     keep_work=1
-    stay_closed
-    say "The release could not be switched back: $UNIT stays stopped; the dump as before stays in $work."
+    say "The release could not be switched back: $UNIT stays stopped; the dump as before stays in $work. $FIT_AGAIN"
   else
     rm -rf -- "$target"
-    [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
     [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
     [[ -z "$pending_before" ]] || mark "$PENDING_MARK" "$pending_before"
     if prepare_database "$work/dump" && swap_database failed; then
+      # Database and release fit: the mark is as before the install.
+      if [[ -n "$closed_before" ]]; then mark "$CLOSED_MARK" "$closed_before"; else rm -f -- "$CLOSED_MARK"; fi
       if ! settle_restore; then
         say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"
         return
@@ -168,8 +174,7 @@ go_back() {
     else
       [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
       keep_work=1
-      stay_closed
-      say "The database was not restored: $UNIT stays stopped, also after a reboot; the dump as before stays in $work. When database and release fit together: $APP-restore --finish --files-checked"
+      say "The database was not restored: $UNIT stays stopped, also after a reboot; the dump as before stays in $work. $FIT_AGAIN"
     fi
   fi
 }

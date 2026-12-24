@@ -156,7 +156,8 @@ The script comes with the house's installation: `bash /usr/local/lib/kc-server/n
 
 Every command of an app that a script or `<app>-owner` starts runs in a unit named `kc-command-<app>-...`. A script that is interrupted
 (Ctrl-C, SIGTERM, a lost session) stops the commands of the apps it holds locked and waits for them before it undoes anything; an app with
-a wrapper of its own gives its commands the same names. A rename of a database counts by what the server shows afterwards. While a restore
+a wrapper of its own gives its commands the same names. So an installation, a restore and a move also end a command
+`<app>-owner` that was started by hand. A rename of a database counts by what the server shows afterwards. While a restore
 is unfinished no backup is made or deleted.
 
 ## Connections between apps
@@ -282,6 +283,7 @@ puts back the database alone and says what may have to be entered anew.
 
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
+The same applies when the database could not be renamed in such a run: the mark stays even though both may still be as before.
 When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,
 finish the restore with it, then upgrade.
 Without an installed release the first one does it before it starts. A backup from before the connections has no place for the no yet: the
@@ -320,6 +322,9 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
   systemctl start <app>
   rm -r /var/backups/kc/<app>/.rollback-XXXXXX
   ```
+
+  A way back that did not get to its end keeps the app closed; `<app>-restore --finish` then names the installed release, the one
+  before, the dump and what is to do, and `<app>-restore --finish --files-checked` takes the place of `systemctl start` above.
 
 - `--rollback` switches to the release that ran before and **leaves the database as it is**: the older release must cope with it.
 - `<app>-restore` puts a backup in place of the database. Add `--files` when the files must be of the same moment, for example after
