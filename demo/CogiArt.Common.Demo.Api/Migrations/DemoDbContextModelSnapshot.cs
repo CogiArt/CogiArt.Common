@@ -660,6 +660,11 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_utc");
 
+                    b.Property<string>("IssuedFor")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("issued_for");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -673,6 +678,28 @@ namespace CogiArt.Common.Demo.Api.Migrations
                     b.Property<int>("OwnerId")
                         .HasColumnType("integer")
                         .HasColumnName("owner_id");
+
+                    b.Property<DateTime?>("RenewalExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("renewal_expires_utc");
+
+                    b.Property<string>("RenewalHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("renewal_hash");
+
+                    b.Property<DateTime?>("RenewalSetUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("renewal_set_utc");
+
+                    b.Property<string>("RenewalSuffix")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("renewal_suffix");
+
+                    b.Property<DateTime?>("RenewedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("renewed_utc");
 
                     b.Property<DateTime?>("RevokedUtc")
                         .HasColumnType("timestamp with time zone")
@@ -692,8 +719,16 @@ namespace CogiArt.Common.Demo.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_mcp_access_token");
 
+                    b.HasIndex("IssuedFor")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mcp_access_token_issued_for");
+
                     b.HasIndex("OwnerId")
                         .HasDatabaseName("ix_mcp_access_token_owner_id");
+
+                    b.HasIndex("RenewalHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mcp_access_token_renewal_hash");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -874,6 +909,19 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("owner_id");
 
+                    b.Property<string>("PreviousDisplaySuffix")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("previous_display_suffix");
+
+                    b.Property<DateTime?>("PreviousTokenExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_token_expires_utc");
+
+                    b.Property<string>("PreviousTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("previous_token_protected");
+
                     b.Property<string>("ProtocolVersion")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -882,6 +930,10 @@ namespace CogiArt.Common.Demo.Api.Migrations
                     b.Property<bool?>("ReachesOutside")
                         .HasColumnType("boolean")
                         .HasColumnName("reaches_outside");
+
+                    b.Property<Guid?>("RemoteTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("remote_token_id");
 
                     b.Property<string>("ScopesSeen")
                         .HasMaxLength(200)
@@ -906,6 +958,14 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("token_protected");
+
+                    b.Property<DateTime?>("TokenRenewalFailedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("token_renewal_failed_utc");
+
+                    b.Property<DateTime?>("TokenRenewedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("token_renewed_utc");
 
                     b.Property<DateTime>("TokenSetUtc")
                         .HasColumnType("timestamp with time zone")
