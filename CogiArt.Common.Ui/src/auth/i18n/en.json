@@ -6,7 +6,7 @@
   "auth.error.code-wrong": "The code is not right. Use the current code of your app.",
   "auth.error.fresh-sign-in": "First confirm once more that it is you, then try again.",
   "auth.error.no-enrolment": "First start the set-up of the authenticator app (it is valid only for a short time).",
-  "auth.error.not-from-here": "This is done at the shared sign-in. In this app it is not possible for now.",
+  "auth.error.not-from-here": "This is not possible in this session. Do it at the shared sign-in. If you signed in there with an emergency code, sign in there normally first.",
   "auth.error.not-possible": "That is not possible right now. Reload the page.",
   "auth.error.password-mismatch": "The two passwords do not match.",
   "auth.error.password-rules": "The password needs {{min}} to {{max}} characters.",

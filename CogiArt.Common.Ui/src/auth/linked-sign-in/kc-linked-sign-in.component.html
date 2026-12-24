@@ -1,5 +1,5 @@
 @if (showsOwnSignIn()) {
-  @if (phase() === phases.SOURCE_UNREACHABLE && !atHouse()) {
+  @if (phase() === phases.SOURCE_UNREACHABLE) {
     <p class="status" role="status">
       @if (name(); as appName) {
         {{ 'auth.linked.unreachable' | translate: { name: appName } }}
@@ -8,16 +8,23 @@
       }
     </p>
   }
-  @if (tooMany() && phase() === phases.OWN_SIGN_IN && !atHouse()) {
+  @if (tooMany() && phase() === phases.OWN_SIGN_IN) {
     <p class="status" role="status">{{ 'auth.linked.too-many' | translate }}</p>
   }
-  @if (labelled() && !atHouse()) {
-    <div class="emergency">
-      <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>
-      <p class="emergency-hint">{{ 'auth.linked.emergency-hint' | translate }}</p>
-    </div>
+  @if (retriesAtHouse()) {
+    @if (phase() === phases.OWN_SIGN_IN && !tooMany()) {
+      <p class="status" role="status">{{ 'auth.linked.needs-you' | translate }}</p>
+    }
+    <button type="button" class="btn btn-primary" id="kc-linked-sign-in" (click)="signIn()">{{ 'auth.sign-in.submit' | translate }}</button>
+  } @else {
+    @if (labelled() && !atHouse()) {
+      <div class="emergency">
+        <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>
+        <p class="emergency-hint">{{ 'auth.linked.emergency-hint' | translate }}</p>
+      </div>
+    }
+    <ng-container [ngTemplateOutlet]="ownSignIn()" />
   }
-  <ng-container [ngTemplateOutlet]="ownSignIn()" />
   @if (phase() === phases.OWN_CHOSEN) {
     <a class="own-password" href="" id="kc-linked-back" (click)="backToShared($event)">{{ 'auth.linked.back' | translate }}</a>
   }
