@@ -4,6 +4,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
+  `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
+  latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.
 - **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
   five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
   other way round. Nothing to do for apps.
