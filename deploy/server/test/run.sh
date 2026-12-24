@@ -167,22 +167,45 @@ expect "$(systemctl show -p MainPID --value caddy)" "$caddy_pid" "Caddy was not 
 ! id -nG caddy | tr ' ' '\n' | grep -qx kcbeta-proxy || fail "the proxy's user was put into the app's group"
 
 step "a hosts file of the unit alone, and the role's connection limit"
+# A line with a listed name and another one: only the listed name leaves it.
+printf '127.0.1.1 dns.google kcbox\n' >> /etc/hosts
 hosts_before="$(sha256sum /etc/hosts)"
+grep -q 'Maximum Pool Size' "$out/setup-beta.log" || fail "no warning about the pool beside the connection limit"
+printf 'ConnectionStrings__Default=Host=/var/run/postgresql;Maximum Pool Size=5\n' >> /etc/kcbeta/kcbeta.env
 beta_hosts() { nsenter -t "$(systemctl show -p MainPID --value kcbeta)" -m -- grep -c '^127\.0\.0\.1 other\.local$' /etc/hosts || true; }
 expect "$(beta_hosts)" 0 "a name before it is listed"
-printf '# names\nother.local\n' >> /etc/kcbeta/same-server-names
+printf '# names\nother.local\ndns.google\n' >> /etc/kcbeta/same-server-names
 bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/names.log" 2>&1 || fail "setup with a name"
 grep -q 'systemctl restart kcbeta' "$out/names.log" || fail "setup did not ask for a restart"
 systemctl restart kcbeta
 for _ in $(seq 30); do [[ "$(web kcbeta /health)" == 200 ]] && break; sleep 1; done
 expect "$(web kcbeta /health)" 200 "the app with its own hosts file answers"
 expect "$(beta_hosts)" 1 "the unit resolves the listed name to loopback"
+in_beta() { nsenter -t "$(systemctl show -p MainPID --value kcbeta)" -m -- "$@"; }
+# A real public name with IPv4 and IPv6 addresses: inside the unit nothing but loopback comes back.
+expect "$(in_beta getent ahosts dns.google | awk '{ print $1 }' | sort -u)" 127.0.0.1 "every address of a listed public name"
+expect "$(in_beta getent hosts kcbox | awk '{ print $1 }')" 127.0.1.1 "the other name of a line with a listed one"
+expect "$(kcbeta-owner --resolve dns.google)" 127.0.0.1 "the owner command resolves like the unit"
+! grep -q 'Maximum Pool Size' "$out/names.log" || fail "the pool warning stays with a pool set"
 expect "$(sha256sum /etc/hosts)" "$hosts_before" "the server's own hosts file"
 printf 'not a name\n' >> /etc/kcbeta/same-server-names
 ! bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/badname.log" 2>&1 || fail "a broken name was accepted"
 sed -i '/^not a name$/d' /etc/kcbeta/same-server-names
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcbeta'")" 7 "the connection limit of the role"
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcalpha'")" -1 "no limit where none is asked for"
+
+sed -i '/^127\.0\.1\.1 dns\.google kcbox$/d' /etc/hosts
+
+step "install-release reminds of a changed app.conf or server scripts"
+mkdir -p "$out/deployed/deploy/server/templates"
+cp "$here/kcbeta.conf" "$out/deployed/deploy/app.conf"
+cp "$scripts"/*.sh "$out/deployed/deploy/server/"
+cp "$scripts"/templates/* "$out/deployed/deploy/server/templates/"
+expect "$(. "$scripts/lib.sh"; setup_sum "$out/deployed/deploy/app.conf" "$out/deployed/deploy/server")" "$(cat /etc/kcbeta/setup.sum)" \
+  "the sum of an unchanged release"
+echo '# changed' >> "$out/deployed/deploy/app.conf"
+[[ "$(. "$scripts/lib.sh"; setup_sum "$out/deployed/deploy/app.conf" "$out/deployed/deploy/server")" != "$(cat /etc/kcbeta/setup.sum)" ]] \
+  || fail "a changed app.conf keeps the sum"
 
 step "a path moves from blocked to same-server by another run of setup, as an installed app is upgraded"
 mkdir "$out/moved"
@@ -298,7 +321,7 @@ cp "$here/test.env.example" "$out/gamma/"
 ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.local || fail "setup took over foreign names"
 expect "$(foreign)" "$before" "foreign unit and database"
 ! id kcepsilon >/dev/null 2>&1 || fail "setup created a user beside foreign things"
-for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots SAME_SERVER_PATHS=/MCP DB_CONNECTION_LIMIT=0; do
+for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots SAME_SERVER_PATHS=/MCP DB_CONNECTION_LIMIT=0 PRIVATE_HOSTS=no; do
   { grep -v "^${line%%=*}=" "$here/kcbeta.conf" | sed -e 's/^APP=kcbeta$/APP=kcdelta/'; echo "$line"; } > "$out/gamma/app.conf"
   ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.local --check || fail "accepted: $line"
 done

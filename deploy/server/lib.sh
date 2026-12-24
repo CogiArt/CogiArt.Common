@@ -66,11 +66,19 @@ load_config() {
     [[ " ${BLOCKED_PATHS,,} " != *" ${path,,} "* ]] || die "'$path' is in BLOCKED_PATHS and in SAME_SERVER_PATHS."
   done
   [[ -z "$DB_CONNECTION_LIMIT" || "$DB_CONNECTION_LIMIT" =~ ^[1-9][0-9]{0,3}$ ]] || die "DB_CONNECTION_LIMIT must be a whole number >= 1."
+  [[ -z "$PRIVATE_HOSTS" || "$PRIVATE_HOSTS" == yes ]] || die "PRIVATE_HOSTS must be yes or left out."
   EXEC="${EXEC//@APP@/$APP}"
   SERVICE_ARGS="${SERVICE_ARGS//@APP@/$APP}"
   BASE="/opt/$APP" RELEASES="/opt/$APP/releases" CURRENT="/opt/$APP/current" DATA="/var/lib/$APP" CONF_DIR="/etc/$APP"
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
+}
+
+# setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
+setup_sum() {
+  cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" \
+    "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
+    "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer | sha256sum | cut -d' ' -f1
 }
 
 stamp() { date -u +%Y%m%dT%H%M%SZ; }

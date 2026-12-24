@@ -92,6 +92,9 @@ refuse_foreign() {
 }
 
 is_set_up || refuse_foreign
+# The unit's own hosts file only counts when files are asked before every other source.
+[[ "$PRIVATE_HOSTS" != yes ]] || grep -Eq '^hosts:[[:space:]]+files([[:space:]]|$)' /etc/nsswitch.conf \
+  || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
 
 echo "== Packages"
@@ -202,6 +205,9 @@ if [[ ! -s "$CONF_DIR/backup-recipient.txt" ]] && change "create the backup key 
   chmod 0644 "$CONF_DIR/backup-recipient.txt"
   note "move the private backup key $identity into your password manager, then remove it: shred -u $identity"
 fi
+if [[ -n "$DB_CONNECTION_LIMIT" && -f "$ENV_FILE" ]] && ! grep -qi '^ConnectionStrings__.*Maximum Pool Size=' "$ENV_FILE"; then
+  note "DB_CONNECTION_LIMIT is $DB_CONNECTION_LIMIT, but $ENV_FILE sets no 'Maximum Pool Size' in the connection string: under load the app meets refused connections. Keep the pool below the limit; backups use the same role."
+fi
 old_host="$(cat "$CONF_DIR/host" 2>/dev/null || true)"
 install_text "$CONF_DIR/host" 0644 "$host"
 [[ -z "$old_host" || "$old_host" == "$host" ]] \
@@ -221,8 +227,12 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
     own+="$name "
   done < <(cat "$names" 2>/dev/null || true)
   # A line of the server's own file that names one of them would win over ours.
+  # Only the listed names leave a line of the server's file; its other names keep resolving.
   content="$(awk -v own="$own" 'BEGIN { split(own, list, " "); for (i in list) mine[list[i]] = 1 }
-    { for (i = 2; i <= NF; i++) if (tolower($i) in mine) next; print }' /etc/hosts)"
+    /^[[:space:]]*(#|$)/ { print; next }
+    { line = $1; kept = 0; dropped = 0
+      for (i = 2; i <= NF && $i !~ /^#/; i++) if (tolower($i) in mine) dropped = 1; else { line = line " " $i; kept = 1 }
+      if (!dropped) print; else if (kept) print line }' /etc/hosts)"
   for name in $own; do content+=$'\n'"127.0.0.1 $name"; done
   hosts_before="$(cat "$CONF_DIR/hosts" 2>/dev/null || true)"
   install_text "$CONF_DIR/hosts" 0644 "$content"
@@ -239,11 +249,13 @@ for command in install-release backup restore; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
 done
+owner_hosts=""
+[[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
 # Only warnings of the app's log beside the answer of the command.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
-  -p Environment=Logging__LogLevel__Default=Warning \\
+  -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"
 install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"
@@ -315,3 +327,6 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
 fi
 
 echo "Done. Next: $APP-install-release <archive.tar.gz> <sha256 from the build run>"
+
+# What install-release compares a new release with.
+install_text "$CONF_DIR/setup.sum" 0644 "$(setup_sum "$config" "$here")"

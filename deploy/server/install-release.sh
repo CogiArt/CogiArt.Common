@@ -156,3 +156,9 @@ find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -name "$APP-*" ! -path "$target
   | sort -rn | sed -n "$others,\$s/^[^ ]* //p" \
   | while IFS= read -r old; do say "change: remove the old release $(basename "$old")"; rm -rf -- "$old"; done
 say "Installed $name."
+# A release changes the app only: app.conf and the server scripts take effect by another run of setup.
+if [[ -f "$target/deploy/app.conf" && -d "$target/deploy/server" ]] \
+  && [[ "$(setup_sum "$target/deploy/app.conf" "$target/deploy/server" 2>/dev/null)" != "$(cat "$CONF_DIR/setup.sum" 2>/dev/null)" ]]; then
+  say "NOTE: deploy/app.conf or deploy/server differ from the last setup. Run:"
+  say "  bash $target/deploy/server/setup.sh $target/deploy/app.conf $(cat "$CONF_DIR/host" 2>/dev/null || echo '<public-host>')"
+fi
