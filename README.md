@@ -1668,13 +1668,14 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
-  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every unexpired key of the folder
-  must be decryptable, and when all keys have expired the most recently created one must be (other expired keys that cannot be read
-  only log a warning with their number). Only when this and every other start check before the port is bound pass, the
+  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every key of the folder that
+  has neither expired nor been revoked must be decryptable, and when all keys have, the most recently created one must be (other
+  expired or revoked keys that cannot be read only log a warning with their number). After a change of the key ring certificate,
+  name the earlier one with `UnprotectKeysWithAnyCertificate`, or its keys count as unreadable. Only when this and every other start check before the port is bound pass, the
   start protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`; it creates a key when the ring has no usable
   one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
   cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
-  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
+  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired or been revoked.
   The commands of the app's command line run on a host that is never started: in the server mode each of them applies the same
   read-only checks first and does not run when they find a problem.
   Certificate expiry is not checked;

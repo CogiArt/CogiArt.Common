@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Xml;
 using System.Xml.Linq;
@@ -37,7 +36,7 @@ public static class KcKeyRingCheck
 
     public const string RoundTripPurpose = "CogiArt.Common.Hosting.KeyRingCheck";
     public const string RoundTripProblem =
-        "The Data Protection key ring failed the start check (every unexpired key in the repository must be decrypted, the most recently created one when all have expired, then a protect/unprotect round trip; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
+        "The Data Protection key ring failed the start check (every unexpired key in the repository must be decrypted, the most recently created one when all have expired or been revoked, then a protect/unprotect round trip; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
 
     private const int RoundTripProbeBytes = 32;
     private const string KeyElement = "key";
@@ -87,7 +86,7 @@ public static class KcKeyRingCheck
     /// <summary>
     /// The key ring part that needs a usable ring: <see cref="ReadStoredKeys"/> and, only when that found no problem,
     /// <see cref="ProbeProblems"/>. Run it only when <see cref="FindProblems"/> found none, so a key is never written unprotected.
-    /// With automatic key generation off (a check that must write nothing) and only expired keys in the ring, the read is the whole
+    /// With automatic key generation off (a check that must write nothing) and only retired keys in the ring, the read is the whole
     /// answer: the probe would need a new key, which a start of the app creates.
     /// </summary>
     /// <param name="services">The app's services (Data Protection provider, key management options, decryptor dependencies)</param>
@@ -96,7 +95,7 @@ public static class KcKeyRingCheck
     {
         var stored = ReadStoredKeys(services, now);
         if (stored.Problems.Count > 0
-            || (stored.OnlyExpiredKeys && !services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys))
+            || (stored.OnlyRetiredKeys && !services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys))
         {
             return stored.Problems;
         }
@@ -105,9 +104,9 @@ public static class KcKeyRingCheck
     }
 
     /// <summary>
-    /// Reads the repository without writing to it. Every key that has not expired must be decryptable by the decryptor it names
-    /// (a key without a readable expiration date counts as unexpired); when all keys have expired, the most recently created one
-    /// must be.
+    /// Reads the repository without writing to it. A key is retired when it has expired or was revoked. Every other key must be
+    /// decryptable by the decryptor it names (a key without a readable expiration date counts as unexpired); when all keys are
+    /// retired, the most recently created one must be.
     /// The app's encryptor and its decryptor must also round-trip a value in memory, which covers an empty ring: a certificate
     /// without its private key is found before the first key is written.
     /// </summary>
@@ -119,22 +118,24 @@ public static class KcKeyRingCheck
         {
             var options = services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
             RoundTripInMemory(options.XmlEncryptor, services);
-            var keys = StoredElements(options.XmlRepository).Where(element => element.Name.LocalName == KeyElement).ToList();
-            var expired = keys.Where(key => IsExpired(key, now)).ToList();
-            foreach (var secret in keys.Except(expired).SelectMany(EncryptedSecrets))
+            var elements = StoredElements(options.XmlRepository);
+            var revocations = new KcKeyRevocations(elements);
+            var keys = elements.Where(element => element.Name.LocalName == KeyElement).ToList();
+            var retired = keys.Where(key => IsExpired(key, now) || revocations.Covers(key, Created(key))).ToList();
+            foreach (var secret in keys.Except(retired).SelectMany(EncryptedSecrets))
             {
                 Decrypt(secret, services);
             }
 
-            var unreadable = expired.Where(key => !IsReadable(key, services)).ToList();
-            var onlyExpired = keys.Count > 0 && expired.Count == keys.Count;
-            return onlyExpired && unreadable.Contains(keys.MaxBy(Created)!)
-                ? new KcStoredKeyRead([RoundTripProblem], unreadable.Count, onlyExpired)
-                : new KcStoredKeyRead([], unreadable.Count, onlyExpired);
+            var unreadable = retired.Where(key => !IsReadable(key, services)).ToList();
+            var onlyRetired = keys.Count > 0 && retired.Count == keys.Count;
+            return onlyRetired && unreadable.Contains(keys.MaxBy(Created)!)
+                ? new KcStoredKeyRead([RoundTripProblem], unreadable.Count, onlyRetired)
+                : new KcStoredKeyRead([], unreadable.Count, onlyRetired);
         }
         catch (Exception exception) when (IsKeyRingFailure(exception))
         {
-            return new KcStoredKeyRead([RoundTripProblem], 0, OnlyExpiredKeys: false);
+            return new KcStoredKeyRead([RoundTripProblem], 0, OnlyRetiredKeys: false);
         }
     }
 
@@ -242,21 +243,9 @@ public static class KcKeyRingCheck
             : repository.GetAllElements();
 
     private static bool IsExpired(XElement key, DateTimeOffset now) =>
-        DateTimeOffset.TryParse(
-            key.Elements().FirstOrDefault(child => child.Name.LocalName == ExpirationDateElement)?.Value,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out var expires)
-        && expires <= now;
+        KcKeyRevocations.Date(key, ExpirationDateElement) is { } expires && expires <= now;
 
-    private static DateTimeOffset Created(XElement key) =>
-        DateTimeOffset.TryParse(
-            key.Elements().FirstOrDefault(child => child.Name.LocalName == CreationDateElement)?.Value,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out var created)
-            ? created
-            : DateTimeOffset.MinValue;
+    private static DateTimeOffset Created(XElement key) => KcKeyRevocations.Date(key, CreationDateElement) ?? DateTimeOffset.MinValue;
 
     private static bool IsReadable(XElement key, IServiceProvider services)
     {
