@@ -22,6 +22,39 @@ public static class AppLinkLifecycle
     /// <param name="nowUtc">The time of the sign-in</param>
     internal static Task OwnerSignedInAsync(DbContext context, DateTime nowUtc) => EmergencyLinkLifecycle.EndAllAsync(context, nowUtc);
 
+    /// <summary>
+    /// The way back from the house: the link and the shared sections go, the inherited providers stay with their keys and are this
+    /// app's own from now on, as after a disconnect. Open emergency links and their session end, and the waiting connection codes go.
+    /// Apps already connected to this one stay.
+    /// </summary>
+    /// <param name="context">The app's database context, inside the step's transaction, which holds the lock of the owner row</param>
+    /// <param name="occurredUtc">The time of the step</param>
+    public static async Task LeaveHouseAsync(DbContext context, DateTime occurredUtc)
+    {
+        var none = CancellationToken.None;
+        await EmergencyLinkLifecycle.EndAllAsync(context, occurredUtc);
+        if (context.Model.FindEntityType(typeof(AppLinkSource)) is not null)
+        {
+            await context.Set<AppLinkSource>().ExecuteDeleteAsync(none);
+        }
+
+        if (context.Model.FindEntityType(typeof(AppLinkSharedSection)) is not null)
+        {
+            await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(none);
+        }
+
+        if (context.Model.FindEntityType(typeof(LlmProviderSetting)) is not null)
+        {
+            await context.Set<LlmProviderSetting>().Where(provider => provider.IsShared)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.IsShared, false), none);
+        }
+
+        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
+        {
+            await context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Waiting).ExecuteDeleteAsync(none);
+        }
+    }
+
     /// <param name="context">The app's database context, inside the reset's transaction, which holds the lock of the owner row</param>
     /// <param name="occurredUtc">The time of the reset</param>
     public static async Task ResetAsync(DbContext context, DateTime occurredUtc)

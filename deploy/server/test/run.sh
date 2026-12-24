@@ -31,7 +31,7 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
   # The release itself says which of root's commands it has.
   mkdir -p "$folder/deploy"
-  printf 'RELEASE_COMMANDS=pairing connections key-ring-check\n' > "$folder/deploy/app.conf"
+  printf 'RELEASE_COMMANDS=pairing connections key-ring-check way-back emergency-link\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -511,6 +511,32 @@ step "a restore of an app with a key ring needs the files or the word that the d
 ! kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/no-files.log" 2>&1 || fail "the database alone was restored unasked"
 grep -q -- '--database-only' "$out/no-files.log" || fail "the refusal does not name the way"
 
+step "the way back takes the sign-in from the house, and only a release that lists it is asked"
+env_line kcalpha House__SignIn=true
+env_line kcalpha Test__Fail=way-back
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a failed way back was reported as done"
+grep -q 'the setting was not touched' "$out/way-back.log" || fail "the way back failed for another reason"
+env_drop kcalpha Test__Fail
+env_line kcalpha Test__Fail=way-back-late
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a way back that ended early was reported as done"
+[[ -e /var/lib/kcalpha/way-back-ran ]] || fail "the command did not get to the row"
+grep -qi '^House__SignIn=true' /etc/kcalpha/kcalpha.env || fail "the setting was turned off although the command did not succeed"
+env_drop kcalpha Test__Fail
+rm -f /var/lib/kcalpha/way-back-ran
+kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back"; }
+[[ -e /var/lib/kcalpha/way-back-ran ]] || fail "the command did not run"
+! grep -q 'setup.invalid' "$out/way-back.log" || fail "the setup link went into a file"
+grep -q 'kcalpha-owner --setup-link' "$out/way-back.log" || fail "root is not told how to see the setup link"
+grep -qi '^House__SignIn=false' /etc/kcalpha/kcalpha.env || fail "the setting stayed on"
+env_drop kcalpha House__SignIn
+rm -f /var/lib/kcalpha/way-back-ran
+conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$conf" "$conf.aside"
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a release without the command was asked"
+grep -q 'does not list way-back' "$out/way-back.log" || fail "root is not told why"
+[[ ! -e /var/lib/kcalpha/way-back-ran ]] || fail "the command ran all the same"
+mv "$conf.aside" "$conf"
+
 step "a release that cannot open the key ring is not switched to"
 running="$(readlink -f /opt/kcalpha/current)"
 release kcalpha ring "$v2"
@@ -816,8 +842,21 @@ ship kcalpha v6
 no_marks "after an install beside the second mark"
 expect "$(issued)" revoked "the second mark after an install"
 expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"
+env_line kcalpha Test__Fail=emergency-link
+! kcalpha-install-release --rollback > "$out/emergency.log" 2>&1 || fail "a rollback went on although the emergency links did not end"
+grep -q 'could not end its emergency links' "$out/emergency.log" || fail "the rollback was refused for another reason: $(cat "$out/emergency.log")"
+expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v6 "the release after the refused rollback"
+expect "$(web kcalpha /health)" 200 "health after the refused rollback"
+env_drop kcalpha Test__Fail
+rm -f /var/lib/kcalpha/emergency-ended
 kcalpha-install-release --rollback
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
+expect "$(cat /var/lib/kcalpha/emergency-ended)" kcalpha-v6 "the newer release ends the emergency links before the older one starts"
+
+step "the app sees a terminal under its owner command only when root has one"
+script -qec 'kcalpha-owner --emergency-link' /dev/null > "$out/terminal.log" < /dev/null || { cat "$out/terminal.log" >&2; fail "the app saw no terminal"; }
+grep -q 'the output is a terminal' "$out/terminal.log" || fail "the stand-in did not answer"
+! kcalpha-owner --emergency-link > "$out/no-terminal.log" 2>&1 || fail "a redirected output passed for a terminal"
 
 alpha_is() { # <release> <what>
   expect "$(readlink -f /opt/kcalpha/current)" "/opt/kcalpha/releases/$1" "$2: current release"

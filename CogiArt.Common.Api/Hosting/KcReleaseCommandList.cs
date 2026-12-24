@@ -13,6 +13,9 @@ public static class KcReleaseCommandList
     private const string Pairing = "pairing";
     private const string Connections = "connections";
     private const string KeyRingCheck = "key-ring-check";
+    private const string WayBack = "way-back";
+    private const string EmergencyLink = "emergency-link";
+    private const string OwnerCommandLine = "KcOwnerCommandLine";
 
     private static readonly (string Set, string[] CommandLines)[] Known =
     [
@@ -27,7 +30,7 @@ public static class KcReleaseCommandList
     {
         var line = appConf.Split('\n').Select(text => text.Trim()).LastOrDefault(text => text.StartsWith(Key, StringComparison.Ordinal));
         var listed = line?[Key.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
-        var problems = listed.Except([Pairing, Connections, KeyRingCheck]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
+        var problems = listed.Except([Pairing, Connections, KeyRingCheck, WayBack, EmergencyLink]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
             .ToList();
         foreach (var (set, commandLines) in Known)
         {
@@ -38,6 +41,13 @@ public static class KcReleaseCommandList
                     ? $"The app calls the {set} commands, but RELEASE_COMMANDS does not list {set}."
                     : $"RELEASE_COMMANDS lists {set}, but no source calls {string.Join(" or ", commandLines)}.");
             }
+        }
+
+        // Both come with the owner command line, but only an app that signs in at a house wants them listed.
+        if (!sources.Any(source => source.Contains(OwnerCommandLine + ".RunAsync", StringComparison.Ordinal)))
+        {
+            problems.AddRange(listed.Intersect([WayBack, EmergencyLink])
+                .Select(set => $"RELEASE_COMMANDS lists {set}, but no source calls {OwnerCommandLine}."));
         }
 
         return problems;
