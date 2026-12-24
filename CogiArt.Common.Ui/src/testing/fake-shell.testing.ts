@@ -69,7 +69,7 @@ export function fakeShell(contract: number | null = 2, withWebview = true, switc
 }
 
 export function documentWithShell(shell: FakeShell): Document {
-  const view = Object.assign(shell.view, { innerHeight: 800, getComputedStyle: window.getComputedStyle.bind(window) });
+  const view = Object.assign(shell.view, { innerHeight: 800, navigator: window.navigator, getComputedStyle: window.getComputedStyle.bind(window) });
   return new Proxy(document, {
     get: (target, property) => {
       if (property === 'defaultView') return view;
