@@ -27,11 +27,14 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when a sign-in with the app's own credential is still checked; false when a brake refuses it unchecked</returns>
     Task<bool> OwnSignInIsCheckedAsync();
 
-    /// <summary>
-    /// False when the app gives up its own sign-in once the owner comes from the house. The contract then tries every way with the
-    /// same right credential: without a mark it has to be accepted, with each mark alone and with both it has to be refused.
-    /// </summary>
+    /// <summary>False when the app gives up its own sign-in once the owner comes from the house.</summary>
     bool HasOwnDoor { get; }
+
+    /// <summary>
+    /// What a mark of the house does to each way. A way declared shut is tried with the same right credential: without a mark it has
+    /// to be accepted, with each mark alone and with both it has to be refused.
+    /// </summary>
+    SignInOwnWayState OwnWay(SignInOwnWay way);
 
     /// <summary>Puts the app's two marks of an owner who comes from the house; an app with a door of its own may ignore it.</summary>
     /// <param name="setting">The installation setting</param>
@@ -40,7 +43,8 @@ public interface ISignInAppSessionsHarness
 
     /// <summary>
     /// Takes one way of the app's own door with what would be the owner's right credential, from a state in which only the marks can
-    /// stand against it (for the setup: no owner yet). With an own door only <see cref="SignInOwnWay.SignIn"/> is asked.
+    /// stand against it (for the setup: no owner yet; the owner is put back afterwards). Ways declared open are not asked, except
+    /// <see cref="SignInOwnWay.SignIn"/>.
     /// </summary>
     /// <returns>True when the app let it through</returns>
     Task<bool> OwnDoorAcceptsAsync(SignInOwnWay way);

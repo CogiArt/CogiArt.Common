@@ -62,6 +62,20 @@ public sealed class SignInAppSessionsContractTests
         },
         new object[]
         {
+            (Action<FakeAppSessions>)(app =>
+            {
+                app.Ways[SignInOwnWay.Passkey] = SignInOwnWayState.Shut;
+                app.OpenDespite = (SignInOwnWay.Passkey, true, true);
+            }),
+            SignInAppSessionsContract.OwnDoorOpen + " (Passkey, setting True, row True)",
+        },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.Ways[SignInOwnWay.Proof]) = (false, SignInOwnWayState.Open)),
+            SignInAppSessionsContract.OwnDoorDeclaredOpen + " (Proof)",
+        },
+        new object[]
+        {
             (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),
             SignInAppSessionsContract.RestrictedNotHeld,
         },
