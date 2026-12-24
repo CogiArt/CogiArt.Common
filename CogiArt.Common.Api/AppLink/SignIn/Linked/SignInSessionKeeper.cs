@@ -56,6 +56,16 @@ public sealed class SignInSessionKeeper(
             return await sessions.IsActiveAsync(sessionId);
         }
 
+        if (await sessions.EmergencyHoldsAsync(sessionId, cancellationToken) is { } emergency)
+        {
+            if (!emergency)
+            {
+                return false;
+            }
+
+            isDerived = false;
+        }
+
         var row = await rows.FindSessionAsync(sessionId, cancellationToken);
         var now = Now();
         if (row is null ? isDerived : !Holds(row, link, now))

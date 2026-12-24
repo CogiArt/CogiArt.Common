@@ -11,6 +11,9 @@ public interface ISignInLinkedSessions
 
     Task RevokeAsync(Guid sessionId);
 
+    /// <returns>Null when it is no session of an emergency link kept by the app itself; false when it was one and ended now</returns>
+    Task<bool?> EmergencyHoldsAsync(Guid sessionId, CancellationToken cancellationToken);
+
     /// <summary>The source revoked the link.</summary>
     Task RevokeForLinkAsync();
 

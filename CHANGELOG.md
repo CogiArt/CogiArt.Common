@@ -18,6 +18,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
   use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
+- **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of
+  `CogiArtCommonAreas.SignInOnly`). Nothing else changes until the app's `ISignInAppSessions` says `AcceptsEmergencyLink`; all new members
+  have defaults, and the harness of the contract asks more of an app that holds such a session. No app says so before its page `/from-house` knows
+  `#once=`. `MapCogiArtCommonSignInOnly` also maps the routes of the
+  emergency link, so an app that lists its routes adds them. In code: `ISignInLinkedSessions.EmergencyHoldsAsync` is new,
+  `IEmergencyLinkRepository.UseAsync` moved to `IEmergencyLinkAccountRepository`.
 - **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or
   `{request, askingOrigin}`, exactly one of the two; `askingOrigin` must equal the return origin stored with the link. Otherwise
   `refused`, now with a `reason` (`update-shell`, `no-return-origin`, `wrong-app`, `not-allowed`). Links made before the pairing have no
@@ -35,7 +41,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `app.MapCogiArtCommonSignInFresh(scheme, configure)` for `approve-fresh` and `refuse`. `approve` answers a proof with `ask` and the
   app's name, `paused` after two refusals, or `refused`, never with a release. A page that shows the question needs the matching UI.
   **App with `SignInOnlyEnabled`:** new route `api/app-link/sign-in/fresh/start`; implement `ISignInAppSessions.CurrentSessionAsync`
-  and `ConfirmAtSourceAsync` (both have defaults; without them the route answers 401) and set `TakesProofOfHouse`, `RequestOf` and
+  and `ConfirmAtSourceAsync` (both have defaults; without them the route answers 401) and set `TakesProofOfHouse`, `RequestWithAsync` and
   `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
   offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
   `ISignInApprovalRepository.CollectAsync` takes an end. No migration.

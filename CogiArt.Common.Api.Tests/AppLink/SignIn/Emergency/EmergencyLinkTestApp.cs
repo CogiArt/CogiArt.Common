@@ -99,15 +99,12 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
             },
             services: services =>
             {
-                services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
-                    options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = house));
-                services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
-                services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
-                    .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
-                    {
-                        options.HandlerLifetime = Timeout.InfiniteTimeSpan;
-                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, house));
-                    });
+                foreach (var client in new[] { AppLinkHttpClientNames.Source, AppLinkHttpClientNames.SourceOfThisServer })
+                {
+                    services.PostConfigure<HttpClientFactoryOptions>(client, options =>
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = house));
+                }
+
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
             },
             map: web =>

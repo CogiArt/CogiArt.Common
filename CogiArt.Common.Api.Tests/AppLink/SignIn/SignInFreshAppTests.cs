@@ -388,14 +388,10 @@ public sealed class SignInFreshAppTests
         var message = new HttpRequestMessage(HttpMethod.Post, route);
         message.Headers.Add("Sec-Fetch-Site", "same-origin");
         message.Content = body is null ? null : JsonContent.Create(body);
-        if (session is { } id)
+        var cookies = string.Join("; ", new[] { cookie, session is { } id ? $"{FakeAppSessions.Cookie}={id}" : null }.OfType<string>());
+        if (cookies.Length > 0)
         {
-            message.Headers.Add(FakeAppSessions.Header, id.ToString());
-        }
-
-        if (cookie is not null)
-        {
-            message.Headers.Add(HeaderNames.Cookie, cookie);
+            message.Headers.Add(HeaderNames.Cookie, cookies);
         }
 
         change?.Invoke(message);

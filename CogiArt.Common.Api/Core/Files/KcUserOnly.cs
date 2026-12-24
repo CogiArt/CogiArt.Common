@@ -36,7 +36,7 @@ internal static class KcUserOnly
     }
 
     /// <param name="path">An existing folder</param>
-    /// <returns>True when it is no link and only the current account (on Windows also the system and the administrators) may write to it</returns>
+    /// <returns>True when it is no link, belongs to the current account and only that one (on Windows also the system and the administrators) may write to it</returns>
     internal static bool OnlyThisAccountWrites(string path)
     {
         var folder = new DirectoryInfo(path);
@@ -47,7 +47,7 @@ internal static class KcUserOnly
 
         if (!OperatingSystem.IsWindows())
         {
-            return (folder.UnixFileMode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0;
+            return (folder.UnixFileMode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0 && UnixFolderOwner.IsThisAccount(folder.FullName);
         }
 
         var security = folder.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
