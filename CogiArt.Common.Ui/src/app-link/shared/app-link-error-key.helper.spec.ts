@@ -24,6 +24,13 @@ describe('appLinkErrorKey', () => {
     expect(appLinkErrorKey(failure(status, title))).toBe(key);
   });
 
+  it('says that the access data changed for the code of a 409, and stays generic for another code or status', () => {
+    const coded = (status: number, code: string): HttpErrorResponse => new HttpErrorResponse({ status, error: { title: 'Conflict', status, code } });
+    expect(appLinkErrorKey(coded(409, 'access-data-moved'))).toBe('app-link.error.access-data-moved');
+    expect(appLinkErrorKey(coded(409, 'other'))).toBe(appLinkErrorKey(failure(409)));
+    expect(appLinkErrorKey(coded(500, 'access-data-moved'))).toBe('errors.generic');
+  });
+
   it('asks to confirm the sign-in when the API wants a fresh one', () => {
     expect(appLinkErrorKey(failure(403, undefined, { 'X-Kc-Fresh-Sign-In': 'required' }))).toBe('auth.error.fresh-sign-in');
   });

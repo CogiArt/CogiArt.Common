@@ -138,7 +138,7 @@ public static class SecondFactorEndpoints
         if (!await factors.EnableTotpAsync(
                 owner!.CredentialVersion, secondFactor.Protect(enrolment.Base32Secret), step.Value, now, codes.Rows, session!.Id))
         {
-            return Results.Unauthorized();
+            return await AuthResults.SessionChangedAsync(request.HttpContext, session.Id, cancellationToken);
         }
 
         await events.RecordAsync(

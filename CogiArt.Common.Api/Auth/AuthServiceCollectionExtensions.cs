@@ -51,6 +51,7 @@ internal static class AuthServiceCollectionExtensions
         services.AddScoped<IOwnerReset, OwnerReset<TContext>>();
         services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository<TContext>>();
         services.AddScoped<IOwnerSessionRepository, OwnerSessionRepository<TContext>>();
+        services.AddScoped<IOwnerSessionWrite, OwnerSessionWrite<TContext>>();
         services.AddScoped<ISignInEventRepository, SignInEventRepository<TContext>>();
         services.AddScoped<IAuthThrottleRepository, AuthThrottleRepository<TContext>>();
         services.AddScoped<OwnerSessionIssuer>();

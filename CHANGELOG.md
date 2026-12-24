@@ -4,6 +4,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
+  `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
+  authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
+  `--pair-offer`: offer again after such a step. Connected apps stay. With the library's sessions `POST api/app-link/codes` stores the
+  code only while the session is active and the number unchanged: 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` in the
+  problem details when only the number moved; the card has its own text for that code, also when an app sends it from its own route. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
+  No migration.
+- **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
+  `POST api/session/totp` answered 401 then, which reads as a wrong password; it is an empty 409 now, as with the other steps. An ended
+  session stays 401, a wrong code 422. The authenticator card closes the started set-up then and keeps the message. Nothing to do in an app.
 - **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
   `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
   name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also
