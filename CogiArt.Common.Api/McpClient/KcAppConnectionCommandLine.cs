@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data.Common;
 using System.Globalization;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Mcp.Tokens;
@@ -68,7 +67,7 @@ public static class KcAppConnectionCommandLine
 
     /// <param name="services">The app's built services (the McpClient area on)</param>
     /// <param name="args">The command line arguments, the switch first</param>
-    /// <param name="input">The standard input; read only for <c>pair</c> and <c>renew</c>, and only when it is not a terminal</param>
+    /// <param name="input">The standard input; read for <c>pair</c> and <c>renew</c> only when it is not a terminal, for <c>accept</c> only when it is one</param>
     /// <param name="output">The console; receives the line of <c>status</c> and the text of <c>changes</c></param>
     /// <param name="error">The error console; receives every message for people</param>
     /// <returns>The exit code of the process</returns>
@@ -110,22 +109,32 @@ public static class KcAppConnectionCommandLine
             }
 
             await using var scope = services.CreateAsyncScope();
+            var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
+            if (verb is SeparateAllVerb or SeparateVerb && !await separation.IsStoreReadyAsync(CancellationToken.None))
+            {
+                await error.WriteLineAsync($"The database is of a version that knew no connections between apps, so nothing could be written. Run this command again after the first start of the app and before any {PairVerb}.");
+                return RepeatAfterStartExitCode;
+            }
+
             if (verb == SeparateAllVerb)
             {
-                var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
                 await error.WriteLineAsync($"{await separation.SeparateAllAsync(CancellationToken.None)} connection(s) lost their secret; every app needs a new yes ({PairVerb} … {AgainSwitch}).");
                 return SucceededExitCode;
             }
 
             if (verb == SeparateVerb)
             {
-                var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
                 if (!separation.Knows(app))
                 {
                     return await WriteAsync(new McpClientSetupResult(McpClientSetupOutcome.UnknownApp), app, error);
                 }
 
-                await separation.SeparateAsync(app, CancellationToken.None);
+                if (!await separation.SeparateAsync(app, CancellationToken.None))
+                {
+                    await error.WriteLineAsync($"The owner made or changed the connection '{app}' in the settings; it was left alone. Delete it there to end it.");
+                    return OwnersOwnExitCode;
+                }
+
                 await error.WriteLineAsync($"This app holds no secret of '{app}' from a setup any more; it needs a new yes ({PairVerb} … {AgainSwitch}).");
                 return SucceededExitCode;
             }
@@ -145,6 +154,13 @@ public static class KcAppConnectionCommandLine
                 case ChangesVerb:
                     return await WriteAsync(await setup.ChangesAsync(app, CancellationToken.None), app, output, error);
                 case AcceptVerb:
+                    await error.WriteLineAsync($"To accept the change of '{args[ToolIndex]}' as it was shown, type the name of the tool:");
+                    if (!string.Equals((await input.ReadLineAsync())?.Trim(), args[ToolIndex], StringComparison.Ordinal))
+                    {
+                        await error.WriteLineAsync("That is not the name of the tool. Nothing was accepted.");
+                        return UsageExitCode;
+                    }
+
                     return await WriteAsync(
                         await setup.AcceptChangedAsync(app, args[ToolIndex], args[FingerprintIndex], CancellationToken.None), app, error);
                 case StatusVerb:
@@ -167,11 +183,6 @@ public static class KcAppConnectionCommandLine
             }
 
             return await WriteAsync(await setup.PairAsync(app, args[AddressIndex], secret, again, CancellationToken.None), app, error);
-        }
-        catch (DbException exception) when (verb is SeparateAllVerb or SeparateVerb && AppConnectionSchema.IsMissing(exception))
-        {
-            await error.WriteLineAsync($"The database is of a version that knew no connections between apps, so nothing could be written. Run this command again after the first start of the app and before any {PairVerb}.");
-            return RepeatAfterStartExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

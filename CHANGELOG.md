@@ -37,7 +37,7 @@ partners.
 - **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
   option `Mcp.AppPartners`; without partners no command does anything, but the migration is needed all the same. The owner reset now keeps a row issued for another app and revokes it.
   Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync`,
-  `DenyAppAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
+  `DenyAppAsync`, `KnowsAppTokensAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
   command. `--app-token revoke-all` is for after a restore. "A new yes is needed" is exit code 7 with both commands, "run it again after the first
   start" is 8.
 - **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
@@ -49,7 +49,7 @@ partners.
   `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
   else the start stops. `StaysInside` on a partner starts its connection with "can pass things on" off. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
   deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,
-  `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
+  `KnowsSetupConnectionsAsync`, `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
 - **Going back to an older version after apps were connected:** go back only to a version that has these columns and tables. An older one
   does not know the owner's no: undoing the migration deletes it, and the old cleanup removes revoked tokens after `TokenRetentionDays`.
   If an app has to go back further, run `--app-token deny <app>` for every app the owner said no to once the newer version is back,

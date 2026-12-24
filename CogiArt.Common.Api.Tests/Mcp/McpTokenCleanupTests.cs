@@ -140,6 +140,8 @@ public class McpTokenCleanupTests
 
         public Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken) => _inner.DenyAppAsync(revoked, cancellationToken);
 
+        public Task<bool> KnowsAppTokensAsync(CancellationToken cancellationToken) => _inner.KnowsAppTokensAsync(cancellationToken);
+
         public Task<int> RevokeAllIssuedAsync(IReadOnlyList<McpAccessToken> revoked, DateTime revokedUtc, CancellationToken cancellationToken) =>
             _inner.RevokeAllIssuedAsync(revoked, revokedUtc, cancellationToken);
 

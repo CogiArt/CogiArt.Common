@@ -217,7 +217,7 @@ settle_restore() {
   [[ -e "$CLOSED_MARK" ]] || return 0
   parts="$(cat "$CLOSED_MARK")" || return 1
   if [[ " $parts " == *" mixed "* ]]; then
-    say "Database and files of $APP may not belong together."
+    say "Database and files of $APP may not belong together; $APP-restore --finish says what to look at."
     return 1
   fi
   end_connections "$parts"

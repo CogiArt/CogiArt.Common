@@ -341,7 +341,8 @@ public class KcAppConnectionCommandLineTests
         await Connections.AddAsync("second", "Mine", _peer.BaseUrl, Second);
 
         (await RunAsync(services, "separate", App)).ShouldBe(0, _error);
-        (await RunAsync(services, "separate", "second")).ShouldBe(0, _error);
+        (await RunAsync(services, "separate", "second")).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+        _error.ShouldNotContain("new yes");
         (await RunAsync(services, "separate", "stranger")).ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
 
         var rows = await RowsAsync();
@@ -399,6 +400,60 @@ public class KcAppConnectionCommandLineTests
         {
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_client_connection RENAME COLUMN remote_token_id_hidden TO remote_token_id");
         }
+    }
+
+    [TestCase("token_renewed_utc")]
+    [TestCase("setup_token_set_utc")]
+    public async Task A_restored_database_with_connections_that_lacks_another_column_is_a_failure(string column)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        await RenameAsync(context, column, column + "_hidden");
+        try
+        {
+            (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+            (await RunAsync("", "--app-connection", "separate", App)).ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+        }
+        finally
+        {
+            await RenameAsync(context, column + "_hidden", column);
+        }
+    }
+
+    private static Task RenameAsync(DbContext context, string from, string to) =>
+        context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_client_connection RENAME COLUMN " + from + " TO " + to);
+
+    [Test]
+    public async Task With_the_area_off_one_app_can_still_be_separated()
+    {
+        await PairAsync(First);
+        await using var off = McpClientServices.Build(_time, options =>
+        {
+            options.Enabled = false;
+            options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName])];
+        });
+
+        (await RunAsync(off, "separate", App)).ShouldBe(0, _error);
+
+        (await RowsAsync()).Single().TokenProtected.ShouldBeEmpty();
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+    }
+
+    [Test]
+    public async Task A_change_is_accepted_only_after_the_name_of_the_tool_was_typed()
+    {
+        await PairAsync(First);
+        _peer.Tools = [Changed("Lists more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+        var fingerprint = (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint;
+
+        foreach (var typed in new[] { "", "\n", "yes\n", McpPeerHost.ReadToolName + "x\n" })
+        {
+            (await RunAsync(typed, ["--app-connection", "accept", App, McpPeerHost.ReadToolName, fingerprint], redirected: false))
+                .ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
+            McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
+        }
+
+        (await AcceptAsync(McpPeerHost.ReadToolName, fingerprint)).ShouldBe(0, _error);
     }
 
     [TestCase(false, false)]
@@ -874,7 +929,7 @@ public class KcAppConnectionCommandLineTests
     }
 
     private Task<int> AcceptAsync(string tool, string fingerprint) =>
-        RunAsync("", ["--app-connection", "accept", App, tool, fingerprint], redirected: false);
+        RunAsync(tool + "\n", ["--app-connection", "accept", App, tool, fingerprint], redirected: false);
 
     private static async Task<List<McpClientConnection>> RowsAsync()
     {

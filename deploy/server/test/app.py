@@ -6,7 +6,8 @@
 # in tables of its own database. Its secrets start with "kcsecret-", so the dry run finds one that reached a log.
 # Settings that make it misbehave: Test__Fail, Test__Hang and Test__Later name a verb that fails, never ends (like an app version that does
 # not know the command and starts as a service) or asks for another run after the first start; Test__State is a state nobody knows;
-# Test__BreakOn is a host with which the service does not start.
+# Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
+# the connection the owner's own for separate.
 
 import datetime
 import hashlib
@@ -140,6 +141,11 @@ def connection_command(verb, app, address, again):
     if app == NAME or app not in APPS:
         say(2, "This app connects to no app of that name.")
     if verb == "separate":
+        if os.path.exists(os.environ.get("Test__Busy", "")):
+            os.remove(os.environ["Test__Busy"])
+            say(1, "The connection was changed meanwhile.")
+        if "Test__Own" in os.environ:
+            say(3, "The connection is the owner's own.")
         query(f"DELETE FROM app_connection WHERE app = '{app}'; INSERT INTO app_refusal VALUES ('{app}') ON CONFLICT DO NOTHING;")
         say(0, "The secret is gone.")
     row = query(f"SELECT secret, address, expires > now() + interval '30 days' FROM app_connection WHERE app = '{app}';")

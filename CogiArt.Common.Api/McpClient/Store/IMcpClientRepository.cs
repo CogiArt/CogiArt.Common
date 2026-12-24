@@ -18,6 +18,9 @@ public interface IMcpClientRepository
     /// <summary>Deletes the connection and writes the audit row and, when given, the owner's no to its app; one transaction.</summary>
     Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit, McpClientAppRefusal? refusal);
 
+    /// <summary>False for a restored database from before the connections a setup makes, until the app's migration ran.</summary>
+    Task<bool> KnowsSetupConnectionsAsync(CancellationToken cancellationToken);
+
     /// <summary>The owner's no to an app; null when none stands. Removed or added ones are written by the next save.</summary>
     Task<McpClientAppRefusal?> FindRefusalAsync(int ownerId, string app, CancellationToken cancellationToken);
 
