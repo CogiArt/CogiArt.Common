@@ -1341,7 +1341,9 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   then cancels its running jobs**; a job must call `context.IsTokenActiveAsync(ct)` right before it persists anything. Before its
   work starts a job reads its token and owner once more (after it is registered), so a revocation between sign-in and start never
   lets the work run. It reads both again when the work ended: without an active token the job is cancelled and its result dropped, also when
-  a command in another process wrote the revocation. A failing job logs only its exception type. A restart drops every job.
+  a command in another process wrote the revocation. `Cancelled` and `Failed` do **not** mean that nothing happened: the work may have
+  run to its end, and what it stored stays (a dropped result leaves a log line without content). Common does not check a finished job
+  again when its result is fetched later; that is the app's duty. A failing job logs only its exception type. A restart drops every job.
 - **Scale-out:** the brake, the call limiter and the job registry live **in each process**. With several instances every limit
   multiplies by the number of instances, a client's failures are counted per instance, and a revocation cancels only the jobs of
   the instance that handled it (jobs elsewhere stop at their next `IsTokenActiveAsync`; the sign-in itself is refused everywhere at
