@@ -34,6 +34,14 @@ public sealed class SignInAppSessionsContractTests
         await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
     }
 
+    [Test]
+    public async Task Sessions_that_hold_the_session_of_an_emergency_link_pass_too()
+    {
+        var app = new FakeAppSessions { AcceptsEmergencyLink = true };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
     private static readonly object[] Broken =
     [
         new object[] { (Action<FakeAppSessions>)(app => app.DerivedAreFresh = true), SignInAppSessionsContract.DerivedFresh },
@@ -79,6 +87,17 @@ public sealed class SignInAppSessionsContractTests
             (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),
             SignInAppSessionsContract.RestrictedNotHeld,
         },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyIgnoresStamp) = (true, true)), SignInAppSessionsContract.EmergencyStaleStampStored },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyNeedsPlace) = (true, true)), SignInAppSessionsContract.EmergencyWithoutPlace },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyDisplacesOwn) = (true, true)), SignInAppSessionsContract.EmergencyDisplacedOwn },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyIsUnrestricted) = (true, true)), SignInAppSessionsContract.EmergencyNotRestricted },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyIsFresh) = (true, true)), SignInAppSessionsContract.EmergencyFresh },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyAddsPasskey) = (true, true)), SignInAppSessionsContract.EmergencyAddsPasskey },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.ForgetsTheEmergencyEnd) = (true, true)), SignInAppSessionsContract.EmergencyEndNotStored },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyIsNotTold) = (true, true)), SignInAppSessionsContract.EmergencyNotTold },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.DerivedEndingEndsEmergency) = (true, true)), SignInAppSessionsContract.EmergencyEndedAsOther },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.EmergencyEndingEndsOwn) = (true, true)), SignInAppSessionsContract.OwnEndedAsEmergency },
+        new object[] { (Action<FakeAppSessions>)(app => (app.AcceptsEmergencyLink, app.MissesEmergencyEnd) = (true, true)), SignInAppSessionsContract.EmergencyNotEnded },
     ];
 
     [TestCaseSource(nameof(Broken))]

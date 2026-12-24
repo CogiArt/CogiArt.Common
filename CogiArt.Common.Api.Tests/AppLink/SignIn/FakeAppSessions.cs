@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using Microsoft.AspNetCore.Http;
 
@@ -103,10 +104,11 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
         return Task.FromResult(row.Id);
     }
 
-    public Task<bool> IsFreshAsync(Guid sessionId) => Task.FromResult(DerivedAreFresh);
+    public Task<bool> IsFreshAsync(Guid sessionId) =>
+        Task.FromResult(DerivedAreFresh || (EmergencyIsFresh && Find(sessionId).Emergency));
 
     public Task<DateTime> EndsAtAsync(Guid sessionId) =>
-        Task.FromResult(ForgetsTheEnd ? DateTime.MaxValue : Rows.Single(row => row.Id == sessionId).EndsUtc);
+        Task.FromResult(ForgetsTheEnd || (ForgetsTheEmergencyEnd && Find(sessionId).Emergency) ? DateTime.MaxValue : Rows.Single(row => row.Id == sessionId).EndsUtc);
 
     public Task<bool> OwnSignInIsCheckedAsync() => Task.FromResult(!(BrakeHoldsOwnToo && Locked));
 
@@ -130,7 +132,7 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public Task<string?> OwnerStampAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(Stamp);
 
-    public Task<bool> HasSessionAsync(HttpContext http) => Task.FromResult(false);
+    public Task<bool> HasSessionAsync(HttpContext http) => Task.FromResult(Presented(http) is { } row && Active(row));
 
     public Task<string?> AddDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp)
     {
@@ -139,7 +141,7 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
             return Task.FromResult<string?>(null);
         }
 
-        var active = Rows.Where(row => Active(row)).ToList();
+        var active = Rows.Where(row => Active(row) && !row.Emergency).ToList();
         if (active.Count >= SessionLimit)
         {
             var displaced = active.FirstOrDefault(row => row.Derived || DisplacesOwn);
@@ -155,11 +157,11 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
         return Task.FromResult<string?>(Secret);
     }
 
-    public Task SignInDerivedAsync(HttpContext http, Guid sessionId, string secret) => Task.CompletedTask;
+    public Task SignInDerivedAsync(HttpContext http, Guid sessionId, string secret) => HandOver(http, sessionId);
 
     public Task<bool> IsActiveAsync(Guid sessionId) => Task.FromResult(Rows.Any(row => row.Id == sessionId && Active(row)));
 
-    public Task RevokeDerivedAsync(Guid sessionId) => End(row => row.Id == sessionId && (row.Derived || RevokesOwnById));
+    public Task RevokeDerivedAsync(Guid sessionId) => End(row => row.Id == sessionId && (row.Derived || RevokesOwnById || (DerivedEndingEndsEmergency && row.Emergency)));
 
     public Task EndDerivedOpenedUntilAsync(DateTime untilUtc) =>
         End(row => (row.Derived || DerivedEndingEndsOwn) && (IgnoresDerivedUntil || row.OpenedUtc <= untilUtc));
@@ -167,12 +169,101 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     public Task EndOwnOpenedUntilAsync(DateTime untilUtc)
     {
         OwnEnds.Add(untilUtc);
-        return End(row => !row.Derived && (IgnoresOwnUntil || row.OpenedUtc <= untilUtc));
+        return End(row => !row.Derived && !row.Emergency && (IgnoresOwnUntil || row.OpenedUtc <= untilUtc));
     }
 
     public Task OwnSessionsKeptAsync(DateTime signalUtc)
     {
         Kept.Add(signalUtc);
+        return Task.CompletedTask;
+    }
+
+    internal const string Cookie = "fake-session";
+
+    public bool AcceptsEmergencyLink { get; set; }
+
+    internal bool ComesFromHouse { get; set; } = true;
+
+    internal bool RefusesEmergency { get; set; }
+
+    internal bool MissesEmergencyEnd { get; set; }
+
+    internal bool EmergencyIsFresh { get; set; }
+
+    internal bool EmergencyIsUnrestricted { get; set; }
+
+    internal bool EmergencyNeedsPlace { get; set; }
+
+    internal bool EmergencyDisplacesOwn { get; set; }
+
+    internal bool EmergencyAddsPasskey { get; set; }
+
+    internal bool ForgetsTheEmergencyEnd { get; set; }
+
+    internal bool EmergencyIgnoresStamp { get; set; }
+
+    internal bool EmergencyIsNotTold { get; set; }
+
+    internal bool DerivedEndingEndsEmergency { get; set; }
+
+    internal bool EmergencyEndingEndsOwn { get; set; }
+
+    internal List<DateTime> LinksCreated { get; } = [];
+
+    public Task<bool> OwnerComesFromHouseAsync(CancellationToken cancellationToken) => Task.FromResult(ComesFromHouse);
+
+    public Task EmergencyLinkCreatedAsync(DateTime createdUtc)
+    {
+        LinksCreated.Add(createdUtc);
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> AddEmergencyAsync(HttpContext http, EmergencyLinkSession session, string ownerStamp)
+    {
+        var own = Rows.Where(row => Active(row) && !row.Emergency && !row.Derived).ToList();
+        if (RefusesEmergency || (ownerStamp != Stamp && !EmergencyIgnoresStamp) || (EmergencyNeedsPlace && own.Count >= SessionLimit))
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        if (EmergencyDisplacesOwn)
+        {
+            own[0].Ended = true;
+        }
+
+        Rows.Add(new FakeAppSession(session.Id, false, session.OpenedUtc, session.EndsUtc, emergency: true));
+        if (!EmergencyIsUnrestricted)
+        {
+            Restricted.Add(session.Id);
+        }
+
+        return Task.FromResult<string?>(Secret);
+    }
+
+    public Task SignInEmergencyAsync(HttpContext http, Guid sessionId, string secret) => HandOver(http, sessionId);
+
+    public Task<bool> IsEmergencyAsync(Guid sessionId) =>
+        Task.FromResult(!EmergencyIsNotTold && Rows.Any(row => row.Id == sessionId && row.Emergency));
+
+    public Task<Guid?> EmergencySessionOfAsync(HttpContext http) =>
+        Task.FromResult(Presented(http) is { Emergency: true } row && Active(row) ? row.Id : (Guid?)null);
+
+    public Task<bool> HasUnrestrictedSessionAsync(HttpContext http) =>
+        Task.FromResult(Presented(http) is { } row && Active(row) && !Restricted.Contains(row.Id));
+
+    public Task RevokeEmergencyAsync(Guid sessionId) =>
+        MissesEmergencyEnd ? Task.CompletedTask : End(row => row.Id == sessionId && (row.Emergency || EmergencyEndingEndsOwn));
+
+    public Task<bool> MayAddPasskeyAsync(Guid sessionId) => Task.FromResult(EmergencyAddsPasskey || !Restricted.Contains(sessionId));
+
+    private FakeAppSession Find(Guid id) => Rows.Single(row => row.Id == id);
+
+    private FakeAppSession? Presented(HttpContext http) =>
+        Guid.TryParse(http.Request.Cookies[Cookie], out var id) ? Rows.FirstOrDefault(row => row.Id == id) : null;
+
+    private static Task HandOver(HttpContext http, Guid sessionId)
+    {
+        http.Response.Cookies.Append(Cookie, sessionId.ToString());
         return Task.CompletedTask;
     }
 

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>
@@ -27,6 +29,18 @@ public static class SignInAppSessionsContract
     public const string OwnNotEnded = "An own session was not ended.";
     public const string OwnDisplaced = "A derived session displaced an own session.";
     public const string NoSharedBrake = "A new derived session gives new tries: the derived sessions share no brake.";
+
+    public const string EmergencyStaleStampStored = "The session of an emergency link was stored although the owner's stamp had changed.";
+    public const string EmergencyWithoutPlace = "The session of an emergency link found no place while own sessions fill every one.";
+    public const string EmergencyDisplacedOwn = "The session of an emergency link displaced an own session.";
+    public const string EmergencyNotRestricted = "The session of an emergency link is not held as restricted.";
+    public const string EmergencyFresh = "The session of an emergency link counts as freshly confirmed.";
+    public const string EmergencyAddsPasskey = "The session of an emergency link can add a passkey.";
+    public const string EmergencyEndNotStored = "The end given to the session of an emergency link was not stored.";
+    public const string EmergencyNotTold = "The app does not tell the session of an emergency link from the others.";
+    public const string EmergencyEndedAsOther = "Ending the derived or an own session ended the session of an emergency link.";
+    public const string EmergencyNotEnded = "The session of an emergency link was not ended.";
+    public const string OwnEndedAsEmergency = "Ending an emergency link's session with the id of an own one ended the own session.";
 
     private const int ProofTriesAtMost = 100;
 
@@ -92,6 +106,13 @@ public static class SignInAppSessionsContract
             Require(!await sessions.IsActiveAsync(restricted), RestrictedNotHeld);
         }
 
+        if (sessions.AcceptsEmergencyLink)
+        {
+            await RequireEmergencySessionAsync(harness, own, nowUtc, stamp);
+            await sessions.EndOwnOpenedUntilAsync(later);
+            own = await harness.OpenOwnAsync();
+        }
+
         // Before the brake is filled: what is declared about the own door has to be what the app does.
         await RequireOwnDoorAsDeclaredAsync(harness);
         // Trying the setup takes the owner away and back, so the stamp may be another one now.
@@ -108,6 +129,45 @@ public static class SignInAppSessionsContract
         {
             Require(await harness.OwnSignInIsCheckedAsync() && await harness.WrongProofIsCheckedAsync(own), BrakeHoldsOwn);
         }
+    }
+
+    private static async Task RequireEmergencySessionAsync(ISignInAppSessionsHarness harness, Guid own, DateTime nowUtc, string stamp)
+    {
+        var sessions = harness.Sessions;
+        var ends = nowUtc + EmergencyLinkRules.SessionLifetime;
+        Require(
+            await sessions.AddEmergencyAsync(harness.NewRequest(), new EmergencyLinkSession(Guid.NewGuid(), nowUtc, ends), stamp + "x") is null,
+            EmergencyStaleStampStored);
+
+        var all = new List<Guid> { own };
+        while (all.Count < harness.SessionLimit)
+        {
+            all.Add(await harness.OpenOwnAsync());
+        }
+
+        var id = Guid.NewGuid();
+        Require(
+            await sessions.AddEmergencyAsync(harness.NewRequest(), new EmergencyLinkSession(id, nowUtc, ends), stamp) is not null
+                && await sessions.IsActiveAsync(id),
+            EmergencyWithoutPlace);
+        foreach (var other in all)
+        {
+            Require(await sessions.IsActiveAsync(other), EmergencyDisplacedOwn);
+        }
+
+        Require(await harness.IsRestrictedAsync(id), EmergencyNotRestricted);
+        Require(!await harness.IsFreshAsync(id), EmergencyFresh);
+        Require(!await harness.MayAddPasskeyAsync(id), EmergencyAddsPasskey);
+        Require(await harness.EndsAtAsync(id) <= ends, EmergencyEndNotStored);
+        Require(await sessions.IsEmergencyAsync(id) && !await sessions.IsEmergencyAsync(own), EmergencyNotTold);
+
+        await sessions.RevokeDerivedAsync(id);
+        await sessions.EndDerivedOpenedUntilAsync(ends);
+        Require(await sessions.IsActiveAsync(id), EmergencyEndedAsOther);
+        await sessions.RevokeEmergencyAsync(own);
+        Require(await sessions.IsActiveAsync(own), OwnEndedAsEmergency);
+        await sessions.RevokeEmergencyAsync(id);
+        Require(!await sessions.IsActiveAsync(id), EmergencyNotEnded);
     }
 
     // Each way the app declares shut is tried with each mark; the marks stay set afterwards when the app has no door of its own.

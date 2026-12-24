@@ -55,4 +55,8 @@ public interface ISignInAppSessionsHarness
     /// <summary>Offers a wrong proof of the owner from that session.</summary>
     /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
     Task<bool> WrongProofIsCheckedAsync(Guid sessionId);
+
+    /// <summary>Asked only when the app holds sessions of emergency links.</summary>
+    /// <returns>True when that session could add a passkey</returns>
+    Task<bool> MayAddPasskeyAsync(Guid sessionId) => Task.FromResult(true);
 }

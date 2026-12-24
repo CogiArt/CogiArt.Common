@@ -19,7 +19,10 @@ public class EmergencyLink
 
     public DateTime ExpiresUtc { get; set; }
 
-    /// <summary>Ended before it was used: by a newer link, a normal sign-in, a sign-out everywhere, a reset or root.</summary>
+    /// <summary>
+    /// Ended before it was used: by a newer link, a normal sign-in, a sign-out everywhere, a reset or root. In an app with sessions of its
+    /// own also when the session of a used link ended early.
+    /// </summary>
     public DateTime? InvalidatedUtc { get; set; }
 
     public DateTime? UsedUtc { get; set; }

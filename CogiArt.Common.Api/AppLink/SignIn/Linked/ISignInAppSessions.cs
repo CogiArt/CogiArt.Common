@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using Microsoft.AspNetCore.Http;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
@@ -23,6 +24,10 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// 6. Derived sessions have their own way of opening; the app's issuer for its own sign-ins (which marks them fresh and displaces any
 ///    session) is not used.
 /// 7. A derived session alone never disconnects the app: <see cref="SignInOnlyLink"/> is called behind the app's own proof.
+/// 8. The session of an emergency link is neither derived nor own: only <see cref="RevokeEmergencyAsync"/> ends it early. It is restricted
+///    like one after an emergency way at the source, on every route the app keeps from such a session (the library's too), never becomes
+///    fresh, adds no passkey, names its origin "EmergencyLink" and ends at the moment given. It always finds a place, also when own
+///    sessions fill every one, and displaces none of them.
 /// </summary>
 public interface ISignInAppSessions
 {
@@ -68,4 +73,35 @@ public interface ISignInAppSessions
     /// such day; the app writes it to its log and says it to the owner.
     /// </summary>
     Task OwnSessionsKeptAsync(DateTime signalUtc);
+
+    /// <summary>
+    /// True when the app holds the session of an emergency link (rule 8) and implements every member below. An app that leaves this false
+    /// gives no emergency link.
+    /// </summary>
+    bool AcceptsEmergencyLink => false;
+
+    /// <returns>True when the owner signs in at the source and not at a door of this app</returns>
+    Task<bool> OwnerComesFromHouseAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>A link was created: the app writes it to its log and tells the owner in its way.</summary>
+    Task EmergencyLinkCreatedAsync(DateTime createdUtc) => Task.CompletedTask;
+
+    /// <summary>Stores the session of an emergency link, unless the owner's stamp is no longer <paramref name="ownerStamp"/>.</summary>
+    /// <returns>The session's secret; null when it was not stored, and the link can then be used again</returns>
+    Task<string?> AddEmergencyAsync(HttpContext http, EmergencyLinkSession session, string ownerStamp) => Task.FromResult<string?>(null);
+
+    /// <summary>Hands the stored session's secret to the browser, logs the use and tells the owner in the app's way.</summary>
+    Task SignInEmergencyAsync(HttpContext http, Guid sessionId, string secret) => Task.CompletedTask;
+
+    /// <returns>True for a stored session of an emergency link, ended or not</returns>
+    Task<bool> IsEmergencyAsync(Guid sessionId) => Task.FromResult(false);
+
+    /// <returns>The session of an emergency link this request carries; null for any other or none</returns>
+    Task<Guid?> EmergencySessionOfAsync(HttpContext http) => Task.FromResult<Guid?>(null);
+
+    /// <returns>True when the request carries a valid session that is not restricted: it may read and confirm the notices of used links</returns>
+    Task<bool> HasUnrestrictedSessionAsync(HttpContext http) => Task.FromResult(false);
+
+    /// <summary>Ends one session of an emergency link, whatever the clock says; never any other.</summary>
+    Task RevokeEmergencyAsync(Guid sessionId) => Task.CompletedTask;
 }

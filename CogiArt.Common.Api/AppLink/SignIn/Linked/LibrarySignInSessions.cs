@@ -29,6 +29,9 @@ public sealed class LibrarySignInSessions(
 
     public Task RevokeAsync(Guid sessionId) => sessions.RevokeAsync(sessionId, Now());
 
+    // The Auth area itself ends such a session at its time; the source is asked about it like about any other.
+    public Task<bool?> EmergencyHoldsAsync(Guid sessionId, CancellationToken cancellationToken) => Task.FromResult<bool?>(null);
+
     public Task RevokeForLinkAsync() => sessions.RevokeOthersAsync(null, Now());
 
     public Task RevokeDerivedAsync() => rows.EndDerivedAsync(Now());

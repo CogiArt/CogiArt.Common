@@ -28,9 +28,11 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
         services.AddSingleton<EmergencyLinkFile>();
-        services.AddScoped<IEmergencyLinkRepository, EmergencyLinkRepository<TContext>>();
+        services.AddScoped<IEmergencyLinkAccountRepository, EmergencyLinkRepository<TContext>>();
+        services.AddScoped<IEmergencyLinkRepository>(provider => provider.GetRequiredService<IEmergencyLinkAccountRepository>());
+        services.AddScoped<IEmergencyLinkOwner, EmergencyLinkAccountOwner>();
         services.AddScoped<EmergencyLinkCreation>();
-        services.AddScoped<EmergencyLinkSignIn>();
+        services.AddScoped<IEmergencyLinkSignIn, EmergencyLinkSignIn>();
         services.AddScoped<SignInLinkedService>();
         services.AddHostedService<SignInDeliveryService>();
         return services;
@@ -48,6 +50,12 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedRepository, SignInLinkedRepository<TContext>>();
         services.AddScoped<ISignInOwnSignOutRepository, SignInOwnSignOutRepository<TContext>>();
         services.AddScoped<ISignInLinkedSessions, SignInOnlySessions>();
+        services.AddSingleton<EmergencyLinkFile>();
+        services.AddScoped<IEmergencyLinkAppRepository, EmergencyLinkAppRepository<TContext>>();
+        services.AddScoped<IEmergencyLinkRepository>(provider => provider.GetRequiredService<IEmergencyLinkAppRepository>());
+        services.AddScoped<IEmergencyLinkOwner, EmergencyLinkAppOwner>();
+        services.AddScoped<EmergencyLinkCreation>();
+        services.AddScoped<IEmergencyLinkSignIn, EmergencyLinkAppSignIn>();
         services.AddScoped<SignInLinkReader>();
         services.AddScoped<SignInSourceClient>();
         services.AddScoped<SignInSessionKeeper>();

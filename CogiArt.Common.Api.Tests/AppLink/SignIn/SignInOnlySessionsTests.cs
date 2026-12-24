@@ -24,7 +24,7 @@ public sealed class SignInOnlySessionsTests
         _app = new FakeAppSessions();
         _start = _app.Now;
         _time = new ManualTimeProvider(new DateTimeOffset(_start, TimeSpan.Zero));
-        _sessions = new SignInOnlySessions(_app, new FakeOwnSignOutRepository(), null!, _time);
+        _sessions = new SignInOnlySessions(_app, new FakeOwnSignOutRepository(), null!, null!, _time);
     }
 
     private async Task<(Guid Own, Guid Derived)> OpenBothAsync()

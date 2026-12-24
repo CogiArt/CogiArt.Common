@@ -36,14 +36,11 @@ internal static class SignInLinkedModelConfiguration
             entity.Property(row => row.Id).ValueGeneratedNever();
             entity.Property(row => row.Kind).HasConversion<string>().HasMaxLength(SignInKinds.MaxLength);
         });
-        if (librarySessions)
+        modelBuilder.Entity<EmergencyLink>(entity =>
         {
-            modelBuilder.Entity<EmergencyLink>(entity =>
-            {
-                entity.ToTable(SignInTables.EmergencyLink);
-                entity.Property(row => row.Id).ValueGeneratedNever();
-                entity.HasIndex(row => row.ValueHash).IsUnique().HasDatabaseName(EmergencyLinkHashIndexName);
-            });
-        }
+            entity.ToTable(SignInTables.EmergencyLink);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasIndex(row => row.ValueHash).IsUnique().HasDatabaseName(EmergencyLinkHashIndexName);
+        });
     }
 }

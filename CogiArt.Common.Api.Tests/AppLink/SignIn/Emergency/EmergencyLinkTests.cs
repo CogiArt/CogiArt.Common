@@ -437,7 +437,7 @@ public sealed class EmergencyLinkTests
         };
 
         await Should.ThrowAsync<DbUpdateException>(() => _app.WithAsync(services =>
-            services.GetRequiredService<IEmergencyLinkRepository>().UseAsync(hash, broken, atHouseBySetting: false)));
+            services.GetRequiredService<IEmergencyLinkAccountRepository>().UseAsync(hash, broken, atHouseBySetting: false)));
 
         (await _app.IsSignedInAsync(running)).ShouldBeTrue();
         (await _app.StatusOfAsync(value)).ShouldBe(HttpStatusCode.NoContent);

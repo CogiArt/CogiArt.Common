@@ -4,13 +4,16 @@ using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Mcp;
@@ -292,6 +295,212 @@ public sealed class SignInOnlyTests
         (await _app.IsActiveAsync(own)).ShouldBeTrue();
         using var start = await _linked.PostAsync(SignInRoutes.Start);
         start.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task An_emergency_link_opens_a_restricted_session_of_the_app_for_four_hours_and_only_once()
+    {
+        var value = await CreateLinkAsync();
+
+        var session = await UseLinkAsync(value);
+
+        session.EndsUtc.ShouldBe(Now() + EmergencyLinkRules.SessionLifetime);
+        _app.Restricted.ShouldContain(session.Id);
+        _app.LinksCreated.Count.ShouldBe(1);
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.Conflict);
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeTrue();
+        _time.Advance(EmergencyLinkRules.SessionLifetime);
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_library_ends_the_session_at_its_time_and_before_its_time_also_when_the_app_forgets_to(bool clockTurnedBack)
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        _app.MissesEmergencyEnd = true;
+
+        _time.Advance(clockTurnedBack ? TimeSpan.FromMinutes(-1) : EmergencyLinkRules.SessionLifetime);
+
+        (await _app.IsActiveAsync(session.Id)).ShouldBeTrue();
+        (await HoldsAsync(session.Id, isDerived: true)).ShouldBeFalse();
+        _time.Advance(clockTurnedBack ? TimeSpan.FromMinutes(2) : -EmergencyLinkRules.SessionLifetime);
+        (await HoldsAsync(session.Id, isDerived: true)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_session_whose_link_is_not_known_ends()
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        await WithLinkedAsync((context, _) => context.Set<EmergencyLink>().ExecuteDeleteAsync());
+
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+        (await _app.IsActiveAsync(session.Id)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Revoke_all_ends_the_open_link_and_the_session_and_leaves_own_ones()
+    {
+        var own = await _app.OpenOwnAsync();
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        var open = await CreateLinkAsync();
+        _app.MissesEmergencyEnd = true;
+
+        var (exitCode, _, _) = await CommandAsync("revoke-all");
+
+        exitCode.ShouldBe(0);
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+        (await HoldsAsync(own, isDerived: false)).ShouldBeTrue();
+        (await PresentAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task A_new_link_ends_the_open_one_and_its_use_ends_the_earlier_session()
+    {
+        var first = await UseLinkAsync(await CreateLinkAsync());
+        var open = await CreateLinkAsync();
+        var latest = await CreateLinkAsync();
+        (await PresentAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+        (await HoldsAsync(first.Id, isDerived: false)).ShouldBeTrue();
+
+        var second = await UseLinkAsync(latest);
+
+        (await HoldsAsync(first.Id, isDerived: false)).ShouldBeFalse();
+        (await HoldsAsync(second.Id, isDerived: false)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task When_the_app_opens_no_session_the_link_can_be_used_again()
+    {
+        var value = await CreateLinkAsync();
+        _app.RefusesEmergency = true;
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.Conflict);
+        _app.RefusesEmergency = false;
+
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Signed_out_everywhere_at_the_source_ends_the_session_and_a_link_from_before_and_a_new_link_works()
+    {
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeTrue();
+        var open = await CreateLinkAsync();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _source.SignedOutEverywhereUtc = Now();
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+        (await PresentAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+        (await HoldsAsync((await UseLinkAsync(await CreateLinkAsync())).Id, isDerived: false)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_source_that_cannot_be_reached_or_refuses_the_token_leaves_the_session_of_an_emergency_link()
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        foreach (var status in new[] { HttpStatusCode.BadGateway, HttpStatusCode.Unauthorized })
+        {
+            _wire.Instead = _ => new HttpResponseMessage(status);
+            _time.Advance(TimeSpan.FromMinutes(5));
+
+            (await HoldsAsync(session.Id, isDerived: false)).ShouldBeTrue(status.ToString());
+        }
+    }
+
+    [Test]
+    public async Task A_link_revoked_at_the_source_ends_the_session_and_a_new_link_works()
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        await WithLinkedAsync((context, _) => context.Set<AppLinkSource>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkLinkState.Revoked)));
+
+        (await HoldsAsync(session.Id, isDerived: false)).ShouldBeFalse();
+        (await HoldsAsync((await UseLinkAsync(await CreateLinkAsync())).Id, isDerived: false)).ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_sign_in_at_the_source_takes_the_place_of_the_session_of_an_emergency_link(bool restricted)
+    {
+        _app.AcceptsRestricted = true;
+        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = restricted, StartedUtc = Now() };
+        var emergency = await UseLinkAsync(await CreateLinkAsync());
+        var client = _linked.App.GetTestClient();
+        var (start, cookie) = await StartAsync(client);
+        var answer = await ApproveAsync(start);
+
+        using var finished = await FinishAsync(client, start, answer, $"{cookie}; {FakeAppSessions.Cookie}={emergency.Id}");
+
+        finished.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _app.IsActiveAsync(emergency.Id)).ShouldBeFalse();
+        var derived = _app.Rows.Single(row => row.Derived);
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeTrue();
+        _app.Restricted.Contains(derived.Id).ShouldBe(restricted);
+    }
+
+    [Test]
+    public async Task The_use_is_a_notice_that_only_an_unrestricted_session_reads_and_confirms()
+    {
+        var emergency = await UseLinkAsync(await CreateLinkAsync());
+        var own = await _app.OpenOwnAsync();
+        foreach (var cookie in new[] { null, $"{FakeAppSessions.Cookie}={emergency.Id}" })
+        {
+            using var refused = await _linked.GetAsync("/" + SignInRoutes.OnceNotices, cookie);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        using var list = await _linked.GetAsync("/" + SignInRoutes.OnceNotices, $"{FakeAppSessions.Cookie}={own}");
+        var id = JsonDocument.Parse(await list.Content.ReadAsStringAsync()).RootElement.EnumerateArray().Single().GetProperty("id").GetString()!;
+        var seen = "/" + SignInRoutes.OnceNoticeSeen.Replace("{id:guid}", id);
+        using var refusedSeen = await _linked.PostAsync(seen, cookie: $"{FakeAppSessions.Cookie}={emergency.Id}");
+        refusedSeen.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var confirmed = await _linked.PostAsync(seen, cookie: $"{FakeAppSessions.Cookie}={own}");
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [TestCase(false, true, EmergencyLinkAppOwner.NotSupported)]
+    [TestCase(true, false, EmergencyLinkCreation.NotAtHouse)]
+    public async Task An_app_that_cannot_hold_the_session_or_has_a_door_of_its_own_gives_no_link(bool accepts, bool fromHouse, string reason)
+    {
+        (_app.AcceptsEmergencyLink, _app.ComesFromHouse) = (accepts, fromHouse);
+
+        var (exitCode, output, error) = await CommandAsync();
+
+        exitCode.ShouldBe(EmergencyLinkCommand.NotPossibleExitCode);
+        output.ShouldBeEmpty();
+        error.ShouldContain(reason);
+    }
+
+    private async Task<string> CreateLinkAsync()
+    {
+        _app.AcceptsEmergencyLink = true;
+        var (exitCode, output, error) = await CommandAsync();
+        exitCode.ShouldBe(0, error);
+        return output.Trim().Split(EmergencyLinkRules.Fragment)[1];
+    }
+
+    private async Task<(int ExitCode, string Output, string Error)> CommandAsync(params string[] arguments)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var exitCode = await KcOwnerCommandLine.RunAsync(
+            _linked.App.Services, [KcOwnerCommandLine.EmergencyLinkSwitch, .. arguments], output, error, outputIsTerminal: true);
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    private async Task<HttpStatusCode> PresentAsync(string value)
+    {
+        _app.Now = Now();
+        using var response = await _linked.PostAsync("/" + SignInRoutes.Once, new { value });
+        return response.StatusCode;
+    }
+
+    private async Task<FakeAppSession> UseLinkAsync(string value)
+    {
+        (await PresentAsync(value)).ShouldBe(HttpStatusCode.NoContent);
+        return _app.Rows.Last(row => row.Emergency);
     }
 
     [Test]
