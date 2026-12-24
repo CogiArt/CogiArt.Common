@@ -644,6 +644,41 @@ public sealed class SignInOnlyTests
     }
 
     [Test]
+    public async Task Disconnecting_a_link_that_is_gone_meanwhile_still_ends_what_came_with_it()
+    {
+        var own = await _app.OpenOwnAsync();
+        var derived = await SignInAsync();
+        var emergency = await UseLinkAsync(await CreateLinkAsync());
+        _linkSave.Before(() => WithLinkedAsync((context, _) => context.Set<AppLinkSource>().ExecuteDeleteAsync()));
+
+        await using (var scope = _linked.App.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<SignInOnlyLink>().DisconnectAsync(CancellationToken.None)).ShouldBeFalse();
+        }
+
+        (await _app.IsActiveAsync(derived.Id)).ShouldBeFalse();
+        (await _app.IsActiveAsync(emergency.Id)).ShouldBeFalse();
+        (await HoldsAsync(emergency.Id, isDerived: false)).ShouldBeFalse();
+        (await _app.IsActiveAsync(own)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Forgetting_after_a_restore_ends_the_emergency_links_and_their_sessions_and_leaves_own_ones()
+    {
+        var own = await _app.OpenOwnAsync();
+        var emergency = await UseLinkAsync(await CreateLinkAsync());
+        var open = await CreateLinkAsync();
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().ForgetSameServerAsync(CancellationToken.None)).ShouldBeTrue());
+
+        (await _app.IsActiveAsync(emergency.Id)).ShouldBeFalse();
+        (await HoldsAsync(emergency.Id, isDerived: false)).ShouldBeFalse();
+        (await PresentAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+        (await _app.IsActiveAsync(own)).ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_first_pairing_beside_another_first_connect_attests_nothing()
     {
         await WithLinkedAsync((context, _) => context.Set<AppLinkSource>().ExecuteDeleteAsync());
