@@ -31,6 +31,7 @@
   "mcp-client.audit.kind.connection-added": "Collegamento aggiunto",
   "mcp-client.audit.kind.connection-changed": "Collegamento modificato",
   "mcp-client.audit.kind.connection-deleted": "Collegamento eliminato",
+  "mcp-client.audit.kind.connection-separated": "Collegamento interrotto dopo un ripristino",
   "mcp-client.audit.kind.endpoint-changed": "Indirizzo modificato",
   "mcp-client.audit.kind.job-polled": "Attività in corso interrogata",
   "mcp-client.audit.kind.other": "Altro evento",

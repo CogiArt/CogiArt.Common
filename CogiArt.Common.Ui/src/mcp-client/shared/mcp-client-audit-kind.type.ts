@@ -14,4 +14,5 @@ export type McpClientAuditKind =
   | 'EndpointChanged'
   | 'OutwardSwitchedOff'
   | 'JobPolled'
-  | 'TokenRenewed';
+  | 'TokenRenewed'
+  | 'ConnectionSeparated';

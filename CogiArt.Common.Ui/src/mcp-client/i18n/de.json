@@ -31,6 +31,7 @@
   "mcp-client.audit.kind.connection-added": "Verbindung hinzugefügt",
   "mcp-client.audit.kind.connection-changed": "Verbindung geändert",
   "mcp-client.audit.kind.connection-deleted": "Verbindung gelöscht",
+  "mcp-client.audit.kind.connection-separated": "Verbindung nach einer Rücksicherung getrennt",
   "mcp-client.audit.kind.endpoint-changed": "Adresse geändert",
   "mcp-client.audit.kind.job-polled": "Laufenden Auftrag abgefragt",
   "mcp-client.audit.kind.other": "Anderes Ereignis",
