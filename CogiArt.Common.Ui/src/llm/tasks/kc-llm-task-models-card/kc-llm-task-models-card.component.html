@@ -54,8 +54,8 @@
               @if (errors()[task.taskKey]; as errorKey) {
                 <p class="task-error" role="alert">{{ errorKey | translate }}</p>
               }
-              @if (repeat()?.taskKey === task.taskKey) {
-                <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+              @if (kept.shown() && keptTaskKey() === task.taskKey) {
+                <kc-step-up-again [kept]="kept" />
               }
             </div>
           </li>

@@ -32,6 +32,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injec
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -106,7 +107,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected readonly scopeErrorKey = signal<string | null>(null);
   protected readonly scopeConfirmed = signal(false);
   protected readonly errorKey = signal<string | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
 
   protected readonly scopes = computed(() => this.page.settings()?.scopes ?? []);
   protected readonly scope = computed<string | null>(() => {
@@ -156,7 +157,7 @@ export class KcMcpTokenCardComponent implements OnInit {
 
   // Keeps the same call for after the proof the server may ask for.
   private sendCreate(label: string, scope: string | null, confirmed: boolean): void {
-    this.repeat.set(null);
+    this.kept.drop();
     this.send(this.page.createToken(label, scope, confirmed), (result) => {
       if (result.created === null) return;
       this.createdToken.set(result.created);
@@ -165,18 +166,10 @@ export class KcMcpTokenCardComponent implements OnInit {
       this.label.set('');
       this.scopeConfirmed.set(false);
       this.notifier.success?.(CREATED_KEY);
-    }, () => this.repeat.set(() => this.sendCreate(label, scope, confirmed)));
-  }
-
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.errorKey.set(null);
+    }, () => {
+      this.errorKey.set(null);
+      this.kept.keep(() => this.sendCreate(label, scope, confirmed), { key: 'auth.step-up.after.token-create', params: { name: label } });
+    });
   }
 
   protected chooseScope(scope: string): void {
