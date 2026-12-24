@@ -6,11 +6,13 @@
  * house's own.
  */
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { KcHouseWayService } from '@cogiart/common/house-way';
+import { TranslateModule } from '@ngx-translate/core';
+import { KC_HOUSE_MAY_NOT_ALLOW_KEY, KcHouseWayService } from '@cogiart/common/house-way';
 import { expireDemoHouseRequest } from './demo-house-clock';
 
 @Component({
   selector: 'demo-house-page',
+  imports: [TranslateModule],
   template: `
       <section class="card">
         <div class="card-body">
@@ -18,7 +20,11 @@ import { expireDemoHouseRequest } from './demo-house-clock';
           @if (way.shown(); as shown) {
             <p id="demo-house-question">An app asks to sign in ({{ shown.kind }}).</p>
             <p role="status">{{ answer() }}</p>
-            <button type="button" class="btn btn-primary" id="demo-house-allow" (click)="allow()">Allow</button>
+            @if (way.mayAllow()) {
+              <button type="button" class="btn btn-primary" id="demo-house-allow" (click)="allow()">Allow</button>
+            } @else {
+              <p id="demo-house-may-not">{{ mayNotKey | translate }}</p>
+            }
             <button type="button" class="btn btn-secondary" id="demo-house-refuse" (click)="refuse()">That was not me</button>
             <button type="button" class="btn btn-link" id="demo-house-expire" (click)="expire()">Let the five minutes pass</button>
           } @else if (way.expired()) {
@@ -34,6 +40,7 @@ import { expireDemoHouseRequest } from './demo-house-clock';
 export class DemoHousePageComponent {
   protected readonly way = inject(KcHouseWayService);
   protected readonly answer = signal('');
+  protected readonly mayNotKey = KC_HOUSE_MAY_NOT_ALLOW_KEY;
   protected readonly expire = expireDemoHouseRequest;
 
   constructor() {

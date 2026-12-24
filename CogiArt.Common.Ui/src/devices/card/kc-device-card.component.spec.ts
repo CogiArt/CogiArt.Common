@@ -396,6 +396,25 @@ describe('KcDeviceCardComponent', () => {
 
     afterEach(() => host.remove());
 
+    it('shows the step when a code needs a proof and asks for it once more after that', async () => {
+      await openPairing();
+      await click(field('kc-pairing-show-code'));
+      http.expectOne(CODE_URL).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(field('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      http.expectOne(CODE_URL).flush(CREATED);
+      await settle(fixture);
+      expect(field('kc-step-up')).toBeNull();
+      expect(field('kc-pairing-copy')).not.toBeNull();
+      await close();
+    });
+
     it('reports a value shown once while the code is being created, also without a name', async () => {
       await openPairing();
 

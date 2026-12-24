@@ -67,6 +67,10 @@
       }
     </div>
 
+    @if (repeat()) {
+      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    }
+
     @if (page.connectionsAnswered()) {
       <h4 class="list-title" id="kc-mcp-client-list-title">{{ 'mcp-client.list-title' | translate }}</h4>
       @if (page.connections().length === 0) {

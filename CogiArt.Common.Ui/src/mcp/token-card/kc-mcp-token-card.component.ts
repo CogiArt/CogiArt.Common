@@ -32,6 +32,8 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injec
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -73,7 +75,7 @@ const CREATED_KEY = 'mcp-settings.created-done';
 @Component({
   selector: 'kc-mcp-token-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcTimestampPipe],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcTimestampPipe, KcStepUpAgainComponent],
   providers: [McpTokenPageService],
   templateUrl: './kc-mcp-token-card.component.html',
   styleUrl: './kc-mcp-token-card.component.scss',
@@ -104,6 +106,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected readonly scopeErrorKey = signal<string | null>(null);
   protected readonly scopeConfirmed = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   protected readonly scopes = computed(() => this.page.settings()?.scopes ?? []);
   protected readonly scope = computed<string | null>(() => {
@@ -148,7 +151,13 @@ export class KcMcpTokenCardComponent implements OnInit {
       this.errorKey.set(McpErrorKeys.CONFIRMATION);
       return;
     }
-    this.send(this.page.createToken(label, this.scope(), this.needsConfirmation() && this.scopeConfirmed()), (result) => {
+    this.sendCreate(label, this.scope(), this.needsConfirmation() && this.scopeConfirmed());
+  }
+
+  // Keeps the same call for after the proof the server may ask for.
+  private sendCreate(label: string, scope: string | null, confirmed: boolean): void {
+    this.repeat.set(null);
+    this.send(this.page.createToken(label, scope, confirmed), (result) => {
       if (result.created === null) return;
       this.createdToken.set(result.created);
       this.focus('#kc-mcp-created-token');
@@ -156,7 +165,18 @@ export class KcMcpTokenCardComponent implements OnInit {
       this.label.set('');
       this.scopeConfirmed.set(false);
       this.notifier.success?.(CREATED_KEY);
-    });
+    }, () => this.repeat.set(() => this.sendCreate(label, scope, confirmed)));
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.errorKey.set(null);
   }
 
   protected chooseScope(scope: string): void {
@@ -225,7 +245,7 @@ export class KcMcpTokenCardComponent implements OnInit {
     this.send(this.page.revokeToken(token.id, token.label), () => this.notifier.success?.(REVOKED_KEY));
   }
 
-  private send(write: Observable<McpWriteResult>, onSuccess: (result: McpWriteResult) => void): void {
+  private send(write: Observable<McpWriteResult>, onSuccess: (result: McpWriteResult) => void, unproven?: () => void): void {
     this.busy.set(true);
     write
       .pipe(
@@ -238,6 +258,7 @@ export class KcMcpTokenCardComponent implements OnInit {
         this.scopeErrorKey.set(result.scopeErrorKey);
         this.errorKey.set(result.errorKey);
         if (result.labelErrorKey === null && result.scopeErrorKey === null && result.errorKey === null) onSuccess(result);
+        if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) unproven?.();
       });
   }
 

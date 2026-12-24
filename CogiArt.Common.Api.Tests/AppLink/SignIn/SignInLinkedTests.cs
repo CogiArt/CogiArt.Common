@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using System.Net;
@@ -521,6 +522,30 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
+    public async Task Pairing_asks_about_an_own_default_model_whose_provider_is_switched_off_and_nothing_answers_meanwhile()
+    {
+        await AddOwnAsync("https://own.example.com/v1/", "sk-test-own-1234567890", isOn: false);
+        ShareAtHouse(defaultModel: "mistral-model");
+
+        var said = await LinkToHouseAsync();
+
+        foreach (var words in new[]
+        {
+            "«Own model», which cannot be used at the moment", "«Choose myself»", "«Selbst wählen»", "« Choisir moi-même »", "«Scelgo io»",
+        })
+        {
+            said.ShouldContain(words, Case.Sensitive);
+        }
+
+        said.ShouldNotContain("«Keep the current one»");
+        await WithLinkedAsync(async (context, services) =>
+        {
+            (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe("own-model");
+            (await services.GetRequiredService<ILlmProviderFactory>().ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+        });
+    }
+
+    [Test]
     public async Task Pairing_takes_one_code_only()
     {
         var offered = AppLinkPairingCodeLine.Write(await OfferedCodeAsync("http://127.0.0.1:5100"));
@@ -648,6 +673,65 @@ public sealed class SignInLinkedTests
             (await context.Set<OwnerAccount>().AnyAsync()).ShouldBeFalse();
             (await context.Set<AppLinkSource>().AnyAsync()).ShouldBeFalse();
         });
+    }
+
+    [Test]
+    public async Task The_state_for_root_tells_a_new_app_an_own_owner_and_a_paired_app_apart()
+    {
+        // Linked on the web page, with a password of its own: not paired by root.
+        (await StateAsync(_linked, ask: false)).ShouldBe(
+            [KcOwnerCommandLine.HouseSettingOff, KcOwnerCommandLine.OwnerOwn, KcOwnerCommandLine.HouseLinkNone, AppNameLine]);
+        await _linked.DisposeAsync();
+        await TestDatabase.ResetAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+
+        (await StateAsync(_linked, ask: true)).ShouldBe(
+            [KcOwnerCommandLine.HouseSettingOn, KcOwnerCommandLine.OwnerNone, KcOwnerCommandLine.HouseLinkNone, AppNameLine,
+                KcOwnerCommandLine.HouseAnswerNone]);
+    }
+
+    [Test]
+    public async Task The_state_for_root_asks_the_house_only_when_told_and_changes_nothing()
+    {
+        await PairShouldEndAsync(await OfferedCodeAsync("http://127.0.0.1:5100"), AppLinkPairingOutcome.Paired);
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+
+        (await StateAsync(_linked, ask: false)).ShouldContain(KcOwnerCommandLine.HouseLinkPaired);
+        calls.ShouldBe(0);
+        (await StateAsync(_linked, ask: true)).ShouldContain(KcOwnerCommandLine.HouseAnswerHolds);
+
+        _wire.Before = _ => throw new HttpRequestException();
+        (await StateAsync(_linked, ask: true)).ShouldContain(KcOwnerCommandLine.HouseAnswerUnreachable);
+
+        _wire.Before = _ => Task.CompletedTask;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>().RevokeAllAsync(CancellationToken.None);
+        }
+
+        var ended = await StateAsync(_linked, ask: true);
+        ended.ShouldContain(KcOwnerCommandLine.HouseLinkPaired);
+        ended.ShouldContain(KcOwnerCommandLine.HouseAnswerEnded);
+    }
+
+    private const string AppNameLine = KcOwnerCommandLine.AppNameKey + AppLinkLinkedHost.AppName;
+
+    private static async Task<IReadOnlyList<string>> StateAsync(AuthTestHost app, bool ask)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        string[] args = ask ? [KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.AskHouseSwitch] : [KcOwnerCommandLine.WayBackSwitch];
+        (await KcOwnerCommandLine.RunAsync(app.App.Services, args, output, error))
+            .ShouldBe(KcOwnerCommandLine.SucceededExitCode, error.ToString());
+        return output.ToString().Split('\n').Select(line => line.Trim())
+            .Where(line => line.Contains('=', StringComparison.Ordinal) && !line.Contains(' ', StringComparison.Ordinal)
+                || line.StartsWith(KcOwnerCommandLine.AppNameKey, StringComparison.Ordinal))
+            .ToList();
     }
 
     [Test]

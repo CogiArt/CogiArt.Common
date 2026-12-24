@@ -263,6 +263,30 @@ describe('KcLlmProviderEditDialogComponent', () => {
       expect(activeModal.close).toHaveBeenCalledWith({ keySavedFor: 'deepseek' });
     });
 
+    it('keeps the switch as set while the house wants proof, and sends it again once confirmed', async () => {
+      await open(providerOf({ isEnabled: false }));
+      field<HTMLInputElement>('kc-provider-edit-enabled').click();
+      await settle(fixture);
+      await submit();
+      updateRequest().flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      expect(field<HTMLInputElement>('kc-provider-edit-enabled').checked).toBe(true);
+
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      field<HTMLButtonElement>('kc-step-up-submit').click();
+      await settle(fixture);
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      const repeated = updateRequest();
+      expect((repeated.request.body as { isEnabled: boolean }).isEnabled).toBe(true);
+      repeated.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+    });
+
     it('closes without a provider id when no key was saved', async () => {
       await open();
 

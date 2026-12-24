@@ -77,7 +77,7 @@
   "app-link.source.default-not-usable": "The default model of {{source}} (\"{{name}}\") cannot be used here. This app keeps its own.",
   "app-link.source.default-now": "Default model now: «{{name}}» (from {{source}}).",
   "app-link.source.default-question": "{{source}} uses «{{name}}» as its default model. Here it has been «{{own}}» so far. Use the one of {{source}}? Your texts will then go to another AI service.",
-  "app-link.source.default-question-off": "{{source}} uses «{{name}}» as its default model. Your local model «{{own}}» is switched off now. Use «{{name}}»? Your texts will then go to a service on the internet. With \"Choose myself\" you pick the default model afterwards at the models.",
+  "app-link.source.default-question-off": "{{source}} uses «{{name}}» as its default model. Your own default model «{{own}}» cannot be used at the moment; until you decide, no other takes its place. Use the one of {{source}}? Your texts will then go to another AI service. With \"Choose myself\" you pick the default model afterwards at the models.",
   "app-link.source.disconnect": "Disconnect",
   "app-link.source.disconnect-message": "The entries stay here with their keys as this app's own. {{name}} no longer changes them.",
   "app-link.source.disconnect-title": "Disconnect?",

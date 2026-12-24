@@ -155,6 +155,9 @@ public sealed class SharedSpeechGate(
             : null;
     }
 
+    internal async Task<bool> CorrectsOutsideAsync(CancellationToken cancellationToken) =>
+        await CorrectionServiceAsync(cancellationToken) is not null;
+
     private async Task<SpeechCloudService?> CorrectionServiceAsync(CancellationToken cancellationToken)
     {
         var model = options.Value.Speech.PostProcessing == SpeechPostProcessingMode.Merged

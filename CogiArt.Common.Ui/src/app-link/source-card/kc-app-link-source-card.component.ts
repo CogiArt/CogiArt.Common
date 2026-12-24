@@ -47,6 +47,7 @@ import { AppLinkPreview } from '../shared/app-link-preview.interface';
 import { AppLinkProblem } from '../shared/app-link-problem.type';
 import { AppLinkStatus } from '../shared/app-link-status.interface';
 import { AppLinkRestingProvider } from '../shared/app-link-resting-provider.interface';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
@@ -148,6 +149,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   private readonly asksForCode = computed(() => !this.locked() && (this.view() === 'connect' || this.view() === 'reconnect'));
 
   private followsFocus = false;
+  private again: (() => void) | null = null;
   private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
@@ -253,13 +255,15 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     if (this.busy()) return;
     this.followsFocus = true;
     this.errorKey.set(null);
+    this.stepUp.close();
     this.run(
       this.api.answerDefault(question.modelId, question.provider, question.host, adopt),
       (status) => {
         this.accept(status);
         this.page?.load();
       },
-      (key) => {
+      (key, error) => {
+        if (authFailure(error).freshSignInRequired) this.again = () => this.answerDefault(question, adopt);
         if (key === APP_LINK_PREVIEW_OUTDATED_KEY || key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
       },
     );
@@ -330,6 +334,11 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected steppedUp(): void {
     this.followsFocus = true;
     this.stepUp.close();
+    const again = this.again;
+    if (again !== null) {
+      again();
+      return;
+    }
     const code = this.heldCode();
     if (code === null) {
       this.errorKey.set(APP_LINK_STEP_UP_DONE_KEY);
@@ -402,6 +411,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     noRepeat: () => void = () => undefined,
   ): void {
     this.busy.set(true);
+    this.again = null;
     let after: () => void = () => undefined;
     call
       .pipe(

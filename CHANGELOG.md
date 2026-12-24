@@ -9,15 +9,31 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
   link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`. See `README.md`,
   "A lost key ring certificate".
+- **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
+  `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
+  name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also
+  `house-answer=`; `--reset-owner` without `--confirm` prints `owner=`. `IOwnerReset` has the new member `OwnerOriginAsync`. A change of
+  `way-back.sh` alone is now noticed by `install-release`. No migration. See `deploy/server/README.md`, "Pairing with the house".
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.
 - **`RELEASE_COMMANDS` knows `owner-handover`.** For the releases of the house and of the app whose owner's sign-in moves to the house.
   The app builds these commands itself; `KcReleaseCommandList` accepts the word unverified. Nothing to do for other apps.
+- **Sign-in log: kind `SignInTakenOver` (10007)** with its text in the four languages, for the app that takes over the owner's
+  sign-in from another app. Nothing to do for other apps.
+- **`RELEASE_COMMANDS` knows `owner-handover` and `owner-mark`.** For the releases of the house and of the app whose owner's sign-in
+  moves to the house: the first says it can move, the second that it knows the mark of a moved sign-in. The app builds this itself;
+  `KcReleaseCommandList` accepts both words unverified. Nothing to do for other apps.
 - **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
 - **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
   list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
   them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
+- **The proof at the house, pages.** `kc-step-up-form` shows `kc-house-proof` where the owner signs in at the house; an app with a
+  dialog of its own uses that component. A house page shows no button to allow while `KcHouseWayService.mayAllow()` is false. The
+  client shell's requests for a proof are no longer approved by `KcSignInAnswerService` but handed to the page at `/allow`, which
+  the house therefore needs. The speech card, the default question of the shared settings card and the switches of a tool connection
+  show the step when the answer asks for it and then send the same change again, as do the access tokens, the pairing code and
+  the other writes of the tool connections (`kc-step-up-again`). New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
@@ -27,6 +43,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the start; nothing to add in an app, no migration. `RefusedAtHouse()` now closes a route also with a proof; for an own sensitive route
   that a proof at the house may open there is `ProvenAtHouse()`. New start reason `no-proof` (409): the house lets the app sign in, but
   gives no proof. An app with sessions of its own can ask with `SignInSessionKeeper.AskNowAsync`.
+- **Letting content out anew needs the proof while the owner signs in at the house (behaviour change there, none elsewhere).** Agreeing
+  to a cloud speech service, choosing a cloud speech model or switching speech on again with one, taking over the default model of the
+  source and switching on an own internet AI provider, a tool connection that reaches outside or the AI correction of speech with an
+  internet model answer `X-Kc-Fresh-Sign-In: required` without it. Declining, withdrawing, switching
+  off, a provider on this machine or network and another model of a provider that is on stay free. The UI starts the proof as for the
+  other steps. The house is asked only after a JSON body has arrived completely; one over 1 MB is refused with 413 on such a route. A
+  sign-in more than 60 seconds ahead of the clock is not fresh. `Auth.SignInAtHouse` together with `Auth.OwnProofPerAction` stops the
+  start.
 - **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
   password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
   only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
@@ -47,7 +71,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **AppLink: an own default model is not replaced without asking (behaviour change).** So far only a local one was asked about; now
   also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
   automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
-  `--link-to-house` names an open question. "Use these" is unchanged.
+  `--link-to-house` names an open question. "Use these" is unchanged. This also holds while that provider is switched off but holds a
+  key: the default then does not work, and no other model stands in, until the owner answers. An open question stays open when the
+  provider is switched off or loses its key, because a choice once noted counts for as long as the connection lasts. Else a default at a provider that needs a key and has none is no choice and follows at once.
+  `app-link.source.default-question-off` has a new text.
 - **Hosting: the command `--check-key-ring` comes from the library.** `KcKeyRingCheckCommandLine` answers `yes` (exit 0), `no` (1),
   `empty` (2), `lost` (3) or `unknown` (4) and writes nothing; without a key in the ring it asks the database whether it holds protected
   data (`KcProtectedDataCheck`). An app calls it first in its `Program.cs` and only then lists `key-ring-check` in `RELEASE_COMMANDS`;
@@ -72,8 +99,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   used at every sign-in and after a "signed out everywhere" of the house, also when no link was ever made: raise the version and add
   the migration together. Optional
   setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
-  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
-  use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
   The page at `from-house` takes the link from there: it says what the link gives and uses it only after a click.
 - **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of

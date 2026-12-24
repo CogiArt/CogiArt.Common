@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Core.Text;
 using Microsoft.EntityFrameworkCore;
 using CogiArt.Common.Api.Llm.Providers;
@@ -103,6 +104,12 @@ public sealed class LlmProviderService(
     /// <returns>True when the update switches a provider of the owner on that is off now (a sent key switches on, too)</returns>
     public async Task<bool> SwitchesOnAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
         (input.IsEnabled == true || !string.IsNullOrWhiteSpace(input.ApiKey)) && await repository.ReadProviderAsync(providerId, cancellationToken) is { IsEnabled: false };
+
+    /// <returns>True when the update switches on an own provider outside this machine and network, so that content goes there anew</returns>
+    public async Task<bool> SwitchesOnInternetAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
+        await SwitchesOnAsync(providerId, input, cancellationToken)
+        && await repository.ReadProviderAsync(providerId, cancellationToken) is { IsShared: false } provider
+        && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl);
 
     public async Task<bool> ChangesDestinationAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {

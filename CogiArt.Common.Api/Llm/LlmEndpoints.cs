@@ -32,7 +32,8 @@ namespace CogiArt.Common.Api.Llm;
 /// <see cref="ILlmProviderChangeAudit"/>. While <see cref="KcLlmOptions.ProviderSettingsLocked"/> is on, creating, changing, deleting
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
 /// update and the model choice stay open. With the library's Auth area, adding a provider, and a change that sends a new address or a
-/// new key, need a fresh sign-in (<see cref="KcFreshSignIn"/>); an app with own sessions demands that in its callback.
+/// new key, need a fresh sign-in (<see cref="KcFreshSignIn"/>); an app with own sessions demands that in its callback. While the owner
+/// signs in at the house, switching an internet provider on needs the proof given there, too.
 /// <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
 /// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
 /// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.
@@ -200,6 +201,13 @@ public static class LlmEndpoints
         if (redirects && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
         {
             return stale;
+        }
+
+        if (!redirects && KcFreshSignIn.AsksAtHouse(request.HttpContext)
+            && await service.SwitchesOnInternetAsync(providerId, input, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } unproven)
+        {
+            return unproven;
         }
 
         // A redirect was proven, so it is not an unproven change.

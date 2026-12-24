@@ -18,7 +18,7 @@ public class KcReleaseCommandListTests
     [TestCase("RELEASE_COMMANDS=pairing key-ring-check\n", Calls, 1)]
     [TestCase("APP=demo\n", Checks, 1)]
     [TestCase("APP=demo\n", "nothing", 0)]
-    [TestCase("RELEASE_COMMANDS=owner-handover\n", "nothing", 0)]
+    [TestCase("RELEASE_COMMANDS=owner-handover owner-mark\n", "nothing", 0)]
     [TestCase("APP=demo\n", Calls, 1)]
     [TestCase("RELEASE_COMMANDS=pairing connections\n", Calls, 1)]
     [TestCase("RELEASE_COMMANDS=pairing other\n", Calls, 1)]

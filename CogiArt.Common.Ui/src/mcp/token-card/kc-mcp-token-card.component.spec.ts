@@ -95,6 +95,44 @@ describe('KcMcpTokenCardComponent', () => {
     typeInto(field<HTMLInputElement>('kc-mcp-label'), value);
     await settle(fixture);
   };
+  describe('a token the server wants proof for', () => {
+    const refuse = async (): Promise<void> => {
+      await create();
+      await typeLabel('laptop');
+      await click(field('kc-mcp-create-button'));
+      http.expectOne(TOKENS_URL).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+    };
+
+    it('shows the step, keeps the name and sends the same call once after the proof', async () => {
+      await refuse();
+      expect(field<HTMLInputElement>('kc-mcp-label').value).toBe('laptop');
+      await typeLabel('typed since');
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(field('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      const repeated = http.expectOne(TOKENS_URL);
+      expect((repeated.request.body as { label: string }).label).toBe('laptop');
+      repeated.flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    });
+
+    it('drops the call on Cancel', async () => {
+      await refuse();
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      await click(field('kc-step-up-cancel'));
+
+      expect(field('kc-step-up')).toBeNull();
+      expect(field<HTMLInputElement>('kc-mcp-label').value).toBe('laptop');
+    });
+  });
+
   const mockModal = (result: Promise<unknown>) => {
     const configure = vi.fn();
     const open = vi

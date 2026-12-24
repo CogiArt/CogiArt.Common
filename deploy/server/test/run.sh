@@ -430,7 +430,7 @@ latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
 kcbeta-restore "$latest" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
 expect "$(stored)" none "no secret after the restore"
 expect "$(attested)" f "the restored link counts no more as one of this server"
-grep -q 'kcalpha-owner --pair-offer' "$out/restore-beta.log" || fail "the restore does not name the pairing command"
+grep -q 'kcbeta-join-house' "$out/restore-beta.log" || fail "the restore does not name the command that pairs anew"
 pair > "$out/pair-again.log" 2>&1 || { cat "$out/pair-again.log" >&2; fail "not paired again"; }
 run_timer || fail "the timer after the restore"
 expect "$(stored)" none "the timer does not connect"
@@ -537,6 +537,89 @@ mv "$conf" "$conf.aside"
 grep -q 'does not list way-back' "$out/way-back.log" || fail "root is not told why"
 [[ ! -e /var/lib/kcalpha/way-back-ran ]] || fail "the command ran all the same"
 mv "$conf.aside" "$conf"
+
+step "join-house refuses before it changes anything: an owner with a password, a release that does not tell its state, a house that is down"
+join() { systemctl reset-failed kcbeta 2>/dev/null || true; kcbeta-join-house > "$out/join.log" 2>&1; }
+joined() { join || { cat "$out/join.log" >&2; fail "$1"; }; }
+beta_env() { sha256sum < /etc/kcbeta/kcbeta.env; }
+beta_owner() { sql kcbeta "SELECT coalesce(string_agg(origin, ''), 'none') FROM app_owner"; }
+beta_link() { sql kcbeta "SELECT coalesce(string_agg(md5(secret), ''), 'none') FROM house_link"; }
+at_house() { grep -qix 'House__SignIn=true' /etc/kcbeta/kcbeta.env; }
+[[ ! -e /usr/local/sbin/kcalpha-join-house ]] || fail "an app without a house got the command"
+grep -q 'kcbeta-join-house' "$out/setup-beta.log" || fail "setup does not name the command"
+sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
+sql kcbeta "DELETE FROM house_link; DELETE FROM app_owner; INSERT INTO app_owner VALUES ('own')"
+untouched="$(beta_env)" began="$(starts kcbeta)"
+status=0; join || status=$?
+expect "$status" 3 "an app with an owner of its own"
+grep -q 'password of their own' "$out/join.log" || fail "root is not told why"
+sql kcbeta "DELETE FROM app_owner"
+systemctl stop kcalpha
+! join || fail "joined to a house that does not run"
+systemctl start kcalpha
+expect "$(beta_env)" "$untouched" "the settings after a refusal"
+expect "$(starts kcbeta)" "$began" "the service after a refusal"
+env_line kcbeta Test__Old=way-back
+! join || fail "joined with a release that does not tell its state"
+grep -q 'does not tell all of its state' "$out/join.log" || fail "root is not told about the release"
+! at_house || fail "the setting was turned on for a release that does not tell its state"
+env_drop kcbeta Test__Old
+expect "$(paired_apps)" 0 "nothing was paired"
+
+step "a pairing that ends after the house stored it leaves the app closed, and the next run replaces the half link"
+for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || break; sleep 1; done
+env_line kcbeta Test__Fail=link-to-house-late
+! join || fail "a pairing that ended early was reported as done"
+expect "$(paired_apps)" 1 "the link at the house"
+expect "$(beta_link)" none "the link at the app"
+at_house || fail "the app is open although it was not paired"
+grep -q 'kcbeta-join-house again' "$out/join.log" || fail "root does not read how to go on"
+grep -q 'kcbeta-way-back' "$out/join.log" || fail "root does not read the way out"
+env_drop kcbeta Test__Fail
+half="$(sql kcalpha "SELECT hash FROM app_link WHERE app = 'kcbeta'")"
+joined "the second run did not go on"
+expect "$(paired_apps)" 1 "one link at the house"
+[[ "$(sql kcalpha "SELECT hash FROM app_link WHERE app = 'kcbeta'")" != "$half" ]] || fail "the half link is still the one that holds"
+expect "$(beta_owner)" house "the owner after joining"
+grep -q 'has no owner yet' "$out/join.log" || fail "root is not told that the house has no owner"
+! grep -q 'kcsecret-' "$out/join.log" || fail "the code was printed"
+expect "$(web kcbeta /health)" 200 "the joined app"
+
+step "joining again changes nothing while the house confirms the link, and pairs anew when it ended it"
+sql kcalpha "INSERT INTO app_owner VALUES ('own')"
+untouched="$(beta_env)" link="$(beta_link)" began="$(starts kcbeta)"
+joined "a second run on a joined app"
+grep -q 'Already joined' "$out/join.log" || fail "root is not told that nothing was to do"
+! grep -q 'has no owner yet' "$out/join.log" || fail "an owner of the house is not seen"
+expect "$(beta_env)" "$untouched" "the settings after a second run"
+expect "$(beta_link)" "$link" "the link after a second run"
+expect "$(starts kcbeta)" "$began" "the service after a second run"
+sql kcalpha "UPDATE app_link SET revoked = true"
+joined "a run after the house ended the link"
+! grep -q 'Already joined' "$out/join.log" || fail "an ended link was reported as joined"
+expect "$(paired_apps)" 1 "the new link at the house"
+[[ "$(beta_link)" != "$link" ]] || fail "the app holds the ended link"
+
+step "another app that uses the address keeps its link, and the app stays closed"
+sql kcalpha "UPDATE app_link SET revoked = true; INSERT INTO app_link VALUES ('kcother', false, 'https://kcbeta.local', NULL, 'other')"
+! join || fail "joined in the place of another app"
+grep -q 'offered no pairing' "$out/join.log" || fail "refused for another reason"
+expect "$(sql kcalpha "SELECT string_agg(app || hash, ',') FROM app_link WHERE NOT revoked")" kcotherother "the link of the other app"
+at_house || fail "the app was opened"
+sql kcalpha "DELETE FROM app_link WHERE app = 'kcother'"
+joined "after the other app is gone"
+
+step "the way back leads out of a joined app, and joining works again after it"
+kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back of a joined app"; }
+! at_house || fail "the setting stayed on"
+expect "$(beta_owner)" none "the owner after the way back"
+expect "$(beta_link)" none "the link after the way back"
+joined "after a way back"
+expect "$(beta_owner)" house "the owner after joining again"
+systemctl reset-failed kcbeta 2>/dev/null || true
+kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
+env_drop kcbeta House__SignIn
+sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
 
 step "a release that cannot open the key ring is not switched to"
 running="$(readlink -f /opt/kcalpha/current)"

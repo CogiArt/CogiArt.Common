@@ -151,7 +151,8 @@ export class McpClientPageService {
     if (error instanceof HttpErrorResponse && status === HttpStatus.FORBIDDEN && error.headers.get(MCP_CLIENT_FRESH_SIGN_IN_HEADER) === OWN_PROOF_VALUE) {
       return { ...MCP_CLIENT_WRITE_OK, errorKey: AuthErrorKeys.PROOF_NEEDED };
     }
-    if (authFailure(error).errorKey === AuthErrorKeys.NOT_FROM_HERE) return { ...MCP_CLIENT_WRITE_OK, errorKey: AuthErrorKeys.NOT_FROM_HERE };
+    const atHouse = authFailure(error).errorKey;
+    if (atHouse === AuthErrorKeys.NOT_FROM_HERE || atHouse === AuthErrorKeys.HOUSE_UNREACHABLE) return { ...MCP_CLIENT_WRITE_OK, errorKey: atHouse };
     const result = mcpClientWriteFailure(
       status,
       error instanceof HttpErrorResponse ? error.error : null,

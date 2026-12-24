@@ -671,6 +671,68 @@ public class AppLinkLinkedTests
         (await StatusAsync()).Notes!.DefaultQuestion.ShouldBeNull();
     }
 
+    [TestCase("is_enabled = false", true)]
+    [TestCase("protected_api_key = NULL", true)]
+    [TestCase("is_enabled = false, protected_api_key = NULL", true)]
+    [TestCase("is_enabled = false", false)]
+    public async Task An_open_question_stays_open_when_the_own_provider_is_switched_off_or_loses_its_key(string change, bool requiresApiKey)
+    {
+        await AddOwnAsync("home", OwnModel, requiresApiKey);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        _providers.DefaultModelId = null;
+        await ConnectAndApplyAsync();
+        _providers.DefaultModelId = "gpt";
+        await RefreshAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeFalse();
+
+        // The source offers the same provider and model too: its key must not bring the own default back to life.
+        await SqlAsync($"UPDATE llm_provider_setting SET {change} WHERE provider_id = 'home'");
+        Share("home", ApiKey, OwnModel);
+        for (var check = 0; check < 2; check++)
+        {
+            // A copy without a usable default in between does not close it either.
+            _providers.DefaultModelId = "model-only-at-source";
+            await RefreshAsync();
+            (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+            (await DefaultResolvesAsync()).ShouldBeFalse();
+            _providers.DefaultModelId = "gpt";
+            await RefreshAsync();
+
+            var question = (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull();
+            (question.ModelId, question.OwnName, question.OwnOff).ShouldBe(("gpt", OwnModel, true));
+            (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+            (await ProvidersAsync()).Single(provider => provider.ProviderId == "home").IsShared.ShouldBeFalse();
+            (await DefaultResolvesAsync()).ShouldBeFalse();
+            Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
+        }
+
+        await AnswerDefaultAsync("gpt", adopt: true);
+        (await DefaultModelIdAsync()).ShouldBe("gpt");
+        (await DefaultResolvesAsync()).ShouldBeTrue();
+        _providers.DefaultModelId = "gpt-mini";
+        await RefreshAsync();
+        (await DefaultModelIdAsync()).ShouldBe("gpt-mini");
+    }
+
+    [Test]
+    public async Task No_other_model_answers_after_the_owner_kept_a_default_that_is_switched_off()
+    {
+        await ConnectWithOwnCloudDefaultAsync();
+        await SqlAsync("UPDATE llm_provider_setting SET is_enabled = false WHERE provider_id = 'home'");
+        _providers.DefaultModelId = "gpt";
+        await RefreshAsync();
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeTrue();
+        (await DefaultResolvesAsync()).ShouldBeFalse();
+
+        await AnswerDefaultAsync("gpt", adopt: false);
+        Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
+        await RefreshAsync();
+
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldBeNull();
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+        (await DefaultResolvesAsync()).ShouldBeFalse();
+    }
+
     [Test]
     public async Task Use_these_shows_the_new_default_in_its_preview_and_takes_it()
     {

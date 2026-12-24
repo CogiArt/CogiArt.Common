@@ -48,6 +48,8 @@ public sealed class KcAuthOptions
         "The server mode needs an authenticator for the existing owner, and none is set up. Set it up in the local mode first, or reset the owner and set up again with the setup link.";
     public const string HouseWithoutLinkedMessage =
         "Auth.SignInAtHouse needs the linked side of AppLink (AppLink.LinkedEnabled): otherwise nothing could ever sign in.";
+    public const string HouseWithOwnProofMessage =
+        "Auth.SignInAtHouse and Auth.OwnProofPerAction exclude each other: at the house this app has no password or authenticator to ask for, so its sensitive steps would stay closed for good.";
     public const string UnprotectedOwnerEndpointsMessage =
         "With the Auth area on, every owner endpoint of the library must require authorization (pin it to the Auth scheme with RequireScheme in the area's configure callback); unprotected:";
     public const string OwnerStateUnreadableMessage =

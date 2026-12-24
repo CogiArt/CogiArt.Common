@@ -35,6 +35,8 @@ import { PairingCodeState } from '../shared/pairing-code-state.type';
 import { formatRemaining, remainingSeconds } from './remaining-time.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KcKeepPageService } from '../../core/shell/kc-keep-page.service';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 
 const SCOPE_NAME_KEY_PREFIX = 'devices.scope-name.';
 const LINK_SEPARATOR = '://';
@@ -49,7 +51,7 @@ const STILL_WAITING: ReadonlySet<PairingCodeState> = new Set<PairingCodeState>([
 @Component({
   selector: 'kc-pairing-dialog',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcStepUpAgainComponent],
   templateUrl: './kc-pairing-dialog.component.html',
   styleUrl: './kc-pairing-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +79,7 @@ export class KcPairingDialogComponent {
   protected readonly labelErrorKey = signal<string | null>(null);
   protected readonly scopeErrorKey = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
   protected readonly nowMs = signal(Date.now());
 
   protected readonly scopes = computed(() => this.settings().scopes);
@@ -113,13 +116,18 @@ export class KcPairingDialogComponent {
   }
 
   protected showCode(): void {
+    this.requestCode(this.label(), this.scopes().length > 1 ? this.scope() : null);
+  }
+
+  private requestCode(label: string, scope: string | null): void {
     if (this.busy()) return;
+    this.repeat.set(null);
     this.labelErrorKey.set(null);
     this.scopeErrorKey.set(null);
     this.errorKey.set(null);
     this.busy.set(true);
     this.page
-      .createCode(this.label(), this.scopes().length > 1 ? this.scope() : null)
+      .createCode(label, scope)
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -128,12 +136,24 @@ export class KcPairingDialogComponent {
         this.labelErrorKey.set(result.labelErrorKey);
         this.scopeErrorKey.set(result.scopeErrorKey);
         this.errorKey.set(result.errorKey);
+        if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.requestCode(label, scope));
         if (created === null) return;
         this.ended.set(null);
         this.created.set(created);
         this.startTimers();
         this.focus('#kc-pairing-copy');
       });
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.errorKey.set(null);
   }
 
   protected newCode(): void {

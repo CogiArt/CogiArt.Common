@@ -90,9 +90,11 @@ same one: the app goes on with its own key, and the version of the house waits. 
 owner opens the AI settings of the app, card "Settings from another app", chooses "Show preview" and confirms with "Use these". All
 other providers of the house are there at once.
 
-**The app's own default model stays too**, as long as its provider is an own one that is switched on. The command names the open
-question; the owner answers it on the same card: "Use it" or "Keep the current one". Until then no text goes to the model of the house.
-An app without an own default model uses the one of the house at once.
+**The app's own default model stays too**, when the owner chose it: a key of their own is stored at its provider, also a switched-off one,
+or the provider needs no key and is switched on. The command names the open question; the owner answers it on the same card: "Use it" or
+"Keep the current one" ("Choose myself" when the own model cannot be used at the moment). Until then the default model of the house does
+not take its place, so with a switched-off provider everything that uses the default model waits for the answer. An app without a default
+model, or with one at a provider that lacks its key, uses the one of the house at once.
 
 ## 6. Afterwards
 
