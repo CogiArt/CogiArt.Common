@@ -18,6 +18,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
   in the server mode a return origin is https. `--forget-same-server` also ends the emergency links and their sessions.
   `app_link_source.link_id` is now a concurrency token (no migration).
+- **Pairing from an installer on a PC.** New program `cogiart-pair` (`tools/CogiArt.Common.PairTool`): it runs `--pair-offer` and
+  `--link-to-house` itself, hands the code over in memory and takes the offer back when the app does not get paired. New command at the house
+  `--withdraw-pairing <id>`, part of `KcPairingCommandLine`; `--pair-offer` writes one more line, which the app skips. An app that filters
+  the switches before it calls `KcPairingCommandLine` adds the new one. No migration. See the README, "Pairing with the house".
 - **Linked apps: emergency link.** `--emergency-link` (in `KcOwnerCommandLine`, nothing to add) opens an app whose owner signs in at the
   house once, for four hours and restricted, when the house does not let the owner in; `--emergency-link revoke-all` ends links and
   session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). The table is

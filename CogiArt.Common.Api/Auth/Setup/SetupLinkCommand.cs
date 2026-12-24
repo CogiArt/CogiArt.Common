@@ -59,9 +59,12 @@ internal static class SetupLinkCommand
         if (!switches.Contains(AnywaySwitch) && !common.Hosting.IsServer && common.LocalApp.KnownApps.Count > 0
             && LocalAppStateReader.Find(common.LocalApp) is { } other)
         {
-            await error.WriteLineAsync(other.HasOwner
-                ? $"{other.ShownName} already has your password. Nothing is set up here yet; this comes with a later update."
-                : $"It is not known whether {other.ShownName} on this computer already has your password. Update it, start it once and try again. Nothing was opened.");
+            await error.WriteLineAsync(other switch
+            {
+                { HasOwner: true } => $"{other.ShownName} already has your password. Nothing is set up here yet; this comes with a later update.",
+                { ShownName: null } => "The folder in which the apps of this computer say whether they have your password cannot be read. Nothing was opened.",
+                _ => $"It is not known whether {other.ShownName} on this computer already has your password. Update it, start it once and try again. Nothing was opened.",
+            });
             return NotPossibleExitCode;
         }
 

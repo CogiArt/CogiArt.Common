@@ -257,6 +257,48 @@ public class LocalAppTests
         File.Exists(OwnState).ShouldBeFalse();
     }
 
+    [Test]
+    public async Task A_state_folder_that_cannot_be_read_has_a_sentence_of_its_own()
+    {
+        await using var app = await StartAsync();
+        var give = Shut(States);
+        try
+        {
+            var (exitCode, _, error) = await RunAsync(app, KcOwnerCommandLine.SetupLinkSwitch, SetupLinkCommand.FileSwitch);
+
+            exitCode.ShouldBe(SetupLinkCommand.NotPossibleExitCode);
+            error.ShouldContain("cannot be read");
+            error.ShouldNotContain(States);
+        }
+        finally
+        {
+            give();
+        }
+    }
+
+    /// <returns>Opens the folder again</returns>
+    private static Action Shut(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(folder);
+            File.SetUnixFileMode(folder, UnixFileMode.None);
+            return () => File.SetUnixFileMode(folder, mode);
+        }
+
+        var info = new DirectoryInfo(folder);
+        var rule = new FileSystemAccessRule(
+            WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var rights = info.GetAccessControl();
+        rights.AddAccessRule(rule);
+        info.SetAccessControl(rights);
+        return () =>
+        {
+            rights.RemoveAccessRule(rule);
+            info.SetAccessControl(rights);
+        };
+    }
+
     [TestCase("Home", Address, null, KcLocalAppOptions.InvalidNameMessage)]
     [TestCase("../home", Address, null, KcLocalAppOptions.InvalidNameMessage)]
     [TestCase("home", null, null, KcLocalAppOptions.InvalidAddressMessage)]

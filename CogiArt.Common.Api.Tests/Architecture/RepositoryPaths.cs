@@ -3,14 +3,15 @@
 namespace CogiArt.Common.Api.Tests.Architecture;
 
 /// <summary>
-/// Finds the repository root above the test directory and lists the C# sources the guards scan: the library, the tests and the demo
-/// host, without build output and generated migrations.
+/// Finds the repository root above the test directory and lists the C# sources the guards scan: the library, the tests, the tools and
+/// the demo host, without build output and generated migrations.
 /// </summary>
 internal static class RepositoryPaths
 {
     private const string ApiProjectFolder = "CogiArt.Common.Api";
     private const string TestProjectFolder = "CogiArt.Common.Api.Tests";
     private const string DemoFolder = "demo";
+    private const string ToolsFolder = "tools";
     private static readonly string[] ExcludedSegments = ["bin", "obj", "Migrations", "node_modules"];
 
     internal static string RepositoryRoot()
@@ -29,7 +30,7 @@ internal static class RepositoryPaths
     internal static IEnumerable<string> LibrarySourceFiles() => SourceFiles(ApiRoot());
 
     internal static IEnumerable<string> AllSourceFiles() =>
-        new[] { ApiProjectFolder, TestProjectFolder, DemoFolder }
+        new[] { ApiProjectFolder, TestProjectFolder, DemoFolder, ToolsFolder }
             .Select(folder => Path.Combine(RepositoryRoot(), folder))
             .Where(Directory.Exists)
             .SelectMany(SourceFiles);

@@ -377,6 +377,14 @@ public sealed class AppLinkSourceService(
         return revoked;
     }
 
+    /// <summary>
+    /// Takes one pairing offer back, by a command of root, when the app did not say that it is paired: an unused code goes, a link made
+    /// with it ends. A link of the web page is left alone.
+    /// </summary>
+    /// <returns>False when there is no such offer any more</returns>
+    public async Task<bool> WithdrawPairingAsync(Guid id, CancellationToken cancellationToken) =>
+        await repository.FindAsync(id, cancellationToken) is { PairedByRoot: true } && await RevokeAsync(id, cancellationToken);
+
     /// <summary>Disconnects every app, by a command of root: for example after the house was restored from a backup.</summary>
     /// <returns>How many links were ended</returns>
     public async Task<int> RevokeAllAsync(CancellationToken cancellationToken)
