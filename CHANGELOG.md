@@ -15,6 +15,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
+- **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested
+  link use their own client (`AppLinkHttpClientNames.SourceOfThisServer`): the name is looked up once, every address has to be a
+  loopback one and exactly those are dialled. A test host that replaces the primary handler of the source client replaces this one too.
 
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
@@ -102,7 +105,7 @@ partners.
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
   `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
   with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
-  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Nothing sets the column yet.
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Root's pairing sets the column.
   Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
   member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
 - **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members

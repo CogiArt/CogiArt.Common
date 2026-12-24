@@ -19,7 +19,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public sealed class AppLinkSourceClient(IHttpClientFactory clients)
 {
     public async Task<AppLinkExchangeResult> ExchangeAsync(
-        AppLinkCode code, string appName, string? returnOrigin, CancellationToken cancellationToken)
+        AppLinkCode code, string appName, string? returnOrigin, bool thisMachineOnly, CancellationToken cancellationToken)
     {
         using var keyPair = AppLinkCrypto.CreateKeyPair();
         var clientKey = AppLinkCrypto.ExportPublicKey(keyPair);
@@ -37,6 +37,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                 },
                 options: AppLinkJson.Options),
         };
+        request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, thisMachineOnly);
         var differs = false;
         var (body, problem) = await SendAsync(request, cancellationToken, status => differs = status == HttpStatusCode.Conflict);
         if (body is null)

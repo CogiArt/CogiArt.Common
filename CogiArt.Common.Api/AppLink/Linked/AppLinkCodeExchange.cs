@@ -20,10 +20,11 @@ internal static class AppLinkCodeExchange
     }
 
     internal static Task<AppLinkExchangeResult> RunAsync(
-        AppLinkSourceClient client, AppLinkCode code, CogiArtCommonOptions options, CancellationToken cancellationToken) =>
+        AppLinkSourceClient client, AppLinkCode code, CogiArtCommonOptions options, bool pairing,
+        CancellationToken cancellationToken) =>
         client.ExchangeAsync(
             code, TextSanitizer.CleanName(options.AppLink.AppName, AppLinkLimits.NameLength),
-            options.AppLink.ReturnOriginFor(options.Hosting), cancellationToken);
+            options.AppLink.ReturnOriginFor(options.Hosting), pairing, cancellationToken);
 
     internal static AppLinkOutcome OutcomeOf(AppLinkProblem problem) => problem switch
     {

@@ -130,7 +130,7 @@ public sealed class AppLinkPairingService(
         }
 
         using var lease = await gate.EnterAsync(cancellationToken);
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, pairing: true, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -150,7 +150,7 @@ public sealed class AppLinkPairingService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }

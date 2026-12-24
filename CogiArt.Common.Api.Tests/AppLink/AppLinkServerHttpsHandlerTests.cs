@@ -22,7 +22,7 @@ public class AppLinkServerHttpsHandlerTests
         options.Hosting.Mode = mode;
         using var client = new HttpMessageInvoker(new AppLinkServerHttpsHandler(
             Options.Create(options), new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            new AppLinkNameResolver())
+            new ServiceCollection().AddHttpClient().BuildServiceProvider().GetRequiredService<IHttpMessageHandlerFactory>())
         { InnerHandler = new Answer() });
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
 
@@ -39,9 +39,31 @@ public class AppLinkServerHttpsHandlerTests
         }
     }
 
-    private sealed class Answer : HttpMessageHandler
+    [TestCase(KcHostingMode.Server, HttpStatusCode.Accepted)]
+    [TestCase(KcHostingMode.Local, HttpStatusCode.OK)]
+    public async Task A_call_of_the_pairing_takes_the_client_that_stays_on_this_machine(KcHostingMode mode, HttpStatusCode answered)
+    {
+        var options = new CogiArtCommonOptions();
+        options.Hosting.Mode = mode;
+        var collection = new ServiceCollection();
+        collection.AddHttpClient(AppLinkHttpClientNames.SourceOfThisServer)
+            .ConfigurePrimaryHttpMessageHandler(() => new Answer(HttpStatusCode.Accepted));
+        await using var services = collection.BuildServiceProvider();
+        using var client = new HttpMessageInvoker(new AppLinkServerHttpsHandler(
+            Options.Create(options), services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<IHttpMessageHandlerFactory>())
+        { InnerHandler = new Answer() });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://house.example.test/");
+        request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, true);
+
+        using var response = await client.SendAsync(request, CancellationToken.None);
+
+        response.StatusCode.ShouldBe(answered);
+    }
+
+    private sealed class Answer(HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            Task.FromResult(new HttpResponseMessage(status));
     }
 }

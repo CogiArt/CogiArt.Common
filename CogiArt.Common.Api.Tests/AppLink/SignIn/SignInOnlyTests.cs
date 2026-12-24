@@ -49,6 +49,7 @@ public sealed class SignInOnlyTests
     private WebApplication _sourceHost = null!;
     private SwitchableSourceHandler _wire = null!;
     private AuthTestHost _linked = null!;
+    private readonly SourceSaveInterceptor _linkSave = new();
     private SignInTestLink _link = null!;
 
     [SetUp]
@@ -286,6 +287,47 @@ public sealed class SignInOnlyTests
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, linkId));
     }
 
+    [Test]
+    public async Task Disconnecting_while_the_link_is_rewritten_reads_again_and_ends_the_derived_session()
+    {
+        var derived = await SignInAsync();
+        _linkSave.Before(() => WithLinkedAsync((context, _) => context.Set<AppLinkSource>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.LinkId, Guid.NewGuid()))));
+
+        await using (var scope = _linked.App.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<SignInOnlyLink>().DisconnectAsync(CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await WithLinkedAsync(async (context, _) => (await context.Set<AppLinkSource>().AnyAsync()).ShouldBeFalse());
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_first_pairing_beside_another_first_connect_attests_nothing()
+    {
+        await WithLinkedAsync((context, _) => context.Set<AppLinkSource>().ExecuteDeleteAsync());
+        string code = null!;
+        await using (var scope = _sourceHost.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(LinkedAppProbe.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        _linkSave.Before(() => WithLinkedAsync(async (context, _) =>
+        {
+            context.Add(new AppLinkSource { Id = AppLinkSource.SingleId, LinkId = Guid.NewGuid(), SourceAddress = AppLinkSourceHost.SourceAddress });
+            await context.SaveChangesAsync();
+        }));
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkPairingOutcome.ChangedMeanwhile));
+
+        await WithLinkedAsync(async (context, _) =>
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
+    }
+
     private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false) =>
         AuthTestHost.StartAsync<SignInOnlyTestDbContext>(
             time: _time,
@@ -311,6 +353,7 @@ public sealed class SignInOnlyTests
                 }
 
                 PointAtTheSource(services);
+                services.ConfigureDbContext<SignInOnlyTestDbContext>(options => options.AddInterceptors(_linkSave));
             },
             map: host => host.MapCogiArtCommonSignInOnly((_, _) => { }));
 
@@ -318,6 +361,12 @@ public sealed class SignInOnlyTests
     {
         // The source's name leads to this machine here, as the hosts file makes it on a server.
         services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
+        services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
+            .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
+            {
+                options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+                options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, _wire));
+            });
         services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
         {
             options.HandlerLifetime = Timeout.InfiniteTimeSpan;

@@ -122,7 +122,7 @@ public sealed class AppLinkLinkedService(
             return new AppLinkConnectResult(AppLinkOutcome.AlreadyConnected);
         }
 
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, pairing: replace, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -141,11 +141,13 @@ public sealed class AppLinkLinkedService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }
 
+        // Again after the save: a check of the earlier link may have stored a shared section in between.
+        await shared.ClearAsync(cancellationToken);
         logger.LogInformation("Connected on link {LinkId}; waiting for the owner", source.LinkId);
         return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
     }

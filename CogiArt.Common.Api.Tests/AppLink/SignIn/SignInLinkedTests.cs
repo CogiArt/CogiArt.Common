@@ -57,7 +57,7 @@ public sealed class SignInLinkedTests
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
     private readonly FixedNameResolver _names = new();
-    private readonly AfterSourceSaveInterceptor _afterSave = new();
+    private readonly SourceSaveInterceptor _linkSave = new();
     private FakeSharedProviders _providers = null!;
 
     [SetUp]
@@ -124,13 +124,19 @@ public sealed class SignInLinkedTests
             },
             services: services =>
             {
+                services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
+                    .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
+                    {
+                        options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, _wire));
+                    });
                 services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
                 {
                     options.HandlerLifetime = Timeout.InfiniteTimeSpan;
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
-                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_afterSave));
+                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave));
                 services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
@@ -367,7 +373,7 @@ public sealed class SignInLinkedTests
         }
 
         var other = Guid.NewGuid();
-        _afterSave.Once(() => WriteAsAnotherProcessAsync(other));
+        _linkSave.After(() => WriteAsAnotherProcessAsync(other));
 
         await WithLinkedAsync(async (_, services) =>
             (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
