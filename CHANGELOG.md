@@ -4,6 +4,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- `McpClient.HttpsHostsOnThisMachine` (default off): the listed https hosts must resolve to loopback at every connect.
 - A refused theme or language write goes back to the stored value and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.
 - AI settings: the empty status line takes no room and the cards follow the grid spacing.
