@@ -1,5 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.RegularExpressions;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.Mcp.Endpoints;
+using CogiArt.Common.Api.McpClient.Endpoints;
+using CogiArt.Common.Api.Devices.Endpoints;
+using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.McpClient;
+using CogiArt.Common.Api.Tests.Devices;
+using CogiArt.Common.Api.Tests.Testing;
+using CogiArt.Common.Api.Tests.Api;
 using System.Net;
 using System.Net.Http.Json;
 using CogiArt.Common.Api.AppLink;
@@ -85,24 +97,69 @@ public sealed class SignInAtHouseTests
         }
 
         await using var app = await StartAsync(atHouse: true);
-        var sensitive = app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
-                || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null)
-            .Select(endpoint => (
-                Method: endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods[0],
-                Path: "/" + endpoint.RoutePattern.RawText!.TrimStart('/')))
-            .ToList();
+        await ShouldRefuseEverySensitiveRouteAsync(app, cookie, AppLinkRoutes.Source);
+    }
 
-        sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.StepUp, StringComparison.Ordinal));
-        sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.Password, StringComparison.Ordinal));
-        sensitive.ShouldContain(route => route.Method == HttpMethods.Delete && route.Path.EndsWith(AppLinkRoutes.Source, StringComparison.Ordinal));
-        foreach (var (method, path) in sensitive)
+    [Test]
+    public async Task A_marked_row_alone_closes_the_areas_too_also_token_creation_without_a_fresh_sign_in()
+    {
+        string cookie;
+        await using (var before = await AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(common: Areas))
         {
-            using var response = await app.SendAsync(new HttpMethod(method), path, new { password = AuthTestHost.Password }, cookie);
-
-            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
-            response.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue], path);
+            cookie = await before.SetUpOwnerAsync();
         }
+
+        await using var app = await AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(
+            common: options =>
+            {
+                Areas(options);
+                options.Auth.FreshSignInForMcpTokens = false;
+            },
+            map: host =>
+            {
+                host.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName, (_, _) => { });
+                host.MapCogiArtCommonMcpClient((_, _) => { });
+                host.MapCogiArtCommonDevices((_, _) => { });
+            });
+        await using (var scope = app.App.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<OwnProofAreasTestDbContext>();
+            await context.Set<OwnerAccount>().ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, true));
+            await context.Set<OwnerSession>()
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.AuthMethod, OwnerAuthMethod.Linked));
+        }
+
+        await ShouldRefuseEverySensitiveRouteAsync(app, cookie, McpRoutes.Tokens);
+    }
+
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task On_a_server_no_setup_code_is_written_and_no_setup_authenticator_is_offered(bool setting, bool row)
+    {
+        if (row)
+        {
+            await using var context = new OwnProofLinkedTestDbContext(
+                new DbContextOptionsBuilder<OwnProofLinkedTestDbContext>()
+                    .UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
+            context.Add(new OwnerAccount
+            {
+                Id = SingleOwnerId.OwnerId, SignInAtHouse = true, CreatedUtc = DateTime.UtcNow, PasswordChangedUtc = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var file = Path.Combine(Path.GetTempPath(), "kc-house-" + Guid.NewGuid().ToString("N"), "code.txt");
+        var logs = new LogCapture();
+
+        await using var app = await StartAsync(setting, serverCodeFile: file, logs: logs);
+        using var enrolment = await app.PostAsync("/" + AuthRoutes.SetupAuthenticator, new { });
+        using var setup = await app.PostAsync(SetupPath, new { password = AuthTestHost.Password });
+
+        File.Exists(file).ShouldBeFalse();
+        enrolment.IsSuccessStatusCode.ShouldBeFalse();
+        setup.IsSuccessStatusCode.ShouldBeFalse();
+        logs.Messages.Any(message => message.Contains("Auth.SignInAtHouse is not set", StringComparison.Ordinal)).ShouldBe(!setting);
     }
 
     [Test]
@@ -126,11 +183,52 @@ public sealed class SignInAtHouseTests
         Should.Throw<Exception>(() => AuthTestHost.StartAsync(auth => auth.SignInAtHouse = true))
             .ToString().ShouldContain(KcAuthOptions.HouseWithoutLinkedMessage);
 
-    private static Task<AuthTestHost> StartAsync(bool atHouse) =>
+    private static async Task ShouldRefuseEverySensitiveRouteAsync(AuthTestHost app, string cookie, string expected)
+    {
+        var sensitive = app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
+                || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null)
+            .Select(endpoint => (
+                Method: endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods[0],
+                Path: "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", Guid.NewGuid().ToString())))
+            .ToList();
+
+        sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.StepUp, StringComparison.Ordinal));
+        sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.Password, StringComparison.Ordinal));
+        sensitive.ShouldContain(route => route.Path.EndsWith(expected, StringComparison.Ordinal));
+        foreach (var (method, path) in sensitive)
+        {
+            using var response = await app.SendAsync(new HttpMethod(method), path, new { password = AuthTestHost.Password }, cookie);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, method + " " + path);
+            response.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue], path);
+        }
+    }
+
+    private static void Areas(CogiArtCommonOptions options)
+    {
+        options.Mcp.Enabled = true;
+        KcMcpOptionsTests.Valid(options.Mcp);
+        options.McpClient.Enabled = true;
+        KcMcpClientOptionsTests.Valid(options.McpClient);
+        options.Devices.Enabled = true;
+        KcDevicesOptionsTests.Valid(options.Devices);
+        options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope];
+    }
+
+    private static Task<AuthTestHost> StartAsync(bool atHouse, string? serverCodeFile = null, LogCapture? logs = null) =>
         AuthTestHost.StartAsync<OwnProofLinkedTestDbContext>(
             auth => auth.SignInAtHouse = atHouse,
+            logs: logs, serverMode: serverCodeFile is not null,
             common: options =>
             {
+                if (serverCodeFile is not null)
+                {
+                    options.Hosting.Mode = KcHostingMode.Server;
+                    options.Hosting.PublicOrigin = "https://app.example.test";
+                    options.Auth.SetupCodeFile = serverCodeFile;
+                }
+
                 options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = "tests.llm.v1";
                 options.AppLink.LinkedEnabled = true;

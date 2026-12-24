@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Protocol;
+using System.Security.Cryptography;
 using Shouldly;
 using System.Net;
 using System.Net.Http.Json;
@@ -70,6 +72,24 @@ public sealed class SignInSourceTests
 
         answer.Status.ShouldBe(SignInApproveStatuses.SignedOut);
         answer.Release.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_collect_with_a_member_the_source_does_not_know_is_answered()
+    {
+        // A newer app sends members an older source does not know, such as acceptsRestricted.
+        var request = Request(out var attempt, out var verifier);
+        var approved = await ApproveAsync(request);
+        var number = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
+        var body = new
+        {
+            attemptId = attempt, kind = SignInKinds.Text(SignInKind.Open), verifier = verifier.Format(), releaseValue = approved.Release,
+            somethingNewer = true,
+        };
+
+        using var response = await _link.PostAsync(SignInRoutes.Collect, body, number);
+
+        (await _link.ReadAsync(response, SignInAnswerPurpose.Approval, attempt, null, number)).Kind.ShouldBe(SignInResultKind.Alive);
     }
 
     [Test]

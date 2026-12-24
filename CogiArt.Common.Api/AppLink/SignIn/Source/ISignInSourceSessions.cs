@@ -24,7 +24,8 @@ public interface ISignInSourceSessions
 
     /// <summary>When the owner last signed out everywhere; null when that never happened.</summary>
     /// <returns>True when the owner has signed in without an emergency way since that moment; a restricted yes ends then</returns>
-    Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
+    // A source that cannot tell ends a restricted yes at once.
+    Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => Task.FromResult(true);
 
     Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken);
 

@@ -13,6 +13,7 @@ internal static class SignInSourceModelConfiguration
         {
             entity.ToTable(SignInTables.Approval);
             entity.Property(approval => approval.Id).ValueGeneratedNever();
+            entity.Property(approval => approval.Restricted).HasDefaultValue(false);
             entity.Property(approval => approval.Kind).HasConversion<string>().HasMaxLength(SignInKinds.MaxLength);
             entity.HasIndex(approval => new { approval.LinkId, approval.AttemptId }).IsUnique();
             entity.HasIndex(approval => approval.ReferenceHash);

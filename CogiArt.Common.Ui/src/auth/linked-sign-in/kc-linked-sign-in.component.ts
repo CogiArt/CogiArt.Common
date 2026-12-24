@@ -15,6 +15,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { KcShellHostService } from '../../core';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcSignInPhase } from './kc-sign-in-phase.constants';
+import { SessionStateService } from '../shared/session-state.service';
 
 @Component({
   selector: 'kc-linked-sign-in',
@@ -30,6 +31,8 @@ export class KcLinkedSignInComponent {
   readonly signedIn = output<void>();
   protected readonly ownSignIn = contentChild.required(TemplateRef);
   protected readonly phases = KcSignInPhase;
+  private readonly session = inject(SessionStateService);
+  protected readonly atHouse = computed(() => this.session.state()?.signInAtHouse === true);
   private readonly linked = inject(KcLinkedSignInService);
   private readonly shellHost = inject(KcShellHostService);
   protected readonly phase = this.linked.phase;

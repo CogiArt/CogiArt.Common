@@ -1,5 +1,5 @@
 @if (showsOwnSignIn()) {
-  @if (phase() === phases.SOURCE_UNREACHABLE) {
+  @if (phase() === phases.SOURCE_UNREACHABLE && !atHouse()) {
     <p class="status" role="status">
       @if (name(); as appName) {
         {{ 'auth.linked.unreachable' | translate: { name: appName } }}
@@ -8,10 +8,10 @@
       }
     </p>
   }
-  @if (tooMany() && phase() === phases.OWN_SIGN_IN) {
+  @if (tooMany() && phase() === phases.OWN_SIGN_IN && !atHouse()) {
     <p class="status" role="status">{{ 'auth.linked.too-many' | translate }}</p>
   }
-  @if (labelled()) {
+  @if (labelled() && !atHouse()) {
     <div class="emergency">
       <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>
       <p class="emergency-hint">{{ 'auth.linked.emergency-hint' | translate }}</p>
@@ -28,7 +28,9 @@
     <p class="status" role="status">{{ 'auth.linked.waiting' | translate }}</p>
   }
   <button type="button" class="btn btn-primary" id="kc-linked-sign-in" (click)="signIn()">{{ 'auth.sign-in.submit' | translate }}</button>
-  <a class="own-password" href="" id="kc-linked-own-password" (click)="useOwnPassword($event)">{{ 'auth.linked.use-own' | translate }}</a>
+  @if (!atHouse()) {
+    <a class="own-password" href="" id="kc-linked-own-password" (click)="useOwnPassword($event)">{{ 'auth.linked.use-own' | translate }}</a>
+  }
 } @else {
   <p class="status" role="status">
     @if (name(); as appName) {

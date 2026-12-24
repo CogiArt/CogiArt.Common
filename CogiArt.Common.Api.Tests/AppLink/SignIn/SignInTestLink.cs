@@ -103,7 +103,7 @@ internal sealed class SignInTestLink
         return await ReadAsync(response, SignInAnswerPurpose.SignOff, attempt, reference, number);
     }
 
-    private async Task<SignInResult> ReadAsync(
+    internal async Task<SignInResult> ReadAsync(
         HttpResponseMessage response, SignInAnswerPurpose purpose, Guid attempt, string? reference, byte[] number)
     {
         response.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
