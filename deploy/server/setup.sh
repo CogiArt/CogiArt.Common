@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -293,6 +293,10 @@ if [[ -n "$HOUSE_APP" && -n "$HOUSE_SIGN_IN_SETTING" ]]; then
   install_text "/usr/local/sbin/$APP-join-house" 0755 "#!/bin/sh
 exec bash $LIB_DIR/join-house.sh $CONF_DIR/server.conf \"\$@\""
 fi
+if [[ -n "$HOUSE_APP" ]]; then
+  install_text "/usr/local/sbin/$APP-move-sign-in" 0755 "#!/bin/sh
+exec bash $LIB_DIR/move-sign-in.sh $CONF_DIR/server.conf \"\$@\""
+fi
 owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
@@ -300,9 +304,9 @@ install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # Only warnings of the app's log beside the answer of the command. A command that does not end is stopped after KC_COMMAND_SECONDS: an
 # app version that does not know the command may start as a service instead.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
-  -p RuntimeMaxSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
+  -p Type=oneshot -p TimeoutStartSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
   -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\
-  -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
+  -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api /bin/bash $LIB_DIR/run-command.sh $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"
 install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"
 install_text "/etc/systemd/system/$APP-backup.service" 0644 "$(render "$here/templates/backup.service")"
