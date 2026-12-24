@@ -39,7 +39,16 @@ render() {
   local blocked="" paths="" path
   for path in $BLOCKED_PATHS; do paths+=" $path $path/*"; done
   [[ -z "$paths" ]] || blocked="\t@blocked path$paths\n\thandle @blocked {\n\t\trespond 403\n\t}"
-  sed -e "s|@BLOCKED@|$blocked|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
+  # SAME_SERVER_PATHS answer programs of this server only: everybody else gets 403, also from an allowed address, and this server
+  # itself needs no place in the allowlist for them. remote_ip is the address of the connection.
+  local same=""
+  paths=""
+  for path in $SAME_SERVER_PATHS; do paths+=" $path $path/*"; done
+  if [[ -n "$paths" ]]; then
+    blocked+="${blocked:+\n}\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
+    same="\t@same_server {\n\t\tpath$paths\n\t\tremote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @same_server {\n\t\timport ${APP}_upstream\n\t}\n"
+  fi
+  sed -e "s|@BLOCKED@|$blocked|" -e "s|@SAME_SERVER@|$same|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
     -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
 }
 

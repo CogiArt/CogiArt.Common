@@ -140,6 +140,22 @@ expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$alpha_site" "the second a
 ship kcbeta v1
 sql kcbeta "INSERT INTO note VALUES ('beta data')"
 expect "$(web kcbeta /health)" 403 "the second app starts closed"
+# The second app keeps /local for programs of this server: open for loopback before any allowlist, closed for every other address.
+own="$(ip -4 -o addr show scope global | awk 'NR == 1 { sub("/.*", "", $4); print $4 }')"
+[[ -n "$own" ]] || fail "the machine has no address beside loopback"
+from_outside() { curl -sk --max-time 10 --resolve "kcbeta.local:443:$own" -o "$out/body" -w '%{http_code}' "https://kcbeta.local$1"; }
+expect "$(web kcbeta /local)" 200 "a same-server path for this server"
+expect "$(cat "$out/body")" "reached /local" "a same-server path reaches the app"
+expect "$(from_outside /local)" 403 "a same-server path from another address"
+printf '@kcbeta_owner remote_ip %s/32\nhandle @kcbeta_owner {\n\timport kcbeta_upstream\n}\n' "$own" > /etc/caddy/kcbeta-allowlist.caddy
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
+sleep 1
+expect "$(from_outside /health)" 200 "an allowed address that is not this server"
+for path in /local /LOCAL/x //local '/a%2Fb/../local'; do
+  code="$(from_outside "$path")"
+  [[ "$code" == 403 || "$code" == 404 ]] || fail "a same-server path from an allowed outside address ($path): $code"
+done
+expect "$(web kcbeta /health)" 403 "this server gets the other paths only when it is allowed"
 allow kcbeta
 sleep 1
 expect "$(web kcbeta /health)" 200 "the second app answers"
