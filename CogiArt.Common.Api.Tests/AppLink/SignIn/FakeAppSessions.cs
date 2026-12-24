@@ -358,8 +358,12 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     public Task<bool> HasUnrestrictedSessionAsync(HttpContext http) =>
         Task.FromResult(Presented(http) is { } row && Active(row) && (!Restricted.Contains(row.Id) || EmergencyCountsAsUnrestricted));
 
+    /// <summary>What the app does on ending the session of an emergency link, before it ends it.</summary>
+    internal Action? OnEmergencyEnd { get; set; }
+
     public Task RevokeEmergencyAsync(Guid sessionId)
     {
+        OnEmergencyEnd?.Invoke();
         if (BreaksNextEmergencyEnd)
         {
             BreaksNextEmergencyEnd = false;

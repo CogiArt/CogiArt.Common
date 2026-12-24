@@ -51,6 +51,12 @@ public partial class CommandKeyRingGuardTests
 
         listed.ShouldBe(inSources);
         CommandSwitches.Exceptions.Values.ShouldAllBe(reason => !string.IsNullOrWhiteSpace(reason));
+        foreach (var (command, reason) in CommandSwitches.VerbExceptions)
+        {
+            CommandSwitches.CheckedSwitches.ShouldContain(command.Split(' ')[0]);
+            CommandSwitches.CaseNames.ShouldNotContain(command);
+            reason.ShouldNotBeNullOrWhiteSpace();
+        }
     }
 
     [GeneratedRegex("\"(--[a-z][a-z0-9-]*)\"")]

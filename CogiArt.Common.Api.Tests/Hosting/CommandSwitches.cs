@@ -27,7 +27,6 @@ internal static class CommandSwitches
         Owner(KcOwnerCommandLine.ResetSwitch, KcOwnerCommandLine.ConfirmSwitch),
         Owner(KcOwnerCommandLine.SetupLinkSwitch),
         Owner(KcOwnerCommandLine.EmergencyLinkSwitch),
-        Owner(KcOwnerCommandLine.EmergencyLinkSwitch, EmergencyLinkCommand.RevokeAllVerb),
         Owner(KcOwnerCommandLine.WayBackSwitch),
         Owner(KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.ConfirmSwitch),
         Pairing(false, true, KcPairingCommandLine.OfferSwitch, App, KcPairingCommandLine.ReturnOriginSwitch, ReturnOrigin),
@@ -51,6 +50,14 @@ internal static class CommandSwitches
 
     /// <summary>A switch that is no command with the check and no addition, with the reason.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Exceptions = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>A verb of a checked command that runs without the check, with the reason; it has its own proof and is no case.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> VerbExceptions = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [$"{KcOwnerCommandLine.EmergencyLinkSwitch} {EmergencyLinkCommand.RevokeAllVerb}"] =
+            "Only ends links and sessions, and a rollback needs it while the ring cannot be read. It may create no key: " +
+            "EmergencyRevokeAllKeyRingTests.",
+    };
 
     internal static IEnumerable<string> CheckedSwitches => Cases.Select(command => command.Switch).Distinct(StringComparer.Ordinal);
 
