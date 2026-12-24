@@ -13,6 +13,7 @@
  * @param key - The text of the key field
  * @param keyTyped - True once the owner typed a key, so the name no longer suggests one
  * @param address - The text of the address field
+ * @param reachesOutside - The switch "can pass things on", on until the owner turns it off
  * @param entryFilled - True while the token field holds text; the token itself stays in the field
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, output, signal, viewChild, Injector } from '@angular/core';
@@ -58,12 +59,13 @@ export class KcMcpClientAddPanelComponent {
   protected readonly key = signal('');
   protected readonly keyTyped = signal(false);
   protected readonly address = signal('');
+  protected readonly reachesOutside = signal(true);
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
 
   constructor() {
     kcReportUnsavedInput({
-      input: () => this.busy() || this.entryFilled() || this.name() !== '' || this.key() !== '' || this.address() !== '',
+      input: () => this.busy() || this.entryFilled() || this.name() !== '' || this.key() !== '' || this.address() !== '' || !this.reachesOutside(),
     });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
@@ -92,7 +94,7 @@ export class KcMcpClientAddPanelComponent {
     this.busy.set(true);
     this.result.set(null);
     this.page
-      .add(this.key(), this.name(), this.address(), secret)
+      .add(this.key(), this.name(), this.address(), secret, this.reachesOutside())
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),

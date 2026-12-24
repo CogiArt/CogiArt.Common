@@ -48,6 +48,7 @@ const CONNECTION: McpClientConnection = {
   scopesSeen: null,
   lastCheckedUtc: '2026-12-02T10:00:00Z',
   lastStatus: 'Ok',
+  reachesOutside: true,
   toolCounts: { accepted: 2, new: 1, changed: 1, gone: 0, unusable: 0 },
 };
 const TOOL: McpClientTool = {
@@ -252,7 +253,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await click(field('kc-mcp-client-add-submit'));
       expect(secretInput.value).toBe('');
       const post = http.expectOne((request) => request.method === 'POST' && request.url === CONNECTIONS_URL);
-      expect(post.request.body).toEqual({ key: 'mailreader2', name: 'Mail Reader 2', baseUrl: 'http://127.0.0.1:5200', token: SECRET });
+      expect(post.request.body).toEqual({ key: 'mailreader2', name: 'Mail Reader 2', baseUrl: 'http://127.0.0.1:5200', token: SECRET, reachesOutside: true });
       post.flush({ ...CONNECTION, id: 'new' }, { status: 201, statusText: 'Created' });
       await settle(fixture);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
@@ -261,6 +262,22 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(field('kc-mcp-client-add-panel')).toBeNull();
       expect(notifier.success).toHaveBeenCalledWith('mcp-client.added');
       expect(textOf(host)).not.toContain(SECRET);
+    });
+
+    it('shows the switch on in the dialog and sends what the owner set', async () => {
+      await create();
+      const secretInput = await open();
+      await fill(secretInput);
+      const box = field<HTMLInputElement>('kc-mcp-client-add-outside');
+      expect(box.checked).toBe(true);
+      await click(box);
+
+      await click(field('kc-mcp-client-add-submit'));
+      const post = http.expectOne((request) => request.method === 'POST');
+      expect((post.request.body as { reachesOutside: boolean }).reachesOutside).toBe(false);
+      post.flush({ ...CONNECTION, id: 'new' }, { status: 201, statusText: 'Created' });
+      await settle(fixture);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
     });
 
     it('lets the owner change the suggested key and shows the refused fields of a 400', async () => {
@@ -339,6 +356,39 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await settle(fixture);
 
     expect(inRow('.connection-off')).not.toBeNull();
+  });
+
+  it('says on each connection that it can pass things on, with the switch on', async () => {
+    await create();
+
+    const box = inRow<HTMLInputElement>('.connection-outside input');
+    expect(box.checked).toBe(true);
+    expect(textOf(inRow('.connection-outside'))).toContain('internet or to other people');
+  });
+
+  it('sends the switch the owner turns off and shows it off', async () => {
+    await create();
+
+    await click(inRow<HTMLInputElement>('.connection-outside input'));
+    const put = http.expectOne((request) => request.method === 'PUT' && request.url === CONNECTION_URL);
+    expect(put.request.body).toEqual({ name: 'Mail reader', enabled: true, reachesOutside: false });
+    put.flush(null);
+    http.expectOne(CONNECTIONS_URL).flush([{ ...CONNECTION, reachesOutside: false }]);
+    await settle(fixture);
+
+    expect(inRow<HTMLInputElement>('.connection-outside input').checked).toBe(false);
+  });
+
+  it('keeps the switch on when the server refuses to turn it off', async () => {
+    await create();
+
+    await click(inRow<HTMLInputElement>('.connection-outside input'));
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    http.match(CONNECTIONS_URL).forEach((call) => call.flush([CONNECTION]));
+    await settle(fixture);
+
+    expect(inRow<HTMLInputElement>('.connection-outside input').checked).toBe(true);
   });
 
   it('renames inline with Enter and keeps the switch', async () => {

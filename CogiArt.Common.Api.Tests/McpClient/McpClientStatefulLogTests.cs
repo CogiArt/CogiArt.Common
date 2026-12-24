@@ -46,7 +46,7 @@ public class McpClientStatefulLogTests
             collection.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(capture)).SetMinimumLevel(LogLevel.Debug));
         });
 
-        var connectionId = (await Scoped<McpClientConnectionService>(services).AddAsync(ConnectionKey, ConnectionName, peer.BaseUrl, Token)).Connection!.Id;
+        var connectionId = (await Scoped<McpClientConnectionService>(services).AddAsync(ConnectionKey, ConnectionName, peer.BaseUrl, Token, reachesOutside: false)).Connection!.Id;
         var tools = Scoped<McpClientToolService>(services);
         foreach (var tool in (await tools.RefreshAsync(connectionId, CancellationToken.None))!.Tools!)
         {

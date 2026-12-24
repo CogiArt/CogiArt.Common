@@ -36,7 +36,8 @@ public sealed class McpClientConnectionService(
         return summaries;
     }
 
-    public async Task<McpClientConnectionResult> AddAsync(string? key, string? name, string? baseUrl, string? token)
+    public async Task<McpClientConnectionResult> AddAsync(
+        string? key, string? name, string? baseUrl, string? token, bool? reachesOutside = null)
     {
         if (!McpClientInputRules.IsKeyValid(key))
         {
@@ -62,7 +63,7 @@ public sealed class McpClientConnectionService(
         var connection = new McpClientConnection
         {
             Id = Guid.NewGuid(), OwnerId = owner.Value, Key = key!, Name = label, BaseUrl = normalized!, TokenProtected = protector.Protect(token!),
-            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, Enabled = true, CreatedUtc = now, UpdatedUtc = now,
+            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
         };
         var outcome = await repository.AddAsync(connection, options.Value.McpClient.MaxConnections, Audit(McpClientAuditKind.ConnectionAdded, connection));
         return outcome switch
@@ -73,7 +74,7 @@ public sealed class McpClientConnectionService(
         };
     }
 
-    public async Task<McpClientConnectionResult> UpdateAsync(Guid id, string? name, bool enabled)
+    public async Task<McpClientConnectionResult> UpdateAsync(Guid id, string? name, bool enabled, bool? reachesOutside = null)
     {
         if (McpClientInputRules.Name(name) is not { } label)
         {
@@ -88,6 +89,7 @@ public sealed class McpClientConnectionService(
 
         connection.Name = label;
         connection.Enabled = enabled;
+        connection.ReachesOutside = reachesOutside ?? connection.ReachesOutside;
         connection.UpdatedUtc = Now();
         repository.AddAudit(Audit(McpClientAuditKind.ConnectionChanged, connection));
         await repository.SaveAsync();
@@ -121,6 +123,7 @@ public sealed class McpClientConnectionService(
         connection.AcceptedServerVersion = null;
         connection.ProtocolVersion = null;
         connection.ScopesSeen = null;
+        connection.ReachesOutside = true;
         connection.LastCheckedUtc = null;
         connection.LastStatus = McpClientConnectionStatus.NeverChecked;
         var tools = await repository.ToolsAsync(id, CancellationToken.None);
@@ -153,6 +156,10 @@ public sealed class McpClientConnectionService(
         return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
     }
 
+    /// <returns>False only when the connection exists and the owner said it stays inside</returns>
+    public async Task<bool> ReachesOutsideAsync(Guid id, CancellationToken cancellationToken) =>
+        (await repository.FindAsync(owner.Value, id, cancellationToken))?.ReachesOutside ?? true;
+
     public async Task<bool> DeleteAsync(Guid id)
     {
         var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
@@ -179,7 +186,7 @@ public sealed class McpClientConnectionService(
             connection.Id, connection.Key, connection.Name, connection.BaseUrl, connection.DisplaySuffix, connection.TokenSetUtc, connection.Enabled,
             connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
             McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, McpClientTokenScopes.Parse(connection.ScopesSeen), connection.LastCheckedUtc,
-            connection.LastStatus, counts);
+            connection.LastStatus, counts, connection.ReachesOutside ?? true);
     }
 
     internal static void Forget(McpClientTool tool)

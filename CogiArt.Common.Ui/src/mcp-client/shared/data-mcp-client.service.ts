@@ -57,8 +57,8 @@ export class DataMcpClientService {
     return this.http.post<McpClientConnection>(this.url(McpClientRoutes.CONNECTIONS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionAdd, ownProofTarget(body.name, body.baseUrl)) });
   }
 
-  updateConnection(connectionId: string, name: string, enabled: boolean): Observable<void> {
-    return this.http.put<void>(this.url(mcpClientConnectionRoute(connectionId)), { name, enabled }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionUpdate, name) });
+  updateConnection(connectionId: string, name: string, enabled: boolean, reachesOutside?: boolean): Observable<void> {
+    return this.http.put<void>(this.url(mcpClientConnectionRoute(connectionId)), { name, enabled, reachesOutside }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.connectionUpdate, name) });
   }
 
   changeEndpoint(connectionId: string, baseUrl: string, secret: string): Observable<void> {

@@ -509,6 +509,10 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_enabled");
 
+                    b.Property<bool>("IsShared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_shared");
+
                     b.Property<int>("Priority")
                         .HasColumnType("integer")
                         .HasColumnName("priority");
@@ -533,6 +537,12 @@ namespace CogiArt.Common.Demo.Api.Migrations
                     b.Property<bool>("RequiresApiKey")
                         .HasColumnType("boolean")
                         .HasColumnName("requires_api_key");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id")
                         .HasName("pk_llm_provider_setting");
@@ -869,6 +879,10 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("protocol_version");
 
+                    b.Property<bool?>("ReachesOutside")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reaches_outside");
+
                     b.Property<string>("ScopesSeen")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -1111,6 +1125,10 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("reply_voice");
+
+                    b.Property<int?>("SpeechPauseMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("speech_pause_ms");
 
                     b.Property<bool?>("SpokenReplies")
                         .HasColumnType("boolean")

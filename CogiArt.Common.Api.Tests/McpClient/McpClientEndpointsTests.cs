@@ -143,6 +143,11 @@ public class McpClientEndpointsTests
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Still mine", enabled = true }, cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var inside = await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Still mine", enabled = true, reachesOutside = false }, cookie);
+        inside.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        inside.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
+        (await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/connections/{id}", new { name = "Still mine", enabled = true, reachesOutside = true }, cookie))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var tool = (await Json(await _host.GetAsync($"/api/mcp-client/connections/{id}/tools", cookie))).EnumerateArray().First();
         var enable = await _host.SendAsync(HttpMethod.Put, $"/api/mcp-client/tools/{tool.GetProperty("id").GetString()}/policy",
             new { policy = "Confirm", fingerprint = tool.GetProperty("seenFingerprint").GetString() }, cookie);

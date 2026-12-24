@@ -10,11 +10,11 @@
  * applied; a value the UI does not know (written by a newer version) is otherwise neither shown nor overwritten.
  * While the client shell shares the appearance (shared), a missing value is not sent, and a failed write sends the owner's last
  * choice again instead of the value on display, which may be the shell's.
- * A write the server refuses (isRefusal) would be refused again: the choice goes back to the value the server holds, when that is known
- * and no later choice waits, and is not sent again.
+ * A write the server refuses (isRefusal) would be refused again: it is never sent again by itself, and unless a later choice waits the
+ * display goes back to what it showed before the choice (inside a shell that may be another value than the server's).
  * @param send - Sends one value to the server
  * @param isRefusal - Whether an error is a refusal rather than a passing failure
- * @param goBack - Shows the value the server holds again
+ * @param goBack - Shows the value from before the refused choice again
  * @param onFailure - Receives the error of a failed write; the value is sent again by the next load
  * @param markLoad - The mark a load keeps from the moment its request leaves; null while a write is under way
  */
@@ -26,7 +26,8 @@ export class PreferenceWriteQueue<T> {
   private failed = false;
   private queued = 0;
   private last: T | undefined;
-  private stored: T | undefined;
+  private fallback: T | undefined;
+  private readonly refused = new Set<T>();
 
   constructor(
     send: (value: T) => Observable<void>,
@@ -40,13 +41,17 @@ export class PreferenceWriteQueue<T> {
           defer(() => send(value)).pipe(
             tap(() => {
               this.failed = false;
-              this.stored = value;
+              this.refused.delete(value);
+              this.fallback = this.pending > 1 ? value : undefined;
             }),
             catchError((error: unknown) => {
-              this.failed = true;
-              if (isRefusal(error) && this.pending === 1 && this.stored !== undefined) {
-                this.failed = false;
-                goBack(this.stored);
+              this.failed = !isRefusal(error);
+              if (!this.failed) {
+                this.refused.add(value);
+                if (this.pending === 1 && this.fallback !== undefined) {
+                  goBack(this.fallback);
+                  this.fallback = undefined;
+                }
               }
               onFailure(error);
               return EMPTY;
@@ -62,7 +67,12 @@ export class PreferenceWriteQueue<T> {
     return this.pending > 0 ? null : this.queued;
   }
 
-  enqueue(value: T): void {
+  /**
+   * @param value - The value to store
+   * @param before - What was on display before the owner chose it; left out for a value sent without a choice
+   */
+  enqueue(value: T, before?: T): void {
+    this.fallback ??= before;
     this.queued++;
     this.pending++;
     this.last = value;
@@ -71,13 +81,12 @@ export class PreferenceWriteQueue<T> {
 
   adopt(mark: number | null, stored: string | null, known: T | undefined, current: T, apply: (value: T) => void, shared = false): void {
     if (mark === null || this.pending > 0 || this.queued !== mark) return;
-    if (known !== undefined) this.stored = known;
     if (this.failed) {
       this.enqueue(shared ? (this.last ?? current) : current);
       return;
     }
     if (stored === null) {
-      if (!shared) this.enqueue(current);
+      if (!shared && !this.refused.has(current)) this.enqueue(current);
       return;
     }
     if (known !== undefined) apply(known);

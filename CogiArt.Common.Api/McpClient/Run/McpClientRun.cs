@@ -16,7 +16,7 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// lives in <see cref="McpClientRunRegistry"/>; this handle uses the services of the request that got it. A call goes: resolve the key,
 /// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner
 /// (<see cref="McpClientSecretScan"/>),
-/// an identical waiting call is returned again, budget, repeated write, Confirm stores a waiting call without any network (it takes a slot of
+/// an identical waiting call is returned again, budget, repeated write, a call that waits (McpClientConfirmRule: Confirm, or foreign content and a connection that reaches outside) is stored without any network (it takes a slot of
 /// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
 /// untrusted frame with every stored token redacted. At call time the server must still answer initialize with the accepted name
 /// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
@@ -46,6 +46,33 @@ public sealed class McpClientRun
     }
 
     public Guid Id => _state.Id;
+
+    /// <summary>
+    /// True once content that is not the owner's own words is part of this run: any tool call that went out marks it, and the app marks
+    /// it for pasted, remembered or carried-over text. It is never taken back.
+    /// </summary>
+    public bool ForeignContent
+    {
+        get
+        {
+            lock (_state.Gate)
+            {
+                return _state.ForeignContent;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The app says that the conversation holds content that is not the owner's own words. Call it for every run that continues such a
+    /// conversation, before the run's first call: a new run knows nothing of the one before.
+    /// </summary>
+    public void MarkForeignContent()
+    {
+        lock (_state.Gate)
+        {
+            _state.ForeignContent = true;
+        }
+    }
 
     public int CallsLeft
     {
@@ -102,7 +129,9 @@ public sealed class McpClientRun
         lock (_state.Gate)
         {
             var now = Now();
-            var same = tool.Policy == McpClientToolPolicy.Confirm
+            // Decided here, when the call is about to run, not when the model asked for it: a call beside it may have marked the run.
+            var reason = McpClientConfirmRule.ReasonFor(tool.Policy, connection.ReachesOutside, _state.ForeignContent);
+            var same = reason is not null
                 ? _state.Pending.Values.FirstOrDefault(waiting => waiting.ToolId == tool.Id && waiting.ArgumentsHmac == argumentsHmac && waiting.ExpiresUtc > now)
                 : null;
             if (same is not null)
@@ -118,21 +147,26 @@ public sealed class McpClientRun
             {
                 refusal = McpClientCallOutcome.RepeatedWriteRefused;
             }
-            else if (tool.Policy == McpClientToolPolicy.Confirm && _state.Pending.Count >= MaxPendingPerRun)
+            else if (reason is not null && _state.Pending.Count >= MaxPendingPerRun)
             {
                 refusal = McpClientCallOutcome.TooManyPendingCalls;
             }
             else
             {
                 _state.CallsUsed++;
-                if (tool.Policy == McpClientToolPolicy.Confirm)
+                if (reason is { } why)
                 {
-                    pending = Pending(connection, tool, values, argumentsHmac, requestBytes);
+                    pending = Pending(connection, tool, values, argumentsHmac, requestBytes, why);
                     _state.Pending[pending.Id] = pending;
                 }
-                else if (writes)
+                else
                 {
-                    _state.Writes.Add((tool.Id, argumentsHmac));
+                    // Marked as the call goes out, so a second call does not pass while this one is still under way.
+                    _state.ForeignContent = true;
+                    if (writes)
+                    {
+                        _state.Writes.Add((tool.Id, argumentsHmac));
+                    }
                 }
             }
         }
@@ -185,6 +219,7 @@ public sealed class McpClientRun
 
         lock (_state.Gate)
         {
+            _state.ForeignContent = true;
             if (tool.AcceptedReadOnlyHint != true)
             {
                 _state.Writes.Add((tool.Id, pending.ArgumentsHmac));
@@ -283,11 +318,12 @@ public sealed class McpClientRun
         return tokens;
     }
 
-    private McpClientPendingState Pending(McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes)
+    private McpClientPendingState Pending(McpClientConnection connection, McpClientTool tool, JsonObject values, string argumentsHmac, int requestBytes,
+        McpClientConfirmReason reason)
     {
         var expires = Now().AddMinutes(Settings.PendingConfirmationMinutes);
         var id = Guid.NewGuid();
-        var call = new McpClientPendingCall(id, connection.Name, tool.Name, tool.AcceptedTitle, (JsonObject)values.DeepClone(), expires);
+        var call = new McpClientPendingCall(id, connection.Name, tool.Name, tool.AcceptedTitle, (JsonObject)values.DeepClone(), expires, reason);
         return new McpClientPendingState(
             id, tool.Id, tool.AcceptedFingerprint!, values, argumentsHmac, requestBytes, expires, call, connection.BaseUrl, connection.TokenSetUtc,
             connection.AcceptedServerName);

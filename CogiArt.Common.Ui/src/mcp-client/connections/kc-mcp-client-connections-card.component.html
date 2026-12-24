@@ -185,6 +185,20 @@
                     }
                   }
                 </div>
+                <div class="form-check connection-outside">
+                  <input
+                    #outsideBox
+                    class="form-check-input"
+                    type="checkbox"
+                    [id]="'kc-mcp-client-outside-' + connection.id"
+                    [checked]="connection.reachesOutside"
+                    [disabled]="busy() || page.restricted()"
+                    [attr.aria-describedby]="'kc-mcp-client-outside-hint-' + connection.id"
+                    (change)="setOutside(connection, outsideBox)"
+                  />
+                  <label class="form-check-label" [for]="'kc-mcp-client-outside-' + connection.id">{{ 'mcp-client.outside.label' | translate }}</label>
+                  <div class="form-text" [id]="'kc-mcp-client-outside-hint-' + connection.id">{{ 'mcp-client.outside.hint' | translate }}</div>
+                </div>
                 <div class="connection-actions">
                   <button
                     kcIconCommand

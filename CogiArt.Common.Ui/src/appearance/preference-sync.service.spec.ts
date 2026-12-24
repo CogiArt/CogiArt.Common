@@ -303,6 +303,28 @@ describe('PreferenceSyncService', () => {
     expect(theme.theme()).toBe('dark');
   });
 
+  it('never sends a refused value again, also when the server holds none', () => {
+    setup('warm', 'en');
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: null, language: 'en' });
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
+
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: null, language: 'en' });
+
+    http.expectNone(THEME_URL);
+    expect(theme.theme()).toBe('warm');
+  });
+
+  it('goes back after a refused choice although the server was never read', () => {
+    setup('light', 'en');
+
+    service.changeTheme('oled');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(theme.theme()).toBe('light');
+  });
+
   it('takes the server value over again once a failed write was sent successfully', () => {
     setup('light', 'en');
     service.changeLanguage('it');

@@ -245,6 +245,13 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.send(this.page.update(connection, connection.name, !connection.enabled), () => undefined);
   }
 
+  protected setOutside(connection: McpClientConnection, box: HTMLInputElement): void {
+    const wanted = box.checked;
+    // The box shows what is stored; it moves when the list comes back.
+    box.checked = connection.reachesOutside;
+    this.send(this.page.update(connection, connection.name, connection.enabled, wanted), () => undefined);
+  }
+
   protected startRename(connection: McpClientConnection): void {
     this.errorKey.set(null);
     this.editingId.set(connection.id);

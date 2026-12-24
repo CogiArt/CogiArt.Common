@@ -18,6 +18,9 @@ internal sealed class McpClientRunState(Guid id, int ownerId, DateTime expiresUt
 
     public int CallsUsed { get; set; }
 
+    /// <summary>Set once, never taken back.</summary>
+    public bool ForeignContent { get; set; }
+
     public HashSet<(Guid ToolId, string ArgumentsHmac)> Writes { get; } = [];
 
     public Dictionary<Guid, McpClientPendingState> Pending { get; } = [];

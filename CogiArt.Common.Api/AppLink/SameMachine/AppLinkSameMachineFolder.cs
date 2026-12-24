@@ -12,7 +12,8 @@ namespace CogiArt.Common.Api.AppLink.SameMachine;
 /// app name, since every app of the user shares it. A file is 80 bytes: the secret of one fetch, the link it was written for and a mark of
 /// the app that wrote it, by which that app recognises what it left behind after a crash. "The same computer" means exactly the same user
 /// profile; an administrator or another program of this user is not held off. A folder or file that is a link, and on Unix a folder that
-/// others may enter, is not used.
+/// others may enter, is not used. A foreign
+/// program the user connects in both directions can pose as the same link.
 /// </summary>
 /// <param name="root">The folder; anything but a full path switches the proof off</param>
 public sealed class AppLinkSameMachineFolder
