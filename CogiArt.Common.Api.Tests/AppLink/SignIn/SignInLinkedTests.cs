@@ -59,7 +59,7 @@ public sealed class SignInLinkedTests
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
     private readonly FixedNameResolver _names = new();
-    private readonly AfterSourceSaveInterceptor _afterSave = new();
+    private readonly SourceSaveInterceptor _linkSave = new();
     private FakeSharedProviders _providers = null!;
 
     [SetUp]
@@ -126,13 +126,19 @@ public sealed class SignInLinkedTests
             },
             services: services =>
             {
+                services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
+                    .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
+                    {
+                        options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, _wire));
+                    });
                 services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
                 {
                     options.HandlerLifetime = Timeout.InfiniteTimeSpan;
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
-                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_afterSave));
+                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave));
                 services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
@@ -287,6 +293,79 @@ public sealed class SignInLinkedTests
         });
     }
 
+    [TestCase("127.0.0.1", 1)]
+    [TestCase("192.0.2.7", 0)]
+    public async Task On_a_server_the_sign_off_of_a_disconnect_leaves_only_to_this_machine(string resolved, int sent)
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        await PairShouldEndAsync(await OfferedCodeAsync("https://app.example.test"), AppLinkPairingOutcome.Paired);
+        var signOffs = 0;
+        _wire.Before = request =>
+        {
+            signOffs += request.Method == HttpMethod.Delete ? 1 : 0;
+            return Task.CompletedTask;
+        };
+        _names.Address = IPAddress.Parse(resolved);
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkLinkedService>().DisconnectAsync(CancellationToken.None))
+                .ShouldNotBeNull().StillListedAtSource.ShouldBe(sent == 0));
+
+        signOffs.ShouldBe(sent);
+    }
+
+    [Test]
+    public async Task On_a_pc_a_link_to_another_machine_is_never_asked_to_sign_in()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        _names.Address = IPAddress.Parse("192.0.2.7");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+        response.IsSuccessStatusCode.ShouldBeFalse();
+        await PairShouldEndAsync(await OfferedCodeAsync("http://127.0.0.1:5100"), AppLinkPairingOutcome.SourceUnreachable);
+
+        calls.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Linking_on_a_database_from_before_the_attested_link_asks_the_house_for_nothing()
+    {
+        var code = await OfferedCodeAsync("http://127.0.0.1:5100");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id TO same_server_link_id_aside"));
+        try
+        {
+            await WithLinkedAsync(async (_, services) =>
+            {
+                var messages = new StringWriter();
+                (await KcPairingCommandLine.RunAsync(
+                    services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code) + "\n"), TextWriter.Null,
+                    messages, inputIsRedirected: true, outputIsPipe: false))
+                    .ShouldBe(KcPairingCommandLine.NotReadyExitCode, messages.ToString());
+            });
+            calls.ShouldBe(0);
+        }
+        finally
+        {
+            await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
+        }
+    }
+
     [Test]
     public async Task On_a_server_a_code_for_an_http_address_is_not_used()
     {
@@ -369,7 +448,7 @@ public sealed class SignInLinkedTests
         }
 
         var other = Guid.NewGuid();
-        _afterSave.Once(() => WriteAsAnotherProcessAsync(other));
+        _linkSave.After(() => WriteAsAnotherProcessAsync(other));
 
         await WithLinkedAsync(async (_, services) =>
             (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
@@ -418,6 +497,8 @@ public sealed class SignInLinkedTests
         WithLinkedAsync(async context =>
             await context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set
                 .SetProperty(row => row.LinkId, linkId)
+                // Every writer of a new link drops what root attested about the one before.
+                .SetProperty(row => row.SameServerLinkId, (Guid?)null)
                 .SetProperty(row => row.State, AppLinkLinkState.Preview)
                 .SetProperty(row => row.ProtectedToken, OtherSecret)
                 .SetProperty(row => row.ProtectedLinkKey, OtherSecret)));
@@ -1318,6 +1399,64 @@ public sealed class SignInLinkedTests
         }
     }
 
+    // The house's page takes the attempt from the request, and it comes back in the address exactly so.
+    [Test]
+    public async Task The_attempt_as_the_request_names_it_finishes_the_whole_way()
+    {
+        var attempt = await StartAsync();
+        var named = attempt.Request.Split('.')[2];
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = named, release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await IsSignedInAsync(AuthTestHost.SessionCookie(response))).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Start_names_the_attempt_as_the_request_does()
+    {
+        using var response = await _linked.PostAsync(SignInRoutes.Start);
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        answer.GetProperty("attemptId").GetString().ShouldBe(answer.GetProperty("request").GetString()!.Split('.')[2]);
+    }
+
+    [Test]
+    public async Task The_attempt_with_hyphens_still_finishes()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = attempt.AttemptId.ToString("D"), release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Any_other_form_of_the_attempt_starts_again_and_uses_nothing_up()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        var plain = attempt.AttemptId.ToString("N");
+        object?[] others =
+        [
+            attempt.AttemptId.ToString("B"), attempt.AttemptId.ToString("P"), " " + plain, plain + " ", plain[1..], plain + "0", string.Empty,
+            "x" + plain[1..], "A" + plain[1..], attempt.AttemptId.ToString("D").Insert(3, "-"), "-" + plain, Guid.Empty.ToString("N"), null, 7, true, new[] { plain }, new { plain },
+        ];
+
+        foreach (var attemptId in others)
+        {
+            using var refused = await FinishWithAsync(new { attemptId, release }, attempt.Cookie);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Conflict, attemptId?.ToString());
+            (await refused.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"start-again\"}");
+        }
+
+        using var missing = await FinishWithAsync(new { release }, attempt.Cookie);
+        missing.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await FinishAsync(attempt.AttemptId, release, attempt.Cookie)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Test]
     public async Task There_is_no_proof_at_the_house_yet()
     {
@@ -1454,6 +1593,9 @@ public sealed class SignInLinkedTests
         answer.Status.ShouldBe(SignInApproveStatuses.Done);
         return answer.Release!;
     }
+
+    private Task<HttpResponseMessage> FinishWithAsync(object body, string cookie) =>
+        _linked.PostAsync(SignInRoutes.Finish, body, cookie);
 
     private Task<HttpResponseMessage> FinishResponseAsync(Guid attemptId, string release, string? cookie) =>
         _linked.PostAsync(SignInRoutes.Finish, new { attemptId, release }, cookie);

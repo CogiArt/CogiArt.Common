@@ -99,7 +99,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-install-release <archive.tar.gz> <sha256>  # --check
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer
-<app>-restore <backup.dump.age> --identity <key> [--files]
+<app>-restore <backup.dump.age> --identity <key> [--files | --database-only]
 <app>-restore --finish [--files-checked]         # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
@@ -148,10 +148,48 @@ never connects. Asking waits until no other job of `notes` runs; renewing takes 
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
 
+**Pairing with the house.** One app of a server is the house: it says who may sign in and hands the others their settings. The house
+has `IS_HOUSE=yes`, an app that pairs with it `HOUSE_APP=<APP of the house>` and `PRIVATE_HOSTS=yes`. Set these keys only with a release
+that has the pairing commands (`KcPairingCommandLine`): a restore calls them. Setup of the app adds the house's host to
+`/etc/<app>/same-server-names`, so the service and `<app>-owner` reach the house on this server; set up the house first. The house lets
+this server reach its link routes, for example `SAME_SERVER_PATHS=/api/app-link/exchange /api/app-link/link /api/app-link/sections
+/api/app-link/sign-in/collect /api/app-link/sign-in/status /api/app-link/sign-in/sign-off` (other computers are then refused on them).
+Both apps need a release that has started once. Then, as root, in one line:
+
+```
+home-owner --pair-offer <name of the app> --return-origin https://<host of the app> | notes-owner --link-to-house
+```
+
+The name is the app's own (`AppLink.AppName`), and the app needs `AppLink.ReturnOrigin` (in the server mode the public origin stands
+in). Look at the exit code of both sides (`set -o pipefail`).
+
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
-which asks again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
+as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
+run these two only when the installed release says it has them: `pairing` in `RELEASE_COMMANDS` of the `deploy/app.conf` **of the release**
+(a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
+pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
+
+A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 9, which is no
+failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.
+
+The commands of the access between apps follow the same rule with `connections` in the same entry: without
+the line a restore or rollback does not end the access, says so, and names what root runs. A release that has the commands but not the
+line yet (one installed before this change) is ended by hand: `<app>-owner --app-token revoke-all` and `<app>-owner --app-connection
+separate-all`.
+
+From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+**One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
+`deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
+`--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
+exit code). `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
+is run and they say which app needs a newer release. A connection of such a release is not renewed until then and ends with its secret.
+An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
+An app with a key ring is restored with `--files`; `--database-only`
+puts back the database alone and says what may have to be entered anew.
+
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
 When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,

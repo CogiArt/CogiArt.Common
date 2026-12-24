@@ -10,11 +10,12 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>Writes a new link into the row of the source: the one place, for a connect on the web page and for a pairing by root.</summary>
 internal static class AppLinkSourceRow
 {
-    internal static void Fill(AppLinkSource source, AppLinkGrant grant, AppLinkCode code, AppLinkSecretProtector protector, DateTime nowUtc)
+    internal static void Fill(AppLinkSource source, AppLinkGrant grant, AppLinkCode code, AppLinkSecretProtector protector, DateTime nowUtc,
+        bool pairedByRoot)
     {
         source.LinkId = grant.LinkId;
-        // What root attested was the link before this one.
-        source.SameServerLinkId = null;
+        // Root's pairing reached the source on this machine only: its link says so from the first save, before any call with its token.
+        source.SameServerLinkId = pairedByRoot ? grant.LinkId : null;
         source.SourceAddress = code.Address;
         source.SourceName = TextSanitizer.CleanName(grant.SourceName, AppLinkLimits.NameLength);
         source.ProtectedToken = protector.Protect(Encoding.UTF8.GetBytes(grant.Token));

@@ -1668,8 +1668,13 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
-  protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`) and decrypts every unexpired key of the folder afresh;
-  a certificate without its private key or a key the app cannot decrypt stops the start (the first start creates the first key there).
+  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every unexpired key of the folder
+  must be decryptable, and when all keys have expired at least one of them must be (expired keys that cannot be read beside enough
+  readable ones only log a warning with their number). Only when this and every other start check before the port is bound pass, the
+  start protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`; it creates a key when the ring has no usable
+  one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
+  cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
+  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
@@ -2204,6 +2209,15 @@ marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the o
 `signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
 `X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
 
+**In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
+has to be updated. An app that signs in at the house adds in its UI:
+
+- the route `from-house` with `KcHouseReturnComponent` (`src/house-return`), without a guard or resolver and exempt from any move
+  of signed-out pages to the sign-in (the fragment is the answer of the house and has to reach the page);
+- nothing for the button, it comes with `kc-sign-in-card`;
+- `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
+  the app is taken from it, and without it the owner lands on the start page.
+
 
 ### 12. Devices (device pairing, opt-in)
 
@@ -2501,6 +2515,8 @@ origin stands in). One line joins the two sides:
   then pair again.
 - The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
   server mode a return origin is https.
+- When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
+  the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
 - Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both

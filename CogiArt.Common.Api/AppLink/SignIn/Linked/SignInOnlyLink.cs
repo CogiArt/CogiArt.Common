@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.Linked;
+using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
@@ -15,20 +16,33 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 public sealed class SignInOnlyLink(
     IAppLinkLinkedStore store, ISignInLinkedSessions sessions, SignInAttemptStore attempts, ISignInLinkedRepository rows)
 {
+    private const int DisconnectAttempts = 3;
+
     /// <returns>False when the app was not linked</returns>
     public async Task<bool> DisconnectAsync(CancellationToken cancellationToken)
     {
         attempts.Clear();
         using (await attempts.EnterAsync(CancellationToken.None))
         {
-            var link = await store.OpenAsync(cancellationToken);
-            if (link is null)
+            for (var attempt = 1; ; attempt++)
             {
-                return false;
+                var link = await store.OpenAsync(cancellationToken);
+                if (link is null)
+                {
+                    return false;
+                }
+
+                store.Remove(link);
+                try
+                {
+                    await store.SaveAsync(cancellationToken);
+                    break;
+                }
+                catch (DbUpdateConcurrencyException) when (attempt < DisconnectAttempts)
+                {
+                }
             }
 
-            store.Remove(link);
-            await store.SaveAsync(cancellationToken);
             // Like a link the source revoked: the derived sessions and that of an emergency link end, the app's own stay.
             await sessions.RevokeForLinkAsync();
             await rows.RemoveDerivedRowsAsync(null);

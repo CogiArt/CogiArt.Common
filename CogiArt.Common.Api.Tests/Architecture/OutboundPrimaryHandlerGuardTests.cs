@@ -29,6 +29,7 @@ public class OutboundPrimaryHandlerGuardTests
     [
         LlmHttpClientNames.Llm, LlmHttpClientNames.Sync, LlmHttpClientNames.Discovery, LlmHttpClientNames.CloudStt,
         LocalSttContract.HttpClientName, LocalCleanupContract.HttpClientName, McpClientHttpClientNames.Remote, AppLinkHttpClientNames.Source,
+        AppLinkHttpClientNames.SourceOfThisServer,
     ];
 
     [Test]

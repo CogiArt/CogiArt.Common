@@ -33,11 +33,18 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   answers `returnOrigin`. The attempt cookie is named `kc_signin_<link id>_<attempt id>`; attempts open during the update start again.
   `finish` checks the link also when a session exists. **Raise server and pages together:** an older page sends no asking side. In
   code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
-  signatures. No migration of its own.
+  signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
+  hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
+- **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested
+  link use their own client (`AppLinkHttpClientNames.SourceOfThisServer`): the name is looked up once, every address has to be a
+  loopback one and exactly those are dialled. A test host that replaces the primary handler of the source client replaces this one too.
+- **AppLink: pairing and sign-in stay on this computer in every mode.** Also on a PC, root's pairing and every sealed sign-in call
+  dial this machine only, so a link to another computer shares settings and is never a source of the sign-in. `--link-to-house` on a
+  database with pending migrations exits with 4, and the house's code stays open.
 
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
@@ -50,6 +57,13 @@ partners.
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired
+  app, and `<app>-restore` ends the pairings before the app starts, only with a release whose own `deploy/app.conf` has
+  `pairing` to `RELEASE_COMMANDS`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
+  `connections` to the same entry**, else a restore no longer ends the access by itself and root is told how. See
+  `deploy/server/README.md`. A pairing command of a side the app does not have now ends with exit code 9 (before 1), which the
+  restore does not count as a failure.
+  An app guards the entry with a test on `KcReleaseCommandList.Problems`.
 - **Sign-in at the house in a plain browser, the app's side.** The sign-in card shows a button that leads to the house (in the client
   shell without the sign-in relay: the text to update the client). **An app that signs in at the house adds the route `from-house` with
   `KcHouseReturnComponent` (`src/house-return`)**, without a guard or resolver and exempt from any move of signed-out pages to the
@@ -129,7 +143,7 @@ partners.
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
   `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
   with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
-  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Nothing sets the column yet.
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Root's pairing sets the column.
   Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
   member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
 - **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members
