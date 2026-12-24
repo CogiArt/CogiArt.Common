@@ -90,7 +90,7 @@
   "app-link.source.last-success": "Ultima verifica riuscita",
   "app-link.source.managed-in": "Gestito in {{name}}",
   "app-link.source.missing-sections": "Non tutte le impostazioni comuni fanno parte di questo collegamento. Per averle qui, spunta «Impostazioni comuni» per questo collegamento in {{name}}; non serve un nuovo codice.",
-  "app-link.source.only-at-source": "Funziona solo dove gira {{source}}: {{names}}",
+  "app-link.source.only-at-source": "Funziona solo dove gira {{source}} (non da un altro computer o account utente): {{names}}",
   "app-link.source.preview-intro": "Ecco cosa succede se usi le impostazioni di {{name}}:",
   "app-link.source.preview-reload": "Ricarica anteprima",
   "app-link.source.problem.apply-failed": "Non è stato possibile salvare le nuove impostazioni. Restano le precedenti.",

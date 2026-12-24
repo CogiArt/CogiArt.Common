@@ -506,11 +506,17 @@ public sealed class AppLinkLinkedService(
         AppLinkSource source, string token, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
     {
         using var challenge = AppLinkSameMachineRule.MayAsk(options.Value.Hosting.IsServer, source.SourceAddress)
-            ? sameMachine.Create(options.Value.AppLink.AppName)
+            ? sameMachine.Create(options.Value.AppLink.AppName, source.LinkId)
             : null;
         var result = await client.FetchAsync(
             source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, cancellationToken);
-        return result with { SameMachine = challenge?.Accepts(source.LinkId, result.Answer?.SameMachineProof) ?? false };
+        var proven = challenge?.Accepts(source.LinkId, result.Answer?.SameMachineProof) ?? false;
+        if (challenge is not null && !proven && result.Answer?.State == AppLinkAnswerStates.Content)
+        {
+            logger.LogInformation("The source gave no valid same-computer proof; its model services of this computer are not taken over");
+        }
+
+        return result with { SameMachine = proven };
     }
 
     private async Task<AppLinkOutcome> RevokeAsync(AppLinkSource source, CancellationToken cancellationToken)

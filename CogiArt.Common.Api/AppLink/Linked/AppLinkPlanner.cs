@@ -17,7 +17,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// so task choices survive. Nothing is deleted: what the source no longer shares is switched off and loses its key. Every address is
 /// checked again here; a key stored here is only replaced by a usable entry of the source. A provider this app uses as its own is
 /// only taken over when the owner confirms; a check that runs by itself names it and leaves it. What could not be created here
-/// by hand is not taken over either. An address of this computer is taken over only from a source proven to run on it. An address of this computer is taken over only from a source proven to run on it. The default model follows the source, except that a local default is never replaced by one that
+/// by hand is not taken over either. An address of this computer is taken over only from a source proven to run on it. The default model follows the source, except that a local default is never replaced by one that
 /// is not local without the owner's word.
 /// </summary>
 /// <param name="protector">The app's protector of provider keys</param>

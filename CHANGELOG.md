@@ -7,6 +7,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - A refused theme or language write goes back to the stored value and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.
 - AI settings: the empty status line takes no room and the cards follow the grid spacing.
+- When source and linked app both have this version, the local service is added at the next check without a question and can
+  become the default model; an own entry that is in use stays protected.
+- The same-computer file holds the link too (80 bytes) and counts only for requests over that link; "same computer" means exactly
+  the same user profile.
 - A model service on loopback (127.0.0.1, ::1, localhost) of the source is shared with a linked app that proves to run on the same
   computer: it writes a file into the user profile (`CogiArt/same-machine`) and the source answers with an HMAC of it. Both sides
   need this version. It works only when the link was made over a loopback source address, both apps run under the same user account

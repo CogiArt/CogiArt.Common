@@ -15,6 +15,8 @@ public class AppLinkSameMachineFolderTests
 {
     private const string AppName = "Example Linked App";
 
+    private static readonly Guid Link = Guid.NewGuid();
+
     private DirectoryInfo _root = null!;
     private AppLinkSameMachineFolder _folder = null!;
 
@@ -31,39 +33,38 @@ public class AppLinkSameMachineFolderTests
     [Test]
     public void The_proof_counts_only_for_the_link_and_the_request_it_was_made_for()
     {
-        var link = Guid.NewGuid();
-        using var challenge = _folder.Create(AppName).ShouldNotBeNull();
-        using var other = _folder.Create(AppName).ShouldNotBeNull();
-        var proof = AppLinkSameMachineProof.Of(_folder.Read(challenge.Id)!, link, challenge.Id);
+        using var challenge = _folder.Create(AppName, Link).ShouldNotBeNull();
+        using var other = _folder.Create(AppName, Link).ShouldNotBeNull();
+        var proof = AppLinkSameMachineProof.Of(_folder.Read(challenge.Id, Link)!, Link, challenge.Id);
 
-        challenge.Accepts(link, proof).ShouldBeTrue();
+        challenge.Accepts(Link, proof).ShouldBeTrue();
         challenge.Accepts(Guid.NewGuid(), proof).ShouldBeFalse();
-        other.Accepts(link, proof).ShouldBeFalse();
-        challenge.Accepts(link, null).ShouldBeFalse();
-        challenge.Accepts(link, "not a proof").ShouldBeFalse();
+        other.Accepts(Link, proof).ShouldBeFalse();
+        challenge.Accepts(Link, null).ShouldBeFalse();
+        challenge.Accepts(Link, "not a proof").ShouldBeFalse();
     }
 
     [Test]
     public void The_file_goes_with_the_fetch()
     {
         string id;
-        using (var challenge = _folder.Create(AppName)!)
+        using (var challenge = _folder.Create(AppName, Link)!)
         {
             id = challenge.Id;
         }
 
-        _folder.Read(id).ShouldBeNull();
+        _folder.Read(id, Link).ShouldBeNull();
     }
 
     [TestCase("../secret")]
     [TestCase("abc")]
     [TestCase("")]
-    public void Only_an_id_of_the_fixed_form_is_read(string id) => _folder.Read(id).ShouldBeNull();
+    public void Only_an_id_of_the_fixed_form_is_read(string id) => _folder.Read(id, Link).ShouldBeNull();
 
     [Test]
     public void Only_a_plain_file_of_the_fixed_length_is_read()
     {
-        using var challenge = _folder.Create(AppName)!;
+        using var challenge = _folder.Create(AppName, Link)!;
         var directory = Path.Combine(_root.FullName, "same-machine");
         var shortId = Id();
         File.WriteAllBytes(Path.Combine(directory, shortId), new byte[8]);
@@ -72,9 +73,9 @@ public class AppLinkSameMachineFolderTests
         var folderId = Id();
         Directory.CreateDirectory(Path.Combine(directory, folderId));
 
-        _folder.Read(shortId).ShouldBeNull();
-        _folder.Read(longId).ShouldBeNull();
-        _folder.Read(folderId).ShouldBeNull();
+        _folder.Read(shortId, Link).ShouldBeNull();
+        _folder.Read(longId, Link).ShouldBeNull();
+        _folder.Read(folderId, Link).ShouldBeNull();
     }
 
     [Test]
@@ -84,11 +85,11 @@ public class AppLinkSameMachineFolderTests
         var recent = Leftover(AppName, TimeSpan.FromSeconds(5));
         var foreign = Leftover("Another App", TimeSpan.FromMinutes(30));
 
-        using var next = _folder.Create(AppName);
+        using var next = _folder.Create(AppName, Link);
 
-        _folder.Read(own).ShouldBeNull();
-        _folder.Read(recent).ShouldNotBeNull();
-        _folder.Read(foreign).ShouldNotBeNull();
+        _folder.Read(own, Link).ShouldBeNull();
+        _folder.Read(recent, Link).ShouldNotBeNull();
+        _folder.Read(foreign, Link).ShouldNotBeNull();
     }
 
     [Test]
@@ -96,8 +97,8 @@ public class AppLinkSameMachineFolderTests
     {
         var folder = new AppLinkSameMachineFolder(string.Empty);
 
-        folder.Create(AppName).ShouldBeNull();
-        folder.Read(Id()).ShouldBeNull();
+        folder.Create(AppName, Link).ShouldBeNull();
+        folder.Read(Id(), Link).ShouldBeNull();
     }
 
     [TestCase("http://127.0.0.1:11434/v1/", true)]
@@ -160,9 +161,78 @@ public class AppLinkSameMachineFolderTests
         content.OnlyAtSource.ShouldBe(["lan name"]);
     }
 
+    [Test]
+    public void A_file_written_for_one_link_gives_no_secret_to_another()
+    {
+        using var challenge = _folder.Create(AppName, Link)!;
+
+        _folder.Read(challenge.Id, Guid.NewGuid()).ShouldBeNull();
+        _folder.Read(challenge.Id, Link).ShouldNotBeNull();
+    }
+
+    [Test]
+    public void A_file_that_cannot_be_written_to_the_end_is_removed_again()
+    {
+        var directory = Path.Combine(_root.FullName, "same-machine");
+        var folder = new AppLinkSameMachineFolder(directory, path => new FullDiskStream(File.Create(path)));
+
+        folder.Create(AppName, Link).ShouldBeNull();
+
+        Directory.GetFiles(directory).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_folder_that_is_a_link_is_not_used()
+    {
+        using var challenge = _folder.Create(AppName, Link)!;
+        var alias = Path.Combine(_root.FullName, "alias");
+        DirectoryLink.Create(alias, Path.Combine(_root.FullName, "same-machine"));
+        var through = new AppLinkSameMachineFolder(alias);
+
+        through.Read(challenge.Id, Link).ShouldBeNull();
+        through.Create(AppName, Link).ShouldBeNull();
+
+        Directory.Delete(alias);
+    }
+
+    [Test]
+    public void A_file_that_is_a_link_is_not_read()
+    {
+        using var challenge = _folder.Create(AppName, Link)!;
+        var directory = Path.Combine(_root.FullName, "same-machine");
+        var alias = Id();
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(directory, alias), Path.Combine(directory, challenge.Id));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Ignore("This account may not create symbolic links.");
+        }
+
+        _folder.Read(alias, Link).ShouldBeNull();
+    }
+
+    [Test]
+    public void A_folder_others_may_enter_is_not_used()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Unix file modes.");
+            return;
+        }
+
+        using var challenge = _folder.Create(AppName, Link)!;
+        var directory = Path.Combine(_root.FullName, "same-machine");
+        File.SetUnixFileMode(directory, File.GetUnixFileMode(directory) | UnixFileMode.GroupRead);
+
+        _folder.Read(challenge.Id, Link).ShouldBeNull();
+        _folder.Create(AppName, Link).ShouldBeNull();
+    }
+
     private string Leftover(string appName, TimeSpan age)
     {
-        var challenge = _folder.Create(appName)!;
+        var challenge = _folder.Create(appName, Link)!;
         var path = Path.Combine(_root.FullName, "same-machine", challenge.Id);
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow - age);
         return challenge.Id;

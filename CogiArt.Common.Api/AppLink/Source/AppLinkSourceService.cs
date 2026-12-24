@@ -300,7 +300,7 @@ public sealed class AppLinkSourceService(
     private async Task<AppLinkSectionAnswer> ContentAnswerAsync(
         Guid linkId, byte[] linkKey, string? heldTag, string? sameMachineId, CancellationToken cancellationToken)
     {
-        var proof = sameMachineId is not null && sameMachine.Read(sameMachineId) is { } secret
+        var proof = sameMachineId is not null && sameMachine.Read(sameMachineId, linkId) is { } secret
             ? AppLinkSameMachineProof.Of(secret, linkId, sameMachineId)
             : null;
         var content = AppLinkTravelRule.Select(

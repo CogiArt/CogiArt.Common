@@ -40,14 +40,16 @@
         </div>
       }
     } @else {
-      <ul class="rows">
-        @for (provider of listedProviders(); track provider.providerId) {
-          <ng-container *ngTemplateOutlet="row; context: { $implicit: provider, other: false }" />
-        }
-      </ul>
+      @if (listedProviders().length > 0) {
+        <ul class="rows">
+          @for (provider of listedProviders(); track provider.providerId) {
+            <ng-container *ngTemplateOutlet="row; context: { $implicit: provider, other: false }" />
+          }
+        </ul>
+      }
       @if (otherProviders().length > 0) {
         <details class="other-providers" [open]="term() !== ''">
-          <summary>{{ 'ai-settings.provider.this-app-only' | translate }}</summary>
+          <summary>{{ 'ai-settings.provider.this-app-only' | translate: { count: otherProviders().length } }}</summary>
           <ul class="rows">
             @for (provider of otherProviders(); track provider.providerId) {
               <ng-container *ngTemplateOutlet="row; context: { $implicit: provider, other: true }" />

@@ -165,6 +165,8 @@ export class KcLlmProvidersCardComponent {
   private syncAfterKeySaved(close: unknown): void {
     const providerId = (close as ProviderDialogClose | null | undefined)?.keySavedFor ?? null;
     if (providerId === null) return;
+    // A saved key can move the row out of the closed part, and the button that opened the dialog goes with it.
+    focusCardHeading(this.host);
     this.actionErrorKey.set(null);
     this.page
       .syncProviderModels(providerId)

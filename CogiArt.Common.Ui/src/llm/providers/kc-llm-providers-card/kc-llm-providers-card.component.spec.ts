@@ -276,6 +276,16 @@ describe('KcLlmProvidersCardComponent', () => {
       await afterClick();
     };
 
+    it('leaves the focus on the heading, since the row of the edited provider may move', async () => {
+      await open([providerOf()]);
+
+      await saveKeyThroughEditDialog(new Promise(() => undefined));
+
+      expect(document.activeElement).toBe(host.querySelector('#kc-providers-title'));
+      http.expectOne({ method: 'POST', url: SYNC_URL }).flush(null, { status: 500, statusText: 'Server Error' });
+      await flushSyncReloads();
+    });
+
     it('after a key was saved and the model update answered, afterAiStep runs once the result dialog closed, never behind it', async () => {
       await open([providerOf()]);
       let closeResult: (value: unknown) => void = () => undefined;
@@ -693,10 +703,19 @@ describe('KcLlmProvidersCardComponent', () => {
 
       expect(names(host.querySelector('.card-body > ul.rows') as Element)).toEqual(['Shared', 'Own', 'Ollama']);
       expect(others().open).toBe(false);
-      expect(textOf(others().querySelector('summary'))).toBe('A provider of this app only');
+      expect(textOf(others().querySelector('summary'))).toBe('A provider of this app only (2)');
       expect(names(others())).toEqual(['Anthropic', 'LM Studio']);
       expect(others().querySelector('.key-missing')).toBeNull();
       expect(others().querySelector('.edit-button')).not.toBeNull();
+    });
+
+    it('draws no empty list when a search finds only something in the closed part', async () => {
+      await open([shared, empty]);
+
+      typeInto(host.querySelector('#kc-providers-search') as HTMLInputElement, 'anthr');
+      await settle(fixture);
+
+      expect(host.querySelector('.card-body > ul.rows')).toBeNull();
     });
 
     it('opens the closed part for a search that finds something in it', async () => {

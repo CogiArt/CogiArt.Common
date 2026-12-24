@@ -111,6 +111,9 @@ free space kept beyond what a backup or restore needs.
 
 ## Limits
 
+- A local model service is shared with a linked app only when source and app run under the same user account. Run under different
+  accounts (system services, for example Windows services) it is never shared.
+
 - The packages come from the distribution's own sources. `aspnetcore-runtime-10.0` and a current Caddy may need the Microsoft or Caddy
   package source added first; the dry run installs neither .NET nor PostgreSQL (its app is a Python stand-in, the runner has PostgreSQL).
 - Tried on Ubuntu only.

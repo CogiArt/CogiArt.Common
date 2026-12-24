@@ -145,7 +145,7 @@
   "ai-settings.provider.state-off": "Fornitore disabilitato",
   "ai-settings.provider.state-on": "Fornitore abilitato",
   "ai-settings.provider.step-up-linked": "Sei qui grazie all'accesso dell'altra app. Per confermare serve la password propria di questa app.",
-  "ai-settings.provider.this-app-only": "Un fornitore solo per questa app",
+  "ai-settings.provider.this-app-only": "Un fornitore solo per questa app ({{count}})",
   "ai-settings.provider.title": "Fornitori",
   "ai-settings.readiness.address-missing": "il fornitore «{{provider}}» del modello predefinito «{{model}}» non ha un indirizzo. Inseriscilo nella scheda «Fornitori» con l'icona della matita.",
   "ai-settings.readiness.address-not-allowed": "l'indirizzo del fornitore «{{provider}}» (modello predefinito «{{model}}») non è ammesso: una chiave viene inviata solo tramite https o al computer su cui gira {{appName}}. Cambia l'indirizzo nella scheda «Fornitori» con l'icona della matita.",

@@ -90,7 +90,7 @@
   "app-link.source.last-success": "Last successful check",
   "app-link.source.managed-in": "Managed in {{name}}",
   "app-link.source.missing-sections": "Not all common settings are part of this connection. To have them here, tick «Shared settings» for this connection in {{name}}; no new code is needed.",
-  "app-link.source.only-at-source": "Only works where {{source}} runs: {{names}}",
+  "app-link.source.only-at-source": "Only works where {{source}} runs (not from another computer or user account): {{names}}",
   "app-link.source.preview-intro": "This happens when you use the settings of {{name}}:",
   "app-link.source.preview-reload": "Load preview again",
   "app-link.source.problem.apply-failed": "The new settings could not be saved. The previous ones stay.",
