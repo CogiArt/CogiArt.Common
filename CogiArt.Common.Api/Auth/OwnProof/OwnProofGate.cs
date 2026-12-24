@@ -26,8 +26,12 @@ public sealed class OwnProofGate(
     IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, StepUpCodeCheck check, SignInEventRecorder events,
     OwnProofFloodGate flood, TimeProvider time, ILogger<OwnProofGate> logger)
 {
-    /// <summary>The request item with the password hash the proof was checked against.</summary>
-    internal static readonly object VerifiedPasswordHash = new();
+    /// <summary>The request item with the credential version the proof was checked against.</summary>
+    internal static readonly object VerifiedCredentialVersion = new();
+
+    /// <returns>The number the proof of this request was checked against; without a proof that of the owner row the handler read</returns>
+    internal static long CredentialVersionOf(HttpContext http, OwnerAccount owner) =>
+        http.Items[VerifiedCredentialVersion] as long? ?? owner.CredentialVersion;
 
     private const string AcceptedMessage = "Own proof accepted: {Route}";
     private const string RefusedMessage = "Own proof refused: {Route}";
@@ -83,7 +87,7 @@ public sealed class OwnProofGate(
         await events.RecordAsync(
             SignInEventKind.ActionConfirmed, SignInEventOutcome.Succeeded, StepUpCodeCheck.MethodOf(attempt), device, session.Id);
         logger.LogInformation(AcceptedMessage, OwnProofRouteKey.Of(http));
-        http.Items[VerifiedPasswordHash] = owner.PasswordHash;
+        http.Items[VerifiedCredentialVersion] = owner.CredentialVersion;
         return null;
     }
 

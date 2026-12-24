@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -43,7 +44,7 @@ public sealed class LibrarySignInSessions(
         signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
 
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
-        (await owners.FindAsync(cancellationToken))?.PasswordHash;
+        (await owners.FindAsync(cancellationToken))?.CredentialVersion.ToString(CultureInfo.InvariantCulture);
 
     public bool AcceptsRestricted => true;
 
@@ -51,14 +52,21 @@ public sealed class LibrarySignInSessions(
     public async Task<bool> HasSessionAsync(HttpContext http) =>
         await OwnerCookieSession.ReadAsync(http) is { AuthMethod: not OwnerAuthMethod.EmergencyLink };
 
-    // These apps take no proof from the source yet; FreshStart is not mapped for them.
-    public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
-        Task.FromResult<SignInAppSession?>(null);
+    // Only while the owner signs in at the house: otherwise the app has its own step-up.
+    public async Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        await OwnerCookieSession.ReadAsync(http) is { } session && http.Features.Get<OwnerSessionFeature>() is { AtHouse: true }
+            ? new SignInAppSession(session.Id, session.RecoveryRestricted || session.AuthMethod == OwnerAuthMethod.EmergencyLink)
+            : null;
 
-    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => Task.FromResult(false);
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => rows.ConfirmAtSourceAsync(sessionId, confirmedUtc);
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
+        if (!long.TryParse(ownerStamp, NumberStyles.None, CultureInfo.InvariantCulture, out var credentialVersion))
+        {
+            return null;
+        }
+
         var now = Now();
         var absolute = now.AddDays(OwnerSessionDefaults.AbsoluteDays);
         absolute = sourceEndsUtc < absolute ? sourceEndsUtc : absolute;
@@ -82,7 +90,7 @@ public sealed class LibrarySignInSessions(
             CreatedIp = device.Ip,
         };
         var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
-        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
+        return await sessions.AddAsync(session, credentialVersion, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

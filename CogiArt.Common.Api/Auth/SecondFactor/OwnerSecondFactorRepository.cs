@@ -11,8 +11,8 @@ namespace CogiArt.Common.Api.Auth.SecondFactor;
 
 /// <summary>
 /// Stores the owner's second factor (ported from the reference app). Accepting a step and using a recovery code are single conditional
-/// updates; enabling, disabling and replacing run in one transaction that updates the owner row first, so they hold its row lock (the same
-/// lock a new session takes) until the commit.
+/// updates; enabling, disabling and replacing run in one transaction that first takes the lock of the owner row (<see cref="OwnerCredentials"/>,
+/// the same lock a new session takes). All three raise the credential version.
 /// </summary>
 /// <param name="context">The app's database context</param>
 public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerSecondFactorRepository
@@ -28,22 +28,24 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.TotpLastStep, step), CancellationToken.None) == 1;
 
     public async Task<bool> EnableTotpAsync(
-        string protectedSecret, long confirmedStep, DateTime enrolledUtc, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, Guid keptSessionId)
+        long verifiedCredentialVersion, string protectedSecret, long confirmedStep, DateTime enrolledUtc, IReadOnlyList<OwnerRecoveryCode> recoveryCodes,
+        Guid keptSessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
-        var changed = await Owners.Where(owner => owner.Id == SingleOwnerId.OwnerId)
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion, keptSessionId, enrolledUtc))
+        {
+            return false;
+        }
+
+        await Owners.Where(owner => owner.Id == SingleOwnerId.OwnerId)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(owner => owner.ProtectedTotpSecret, protectedSecret)
                     .SetProperty(owner => owner.TotpLastStep, confirmedStep)
                     .SetProperty(owner => owner.TotpEnrolledUtc, enrolledUtc),
                 none);
-        if (changed != 1)
-        {
-            return false;
-        }
-
+        await OwnerCredentials.RaiseAsync(context);
         await WriteRecoveryCodesAsync(recoveryCodes);
         await RevokeOthersAsync(enrolledUtc, keptSessionId);
         await context.Set<OwnerSession>()
@@ -54,10 +56,15 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
         return true;
     }
 
-    public async Task<bool> DisableTotpAsync(DateTime disabledUtc, Guid keptSessionId)
+    public async Task<bool> DisableTotpAsync(long verifiedCredentialVersion, DateTime disabledUtc, Guid keptSessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion, keptSessionId, disabledUtc))
+        {
+            return false;
+        }
+
         var changed = await Owners.Where(owner => owner.Id == SingleOwnerId.OwnerId && owner.TotpEnrolledUtc != null)
             .ExecuteUpdateAsync(
                 setters => setters
@@ -70,23 +77,25 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
             return false;
         }
 
+        await OwnerCredentials.RaiseAsync(context);
         await Codes.ExecuteDeleteAsync(none);
         await RevokeOthersAsync(disabledUtc, keptSessionId);
         await transaction.CommitAsync(none);
         return true;
     }
 
-    public async Task<bool> ReplaceRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes)
+    public async Task<bool> ReplaceRecoveryCodesAsync(
+        long verifiedCredentialVersion, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, DateTime replacedUtc, Guid sessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
-        var locked = await Owners.Where(owner => owner.Id == SingleOwnerId.OwnerId && owner.TotpEnrolledUtc != null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.TotpEnrolledUtc, owner => owner.TotpEnrolledUtc), none);
-        if (locked != 1)
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion, sessionId, replacedUtc)
+            || !await Owners.AnyAsync(owner => owner.Id == SingleOwnerId.OwnerId && owner.TotpEnrolledUtc != null, none))
         {
             return false;
         }
 
+        await OwnerCredentials.RaiseAsync(context);
         await WriteRecoveryCodesAsync(recoveryCodes);
         await transaction.CommitAsync(none);
         return true;

@@ -33,6 +33,12 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_utc");
 
+                    b.Property<long>("CredentialVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("credential_version")
+                        .HasDefaultValueSql("(floor(random() * 281474976710656))::bigint + 2");
+
                     b.Property<DateTime>("PasswordChangedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("password_changed_utc");

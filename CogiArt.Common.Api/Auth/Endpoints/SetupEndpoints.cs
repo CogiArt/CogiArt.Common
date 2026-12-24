@@ -76,8 +76,10 @@ public static class SetupEndpoints
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var hash = hasher.Hash(input.Password);
-        var owner = new OwnerAccount { Id = SingleOwnerId.OwnerId, PasswordHash = hash, CreatedUtc = now, PasswordChangedUtc = now };
+        var owner = new OwnerAccount
+        {
+            Id = SingleOwnerId.OwnerId, PasswordHash = hasher.Hash(input.Password), CreatedUtc = now, PasswordChangedUtc = now,
+        };
         NewRecoveryCodes? codes = null;
         if (common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
         {
@@ -103,7 +105,7 @@ public static class SetupEndpoints
         await localState.RefreshAsync();
         var method = owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
         if (await SignInEndpoints.OpenSessionAsync(
-                request.HttpContext, issuer, recorder, hash, SignInEventKind.Setup, method, SignInDeviceReader.Read(request.HttpContext), null)
+                request.HttpContext, issuer, recorder, owner.CredentialVersion, SignInEventKind.Setup, method, SignInDeviceReader.Read(request.HttpContext), null)
             is { } failed)
         {
             return failed;
