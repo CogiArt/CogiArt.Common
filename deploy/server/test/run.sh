@@ -1119,6 +1119,38 @@ if [[ -e /etc/kcalpha/restore-unfinished ]]; then
   grep -q '/\.rollback-[^ ]*/dump' "$out/finish.log" || gap "--finish does not name the dump"
   grep -q 'put the dump back' "$out/finish.log" || gap "--finish does not say that the dump goes back"
   ! grep -q 'restore with files' "$out/finish.log" || gap "--finish speaks of a restore with files"
+
+  step "after a way back that did not end no release is installed or switched to"
+  databases() { runuser -u postgres -- psql -tAc "SELECT datname FROM pg_database WHERE datname LIKE 'kcalpha%' ORDER BY 1"; }
+  mark_before="$(cat /etc/kcalpha/restore-unfinished)" databases_before="$(databases)"
+  cp "$out/finish.log" "$out/finish.first"
+  release kcalpha second "$v2" BROKEN
+  ! ship kcalpha second > "$out/second.log" 2>&1 || fail "a second release was installed"
+  grep -q 'kcalpha-restore --finish' "$out/second.log" || gap "a second install is not refused with the way out"
+  [[ ! -e /opt/kcalpha/releases/kcalpha-second ]] || gap "the refused release was unpacked"
+  ! kcalpha-install-release --rollback > "$out/second.log" 2>&1 || fail "a rollback opened the app"
+  grep -q 'kcalpha-restore --finish' "$out/second.log" || gap "a rollback is not refused with the way out"
+  expect "$(cat /etc/kcalpha/restore-unfinished)" "$mark_before" "the mark after the refused install"
+  [[ "$(databases)" == "$databases_before" ]] || gap "the refused install changed the databases"
+  ! finish_alpha || fail "--finish starts the app after a refused install"
+  cmp -s "$out/finish.log" "$out/finish.first" || gap "--finish says something else after a second install"
+
+  step "an empty note of the release before is said, not passed over in silence"
+  note_file="$(compgen -G '/var/backups/kc/kcalpha/.rollback-*/release-before' | tail -1)"
+  cp "$note_file" "$out/note"
+  : > "$note_file"
+  ! finish_alpha || fail "--finish starts the app with an empty note"
+  grep -q 'is not on record' "$out/finish.log" || gap "--finish ends silently with an empty note"
+  cp "$out/note" "$note_file"
+
+  step "a database a restore replaced since: the dump of the install is not asked for again"
+  replaced="kcalpha_before_$(date -u +%Y%m%d%H%M%S)"
+  runuser -u postgres -- psql -qc "CREATE DATABASE $replaced"
+  ! finish_alpha || fail "--finish starts the app after a cut restore"
+  grep -q 'Do not put the dump of that install back' "$out/finish.log" || gap "--finish asks for the dump after a later restore"
+  ! grep -q 'Then put the dump back' "$out/finish.log" || gap "--finish still says to put the dump back"
+  runuser -u postgres -- psql -qc "DROP DATABASE $replaced"
+
   finish_alpha --files-checked || { cat "$out/finish.log" >&2; fail "the finish after the killed way back"; }
 else
   systemctl start kcalpha
@@ -1269,6 +1301,11 @@ systemctl stop kcalpha
 mv /opt/kcalpha/current /opt/kcalpha/current.aside
 restore_alpha || { cat "$out/closed.log" >&2; fail "the restore without a release"; }
 [[ -e /etc/kcalpha/restore-unfinished ]] || fail "no mark without a release"
+echo " issued mixed" > /etc/kcalpha/restore-unfinished
+! finish_alpha || fail "finished without a look and without a release"
+grep -q -- '--files-checked' "$out/finish.log" || gap "without a release --finish does not say how to take the look"
+finish_alpha --files-checked || gap "without a release the look cannot be taken"
+! grep -qw mixed /etc/kcalpha/restore-unfinished || gap "mixed stays after the look without a release"
 mv /opt/kcalpha/current.aside /opt/kcalpha/current
 stays_closed "with a release again"
 finish_alpha || fail "the restore was not finished with a release"
