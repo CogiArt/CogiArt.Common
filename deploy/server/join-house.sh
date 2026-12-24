@@ -66,7 +66,7 @@ say_ready() {
   # The dry run of the reset changes nothing; its owner line is all that is read.
   answer="$(owner_of "$HOUSE_APP" --reset-owner 2>/dev/null)" || answer=""
   [[ "$(value_of "$answer" owner)" != none ]] \
-    || echo "$HOUSE_APP has no owner yet: the sign-in works as soon as $HOUSE_APP is set up or taken over."
+    || echo "$HOUSE_APP has no owner yet. Set it up or take it over, then run $APP-join-house once more: a house may end every link when it gets its owner, and $APP is then paired anew."
 }
 
 read_state || die "$APP cannot tell its state; nothing was changed. A database older than the release: start $APP once, then run this again."

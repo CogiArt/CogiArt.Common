@@ -48,7 +48,8 @@ public sealed class OwnerReset<TContext>(
     public Task<bool> OwnerExistsAsync(CancellationToken cancellationToken) => context.Set<OwnerAccount>().AnyAsync(cancellationToken);
 
     public async Task<OwnerOrigin> OwnerOriginAsync(CancellationToken cancellationToken) =>
-        await context.Set<OwnerAccount>().Select(owner => (bool?)owner.SignInAtHouse).FirstOrDefaultAsync(cancellationToken) switch
+        await context.Set<OwnerAccount>().Where(owner => owner.Id == SingleOwnerId.OwnerId)
+            .Select(owner => (bool?)owner.SignInAtHouse).SingleOrDefaultAsync(cancellationToken) switch
         {
             null => OwnerOrigin.None,
             true => OwnerOrigin.House,

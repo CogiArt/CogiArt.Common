@@ -178,8 +178,8 @@ in the `RELEASE_COMMANDS` of its release; run setup again after adding them. The
    and no setup.
 3. The house's code goes through a pipe into the app. The house ends an earlier link of the same app, also one the app never got to
    store, and refuses when another app uses the address.
-4. The house is asked whether the link holds. Only then the command reports success. A house without an owner is no failure: the command says that
-   the sign-in works as soon as the house is set up or taken over.
+4. The house is asked whether the link holds. Only then the command reports success. A house without an owner is no failure: the command says
+   so and asks for one more run after the house is set up or taken over, because a house may end every link when it gets its owner.
 
 When a step after the setting fails, the app stays closed: solve the cause and run the command again, or `notes-way-back`. On a joined app
 it changes nothing while the house confirms the link; a link the house ended is paired anew, and without an answer nothing changes.
