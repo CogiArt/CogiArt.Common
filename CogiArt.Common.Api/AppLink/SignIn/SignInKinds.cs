@@ -7,6 +7,7 @@ public static class SignInKinds
 {
     public const string Open = "open";
     public const string Confirm = "confirm";
+    public const string Fresh = "fresh";
     public const int MaxLength = 7;
 
     public static string Text(SignInKind kind) =>
@@ -14,6 +15,7 @@ public static class SignInKinds
         {
             SignInKind.Open => Open,
             SignInKind.Confirm => Confirm,
+            SignInKind.Fresh => Fresh,
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
@@ -23,6 +25,7 @@ public static class SignInKinds
         {
             Open => SignInKind.Open,
             Confirm => SignInKind.Confirm,
+            Fresh => SignInKind.Fresh,
             _ => null,
         };
 }

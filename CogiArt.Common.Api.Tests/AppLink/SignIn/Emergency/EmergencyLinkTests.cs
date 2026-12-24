@@ -220,6 +220,21 @@ public sealed class EmergencyLinkTests
     }
 
     [Test]
+    public async Task The_session_is_offered_no_proof_at_the_house_and_takes_none()
+    {
+        var cookie = await _app.UseAsync(await _app.CreateAsync());
+        var session = (await _app.ActiveAsync(OwnerAuthMethod.EmergencyLink)).ShouldHaveSingleItem();
+
+        using var start = await _app.Host.PostAsync("/" + SignInRoutes.FreshStart, cookie: cookie);
+
+        start.IsSuccessStatusCode.ShouldBeFalse();
+        await _app.WithAsync(async services => (await services.GetRequiredService<ISignInLinkedSessions>()
+            .ConfirmAtSourceAsync(session.Id, _app.Now)).ShouldBeFalse());
+        (await _app.ActiveAsync(OwnerAuthMethod.EmergencyLink)).ShouldHaveSingleItem().AuthenticatedUtc.ShouldBe(DateTime.UnixEpoch);
+        _app.CallsToTheHouse.ShouldBe(0);
+    }
+
+    [Test]
     public async Task No_proof_makes_the_session_fresh()
     {
         var cookie = await _app.UseAsync(await _app.CreateAsync());

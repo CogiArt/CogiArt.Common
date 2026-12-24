@@ -14,8 +14,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 ///
 /// The rules below are part of the contract; <see cref="SignInAppSessionsContract"/> checks those that can be checked from outside.
 /// 1. The sign-in through the source alone never makes a session fresh, and never counts as confirmed with a passkey. A right proof
-///    given afterwards (until the source offers one, at the app's own door or with its passkey) may make it fresh for the usual time,
-///    never a restricted session.
+///    given afterwards, at the source (<see cref="ConfirmAtSourceAsync"/>), at the app's own door or with its passkey, may make it
+///    fresh for the usual time, never a restricted session.
 /// 2. A derived session ends no later than the moment it is given.
 /// 3. When the app limits how many sessions there are, a derived session displaces only derived ones, never an own one.
 /// 4. All derived sessions share one brake for proofs of their own (password, code), apart from the brake of the sign-in itself:
@@ -37,6 +37,21 @@ public interface ISignInAppSessions
 
     /// <returns>True when the request already carries a valid session, derived or own</returns>
     Task<bool> HasSessionAsync(HttpContext http);
+
+    /// <summary>
+    /// The valid session of this request, derived or own, after the checks every other request of the app makes. An app that takes the
+    /// owner's proof from the source implements it together with <see cref="ConfirmAtSourceAsync"/>.
+    /// </summary>
+    /// <returns>Null without a session, and in an app that takes no such proof</returns>
+    Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        Task.FromResult<SignInAppSession?>(null);
+
+    /// <summary>
+    /// The owner proved password and code at the source for this one session. One conditional update, "active and not restricted", of
+    /// the time of its last confirmation; never of its id, its end or its passkey mark.
+    /// </summary>
+    /// <returns>True when the session is fresh now; false in an app that takes no such proof</returns>
+    Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => Task.FromResult(false);
 
     /// <summary>Stores a derived session, unless the owner's stamp is no longer <paramref name="ownerStamp"/>.</summary>
     /// <returns>The session's secret; null when it was not stored</returns>

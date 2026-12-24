@@ -182,6 +182,9 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => value.LocalApp.IsAddressValid(value.Hosting), KcLocalAppOptions.InvalidAddressMessage)
             .Validate(value => value.LocalApp.IsOneAddress(value.AppLink, value.Hosting), KcLocalAppOptions.TwoAddressesMessage)
             .Validate(value => value.LocalApp.Name is null || IsRegistered<ILocalAppOwner>(services), KcLocalAppOptions.MissingOwnerMessage)
+            .Validate(
+                value => !value.AppLink.FreshProofEnabled || (value.AppLink.SourceEnabled && value.Auth.OwnProofPerAction),
+                KcAppLinkOptions.FreshProofWithoutOwnProofMessage)
             .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
             .ValidateOnStart();
 

@@ -8,4 +8,10 @@ public static class SignInApproveStatuses
     public const string Done = "done";
     public const string SignedOut = "signed-out";
     public const string Refused = "refused";
+
+    /// <summary>The owner has to be asked: the yes is given at <see cref="SignInRoutes.ApproveFresh"/> only.</summary>
+    public const string Ask = "ask";
+
+    /// <summary>The owner refused this app twice in a short time: it gets no proof for a while.</summary>
+    public const string Paused = "paused";
 }

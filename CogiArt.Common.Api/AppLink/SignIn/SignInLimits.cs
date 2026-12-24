@@ -4,18 +4,23 @@ namespace CogiArt.Common.Api.AppLink.SignIn;
 
 /// <summary>
 /// The default limits of the sign-in: how long an attempt and a yes live, how often the linked app asks for the status, how long a
-/// session keeps working while the source cannot be reached, how many attempts may be open at once, in all and per caller address, and the largest request text and
+/// session keeps working while the source cannot be reached, how many attempts may be open at once, in all and per caller address, how many requests for a proof one link may have
+/// announced and how soon the owner's refusals pause it, and the largest request text and
 /// answer body.
 /// </summary>
 public static class SignInLimits
 {
     public const int MaxOpenAttempts = 10;
     public const int MaxOpenAttemptsPerAddress = 3;
+    public const int MaxAnnouncementsPerLink = 3;
+    public const int RefusalsUntilPause = 2;
     public const int MaxRequestLength = 160;
     public const int MaxAnswerBytes = 2048;
 
     public static readonly TimeSpan AttemptLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan ApprovalLifetime = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan RefusalWindow = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan RefusalPause = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan OfflineGrace = TimeSpan.FromHours(48);
     public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);

@@ -25,7 +25,7 @@ namespace CogiArt.Common.Api.Tests.Auth;
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
 /// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown). Requests go
 /// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
-/// rules of the server mode run on the test server), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
+/// rules of the server mode run on the test server; <c>serverOriginRule</c> puts the pipeline's Origin rule back in front), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
 /// </summary>
 internal sealed class AuthTestHost : IAsyncDisposable
 {
@@ -53,7 +53,8 @@ internal sealed class AuthTestHost : IAsyncDisposable
 
     internal static async Task<AuthTestHost> StartAsync<TContext>(
         Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null, Action<CogiArtCommonOptions>? common = null,
-        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false)
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false,
+        bool serverOriginRule = false)
         where TContext : DbContext
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -90,6 +91,11 @@ internal sealed class AuthTestHost : IAsyncDisposable
             builder.Services.Remove(check);
         }
         var app = builder.Build();
+        if (serverOriginRule)
+        {
+            app.UseMiddleware<KcOriginRuleMiddleware>();
+        }
+
         app.Use((context, next) =>
         {
             var address = context.Request.Headers[AddressHeader].ToString();

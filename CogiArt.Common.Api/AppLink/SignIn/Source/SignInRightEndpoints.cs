@@ -46,7 +46,8 @@ public static class SignInRightEndpoints
         return endpoints;
     }
 
-    private static void Owner(
+    /// <summary>Pins a route to the owner's scheme and refuses a restricted session, unless the route allows it.</summary>
+    internal static void Owner(
         RouteHandlerBuilder builder, string ownerScheme, KcEndpointKind kind, Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
         builder.WithMetadata(KcOwnerEndpointMetadata.Instance);

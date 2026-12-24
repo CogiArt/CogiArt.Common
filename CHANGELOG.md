@@ -53,6 +53,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `--setup-link --to-file` (a page that leads to the setup link, only its path is printed) and, for the app that keeps the password of all,
   `KnownApps`. An app that sets `LocalApp.SetupLinkFile` can no longer read the output of `--setup-link` in a script: use `--to-file`. Unknown
   arguments after `--setup-link` now get the usage (2). See the README, "Several apps on one PC".
+- **AppLink sign-in: the owner's proof at the house, server part.** A linked app that keeps its own sessions can have a sensitive change
+  confirmed at the house, with password and code every time, for the one session that asked.
+  **House:** `AppLink.FreshProofEnabled = true` (off by default; needs `Auth.OwnProofPerAction`, else the app does not start) and
+  `app.MapCogiArtCommonSignInFresh(scheme, configure)` for `approve-fresh` and `refuse`. `approve` answers a proof with `ask` and the
+  app's name, `paused` after two refusals, or `refused`, never with a release. A page that shows the question needs the matching UI.
+  **App with `SignInOnlyEnabled`:** new route `api/app-link/sign-in/fresh/start`; implement `ISignInAppSessions.CurrentSessionAsync`
+  and `ConfirmAtSourceAsync` (both have defaults; without them the route answers 401) and set `TakesProofOfHouse`, `RequestWithAsync` and
+  `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
+  offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
+  `ISignInApprovalRepository.CollectAsync` takes an end. No migration.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address

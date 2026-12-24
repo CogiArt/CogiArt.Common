@@ -36,6 +36,12 @@ public interface ISignInLinkedSessions
     /// <returns>True when the request already carries a valid session</returns>
     Task<bool> HasSessionAsync(HttpContext http);
 
+    /// <returns>The valid session of the request; null without one, and where no proof is taken from the source</returns>
+    Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken);
+
+    /// <summary>The owner's proof at the source for this session; never for a restricted or ended one.</summary>
+    Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc);
+
     /// <summary>Stores a derived session, never a fresh one.</summary>
     /// <returns>The session's secret; null when it was not stored</returns>
     Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted);
