@@ -35,7 +35,10 @@
 
   <!-- The demo is referenced for its model only; its settings would reach every test host. -->
   <Target Name="LeaveDemoSettingsOut" AfterTargets="Build">
-    <Delete Files="$(OutDir)appsettings.json;$(OutDir)appsettings.Server.json" />
+    <ItemGroup>
+      <DemoSettingsFiles Include="$(OutDir)appsettings*.json" />
+    </ItemGroup>
+    <Delete Files="@(DemoSettingsFiles)" />
   </Target>
 
 </Project>
