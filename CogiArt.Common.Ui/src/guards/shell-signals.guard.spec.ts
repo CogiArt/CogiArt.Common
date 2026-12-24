@@ -14,8 +14,12 @@ import { collectFiles } from '../testing/source-files.testing';
 
 const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const isSource = (path: string): boolean => path.endsWith('.ts') && !path.endsWith('.spec.ts') && !path.endsWith('.testing.ts');
-/** These leave the page on purpose, so a window with unsaved input asks: the full load after an update, and the way to the house. */
-const LEAVES_THE_PAGE = ['reload/kc-page-loader.token.ts', 'house-return/kc-house-sign-in.component.ts'];
+const FULL_LOAD_AFTER_UPDATE = 'reload/kc-page-loader.token.ts';
+/** These two lines leave the page on purpose, so a window with unsaved input asks: the way to the house. */
+const LEAVES_FOR_THE_HOUSE: readonly string[] = [
+  'house-return/kc-house-sign-in.component.ts: location.assign(`${known}${location.pathname}${kcHouseReturnQuery(wanted)}`);',
+  'house-return/kc-house-sign-in.component.ts: else location.assign(address);',
+];
 const filesMatching = (pattern: RegExp): string[] =>
   collectFiles(SRC_ROOT, isSource)
     .filter((file) => pattern.test(readFileSync(file, 'utf8')))
@@ -37,10 +41,15 @@ describe('signals to the client shell (guard)', () => {
   });
 
   it('loads an address only as a navigation that keeps the page', () => {
-    const lines = collectFiles(SRC_ROOT, isSource)
-      .filter((file) => !LEAVES_THE_PAGE.includes(relative(SRC_ROOT, file).replaceAll('\\', '/')))
-      .flatMap((file) => readFileSync(file, 'utf8').split('\n'));
+    const lines = collectFiles(SRC_ROOT, isSource).flatMap((file) => {
+      const path = relative(SRC_ROOT, file).replaceAll('\\', '/');
+      if (path === FULL_LOAD_AFTER_UPDATE) return [];
+      return readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('location.assign(') && !line.includes('keptPage.run('))
+        .map((line) => `${path}: ${line.trim()}`);
+    });
 
-    expect(lines.filter((line) => line.includes('location.assign(') && !line.includes('keptPage.run('))).toEqual([]);
+    expect(lines.filter((line) => !LEAVES_FOR_THE_HOUSE.includes(line))).toEqual([]);
   });
 });

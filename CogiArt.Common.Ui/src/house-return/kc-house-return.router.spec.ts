@@ -17,7 +17,7 @@ describe('KcHouseReturnComponent and the router', () => {
 
   afterEach(() => window.history.replaceState(null, '', '/'));
 
-  it('leaves nothing of the release in the router or the address, also after a cancelled navigation', async () => {
+  const configure = (): void => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -31,6 +31,24 @@ describe('KcHouseReturnComponent and the router', () => {
         kcTestTranslation(),
       ],
     });
+  };
+
+  it('leaves nothing of a fragment that arrives on the open page by a change of the hash', async () => {
+    configure();
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    router.initialNavigation();
+    await harness.navigateByUrl('/from-house');
+    await settle();
+
+    window.location.hash = `kc1=${'b'.repeat(32)}.${'R'.repeat(43)}`;
+    await settle();
+
+    expect([router.url, address()]).toEqual(['/from-house', '/from-house']);
+  });
+
+  it('leaves nothing of the release in the router or the address, also after a cancelled navigation', async () => {
+    configure();
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
     await harness.navigateByUrl(`/from-house#kc1=${'b'.repeat(32)}.${'R'.repeat(43)}`);

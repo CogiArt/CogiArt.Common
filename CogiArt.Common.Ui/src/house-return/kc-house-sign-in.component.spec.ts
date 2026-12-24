@@ -12,8 +12,8 @@ describe('KcHouseSignInComponent', () => {
   let context: HouseReturnContext;
   let fixture: ComponentFixture<KcHouseSignInComponent>;
 
-  const create = async (returnOrigin: string | null = APP_ORIGIN, path = '/notes'): Promise<void> => {
-    context = configureHouseReturn({ path });
+  const create = async (returnOrigin: string | null = APP_ORIGIN, path = '/notes', search = ''): Promise<void> => {
+    context = configureHouseReturn({ path, search });
     fixture = TestBed.createComponent(KcHouseSignInComponent);
     fixture.detectChanges();
     context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin });
@@ -32,7 +32,7 @@ describe('KcHouseSignInComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('says where it leads, and on a click keeps the page and goes to the house with the request', async () => {
+  it('says where it leads, and on a click goes to the house with the request', async () => {
     await create();
     expect(text()).toContain('You will be taken to “Our house”.');
     expect(context.went).toEqual([]);
@@ -42,7 +42,60 @@ describe('KcHouseSignInComponent', () => {
     await settle(fixture);
 
     expect(context.went).toEqual([`assign ${HOUSE_PAGE}#req~1`]);
-    expect(globalThis.sessionStorage.getItem('kc-house-wanted')).toBe('/notes');
+    expect(globalThis.sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    ['/login', '?returnUrl=%2Fnotes%3Fopen%3D1', '/notes?open=1'],
+    ['/notes', '?open=1&token=x', '/'],
+    ['/login', '', '/'],
+    ['/login', '?returnUrl=%2F%2Fother.example', '/'],
+    ['/login', '?returnUrl=%2Ffrom-house', '/'],
+  ])('keeps only the return target the app already knows, on %s%s: %s', async (path, search, wanted) => {
+    await create(APP_ORIGIN, path, search);
+
+    await click();
+    context.http.expectOne(START).flush({ attemptId: 'a', request: 'req~1', housePage: HOUSE_PAGE });
+
+    expect(globalThis.sessionStorage.getItem('kc-house-wanted') ?? '/').toBe(wanted);
+  });
+
+  it('takes the return target along when it moves to the host name the house knows', async () => {
+    await create('http://localhost:5100', '/login', '?returnUrl=%2Fnotes&other=1');
+
+    await click();
+
+    expect(context.went).toEqual(['assign http://localhost:5100/login?returnUrl=%2Fnotes']);
+  });
+
+  it('keeps nothing after a start that failed', async () => {
+    await create(APP_ORIGIN, '/login', '?returnUrl=%2Fnotes');
+
+    await click();
+    context.http.expectOne(START).flush(null, { status: 500, statusText: 'x' });
+    await settle(fixture);
+
+    expect(globalThis.sessionStorage.length).toBe(0);
+  });
+
+  it('frees the button only once the house is known, and loads that again after a failure', async () => {
+    context = configureHouseReturn({ path: '/notes' });
+    fixture = TestBed.createComponent(KcHouseSignInComponent);
+    fixture.detectChanges();
+    const button = (): HTMLButtonElement | null => (fixture.nativeElement as Element).querySelector('#kc-house-sign-in');
+    expect(button()?.disabled).toBe(true);
+
+    context.http.expectOne(SOURCE).flush(null, { status: 500, statusText: 'x' });
+    await settle(fixture);
+    expect(button()?.disabled).toBe(true);
+    expect(text()).toContain('cannot be reached');
+
+    (fixture.nativeElement as Element).querySelector<HTMLButtonElement>('#kc-house-reload')!.click();
+    context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin: null });
+    await settle(fixture);
+
+    expect(button()?.disabled).toBe(false);
+    expect(text()).not.toContain('cannot be reached');
   });
 
   it('neither starts nor moves inside the client shell', async () => {

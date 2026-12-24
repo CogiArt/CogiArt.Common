@@ -80,10 +80,12 @@ describe('KcHouseReturnComponent', () => {
     expect(text()).toContain('Done. You can close this window.');
   });
 
-  it('says that nothing was allowed after a refusal, and calls nothing', async () => {
+  it('says that nothing was allowed after a refusal, calls nothing and drops the kept page', async () => {
+    globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
     await create(`#kc1=${ATTEMPT}.refused`);
 
     expect(text()).toContain('Nothing was allowed.');
+    expect(globalThis.sessionStorage.length).toBe(0);
     context.http.expectNone(FINISH);
   });
 
@@ -99,18 +101,22 @@ describe('KcHouseReturnComponent', () => {
     [409, { reason: 'start-again' }, 'no longer valid'],
     [409, { reason: 'link-ended' }, 'was ended'],
     [429, null, 'Too many'],
-  ])('says why finishing failed: %i %o', async (status, body, expected) => {
+  ])('says why finishing failed and drops the kept page: %i %o', async (status, body, expected) => {
+    globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
 
     await finish(body, status);
 
     expect(text()).toContain(expected);
+    expect(globalThis.sessionStorage.length).toBe(0);
   });
 
   it('repeats the same finish after the house could not be reached', async () => {
+    globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
     await finish({ reason: 'unreachable' }, 409);
     expect(text()).toContain('cannot be reached');
+    expect(globalThis.sessionStorage.getItem('kc-house-wanted')).toBe('/notes');
 
     await click('kc-house-retry');
 

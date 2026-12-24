@@ -29,7 +29,7 @@ export interface HouseReturnContext {
   hear(message: unknown): void;
 }
 
-export function configureHouseReturn({ hash = '', shell = false, path = '/from-house' } = {}): HouseReturnContext {
+export function configureHouseReturn({ hash = '', shell = false, path = '/from-house', search = '' } = {}): HouseReturnContext {
   const went: string[] = [];
   const posted: KcHouseChannelMessage[] = [];
   let listener: ((event: { data: unknown }) => void) | null = null;
@@ -37,7 +37,7 @@ export function configureHouseReturn({ hash = '', shell = false, path = '/from-h
   const location = {
     origin: APP_ORIGIN,
     pathname: path,
-    search: '',
+    search,
     hash,
     href: `${APP_ORIGIN}${path}${hash}`,
     assign: (url: string) => void went.push(`assign ${url}`),

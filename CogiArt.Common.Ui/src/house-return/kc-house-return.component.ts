@@ -5,16 +5,17 @@
  * sign-in it finishes at the app's server, loads the session state and goes to the page the owner wanted; after a proof it tells
  * the waiting dialog and closes. Opened by the link of a proof dialog, it asks who waits for its value, and goes on by itself with a
  * yes within a second, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
- * release is held only here and never stored or logged.
+ * release is held only here and never stored or logged. A fragment that arrives later on the open page is removed unread.
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { switchMap } from 'rxjs';
+import { filter, switchMap } from 'rxjs';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { KcShellHostService } from '../core';
+import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
 import { DataHouseReturnService } from './data-house-return.service';
 import { KcHouseChannel } from './kc-house-channel.interface';
@@ -23,7 +24,7 @@ import { KC_HOUSE_UNREACHABLE_KEY, kcHouseFailureKey } from './kc-house-failure.
 import { kcHouseReturnOf } from './kc-house-return.helper';
 import { KcHouseReturn } from './kc-house-return.type';
 import { kcHouseStartAddress } from './kc-house-start-address.helper';
-import { takeKcHouseWanted } from './kc-house-wanted-page.helper';
+import { forgetKcHouseWanted, takeKcHouseWanted } from './kc-house-wanted-page.helper';
 
 const YES_WAIT_MS = 1000;
 const START_AGAIN_KEY = 'auth.house.start-again';
@@ -68,6 +69,17 @@ export class KcHouseReturnComponent implements OnInit {
 
   constructor() {
     this.arrived = kcHouseReturnOf(this.view === null ? '' : kcTakeFragment(this.view, this.router));
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        const view = this.view;
+        if (view === null || view.location.hash === '' || view.location.pathname !== KC_HOUSE_RETURN_PATH) return;
+        // The router still counts this navigation as running while it announces its end.
+        queueMicrotask(() => kcTakeFragment(view, this.router));
+      });
     this.destroyRef.onDestroy(() => {
       clearTimeout(this.timer);
       this.channel?.close();
@@ -79,8 +91,8 @@ export class KcHouseReturnComponent implements OnInit {
       .source()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (source) => this.name.set(source.name), error: () => this.name.set(null) });
-    if (this.arrived === null) this.show(START_AGAIN_KEY, 'back');
-    else if (this.arrived.way === 'refused') this.show('auth.house.refused', 'back');
+    if (this.arrived === null) this.giveUp(START_AGAIN_KEY);
+    else if (this.arrived.way === 'refused') this.giveUp('auth.house.refused');
     else if (this.arrived.way === 'proof') this.beginProof(this.arrived.value);
     else this.retry();
   }
@@ -97,7 +109,7 @@ export class KcHouseReturnComponent implements OnInit {
         error: (error: unknown) => {
           const key = kcHouseFailureKey(error, START_AGAIN_KEY);
           if (key === KC_HOUSE_UNREACHABLE_KEY) this.show(key, 'retry');
-          else this.show(back.restricted ? 'auth.house.restricted' : key, 'back');
+          else this.giveUp(back.restricted ? 'auth.house.restricted' : key);
         },
       });
   }
@@ -159,10 +171,15 @@ export class KcHouseReturnComponent implements OnInit {
     this.session
       .load()
       .pipe(
-        switchMap(() => this.router.navigateByUrl(takeKcHouseWanted() ?? '/', { replaceUrl: true })),
+        switchMap(() => this.router.navigateByUrl(takeKcHouseWanted(), { replaceUrl: true })),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  private giveUp(key: string): void {
+    forgetKcHouseWanted();
+    this.show(key, 'back');
   }
 
   private show(key: string, action: 'back' | 'retry' | 'continue' | null): void {
