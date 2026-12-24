@@ -86,7 +86,7 @@ export class DevicePageService {
   private failure(error: unknown): DevicesWriteResult {
     if (this.handledByApp(error)) return { ...DEVICES_WRITE_OK, handledByApp: true };
     const refusedKey = authFailure(error).errorKey;
-    if (refusedKey === AuthErrorKeys.PROOF_NEEDED || refusedKey === AuthErrorKeys.NOT_FROM_HERE || refusedKey === AuthErrorKeys.HOUSE_UNREACHABLE) return { ...DEVICES_WRITE_OK, errorKey: refusedKey };
+    if (refusedKey === AuthErrorKeys.FRESH_SIGN_IN || refusedKey === AuthErrorKeys.PROOF_NEEDED || refusedKey === AuthErrorKeys.NOT_FROM_HERE || refusedKey === AuthErrorKeys.HOUSE_UNREACHABLE) return { ...DEVICES_WRITE_OK, errorKey: refusedKey };
     return devicesWriteFailure(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
   }
 }

@@ -67,9 +67,8 @@
       }
     </div>
 
-    @if (stepUp.form(); as form) {
-      <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="proven()" />
-      <button type="button" class="btn btn-secondary" id="kc-mcp-client-proof-cancel" (click)="cancelProof()">{{ 'common.cancel' | translate }}</button>
+    @if (repeat()) {
+      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
     }
 
     @if (page.connectionsAnswered()) {

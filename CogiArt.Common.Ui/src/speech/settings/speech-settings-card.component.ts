@@ -33,8 +33,7 @@ import { finalize, Observable } from 'rxjs';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
-import { ProviderStepUpService } from '../../llm/providers/step-up/provider-step-up.service';
-import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { SpeechPause } from '../shared/speech-input.constants';
@@ -50,8 +49,8 @@ import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 @Component({
   selector: 'kc-speech-settings-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpFormComponent],
-  providers: [SpeechSettingsPageService, ProviderStepUpService],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
+  providers: [SpeechSettingsPageService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,8 +60,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   private readonly preferences = inject(SpeechInputPreferencesService);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly stepUp = inject(ProviderStepUpService);
-  private repeat: (() => void) | null = null;
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
   protected readonly engines = SpeechEngine;
@@ -191,19 +189,18 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   protected proven(): void {
-    const repeat = this.repeat;
-    this.cancelProof();
+    const repeat = this.repeat();
+    this.repeat.set(null);
     repeat?.();
   }
 
   protected cancelProof(): void {
-    this.repeat = null;
-    this.stepUp.close();
+    this.repeat.set(null);
     this.errorKey.set(null);
   }
 
   private write(send: () => Observable<WriteResult>, revert: () => void, keep?: () => void): void {
-    this.cancelProof();
+    this.repeat.set(null);
     this.busy.set(true);
     this.errorKey.set(null);
     send()
@@ -221,8 +218,7 @@ export class SpeechSettingsCardComponent implements OnInit {
         if (result.errorKey !== null) {
           revert();
           if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
-            this.repeat = () => this.write(send, revert, keep);
-            this.stepUp.offer();
+            this.repeat.set(() => this.write(send, revert, keep));
           }
           return;
         }

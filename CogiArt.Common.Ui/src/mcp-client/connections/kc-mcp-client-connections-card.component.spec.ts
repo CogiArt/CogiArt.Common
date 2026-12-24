@@ -292,6 +292,27 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
     };
 
+    it('keeps the entry while a proof is missing and adds the same connection after it', async () => {
+      await create();
+      await fill(await open());
+      await click(field('kc-mcp-client-add-submit'));
+      http.expectOne((request) => request.method === 'POST').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      expect(field<HTMLInputElement>('kc-mcp-client-add-name').value).toBe('Mail Reader 2');
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(field('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      const repeated = http.expectOne((request) => request.method === 'POST' && request.url === CONNECTIONS_URL);
+      expect((repeated.request.body as { token: string }).token).toBe(SECRET);
+      repeated.flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      await settle(fixture);
+    });
+
     it('suggests the key from the name, keeps the token in a password field and sends it once in the body', async () => {
       await create();
       const secretInput = await open();
@@ -464,6 +485,28 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
     await settle(fixture);
     expect(field('kc-step-up')).toBeNull();
+  });
+
+  it('replaces a token after the proof the server asked for', async () => {
+    await create();
+    await choose('.connection-replace-secret');
+    const secret = row().querySelector('.credentials-secret') as HTMLInputElement;
+    secret.value = 'new-secret';
+    await click(row().querySelector('.credentials-save') as HTMLElement);
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+    await click(field('kc-step-up-submit'));
+    http.expectOne('/api/session/step-up').flush(null);
+    await settle(fixture);
+
+    const repeated = http.expectOne((request) => request.method === 'PUT');
+    expect(JSON.stringify(repeated.request.body)).toContain('new-secret');
+    repeated.flush(null);
+    http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+    await settle(fixture);
   });
 
   it('renames inline with Enter and keeps the switch', async () => {
@@ -847,6 +890,27 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(radio('t-new', 'Allowed').checked).toBe(true);
       expect(toolRow('t-new').querySelector('.tool-suggestion')).toBeNull();
       expect(toolRow('t-new').querySelector('.tool-saved-setting')).toBeNull();
+    });
+
+    it('saves a policy after the proof the server asked for, with the choice kept', async () => {
+      await openTools();
+      await click(radio('t-new', 'Confirm'));
+      await click(toolRow('t-new').querySelector('.tool-save') as HTMLElement);
+      http.expectOne('/api/mcp-client/tools/t-new/policy').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      expect(radio('t-new', 'Confirm').checked).toBe(true);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(field('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+
+      const repeated = http.expectOne('/api/mcp-client/tools/t-new/policy');
+      expect(repeated.request.body).toEqual({ policy: 'Confirm', fingerprint: 'fp-new' });
+      repeated.flush(null);
+      http.match(() => true).forEach((call) => call.flush([]));
+      await settle(fixture);
     });
 
     it('never shows the tools of one connection under another', async () => {

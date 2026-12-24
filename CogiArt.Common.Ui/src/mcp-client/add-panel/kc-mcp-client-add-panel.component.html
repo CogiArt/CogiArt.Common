@@ -134,3 +134,7 @@
     {{ 'mcp-client.add.submit' | translate }}
   </button>
 </div>
+
+@if (repeat()) {
+  <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+}

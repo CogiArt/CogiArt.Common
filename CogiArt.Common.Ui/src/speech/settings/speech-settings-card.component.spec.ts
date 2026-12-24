@@ -146,7 +146,7 @@ describe('SpeechSettingsCardComponent', () => {
       http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
       await settle(fixture);
 
-      field<HTMLButtonElement>('kc-speech-proof-cancel').click();
+      field<HTMLButtonElement>('kc-step-up-cancel').click();
       await settle(fixture);
 
       expect(field('kc-step-up')).toBeNull();
