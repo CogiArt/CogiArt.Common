@@ -5,7 +5,8 @@ namespace CogiArt.Common.Api.Hosting;
 /// <summary>
 /// For a guard test of an app: whether the RELEASE_COMMANDS entry of its deploy/app.conf fits the command lines its sources call.
 /// The server scripts run a switch only when the entry lists its set, and a program that is asked a switch it does not handle starts
-/// as a server.
+/// as a server. An app whose entry names a house sign-in setting (<c>HOUSE_SIGN_IN_SETTING</c>) signs in at a house: with the owner
+/// command line it has to list the way back and the emergency links, else a rollback would not end the latter.
 /// </summary>
 public static class KcReleaseCommandList
 {
@@ -18,6 +19,7 @@ public static class KcReleaseCommandList
     private const string OwnerHandover = "owner-handover";
     private const string OwnerMark = "owner-mark";
     private const string OwnerCommandLine = "KcOwnerCommandLine";
+    private const string HouseKey = "HOUSE_SIGN_IN_SETTING=";
 
     private static readonly (string Set, string[] CommandLines)[] Known =
     [
@@ -31,8 +33,8 @@ public static class KcReleaseCommandList
     /// two words of the owner handover are accepted unverified</returns>
     public static IReadOnlyList<string> Problems(string appConf, IReadOnlyCollection<string> sources)
     {
-        var line = appConf.Split('\n').Select(text => text.Trim()).LastOrDefault(text => text.StartsWith(Key, StringComparison.Ordinal));
-        var listed = line?[Key.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        var line = Entry(appConf, Key);
+        var listed = line?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
         var problems = listed.Except([Pairing, Connections, KeyRingCheck, WayBack, EmergencyLink, OwnerHandover, OwnerMark]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
             .ToList();
         foreach (var (set, commandLines) in Known)
@@ -46,8 +48,15 @@ public static class KcReleaseCommandList
             }
         }
 
-        // Both come with the owner command line, but only an app that signs in at a house wants them listed.
-        if (!sources.Any(source => source.Contains(OwnerCommandLine + ".RunAsync", StringComparison.Ordinal)))
+        // Both come with the owner command line, and only an app that signs in at a house wants them listed.
+        var ownerCommands = sources.Any(source => source.Contains(OwnerCommandLine + ".RunAsync", StringComparison.Ordinal));
+        if (ownerCommands && !string.IsNullOrEmpty(Entry(appConf, HouseKey)))
+        {
+            problems.AddRange(new[] { WayBack, EmergencyLink }.Except(listed)
+                .Select(set => $"The app signs in at a house, but RELEASE_COMMANDS does not list {set}."));
+        }
+
+        if (!ownerCommands)
         {
             problems.AddRange(listed.Intersect([WayBack, EmergencyLink])
                 .Select(set => $"RELEASE_COMMANDS lists {set}, but no source calls {OwnerCommandLine}."));
@@ -55,4 +64,7 @@ public static class KcReleaseCommandList
 
         return problems;
     }
+
+    private static string? Entry(string appConf, string key) =>
+        appConf.Split('\n').Select(text => text.Trim()).LastOrDefault(text => text.StartsWith(key, StringComparison.Ordinal))?[key.Length..];
 }
