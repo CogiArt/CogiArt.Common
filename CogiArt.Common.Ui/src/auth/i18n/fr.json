@@ -74,6 +74,7 @@
   "auth.log.kind.setup": "Configuration",
   "auth.log.kind.sign-in": "Connexion",
   "auth.log.kind.sign-in-reset": "Connexion réinitialisée",
+  "auth.log.kind.sign-in-taken-over": "Connexion reprise",
   "auth.log.kind.sign-out": "Déconnexion",
   "auth.log.kind.sign-out-everywhere": "Déconnecté partout",
   "auth.log.kind.step-up": "Connexion confirmée",

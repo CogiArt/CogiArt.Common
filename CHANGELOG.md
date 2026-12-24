@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Sign-in log: kind `SignInTakenOver` (10007)** with its text in the four languages, for the app that takes over the owner's
+  sign-in from another app. Nothing to do for other apps.
 - **`RELEASE_COMMANDS` knows `owner-handover` and `owner-mark`.** For the releases of the house and of the app whose owner's sign-in
   moves to the house: the first says it can move, the second that it knows the mark of a moved sign-in. The app builds this itself;
   `KcReleaseCommandList` accepts both words unverified. Nothing to do for other apps.

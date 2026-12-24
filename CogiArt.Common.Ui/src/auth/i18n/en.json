@@ -74,6 +74,7 @@
   "auth.log.kind.setup": "Setup",
   "auth.log.kind.sign-in": "Sign-in",
   "auth.log.kind.sign-in-reset": "Sign-in reset",
+  "auth.log.kind.sign-in-taken-over": "Sign-in taken over",
   "auth.log.kind.sign-out": "Sign-out",
   "auth.log.kind.sign-out-everywhere": "Signed out everywhere",
   "auth.log.kind.step-up": "Sign-in confirmed",

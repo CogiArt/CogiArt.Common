@@ -52,4 +52,7 @@ public enum SignInEventKind : short
 
     /// <summary>This app was opened with such a link.</summary>
     EmergencyLinkUsed = 10_006,
+
+    /// <summary>The owner's sign-in was taken over from another app of this installation.</summary>
+    SignInTakenOver = 10_007,
 }
