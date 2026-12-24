@@ -163,7 +163,7 @@ async function tab(cdp) {
       if (await read(expression).catch(() => false)) return;
       await sleep(100);
     }
-    throw new Error(`timed out: ${what}; page: ${await read(`location.href + ' | ' + document.body.innerText`).catch(() => '(gone)')}`);
+    throw new Error(`timed out: ${what}; page: ${await read(`location.origin + location.pathname + ' | ' + document.body.innerText`).catch(() => '(gone)')}`);
   };
   const click = async (id) => {
     await until(`!!document.querySelector('#${id}:not([disabled])')`, `button #${id}`);

@@ -78,7 +78,7 @@ describe('KcHouseReturnComponent with an emergency link', () => {
     expect(textOf(root())).toContain('--emergency-link');
     expect(button('kc-house-open')).toBeNull();
     expect(button('kc-house-retry')).toBeNull();
-    expect(button('kc-house-back')).toBeDefined();
+    expect(root().querySelector('#kc-house-back')).not.toBeNull();
   });
 
   it.each([0, 500, 503])('offers another try without a reload after status %s', async (status) => {
