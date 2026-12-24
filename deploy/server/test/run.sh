@@ -1131,6 +1131,29 @@ bash "$scripts/setup.sh" "$here/kcalpha.conf" other.local | tee "$out/host.log"
 grep -q '^note: .*kcalpha.env' "$out/host.log" || fail "the settings still name the old host and nobody is told"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local >/dev/null
 
+# The script part of the procedure for a lost key ring certificate (README.md). The stand-in app holds no key ring, so whether
+# protected values can be read again after a certificate came back from a backup is not rehearsed here.
+step "a lost key ring certificate: setup makes a new one once the old lines are gone, and the app starts"
+pfx=/etc/kcalpha/keyring-certificate.pfx
+old_certificate="$(sha256sum < "$pfx")"
+cp -a /etc/kcalpha/kcalpha.env "$out/kcalpha.env.lost"
+systemctl stop kcalpha.service
+mv "$pfx" "$out/lost.pfx"
+! bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local > "$out/lost.log" 2>&1 || fail "setup made a certificate beside the old password"
+grep -q 'names a certificate password already' "$out/lost.log" || fail "setup failed for another reason"
+[[ ! -e "$pfx" ]] || fail "a certificate was written all the same"
+sed -i '/^Security__KeyRingCertificatePath=/d; /^Security__KeyRingCertificatePassword=/d' /etc/kcalpha/kcalpha.env
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local > "$out/lost.log" 2>&1 || { cat "$out/lost.log" >&2; fail "setup after the certificate was lost"; }
+expect "$(stat -c '%U:%G %a' "$pfx")" "root:kcalpha 640" "the new certificate"
+[[ "$(sha256sum < "$pfx")" != "$old_certificate" ]] || fail "the old certificate is still there"
+expect "$(grep -c '^Security__KeyRingCertificatePath=' /etc/kcalpha/kcalpha.env)" 1 "certificate path lines"
+new_password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalpha/kcalpha.env)"
+[[ -n "$new_password" ]] || fail "no password for the new certificate"
+! grep -qF "$new_password" "$out/lost.log" || fail "a password was printed"
+systemctl restart kcalpha.service
+for _ in $(seq 20); do [[ "$(web kcalpha /health)" == 200 ]] && break; sleep 0.5; done
+expect "$(web kcalpha /health)" 200 "health with the new certificate"
+
 step "when the database cannot be restored, the service stays stopped and the dump stays"
 restore_tool="$(command -v pg_restore)"
 real_restore="$(find /usr/lib/postgresql -name pg_restore -type f | sort -V | tail -1)"
