@@ -210,6 +210,8 @@ List it only in an app that signs in at a house.
 `--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
 exit code). `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
 is run and they say which app needs a newer release. A connection of such a release is not renewed until then and ends with its secret.
+`owner-handover` says that the release has its commands of the
+move of the owner's sign-in to the house; the app builds them, no script here runs them.
 An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
 An app with a key ring is restored with `--files`; `--database-only`
 puts back the database alone and says what may have to be entered anew.
