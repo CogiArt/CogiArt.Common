@@ -66,6 +66,25 @@ public class McpClientConnectRuleTests
     public void The_address_table(string address, bool https, bool allowed) =>
         McpClientConnectRule.IsAllowed(IPAddress.Parse(address), https).ShouldBe(allowed);
 
+    [TestCase("127.0.0.1", true)]
+    [TestCase("::1", true)]
+    [TestCase("192.168.1.5", false)]
+    [TestCase("10.1.2.3", false)]
+    [TestCase("203.0.113.9", false)]
+    public void With_hosts_on_this_machine_an_https_name_must_resolve_to_loopback(string address, bool allowed) =>
+        McpClientConnectRule.IsAllowed(IPAddress.Parse(address), https: true, httpsOnThisMachine: true).ShouldBe(allowed);
+
+    [Test]
+    public async Task With_hosts_on_this_machine_a_name_resolving_into_the_network_is_refused_at_connect()
+    {
+        var rule = new McpClientConnectRule((_, _) => Task.FromResult(new[] { IPAddress.Parse("192.168.1.5") }), httpsOnThisMachine: true);
+        using var client = new HttpClient(McpClientHttpClientSetup.PrimaryHandler(rule.ConnectAsync));
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("https://apps.example.org:1/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+    }
+
     private static HttpClient Client(Func<string, IPAddress[]> resolve)
     {
         var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)));

@@ -24,7 +24,8 @@ internal static class McpClientHttpClientSetup
 
     internal static IServiceCollection AddMcpClientHttpClient(this IServiceCollection services)
     {
-        services.TryAddSingleton(_ => new McpClientConnectRule());
+        services.TryAddSingleton(provider => new McpClientConnectRule(
+            httpsOnThisMachine: provider.GetService<IOptions<CogiArtCommonOptions>>()?.Value.McpClient.HttpsHostsOnThisMachine ?? false));
         services.AddHttpClient(McpClientHttpClientNames.Remote, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(provider => PrimaryHandler(provider.GetRequiredService<McpClientConnectRule>().ConnectAsync))
             .AddHttpMessageHandler(provider => new ResponseSizeCapHandler(

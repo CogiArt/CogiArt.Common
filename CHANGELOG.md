@@ -7,6 +7,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - `options.Mcp.ServerAccess` (server mode): `Closed` or `ThisMachine` answer 404 on the MCP route before the sign-in; the default
   `AsRouted` changes nothing. An app with a gate of its own can drop it.
 - `deploy/server`: `SAME_SERVER_PATHS` in app.conf, paths only programs of the server itself reach.
+- `McpClient.HttpsHostsOnThisMachine` (default off): the listed https hosts must resolve to loopback at every connect.
 - A refused theme or language write goes back to the stored value and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.
 - AI settings: the empty status line takes no room and the cards follow the grid spacing.
