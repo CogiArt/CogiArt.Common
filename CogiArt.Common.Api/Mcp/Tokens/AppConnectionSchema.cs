@@ -5,7 +5,8 @@ using System.Data.Common;
 namespace CogiArt.Common.Api.Mcp.Tokens;
 
 /// <summary>
-/// Tells whether a database is older than the connections between apps: a restored backup from before their migration has none to end.
+/// Tells whether a database is older than the connections between apps: a restored backup from before their migration has none to end, but
+/// no place for the owner's no either until the app has started once.
 /// </summary>
 internal static class AppConnectionSchema
 {

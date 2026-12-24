@@ -1253,11 +1253,13 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   renewed. To make it count at once, run `deny <app>` and, after a new yes, `issue <app> --again`.
   **After a restore** old rows count again: run `--app-token revoke-all` before the app starts. It revokes every token issued for another app
   and writes a no for every partner without one, so each needs a new yes. `deny` and `revoke-all` also work while the area is off, as long
-  as the app's model has the tables. A database from before these columns has nothing to revoke (exit code 0).
+  as the app's model has the tables. A database from before these columns has no
+  place for the no yet: the command answers 8 and has to run again after the first start of the app and before any `issue`.
   Each step (issued, renewal offered, denied, revoked with all) is a row in `mcp_app_token_event` with time, app and token id.
   **Server mode:** with `AppPartners` the start needs `o.Mcp.ServerAccess = McpServerAccess.ThisMachine`.
   **After an update** use the commands only when the new version has started once, because its start applies the migration.
-  Exit codes: 0 done, 1 failed, 2 wrong use or unknown app, 3 a new yes is needed, 4 already active (use `renew`), 5 nothing to renew.
+  Exit codes: 0 done, 1 failed, 2 wrong use or unknown app, 4 already active (use `renew`), 5 nothing to renew, 7 a new yes is needed,
+  8 run it again after the first start. 7 and 8 mean the same with `--app-connection`.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
   `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddCogiArtCommon` (scoped; asked at every sign-in and by
@@ -2388,7 +2390,8 @@ and the connection is then never renewed. The id counts only while token and add
 **Connecting to another app at setup:** declare it in `options.McpClient.AppPartners` (`new KcMcpClientAppPartner("other", "Other app",
 "other-app", ["other_list"])`: key, name in the list, the `Mcp.ServerName` of the other app, the tools) and check
 `KcAppConnectionCommandLine.IsRequested(args)` right after `builder.Build()`. The app's `ICurrentOwnerId` has to answer without a request. In
-the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines below `other` and `me` are the two programs; `other-key` and
+the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair` takes only an address of this computer, also when
+`AllowedHttpsHosts` lists others. In the lines below `other` and `me` are the two programs; `other-key` and
 `my-key` are the keys under which each one lists the other. In a pipe look at the exit code of **both** sides (`set -o pipefail`, `PIPESTATUS`).
 
 - `other --app-token issue my-key | me --app-connection pair other-key <address>` reads the secret from the pipe, never from an argument,
@@ -2396,12 +2399,14 @@ the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines bel
 - `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
-  differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask". This is for a
-  person: the text of a tool is the other app's text, so an installer must not accept it without showing it and asking. Open: whether two
-  apps of the same installation may be an exception.
+  differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask"; a tool
+  the owner switched off stays off. `changes` also says when characters were removed from the text and what cannot be compared (output
+  schema, earlier hints). The text of a tool is the other app's text, so `accept` is for a person: it works only at a terminal, never with a
+  redirected input, also between two apps of the same installation.
 - Pairing again changes the secret and keeps name, switches and tool decisions. At a new address "allowed" becomes "ask", a tool the owner
   switched off and a changed tool stay off, and "can pass things on" is on again.
-- `StaysInside: true` on a partner switches "can pass things on" off when the setup adds the connection, with a row `OutwardSwitchedOff` in
+- `StaysInside: true` on a partner switches "can pass things on" off when the setup accepts its first tool, so only after the server gave
+  the partner's name, with a row `OutwardSwitchedOff` in
   the call log. Set it only for an app that passes nothing on. The tools' own hints never decide it, pairing again at the same address
   leaves the switch as the owner set it, and a new address switches it on.
 - A connection the owner made, or whose token or address the owner changed, is left alone.
@@ -2415,13 +2420,17 @@ the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines bel
   `other --app-token renew my-key | me --app-connection renew other-key`. A renewal that brings no secret, an unusable one, one of another
   token or one the other app refuses is remembered in `token_renewal_failed_utc` until one succeeds. A timer never issues a token and never pairs.
 - **After a restore** run `me --app-connection separate-all` before the app starts: no connection of a setup keeps its secret, and every
-  partner needs a new yes. Name, switches and tool decisions stay.
+  partner needs a new yes. Name, switches and tool decisions stay. A database from before the connections answers 8: run it again after
+  the first start and before any `pair`. This also works while the area is off, as long as the app's model has
+  the tables.
+- After a no to a connection that exists, `other --app-token deny my-key` ends the access and `me --app-connection separate other-key` takes
+  the stored secret here; without the second one a timer reports a failed renewal every day. A connection of the owner's own stays.
 - `me --app-connection status other-key` prints one line
   `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…`, `state=refused` while a no stands, or
   `state=none`; never a secret.
 - **After an update** use the commands only when the new version has started once, because its start applies the migration.
 - Exit codes: 0 ready (`due`: renew now), 1 failed or refused, 2 usage or unknown app, 3 the owner's own connection, 4 not now (the
-  message says why), 5 no secret came in, 6 no renewal is due, 7 a new yes is needed.
+  message says why), 5 no secret came in, 6 no renewal is due, 7 a new yes is needed, 8 run it again after the first start.
 
 A token the key ring can no longer open is the status `TokenUnreadable` (nothing is sent; enter the token again). The owner reset deletes
 every connection; the audit stays.

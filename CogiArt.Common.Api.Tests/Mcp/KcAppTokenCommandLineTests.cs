@@ -266,13 +266,13 @@ public class KcAppTokenCommandLineTests
     }
 
     [Test]
-    public async Task A_restored_database_from_before_the_app_tokens_has_nothing_to_revoke()
+    public async Task A_restored_database_from_before_the_app_tokens_asks_for_the_command_again_after_the_start()
     {
         await using var context = TestDatabase.CreateMcpContext();
         await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_access_token RENAME COLUMN issued_for TO issued_for_hidden");
         try
         {
-            (await RunAsync("--app-token", "revoke-all")).ShouldBe(0, _error);
+            (await RunAsync("--app-token", "revoke-all")).ShouldBe(KcAppTokenCommandLine.RepeatAfterStartExitCode);
         }
         finally
         {

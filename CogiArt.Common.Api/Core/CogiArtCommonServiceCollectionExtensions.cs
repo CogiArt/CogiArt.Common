@@ -13,6 +13,8 @@ using CogiArt.Common.Api.LlmSpeech;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient;
+using CogiArt.Common.Api.McpClient.Service;
+using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
@@ -229,6 +231,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         if (mcpClientEnabled)
         {
             services.AddCogiArtCommonMcpClient<TContext>();
+        }
+        else
+        {
+            // After a restore the stored secrets go also while the area is off (KcAppConnectionCommandLine).
+            services.TryAddScoped<IMcpClientRepository, McpClientRepository<TContext>>();
+            services.TryAddScoped<McpClientSeparation>();
         }
 
         if (appLinkSourceEnabled && !appLinkLinkedEnabled)
