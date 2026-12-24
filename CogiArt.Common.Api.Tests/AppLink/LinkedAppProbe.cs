@@ -39,7 +39,7 @@ internal sealed class LinkedAppProbe
     internal string ExchangeBody { get; }
 
     internal static (AppLinkExchangeRequest Request, ECDiffieHellman KeyPair) Request(
-        AppLinkCode code, byte[]? proofSecret = null, string appName = AppName)
+        AppLinkCode code, byte[]? proofSecret = null, string appName = AppName, string? returnOrigin = null)
     {
         var keyPair = AppLinkCrypto.CreateKeyPair();
         var publicKey = AppLinkCrypto.ExportPublicKey(keyPair);
@@ -48,6 +48,7 @@ internal sealed class LinkedAppProbe
         {
             CodeHash = hash,
             AppName = appName,
+            ReturnOrigin = returnOrigin,
             PublicKey = Base64Url.EncodeToString(publicKey),
             Proof = Base64Url.EncodeToString(AppLinkCrypto.ExchangeProof(proofSecret ?? code.Secret, hash, appName, publicKey)),
         };

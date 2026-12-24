@@ -295,7 +295,7 @@ public sealed class SignInOnlyTests
                 options.AppLink.SignInOnlyEnabled = true;
                 options.AppLink.SecretPurpose = "tests.app-link.v1";
                 options.AppLink.AppName = LinkedAppProbe.AppName;
-                options.AppLink.ReturnOrigin = "http://127.0.0.1:5100";
+                options.AppLink.ReturnOrigin = onServer ? null : "http://127.0.0.1:5100";
                 if (onServer)
                 {
                     options.Hosting.Mode = KcHostingMode.Server;

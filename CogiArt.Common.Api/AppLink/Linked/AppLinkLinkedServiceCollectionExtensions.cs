@@ -27,7 +27,7 @@ internal static class AppLinkLinkedServiceCollectionExtensions
         services.AddScoped<AppLinkPlanner>();
         services.AddScoped<AppLinkSharedAdopter>();
         services.AddScoped<AppLinkLinkedService>();
-        services.AddScoped<AppLinkPairingService>();
+        services.TryAddScoped<AppLinkPairingService>();
         services.AddScoped<IAppLinkSharedSectionStore, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<IAppLinkSharedContent, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<AppLinkSharedSectionSync>();

@@ -63,9 +63,8 @@ public sealed class KcAppLinkOptions
     public const string LinkedNotEnabledMessage =
         "The linked side of AppLink is off: set options.AppLink.LinkedEnabled = true in the AddCogiArtCommon callback.";
 
-    /// <summary>This app is a source: it hands its AI providers to linked apps.</summary>
     public const string InvalidReturnOriginMessage =
-        "CogiArtCommonOptions.AppLink.ReturnOrigin must be the origin a browser reaches this app at: https, or http to this computer, without a path.";
+        "CogiArtCommonOptions.AppLink.ReturnOrigin must be the origin a browser reaches this app at: https, or http to this computer, without a path; in the server mode https.";
 
     /// <summary>
     /// Where the browser comes back to after the house: the origin of this app, from the installation settings. In the server mode
@@ -75,10 +74,13 @@ public sealed class KcAppLinkOptions
 
     internal string? ReturnOriginFor(KcHostingOptions hosting) =>
         AppLinkReturnOrigin.Normalize(
-            string.IsNullOrWhiteSpace(ReturnOrigin) && hosting.IsServer ? hosting.NormalizedPublicOrigin : ReturnOrigin);
+            string.IsNullOrWhiteSpace(ReturnOrigin) && hosting.IsServer ? hosting.NormalizedPublicOrigin : ReturnOrigin,
+            hosting.IsServer);
 
-    internal bool IsReturnOriginValid() => string.IsNullOrWhiteSpace(ReturnOrigin) || AppLinkReturnOrigin.Normalize(ReturnOrigin) is not null;
+    internal bool IsReturnOriginValid(KcHostingOptions hosting) =>
+        string.IsNullOrWhiteSpace(ReturnOrigin) || AppLinkReturnOrigin.Normalize(ReturnOrigin, hosting.IsServer) is not null;
 
+    /// <summary>This app is a source: it hands its AI providers to linked apps.</summary>
     public bool SourceEnabled { get; set; }
 
     /// <summary>This app can be linked to a source and pull its AI providers.</summary>

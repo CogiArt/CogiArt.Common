@@ -18,7 +18,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="clients">Creates the named client</param>
 public sealed class AppLinkSourceClient(IHttpClientFactory clients)
 {
-    public async Task<AppLinkExchangeResult> ExchangeAsync(AppLinkCode code, string appName, CancellationToken cancellationToken)
+    public async Task<AppLinkExchangeResult> ExchangeAsync(
+        AppLinkCode code, string appName, string? returnOrigin, CancellationToken cancellationToken)
     {
         using var keyPair = AppLinkCrypto.CreateKeyPair();
         var clientKey = AppLinkCrypto.ExportPublicKey(keyPair);
@@ -30,15 +31,17 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                 {
                     CodeHash = codeHash,
                     AppName = appName,
+                    ReturnOrigin = returnOrigin,
                     PublicKey = Base64Url.EncodeToString(clientKey),
                     Proof = Base64Url.EncodeToString(AppLinkCrypto.ExchangeProof(code.Secret, codeHash, appName, clientKey)),
                 },
                 options: AppLinkJson.Options),
         };
-        var (body, problem) = await SendAsync(request, cancellationToken);
+        var differs = false;
+        var (body, problem) = await SendAsync(request, cancellationToken, status => differs = status == HttpStatusCode.Conflict);
         if (body is null)
         {
-            return new AppLinkExchangeResult(null, problem);
+            return new AppLinkExchangeResult(null, problem, differs);
         }
 
         try
@@ -177,12 +180,18 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
         return plain is null ? null : JsonSerializer.Deserialize<TAnswer>(plain, AppLinkJson.Options);
     }
 
-    private async Task<(byte[]? Body, AppLinkProblem Problem)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<(byte[]? Body, AppLinkProblem Problem)> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken, Action<HttpStatusCode>? refused = null)
     {
         try
         {
             using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
             using var response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                refused?.Invoke(response.StatusCode);
+            }
+
             return response.IsSuccessStatusCode
                 ? (await response.Content.ReadAsByteArrayAsync(cancellationToken), AppLinkProblem.None)
                 : (null, AppLinkProblem.Refused);

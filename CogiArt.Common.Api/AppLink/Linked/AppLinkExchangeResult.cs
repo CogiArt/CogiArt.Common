@@ -3,4 +3,4 @@
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>The grant of an exchange, or why there is none (<see cref="Problem"/>).</summary>
-public sealed record AppLinkExchangeResult(AppLinkGrant? Grant, AppLinkProblem Problem);
+public sealed record AppLinkExchangeResult(AppLinkGrant? Grant, AppLinkProblem Problem, bool ReturnOriginDiffers = false);

@@ -35,6 +35,7 @@
   "auth.log.intro": "Sign-ins and changes to the sign-in, newest first. Entries you do not know? Change your password.",
   "auth.log.kind.action-confirmed": "Change confirmed",
   "auth.log.kind.address-locked": "Address locked",
+  "auth.log.kind.ai-address-changed": "AI address changed",
   "auth.log.kind.ai-setting-changed": "AI setting changed",
   "auth.log.kind.app-connected": "App connected",
   "auth.log.kind.cloud-consent": "Cloud service agreed to",

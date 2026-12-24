@@ -7,6 +7,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -29,6 +30,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="keeper">The sign-in's sessions, where the sign-in is registered</param>
 /// <param name="links">Opens the stored link, where the sign-in is registered</param>
 /// <param name="signIn">The sign-in calls, where the sign-in is registered</param>
+/// <param name="derivedSessions">The sessions that came from the house, where the sign-in is registered</param>
+/// <param name="derivedRows">Their rows, where the sign-in is registered</param>
 public sealed class AppLinkPairingService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -42,7 +45,9 @@ public sealed class AppLinkPairingService(
     IOwnerSessionRepository? sessions = null,
     SignInSessionKeeper? keeper = null,
     SignInLinkReader? links = null,
-    SignInSourceClient? signIn = null)
+    SignInSourceClient? signIn = null,
+    ISignInLinkedSessions? derivedSessions = null,
+    ISignInLinkedRepository? derivedRows = null)
 {
     /// <param name="codeText">The code of the house's pairing offer</param>
     public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
@@ -53,18 +58,28 @@ public sealed class AppLinkPairingService(
             return AppLinkPairingOutcome.NoReturnOrigin;
         }
 
-        var outcome = linked is null
+        var connected = linked is null
             ? await ConnectAsync(codeText, cancellationToken)
-            : OutcomeOf(await linked.ConnectAsync(codeText, replace: true, cancellationToken));
-        if (outcome != AppLinkPairingOutcome.Paired)
+            : await linked.ConnectAsync(codeText, replace: true, cancellationToken);
+        if (connected.Outcome != AppLinkOutcome.Done)
         {
-            return outcome;
+            return OutcomeOf(connected);
         }
 
-        await AttestAsync(cancellationToken);
-        if (linked is not null && !await ApplyAsync(linked, cancellationToken))
+        if (!await AttestAsync(connected.LinkId, cancellationToken))
         {
-            await linked.DisconnectAsync(CancellationToken.None);
+            return AppLinkPairingOutcome.ChangedMeanwhile;
+        }
+
+        var applied = linked is null || await ApplyAsync(linked, cancellationToken);
+        if ((await store.ReadAsync(cancellationToken))?.LinkId != connected.LinkId)
+        {
+            return AppLinkPairingOutcome.ChangedMeanwhile;
+        }
+
+        if (!applied)
+        {
+            await linked!.DisconnectAsync(CancellationToken.None);
             return AppLinkPairingOutcome.NotApplied;
         }
 
@@ -78,38 +93,48 @@ public sealed class AppLinkPairingService(
     /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
     /// paired again.
     /// </summary>
-    public async Task ForgetSameServerAsync(CancellationToken cancellationToken)
+    /// <returns>False on a database from before the attested link, which has nothing to forget</returns>
+    public async Task<bool> ForgetSameServerAsync(CancellationToken cancellationToken)
     {
+        // A restore asks before the start, when the column may still be missing.
+        if (!await store.KnowsAttestationAsync(cancellationToken))
+        {
+            return false;
+        }
+
         using var lease = await gate.EnterAsync(cancellationToken);
         if (await store.OpenAsync(cancellationToken) is { } source)
         {
             source.SameServerLinkId = null;
             await store.SaveAsync(cancellationToken);
         }
+
+        // The restored sessions that came from the house go with it.
+        if (derivedSessions is not null && derivedRows is not null)
+        {
+            await derivedSessions.RevokeDerivedAsync();
+            await derivedRows.RemoveDerivedRowsAsync(null);
+        }
+
+        return true;
     }
 
     // An app without copied settings: the link is all there is.
-    private async Task<AppLinkPairingOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
+    private async Task<AppLinkConnectResult> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
         var common = options.Value;
-        var code = AppLinkCode.Parse(codeText);
-        if (code is null || (common.Hosting.IsServer
-            && !code.Address.StartsWith(Uri.UriSchemeHttps + Uri.SchemeDelimiter, StringComparison.Ordinal)))
+        var code = AppLinkCodeExchange.Read(codeText, common.Hosting.IsServer);
+        if (code is null)
         {
-            return AppLinkPairingOutcome.CodeNotValid;
+            return new AppLinkConnectResult(AppLinkOutcome.CodeNotValid);
         }
 
         using var lease = await gate.EnterAsync(cancellationToken);
-        var appName = TextSanitizer.CleanName(common.AppLink.AppName, AppLinkLimits.NameLength);
-        var (grant, problem) = await client.ExchangeAsync(code, appName, cancellationToken);
-        if (grant is null)
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, cancellationToken);
+        if (exchanged.Grant is not { } grant)
         {
-            return problem switch
-            {
-                AppLinkProblem.Refused => AppLinkPairingOutcome.CodeRefused,
-                AppLinkProblem.Unreachable => AppLinkPairingOutcome.SourceUnreachable,
-                _ => AppLinkPairingOutcome.SourceAnswerNotValid,
-            };
+            return new AppLinkConnectResult(
+                AppLinkCodeExchange.OutcomeOf(exchanged.Problem), ReturnOriginDiffers: exchanged.ReturnOriginDiffers);
         }
 
         var existing = await store.OpenAsync(cancellationToken);
@@ -121,17 +146,36 @@ public sealed class AppLinkPairingService(
             store.Add(source);
         }
 
-        await store.SaveAsync(cancellationToken);
-        return AppLinkPairingOutcome.Paired;
+        try
+        {
+            await store.SaveAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new AppLinkConnectResult(AppLinkOutcome.Busy);
+        }
+
+        return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
     }
 
-    private async Task AttestAsync(CancellationToken cancellationToken)
+    // Only the link this pairing received: what another connect wrote meanwhile is never attested.
+    private async Task<bool> AttestAsync(Guid linkId, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
-        if (await store.OpenAsync(cancellationToken) is { } source)
+        if (await store.OpenAsync(cancellationToken) is not { } source || source.LinkId != linkId)
         {
-            source.SameServerLinkId = source.LinkId;
+            return false;
+        }
+
+        source.SameServerLinkId = linkId;
+        try
+        {
             await store.SaveAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
         }
     }
 
@@ -172,12 +216,13 @@ public sealed class AppLinkPairingService(
         await keeper.ApplyAsync(active.LinkId, null, call);
     }
 
-    private static AppLinkPairingOutcome OutcomeOf(AppLinkOutcome outcome) => outcome switch
+    private static AppLinkPairingOutcome OutcomeOf(AppLinkConnectResult connected) => connected switch
     {
-        AppLinkOutcome.Done => AppLinkPairingOutcome.Paired,
-        AppLinkOutcome.CodeNotValid => AppLinkPairingOutcome.CodeNotValid,
-        AppLinkOutcome.CodeRefused => AppLinkPairingOutcome.CodeRefused,
-        AppLinkOutcome.SourceUnreachable => AppLinkPairingOutcome.SourceUnreachable,
+        { ReturnOriginDiffers: true } => AppLinkPairingOutcome.ReturnOriginDiffers,
+        { Outcome: AppLinkOutcome.CodeNotValid } => AppLinkPairingOutcome.CodeNotValid,
+        { Outcome: AppLinkOutcome.CodeRefused } => AppLinkPairingOutcome.CodeRefused,
+        { Outcome: AppLinkOutcome.SourceUnreachable } => AppLinkPairingOutcome.SourceUnreachable,
+        { Outcome: AppLinkOutcome.Busy } => AppLinkPairingOutcome.ChangedMeanwhile,
         _ => AppLinkPairingOutcome.SourceAnswerNotValid,
     };
 }

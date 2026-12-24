@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data.Common;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Mcp.Tokens;
@@ -29,6 +28,7 @@ public static class KcPairingCommandLine
     private const int AppIndex = 1;
     private const int SwitchIndex = 2;
     private const int OriginIndex = 3;
+    private const string PairAnew = "The earlier connection may have been ended at the house: pair again.";
     private const string Usage = "Usage: --pair-offer <app> --return-origin <origin> | --link-to-house (the code on standard input) | " +
         "--disconnect-all-apps | --forget-same-server";
 
@@ -62,14 +62,9 @@ public static class KcPairingCommandLine
                 _ => await ForgetAsync(scope.ServiceProvider, error),
             };
         }
-        catch (DbException exception) when (args[0] == ForgetSameServerSwitch && AppConnectionSchema.IsMissing(exception))
+        catch (Exception exception) when (args[0] == LinkSwitch || exception is not OperationCanceledException)
         {
-            await error.WriteLineAsync("The database is of a version that knew no attested link; nothing to do.");
-            return SucceededExitCode;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            await error.WriteLineAsync($"The command failed ({exception.GetType().Name}).");
+            await error.WriteLineAsync($"The command failed ({exception.GetType().Name}).{(args[0] == LinkSwitch ? " " + PairAnew : string.Empty)}");
             return FailedExitCode;
         }
     }
@@ -96,9 +91,9 @@ public static class KcPairingCommandLine
 
         var (exitCode, message) = outcome switch
         {
-            AppLinkPairingOfferOutcome.Created => (SucceededExitCode, "A pairing code for this app went into the pipe; it works once and lapses soon."),
+            AppLinkPairingOfferOutcome.Created => (SucceededExitCode, "A pairing code for this app went into the pipe; it works once and lapses soon. When the app takes it, its earlier connections end, also one made on its web page from another computer."),
             AppLinkPairingOfferOutcome.InvalidName => (UsageExitCode, "That is no app name."),
-            AppLinkPairingOfferOutcome.InvalidReturnOrigin => (UsageExitCode, "That is no return origin: https, or http to this computer, without a path, and not the address of this app."),
+            AppLinkPairingOfferOutcome.InvalidReturnOrigin => (UsageExitCode, "That is no return origin: https (outside the server mode also http to this computer), without a path, and not the address of this app."),
             AppLinkPairingOfferOutcome.ReturnOriginTaken => (FailedExitCode, "Another connected app uses that return origin; disconnect it first."),
             _ => (NotReadyExitCode, "This app offers no connection now: it is locked or connected to another app itself."),
         };
@@ -137,9 +132,11 @@ public static class KcPairingCommandLine
             AppLinkPairingOutcome.NoReturnOrigin => (NotReadyExitCode, "This app has no return origin in its settings (AppLink:ReturnOrigin); nothing was changed."),
             AppLinkPairingOutcome.CodeNotValid => (FailedExitCode, "That is no usable pairing code; nothing was changed."),
             AppLinkPairingOutcome.CodeRefused => (FailedExitCode, "The house refused the code: used, lapsed, offered for another app name, or this is not the house's server."),
-            AppLinkPairingOutcome.SourceUnreachable => (NotReadyExitCode, "The house was not reached; get a new code when it runs."),
-            AppLinkPairingOutcome.NotApplied => (FailedExitCode, "The house's settings could not be taken over; the link was removed again."),
-            _ => (FailedExitCode, "The house's answer was not usable; nothing was changed."),
+            AppLinkPairingOutcome.ReturnOriginDiffers => (FailedExitCode, "The house offered this code for another return origin than this app has (AppLink:ReturnOrigin); the earlier connection stays as it is. Offer again with this app's origin."),
+            AppLinkPairingOutcome.SourceUnreachable => (NotReadyExitCode, "No answer came from the house. " + PairAnew),
+            AppLinkPairingOutcome.NotApplied => (FailedExitCode, "The house's settings could not be taken over; the link was removed again. " + PairAnew),
+            AppLinkPairingOutcome.ChangedMeanwhile => (NotReadyExitCode, "The connection was changed while pairing, for example on the web page. " + PairAnew),
+            _ => (FailedExitCode, "The house's answer was not usable. " + PairAnew),
         };
         await error.WriteLineAsync(message);
         return exitCode;
@@ -152,8 +149,9 @@ public static class KcPairingCommandLine
             return await OffAsync(error);
         }
 
-        await pairing.ForgetSameServerAsync(CancellationToken.None);
-        await error.WriteLineAsync("The link no longer counts as one of this server; pair again.");
+        await error.WriteLineAsync(await pairing.ForgetSameServerAsync(CancellationToken.None)
+            ? "The link no longer counts as one of this server and the sessions from the house ended; pair again."
+            : "The database is of a version that knew no attested link; nothing to do.");
         return SucceededExitCode;
     }
 

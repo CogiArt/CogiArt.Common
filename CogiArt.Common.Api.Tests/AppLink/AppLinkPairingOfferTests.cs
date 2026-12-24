@@ -31,12 +31,13 @@ public class AppLinkPairingOfferTests
 
     private WebApplication _source = null!;
     private HttpClient _client = null!;
+    private FakeSharedProviders _providers = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
-        var providers = new FakeSharedProviders();
+        var providers = _providers = new FakeSharedProviders();
         providers.Providers.Add(FakeSharedProviders.Provider("ollama", null, "http://127.0.0.1:11434/v1/", requiresApiKey: false,
             models: FakeSharedProviders.Model("llama")));
         _source = await AppLinkSourceHost.StartAsync(
@@ -71,6 +72,40 @@ public class AppLinkPairingOfferTests
         link.ReturnOrigin.ShouldBe(Origin);
         link.State.ShouldBe(AppLinkClientState.Active);
     }
+
+    [TestCase("https://elsewhere.example.test")]
+    [TestCase(null)]
+    public async Task An_app_with_another_return_origin_gets_a_refusal_of_its_own_and_the_earlier_link_stays(string? origin)
+    {
+        await ExchangeAsync(await CodeAsync());
+        var code = await CodeAsync();
+
+        (await ExchangeAsync(code, returnOrigin: origin)).Status.ShouldBe(HttpStatusCode.Conflict);
+
+        (await LinksAsync()).Count(link => link.State == AppLinkClientState.Active).ShouldBe(1);
+        (await ExchangeAsync(code)).Status.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_locked_house_offers_nothing_and_the_command_says_not_now()
+    {
+        _providers.Locked = true;
+        var messages = new StringWriter();
+
+        (await KcPairingCommandLine.RunAsync(
+            _source.Services, [KcPairingCommandLine.OfferSwitch, App, KcPairingCommandLine.ReturnOriginSwitch, Origin],
+            TextReader.Null, TextWriter.Null, messages, inputIsRedirected: false, outputIsPipe: true))
+            .ShouldBe(KcPairingCommandLine.NotReadyExitCode, messages.ToString());
+
+        (await OfferAsync(App, Origin)).Outcome.ShouldBe(AppLinkPairingOfferOutcome.Unavailable);
+        (await LinksAsync()).ShouldBeEmpty();
+    }
+
+    [TestCase("http://localhost:5090", false, "http://localhost:5090")]
+    [TestCase("http://localhost:5090", true, null)]
+    [TestCase("https://localhost:5090", true, "https://localhost:5090")]
+    public void In_the_server_mode_a_return_origin_is_https(string origin, bool httpsOnly, string? normalized) =>
+        AppLinkReturnOrigin.Normalize(origin, httpsOnly).ShouldBe(normalized);
 
     [Test]
     public async Task The_token_of_a_paired_link_is_worth_nothing_from_elsewhere()
@@ -114,7 +149,7 @@ public class AppLinkPairingOfferTests
     [Test]
     public async Task Another_name_of_this_computer_is_no_other_origin()
     {
-        await ExchangeAsync((AppLinkCode.Parse((await OfferAsync(App, "http://localhost:5090")).Created!.Code))!);
+        await ExchangeAsync((AppLinkCode.Parse((await OfferAsync(App, "http://localhost:5090")).Created!.Code))!, returnOrigin: "http://localhost:5090");
 
         (await OfferAsync("Another App", "http://127.0.0.1:5090")).Outcome.ShouldBe(AppLinkPairingOfferOutcome.ReturnOriginTaken);
     }
@@ -151,7 +186,7 @@ public class AppLinkPairingOfferTests
 
     private async Task<LinkedAppProbe> PairAsync(AppLinkCode code)
     {
-        var (input, keyPair) = LinkedAppProbe.Request(code);
+        var (input, keyPair) = LinkedAppProbe.Request(code, returnOrigin: Origin);
         using (keyPair)
         {
             using var response = await _client.PostAsJsonAsync(AppLinkRoutes.Exchange, input);
@@ -176,9 +211,9 @@ public class AppLinkPairingOfferTests
     private async Task<AppLinkCode> CodeAsync() => AppLinkCode.Parse((await OfferAsync(App, Origin)).Created!.Code)!;
 
     private async Task<(HttpStatusCode Status, string? Token)> ExchangeAsync(
-        AppLinkCode code, string appName = App, bool elsewhere = false)
+        AppLinkCode code, string appName = App, bool elsewhere = false, string? returnOrigin = Origin)
     {
-        var (input, keyPair) = LinkedAppProbe.Request(code, appName: appName);
+        var (input, keyPair) = LinkedAppProbe.Request(code, appName: appName, returnOrigin: returnOrigin);
         using (keyPair)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, AppLinkRoutes.Exchange) { Content = JsonContent.Create(input) };

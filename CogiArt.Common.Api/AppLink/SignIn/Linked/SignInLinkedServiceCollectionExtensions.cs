@@ -50,7 +50,7 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<SignInOnlyLink>();
         services.TryAddSingleton<AppLinkGate>();
         services.TryAddScoped<AppLinkSourceClient>();
-        services.AddScoped<AppLinkPairingService>();
+        services.TryAddScoped<AppLinkPairingService>();
         services.AddHostedService<SignInDeliveryService>();
         return services;
     }

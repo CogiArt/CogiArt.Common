@@ -8,9 +8,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
   (in the server mode the public origin stands in); a pairing needs it. Breaking for an app that implements
-  `IAppLinkClientRepository` itself: `RevokeAllAsync` is new. A pairing ends the earlier links of the same app name.
+  `IAppLinkClientRepository` itself: `RevokeAllAsync` is new (and for `IAppLinkLinkedStore`: `KnowsAttestationAsync`). A pairing ends
+  the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
+  in the server mode a return origin is https. `app_link_source.link_id` is now a concurrency token (no migration).
+- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
+  pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
+
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
 
@@ -91,7 +96,7 @@ partners.
   fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
 - **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
   the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
-  Nothing sets it yet.
+  Root's pairing sets it.
 - **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
   `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs

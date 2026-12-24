@@ -35,6 +35,7 @@
   "auth.log.intro": "Connexions et modifications de la connexion, les plus récentes en premier. Des entrées inconnues ? Changez votre mot de passe.",
   "auth.log.kind.action-confirmed": "Modification confirmée",
   "auth.log.kind.address-locked": "Adresse bloquée",
+  "auth.log.kind.ai-address-changed": "Adresse IA modifiée",
   "auth.log.kind.ai-setting-changed": "Réglage de l’IA modifié",
   "auth.log.kind.app-connected": "Application connectée",
   "auth.log.kind.cloud-consent": "Service cloud accepté",

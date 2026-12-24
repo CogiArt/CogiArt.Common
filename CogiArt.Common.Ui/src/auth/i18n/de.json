@@ -35,6 +35,7 @@
   "auth.log.intro": "Anmeldungen und Änderungen an der Anmeldung, die neusten zuerst. Fremde Einträge? Ändere dein Passwort.",
   "auth.log.kind.action-confirmed": "Änderung bestätigt",
   "auth.log.kind.address-locked": "Adresse gesperrt",
+  "auth.log.kind.ai-address-changed": "KI-Adresse geändert",
   "auth.log.kind.ai-setting-changed": "KI-Einstellung geändert",
   "auth.log.kind.app-connected": "App verbunden",
   "auth.log.kind.cloud-consent": "Cloud-Dienst zugestimmt",

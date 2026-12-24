@@ -195,6 +195,11 @@ public static class AppLinkSourceEndpoints
             return Results.NotFound();
         }
 
+        if (outcome.Response is null)
+        {
+            return Results.Conflict();
+        }
+
         try
         {
             await events.ConnectedAsync(outcome.LinkId, outcome.AppName, request.HttpContext, CancellationToken.None);

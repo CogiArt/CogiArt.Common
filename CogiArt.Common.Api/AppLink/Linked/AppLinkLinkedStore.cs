@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Mcp.Tokens;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -19,6 +20,9 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
         context.ChangeTracker.Clear();
         return context.Set<AppLinkSource>().FirstOrDefaultAsync(cancellationToken);
     }
+
+    public Task<bool> KnowsAttestationAsync(CancellationToken cancellationToken) =>
+        AppConnectionSchema.HasAsync(context.Set<AppLinkSource>().Select(source => source.SameServerLinkId), cancellationToken);
 
     public async Task<AppLinkLocalSettings> LoadAsync(bool tracked, CancellationToken cancellationToken)
     {

@@ -14,4 +14,10 @@ public enum AppLinkPairingOutcome
 
     /// <summary>The house accepted the code, but its settings could not be taken over; the link was removed again.</summary>
     NotApplied = 6,
+
+    /// <summary>Another connect wrote the link while the pairing ran; nothing was attested.</summary>
+    ChangedMeanwhile = 7,
+
+    /// <summary>The house offered the code for another return origin than this app sends; the earlier link stays.</summary>
+    ReturnOriginDiffers = 8,
 }

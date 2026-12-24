@@ -155,7 +155,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => value.AppLink.SourceEnabled == appLinkSourceEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AppLink.LinkedEnabled == appLinkLinkedEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AppLink.SignInOnlyEnabled == signInOnlyEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
-            .Validate(value => !IsAppLinkOn(value) || value.AppLink.IsReturnOriginValid(), KcAppLinkOptions.InvalidReturnOriginMessage)
+            .Validate(value => !IsAppLinkOn(value) || value.AppLink.IsReturnOriginValid(value.Hosting), KcAppLinkOptions.InvalidReturnOriginMessage)
             .Validate(value => !value.AppLink.SignInOnlyEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.SignInOnlyWithLinkedMessage)
             .Validate(
                 value => !value.AppLink.SignInOnlyEnabled || IsRegistered<ISignInAppSessions>(services),

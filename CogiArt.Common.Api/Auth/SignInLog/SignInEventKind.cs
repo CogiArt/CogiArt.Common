@@ -43,4 +43,7 @@ public enum SignInEventKind : short
 
     /// <summary>The owner agreed that recordings or texts go to a named cloud service.</summary>
     CloudConsentGiven = 10_003,
+
+    /// <summary>A linked app took over a new address of an AI service from its source.</summary>
+    AiAddressChanged = 10_004,
 }

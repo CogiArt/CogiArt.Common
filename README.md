@@ -2473,6 +2473,10 @@ origin stands in). One line joins the two sides:
   host name leads to this machine (a hosts entry for the service **and** the command).
 - `house --disconnect-all-apps` ends every link. After an app's data was restored, run `app --forget-same-server` before it starts,
   then pair again.
+- The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
+  server mode a return origin is https.
+- A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
+  a changed address.
 - Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
   sides (`set -o pipefail`, `PIPESTATUS`).
 

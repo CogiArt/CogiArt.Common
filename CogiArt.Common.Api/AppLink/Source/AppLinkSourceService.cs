@@ -91,7 +91,6 @@ public sealed class AppLinkSourceService(
         });
     }
 
-    /// <returns>Null for every refusal (unknown, used or expired code, wrong proof, bad key), so a caller learns nothing</returns>
     /// <summary>
     /// The code of a pairing root does on this machine: bound to one app name and to the origin the browser comes back to, with every
     /// section and the sign-in. No route calls it.
@@ -106,7 +105,7 @@ public sealed class AppLinkSourceService(
             return (AppLinkPairingOfferOutcome.InvalidName, null);
         }
 
-        var origin = AppLinkReturnOrigin.Normalize(returnOrigin);
+        var origin = AppLinkReturnOrigin.Normalize(returnOrigin, options.Value.Hosting.IsServer);
         var listener = AppLinkReturnOrigin.Listener(origin);
         if (origin is null || listener == AppLinkReturnOrigin.Listener(OriginOf(options.Value.AppLink.SourceAddress))
             || listener == AppLinkReturnOrigin.Listener(options.Value.Hosting.NormalizedPublicOrigin))
@@ -161,6 +160,7 @@ public sealed class AppLinkSourceService(
         CreatedUtc = now,
     };
 
+    /// <returns>Null for every refusal (unknown, used or expired code, wrong proof, bad key), so a caller learns nothing</returns>
     public async Task<AppLinkExchangeOutcome?> ExchangeAsync(
         AppLinkExchangeRequest request, bool fromThisServer, CancellationToken cancellationToken)
     {
@@ -184,6 +184,13 @@ public sealed class AppLinkSourceService(
                 secret, request.CodeHash, request.AppName, clientKey, Base64Url.DecodeFromChars(request.Proof)))
         {
             return null;
+        }
+
+        // Only after the proof: whoever holds the code may learn that the origin differs.
+        if (client.PairedByRoot && !string.Equals(
+                AppLinkReturnOrigin.Normalize(request.ReturnOrigin), client.ReturnOrigin, StringComparison.Ordinal))
+        {
+            return new AppLinkExchangeOutcome(null, client.Id, appName);
         }
 
         using var keyPair = AppLinkCrypto.CreateKeyPair();
@@ -221,11 +228,6 @@ public sealed class AppLinkSourceService(
             client.Id, appName);
     }
 
-    /// <summary>The sealed answer of the AI providers section for an authenticated link, active or revoked.</summary>
-    /// <param name="linkId">The link of the presented token</param>
-    /// <param name="requestNumber">The fresh number of this request</param>
-    /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
-    /// <returns>No answer when the link is gone or its key cannot be opened</returns>
     // Pair again: the app holds one link, so no second token of an earlier one stays alive.
     private async Task RevokeEarlierPairingsAsync(AppLinkClient paired, DateTime now, CancellationToken cancellationToken)
     {
@@ -240,6 +242,11 @@ public sealed class AppLinkSourceService(
         }
     }
 
+    /// <summary>The sealed answer of the AI providers section for an authenticated link, active or revoked.</summary>
+    /// <param name="linkId">The link of the presented token</param>
+    /// <param name="requestNumber">The fresh number of this request</param>
+    /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
+    /// <returns>No answer when the link is gone or its key cannot be opened</returns>
     public Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
         Guid linkId, byte[] requestNumber, string? contentTag, string? sameMachineId, CancellationToken cancellationToken) =>
         AnswerAsync(

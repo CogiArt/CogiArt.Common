@@ -35,6 +35,7 @@
   "auth.log.intro": "Accessi e modifiche all’accesso, i più recenti per primi. Voci che non conosci? Cambia la tua password.",
   "auth.log.kind.action-confirmed": "Modifica confermata",
   "auth.log.kind.address-locked": "Indirizzo bloccato",
+  "auth.log.kind.ai-address-changed": "Indirizzo IA modificato",
   "auth.log.kind.ai-setting-changed": "Impostazione IA modificata",
   "auth.log.kind.app-connected": "App collegata",
   "auth.log.kind.cloud-consent": "Servizio cloud accettato",
