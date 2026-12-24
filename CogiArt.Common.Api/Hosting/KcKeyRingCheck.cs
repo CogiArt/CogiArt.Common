@@ -131,7 +131,7 @@ public static class KcKeyRingCheck
     /// The write part: protects a random probe with the app's key ring and reads it back (purpose <see cref="RoundTripPurpose"/>;
     /// creates a key when the ring has no usable one), then reads the stored keys afresh: the key manager keeps the keys it created
     /// or read in memory, so only that second read shows a key the next start could not decrypt. Run it only after
-    /// <see cref="ReadStoredKeys"/> found no problem, so a start that is refused for the stored keys writes nothing.
+    /// <see cref="ReadStoredKeys"/> found no problem (the start also waits for its other checks), so a refused start writes nothing.
     /// </summary>
     /// <param name="services">The app's services (Data Protection provider, key management options, decryptor dependencies)</param>
     /// <param name="now">The current time; decides which keys have expired</param>

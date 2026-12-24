@@ -19,7 +19,8 @@ namespace CogiArt.Common.Api.Hosting;
 /// The start check of the hosting area. It runs in <see cref="StartingAsync"/>, before any hosted service starts and so before Kestrel
 /// binds a port, and also on a headless host without a request pipeline. The server mode stops the start with an
 /// <see cref="InvalidOperationException"/> that names every problem (<see cref="KcHostingConfigurationCheck"/>, <see cref="KcKeyRingCheck"/>,
-/// <see cref="KcDataPathCheck"/>, the resolved host filter of both modes, the app's own forwarded-headers options in the server mode; the app's folders are its content root and the folder of its binaries); the local mode stops it
+/// <see cref="KcDataPathCheck"/>, the resolved host filter of both modes, the app's own forwarded-headers options in the server mode; the app's folders are its content root and the folder of its binaries). The key ring is only written to
+/// (<see cref="KcKeyRingCheck.ProbeProblems"/>) when nothing else in this method refuses the start; the local mode stops it
 /// only for a listener beyond this computer without <c>AllowLanAccess</c> or a malformed origin or LAN host entry, and logs the warnings of
 /// <see cref="KcHostingWarnings"/>. The server mode with the LLM area on logs <see cref="KcOutboundAddressGuardOptions.ServerModeUndecidedWarning"/>
 /// while <c>OutboundAddressGuard.Enabled</c> is unset. After the start the local mode compares the bound addresses with this computer (a listener added in
@@ -66,9 +67,9 @@ public sealed class KcHostingStartCheckService(
         }
 
         KcStoredKeyRead? storedKeys = null;
+        var now = services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
         if (hosting.IsServer)
         {
-            var now = services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
             var keyRingProblems = KcKeyRingCheck.FindProblems(
                 hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows());
             if (keyRingProblems.Count > 0)
@@ -78,7 +79,7 @@ public sealed class KcHostingStartCheckService(
             else
             {
                 storedKeys = KcKeyRingCheck.ReadStoredKeys(services, now);
-                problems.AddRange(storedKeys.Problems.Count > 0 ? storedKeys.Problems : KcKeyRingCheck.ProbeProblems(services, now));
+                problems.AddRange(storedKeys.Problems);
             }
 
             problems.AddRange(KcDataPathCheck.FindProblems(hosting, [environment.ContentRootPath, AppContext.BaseDirectory]));
@@ -88,6 +89,11 @@ public sealed class KcHostingStartCheckService(
                     services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value));
                 problems.AddRange(KcUnixSocketCheck.FolderProblems(listeners.UnixSocketPaths, services.GetRequiredService<IKcUnixFileSystem>()));
             }
+        }
+
+        if (hosting.IsServer && problems.Count == 0)
+        {
+            problems.AddRange(KcKeyRingCheck.ProbeProblems(services, now));
         }
 
         if (problems.Count > 0)
