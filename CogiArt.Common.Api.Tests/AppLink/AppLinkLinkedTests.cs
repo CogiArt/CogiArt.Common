@@ -54,6 +54,7 @@ public class AppLinkLinkedTests
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private readonly List<string> _answers = [];
     private readonly RunSqlBeforeSaveInterceptor _ownerInput = new();
+    private readonly SourceSaveInterceptor _linkSave = new();
     private WebApplication _source = null!;
     private WebApplication _app = null!;
     private SwitchableSourceHandler _wire = null!;
@@ -77,7 +78,7 @@ public class AppLinkLinkedTests
             () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
             services: services =>
             {
-                services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_ownerInput));
+                services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_ownerInput, _linkSave));
                 services.AddSingleton(new SignInEventRecorder(_signInLog, _time, NullLogger<SignInEventRecorder>.Instance));
             });
         _linked = _app.GetTestClient();
@@ -1376,6 +1377,26 @@ public class AppLinkLinkedTests
         await using var scope = _app.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>()
             .ReadLocalAsync(AppLinkLocalSections.SpeechCloudConsent, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task A_first_connect_beside_another_first_connect_says_busy()
+    {
+        var code = await CreateCodeAsync();
+        var other = Guid.NewGuid();
+        _linkSave.Before(() => InScopeAsync(async context =>
+        {
+            context.Add(new AppLinkSource { Id = AppLinkSource.SingleId, LinkId = other, SourceAddress = AppLinkSourceHost.SourceAddress });
+            await context.SaveChangesAsync();
+        }));
+
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<AppLinkLinkedService>().ConnectAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkOutcome.Busy);
+        }
+
+        await InScopeAsync(async context => (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).LinkId.ShouldBe(other));
     }
 
     private async Task<string> CreateCodeAsync()

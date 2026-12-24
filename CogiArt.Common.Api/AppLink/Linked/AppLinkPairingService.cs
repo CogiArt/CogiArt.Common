@@ -58,6 +58,12 @@ public sealed class AppLinkPairingService(
             return AppLinkPairingOutcome.NoReturnOrigin;
         }
 
+        // Before the code is used up: the link could not be written.
+        if (await store.HasPendingMigrationsAsync(cancellationToken) || !await store.KnowsAttestationAsync(cancellationToken))
+        {
+            return AppLinkPairingOutcome.NotUpgraded;
+        }
+
         var connected = linked is null
             ? await ConnectAsync(codeText, cancellationToken)
             : await linked.ConnectAsync(codeText, replace: true, cancellationToken);
@@ -130,7 +136,7 @@ public sealed class AppLinkPairingService(
         }
 
         using var lease = await gate.EnterAsync(cancellationToken);
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, pairing: true, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -139,7 +145,7 @@ public sealed class AppLinkPairingService(
 
         var existing = await store.OpenAsync(cancellationToken);
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime);
+        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime, pairedByRoot: true);
         source.State = AppLinkLinkState.Active;
         if (existing is null)
         {
@@ -150,7 +156,7 @@ public sealed class AppLinkPairingService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }

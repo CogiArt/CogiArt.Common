@@ -2481,6 +2481,8 @@ origin stands in). One line joins the two sides:
   then pair again.
 - The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
   server mode a return origin is https.
+- When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
+  the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
 - Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both

@@ -19,7 +19,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public sealed class AppLinkSourceClient(IHttpClientFactory clients)
 {
     public async Task<AppLinkExchangeResult> ExchangeAsync(
-        AppLinkCode code, string appName, string? returnOrigin, CancellationToken cancellationToken)
+        AppLinkCode code, string appName, string? returnOrigin, bool thisMachineOnly, CancellationToken cancellationToken)
     {
         using var keyPair = AppLinkCrypto.CreateKeyPair();
         var clientKey = AppLinkCrypto.ExportPublicKey(keyPair);
@@ -37,6 +37,7 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
                 },
                 options: AppLinkJson.Options),
         };
+        request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, thisMachineOnly);
         var differs = false;
         var (body, problem) = await SendAsync(request, cancellationToken, status => differs = status == HttpStatusCode.Conflict);
         if (body is null)
@@ -73,13 +74,14 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <param name="linkKey">The link key</param>
     /// <param name="contentTag">The tag of the content held, so an unchanged source sends none</param>
     /// <param name="sameMachineId">The file written for this fetch, when the source may run on this computer</param>
+    /// <param name="thisMachineOnly">The link is one root attested: the token never leaves this machine</param>
     /// <param name="cancellationToken">Cancels</param>
     public async Task<AppLinkFetchResult> FetchAsync(
         string address, string token, Guid linkId, byte[] linkKey, string? contentTag, string? sameMachineId,
-        CancellationToken cancellationToken)
+        bool thisMachineOnly, CancellationToken cancellationToken)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
-        using var request = SectionRequest(address, AppLinkRoutes.AiProvidersSection, token, requestNumber, contentTag);
+        using var request = SectionRequest(address, AppLinkRoutes.AiProvidersSection, token, requestNumber, contentTag, thisMachineOnly);
         if (sameMachineId is not null)
         {
             request.Headers.Add(AppLinkRoutes.SameMachineHeader, sameMachineId);
@@ -110,13 +112,14 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <param name="linkKey">The link key</param>
     /// <param name="section">The section of shared settings</param>
     /// <param name="contentTag">The tag of the content held, so an unchanged source sends none</param>
+    /// <param name="thisMachineOnly">The link is one root attested: the token never leaves this machine</param>
     /// <param name="cancellationToken">Cancels</param>
     public async Task<AppLinkSectionFetchResult> FetchSectionAsync(
         string address, string token, Guid linkId, byte[] linkKey, string section, string? contentTag,
-        CancellationToken cancellationToken)
+        bool thisMachineOnly, CancellationToken cancellationToken)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
-        using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag);
+        using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag, thisMachineOnly);
         var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {
@@ -136,12 +139,14 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <summary>Tells the source that this app leaves, within a short time.</summary>
     /// <param name="address">The source's address</param>
     /// <param name="token">The link token, which names the only link the source ends</param>
+    /// <param name="thisMachineOnly">The link is one root attested: the token never leaves this machine</param>
     /// <returns>False when the source did not confirm it (unreachable, refused, too old to know the route)</returns>
-    public async Task<bool> SignOffAsync(string address, string token)
+    public async Task<bool> SignOffAsync(string address, string token, bool thisMachineOnly)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(AppLinkLimits.SignOffTimeoutSeconds));
         using var request = new HttpRequestMessage(HttpMethod.Delete, Url(address, AppLinkRoutes.Link));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, thisMachineOnly);
         try
         {
             using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
@@ -155,11 +160,12 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     }
 
     private static HttpRequestMessage SectionRequest(
-        string address, string route, string token, byte[] requestNumber, string? contentTag)
+        string address, string route, string token, byte[] requestNumber, string? contentTag, bool thisMachineOnly)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, Url(address, route));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add(AppLinkRoutes.RequestNumberHeader, Base64Url.EncodeToString(requestNumber));
+        request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, thisMachineOnly);
         if (contentTag is not null)
         {
             request.Headers.Add(AppLinkRoutes.ContentTagHeader, contentTag);
