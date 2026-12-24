@@ -20,7 +20,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>
 /// The linked side: connect with a code, preview, apply ("use these"), check, adopt (keep chosen copies as own entries and remove
 /// the link), disconnect. A copy is stored in one transaction and never
-/// while a model update runs. Only a sealed <c>revoked</c> of the source deletes keys; every other failure keeps the copy and shows the
+/// while a model update runs. Only a sealed <c>revoked</c> of a source something was taken over from deletes keys; every other failure keeps the copy and shows the
 /// problem.
 /// </summary>
 /// <param name="store">The link row and the provider rows</param>
@@ -564,18 +564,28 @@ public sealed class AppLinkLinkedService(
         }
 
         var local = await store.LoadAsync(tracked: true, cancellationToken);
+        // Read anew after the rows: another process may have taken a provider over since this check began.
+        var tookOver = ReadNotes((await store.ReadAsync(cancellationToken))?.Notes)?.SourceHasShared() ?? false;
+        var kept = new AppLinkNotes();
         foreach (var provider in local.Providers.Where(provider => provider.IsShared))
         {
-            provider.ProtectedApiKey = null;
-            provider.IsEnabled = false;
             provider.IsShared = false;
+            if (tookOver)
+            {
+                provider.ProtectedApiKey = null;
+                provider.IsEnabled = false;
+            }
+            else if (provider.IsEnabled)
+            {
+                kept.KeptUntilShared.Add(provider.ProviderName);
+            }
         }
 
         source.State = AppLinkLinkState.Revoked;
         source.ProtectedToken = null;
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
-        source.Notes = null;
+        source.Notes = kept.KeptUntilShared.Count > 0 ? JsonSerializer.Serialize(kept, AppLinkJson.Options) : null;
         source.Problem = AppLinkProblem.None;
         try
         {
@@ -586,7 +596,9 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        logger.LogWarning("The source revoked the link; the shared keys were deleted");
+        logger.LogWarning(
+            "The source revoked the link; {Outcome}",
+            tookOver ? "the shared keys were deleted" : "nothing was taken over from it, the earlier copies stay as own providers");
         return AppLinkOutcome.NotConnected;
     }
 

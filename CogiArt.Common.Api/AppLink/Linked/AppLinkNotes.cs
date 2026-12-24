@@ -18,8 +18,8 @@ public sealed class AppLinkNotes
     public List<string> OnlyAtSource { get; init; } = [];
 
     /// <summary>
-    /// Names of the earlier copies that stay in use with their keys, because the source has shared no active provider over this
-    /// connection yet. Empty from the first one on.
+    /// Names of the earlier copies that stay in use with their keys, because none of the source's was taken over over this
+    /// connection yet. Empty from the first one on; kept with the notice when such a source ends the connection.
     /// </summary>
     public List<string> KeptUntilShared { get; init; } = [];
 
@@ -47,9 +47,11 @@ public sealed class AppLinkNotes
     public string? DefaultDeclined { get; set; }
 
     /// <summary>
-    /// True once the source shared an active provider over this connection. The notes belong to one connection, every connect empties
-    /// them. What the source shares has an entry, and once it shared something each copy it does not share is entered as
-    /// <see cref="AppLinkEntryKind.Removed"/>, so this stays true after it deleted everything.
+    /// True once a provider of the source was taken over here over this connection; one that is refused or waits for the owner is not.
+    /// The notes belong to one connection, every connect empties them. Null in notes from before this was noted.
     /// </summary>
-    public bool SourceHasShared() => Providers.Any(entry => entry.Kind != AppLinkEntryKind.OnlyHere);
+    public bool? TookOverProvider { get; set; }
+
+    /// <summary>The answer also for older notes: until then every copy the source did not offer was switched off.</summary>
+    public bool SourceHasShared() => TookOverProvider ?? Providers.Any(entry => entry.Kind != AppLinkEntryKind.OnlyHere);
 }

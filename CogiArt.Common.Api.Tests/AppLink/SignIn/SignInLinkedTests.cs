@@ -303,7 +303,7 @@ public sealed class SignInLinkedTests
                 inputIsRedirected: true, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString()));
 
         var said = messages.ToString();
-        foreach (var words in new[] { "has not shared an active AI provider", "noch keinen aktiven KI-Anbieter", "encore partagé aucun fournisseur", "ancora condiviso alcun fornitore" })
+        foreach (var words in new[] { "has not taken over an AI provider", "noch keinen KI-Anbieter", "encore repris aucun fournisseur", "ancora ripreso alcun fornitore" })
         {
             said.Contains(words, StringComparison.Ordinal).ShouldBe(!houseHasOne, said);
         }

@@ -368,6 +368,73 @@ public class AppLinkLinkedTests
         (await StatusAsync()).Resting.ShouldNotBeNull().ShouldHaveSingleItem().ProviderId.ShouldBe("openai");
     }
 
+    [Test]
+    public async Task The_earlier_copies_stay_until_the_owner_lets_the_source_replace_an_own_provider()
+    {
+        await RelinkToEmptySourceAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        await AddOwnAsync("mistral", "own-model");
+        Share("mistral", "sk-test-mistral", "mistral-model");
+
+        var status = await RefreshAsync();
+
+        status.Notes!.Providers.ShouldContain(entry =>
+            entry.ProviderId == "mistral" && entry.Kind == AppLinkEntryKind.AwaitsConfirmation);
+        var waiting = await ProvidersAsync();
+        Unprotect(waiting.Single(provider => provider.ProviderId == "mistral")).ShouldBe(LocalKey);
+        var earlier = waiting.Single(provider => provider.ProviderId == "openai");
+        earlier.IsEnabled.ShouldBeTrue("the earlier copy was switched off before the owner agreed");
+        Unprotect(earlier).ShouldBe(ApiKey);
+
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        var agreed = await ProvidersAsync();
+        Unprotect(agreed.Single(provider => provider.ProviderId == "mistral")).ShouldBe("sk-test-mistral");
+        ShouldBeOff(agreed.Single(provider => provider.ProviderId == "openai"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_disconnection_at_a_source_that_never_shared_a_provider_leaves_the_earlier_copies(bool applied)
+    {
+        var before = await RelinkToEmptySourceAsync();
+        if (applied)
+        {
+            await ApplyAsync((await PreviewAsync()).ContentTag);
+        }
+
+        await RevokeEveryLinkAtSourceAsync();
+
+        (await RefreshAsync()).State.ShouldBe(AppLinkLinkState.Revoked);
+        await ShouldStillWorkAsync(before);
+        (await StatusAsync()).Notes.ShouldNotBeNull().KeptUntilShared.ShouldBe(["openai name"]);
+    }
+
+    [Test]
+    public async Task A_disconnection_at_a_source_that_shared_once_and_was_emptied_deletes_as_before()
+    {
+        await RelinkToEmptySourceAsync();
+        Share("mistral", "sk-test-mistral", "mistral-model");
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        await RevokeEveryLinkAtSourceAsync();
+
+        var status = await RefreshAsync();
+
+        status.State.ShouldBe(AppLinkLinkState.Revoked);
+        status.Notes.ShouldBeNull();
+        (await ProvidersAsync()).ForEach(ShouldBeOff);
+    }
+
+    private async Task RevokeEveryLinkAtSourceAsync()
+    {
+        var list = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        foreach (var client in list.GetProperty("clients").EnumerateArray())
+        {
+            using var revoked = await _sourceOwner.DeleteAsync($"api/app-link/clients/{client.GetProperty("id").GetGuid()}");
+            revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+    }
+
     private async Task<LlmProviderSetting> RelinkToEmptySourceAsync()
     {
         await ConnectAndApplyAsync();

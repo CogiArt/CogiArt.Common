@@ -141,6 +141,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     () => this.status()?.notes.providers.filter((entry) => ATTENTION_KINDS.includes(entry.kind)) ?? [],
   );
 
+  protected readonly keptAfterEnd = computed(() => this.joined(this.status()?.notes.keptUntilShared ?? []));
   protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 

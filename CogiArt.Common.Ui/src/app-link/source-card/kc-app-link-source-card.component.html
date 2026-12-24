@@ -53,7 +53,9 @@
 
     @if (view() === 'connect') {
       @if (status()?.state === 'Revoked') {
-        <div class="alert alert-warning" role="status">{{ 'app-link.source.revoked' | translate: { name: sourceName() } }}</div>
+        <div class="alert alert-warning" role="status">
+          {{ (keptAfterEnd() ? 'app-link.source.revoked-kept' : 'app-link.source.revoked') | translate: { name: sourceName(), names: keptAfterEnd() } }}
+        </div>
       }
       <p class="note">{{ 'app-link.source.intro' | translate }}</p>
       <ng-container *ngTemplateOutlet="connectForm" />
