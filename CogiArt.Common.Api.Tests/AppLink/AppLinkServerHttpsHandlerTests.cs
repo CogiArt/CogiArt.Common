@@ -40,7 +40,7 @@ public class AppLinkServerHttpsHandlerTests
     }
 
     [TestCase(KcHostingMode.Server, HttpStatusCode.Accepted)]
-    [TestCase(KcHostingMode.Local, HttpStatusCode.OK)]
+    [TestCase(KcHostingMode.Local, HttpStatusCode.Accepted)]
     public async Task A_call_of_the_pairing_takes_the_client_that_stays_on_this_machine(KcHostingMode mode, HttpStatusCode answered)
     {
         var options = new CogiArtCommonOptions();

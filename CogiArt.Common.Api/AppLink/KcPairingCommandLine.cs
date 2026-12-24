@@ -130,6 +130,7 @@ public static class KcPairingCommandLine
         {
             AppLinkPairingOutcome.Paired => (SucceededExitCode, "Paired with the house."),
             AppLinkPairingOutcome.NoReturnOrigin => (NotReadyExitCode, "This app has no return origin in its settings (AppLink:ReturnOrigin); nothing was changed."),
+            AppLinkPairingOutcome.NotUpgraded => (NotReadyExitCode, "The database is older than this program: start the app once, then pair. Nothing was changed."),
             AppLinkPairingOutcome.CodeNotValid => (FailedExitCode, "That is no usable pairing code; nothing was changed."),
             AppLinkPairingOutcome.CodeRefused => (FailedExitCode, "The house refused the code: used, lapsed, offered for another app name, or this is not the house's server."),
             AppLinkPairingOutcome.ReturnOriginDiffers => (FailedExitCode, "The house offered this code for another return origin than this app has (AppLink:ReturnOrigin); the earlier connection stays as it is. Offer again with this app's origin."),

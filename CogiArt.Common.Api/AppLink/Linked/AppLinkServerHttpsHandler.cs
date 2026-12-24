@@ -8,7 +8,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
 /// In the server mode every call to the source is https, also to the own machine: any program there can listen on a port, so a
-/// stored http address does not connect. A call of root's pairing and every call of a link root attested as one of this server go
+/// stored http address does not connect. In every mode a call of a pairing, of the sign-in and of a link attested as one of this
+/// machine goes
 /// through a client of their own that dials this machine only (<see cref="AppLinkThisMachineDialer"/>), so no token leaves it and no
 /// connection opened elsewhere is used again.
 /// </summary>
@@ -20,20 +21,18 @@ internal sealed class AppLinkServerHttpsHandler(
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (options.Value.Hosting.IsServer)
+        var target = request.RequestUri;
+        if (options.Value.Hosting.IsServer && target?.Scheme != Uri.UriSchemeHttps)
         {
-            if (request.RequestUri is not { } target || target.Scheme != Uri.UriSchemeHttps)
-            {
-                throw new HttpRequestException("In the server mode the source is reached by https only.");
-            }
+            throw new HttpRequestException("In the server mode the source is reached by https only.");
+        }
 
-            if ((request.Options.TryGetValue(AppLinkRequestOptions.ThisMachineOnly, out var pairing) && pairing)
-                || await IsAttestedAsync(target, cancellationToken))
-            {
-                using var thisServer = new HttpMessageInvoker(
-                    handlers.CreateHandler(AppLinkHttpClientNames.SourceOfThisServer), disposeHandler: false);
-                return await thisServer.SendAsync(request, cancellationToken);
-            }
+        if ((request.Options.TryGetValue(AppLinkRequestOptions.ThisMachineOnly, out var marked) && marked)
+            || (options.Value.Hosting.IsServer && target is not null && await IsAttestedAsync(target, cancellationToken)))
+        {
+            using var thisMachine = new HttpMessageInvoker(
+                handlers.CreateHandler(AppLinkHttpClientNames.SourceOfThisServer), disposeHandler: false);
+            return await thisMachine.SendAsync(request, cancellationToken);
         }
 
         return await base.SendAsync(request, cancellationToken);

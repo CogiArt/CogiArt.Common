@@ -20,4 +20,7 @@ public enum AppLinkPairingOutcome
 
     /// <summary>The house offered the code for another return origin than this app sends; the earlier link stays.</summary>
     ReturnOriginDiffers = 8,
+
+    /// <summary>The database is older than the program: nothing was asked of the house, its code is still open.</summary>
+    NotUpgraded = 9,
 }

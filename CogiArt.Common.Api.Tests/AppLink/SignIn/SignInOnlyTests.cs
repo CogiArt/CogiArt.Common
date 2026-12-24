@@ -149,6 +149,40 @@ public sealed class SignInOnlyTests
         (await HoldsAsync((await SignInAsync()).Id, isDerived: true)).ShouldBeTrue();
     }
 
+    [Test]
+    public async Task Linking_an_app_without_ai_on_an_older_database_leaves_the_code_unused()
+    {
+        string code;
+        await using (var scope = _sourceHost.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(LinkedAppProbe.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        await WithLinkedAsync(async (context, _) => await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id TO same_server_link_id_aside"));
+        try
+        {
+            var messages = new StringWriter();
+            (await KcPairingCommandLine.RunAsync(
+                _linked.App.Services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code)),
+                TextWriter.Null, messages, inputIsRedirected: true, outputIsPipe: false))
+                .ShouldBe(KcPairingCommandLine.NotReadyExitCode, messages.ToString());
+            calls.ShouldBe(0);
+        }
+        finally
+        {
+            await WithLinkedAsync(async (context, _) => await context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task On_a_server_the_sign_in_runs_only_over_a_link_attested_as_same_server(bool attestedForAnotherLink)

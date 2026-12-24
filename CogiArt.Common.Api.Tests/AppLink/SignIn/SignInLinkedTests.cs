@@ -314,6 +314,57 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
+    public async Task On_a_pc_a_link_to_another_machine_is_never_asked_to_sign_in()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        _names.Address = IPAddress.Parse("192.0.2.7");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+        response.IsSuccessStatusCode.ShouldBeFalse();
+        await PairShouldEndAsync(await OfferedCodeAsync("http://127.0.0.1:5100"), AppLinkPairingOutcome.SourceUnreachable);
+
+        calls.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Linking_on_a_database_from_before_the_attested_link_asks_the_house_for_nothing()
+    {
+        var code = await OfferedCodeAsync("http://127.0.0.1:5100");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id TO same_server_link_id_aside"));
+        try
+        {
+            await WithLinkedAsync(async (_, services) =>
+            {
+                var messages = new StringWriter();
+                (await KcPairingCommandLine.RunAsync(
+                    services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code) + "\n"), TextWriter.Null,
+                    messages, inputIsRedirected: true, outputIsPipe: false))
+                    .ShouldBe(KcPairingCommandLine.NotReadyExitCode, messages.ToString());
+            });
+            calls.ShouldBe(0);
+        }
+        finally
+        {
+            await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
+        }
+    }
+
+    [Test]
     public async Task On_a_server_a_code_for_an_http_address_is_not_used()
     {
         await _linked.DisposeAsync();

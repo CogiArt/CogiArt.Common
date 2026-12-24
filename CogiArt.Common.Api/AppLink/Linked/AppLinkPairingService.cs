@@ -58,6 +58,12 @@ public sealed class AppLinkPairingService(
             return AppLinkPairingOutcome.NoReturnOrigin;
         }
 
+        // Before the code is used up: the link could not be written.
+        if (await store.HasPendingMigrationsAsync(cancellationToken) || !await store.KnowsAttestationAsync(cancellationToken))
+        {
+            return AppLinkPairingOutcome.NotUpgraded;
+        }
+
         var connected = linked is null
             ? await ConnectAsync(codeText, cancellationToken)
             : await linked.ConnectAsync(codeText, replace: true, cancellationToken);

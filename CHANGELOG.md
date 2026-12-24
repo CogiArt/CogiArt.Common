@@ -18,6 +18,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested
   link use their own client (`AppLinkHttpClientNames.SourceOfThisServer`): the name is looked up once, every address has to be a
   loopback one and exactly those are dialled. A test host that replaces the primary handler of the source client replaces this one too.
+- **AppLink: pairing and sign-in stay on this computer in every mode.** Also on a PC, root's pairing and every sealed sign-in call
+  dial this machine only, so a link to another computer shares settings and is never a source of the sign-in. `--link-to-house` on a
+  database with pending migrations exits with 4, and the house's code stays open.
 
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
