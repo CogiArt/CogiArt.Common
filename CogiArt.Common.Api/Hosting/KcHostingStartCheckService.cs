@@ -44,6 +44,9 @@ public sealed class KcHostingStartCheckService(
     internal const string PermissionsPolicyMessage =
         "Permissions-Policy sent by the library: {PermissionsPolicy} ({Source}); a Permissions-Policy the app sets on an answer itself wins.";
 
+    internal const string UnreadableExpiredKeysWarning =
+        "The Data Protection key ring holds {KeyCount} expired key(s) that cannot be read with the current protection; what was protected with them cannot be read back.";
+
     private const string NoPermissionsPolicy = "none";
     private const string AutomaticSource = "automatic by the speech area";
     private const string OptionSource = "Hosting.PermissionsPolicy";
@@ -62,13 +65,22 @@ public sealed class KcHostingStartCheckService(
                 hosting, services.GetRequiredService<IOptions<HostFilteringOptions>>().Value.AllowedHosts));
         }
 
+        KcStoredKeyRead? storedKeys = null;
         if (hosting.IsServer)
         {
+            var now = services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
             var keyRingProblems = KcKeyRingCheck.FindProblems(
                 hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows());
-            problems.AddRange(keyRingProblems.Count > 0
-                ? keyRingProblems
-                : KcKeyRingCheck.RoundTripProblems(services, services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow));
+            if (keyRingProblems.Count > 0)
+            {
+                problems.AddRange(keyRingProblems);
+            }
+            else
+            {
+                storedKeys = KcKeyRingCheck.ReadStoredKeys(services, now);
+                problems.AddRange(storedKeys.Problems.Count > 0 ? storedKeys.Problems : KcKeyRingCheck.ProbeProblems(services, now));
+            }
+
             problems.AddRange(KcDataPathCheck.FindProblems(hosting, [environment.ContentRootPath, AppContext.BaseDirectory]));
             if (HasWebServer())
             {
@@ -85,6 +97,11 @@ public sealed class KcHostingStartCheckService(
         }
 
         var logger = loggers.CreateLogger(KcHostingDefaults.LogCategory);
+        if (storedKeys is { UnreadableExpiredKeys: > 0 })
+        {
+            logger.LogWarning(UnreadableExpiredKeysWarning, storedKeys.UnreadableExpiredKeys);
+        }
+
         foreach (var warning in KcHostingWarnings.Find(hosting, allowedHosts))
         {
             logger.LogWarning("{HostingWarning}", warning);
