@@ -1,0 +1,56 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>
+/// The sessions of an app that takes only the sign-in from a source and keeps its own sessions (AppLink.SignInOnlyEnabled).
+/// "Derived" is a session opened through this interface, "own" one the app opened with its own sign-in. The app registers its
+/// implementation before AddCogiArtCommon, asks <see cref="SignInSessionKeeper.HoldsAsync(HttpContext, Guid, bool, CancellationToken)"/>
+/// on every request of every session, own ones too, and calls <see cref="SignInSessionKeeper.SigningOutAsync(HttpContext, Guid?)"/>
+/// when a session signs out.
+///
+/// The rules below are part of the contract; <see cref="SignInAppSessionsContract"/> checks those that can be checked from outside.
+/// 1. A derived session is never fresh and never counts as confirmed with a passkey, whatever its age.
+/// 2. A derived session ends no later than the moment it is given.
+/// 3. When the app limits how many sessions there are, a derived session displaces only derived ones, never an own one.
+/// 4. All derived sessions share one brake for proofs of their own (password, code), apart from the brake of the sign-in itself:
+///    a new derived session gives no new tries.
+/// 5. Nothing here ever changes the app's own credentials.
+/// </summary>
+public interface ISignInAppSessions
+{
+    /// <returns>A value that changes with the owner's credential; null without an owner</returns>
+    Task<string?> OwnerStampAsync(CancellationToken cancellationToken);
+
+    /// <returns>True when the request already carries a valid session, derived or own</returns>
+    Task<bool> HasSessionAsync(HttpContext http);
+
+    /// <summary>Stores a derived session, unless the owner's stamp is no longer <paramref name="ownerStamp"/>.</summary>
+    /// <returns>The session's secret; null when it was not stored</returns>
+    Task<string?> AddDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp);
+
+    /// <summary>Hands the stored session's secret to the browser and logs the sign-in.</summary>
+    Task SignInDerivedAsync(HttpContext http, Guid sessionId, string secret);
+
+    Task<bool> IsActiveAsync(Guid sessionId);
+
+    /// <summary>Ends one derived session.</summary>
+    Task RevokeDerivedAsync(Guid sessionId);
+
+    /// <summary>Ends the derived sessions opened up to that moment. Never an own one.</summary>
+    Task EndDerivedOpenedUntilAsync(DateTime untilUtc);
+
+    /// <summary>
+    /// The owner signed out everywhere at the source: ends the own sessions opened up to that moment and writes it to the sign-in log.
+    /// The library calls this at most once a day.
+    /// </summary>
+    Task EndOwnOpenedUntilAsync(DateTime untilUtc);
+
+    /// <summary>
+    /// The owner signed out everywhere at the source again within a day: the own sessions stay open. The app writes it to its log and
+    /// says it to the owner.
+    /// </summary>
+    Task OwnSessionsKeptAsync(DateTime signalUtc);
+}

@@ -87,6 +87,11 @@ public static class CogiArtCommonModelBuilderExtensions
             SignInLinkedModelConfiguration.Apply(modelBuilder);
         }
 
+        if (areas.HasFlag(CogiArtCommonAreas.SignInOnly))
+        {
+            SignInOnlyModelConfiguration.Apply(modelBuilder);
+        }
+
         if (areas.HasFlag(CogiArtCommonAreas.Profile))
         {
             ProfileModelConfiguration.Apply(modelBuilder);

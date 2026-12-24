@@ -15,6 +15,11 @@ internal static class AppLinkLinkedModelConfiguration
             entity.HasKey(section => section.Section);
             entity.Property(section => section.State).HasConversion<string>().HasMaxLength(AppLinkLimits.StateLength);
         });
+        ApplyLink(modelBuilder);
+    }
+
+    internal static void ApplyLink(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<AppLinkSource>(entity =>
         {
             entity.ToTable(AppLinkTables.Source);

@@ -2,6 +2,8 @@
 
 using CogiArt.Common.Api.AppLink.Protocol;
 
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
+
 namespace CogiArt.Common.Api.AppLink;
 
 /// <summary>
@@ -35,6 +37,15 @@ public sealed class KcAppLinkOptions
     public const string BothRolesMessage =
         "An app is the source or linked, never both: switch off AppLink.SourceEnabled or AppLink.LinkedEnabled.";
 
+    public const string SignInOnlyWithLinkedMessage =
+        "AppLink.SignInOnlyEnabled and LinkedEnabled exclude each other: the linked side holds the sign-in already.";
+
+    public const string SignInOnlyWithoutSessionsMessage =
+        "AppLink.SignInOnlyEnabled needs the app's ISignInAppSessions; register it before AddCogiArtCommon.";
+
+    public const string SignInOnlyNotEnabledMessage =
+        "The sign-in-only side is off: set options.AppLink.SignInOnlyEnabled = true in the AddCogiArtCommon callback.";
+
     public const string MissingEventsMessage =
         "The AppLink source needs the app's IAppLinkEvents, which alarms the owner when an app connects; register it before AddCogiArtCommon.";
 
@@ -56,6 +67,12 @@ public sealed class KcAppLinkOptions
 
     /// <summary>This app can be linked to a source and pull its AI providers.</summary>
     public bool LinkedEnabled { get; set; }
+
+    /// <summary>
+    /// This app takes nothing but the sign-in from a source and keeps its own sessions (<see cref="ISignInAppSessions"/>). It may be
+    /// a source itself, and it counts neither as connected nor as linked for the settings.
+    /// </summary>
+    public bool SignInOnlyEnabled { get; set; }
 
     /// <summary>The Data Protection purpose of the link's secrets (code secret, link key, token).</summary>
     public string SecretPurpose { get; set; } = string.Empty;

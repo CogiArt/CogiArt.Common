@@ -9,6 +9,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and
   says of a stored http connection that its address has to change to https.
 - **Server setup:** a line of `/etc/hosts` with a comment glued to a listed name leaves the unit's file too.
+- **Sign-in only (`AppLink.SignInOnlyEnabled`, `CogiArtCommonAreas.SignInOnly`).** For an app with sessions of its own that takes
+  nothing but the sign-in; it may be a source itself. The app registers `ISignInAppSessions` before `AddCogiArtCommon`, maps
+  `MapCogiArtCommonSignInOnly`, calls `SignInSessionKeeper.HoldsAsync` on every request of every session, adds a migration for the
+  new tables, and runs `SignInAppSessionsContract.CheckAsync` in its own tests. It does not connect by itself (no pairing yet).
+  Apps with `LinkedEnabled` change nothing and need no migration.
 - **AppLink: the consent for the shared settings names what is shared.** The tick of a new code lists only the parts this app offers
   (name and picture only with a profile), says that the word list may contain names of people, mentions cloud services only with
   speech input and is missing when there is nothing to share. It stays preselected.

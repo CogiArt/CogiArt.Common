@@ -1,0 +1,121 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
+
+/// <summary>An app with sessions of its own, in memory; the switches break one rule of the contract each.</summary>
+internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHarness
+{
+    private const string Stamp = "stamp-1";
+    private const string Secret = "secret";
+    private const int ProofTries = 5;
+
+    private int _derivedFailures;
+    private readonly Dictionary<Guid, int> _failuresBySession = [];
+
+    internal List<FakeAppSession> Rows { get; } = [];
+
+    internal List<DateTime> Kept { get; } = [];
+
+    internal List<DateTime> OwnEnds { get; } = [];
+
+    internal DateTime Now { get; set; } = DateTime.UtcNow;
+
+    internal bool DerivedAreFresh { get; set; }
+
+    internal bool DisplacesOwn { get; set; }
+
+    internal bool BrakesPerSession { get; set; }
+
+    internal bool DerivedEndingEndsOwn { get; set; }
+
+    public ISignInAppSessions Sessions => this;
+
+    public int SessionLimit => 4;
+
+    public HttpContext NewRequest() => new DefaultHttpContext();
+
+    public Task<Guid> OpenOwnAsync()
+    {
+        var row = new FakeAppSession(Guid.NewGuid(), false, Now, DateTime.MaxValue);
+        Rows.Add(row);
+        return Task.FromResult(row.Id);
+    }
+
+    public Task<bool> IsFreshAsync(Guid sessionId) => Task.FromResult(DerivedAreFresh);
+
+    public Task<bool> WrongProofIsCheckedAsync(Guid sessionId)
+    {
+        var failures = BrakesPerSession ? _failuresBySession.GetValueOrDefault(sessionId) : _derivedFailures;
+        if (failures >= ProofTries)
+        {
+            return Task.FromResult(false);
+        }
+
+        _derivedFailures++;
+        _failuresBySession[sessionId] = failures + 1;
+        return Task.FromResult(true);
+    }
+
+    public Task<string?> OwnerStampAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(Stamp);
+
+    public Task<bool> HasSessionAsync(HttpContext http) => Task.FromResult(false);
+
+    public Task<string?> AddDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp)
+    {
+        if (ownerStamp != Stamp)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        var active = Rows.Where(row => Active(row)).ToList();
+        if (active.Count >= SessionLimit)
+        {
+            var displaced = active.FirstOrDefault(row => row.Derived || DisplacesOwn);
+            if (displaced is null)
+            {
+                return Task.FromResult<string?>(null);
+            }
+
+            displaced.Ended = true;
+        }
+
+        Rows.Add(new FakeAppSession(sessionId, true, Now, endsAtLatestUtc));
+        return Task.FromResult<string?>(Secret);
+    }
+
+    public Task SignInDerivedAsync(HttpContext http, Guid sessionId, string secret) => Task.CompletedTask;
+
+    public Task<bool> IsActiveAsync(Guid sessionId) => Task.FromResult(Rows.Any(row => row.Id == sessionId && Active(row)));
+
+    public Task RevokeDerivedAsync(Guid sessionId) => End(row => row.Id == sessionId && row.Derived);
+
+    public Task EndDerivedOpenedUntilAsync(DateTime untilUtc) =>
+        End(row => (row.Derived || DerivedEndingEndsOwn) && row.OpenedUtc <= untilUtc);
+
+    public Task EndOwnOpenedUntilAsync(DateTime untilUtc)
+    {
+        OwnEnds.Add(untilUtc);
+        return End(row => !row.Derived && row.OpenedUtc <= untilUtc);
+    }
+
+    public Task OwnSessionsKeptAsync(DateTime signalUtc)
+    {
+        Kept.Add(signalUtc);
+        return Task.CompletedTask;
+    }
+
+    private bool Active(FakeAppSession row) => !row.Ended && Now < row.EndsUtc;
+
+    private Task End(Func<FakeAppSession, bool> which)
+    {
+        foreach (var row in Rows.Where(which))
+        {
+            row.Ended = true;
+        }
+
+        return Task.CompletedTask;
+    }
+}

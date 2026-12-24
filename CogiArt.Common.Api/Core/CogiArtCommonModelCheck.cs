@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -81,6 +82,14 @@ public static class CogiArtCommonModelCheck
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.McpClient, or switch the McpClient area on with options.McpClient.Enabled = true " +
         "in the AddCogiArtCommon callback.";
 
+    public const string SignInOnlyWithoutTablesMessage =
+        "The sign-in-only side is on (CogiArtCommonOptions.AppLink.SignInOnlyEnabled = true) but the app's model lacks its tables: " +
+        "pass CogiArtCommonAreas.SignInOnly to ApplyCogiArtCommonConfigurations, or leave it off.";
+
+    public const string SignInOnlyTablesWithoutAreaMessage =
+        "The sign-in-only side is off (CogiArtCommonOptions.AppLink.SignInOnlyEnabled = false) but the app's model has its tables: " +
+        "call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.SignInOnly, or switch it on in the AddCogiArtCommon callback.";
+
     public const string AppLinkSourceWithoutTablesMessage =
         "The AppLink source is on (CogiArtCommonOptions.AppLink.SourceEnabled = true) but the app's model has no table of connected apps: " +
         "pass CogiArtCommonAreas.AppLinkSource to ApplyCogiArtCommonConfigurations, or leave the source off.";
@@ -108,6 +117,7 @@ public static class CogiArtCommonModelCheck
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
 
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
+    private static readonly Type[] SignInOnlyEntities = [typeof(AppLinkSource), typeof(SignInDerivedSession), typeof(SignInOwnSignOutState)];
 
     private static readonly Type[] AppLinkSourceEntities = [typeof(AppLinkClient)];
 
@@ -139,7 +149,7 @@ public static class CogiArtCommonModelCheck
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
         bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
-        bool profileEnabled = false)
+        bool profileEnabled = false, bool signInOnlyEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -150,8 +160,21 @@ public static class CogiArtCommonModelCheck
         AddMismatch(mismatches, model, McpClientEntities, mcpClientEnabled, McpClientWithoutTablesMessage, McpClientTablesWithoutAreaMessage);
         AddMismatch(
             mismatches, model, AppLinkSourceEntities, appLinkSourceEnabled, AppLinkSourceWithoutTablesMessage, AppLinkSourceTablesWithoutAreaMessage);
-        AddMismatch(
-            mismatches, model, AppLinkLinkedEntities, appLinkLinkedEnabled, AppLinkLinkedWithoutTablesMessage, AppLinkLinkedTablesWithoutAreaMessage);
+        if (!signInOnlyEnabled)
+        {
+            AddMismatch(
+                mismatches, model, AppLinkLinkedEntities, appLinkLinkedEnabled, AppLinkLinkedWithoutTablesMessage, AppLinkLinkedTablesWithoutAreaMessage);
+        }
+
+        if (signInOnlyEnabled && !SignInOnlyEntities.All(entity => model.FindEntityType(entity) is not null))
+        {
+            mismatches.Add(SignInOnlyWithoutTablesMessage);
+        }
+        else if (!signInOnlyEnabled && model.FindEntityType(typeof(SignInOwnSignOutState)) is not null)
+        {
+            mismatches.Add(SignInOnlyTablesWithoutAreaMessage);
+        }
+
         AddMismatch(mismatches, model, ProfileEntities, profileEnabled, ProfileWithoutTablesMessage, ProfileTablesWithoutAreaMessage);
         return mismatches;
     }

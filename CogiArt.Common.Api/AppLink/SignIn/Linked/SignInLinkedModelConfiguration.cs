@@ -8,7 +8,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <summary>Maps the linked side's tables; needs the Auth tables. A derived mark goes with its session row.</summary>
 internal static class SignInLinkedModelConfiguration
 {
-    internal static void Apply(ModelBuilder modelBuilder)
+    internal static void Apply(ModelBuilder modelBuilder, bool librarySessions = true)
     {
         modelBuilder.Entity<SignInDerivedSession>(entity =>
         {
@@ -16,8 +16,11 @@ internal static class SignInLinkedModelConfiguration
             entity.HasKey(row => row.SessionId);
             entity.Property(row => row.SessionId).ValueGeneratedNever();
             entity.Property(row => row.Kind).HasConversion<string>().HasMaxLength(SignInKinds.MaxLength);
-            entity.HasOne<OwnerSession>().WithOne().HasForeignKey<SignInDerivedSession>(row => row.SessionId)
-                .OnDelete(DeleteBehavior.Cascade);
+            if (librarySessions)
+            {
+                entity.HasOne<OwnerSession>().WithOne().HasForeignKey<SignInDerivedSession>(row => row.SessionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            }
         });
         modelBuilder.Entity<SignInLinkMark>(entity =>
         {
