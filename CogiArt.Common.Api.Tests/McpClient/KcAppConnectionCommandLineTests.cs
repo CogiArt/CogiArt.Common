@@ -565,6 +565,51 @@ public class KcAppConnectionCommandLineTests
         _output.ShouldStartWith("state=own id=- ");
     }
 
+    [TestCase(true, null, false)]
+    [TestCase(true, true, false)]
+    [TestCase(true, false, false)]
+    [TestCase(false, null, true)]
+    [TestCase(false, false, true)]
+    public async Task Only_the_option_switches_passing_on_off_whatever_the_tool_says(bool staysInside, bool? openWorldHint, bool reachesOutside)
+    {
+        await using var services = StaysInsideServices(staysInside);
+        var tool = McpPeerHost.ReadTool("Lists.");
+        tool.Annotations = new ModelContextProtocol.Protocol.ToolAnnotations { ReadOnlyHint = true, OpenWorldHint = openWorldHint };
+        _peer.Tools = [tool];
+
+        (await PairAsync(services, First)).ShouldBe(0, _error);
+
+        (await RowsAsync()).Single().ReachesOutside.ShouldBe(reachesOutside);
+        await using var context = TestDatabase.CreateMcpClientContext();
+        (await context.Set<McpClientCall>().CountAsync(row => row.Kind == McpClientAuditKind.OutwardSwitchedOff)).ShouldBe(reachesOutside ? 0 : 1);
+    }
+
+    [Test]
+    public async Task Pairing_again_leaves_the_switch_for_passing_on_as_the_owner_set_it()
+    {
+        await using var services = StaysInsideServices(true);
+        await PairAsync(services, First);
+        await Connections.UpdateAsync((await RowsAsync()).Single().Id, "Peer app", true, reachesOutside: true);
+
+        (await PairAsync(services, First)).ShouldBe(0, _error);
+
+        (await RowsAsync()).Single().ReachesOutside.ShouldBe(true);
+    }
+
+    private ServiceProvider StaysInsideServices(bool staysInside) => McpClientServices.Build(
+        _time,
+        options => options.AppPartners =
+            [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName], staysInside)]);
+
+    private async Task<int> PairAsync(IServiceProvider services, string secret)
+    {
+        using var error = new StringWriter();
+        var exit = await KcAppConnectionCommandLine.RunAsync(
+            services, ["--app-connection", "pair", App, _peer.BaseUrl], new StringReader(Line(secret)), TextWriter.Null, error, inputIsRedirected: true);
+        _error = error.ToString();
+        return exit;
+    }
+
     [Test]
     public async Task A_changed_tool_is_shown_and_accepted_only_with_the_fingerprint_shown_and_asks()
     {

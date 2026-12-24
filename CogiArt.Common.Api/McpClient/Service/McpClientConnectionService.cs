@@ -46,10 +46,11 @@ public sealed class McpClientConnectionService(
     /// <summary>
     /// The setup's way: adds the connection tied to the other app's token, or gives the one a setup made its new secret and, when it
     /// moved, its new address. Answers KeyTaken for a connection the owner made or changed, and ConsentNeeded while the owner's no stands,
-    /// unless <paramref name="again"/> says that the user gave a new yes.
+    /// unless <paramref name="again"/> says that the user gave a new yes. Only for a connection it adds, <paramref name="staysInside"/>
+    /// switches "can pass things on" off.
     /// </summary>
     internal async Task<McpClientConnectionResult> SetUpAsync(
-        string key, string name, string baseUrl, McpTokenRenewal secret, bool again, CancellationToken cancellationToken)
+        string key, string name, string baseUrl, McpTokenRenewal secret, bool staysInside, bool again, CancellationToken cancellationToken)
     {
         var stored = (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == key);
         if (stored is { SetupTokenId: null })
@@ -64,7 +65,7 @@ public sealed class McpClientConnectionService(
 
         if (stored is null)
         {
-            return await AddAsync(key, name, baseUrl, secret.Token, null, secret.ExpiresUtc, secret.Id);
+            return await AddAsync(key, name, baseUrl, secret.Token, staysInside ? false : null, secret.ExpiresUtc, secret.Id);
         }
 
         if (AddressOutcome(baseUrl, out var normalized) is { } refused)
@@ -252,6 +253,7 @@ public sealed class McpClientConnectionService(
         {
             await ForgetRefusalAsync(connection.Key);
         }
+
         repository.AddAudit(Audit(McpClientAuditKind.TokenReplaced, connection));
         await repository.SaveAsync();
         return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));

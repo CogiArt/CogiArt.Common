@@ -10,4 +10,6 @@ namespace CogiArt.Common.Api.McpClient;
 /// <param name="Name">The connection's name in the owner's list</param>
 /// <param name="ServerName">The name its MCP server gives (<c>Mcp.ServerName</c> there); another server's tools are never accepted by the setup</param>
 /// <param name="Tools">The tools the setup sets to "ask", by their exact names; at least one</param>
-public sealed record KcMcpClientAppPartner(string App, string Name, string ServerName, IReadOnlyList<string> Tools);
+/// <param name="StaysInside">True when the program knows that the other app passes nothing on, to the internet or to other people: the first
+/// pairing then switches "can pass things on" off. What the other app says about its tools never decides this.</param>
+public sealed record KcMcpClientAppPartner(string App, string Name, string ServerName, IReadOnlyList<string> Tools, bool StaysInside = false);

@@ -30,7 +30,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the other app's server name and the
   fixed tool list and `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status|changes|accept|separate-all`), the receiving end of
   `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
-  else the start stops. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
+  else the start stops. `StaysInside` on a partner starts its connection with "can pass things on" off. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
   deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,
   `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
 - **Going back to an older version after apps were connected:** go back only to a version that has these columns and tables. An older one

@@ -45,7 +45,7 @@ public sealed class McpClientSetupService(
             return new(McpClientSetupOutcome.UnknownApp);
         }
 
-        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, again, cancellationToken);
+        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, partner.StaysInside, again, cancellationToken);
         if (stored.Outcome != McpClientConnectionOutcome.Saved)
         {
             return stored.Outcome switch

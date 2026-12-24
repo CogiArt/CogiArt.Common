@@ -2401,6 +2401,9 @@ the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines bel
   apps of the same installation may be an exception.
 - Pairing again changes the secret and keeps name, switches and tool decisions. At a new address "allowed" becomes "ask", a tool the owner
   switched off and a changed tool stay off, and "can pass things on" is on again.
+- `StaysInside: true` on a partner switches "can pass things on" off when the setup adds the connection, with a row `OutwardSwitchedOff` in
+  the call log. Set it only for an app that passes nothing on. The tools' own hints never decide it, pairing again at the same address
+  leaves the switch as the owner set it, and a new address switches it on.
 - A connection the owner made, or whose token or address the owner changed, is left alone.
 - **A deleted connection is a no.** Deleting it, the owner reset and `separate-all` leave a row in `mcp_client_app_refusal`; `pair` then
   stores nothing (exit code 7) until it gets `--again` as its last argument. Set that only after a new yes. Connecting by hand ends the no too.
