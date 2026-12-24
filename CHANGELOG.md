@@ -18,6 +18,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   for an app that implements `IMcpTokenRepository` itself: `OfferRenewalAsync` and `TakeOverRenewalAsync` are new,
   `FindActiveByHashAsync` also finds a renewed secret that waits, a revocation drops that secret, and the cleanup spares rows with
   `issued_for`.
+- **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
+  option `Mcp.AppPartners`; without partners nothing changes. The owner reset now keeps a row issued for another app and revokes it.
+  Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync` and `DenyAppAsync` are new.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
   `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list

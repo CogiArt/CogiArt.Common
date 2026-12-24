@@ -16,6 +16,17 @@ public interface IMcpTokenRepository
     /// takes it over with <see cref="TakeOverRenewalAsync"/> before it signs anyone in).</summary>
     Task<McpAccessToken?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);
 
+    /// <summary>The row issued for the app in any state; null when there is none.</summary>
+    Task<McpAccessToken?> FindIssuedForAsync(string issuedFor, CancellationToken cancellationToken);
+
+    /// <summary>Stores a token for another app, one step under a table lock: adds it when the app has no row; fills an expired row of the
+    /// same owner and scope anew and keeps its id; replaces a revoked row, or an expired one with another owner or scope, only with
+    /// <paramref name="again"/>; leaves an active row alone.</summary>
+    Task<McpAppTokenIssue> IssueForAppAsync(McpAccessToken token, bool again, int maxActive, DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>Revokes the app's row; without one, adds <paramref name="revoked"/> as the lasting no. One step under a table lock.</summary>
+    Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken);
+
     /// <summary>Puts a renewed secret beside the current one of an active token issued for <paramref name="issuedFor"/> with exactly this scope; one that still
     /// waits is replaced. False when no such token is active; nothing is changed then.</summary>
     Task<bool> OfferRenewalAsync(

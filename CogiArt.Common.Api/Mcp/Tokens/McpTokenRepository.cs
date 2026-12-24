@@ -24,15 +24,77 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
             return false;
         }
 
-        context.Set<McpAccessToken>().Add(token);
-        await context.SaveChangesAsync(cancellationToken);
+        await AddAsync(token, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        context.Entry(token).State = EntityState.Detached;
         return true;
     }
 
     public Task<McpAccessToken?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
         FindActiveAsync(tokenHash, nowUtc, nowUtc - McpAccessToken.RenewalWindow, cancellationToken);
+
+    public Task<McpAccessToken?> FindIssuedForAsync(string issuedFor, CancellationToken cancellationToken) =>
+        Tokens().FirstOrDefaultAsync(token => token.IssuedFor == issuedFor, cancellationToken);
+
+    public async Task<McpAppTokenIssue> IssueForAppAsync(
+        McpAccessToken token, bool again, int maxActive, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(McpTables.LockSql, cancellationToken);
+        var stored = await FindIssuedForAsync(token.IssuedFor!, cancellationToken);
+        var state = stored?.StateAt(nowUtc);
+        if (state == McpTokenState.Active)
+        {
+            return new McpAppTokenIssue(McpAppTokenOutcome.AlreadyActive);
+        }
+
+        var refill = state == McpTokenState.Expired && stored!.OwnerId == token.OwnerId && stored.Scope == token.Scope;
+        if (stored is not null && !refill && !again)
+        {
+            return new McpAppTokenIssue(McpAppTokenOutcome.ConsentNeeded);
+        }
+
+        var ownerId = token.OwnerId;
+        if (await Tokens().Where(McpAccessToken.ActiveAt(nowUtc)).CountAsync(other => other.OwnerId == ownerId, cancellationToken) >= maxActive)
+        {
+            return new McpAppTokenIssue(McpAppTokenOutcome.TooManyTokens);
+        }
+
+        if (refill)
+        {
+            await RefillAsync(stored!.Id, token, nowUtc, cancellationToken);
+        }
+        else
+        {
+            if (stored is not null)
+            {
+                var replaced = stored.Id;
+                await context.Set<McpAccessToken>().Where(row => row.Id == replaced).ExecuteDeleteAsync(cancellationToken);
+            }
+
+            await AddAsync(token, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new McpAppTokenIssue(McpAppTokenOutcome.Done, refill ? stored!.Id : token.Id);
+    }
+
+    public async Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(McpTables.LockSql, cancellationToken);
+        var app = revoked.IssuedFor;
+        var rows = context.Set<McpAccessToken>().Where(token => token.IssuedFor == app);
+        if (await rows.AnyAsync(cancellationToken))
+        {
+            await RevokeAsync(rows, revoked.RevokedUtc!.Value, cancellationToken);
+        }
+        else
+        {
+            await AddAsync(revoked, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     public async Task<bool> OfferRenewalAsync(
         Guid id, string issuedFor, string? scope, string renewalHash, string renewalSuffix, DateTime renewalExpiresUtc, DateTime nowUtc,
@@ -98,11 +160,35 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
             .Where(token => (token.RevokedUtc != null && token.RevokedUtc < cutoffUtc) || token.ExpiresUtc < cutoffUtc)
             .ExecuteDeleteAsync(cancellationToken);
 
+    private async Task AddAsync(McpAccessToken token, CancellationToken cancellationToken)
+    {
+        context.Set<McpAccessToken>().Add(token);
+        await context.SaveChangesAsync(cancellationToken);
+        context.Entry(token).State = EntityState.Detached;
+    }
+
+    private Task<int> RefillAsync(Guid id, McpAccessToken token, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var (hash, suffix, expiresUtc, label) = (token.TokenHash, token.DisplaySuffix, token.ExpiresUtc, token.Label);
+        return context.Set<McpAccessToken>().Where(stored => stored.Id == id).ExecuteUpdateAsync(
+            setters => setters
+                .SetProperty(stored => stored.TokenHash, hash)
+                .SetProperty(stored => stored.DisplaySuffix, suffix)
+                .SetProperty(stored => stored.ExpiresUtc, expiresUtc)
+                .SetProperty(stored => stored.Label, label)
+                .SetProperty(stored => stored.RenewedUtc, nowUtc)
+                .SetProperty(stored => stored.RenewalHash, (string?)null)
+                .SetProperty(stored => stored.RenewalSuffix, (string?)null)
+                .SetProperty(stored => stored.RenewalExpiresUtc, (DateTime?)null)
+                .SetProperty(stored => stored.RenewalSetUtc, (DateTime?)null),
+            cancellationToken);
+    }
+
     private Task<McpAccessToken?> FindActiveAsync(string hash, DateTime nowUtc, DateTime lapsedUtc, CancellationToken cancellationToken) =>
         Tokens().Where(McpAccessToken.ActiveAt(nowUtc))
             .FirstOrDefaultAsync(token => token.TokenHash == hash || (token.RenewalHash == hash && token.RenewalSetUtc > lapsedUtc), cancellationToken);
 
-    private static Task<int> RevokeAsync(IQueryable<McpAccessToken> chosen, DateTime revokedUtc, CancellationToken cancellationToken) =>
+    internal static Task<int> RevokeAsync(IQueryable<McpAccessToken> chosen, DateTime revokedUtc, CancellationToken cancellationToken) =>
         chosen.Where(token => token.RevokedUtc == null)
             .ExecuteUpdateAsync(
                 setters => setters
