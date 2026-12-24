@@ -28,7 +28,8 @@ namespace CogiArt.Common.Api.Core;
 /// the Devices tables only with <see cref="CogiArtCommonAreas.Devices"/>, passed exactly when <c>CogiArtCommonOptions.Devices.Enabled</c> is on;
 /// the McpClient tables only with <see cref="CogiArtCommonAreas.McpClient"/>, passed exactly when <c>CogiArtCommonOptions.McpClient.Enabled</c> is on.
 /// The table of the connected apps only with <see cref="CogiArtCommonAreas.AppLinkSource"/>, passed exactly when <c>CogiArtCommonOptions.AppLink.SourceEnabled</c> is on; the table of the own source only with <see cref="CogiArtCommonAreas.AppLinkLinked"/>,
-/// passed exactly when <c>CogiArtCommonOptions.AppLink.LinkedEnabled</c> is on.
+/// passed exactly when <c>CogiArtCommonOptions.AppLink.LinkedEnabled</c> is on. The table of the owner's notices only with
+/// <see cref="CogiArtCommonAreas.OwnerNotices"/>, passed exactly when <c>CogiArtCommonOptions.OwnerNotices.Enabled</c> is on.
 /// Flags and switches must agree, because the services of an area query its tables and an app without the area needs none of them.
 /// </summary>
 /// <param name="modelBuilder">The app's model builder</param>

@@ -105,7 +105,7 @@
   "auth.notices.connected-to-house": "Diese App wurde mit der gemeinsamen Anmeldung «{{name}}» verbunden.",
   "auth.notices.connected-to-house-act": "Warst du das nicht, hat jemand Zugriff auf den Rechner, auf dem diese App läuft: Trenne die Verbindung und prüfe ihn.",
   "auth.notices.further": "Weitere offene Meldungen: {{count}}, die älteste vom {{time}}.",
-  "auth.notices.house-credentials-changed": "Bei «{{name}}» wurde das Passwort, der Authenticator oder ein Wiederherstellungscode geändert oder überall abgemeldet. Was davon, ist hier nicht bekannt.",
+  "auth.notices.house-credentials-changed": "Bei «{{name}}» wurden Passwort, Authenticator oder Wiederherstellungscodes geändert, oder es wurde überall abgemeldet. Was davon, ist hier nicht bekannt.",
   "auth.notices.house-credentials-changed-act": "Warst du das nicht, trenne diese App von dort und setze die gemeinsame Anmeldung auf ihrem Server zurück.",
   "auth.notices.house-credentials-not-named": "«{{name}}» sagt dieser App nicht mehr, ob sich dort die Zugangsdaten geändert haben.",
   "auth.notices.house-credentials-not-named-act": "Hast du dort keine ältere Version installiert, prüfe die letzten Anmeldungen und ändere dein Passwort.",
