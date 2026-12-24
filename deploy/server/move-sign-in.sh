@@ -67,7 +67,8 @@ read_move() {
     || die "$APP does not tell the state of a move; nothing was changed."
 }
 backup_of() { KC_LOCK_HELD="$1" "/usr/local/sbin/$1-backup" pre-deploy < /dev/null; }
-import_check() { local status=0; owner_of "$HOUSE_APP" --owner-import --check || status=$?; echo "$status"; }
+# The exit code alone: a warning of the house beside it must not count.
+import_check() { local status=0; owner_of "$HOUSE_APP" --owner-import --check > /dev/null || status=$?; echo "$status"; }
 # The word decides, not the exit code.
 house_has() {
   local answer
@@ -93,7 +94,8 @@ ready() {
   [[ "$status" == 0 ]] || die "$HOUSE_APP cannot take a sign-in now (--owner-import --check answered $status); nothing was changed."
 }
 
-# Steps 4 and 4a: what the house says about the number. Returns 1 when the app was opened again.
+# Steps 4 and 4a: what the house says about the number. Returns 1 when the house has not taken it and the app is open again, so a run
+# may begin anew; a house without the account after all ends the run.
 house_holds() { # <why the import failed, or empty>
   local answer status
   answer="$(house_has)"
@@ -104,7 +106,7 @@ house_holds() { # <why the import failed, or empty>
   esac
   # Received alone is not enough: the house may have been reset since.
   status="$(import_check)"
-  [[ "$status" != 0 ]] || { open_again "$HOUSE_APP has no account."; return 1; }
+  [[ "$status" != 0 ]] || { open_again "$HOUSE_APP has no account."; exit 1; }
   [[ "$status" == 6 ]] || stays_closed "$HOUSE_APP cannot say that it has the account (--owner-import --check answered $status)."
 }
 

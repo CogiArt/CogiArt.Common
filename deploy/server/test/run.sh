@@ -741,7 +741,7 @@ cut_at() { # <command in /usr/local/sbin> <its arguments, a pattern> <before|aft
   chmod 0755 "/usr/local/sbin/$1"
 }
 uncut() { mv -f "/usr/local/sbin/$1.real" "/usr/local/sbin/$1"; }
-cut() { # <step> <state and accounts after the cut> <command> <pattern> <before|after> [<file>]
+cut_case() { # <step> <state and accounts after the cut> <command> <pattern> <before|after> [<file>]
   start_afresh
   cut_at "$3" "$4" "$5" "${6:-/}"
   local status=0; move || status=$?
@@ -749,16 +749,16 @@ cut() { # <step> <state and accounts after the cut> <command> <pattern> <before|
   expect "$status" 137 "the cut after step $1"
   expect "$(move_state) $(accounts)" "$2" "cut after step $1"
   one_door "cut after step $1"
+  [[ "$1" != 5 || -f "$root_file" ]] || fail "no file of root after step 5"
   move || { cat "$out/move.log" >&2; fail "the run after the cut after step $1"; }
   moved "the run after the cut after step $1"
 }
-cut 2 "running 0" kcbeta-owner '--move-begin' after
-cut 3 "running 1" kcalpha-owner '--owner-import' after
-cut 4 "running 1" kcalpha-owner '--owner-handover\ *' after
-cut 5 "running 1" kcbeta-owner '--move-commit\ *' before
-[[ -f "$root_file" ]] || fail "no file of root after step 5"
-cut 6 "moved 1" kcbeta-owner '--move-commit\ *' after
-cut 7 "moved 1" kcalpha-backup 'pre-deploy' after "$root_file"
+cut_case 2 "running 0" kcbeta-owner '--move-begin' after
+cut_case 3 "running 1" kcalpha-owner '--owner-import' after
+cut_case 4 "running 1" kcalpha-owner '--owner-handover\ *' after
+cut_case 5 "running 1" kcbeta-owner '--move-commit\ *' before
+cut_case 6 "moved 1" kcbeta-owner '--move-commit\ *' after
+cut_case 7 "moved 1" kcalpha-backup 'pre-deploy' after "$root_file"
 
 step "the house cannot tell: the door stays closed until it can"
 start_afresh
@@ -789,6 +789,16 @@ env_line kcalpha Test__Fail=reset-after-handover
 ! move || fail "moved to a house without an account"
 grep -q 'kcalpha has no account' "$out/move.log" || fail "root is not told that the account is gone"
 not_begun "after a reset at the house"
+env_drop kcalpha Test__Fail
+# The same on a run that finishes an earlier one: it ends there and begins no second move.
+start_afresh
+env_line kcalpha Test__Fail=owner-handover
+! move || fail "went on without an answer"
+env_drop kcalpha Test__Fail
+env_line kcalpha Test__Fail=reset-after-handover
+! move || fail "a second move followed a house without an account"
+! grep -q 'begin the move' "$out/move.log" || fail "a new move began after the house lost the account"
+not_begun "after a reset at the house, on the next run"
 env_drop kcalpha Test__Fail
 start_afresh
 env_line kcalpha Test__Fail=owner-import-late
