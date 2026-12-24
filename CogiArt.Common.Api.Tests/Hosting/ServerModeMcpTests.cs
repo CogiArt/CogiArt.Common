@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.AspNetCore.Hosting;
+using CogiArt.Common.Api.Mcp;
 using System.Net;
 using System.Text;
 using CogiArt.Common.Api.Mcp.Tokens;
@@ -45,6 +47,52 @@ public class ServerModeMcpTests
         (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [TestCase(McpServerAccess.ThisMachine, "127.0.0.1", "/mcp", HttpStatusCode.OK)]
+    [TestCase(McpServerAccess.ThisMachine, "::1", "/mcp", HttpStatusCode.OK)]
+    [TestCase(McpServerAccess.ThisMachine, "::ffff:127.0.0.1", "/mcp", HttpStatusCode.OK)]
+    [TestCase(McpServerAccess.ThisMachine, "203.0.113.5", "/mcp", HttpStatusCode.NotFound)]
+    [TestCase(McpServerAccess.ThisMachine, "10.0.0.5", "/mcp", HttpStatusCode.NotFound)]
+    [TestCase(McpServerAccess.ThisMachine, null, "/mcp", HttpStatusCode.NotFound)]
+    [TestCase(McpServerAccess.ThisMachine, "203.0.113.5", "//MCP/", HttpStatusCode.NotFound)]
+    [TestCase(McpServerAccess.Closed, "127.0.0.1", "/mcp", HttpStatusCode.NotFound)]
+    public async Task The_server_access_of_the_route(McpServerAccess access, string? client, string path, HttpStatusCode expected)
+    {
+        await using var host = await ServerModeHost.StartAsync(mcp: true, mcpOptions: mcp => mcp.ServerAccess = access);
+        var request = McpRequest(await CreateTokenAsync(host), cookie: null, path);
+        if (client is not null)
+        {
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", client);
+        }
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task This_machine_still_needs_a_token()
+    {
+        await using var host = await ServerModeHost.StartAsync(mcp: true, mcpOptions: mcp => mcp.ServerAccess = McpServerAccess.ThisMachine);
+        var request = McpRequest("kc_nonsense", cookie: null);
+        request.Headers.TryAddWithoutValidation("X-Forwarded-For", "127.0.0.1");
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_proxy_elsewhere_is_never_this_machine()
+    {
+        await using var host = await ServerModeHost.StartAsync(
+            mcp: true,
+            mcpOptions: mcp => mcp.ServerAccess = McpServerAccess.ThisMachine,
+            hosting: hosting => hosting.TrustedProxyNetwork = "10.20.0.0/24",
+            configuration: new Dictionary<string, string?> { ["urls"] = "http://10.20.0.1:5080" },
+            services: services => services.AddTransient<IStartupFilter, TestCallerStartupFilter>());
+        var request = McpRequest(await CreateTokenAsync(host), cookie: null);
+        request.Headers.TryAddWithoutValidation(ServerPipelineTests.CallerHeader, "10.20.0.7");
+        request.Headers.TryAddWithoutValidation("X-Forwarded-For", "127.0.0.1");
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     private static async Task<string> CreateTokenAsync(ServerModeHost host)
     {
         await using var scope = host.App.Services.CreateAsyncScope();
@@ -52,9 +100,9 @@ public class ServerModeMcpTests
         return created.Token.ShouldNotBeNull().Token;
     }
 
-    private static HttpRequestMessage McpRequest(string token, string? cookie)
+    private static HttpRequestMessage McpRequest(string token, string? cookie, string path = "/mcp")
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ServerModeHost.PublicOrigin + path))
         {
             Content = new StringContent(ListTools, Encoding.UTF8, "application/json"),
         };

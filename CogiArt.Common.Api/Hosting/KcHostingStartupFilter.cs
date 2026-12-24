@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.HttpsPolicy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
+using CogiArt.Common.Api.Mcp;
+
 namespace CogiArt.Common.Api.Hosting;
 
 /// <summary>
@@ -46,7 +48,25 @@ public sealed class KcHostingStartupFilter(IOptions<CogiArtCommonOptions> option
                 return Task.CompletedTask;
             });
             app.UseHostFiltering();
+            if (KcHostingConfigurationCheck.TrustsUnixSocketProxy(hosting.TrustedProxyNetwork, listeners))
+            {
+                app.Use((context, following) =>
+                {
+                    if (context.Connection.RemoteIpAddress is null)
+                    {
+                        context.Features.Set(KcProxySocketConnection.Instance);
+                    }
+
+                    return following(context);
+                });
+            }
+
             UseForwardedHeaders(app, hosting);
+            var mcp = options.Value.Mcp;
+            if (mcp.Enabled && mcp.ServerAccess != McpServerAccess.AsRouted)
+            {
+                app.UseMiddleware<KcMcpServerAccessMiddleware>(mcp.ServerAccess, mcp.Route);
+            }
             app.Use((context, following) =>
             {
                 if (context.Request.Headers.ContainsKey(ForwardedHeadersDefaults.XForwardedForHeaderName)

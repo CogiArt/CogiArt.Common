@@ -101,6 +101,9 @@ public sealed partial class KcMcpOptions
 
     public string Route { get; set; } = DefaultRoute;
 
+    /// <summary>Who reaches the route in the server mode; see <see cref="McpServerAccess"/>.</summary>
+    public McpServerAccess ServerAccess { get; set; } = McpServerAccess.AsRouted;
+
     public int TokenLifetimeDays { get; set; } = DefaultTokenLifetimeDays;
 
     public int MaxActiveTokensPerOwner { get; set; } = DefaultMaxActiveTokensPerOwner;

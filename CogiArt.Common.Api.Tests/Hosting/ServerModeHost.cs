@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Endpoints;
 using CogiArt.Common.Api.Tests.Api;
 using CogiArt.Common.Api.Tests.Integration;
@@ -58,7 +59,8 @@ internal sealed class ServerModeHost : IAsyncDisposable
         Action<WebApplication>? beforeStart = null,
         bool mcp = false,
         bool keyRingWithoutPrivateKey = false,
-        bool speech = false)
+        bool speech = false,
+        Action<KcMcpOptions>? mcpOptions = null)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"kc-server-host-{Guid.NewGuid():N}");
         var ring = Path.Combine(folder, "keyring");
@@ -107,6 +109,7 @@ internal sealed class ServerModeHost : IAsyncDisposable
                 options.Mcp.Enabled = true;
                 options.Mcp.SingleOwner = true;
                 KcMcpOptionsTests.Valid(options.Mcp);
+                mcpOptions?.Invoke(options.Mcp);
             });
         }
         else if (speech)
