@@ -20,6 +20,7 @@ namespace CogiArt.Common.Api.Tests.Hosting;
 [NonParallelizable]
 public class ServerModeMcpTests
 {
+    private const string Partner = "partner";
     private const string ListTools = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
 
     [SetUp]
@@ -63,6 +64,23 @@ public class ServerModeMcpTests
         {
             request.Headers.TryAddWithoutValidation("X-Forwarded-For", client);
         }
+
+        (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
+    }
+
+    [TestCase(McpServerAccess.Closed, HttpStatusCode.NotFound)]
+    [TestCase(McpServerAccess.ThisMachine, HttpStatusCode.OK)]
+    public async Task A_token_issued_for_a_partner_opens_the_route_only_when_it_is_open_to_this_machine(McpServerAccess access, HttpStatusCode expected)
+    {
+        await using var host = await ServerModeHost.StartAsync(mcp: true, mcpOptions: mcp =>
+        {
+            mcp.ServerAccess = access;
+            mcp.AppPartners = [new KcMcpAppPartner(Partner, "Partner app", mcp.DefaultScope)];
+        });
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var issued = await scope.ServiceProvider.GetRequiredService<McpAppTokenService>().IssueAsync(Partner, again: false, CancellationToken.None);
+        var request = McpRequest(issued.Secret.ShouldNotBeNull().Token, cookie: null);
+        request.Headers.TryAddWithoutValidation("X-Forwarded-For", "127.0.0.1");
 
         (await ServerPipelineTests.PublicClient(host).SendAsync(request)).StatusCode.ShouldBe(expected);
     }
