@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Prepares a Debian/Ubuntu server for one app (README.md). Repeatable: every step looks first and announces what it changes; with
+# --check nothing is changed. It adds what belongs to this app (packages, user, groups, folders, database role and database,
+# settings, certificate, backup key, units, scripts, its own Caddy site) and never touches another app, another database, Docker,
+# a firewall or an existing Caddyfile. It never prints a secret and never overwrites a settings file, key or allowlist.
+#
+# Usage (as root): setup.sh <app.conf> <public-host> [--check] [--restart-caddy]
+
+set -euo pipefail
+umask 022
+
+readonly here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+config="" host="" restart_caddy=0
+for argument in "$@"; do
+  case "$argument" in
+    --check) CHECK=1 ;;
+    --restart-caddy) restart_caddy=1 ;;
+    *) if [[ -z "$config" ]]; then config="$argument"; elif [[ -z "$host" ]]; then host="$argument"; else die "Unknown argument $argument."; fi ;;
+  esac
+done
+[[ -n "$config" && -n "$host" ]] || die "Usage: setup.sh <app.conf> <public-host> [--check] [--restart-caddy]"
+require_root
+load_config "$config"
+[[ "$host" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "'$host' is not a host name."
+config_dir="$(cd "$(dirname "$config")" && pwd)"
+caddyfile=/etc/caddy/Caddyfile
+site="/etc/caddy/sites/$APP.caddy"
+allowlist="/etc/caddy/$APP-allowlist.caddy"
+
+render() {
+  local blocked="" paths="" path
+  for path in $BLOCKED_PATHS; do paths+=" $path $path/*"; done
+  [[ -z "$paths" ]] || blocked="\t@blocked path$paths\n\thandle @blocked {\n\t\trespond 403\n\t}"
+  sed -e "s|@BLOCKED@|$blocked|" -e "s|@EXEC@|$EXEC|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
+    -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
+}
+
+# install_text <target> <mode> <text>: writes a file of this app only when it differs.
+install_text() {
+  if [[ -f "$1" ]] && [[ "$(cat "$1")" == "$3" ]]; then return 0; fi
+  change "write $1" || return 0
+  install -d -m 0755 "$(dirname "$1")"
+  printf '%s\n' "$3" > "$1"
+  chmod "$2" "$1"
+}
+
+folder() {
+  if [[ -d "$1" && "$(stat -c '%U:%G %a' "$1")" == "$2:$3 $4" ]]; then return 0; fi
+  change "folder $1 ($2:$3 $4)" || return 0
+  install -d -o "$2" -g "$3" -m "$4" "$1"
+}
+
+echo "== Packages"
+missing=()
+command -v curl >/dev/null || missing+=(curl)
+command -v openssl >/dev/null || missing+=(openssl)
+command -v age >/dev/null || missing+=(age)
+command -v pg_lsclusters >/dev/null || missing+=(postgresql)
+command -v caddy >/dev/null || missing+=(caddy)
+if [[ "$EXEC" == */dotnet\ * ]] && ! dotnet --list-runtimes 2>/dev/null | grep '^Microsoft.AspNetCore.App 10\.' >/dev/null; then
+  missing+=(aspnetcore-runtime-10.0)
+fi
+for package in $APT_PACKAGES; do
+  dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep 'ok installed' >/dev/null || missing+=("$package")
+done
+
+# Written before the proxy is installed, so the package keeps it; an existing Caddyfile is never changed.
+if [[ ! -e "$caddyfile" ]] && change "write the base $caddyfile (it imports /etc/caddy/sites/*.caddy)"; then
+  install -d -m 0755 /etc/caddy /etc/caddy/sites
+  install -m 0644 "$here/templates/Caddyfile.base" "$caddyfile"
+fi
+
+if ((${#missing[@]})) && change "install packages: ${missing[*]}"; then
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends -o Dpkg::Options::=--force-confold "${missing[@]}" >/dev/null
+fi
+
+echo "== Users and folders"
+if ! id "$APP" >/dev/null 2>&1 && change "system user $APP"; then
+  useradd --system --user-group --home-dir "$DATA" --shell /usr/sbin/nologin "$APP"
+fi
+if ! getent group "$PROXY_GROUP" >/dev/null && change "system group $PROXY_GROUP"; then
+  groupadd --system "$PROXY_GROUP"
+fi
+folder "$BASE" root root 755
+folder "$RELEASES" root root 755
+folder "$CONF_DIR" root root 755
+folder "$BACKUPS" root root 700
+folder "$DATA" "$APP" "$APP" 700
+
+echo "== PostgreSQL"
+if command -v pg_lsclusters >/dev/null; then
+  if ! pg -c 'SELECT 1' >/dev/null 2>&1 && change "start and enable postgresql"; then
+    systemctl enable --now postgresql >/dev/null 2>&1
+    for _ in $(seq 30); do pg -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
+  fi
+  if pg -c 'SELECT 1' >/dev/null 2>&1; then
+    if [[ "$(pg -c "SELECT 1 FROM pg_roles WHERE rolname = '$APP'")" != 1 ]] && change "database role $APP (peer sign-in, no password)"; then
+      pg -c "CREATE ROLE \"$APP\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
+    fi
+    if ! database_exists "$APP"; then
+      if change "database $APP, connect only for its own role"; then create_database "$APP"; fi
+    elif [[ "$(pg -c "SELECT has_database_privilege('public', '$APP', 'CONNECT')")" == t ]] \
+      && change "take the CONNECT right of everybody away from the database $APP"; then
+      pg -c "REVOKE CONNECT ON DATABASE \"$APP\" FROM PUBLIC"
+    fi
+    if [[ "$(pg -c "SELECT 1 FROM pg_roles WHERE rolname = '$APP'")" == 1 ]]; then
+      [[ "$(pg -c "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = '$APP'")" == f ]] \
+        || note "the role $APP has more rights than it needs (not changed)."
+      others="$(pg -c "SELECT string_agg(datname, ' ') FROM pg_database WHERE datallowconn AND datname <> '$APP' AND has_database_privilege('$APP', datname, 'CONNECT')")"
+      [[ -z "$others" ]] || note "the role $APP can also connect to: $others (rights of other databases are not changed)."
+    fi
+    [[ -z "$(pg -c 'SHOW listen_addresses')" ]] || note "PostgreSQL also listens on TCP (not changed)."
+  fi
+else
+  echo "would: database role and database $APP"
+fi
+
+echo "== Settings, certificate, backup key"
+if [[ ! -f "$ENV_FILE" ]] && change "write $ENV_FILE from $ENV_EXAMPLE (check it before the first release)"; then
+  ( umask 027; sed -e "s|<public-host>|$host|g" "$config_dir/$ENV_EXAMPLE" > "$ENV_FILE" )
+  chown "root:$APP" "$ENV_FILE" && chmod 0640 "$ENV_FILE"
+fi
+certificate="$CONF_DIR/keyring-certificate.pfx"
+if [[ "$KEYRING_CERTIFICATE" == yes && ! -e "$certificate" ]] && change "create the key ring certificate $certificate"; then
+  ! grep -q '^Security__KeyRingCertificatePassword=' "$ENV_FILE" || die "$ENV_FILE names a certificate password already."
+  work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+  password="$(openssl rand -hex 32)"
+  openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 7300 -subj "/CN=$APP key ring" \
+    -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
+  PASSWORD="$password" openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/keyring.pfx" \
+    -passout env:PASSWORD -certpbe AES-256-CBC -keypbe AES-256-CBC -macalg sha256
+  install -o root -g "$APP" -m 0640 "$work/keyring.pfx" "$certificate"
+  printf 'Security__KeyRingCertificatePath=%s\nSecurity__KeyRingCertificatePassword=%s\n' "$certificate" "$password" >> "$ENV_FILE"
+  unset password
+  note "keep a copy of $certificate and its password (in $ENV_FILE) outside this server."
+fi
+if [[ ! -s "$CONF_DIR/backup-recipient.txt" ]] && change "create the backup key pair"; then
+  identity="/root/$APP-backup-identity.txt"
+  [[ ! -e "$identity" ]] || die "$identity exists already; move it away first."
+  ( umask 077; age-keygen -o "$identity" 2>/dev/null )
+  age-keygen -y "$identity" > "$CONF_DIR/backup-recipient.txt"
+  chmod 0644 "$CONF_DIR/backup-recipient.txt"
+  note "move the private backup key $identity into your password manager, then remove it: shred -u $identity"
+fi
+install_text "$CONF_DIR/host" 0644 "$host"
+install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
+
+echo "== Scripts and units"
+for script in lib.sh install-release.sh backup.sh restore.sh; do
+  install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
+done
+for command in install-release backup restore; do
+  install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
+exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
+done
+install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
+# The app's own command line with the settings and the user of its service.
+exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
+  -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
+install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"
+install_text "/etc/systemd/system/$APP-backup.service" 0644 "$(render "$here/templates/backup.service")"
+install_text "/etc/systemd/system/$APP-backup.timer" 0644 "$(render "$here/templates/backup.timer")"
+if ((!CHECK)); then
+  systemctl daemon-reload
+fi
+if ! systemctl is-enabled --quiet "$UNIT" 2>/dev/null && change "enable $UNIT (started by the first release)"; then
+  systemctl enable "$UNIT" >/dev/null 2>&1
+fi
+if ! systemctl is-active --quiet "$APP-backup.timer" && change "enable the nightly backup timer"; then
+  systemctl enable --now "$APP-backup.timer" >/dev/null 2>&1
+fi
+
+echo "== Caddy"
+if [[ ! -f "$allowlist" ]] && change "write the empty allowlist $allowlist (every client gets 403)"; then
+  install -d -m 0755 /etc/caddy
+  render "$here/templates/allowlist.caddy" > "$allowlist"
+  chmod 0644 "$allowlist"
+fi
+if [[ -f "$allowlist" ]] && grep -v '^[[:space:]]*#' "$allowlist" | grep -w client_ip >/dev/null; then
+  die "$allowlist uses client_ip, which believes forwarded headers; use remote_ip."
+fi
+previous_site="$(cat "$site" 2>/dev/null || true)"
+install_text "$site" 0644 "$(render "$here/templates/site.caddy")"
+if [[ -f "$caddyfile" ]] && ! grep -E '^[[:space:]]*import[[:space:]]+(/etc/caddy/)?sites/\*(\.caddy)?[[:space:]]*$' "$caddyfile" >/dev/null; then
+  note "$caddyfile does not import the sites folder (not changed). Add this line to serve $APP: import /etc/caddy/sites/*.caddy"
+fi
+if id caddy >/dev/null 2>&1 && ! id -nG caddy | tr ' ' '\n' | grep -x "$PROXY_GROUP" >/dev/null \
+  && change "add the user caddy to $PROXY_GROUP (effective after a restart of Caddy)"; then
+  usermod -aG "$PROXY_GROUP" caddy
+fi
+if ((!CHECK)) && command -v caddy >/dev/null; then
+  if ! caddy validate --config "$caddyfile" --adapter caddyfile >/dev/null 2>&1; then
+    if [[ -n "$previous_site" ]]; then printf '%s\n' "$previous_site" > "$site"; else rm -f "$site"; fi
+    die "Caddy refuses the configuration with the new site; the site is as before and Caddy was not reloaded."
+  fi
+  if ! systemctl is-active --quiet caddy; then
+    change "start and enable caddy" && systemctl enable --now caddy >/dev/null 2>&1
+  elif [[ "$previous_site" != "$(cat "$site")" ]]; then
+    change "reload caddy (configuration validated)" && systemctl reload caddy
+  fi
+  gid="$(getent group "$PROXY_GROUP" | cut -d: -f3)"
+  pid="$(systemctl show -p MainPID --value caddy)"
+  if [[ "$pid" != 0 ]] && ! grep '^Groups:' "/proc/$pid/status" | tr -s '[:space:]' '\n' | grep -x "$gid" >/dev/null; then
+    if ((restart_caddy)); then
+      change "restart caddy for the new group (every site of this server pauses for a moment)" && systemctl restart caddy
+    else
+      note "Caddy does not have the group $PROXY_GROUP yet; run this again with --restart-caddy (every site pauses for a moment)."
+    fi
+  fi
+fi
+
+echo "Done. Next: $APP-install-release <archive.tar.gz>"
