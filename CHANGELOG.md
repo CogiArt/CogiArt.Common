@@ -31,6 +31,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
   use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
+  The page at `from-house` takes the link from there: it says what the link gives and uses it only after a click.
 - **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of
   `CogiArtCommonAreas.SignInOnly`). The table is read on every request, also without `AcceptsEmergencyLink`: raise the version and add
   the migration together. Nothing else changes until the app's `ISignInAppSessions` says `AcceptsEmergencyLink`; all new members

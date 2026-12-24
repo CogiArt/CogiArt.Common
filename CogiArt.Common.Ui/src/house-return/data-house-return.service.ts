@@ -5,6 +5,7 @@
  * never kept or logged.
  * @param attemptId - The attempt the app's server opened
  * @param release - The value that came back in the address
+ * @param value - The value of an emergency link
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -15,6 +16,7 @@ import { KcHouseSource } from './kc-house-source.interface';
 import { KcHouseStart } from './kc-house-start.interface';
 
 const FRESH_START = '/app-link/sign-in/fresh/start';
+const ONCE = '/app-link/sign-in/once';
 
 @Injectable({ providedIn: 'root' })
 export class DataHouseReturnService {
@@ -31,6 +33,11 @@ export class DataHouseReturnService {
 
   freshStart(): Observable<KcHouseStart> {
     return this.http.post<KcHouseStart>(`${this.apiBase}${FRESH_START}`, null);
+  }
+
+  /** Uses an emergency link; the value passes through like the release. */
+  useOnce(value: string): Observable<void> {
+    return this.http.post<void>(`${this.apiBase}${ONCE}`, { value });
   }
 
   finish(attemptId: string, release: string): Observable<{ kind?: string } | null> {

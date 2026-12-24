@@ -5,7 +5,8 @@
  * sign-in it finishes at the app's server, loads the session state and goes to the page the owner wanted; after a proof it tells
  * the waiting dialog and closes. Opened by the link of a proof dialog, it asks who waits for its value, and goes on by itself with a
  * yes within a second, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
- * release is held only here and never stored or logged. A fragment that arrives later on the open page is removed unread.
+ * release is held only here and never stored or logged. An emergency link is only used after a click, because programs that show
+ * previews open links by themselves; until then the page says what the link gives. A fragment that arrives later on the open page is removed unread.
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
@@ -14,7 +15,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { filter, switchMap } from 'rxjs';
 import { SessionStateService } from '../auth/shared/session-state.service';
-import { KcShellHostService } from '../core';
+import { HttpStatus, KcShellHostService, statusOf } from '../core';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
 import { DataHouseReturnService } from './data-house-return.service';
@@ -34,19 +35,29 @@ const YES_WAIT_MS = 1000;
   imports: [TranslateModule],
   template: `
     @let house = name() ?? ('auth.house.name' | translate);
-    <p role="status">{{ text() | translate: { name: house } }}</p>
-    @if (action() === 'retry') {
-      <button type="button" class="btn btn-primary" id="kc-house-retry" (click)="retry()">{{ 'auth.house.retry' | translate }}</button>
-    }
-    @if (action() === 'continue') {
-      <button type="button" class="btn btn-primary" id="kc-house-continue" (click)="proceed()">
-        {{ 'auth.house.continue' | translate: { name: house } }}
-      </button>
-    }
-    @if (action() !== null) {
-      <a href="/" id="kc-house-back">{{ 'auth.house.back' | translate }}</a>
-    }
+    <section class="card">
+      <div class="card-body">
+        <p role="status">{{ text() | translate: { name: house } }}</p>
+        @if (action() !== null) {
+          <div class="actions">
+            @if (action() === 'retry') {
+              <button type="button" class="btn btn-primary" id="kc-house-retry" (click)="retry()">{{ 'auth.house.retry' | translate }}</button>
+            }
+            @if (action() === 'open') {
+              <button type="button" class="btn btn-primary" id="kc-house-open" (click)="open()">{{ 'auth.once.open' | translate }}</button>
+            }
+            @if (action() === 'continue') {
+              <button type="button" class="btn btn-primary" id="kc-house-continue" (click)="proceed()">
+                {{ 'auth.house.continue' | translate: { name: house } }}
+              </button>
+            }
+            <a href="/" id="kc-house-back">{{ 'auth.house.back' | translate }}</a>
+          </div>
+        }
+      </div>
+    </section>
   `,
+  styleUrl: './kc-house-return.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseReturnComponent implements OnInit {
@@ -61,11 +72,12 @@ export class KcHouseReturnComponent implements OnInit {
   private channel: KcHouseChannel | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private awaitingYes = false;
+  private opening = false;
 
   protected readonly name = signal<string | null>(null);
   protected readonly text = signal('auth.house.working');
   /** Null while working or done; otherwise the way on beside the link back. */
-  protected readonly action = signal<'back' | 'retry' | 'continue' | null>(null);
+  protected readonly action = signal<'back' | 'retry' | 'open' | 'continue' | null>(null);
 
   constructor() {
     this.arrived = kcHouseReturnOf(this.view === null ? '' : kcTakeFragment(this.view, this.router));
@@ -87,6 +99,10 @@ export class KcHouseReturnComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (this.arrived?.way === 'once') {
+      this.show('auth.once.about', 'open');
+      return;
+    }
     this.data
       .source()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -99,6 +115,7 @@ export class KcHouseReturnComponent implements OnInit {
 
   protected retry(): void {
     const back = this.arrived;
+    if (back?.way === 'once') this.open();
     if (back?.way !== 'back') return;
     this.show('auth.house.working', null);
     this.data
@@ -110,6 +127,25 @@ export class KcHouseReturnComponent implements OnInit {
           const key = kcHouseFailureKey(error);
           if (key === KC_HOUSE_UNREACHABLE_KEY) this.show(key, 'retry');
           else this.giveUp(back.restricted && key === KC_HOUSE_START_AGAIN_KEY ? 'auth.house.restricted' : key);
+        },
+      });
+  }
+
+  protected open(): void {
+    const link = this.arrived;
+    if (link?.way !== 'once' || this.opening) return;
+    this.opening = true;
+    this.show('auth.house.working', null);
+    this.data
+      .useOnce(link.value)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.goOn(),
+        error: (error: unknown) => {
+          this.opening = false;
+          const status = statusOf(error);
+          if (status === HttpStatus.CONFLICT || status === HttpStatus.BAD_REQUEST) this.giveUp('auth.once.invalid');
+          else this.show(status === HttpStatus.TOO_MANY_REQUESTS ? 'auth.house.too-many' : 'auth.once.failed', 'retry');
         },
       });
   }
@@ -182,7 +218,7 @@ export class KcHouseReturnComponent implements OnInit {
     this.show(key, 'back');
   }
 
-  private show(key: string, action: 'back' | 'retry' | 'continue' | null): void {
+  private show(key: string, action: 'back' | 'retry' | 'open' | 'continue' | null): void {
     this.text.set(key);
     this.action.set(action);
   }
