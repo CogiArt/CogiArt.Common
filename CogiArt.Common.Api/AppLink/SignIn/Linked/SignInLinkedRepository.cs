@@ -65,6 +65,11 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
             .Where(OwnerSession.ActiveAt(nowUtc))
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
 
+    public async Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) =>
+        await context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(confirmedUtc))
+            .Where(session => session.Id == sessionId && session.AuthMethod == OwnerAuthMethod.Linked && !session.RecoveryRestricted)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthenticatedUtc, confirmedUtc), CancellationToken.None) == 1;
+
     public async Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);

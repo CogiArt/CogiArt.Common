@@ -76,7 +76,7 @@ public static class AuthEndpoints
 
     private static RouteHandlerBuilder Fresh(
         RouteHandlerBuilder builder, string scheme, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate flood) =>
-        Owner(builder, scheme, KcAuthEndpointKind.OwnerWrite, configure, flood).RequireFreshOwnerSignIn();
+        Owner(builder, scheme, KcAuthEndpointKind.OwnerWrite, configure, flood).RefusedAtHouse().RequireFreshOwnerSignIn();
 
     private static RouteHandlerBuilder Common(
         RouteHandlerBuilder builder, KcAuthEndpointKind kind, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate? flood)

@@ -183,7 +183,7 @@ public sealed class SignInLinkedTests
             "/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "another long password" }, cookie);
         password.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
         using var disconnect = await _linked.SendAsync(HttpMethod.Delete, "/" + AppLinkRoutes.Source, cookie: cookie);
-        disconnect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+        disconnect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
     }
 
     [Test]
@@ -219,7 +219,7 @@ public sealed class SignInLinkedTests
 
         (await SignedInViaAsync(cookie)).ShouldBe("Source");
         using var connect = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code = "x" }, cookie);
-        connect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+        connect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
 
         // A name that leads elsewhere: the attested link is not called at all.
         _names.Address = IPAddress.Parse("192.0.2.7");
@@ -1498,12 +1498,12 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
-    public async Task An_app_with_the_librarys_sessions_asks_for_no_proof_and_a_house_without_the_option_gives_none()
+    public async Task An_app_with_a_door_of_its_own_asks_for_no_proof_and_a_house_without_the_option_gives_none()
     {
         using var start = await _linked.PostAsync("/api/app-link/sign-in/fresh/start", cookie: _ownCookie);
         using var approve = await _source.GetTestClient().PostAsJsonAsync("/api/app-link/sign-in/approve-fresh", new { request = "x" });
 
-        start.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        start.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         start.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
         approve.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }

@@ -2233,8 +2233,13 @@ its harness also names the app's endpoints, and the app has to refuse such a ses
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
-`signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
-`X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
+`signInAtHouse`. In such a session the proof for a sensitive step is given at the house: a route with
+`RequireFreshOwnerSignIn` answers 403 with `X-Kc-Fresh-Sign-In: required`, the page starts `api/app-link/sign-in/fresh/start` and
+the finish makes the session fresh for 15 minutes. Right before the step the app asks the house about the session; without an answer the
+step is refused with `house-unreachable`. A route with `RefusedAtHouse` (password, authenticator, recovery codes, local step-up)
+answers `not-from-here`, with a proof too, and so does every sensitive route in a restricted session, in one of an emergency link and
+with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
+the house may open them, else with `.RefusedAtHouse()`.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:

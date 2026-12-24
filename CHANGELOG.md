@@ -4,6 +4,15 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
+  finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
+  the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
+  that moment; without an answer the step is refused with `X-Kc-Fresh-Sign-In: house-unreachable`, and a session without a proof now gets
+  `required` instead of `not-from-here`. Password, authenticator, recovery codes and the local step-up stay `not-from-here`, and so do a
+  restricted session, one of an emergency link and an app with `Auth.OwnProofPerAction`. `MapCogiArtCommonSignInLinked` maps
+  the start; nothing to add in an app, no migration. `RefusedAtHouse()` now closes a route also with a proof; for an own sensitive route
+  that a proof at the house may open there is `ProvenAtHouse()`. New start reason `no-proof` (409): the house lets the app sign in, but
+  gives no proof. An app with sessions of its own can ask with `SignInSessionKeeper.AskNowAsync`.
 - **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
   password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
   only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
