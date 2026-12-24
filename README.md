@@ -2241,7 +2241,8 @@ answers `not-from-here`, with a proof too, and so does every sensitive route in 
 with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
 the house may open them, else with `.RefusedAtHouse()`.
 At the house the library also asks for the proof before content goes somewhere new: agreeing to a cloud speech service, a cloud speech
-model (or switching speech on again with one), the default model of the source, an own internet AI provider that is switched on again.
+model (or switching speech on again with one), the default model of the source, an own internet AI provider that is switched on again,
+a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet.
 Closing something never needs it. The house is asked after the JSON body has arrived, so such a body may hold at most 1 MB.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client

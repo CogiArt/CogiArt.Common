@@ -21,9 +21,11 @@ using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Endpoints;
+using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.McpClient.Endpoints;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Correction;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Devices;
@@ -39,6 +41,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using NSubstitute;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
@@ -60,6 +63,7 @@ public sealed class SignInFreshLibraryTests
 
     private static readonly CloudSpeechModel CloudSpeech = CloudSpeechModels.All[0];
 
+    private readonly FakeCorrectionModel _correction = FakeCorrectionModel.Says("text");
     private ManualTimeProvider _time = null!;
     private FakeSignInSessions _sessions = null!;
     private WebApplication _house = null!;
@@ -116,7 +120,11 @@ public sealed class SignInFreshLibraryTests
 
         using var created = await CreateTokenAsync();
         created.IsSuccessStatusCode.ShouldBeTrue(await created.Content.ReadAsStringAsync());
-        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes));
+        // Never on the limit itself: the database rounds the stored time.
+        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes) - TimeSpan.FromSeconds(1));
+        using var last = await CreateTokenAsync();
+        last.IsSuccessStatusCode.ShouldBeTrue(await last.Content.ReadAsStringAsync());
+        _time.Advance(TimeSpan.FromSeconds(2));
         await ShouldRefuseAsync(await CreateTokenAsync(), KcFreshSignIn.HeaderValue);
     }
 
@@ -355,6 +363,58 @@ public sealed class SignInFreshLibraryTests
     }
 
     [Test]
+    public async Task Switching_the_ai_correction_on_needs_the_proof_only_when_its_model_is_on_the_internet()
+    {
+        var on = new { engine = "LocalStt", aiCorrection = true };
+        var off = new { engine = "LocalStt", aiCorrection = false };
+        _correction.CloudService = new SpeechCloudService("Any");
+        await ShouldSaveAsync(SpeechRoutes.Settings, off);
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, on), KcFreshSignIn.HeaderValue);
+
+        _correction.CloudService = null;
+        await ShouldSaveAsync(SpeechRoutes.Settings, on);
+
+        _correction.CloudService = new SpeechCloudService("Any");
+        await ShouldSaveAsync(SpeechRoutes.Settings, on);
+        await ShouldSaveAsync(SpeechRoutes.Settings, off);
+        await ProveAsync();
+        await ShouldSaveAsync(SpeechRoutes.Settings, on);
+    }
+
+    [TestCase(null, true)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public async Task Switching_a_tool_connection_on_needs_the_proof_only_when_it_reaches_outside(bool? reachesOutside, bool needsProof)
+    {
+        var id = Guid.NewGuid();
+        await WithAppAsync(async (context, services) =>
+        {
+            context.Add(new McpClientConnection
+            {
+                Id = id, OwnerId = services.GetRequiredService<ICurrentOwnerId>().Value, Key = "peer", Name = "Peer",
+                BaseUrl = "http://localhost:5999/mcp", Enabled = false, ReachesOutside = reachesOutside, TokenSetUtc = Now(),
+                CreatedUtc = Now(), UpdatedUtc = Now(),
+            });
+            await context.SaveChangesAsync();
+        });
+        var route = McpClientRoutes.Connection.Replace("{connectionId:guid}", id.ToString(), StringComparison.Ordinal);
+        await ShouldSaveAsync(route, new { name = "Renamed", enabled = false });
+
+        if (needsProof)
+        {
+            await ShouldRefuseAsync(await PutAsync(route, new { name = "Peer", enabled = true }), KcFreshSignIn.HeaderValue);
+            await ProveAsync();
+        }
+
+        await ShouldSaveAsync(route, new { name = "Peer", enabled = true });
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(route, new { name = "Again", enabled = true });
+        await ShouldSaveAsync(route, new { name = "Again", enabled = false });
+        await ShouldRefuseAsync(
+            await PutAsync(route, new { name = "Again", enabled = true, reachesOutside = true }), KcFreshSignIn.HeaderValue);
+    }
+
+    [Test]
     public async Task Without_the_house_none_of_these_steps_asks_for_a_proof()
     {
         await WithAppAsync(async (context, _) =>
@@ -560,6 +620,9 @@ public sealed class SignInFreshLibraryTests
                 services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
                 services.AddSingleton<ICloudSpeechProviderSource>(
                     new FakeCloudSpeechProviderSource(CloudSpeech.ProviderId) { Handler = new HttpClientHandler() });
+                var correction = Substitute.For<ISpeechCorrectionModelResolver>();
+                correction.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_correction);
+                services.AddSingleton(correction);
                 services.AddCogiArtCommonSignInLinked<SignInFreshTestDbContext>();
                 services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
             },
