@@ -2,14 +2,14 @@
   @if (phase() === phases.SOURCE_UNREACHABLE) {
     <p class="status" role="status">
       @if (name(); as appName) {
-        {{ 'auth.linked.unreachable' | translate: { name: appName } }}
+        {{ (atHouse() ? 'auth.linked.unreachable-house' : 'auth.linked.unreachable') | translate: { name: appName } }}
       } @else {
-        {{ 'auth.linked.unreachable-generic' | translate }}
+        {{ (atHouse() ? 'auth.linked.unreachable-house-generic' : 'auth.linked.unreachable-generic') | translate }}
       }
     </p>
   }
   @if (tooMany() && phase() === phases.OWN_SIGN_IN) {
-    <p class="status" role="status">{{ 'auth.linked.too-many' | translate }}</p>
+    <p class="status" role="status">{{ (atHouse() ? 'auth.linked.too-many-house' : 'auth.linked.too-many') | translate }}</p>
   }
   @if (retriesAtHouse()) {
     @if (phase() === phases.OWN_SIGN_IN && !tooMany()) {
