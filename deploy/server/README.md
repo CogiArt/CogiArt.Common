@@ -136,6 +136,8 @@ that `<house>-owner --owner-import` reads. Both apps need `owner-handover` in `R
 (the app takes no sign-in from here on), the pipe, the question `--owner-handover <number>` whose answer decides, root's file
 `/etc/<app>/sign-in-at-house`, `--move-commit`, a backup of the house. The app is opened again only when the house says it has not
 taken the sign-in over or has no account. After any interruption, run the same command again.
+If root's file is there although the app shows no move (a backup of the app from before the move), keep the file: start the app once,
+it completes the switch by itself.
 
 An app that these scripts did not set up can give as well. It needs `<app>-owner`, `<app>-backup` (run with `pre-deploy`), its release
 in `/opt/<app>/current` with `deploy/app.conf`, the lock `/run/kc/<app>.lock` for its installs, and a file of two lines:

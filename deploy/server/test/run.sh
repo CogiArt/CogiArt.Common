@@ -692,11 +692,6 @@ sql kcalpha "INSERT INTO house_account VALUES ('other', 'x')"
 ! move --check || fail "ready for a house with an account"
 grep -q 'has an account already' "$out/move.log" || fail "root is not told about the account"
 start_afresh
-echo 00000000-0000-0000-0000-000000000000 > "$root_file"
-! move --check || fail "ready although a file of root lies there without a move"
-grep -q 'exists although no move runs' "$out/move.log" || fail "root is not told about the file"
-rm "$root_file"
-
 step "the whole move, run from the house's scripts with a configuration of two lines; nothing of the message is seen"
 printf 'APP=kcbeta\nHOUSE_APP=kcalpha\n' > "$out/giver.conf"
 env_line kcalpha Test__Slow=owner-import
@@ -732,6 +727,24 @@ grep -q 'back up kcalpha' "$out/move.log" || fail "the house was not backed up"
 move --check || fail "the dry run after the move"
 grep -q 'Moved already' "$out/move.log" || fail "the dry run does not say moved"
 moved "after the second call"
+
+step "a database from before the move, with root's file there: nothing changes until the app has started"
+systemctl stop kcbeta
+sql kcbeta "DELETE FROM app_move"
+untouched="$(sha256sum < "$root_file") $(kept kcbeta) $(kept kcalpha) $(accounts)"
+for run in --check real; do
+  switch=(); [[ "$run" == real ]] || switch=("$run")
+  ! move "${switch[@]}" || fail "$run: went on with a database from before the move"
+  grep -q 'the move is decided, keep that file' "$out/move.log" || { cat "$out/move.log" >&2; fail "$run: refused for another reason"; }
+  ! grep -qiwE 'remove|delete|rm' "$out/move.log" || fail "$run: root is told to remove something"
+  expect "$(sha256sum < "$root_file") $(kept kcbeta) $(kept kcalpha) $(accounts)" "$untouched" "$run: file, backups and house"
+  expect "$(move_state)" none "$run: the state of the move"
+done
+systemctl start kcbeta
+for _ in $(seq 30); do [[ "$(move_state)" != moved ]] || break; sleep 1; done
+moved "after the start of the app"
+move || { cat "$out/move.log" >&2; fail "the run after the start of the app"; }
+moved "after the run that follows the start"
 
 step "a run cut after each step is finished by the next one"
 cut_at() { # <command in /usr/local/sbin> <its arguments, a pattern> <before|after> [<file that has to exist>]

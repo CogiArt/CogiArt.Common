@@ -479,6 +479,10 @@ if os.environ.get("Test__BreakOn") in [value for name, value in os.environ.items
     sys.exit(1)
 if psql("-f", os.path.join(here, "migrate.sql")) != 0 or os.path.exists(os.path.join(here, "BROKEN")):
     sys.exit(1)
+# Root's file there and no move in the database (a backup from before the move): the switch is done before the app serves.
+if os.path.exists(f"/etc/{NAME}/sign-in-at-house") and not query("SELECT 1 FROM app_move;"):
+    with open(f"/etc/{NAME}/sign-in-at-house") as written:
+        query(f"INSERT INTO app_move VALUES ('{written.read().strip()}', true);")
 if os.path.exists(path):
     os.remove(path)
 server = socketserver.ThreadingUnixStreamServer(path, Handler)

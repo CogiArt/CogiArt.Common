@@ -83,7 +83,8 @@ open_again() { # <why>
 
 ready() {
   local answer status
-  [[ ! -e "$root_file" ]] || die "$root_file exists although no move runs; look at it and remove it. Nothing was changed."
+  # A database from before the move: the move is decided all the same, and without the file the old password would be valid again.
+  [[ ! -e "$root_file" ]] || die "$root_file exists although $APP shows no move: the move is decided, keep that file. A backup of $APP from before the move looks like this until $APP has started. Start the service of $APP once (restart it if it runs), with a release that lists owner-handover: it completes the switch by itself. Then run this again. The way out without the house, at a terminal: $APP-owner --move-back --confirm. Nothing was changed."
   answer="$(owner_of "$APP" --move-state --ask-house)" || die "$APP cannot tell its link to the house; nothing was changed."
   [[ "$(value_of "$answer" house-link)" == paired && "$(value_of "$answer" house-answer)" == holds ]] \
     || die "The link of $APP to $HOUSE_APP does not stand; pair them first. Nothing was changed."
