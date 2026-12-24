@@ -119,6 +119,7 @@ expect "$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)" "$files_before" "c
 
 step "upgrade keeps the data"
 ship kcalpha v2 2>&1 | tee "$out/upgrade.log"
+! grep -q '_verify_' "$out/upgrade.log" || fail "a trial database was reported as left behind"
 ! grep -q 'unencrypted dumps' "$out/upgrade.log" || fail "the dump folder of the running install was reported as left behind"
 expect "$(sql kcalpha "SELECT string_agg(text, ',') FROM note")" "alpha data" "data after upgrade"
 expect "$(sql kcalpha "SELECT to_regclass('tag') IS NOT NULL")" t "migration"
@@ -224,7 +225,8 @@ sql_app kcbeta "DROP TABLE public.probed; DROP FUNCTION public.probe(text)"
 
 step "one lock for install, backup and restore"
 # -o: the sleep does not inherit the lock, so killing flock releases it.
-flock -o /run/kc-kcalpha.lock sleep 30 &
+! runuser -u kcalpha -- flock -n /run/kc/kcalpha.lock true 2>/dev/null || fail "an app can open its own lock"
+flock -o /run/kc/kcalpha.lock sleep 30 &
 holder=$!
 sleep 1
 ! kcalpha-install-release --rollback || fail "a rollback ran beside another job"
@@ -259,10 +261,12 @@ printf '#!/bin/sh\ncase "$2" in *kcalpha.new-*) exit 1 ;; esac\nexec %s "$@"\n' 
 chmod 0755 "$out/shim/mv"
 databases() { sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE 'kcalpha%'"; }
 count_before="$(databases)"
+echo "written after the backup" > /var/lib/kcalpha/newer.txt
 ! PATH="$out/shim:$PATH" kcalpha-restore "$dump" --identity /root/kcalpha-backup-identity.txt --files || fail "a restore that could not move the files was reported as done"
 expect "$(alpha_data)" "after the backup,alpha data" "database after the taken back restore"
 expect "$(databases)" "$count_before" "databases after the taken back restore"
 expect "$(cat /var/lib/kcalpha/document.txt)" "a document" "files after the taken back restore"
+expect "$(cat /var/lib/kcalpha/newer.txt)" "written after the backup" "newer files after the taken back restore"
 [[ -z "$(find /var/lib -maxdepth 1 -name 'kcalpha.new-*')" ]] || fail "the unused data folder stayed"
 alpha_is kcalpha-v5 "after the taken back restore"
 cp "$dump" "$out/bad/other-backup.dump.age"

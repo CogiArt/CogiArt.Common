@@ -38,20 +38,27 @@ change "restore $(basename "$dump") for $APP" || exit 0
 lock_app 0
 
 install -d -m 0700 "$BACKUPS"
-require_space
+files=()
+((!with_files)) || files=("$prefix.files.tar.gz.age")
+require_space "$dump" "${files[@]}"
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
-stopped=0 swapped=0 consistent=1 new_data=""
+stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 
 finish() {
   local status=$?
   trap - EXIT
   set +e
   trap '' HUP INT TERM PIPE
+  # A signal leaves $? at 0: without the mark of a finished restore every end is a failure.
+  ((done_well)) || ((status)) || status=1
   ((swapped)) || [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
-  [[ -z "$new_data" || ! -d "$new_data" ]] || rm -rf -- "$new_data"
+  ((!consistent)) || [[ -z "$new_data" || ! -d "$new_data" ]] || rm -rf -- "$new_data"
   rm -rf -- "$work"
   if ((!consistent)); then
     say "Database and files do not belong together: $UNIT stays stopped."
+    if ((swapped)); then say "The database $APP is the restored one; the one as before is $KEPT_DB."
+    else say "The database $APP is the one as before."; fi
+    say "Data folders (in use before: $DATA.before-$now): $(find "$(dirname "$DATA")" -maxdepth 1 -name "$APP*" | tr '\n' ' ')"
   elif ((stopped)) && [[ -e "$CURRENT" ]]; then
     ((status == 0)) || { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
   fi
@@ -75,6 +82,8 @@ trap '' HUP PIPE
 change "stop $UNIT"
 stopped=1
 systemctl stop "$UNIT"
+# Database and folder change places together: no interrupt in between.
+trap '' INT TERM
 change "the restored database takes the name $APP"
 swap_database before || die "The databases could not be renamed; nothing was changed."
 swapped=1
@@ -89,8 +98,10 @@ if ((with_files)); then
     die "The data folder could not be replaced."
   fi
 fi
+trap - INT TERM
 if [[ -e "$CURRENT" ]]; then
   systemctl start "$UNIT"
   healthy || die "Restored, but the app does not get healthy; see journalctl -u $UNIT. The database as before is $KEPT_DB."
 fi
-echo "Restored. The database as before is $KEPT_DB."
+done_well=1
+echo "Restored. The database as before is $KEPT_DB." || true

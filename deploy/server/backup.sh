@@ -60,7 +60,9 @@ trial_created=1
 restore_dump "$trial" "$work/dump"
 [[ "$(app_sql "$trial" "$count")" == "$(app_sql "$APP" "$count")" ]] || die "The trial restore has another number of tables."
 tar -tzf "$work/files.tar.gz" >/dev/null || die "The files archive cannot be read."
-echo "Trial restore passed."
+drop_database "$trial"
+trial_created=0
+echo "Trial restore passed." || true
 
 base="$BACKUPS/$APP-$kind-$now"
 age --encrypt --recipients-file "$recipient" --output "$base.dump.age" "$work/dump"
@@ -71,6 +73,6 @@ age --encrypt --recipients-file "$recipient" --output "$base.files.tar.gz.age" "
 find "$BACKUPS" -maxdepth 1 -type f -mtime "+$((RETENTION_DAYS - 1))" -regextype posix-extended \
   -regex ".*/$APP-(nightly|pre-deploy)-[0-9]{8}T[0-9]{6}Z\.(dump\.age|files\.tar\.gz\.age|sha256)" -delete
 
-echo "Backup written: $base.dump.age and $base.files.tar.gz.age"
+echo "Backup written: $base.dump.age and $base.files.tar.gz.age" || true
 # Inside an install its own dump folder is still in use; the install reports at its end.
 [[ -n "$keep_plain" ]] || report_leftovers

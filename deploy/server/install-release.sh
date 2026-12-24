@@ -42,7 +42,7 @@ if ((rollback)); then
   target="$(cat "$BASE/previous" 2>/dev/null || true)"
   [[ -n "$previous" && -n "$target" && -d "$target" && "$target" != "$previous" ]] || die "No release to roll back to."
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
-  trap '' HUP PIPE
+  trap '' HUP INT TERM PIPE
   switch_release "$target"
   if systemctl restart "$UNIT" && healthy; then
     printf '%s\n' "$previous" > "$BASE/previous"
