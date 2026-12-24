@@ -179,9 +179,8 @@ trap '' INT TERM
 if ((with_files)); then mark "$CLOSED_MARK" "$to_end mixed"; else mark "$CLOSED_MARK" "$to_end"; fi
 change "the restored database takes the name $APP"
 if ! swap_database before; then
-  # Without an answer of the server the databases may have changed places all the same; then the mark stays.
-  ! database_exists "$FRESH_DB" || mark_as_before
-  die "The databases could not be renamed."
+  # The server may still finish a rename it has not answered for, so the mark stays.
+  die "The databases could not be renamed, or that cannot be told yet."
 fi
 swapped=1
 if ((with_files)); then

@@ -140,20 +140,22 @@ go_back() {
     return
   fi
   systemctl stop "$UNIT"
+  # From before the switch until database and release fit again, so also a run that is killed in between leaves the app closed.
+  [[ -z "$previous" ]] || stay_closed
   if [[ -z "$previous" ]]; then
     rm -f "$CURRENT"
     rm -rf -- "$target"
     say "There is no previous release; the service is stopped."
   elif ! switch_release "$previous"; then
     keep_work=1
-    stay_closed
     say "The release could not be switched back: $UNIT stays stopped; the dump as before stays in $work."
   else
     rm -rf -- "$target"
-    [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
     [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
     [[ -z "$pending_before" ]] || mark "$PENDING_MARK" "$pending_before"
     if prepare_database "$work/dump" && swap_database failed; then
+      # Database and release fit: the mark is as before the install.
+      if [[ -n "$closed_before" ]]; then mark "$CLOSED_MARK" "$closed_before"; else rm -f -- "$CLOSED_MARK"; fi
       if ! settle_restore; then
         say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"
         return
@@ -168,7 +170,6 @@ go_back() {
     else
       [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
       keep_work=1
-      stay_closed
       say "The database was not restored: $UNIT stays stopped, also after a reboot; the dump as before stays in $work. When database and release fit together: $APP-restore --finish --files-checked"
     fi
   fi
