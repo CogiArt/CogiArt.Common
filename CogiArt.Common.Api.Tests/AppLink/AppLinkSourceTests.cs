@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Notices;
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
@@ -31,6 +32,7 @@ public class AppLinkSourceTests
     private readonly ActivateBeforeSaveInterceptor _interceptor = new();
     private readonly LogCapture _logs = new();
     private readonly FakeAppLinkEvents _events = new();
+    private readonly FakeSecurityNotices _notices = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private WebApplication _app = null!;
     private HttpClient _linked = null!;
@@ -46,9 +48,12 @@ public class AppLinkSourceTests
         _providers.DefaultModelId = "gpt";
         _events.Connected.Clear();
         _events.Failure = null;
+        _notices.Told.Clear();
+        _notices.Failure = null;
         _app = await AppLinkSourceHost.StartAsync(
-            _providers, _logs, _time, services => services.ConfigureDbContext<AppLinkSourceTestDbContext>(
-                options => options.AddInterceptors(_interceptor)), events: _events);
+            _providers, _logs, _time, services => services
+                .AddSingleton<IOwnerSecurityNotices>(_notices)
+                .ConfigureDbContext<AppLinkSourceTestDbContext>(options => options.AddInterceptors(_interceptor)), events: _events);
         _linked = _app.GetTestClient();
         _owner = _app.GetTestClient();
         _owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
@@ -402,6 +407,18 @@ public class AppLinkSourceTests
 
         _events.Connected.ShouldBe([app.LinkId]);
         _logs.Messages.ShouldContain(message => message.Contains("alarm") && message.Contains(nameof(InvalidOperationException)));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_connected_app_is_told_to_the_owner_once_and_a_failing_notice_breaks_nothing(bool fails)
+    {
+        _notices.Failure = fails ? new InvalidOperationException("notice failed") : null;
+
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        _notices.Told.ShouldBe([(app.LinkId, OwnerSecurityNoticeKind.AppConnected, LinkedAppProbe.AppName, _time.GetUtcNow().UtcDateTime)]);
+        _logs.Messages.Any(message => message.Contains("notice") && message.Contains(nameof(InvalidOperationException))).ShouldBe(fails);
     }
 
     [Test]

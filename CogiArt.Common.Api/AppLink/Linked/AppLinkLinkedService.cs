@@ -8,6 +8,7 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
@@ -40,6 +41,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="adopter">Copies the shared sections into the own stores</param>
 /// <param name="endpointPolicy">Says which model can take over as the default</param>
 /// <param name="recorder">Writes the sign-in log, in an app with the Auth area</param>
+/// <param name="notifier">Tells the owner, in an app that takes notices</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -59,7 +61,8 @@ public sealed class AppLinkLinkedService(
     LlmEndpointPolicy endpointPolicy,
     LlmProviderRest rest,
     AppLinkSameMachineFolder sameMachine,
-    SignInEventRecorder? recorder = null)
+    SignInEventRecorder? recorder = null,
+    OwnerSecurityNotifier? notifier = null)
 {
     private const int DisconnectAttempts = 3;
 
@@ -632,7 +635,7 @@ public sealed class AppLinkLinkedService(
                 local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
                 noted?.SourceHasShared() ?? false);
             store.Add(plan.NewProviders, plan.NewModels);
-            var movedAddresses = plan.Notes.AddressChanges.Count;
+            var movedProviders = plan.Notes.AddressChanges.Select(change => change.ProviderName).ToList();
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
             source.LastSuccessUtc = source.LastCheckUtc;
@@ -654,7 +657,7 @@ public sealed class AppLinkLinkedService(
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));
             await transaction.CommitAsync(cancellationToken);
-            await RecordMovedAddressesAsync(movedAddresses);
+            await TellMovedAddressesAsync(movedProviders);
             logger.LogInformation("The source's providers were taken over");
             return AppLinkOutcome.Done;
         }
@@ -678,13 +681,21 @@ public sealed class AppLinkLinkedService(
     }
 
     // Written without a request: the change comes from the house, not from a device.
-    private async Task RecordMovedAddressesAsync(int count)
+    private async Task TellMovedAddressesAsync(IReadOnlyList<string> providers)
     {
-        for (var written = 0; recorder is not null && written < count; written++)
+        foreach (var provider in providers)
         {
-            await recorder.RecordAsync(
-                SignInEventKind.AiAddressChanged, SignInEventOutcome.Succeeded, null,
-                new SignInDevice(default, default, null), null);
+            if (recorder is not null)
+            {
+                await recorder.RecordAsync(
+                    SignInEventKind.AiAddressChanged, SignInEventOutcome.Succeeded, null,
+                    new SignInDevice(default, default, null), null);
+            }
+
+            if (notifier is not null)
+            {
+                await notifier.TellAsync(Guid.NewGuid(), OwnerSecurityNoticeKind.AiAddressChanged, provider);
+            }
         }
     }
 

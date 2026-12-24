@@ -2245,6 +2245,12 @@ model (or switching speech on again with one), the default model of the source, 
 a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet.
 Closing something never needs it. The house is asked after the JSON body has arrived, so such a body may hold at most 1 MB.
 
+**Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
+(`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
+address (`AiAddressChanged`). Tell the same id once. The name comes from outside: show it as text and say that it is not proven. A
+command of root is a process of its own without the app's bot, so store the notice as open, return at once, let the running app send it
+and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
+
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:
 

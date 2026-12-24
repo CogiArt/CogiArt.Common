@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Security notices to the owner.** An app that registers `IOwnerSecurityNotices` is told when an app connected to it, when root connected
+  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time, never an
+  address, a code or a key. The library calls it once the change is stored; a failure is logged and changes nothing. Without an
+  implementation nothing happens and the sign-in log says it as before. No migration in the library; the app keeps its open notices.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
