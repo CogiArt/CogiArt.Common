@@ -7,7 +7,7 @@
  * code) and, where the API allows it (not in the server mode), the removal with a code. When the API asks for a fresh sign-in first,
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
  * card, never in a storage or a log. After a set-up is confirmed the session state is read again only once the codes are dismissed,
- * so an app that switches its view by that state cannot take them away.
+ * so an app that switches its view by that state cannot take them away. A 409 closes a started set-up, which the API has dropped by then.
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
@@ -21,6 +21,7 @@ import { LanguageService } from '../../language';
 import { KcQrCodeComponent } from '../qr-code/kc-qr-code.component';
 import { KcRecoveryCodesComponent } from '../recovery-codes/kc-recovery-codes.component';
 import { KcStepUpFormComponent } from '../step-up/kc-step-up-form.component';
+import { AuthErrorKeys } from '../shared/auth-error-keys.constants';
 import { AUTH_ICONS } from '../shared/auth-icons.constants';
 import { authFailure } from '../shared/auth-failure.helper';
 import { AuthErrorText } from '../shared/auth-error-text.interface';
@@ -162,6 +163,10 @@ export class KcTotpCardComponent implements OnInit {
           const failure = authFailure(error);
           this.stepUp.set(failure.freshSignInRequired);
           this.error.set(authErrorText(failure));
+          if (failure.errorKey === AuthErrorKeys.NOT_POSSIBLE && this.enrolment() !== null) {
+            this.enrolment.set(null);
+            this.focus('#kc-totp-start');
+          }
         },
       });
   }

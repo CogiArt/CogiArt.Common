@@ -112,6 +112,22 @@ describe('KcTotpCardComponent', () => {
     expect([wrongPasswordOrCode, wrongCode]).not.toContain(changed);
   });
 
+  it('closes the started set-up on a 409 and keeps the message', async () => {
+    await create(OFF);
+    await click('kc-totp-start');
+    http.expectOne('/api/session/totp/enrolment').flush(ENROLMENT);
+    await settle(fixture);
+    await type('kc-totp-confirm-code', '123456');
+    await click('kc-totp-confirm');
+    http.expectOne('/api/session/totp').flush(null, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+
+    expect(host.querySelector('#kc-totp-secret')).toBeNull();
+    expect(host.querySelector('kc-qr-code')).toBeNull();
+    expect(textOf(host.querySelector('#kc-totp-error'))).not.toBe('');
+    expect(document.activeElement).toBe(host.querySelector('#kc-totp-start'));
+  });
+
   it('shows the step-up form when the API asks for a fresh sign-in, and the hint to repeat after it', async () => {
     await create(ON);
     await type('kc-totp-code', '111111');
