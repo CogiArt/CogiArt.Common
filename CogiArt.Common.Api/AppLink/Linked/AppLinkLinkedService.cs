@@ -99,7 +99,11 @@ public sealed class AppLinkLinkedService(
     public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
         (await ReadProfileAsync(cancellationToken))?.Picture;
 
-    public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
+    public Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken) =>
+        ConnectAsync(codeText, replace: false, cancellationToken);
+
+    /// <param name="replace">Pair again: a working link is replaced, and only once the new code was accepted</param>
+    internal async Task<AppLinkOutcome> ConnectAsync(string codeText, bool replace, CancellationToken cancellationToken)
     {
         var code = AppLinkCode.Parse(codeText);
         if (code is null || (options.Value.Hosting.IsServer
@@ -110,7 +114,7 @@ public sealed class AppLinkLinkedService(
 
         using var lease = await gate.EnterAsync(cancellationToken);
         var existing = await store.OpenAsync(cancellationToken);
-        if (existing is { State: AppLinkLinkState.Active } && CanOpenSecrets(existing))
+        if (!replace && existing is { State: AppLinkLinkState.Active } && CanOpenSecrets(existing))
         {
             return AppLinkOutcome.AlreadyConnected;
         }
@@ -128,19 +132,7 @@ public sealed class AppLinkLinkedService(
         }
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        source.LinkId = grant.LinkId;
-        // What root attested was the link before this one.
-        source.SameServerLinkId = null;
-        source.SourceAddress = code.Address;
-        source.SourceName = TextSanitizer.CleanName(grant.SourceName, AppLinkLimits.NameLength);
-        source.ProtectedToken = protector.Protect(System.Text.Encoding.UTF8.GetBytes(grant.Token));
-        source.ProtectedLinkKey = protector.Protect(grant.LinkKey);
-        source.State = AppLinkLinkState.Preview;
-        source.LastCheckUtc = Now();
-        source.LastSuccessUtc = null;
-        source.Problem = AppLinkProblem.None;
-        source.ContentTag = null;
-        source.Notes = null;
+        AppLinkSourceRow.Fill(source, grant, code, protector, Now());
         await shared.ClearAsync(cancellationToken);
         if (existing is null)
         {
@@ -566,6 +558,9 @@ public sealed class AppLinkLinkedService(
         CancellationToken cancellationToken)
     {
         var confirmedByOwner = previewedTag is not null;
+        // On a link root attested, a new address was entered at the house with a proof there: it counts, and the notes still say it.
+        var attested = source.SameServerLinkId == source.LinkId;
+        onSameMachine |= attested;
         try
         {
             var local = await store.LoadAsync(tracked: true, cancellationToken);
@@ -597,7 +592,7 @@ public sealed class AppLinkLinkedService(
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
             var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
-            await (confirmedByOwner
+            await (confirmedByOwner || attested
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));
             await transaction.CommitAsync(cancellationToken);

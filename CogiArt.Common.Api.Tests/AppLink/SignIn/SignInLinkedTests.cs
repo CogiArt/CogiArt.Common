@@ -18,6 +18,7 @@ using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,8 +71,15 @@ public sealed class SignInLinkedTests
                 services.AddScoped(provider =>
                     new SignInSourceTestDbContextAccessor(provider.GetRequiredService<SignInSourceTestDbContext>()));
                 services.AddCogiArtCommonSignInSource<SignInSourceTestDbContext>();
+                // A link paired by root answers only this server.
+                services.AddSingleton<IStartupFilter, LoopbackConnectionFilter>();
             },
-            map: app => app.MapCogiArtCommonSignInSource((_, _) => { }));
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonSignInSource((_, _) => { });
+            });
         _link = await SignInTestLink.CreateAsync(_source);
         _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler());
         _linked = await StartLinkedAsync(atHouseOnServer: false);
@@ -156,6 +164,43 @@ public sealed class SignInLinkedTests
         password.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
         using var disconnect = await _linked.SendAsync(HttpMethod.Delete, "/" + AppLinkRoutes.Source, cookie: cookie);
         disconnect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+    }
+
+    [Test]
+    public async Task Pairing_by_root_marks_the_owner_ends_every_session_and_the_house_signs_in()
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        string code;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            var (outcome, created) = await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(AppLinkLinkedHost.AppName, "https://app.example.test", CancellationToken.None);
+            outcome.ShouldBe(AppLinkPairingOfferOutcome.Created);
+            code = created!.Code;
+        }
+
+        await WithLinkedAsync(async (context, services) =>
+        {
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkPairingOutcome.Paired);
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            source.State.ShouldBe(AppLinkLinkState.Active);
+            source.SameServerLinkId.ShouldBe(source.LinkId);
+            source.LinkId.ShouldNotBe(_link.Id);
+            (await context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).SignInAtHouse.ShouldBe(true);
+        });
+        await WithLinkedAsync(async context =>
+            (await context.Set<OwnerSession>().AsNoTracking().CountAsync(session => session.RevokedUtc == null)).ShouldBe(0));
+
+        var cookie = await SignInAsync();
+
+        (await SignedInViaAsync(cookie)).ShouldBe("Source");
+        await WithLinkedAsync(async context =>
+        {
+            await AppLinkLifecycle.ForgetSameServerAsync(context);
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull();
+        });
     }
 
     [Test]
