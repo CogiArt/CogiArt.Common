@@ -845,6 +845,87 @@ public sealed class SignInLinkedTests
             (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None)).ShouldBe(outcome));
 
     [Test]
+    public async Task A_session_that_holds_stores_the_link_of_a_web_connect()
+    {
+        var code = await OwnerCodeWithoutLinkAsync();
+
+        using var connected = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code }, _ownCookie);
+
+        connected.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CountLinksAsync()).ShouldBe(1);
+        (await StateOfNewClientAsync()).ShouldBe(AppLinkClientState.Active);
+    }
+
+    [Test]
+    public async Task An_owner_reset_during_a_web_connect_leaves_no_link_and_the_source_is_told()
+    {
+        var code = await OwnerCodeWithoutLinkAsync();
+        DuringTheExchange(() => WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<IOwnerReset>().ResetAsync(_time.GetUtcNow().UtcDateTime)).ShouldBeTrue()));
+
+        using var connected = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code }, _ownCookie);
+
+        (await CountLinksAsync()).ShouldBe(0);
+        connected.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await StateOfNewClientAsync()).ShouldBe(AppLinkClientState.Revoked);
+    }
+
+    [Test]
+    public async Task A_credential_number_that_moves_during_a_web_connect_leaves_no_link_and_says_so()
+    {
+        var code = await OwnerCodeWithoutLinkAsync();
+        DuringTheExchange(() => WithLinkedAsync(async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await OwnerCredentials.RaiseAsync(context);
+            await transaction.CommitAsync();
+        }));
+
+        using var connected = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code }, _ownCookie);
+
+        (await CountLinksAsync()).ShouldBe(0);
+        connected.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await connected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe("access-data-moved");
+        (await StateOfNewClientAsync()).ShouldBe(AppLinkClientState.Revoked);
+    }
+
+    private async Task<string> OwnerCodeWithoutLinkAsync()
+    {
+        await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteDeleteAsync());
+        await using var scope = _source.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>().CreateCodeAsync(null, CancellationToken.None))
+            .Created!.Code;
+    }
+
+    private void DuringTheExchange(Func<Task> step)
+    {
+        var done = false;
+        _wire.Before = async request =>
+        {
+            if (!done && request.RequestUri!.AbsolutePath == "/" + AppLinkRoutes.Exchange)
+            {
+                done = true;
+                await step();
+            }
+        };
+    }
+
+    private async Task<int> CountLinksAsync()
+    {
+        var count = 0;
+        await WithLinkedAsync(async context => count = await context.Set<AppLinkSource>().CountAsync());
+        return count;
+    }
+
+    private async Task<AppLinkClientState> StateOfNewClientAsync()
+    {
+        var state = AppLinkClientState.Waiting;
+        await WithSourceAsync(async context => state = await context.Set<AppLinkClient>().Where(client => client.Id != _link.Id)
+            .Select(client => client.State).SingleAsync());
+        return state;
+    }
+
+    [Test]
     public async Task Forgetting_on_a_database_from_before_the_attested_link_has_nothing_to_do()
     {
         await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
