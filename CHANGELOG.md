@@ -23,7 +23,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
   empties it at the next jump and when the page is hidden.
 - **A restricted sign-in reaches apps that can hold it (a migration for every sign-in source).** `app_sign_in_approval` has the new
-  column `restricted`, and `ISignInSourceSessions` needs `SignedInNormallySinceAsync`. An app of its own sessions opts in with
+  column `restricted`, and an app with sessions of its own on the source side answers
+  `ISignInSourceSessions.SignedInNormallySinceAsync` (the default says yes, which ends such a sign-in at once). An app of its own sessions opts in with
   `ISignInAppSessions.AcceptsRestricted` and `AddRestrictedDerivedAsync`; the library's accounts accept it. Such a session is never
   fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
 - **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
@@ -35,6 +36,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
   with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
   `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks nothing changes. Nothing sets the column yet.
+  Token creation (MCP) is refused there too, and no setup authenticator is offered. `IOwnerAccountRepository` has the new member
+  `MarkSignInAtHouseAsync` (an app with its own implementation adds it). The linked sign-in card offers no own password there.
+- **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members
+  `HasOwnDoor` and `OwnSignInIsAcceptedAsync`; with `HasOwnDoor` false the contract demands that a sign-in of the app's own is refused.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and
