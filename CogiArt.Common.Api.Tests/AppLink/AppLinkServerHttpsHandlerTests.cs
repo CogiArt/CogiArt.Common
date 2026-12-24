@@ -4,6 +4,7 @@ using System.Net;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Shouldly;
 
@@ -19,7 +20,10 @@ public class AppLinkServerHttpsHandlerTests
     {
         var options = new CogiArtCommonOptions();
         options.Hosting.Mode = mode;
-        using var client = new HttpMessageInvoker(new AppLinkServerHttpsHandler(Options.Create(options)) { InnerHandler = new Answer() });
+        using var client = new HttpMessageInvoker(new AppLinkServerHttpsHandler(
+            Options.Create(options), new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            new AppLinkNameResolver())
+        { InnerHandler = new Answer() });
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
 
         var call = () => client.SendAsync(request, CancellationToken.None);

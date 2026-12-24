@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using CogiArt.Common.Api.Core;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,7 @@ internal static class AppLinkHttpClientSetup
 {
     internal static IServiceCollection AddAppLinkHttpClient(this IServiceCollection services)
     {
+        services.TryAddSingleton<AppLinkNameResolver>();
         services.AddHttpClient(AppLinkHttpClientNames.Source)
             .ConfigureHttpClient(client =>
             {
@@ -21,7 +23,10 @@ internal static class AppLinkHttpClientSetup
                 client.MaxResponseContentBufferSize = AppLinkLimits.MaxLinkResponseBytes;
             })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
-            .AddHttpMessageHandler(provider => new AppLinkServerHttpsHandler(provider.GetRequiredService<IOptions<CogiArtCommonOptions>>()))
+            .AddHttpMessageHandler(provider => new AppLinkServerHttpsHandler(
+                provider.GetRequiredService<IOptions<CogiArtCommonOptions>>(),
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                provider.GetRequiredService<AppLinkNameResolver>()))
             .RemoveAllLoggers();
         return services;
     }

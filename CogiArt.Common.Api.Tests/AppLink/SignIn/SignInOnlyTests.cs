@@ -276,12 +276,16 @@ public sealed class SignInOnlyTests
             },
             map: host => host.MapCogiArtCommonSignInOnly((_, _) => { }));
 
-    private void PointAtTheSource(IServiceCollection services) =>
+    private void PointAtTheSource(IServiceCollection services)
+    {
+        // The source's name leads to this machine here, as the hosts file makes it on a server.
+        services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
         services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
         {
             options.HandlerLifetime = Timeout.InfiniteTimeSpan;
             options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
         });
+    }
 
     private Task ConnectAsync() => ConnectAsync<SignInOnlyTestDbContext>(_linked.App.Services);
 
