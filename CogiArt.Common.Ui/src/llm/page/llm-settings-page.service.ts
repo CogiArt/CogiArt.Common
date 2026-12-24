@@ -347,7 +347,7 @@ export class LlmSettingsPageService {
           if (!sessionEnded && status !== HttpStatus.CONFLICT) this.reloadModelsAndSyncLog();
           return of<ModelSyncOutcome>({
             result: null,
-            errorKey: sessionEnded ? null : errorKeyFor(status, MODEL_SYNC_ERROR_KEYS),
+            errorKey: sessionEnded ? null : (this.lockErrorKey(error, status) ?? errorKeyFor(status, MODEL_SYNC_ERROR_KEYS)),
             sessionEnded,
           });
         }),

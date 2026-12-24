@@ -180,9 +180,20 @@ describe('KcHouseReturnComponent', () => {
       expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
     });
 
+    it('still goes on by itself when the waiting dialog answers late, and says that it works until then', async () => {
+      await start();
+      await vi.advanceTimersByTimeAsync(2900);
+      fixture.detectChanges();
+      expect(text()).toContain('One moment');
+      context.hear({ type: 'yes', value: VALUE });
+      await answerStart();
+
+      expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
+    });
+
     it('waits for a click when no dialog answers in time', async () => {
       await start();
-      await vi.advanceTimersByTimeAsync(1000);
+      await vi.advanceTimersByTimeAsync(3000);
       context.hear({ type: 'yes', value: VALUE });
       context.http.expectNone(FRESH_START);
       vi.useRealTimers();

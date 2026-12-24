@@ -4,6 +4,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **The AI cards ask for the proof at the house.** Default model, model of a task, switching and deleting a model, deleting a
+  provider and the model update show the step when the server asks for it and then send the same change once; no question is asked
+  twice, and Cancel changes nothing. The return page waits three seconds (before: one) for the tab that asked. Nothing to do for apps.
 - **House page: nothing is shown after the answer.** After `KcHouseWayService.leave` with a final answer `shown()` is null; a page that
   says something afterwards keeps that text itself. A secret kept for a repeat after a proof is dropped after five minutes, and a
   missing proof no longer hides the button to allow.
