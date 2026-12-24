@@ -76,6 +76,9 @@ internal sealed class McpPeerHost : IAsyncDisposable
     /// <summary>When set, a DELETE (the client ending its session) is answered with this status and reaches no SDK server.</summary>
     internal int? DeleteStatus { get; set; }
 
+    /// <summary>The status a request with another token gets.</summary>
+    internal int RefusalStatus { get; set; } = (int)HttpStatusCode.Unauthorized;
+
     /// <summary>When set, runs before a request is answered.</summary>
     internal Func<Task>? BeforeAnswer { get; set; }
 
@@ -266,7 +269,7 @@ internal sealed class McpPeerHost : IAsyncDisposable
 
         if (authorization != BearerPrefix + Token)
         {
-            context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            context.Response.StatusCode = RefusalStatus;
             return;
         }
 

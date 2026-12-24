@@ -2360,7 +2360,7 @@ end. **Renewal of a connection a setup made:** the column `remote_token_id` hold
 `McpClientTokenRenewalService.RenewAsync(connectionId, secret, ct)` changes only the secret, its end and `token_renewed_utc`, and only when the id
 matches and the connection is on. `TokenSetUtc` stays, so waiting calls and running jobs go on. The old secret is kept beside the renewed
 one until the other app was asked: it took the renewed one, or refused it and still takes the old one, which is then used again; when it
-cannot be asked both stay, a call refused with the renewed one is tried with the old one, and `SettleAsync` decides later. A token or
+cannot be asked both stay, a call whose sign-in got a 401 before the call itself went out is tried once with the old one (never after a timeout, a cancellation, a 403 or any answer to the call), and `SettleAsync` decides later. A token or
 address the owner enters clears the id, and the connection is then never renewed. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 

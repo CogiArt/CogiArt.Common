@@ -52,6 +52,7 @@ public class McpTokenRenewalTests
             {
                 options.Scopes = ["work", "all"];
                 options.Route = Probe;
+                options.AppPartners = [new KcMcpAppPartner(App, "Partner", "work", Owner)];
             },
             services => services.AddSingleton<IMcpOwnerGate>(_gate),
             new LogCapture(),
@@ -269,6 +270,25 @@ public class McpTokenRenewalTests
         var renewed = (await RenewAsync(await SeedAsync())).ShouldNotBeNull();
 
         renewed.ToString().ShouldNotContain(renewed.Token);
+    }
+
+    [Test]
+    public async Task One_sign_in_such_as_the_check_of_the_receiver_counts_as_a_use_and_ends_issuing_again()
+    {
+        var lost = (await IssueAsync()).Secret.ShouldNotBeNull();
+        var checkedSecret = (await IssueAsync()).Secret.ShouldNotBeNull();
+        (await StatusAsync(lost.Token)).ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await StatusAsync(checkedSecret.Token)).ShouldBe(HttpStatusCode.OK);
+
+        (await IssueAsync()).Outcome.ShouldBe(McpAppTokenOutcome.AlreadyActive);
+        (await StatusAsync(checkedSecret.Token)).ShouldBe(HttpStatusCode.OK);
+    }
+
+    private async Task<McpAppTokenResult> IssueAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<McpAppTokenService>().IssueAsync(App, again: false, CancellationToken.None);
     }
 
     private static void ShouldHaveNoRenewal(McpAccessToken row)

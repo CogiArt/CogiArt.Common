@@ -351,6 +351,77 @@ public class McpClientRunTests
     }
 
     [Test]
+    public async Task A_403_at_the_sign_in_is_not_tried_with_the_kept_secret()
+    {
+        _peer.RefusalStatus = 403;
+
+        await ShouldNotTryTheKeptSecretAsync("peer_token_never_taken", McpClientCallOutcome.Unauthorized, sentCalls: 0);
+    }
+
+    [Test]
+    public async Task A_401_to_the_call_itself_is_not_tried_with_the_kept_secret()
+    {
+        _peer.CallStatus = 401;
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_timeout_of_a_writing_call_is_not_tried_with_the_kept_secret()
+    {
+        _services.GetRequiredService<Microsoft.Extensions.Options.IOptions<CogiArtCommonOptions>>().Value.McpClient.CallDeadlineSeconds = 2;
+        _peer.StallCalls = true;
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.OutcomeUnknown);
+    }
+
+    [Test]
+    public async Task A_writing_call_the_caller_cancels_is_not_tried_with_the_kept_secret()
+    {
+        using var cancel = new CancellationTokenSource();
+        _peer.StallCalls = true;
+        _peer.BeforeAnswer = () =>
+        {
+            if (_peer.Methods.Contains("tools/call"))
+            {
+                cancel.CancelAfter(TimeSpan.FromMilliseconds(300));
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.OutcomeUnknown, cancellationToken: cancel.Token);
+    }
+
+    [Test]
+    public async Task An_error_the_tool_answers_is_not_tried_with_the_kept_secret()
+    {
+        _peer.OnCall = _ => new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = "401 Unauthorized" }] };
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.ToolError);
+    }
+
+    private async Task ShouldNotTryTheKeptSecretAsync(
+        string current, McpClientCallOutcome expected, int sentCalls = 1, CancellationToken cancellationToken = default)
+    {
+        const string kept = "peer_token_kept_beside_C3";
+        var protector = _services.GetRequiredService<McpClientTokenProtector>();
+        await ChangeConnectionAsync(row =>
+        {
+            row.TokenProtected = protector.Protect(current);
+            row.PreviousTokenProtected = protector.Protect(kept);
+        });
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        var result = await run.ConfirmAsync(waiting.Pending!.Id, cancellationToken);
+
+        result.Outcome.ShouldBe(expected);
+        _peer.Methods.Count(method => method == "tools/call").ShouldBe(sentCalls);
+        _peer.Authorizations.ShouldNotContain("Bearer " + kept);
+    }
+
+    [Test]
     public async Task A_waiting_call_survives_a_renewal_of_the_secret()
     {
         const string renewed = "peer_token_renewed_B2";
