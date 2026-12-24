@@ -89,6 +89,66 @@ describe('KcLlmModelsCardComponent', () => {
 
   afterEach(() => http.verify());
 
+  const UNPROVEN = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
+  const prove = async (): Promise<void> => {
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'secret');
+    (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectOne('/api/session/step-up').flush(null);
+    await settle(fixture);
+  };
+  const giveUp = async (): Promise<void> => {
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    (host.querySelector('#kc-step-up-cancel') as HTMLButtonElement).click();
+    await settle(fixture);
+  };
+
+  it('asks for the proof the server wants and sends the same model change once more, without asking to delete twice', async () => {
+    await open();
+    const { modalOpen } = mockModal(Promise.resolve(true));
+    buttonOf(rows()[1], 'Delete')?.click();
+    await afterClick();
+    const url = '/api/llm/models/' + MODELS[1].modelId;
+    http.expectOne({ method: 'DELETE', url }).flush(null, UNPROVEN);
+    await settle(fixture);
+    await prove();
+
+    http.expectOne({ method: 'DELETE', url }).flush(null, { status: 204, statusText: 'No Content' });
+    flushModels();
+    await settle(fixture);
+    expect(modalOpen).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('kc-step-up-again')).toBeNull();
+    expect(alertText()).toBe('');
+  });
+
+  it('leaves the switch as it was when the owner gives up, and shows the step for the model update too', async () => {
+    await open();
+    const stateOf = (): string => textOf(rows()[1].querySelector('.enabled-state'));
+    const before = stateOf();
+    (rows()[1].querySelector('button.switch-button') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectOne((request) => request.url.endsWith('/enabled')).flush(null, UNPROVEN);
+    await settle(fixture);
+    await giveUp();
+    expect(stateOf()).toBe(before);
+    expect(alertText()).toBe('');
+
+    (host.querySelector('button.sync-models') as HTMLButtonElement).click();
+    await settle(fixture);
+    const update = http.expectOne((request) => request.method === 'POST' && request.url.includes('sync'));
+    update.flush(null, UNPROVEN);
+    flushModels();
+    http.match((request) => request.url.includes('sync')).forEach((request) => request.flush([]));
+    await settle(fixture);
+    await prove();
+    const again = http.expectOne((request) => request.method === 'POST' && request.url === update.request.url);
+    again.flush(null, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+  });
+
   describe('the search by name', () => {
     const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
 

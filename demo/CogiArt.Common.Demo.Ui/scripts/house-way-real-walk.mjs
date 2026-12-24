@@ -258,7 +258,7 @@ try {
     await page.go(`${HOUSE}/`);
     await page.until(`document.readyState === 'complete' && !!document.body`, 'house loaded');
     const body = how === 'code' ? { password: PASSWORD, code: await nextCode() } : { password: PASSWORD, recoveryCode: recovery[emergencyCode] };
-    const status = await page.read(`fetch('/api/session/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kc-Demo-Request': '1' }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.status)`);
+    const status = await page.read(`fetch('/api/session/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kc-Demo-Request': '1' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.status === 204 ? 204 : r.status + " " + (await r.text()))`);
     if (status !== 204) throw new Error(`house sign-in ${status}`);
   };
   const appState = () => page.read(`fetch('/api/session').then((r) => r.json()).then((s) => s.state + (s.signedInVia ? ' via ' + s.signedInVia : '') + (s.recoveryRestricted ? ' restricted' : ''))`);
@@ -396,6 +396,44 @@ try {
     await page.click('demo-sensitive');
     await page.until(`!!document.querySelector('#kc-house-proof-link')`, 'still closed');
     return `the tab says "${(await second.read(`document.querySelector('[role=status]').textContent`)).trim()}", the step stays closed`;
+  });
+  await scenario('an AI card: a model on the internet becomes the default only after the proof', async () => {
+    const prove = async () => {
+      const second = await newTab();
+      await second.until(`location.origin === '${HOUSE}' && !!document.querySelector('#demo-house-allow')`, 'the house asks in the new tab');
+      await second.click('demo-house-allow');
+      await second.until(`!!document.querySelector('#kc-own-proof-password')`, 'the proof dialog');
+      await type(second, 'kc-own-proof-password', PASSWORD);
+      await second.until(`!!document.querySelector('#kc-own-proof-code')`, 'the code field');
+      await type(second, 'kc-own-proof-code', await nextCode());
+      await second.click('kc-own-proof-submit');
+    };
+    const send = (path, body) =>
+      page.read(`fetch('${path}', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kc-Demo-Request': '1' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.status === 204 ? 204 : r.status + " " + (await r.text()))`);
+    // A linked app takes providers with a key from the house, so the seed is one without a key. Adding it needs a proof itself: it is given once for the seed, then the app signs in anew without one.
+    await signInToSensitiveStep();
+    await prove();
+    await page.until(`document.querySelector('#demo-sensitive-result')?.textContent.includes('Done')`, 'proven');
+    const provider = { providerId: 'walk', providerName: 'Walk AI', apiKey: '', requiresApiKey: false, baseUrl: 'https://api.example.org/v1/', apiVersion: null, isEnabled: true, priority: 10 };
+    const added = [await send('/api/llm/providers', provider), await send('/api/llm/models', { modelId: 'walk-model', modelName: 'Walk model', apiModelId: 'walk-model', providerId: 'walk' })];
+    if (added.some((status) => status !== 204)) throw new Error(`seed ${added}`);
+    await freshApp();
+    await toHouse();
+    await page.click('demo-house-allow');
+    await page.until(`location.origin === '${APP}' && !!document.querySelector('#demo-sign-out')`, 'signed in');
+    const star = `document.querySelector('.model-row .make-default-button:not([disabled])')`;
+    const isDefault = `!!document.querySelector('.model-row .default-mark')`;
+    const step = `!!document.querySelector('kc-step-up-again #kc-house-proof-link')`;
+    await page.until(`!!${star}`, 'the model with its star');
+    await page.read(`${star}.click()`);
+    await page.until(step, 'the step in the card');
+    await page.click('kc-step-up-cancel');
+    await page.until(`!document.querySelector('kc-step-up-again') && !(${isDefault})`, 'cancel leaves the model as it was');
+    await page.read(`${star}.click()`);
+    await page.until(step, 'the step again');
+    await prove();
+    await page.until(`${isDefault} && !document.querySelector('kc-step-up-again')`, 'the same choice sent after the proof');
+    return 'the star asks, Cancel changes nothing, after the proof the model is the default by itself';
   });
   await scenario('emergency link', async () => {
     const made = spawnSync('dotnet', [DLL, '--emergency-link', '--to-file'], { cwd: BIN, env: appEnv, encoding: 'utf8', timeout: 30000 });

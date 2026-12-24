@@ -3,7 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { settle, textOf } from '../../../testing/dom.testing';
+import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
 import { modelOf, providerOf, taskOf } from '../../../testing/llm-settings.testing';
@@ -86,6 +86,45 @@ describe('KcLlmTaskModelsCardComponent', () => {
   };
 
   afterEach(() => http.verify());
+
+  const UNPROVEN = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
+  const prove = async (): Promise<void> => {
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'secret');
+    (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectOne('/api/session/step-up').flush(null);
+    await settle(fixture);
+  };
+  const giveUp = async (): Promise<void> => {
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    (host.querySelector('#kc-step-up-cancel') as HTMLButtonElement).click();
+    await settle(fixture);
+  };
+
+  it('shows the stored choice while the proof is asked, sends the same choice after it and drops it on Cancel', async () => {
+    await open([WRITING]);
+    const select = (): HTMLSelectElement => selectOf(rowAt(0));
+    await choose(rowAt(0), 'reasoner');
+    http.expectOne({ method: 'PUT', url: TASKS_URL + '/writing' }).flush(null, UNPROVEN);
+    await settle(fixture);
+    expect(select().value).toBe('');
+    await giveUp();
+    expect(rowAt(0).querySelector('[role="alert"]')).toBeNull();
+
+    await choose(rowAt(0), 'reasoner');
+    http.expectOne({ method: 'PUT', url: TASKS_URL + '/writing' }).flush(null, UNPROVEN);
+    await settle(fixture);
+    await prove();
+    const repeated = http.expectOne({ method: 'PUT', url: TASKS_URL + '/writing' });
+    expect(repeated.request.body).toEqual({ modelId: 'reasoner' });
+    repeated.flush(null, NO_CONTENT);
+    http.expectOne(TASKS_URL).flush([taskOf({ ...WRITING, modelId: 'reasoner', effectiveModelId: 'reasoner' })]);
+    await settle(fixture);
+    expect(select().value).toBe('reasoner');
+  });
 
   it('with every task inheriting each select shows Standardmodell with the default name', async () => {
     await open();

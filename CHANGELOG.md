@@ -14,6 +14,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
   `POST api/session/totp` answered 401 then, which reads as a wrong password; it is an empty 409 now, as with the other steps. An ended
   session stays 401, a wrong code 422. The authenticator card closes the started set-up then and keeps the message. Nothing to do in an app.
+- **The AI cards ask for the proof at the house.** Default model, model of a task, switching and deleting a model, deleting a
+  provider and the model update show the step when the server asks for it and then send the same change once; no question is asked
+  twice, and Cancel changes nothing. The return page waits three seconds (before: one) for the tab that asked. Nothing to do for apps.
+- **House page: nothing is shown after the answer.** After `KcHouseWayService.leave` with a final answer `shown()` is null; a page that
+  says something afterwards keeps that text itself. A secret kept for a repeat after a proof is dropped after five minutes, and a
+  missing proof no longer hides the button to allow.
 - **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
   `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
   name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also

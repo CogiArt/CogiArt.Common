@@ -218,19 +218,28 @@ async function main() {
     return 'the card is usable again and a second start reaches the house';
   });
 
-  await scenario('refused, then reload and Back', async () => {
-    const page = await tab(cdp, `${APP}/login?returnUrl=%2Fnotes`);
+  await scenario('a proof refused, then reload and Back', async () => {
+    const page = await tab(cdp, `${APP}/`);
     await toHouse(page);
-    await page.click('demo-house-refuse');
-    await page.text('Nothing was allowed.');
-    await page.shot('06-refused');
-    const seen = await page.address();
-    const kept = await page.read('sessionStorage.length');
-    await page.reload();
-    await page.text('no longer valid');
-    await page.shot('07-reload-after-refused');
-    await page.back();
-    return `address ${seen}, stored entries ${kept}, reload says "no longer valid", Back leads to ${await page.address()}`;
+    if (await page.read(`!!document.querySelector('#demo-house-refuse')`)) throw new Error('a sign-in offers "That was not me"');
+    state.signedIn = true;
+    const value = hex();
+    const first = await tab(cdp, `${APP}/`);
+    await first.until(`!!document.querySelector('#demo-sign-out')`, 'signed in');
+    await first.read(`(() => {
+      const channel = new BroadcastChannel('kc-house');
+      channel.onmessage = ({ data }) => { if (data.type === 'who' && data.value === '${value}') channel.postMessage({ type: 'yes', value: data.value }); };
+    })()`);
+    const second = await tab(cdp, `${APP}/from-house#start.${value}`);
+    await second.click('demo-house-refuse');
+    await second.text('Nothing was allowed.');
+    await second.shot('06-refused');
+    const seen = await second.address();
+    await second.reload();
+    await second.text('no longer valid');
+    await second.shot('07-reload-after-refused');
+    await second.back();
+    return `address ${seen}, reload says "no longer valid", Back leads to ${await second.address()}`;
   });
 
   await scenario('expired at the house', async () => {

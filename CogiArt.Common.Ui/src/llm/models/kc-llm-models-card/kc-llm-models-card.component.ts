@@ -22,6 +22,8 @@
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
+ * @param repeat - The action that waits for the owner's proof (asked before it is sent once more, without asking again whether
+ *   to do it); null while no proof is asked
  * @param addTone - The plus is marked (attention) while the list is loaded and empty and a provider exists, so adding is the next step
  */
 import {
@@ -52,6 +54,8 @@ import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.c
 import { LlmModel } from '../../shared/llm-model.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
+import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcLlmModelAddDialogComponent } from '../model-add-dialog/model-add-dialog.component';
 import { MODEL_ICONS } from '../model-icons.constants';
 import { KcLlmModelSyncResultDialogComponent } from '../model-sync-result-dialog/model-sync-result-dialog.component';
@@ -72,7 +76,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 @Component({
   selector: 'kc-llm-models-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent, KcLinkedSourceLinkComponent],
+  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcIconStarComponent, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
   templateUrl: './kc-llm-models-card.component.html',
   styleUrl: './kc-llm-models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -90,6 +94,7 @@ export class KcLlmModelsCardComponent {
   protected readonly syncing = this.page.modelSyncRunning;
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
@@ -143,12 +148,13 @@ export class KcLlmModelsCardComponent {
 
   protected switchModel(model: LlmModel): void {
     if (this.switchBlocked(model) || !this.begin(model)) return;
-    this.finish(this.page.setModelEnabled(model.modelId, !model.isEnabled));
+    this.finish(this.page.setModelEnabled(model.modelId, !model.isEnabled), () => this.switchModel(model));
   }
 
   protected sync(): void {
     if (this.syncing()) return;
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     this.page
       .syncModels()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -157,6 +163,7 @@ export class KcLlmModelsCardComponent {
 
   protected add(): void {
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
   }
 
@@ -166,7 +173,7 @@ export class KcLlmModelsCardComponent {
       .setDefaultModel(model.modelId)
       .pipe(finalize(() => this.busyModelId.set(null)))
       .subscribe((key) => {
-        this.actionErrorKey.set(key);
+        this.show(key, () => this.makeDefault(model));
         if (key === null) this.hooks.afterAiStep();
       });
   }
@@ -187,10 +194,32 @@ export class KcLlmModelsCardComponent {
     dialog.result.then(
       () => {
         focusCardHeading(this.host);
-        this.finish(this.page.deleteModel(model.modelId));
+        this.delete(model);
       },
       () => this.busyModelId.set(null),
     );
+  }
+
+  private delete(model: LlmModel): void {
+    this.finish(this.page.deleteModel(model.modelId), () => {
+      if (this.begin(model)) this.delete(model);
+    });
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.actionErrorKey.set(null);
+  }
+
+  private show(errorKey: string | null, repeat: () => void): void {
+    this.actionErrorKey.set(errorKey);
+    if (errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set(repeat);
   }
 
   private showOutcome(outcome: ModelSyncOutcome): void {
@@ -199,7 +228,7 @@ export class KcLlmModelsCardComponent {
       this.showResult(outcome.result);
       return;
     }
-    this.actionErrorKey.set(outcome.errorKey);
+    this.show(outcome.errorKey, () => this.sync());
     afterNextRender(() => this.focusSyncButton(), { injector: this.injector });
   }
 
@@ -225,10 +254,11 @@ export class KcLlmModelsCardComponent {
     if (this.busyModelId() !== null) return false;
     this.busyModelId.set(model.modelId);
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     return true;
   }
 
-  private finish(call: Observable<string | null>): void {
-    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.actionErrorKey.set(key));
+  private finish(call: Observable<string | null>, repeat: () => void): void {
+    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.show(key, repeat));
   }
 }

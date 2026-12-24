@@ -90,6 +90,36 @@ describe('KcLlmProvidersCardComponent', () => {
 
   afterEach(() => http.verify());
 
+  const UNPROVEN = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
+  const prove = async (): Promise<void> => {
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    typeInto(host.querySelector('#kc-step-up-password') as HTMLInputElement, 'secret');
+    (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectOne('/api/session/step-up').flush(null);
+    await settle(fixture);
+  };
+
+  it('asks for the proof the server wants and deletes the same provider after it, without asking twice', async () => {
+    const provider = providerOf({ providerId: 'other', providerName: 'Other' });
+    await open([provider]);
+    const { modalOpen } = mockModal(Promise.resolve(true));
+    trashOf(rows()[0]).click();
+    await afterClick();
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/other' }).flush(null, UNPROVEN);
+    await settle(fixture);
+    await prove();
+
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/other' }).flush(null, NO_CONTENT);
+    http.expectOne('/api/llm/providers').flush([]);
+    http.expectOne('/api/llm/models').flush([]);
+    http.expectOne('/api/llm/tasks').flush([]);
+    await settle(fixture);
+    expect(modalOpen).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('kc-step-up-again')).toBeNull();
+  });
+
   it('lists every provider with name, address, key state and the enabled state, as icons with a hidden text and a tooltip', async () => {
     await open([
       providerOf(),

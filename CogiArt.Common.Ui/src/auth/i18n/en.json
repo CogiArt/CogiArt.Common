@@ -100,7 +100,7 @@
   "auth.log.title": "Sign-ins",
   "auth.once.about": "This emergency link opens this app a single time, for at most four hours and with limits. Sensitive things do not work with it.",
   "auth.once.failed": "That did not work just now. Try again.",
-  "auth.once.invalid": "This emergency link is no longer valid (expired, already used or withdrawn). Whoever looks after the computer or server creates a new one with --emergency-link; open it in a new tab.",
+  "auth.once.invalid": "This emergency link is no longer valid (expired, already used or withdrawn). Whoever looks after the computer or server can create a new one; open it in a new tab.",
   "auth.once.open": "Open emergency access",
   "auth.password": "Password",
   "auth.proof.action.app-code": "Create a code for another app",
