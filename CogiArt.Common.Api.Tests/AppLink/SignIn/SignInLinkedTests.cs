@@ -12,7 +12,9 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -837,6 +839,111 @@ public sealed class SignInLinkedTests
 
         (await IsSignedInAsync(cookie)).ShouldBeFalse();
         (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_house_that_cannot_be_reached_leaves_the_session_of_an_emergency_link()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+
+        _time.Advance(TimeSpan.FromHours(3));
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_house_that_answers_again_and_knows_nothing_against_it_leaves_the_session_of_an_emergency_link()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+        _wire.Instead = null;
+
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Signed_out_everywhere_at_the_house_reaches_the_session_of_an_emergency_link(bool beforeItsUse)
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var value = await EmergencyLinkAsync();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        if (beforeItsUse)
+        {
+            _sessions.SignedOutEverywhereUtc = Now();
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var cookie = await UseEmergencyLinkAsync(value);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        if (!beforeItsUse)
+        {
+            _sessions.SignedOutEverywhereUtc = Now();
+        }
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue("the house is off");
+        _wire.Instead = null;
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_link_revoked_at_the_house_ends_the_session_of_an_emergency_link_and_a_new_one_works()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+        await WithSourceAsync(context => context.Set<AppLinkClient>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+        _wire.Instead = null;
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeFalse();
+
+        var next = await OpenWithEmergencyLinkAsync();
+        _time.Advance(SignInLimits.StatusInterval);
+        (await IsSignedInAsync(next)).ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_sign_in_at_the_house_takes_the_place_of_the_session_of_an_emergency_link(bool restricted)
+    {
+        var emergency = await OpenWithEmergencyLinkAsync();
+        _sessions.Living[SourceSession] = new SignInSourceSession(SourceSession, restricted, Now() + TimeSpan.FromDays(6), Now());
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie + "; " + emergency);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var own = AuthTestHost.SessionCookie(response);
+        (await SignedInViaAsync(own)).ShouldBe("Source");
+        ((await StateAsync(own)).TryGetProperty("recoveryRestricted", out var state) && state.GetBoolean()).ShouldBe(restricted);
+        (await IsSignedInAsync(emergency)).ShouldBeFalse();
+    }
+
+    private async Task<string> OpenWithEmergencyLinkAsync() => await UseEmergencyLinkAsync(await EmergencyLinkAsync());
+
+    private async Task<string> EmergencyLinkAsync()
+    {
+        await WithLinkedAsync(async (_, services) =>
+            await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(Now()));
+        var output = new StringWriter();
+        var error = new StringWriter();
+        (await KcOwnerCommandLine.RunAsync(
+            _linked.App.Services, [KcOwnerCommandLine.EmergencyLinkSwitch], output, error, outputIsTerminal: true)).ShouldBe(0, error.ToString());
+        return output.ToString().Trim().Split(EmergencyLinkRules.Fragment)[1];
+    }
+
+    private async Task<string> UseEmergencyLinkAsync(string value)
+    {
+        using var response = await _linked.PostAsync("/" + SignInRoutes.Once, new { value });
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return AuthTestHost.SessionCookie(response);
     }
 
     [Test]

@@ -47,7 +47,8 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
         await WriteRecoveryCodesAsync(recoveryCodes);
         await RevokeOthersAsync(enrolledUtc, keptSessionId);
         await context.Set<OwnerSession>()
-            .Where(session => session.Id == keptSessionId && session.AuthMethod != OwnerAuthMethod.Linked)
+            .Where(session => session.Id == keptSessionId && session.AuthMethod != OwnerAuthMethod.Linked
+                && session.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthMethod, OwnerAuthMethod.PasswordTotp), none);
         await transaction.CommitAsync(none);
         return true;

@@ -11,6 +11,13 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `IAppLinkClientRepository` itself: `RevokeAllAsync` is new (and for `IAppLinkLinkedStore`: `KnowsAttestationAsync`). A pairing ends
   the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
   in the server mode a return origin is https. `app_link_source.link_id` is now a concurrency token (no migration).
+- **Linked apps: emergency link.** `--emergency-link` (in `KcOwnerCommandLine`, nothing to add) opens an app whose owner signs in at the
+  house once, for four hours and restricted, when the house does not let the owner in; `--emergency-link revoke-all` ends links and
+  session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). Optional
+  setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
+  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
+  use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
 - **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or
   `{request, askingOrigin}`, exactly one of the two; `askingOrigin` must equal the return origin stored with the link. Otherwise
   `refused`, now with a `reason` (`update-shell`, `no-return-origin`, `wrong-app`, `not-allowed`). Links made before the pairing have no
@@ -40,7 +47,7 @@ partners.
 | --- | --- |
 | Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess` to `Closed` or `ThisMachine`, else the app does not start; declare the partners in both cases.** |
 | McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
-| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` and table `emergency_link` (linked app). |
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 

@@ -13,4 +13,7 @@ public enum OwnerAuthMethod : short
     PasswordRecoveryCode = 2,
     Passkey = 3,
     Linked = 4,
+
+    /// <summary>Opened with a link root created while the house could not sign the owner in.</summary>
+    EmergencyLink = 5,
 }

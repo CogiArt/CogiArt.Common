@@ -10,6 +10,13 @@ public static class SessionSignInWays
     public const string Source = "Source";
     public const string Password = "Password";
 
-    public static string? Of(ValidatedOwnerSession? session) =>
-        session is null ? null : session.AuthMethod == OwnerAuthMethod.Linked ? Source : Password;
+    public const string EmergencyLink = "EmergencyLink";
+
+    public static string? Of(ValidatedOwnerSession? session) => session?.AuthMethod switch
+    {
+        null => null,
+        OwnerAuthMethod.Linked => Source,
+        OwnerAuthMethod.EmergencyLink => EmergencyLink,
+        _ => Password,
+    };
 }

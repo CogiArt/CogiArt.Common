@@ -65,7 +65,7 @@ public static class LlmEndpoints
 
         Locked(
             routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write,
             configure);
 
@@ -89,17 +89,17 @@ public static class LlmEndpoints
 
         configure(
             routes.MapPost(LlmRoutes.Models, AddModelAsync)
-                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSession(),
+                .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ModelSync, (LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, null, cancellationToken)).AllowRecoveryRestrictedSession(),
+                SyncAsync(service, null, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(service, providerId, cancellationToken)).AllowRecoveryRestrictedSession(),
+                SyncAsync(service, providerId, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);

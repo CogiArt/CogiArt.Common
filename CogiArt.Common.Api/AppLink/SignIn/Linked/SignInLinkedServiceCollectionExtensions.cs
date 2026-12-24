@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,10 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedSessions, LibrarySignInSessions>();
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
+        services.AddSingleton<EmergencyLinkFile>();
+        services.AddScoped<IEmergencyLinkRepository, EmergencyLinkRepository<TContext>>();
+        services.AddScoped<EmergencyLinkCreation>();
+        services.AddScoped<EmergencyLinkSignIn>();
         services.AddScoped<SignInLinkedService>();
         services.AddHostedService<SignInDeliveryService>();
         return services;

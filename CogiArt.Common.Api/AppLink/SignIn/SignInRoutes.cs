@@ -15,6 +15,11 @@ public static class SignInRoutes
     /// <summary>Anonymous at the linked app: the name of the source, for the sign-in page.</summary>
     public const string SourceName = "api/app-link/sign-in/source";
 
+    /// <summary>Anonymous at the linked app: opens it once with an emergency link.</summary>
+    public const string Once = "api/app-link/sign-in/once";
+    public const string OnceNotices = "api/app-link/sign-in/once/notices";
+    public const string OnceNoticeSeen = "api/app-link/sign-in/once/notices/{id:guid}/seen";
+
     public const string Approve = "api/app-link/sign-in/approve";
     public const string Collect = "api/app-link/sign-in/collect";
     public const string Status = "api/app-link/sign-in/status";
