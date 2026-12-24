@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Frame: no jump to a section in the chat panel (behaviour change).** On `/panel`, a shell `open` for settings or profile is
+  passed over, so the conversation stays. A jump to one entry is unchanged. Nothing to change in an app.
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the
   default stays 90. Tokens that exist keep their expiry.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
