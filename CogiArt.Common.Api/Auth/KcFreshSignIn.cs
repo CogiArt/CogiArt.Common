@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Http;
 using Microsoft.Extensions.Options;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
@@ -29,6 +30,9 @@ public static class KcFreshSignIn
     /// <summary>The header value of a refusal because the house could not be asked; the same request works once it answers.</summary>
     public const string HouseUnreachableValue = "house-unreachable";
 
+    // Above every body limit of the library's own sensitive routes.
+    private const int MaxHeldBodyBytes = 1024 * 1024;
+
     private const string HouseUnreachableTitle = "The shared sign-in cannot be reached, and this step is confirmed there.";
 
     private const string NotFromHereTitle = "This is done at the shared sign-in, or not at all for now.";
@@ -49,9 +53,15 @@ public static class KcFreshSignIn
     public static TBuilder ProvenAtHouse<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcProvenAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
-            IsRefusedHere(context.HttpContext, closed: false) || IsAtHouse(context.HttpContext)
-                ? await RefusalAsync(context.HttpContext) ?? await next(context)
-                : await next(context));
+            await RefusalAtHouseAsync(context.HttpContext) ?? await next(context));
+
+    /// <summary>The check of <see cref="ProvenAtHouse{TBuilder}"/> inside a route that needs it only for some of its requests.</summary>
+    /// <returns>Null also for an owner who does not sign in at the house</returns>
+    internal static async Task<IResult?> RefusalAtHouseAsync(HttpContext http) =>
+        AsksAtHouse(http) ? await RefusalAsync(http) : null;
+
+    /// <returns>True when the session is one whose proof is given at the house, or that takes none at all</returns>
+    internal static bool AsksAtHouse(HttpContext http) => IsRefusedHere(http, closed: false) || IsAtHouse(http);
 
     private static readonly object Proven = new();
 
@@ -120,9 +130,10 @@ public static class KcFreshSignIn
             return null;
         }
 
-        if (Refusal(http) is { } stale)
+        // The content first: while a slow request still arrives, the answer of the house would grow old.
+        if ((Refusal(http) ?? await HoldBodyAsync(http) ?? Refusal(http)) is { } refused)
         {
-            return stale;
+            return refused;
         }
 
         // The house never calls on its own: a sign-out there is only known by asking now.
@@ -138,6 +149,27 @@ public static class KcFreshSignIn
             default:
                 return Refused(http, HouseUnreachableValue, HouseUnreachableTitle);
         }
+    }
+
+    /// <summary>Reads a JSON body to its end and hands the route the same bytes; another kind of body is left as it is.</summary>
+    /// <returns>A 413 when it is larger than any route here takes</returns>
+    private static async Task<IResult?> HoldBodyAsync(HttpContext http)
+    {
+        if (!http.Request.HasJsonContentType())
+        {
+            return null;
+        }
+
+        var body = http.Request.ContentLength > MaxHeldBodyBytes
+            ? null
+            : await BoundedBodyReader.ReadAsync(http.Request.Body, MaxHeldBodyBytes, http.RequestAborted);
+        if (body is null)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        http.Request.Body = new MemoryStream(body, writable: false);
+        return null;
     }
 
     private static IResult NotFromHere(HttpContext http) => Refused(http, NotFromHereValue, NotFromHereTitle);

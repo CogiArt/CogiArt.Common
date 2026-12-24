@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json.Serialization;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -17,12 +18,18 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Devices.Endpoints;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Endpoints;
+using CogiArt.Common.Api.McpClient.Endpoints;
+using CogiArt.Common.Api.Speech;
+using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Devices;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.McpClient;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -47,6 +54,11 @@ public sealed class SignInFreshLibraryTests
     private const string HouseSession = "session-1";
     private const string HouseUnreachable = "house-unreachable";
     private const string NoProof = "no-proof";
+    private const string AnyId = "8c1f0a52-3f0e-4b52-9d6a-0d8f2b1c7e11";
+    private const string CloudAddress = "https://ai.example.com/v1/";
+    private const string LocalAddress = "http://localhost:11434/v1/";
+
+    private static readonly CloudSpeechModel CloudSpeech = CloudSpeechModels.All[0];
 
     private ManualTimeProvider _time = null!;
     private FakeSignInSessions _sessions = null!;
@@ -225,6 +237,192 @@ public sealed class SignInFreshLibraryTests
         (await RefusedStartAsync()).ShouldBe(SignInStartReasons.NoRight);
     }
 
+    [Test]
+    public async Task Proof_already_given_holds_when_the_house_stops_giving_any()
+    {
+        await ProveAsync();
+        OfferProof(false);
+
+        using var created = await CreateTokenAsync();
+
+        created.IsSuccessStatusCode.ShouldBeTrue(await created.Content.ReadAsStringAsync());
+        (await RefusedStartAsync()).ShouldBe(NoProof);
+    }
+
+    [Test]
+    public async Task A_finish_with_another_session_makes_neither_fresh()
+    {
+        var other = await SignInAsync();
+        var (attempt, release) = await ApprovedProofAsync();
+
+        using var finished = await FinishAsync(attempt, release, other);
+
+        finished.IsSuccessStatusCode.ShouldBeFalse();
+        await ShouldRefuseAsync(await CreateTokenAsync(), KcFreshSignIn.HeaderValue);
+        await ShouldRefuseAsync(await CreateTokenAsync(other), KcFreshSignIn.HeaderValue);
+    }
+
+    [Test]
+    public async Task A_finish_sent_again_does_not_prolong_the_proof()
+    {
+        var (attempt, release) = await ApprovedProofAsync();
+        using var first = await FinishAsync(attempt, release, _cookie);
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        using var second = await FinishAsync(attempt, release, _cookie);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        second.IsSuccessStatusCode.ShouldBeFalse();
+        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes) - TimeSpan.FromSeconds(30));
+        await ShouldRefuseAsync(await CreateTokenAsync(), KcFreshSignIn.HeaderValue);
+    }
+
+    [Test]
+    public async Task Of_two_finishes_at_once_one_counts()
+    {
+        var (attempt, release) = await ApprovedProofAsync();
+
+        var finished = await Task.WhenAll(FinishAsync(attempt, release, _cookie), FinishAsync(attempt, release, _cookie));
+
+        finished.Count(response => response.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        using var created = await CreateTokenAsync();
+        created.IsSuccessStatusCode.ShouldBeTrue(await created.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Choosing_a_cloud_speech_model_needs_the_proof_and_everything_else_about_speech_does_not()
+    {
+        var cloud = new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" };
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, cloud), KcFreshSignIn.HeaderValue);
+        await WithAppAsync(async (context, _) => (await context.Set<SpeechSetting>().AnyAsync()).ShouldBeFalse());
+
+        await ProveAsync();
+        await ShouldSaveAsync(SpeechRoutes.Settings, cloud);
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, pauseMs = 900 });
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "None", recognitionModel = CloudSpeech.Id });
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, cloud), KcFreshSignIn.HeaderValue);
+    }
+
+    [Test]
+    public async Task Agreeing_to_a_cloud_service_needs_the_proof_and_withdrawing_does_not()
+    {
+        var question = new { kind = "recognition", service = "Any", host = "cloud.test" };
+        await ShouldRefuseAsync(await _app.PostAsync("/" + SpeechRoutes.CloudConsent, question, _cookie), KcFreshSignIn.HeaderValue);
+        using var withdrawn = await _app.SendAsync(HttpMethod.Delete, "/" + SpeechRoutes.CloudConsent, question, _cookie);
+        withdrawn.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        await ProveAsync();
+
+        using var agreed = await _app.PostAsync("/" + SpeechRoutes.CloudConsent, question, _cookie);
+        agreed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Taking_the_default_model_of_the_house_needs_the_proof_and_declining_it_does_not()
+    {
+        static object Answer(bool adopt) => new { modelId = "gpt", provider = "Any", host = "ai.example.com", adopt };
+        await ShouldRefuseAsync(await _app.PostAsync("/" + AppLinkRoutes.SourceDefault, Answer(true), _cookie), KcFreshSignIn.HeaderValue);
+        using var declined = await _app.PostAsync("/" + AppLinkRoutes.SourceDefault, Answer(false), _cookie);
+        declined.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        await ProveAsync();
+
+        using var taken = await _app.PostAsync("/" + AppLinkRoutes.SourceDefault, Answer(true), _cookie);
+        taken.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Switching_an_internet_provider_on_needs_the_proof_and_a_local_one_or_switching_off_does_not()
+    {
+        await WithAppAsync(async (context, _) =>
+        {
+            context.AddRange(Provider("cloud", CloudAddress), Provider("local", LocalAddress));
+            await context.SaveChangesAsync();
+        });
+        await ShouldSaveAsync(ProviderPath("local"), new { isEnabled = true });
+        await ShouldRefuseAsync(await PutAsync(ProviderPath("cloud"), new { isEnabled = true }), KcFreshSignIn.HeaderValue);
+        await WithAppAsync(async (context, _) =>
+            (await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == "cloud")).IsEnabled.ShouldBeFalse());
+
+        await ProveAsync();
+        await ShouldSaveAsync(ProviderPath("cloud"), new { isEnabled = true });
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(ProviderPath("cloud"), new { isEnabled = true, priority = 2 });
+        await ShouldSaveAsync(ProviderPath("cloud"), new { isEnabled = false });
+    }
+
+    [Test]
+    public async Task Without_the_house_none_of_these_steps_asks_for_a_proof()
+    {
+        await WithAppAsync(async (context, _) =>
+        {
+            await context.Set<OwnerAccount>().ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, false));
+            context.Add(Provider("cloud", CloudAddress));
+            await context.SaveChangesAsync();
+        });
+
+        await ShouldSaveAsync(ProviderPath("cloud"), new { isEnabled = true });
+        await ShouldSaveAsync(
+            SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" });
+        using var agreed = await _app.PostAsync(
+            "/" + SpeechRoutes.CloudConsent, new { kind = "recognition", service = "Any", host = "other.test" }, _cookie);
+        agreed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [TestCase("POST", LlmRoutes.Providers)]
+    [TestCase("POST", McpClientRoutes.Connections)]
+    [TestCase("PUT", McpClientRoutes.Endpoint)]
+    [TestCase("PUT", McpClientRoutes.Token)]
+    [TestCase("POST", DevicesRoutes.PairingCode)]
+    public async Task The_house_is_asked_after_the_content_arrived(string method, string route)
+    {
+        await ProveAsync();
+        var asked = new TaskCompletionSource();
+        _wire.Before = _ => Task.FromResult(asked.TrySetResult());
+        using var message = new HttpRequestMessage(new HttpMethod(method), "/" + route.Replace("{connectionId:guid}", AnyId, StringComparison.Ordinal))
+        {
+            Content = new LateBodyContent(
+                new
+                {
+                    providerId = "late", providerName = "Late", baseUrl = CloudAddress, key = "late", name = "Late", token = "late-token-0123456789",
+                    label = "Phone", scope = KcDevicesOptionsTests.ValidScope,
+                },
+                async () =>
+                {
+                    // Asked too early, the house still says yes here.
+                    await Task.WhenAny(asked.Task, Task.Delay(TimeSpan.FromSeconds(1)));
+                    await Task.Delay(TimeSpan.FromMilliseconds(300));
+                    _time.Advance(TimeSpan.FromSeconds(1));
+                    _sessions.SignedOutEverywhereUtc = Now();
+                    _sessions.Living.Clear();
+                }),
+        };
+        message.Headers.Add("Sec-Fetch-Site", "same-origin");
+        message.Headers.Add(HeaderNames.Cookie, _cookie);
+
+        using var refused = await _app.Client.SendAsync(message);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, await refused.Content.ReadAsStringAsync());
+    }
+
+    private static string ProviderPath(string id) => LlmRoutes.Provider.Replace("{providerId}", id, StringComparison.Ordinal);
+
+    private static LlmProviderSetting Provider(string id, string address) => new()
+    {
+        Id = Guid.NewGuid(), ProviderId = id, ProviderName = id, BaseUrl = address, IsEnabled = false,
+    };
+
+    private Task<HttpResponseMessage> PutAsync(string route, object body) => _app.SendAsync(HttpMethod.Put, "/" + route, body, _cookie);
+
+    private async Task ShouldSaveAsync(string route, object body)
+    {
+        using var saved = await PutAsync(route, body);
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent, await saved.Content.ReadAsStringAsync());
+    }
+
     private static async Task ShouldRefuseAsync(HttpResponseMessage response, string value)
     {
         using (response)
@@ -234,8 +432,8 @@ public sealed class SignInFreshLibraryTests
         }
     }
 
-    private Task<HttpResponseMessage> CreateTokenAsync() =>
-        _app.PostAsync("/" + McpRoutes.Tokens, new { label = "Editor", confirmed = true }, _cookie);
+    private Task<HttpResponseMessage> CreateTokenAsync(string? cookie = null) =>
+        _app.PostAsync("/" + McpRoutes.Tokens, new { label = "Editor", confirmed = true }, cookie ?? _cookie);
 
     private Task<HttpResponseMessage> DisconnectAsync() => _app.SendAsync(HttpMethod.Delete, "/" + AppLinkRoutes.Source, cookie: _cookie);
 
@@ -254,21 +452,24 @@ public sealed class SignInFreshLibraryTests
         return AuthTestHost.SessionCookie(finished);
     }
 
-    private async Task ProveAsync()
+    private async Task<(SignInAttemptAnswer Attempt, string Release)> ApprovedProofAsync()
     {
         var attempt = await StartAsync(SignInRoutes.FreshStart, _cookie);
-        string release;
-        await using (var scope = _house.Services.CreateAsyncScope())
-        {
-            var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-            http.Request.Headers[FakeSignInSessions.Header] = HouseSession;
-            var answer = await scope.ServiceProvider.GetRequiredService<SignInFreshProofService>()
-                .ApproveAsync(http, new SignInApproveInput { Request = attempt.Request, Way = "browser" }, CancellationToken.None);
-            release = answer.Release.ShouldNotBeNull();
-        }
+        await using var scope = _house.Services.CreateAsyncScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        http.Request.Headers[FakeSignInSessions.Header] = HouseSession;
+        var answer = await scope.ServiceProvider.GetRequiredService<SignInFreshProofService>()
+            .ApproveAsync(http, new SignInApproveInput { Request = attempt.Request, Way = "browser" }, CancellationToken.None);
+        return (attempt, answer.Release.ShouldNotBeNull());
+    }
 
-        using var finished = await _app.PostAsync(
-            "/" + SignInRoutes.Finish, new { attemptId = attempt.AttemptId, release }, _cookie + "; " + attempt.Cookie);
+    private Task<HttpResponseMessage> FinishAsync(SignInAttemptAnswer attempt, string release, string cookie) => _app.PostAsync(
+        "/" + SignInRoutes.Finish, new { attemptId = attempt.AttemptId, release }, cookie + "; " + attempt.Cookie);
+
+    private async Task ProveAsync()
+    {
+        var (attempt, release) = await ApprovedProofAsync();
+        using var finished = await FinishAsync(attempt, release, _cookie);
         finished.StatusCode.ShouldBe(HttpStatusCode.OK, await finished.Content.ReadAsStringAsync());
     }
 
@@ -312,16 +513,16 @@ public sealed class SignInFreshLibraryTests
         await context.SaveChangesAsync();
     });
 
-    private async Task WithAppAsync(Func<SignInLinkedTestDbContext, IServiceProvider, Task> action)
+    private async Task WithAppAsync(Func<SignInFreshTestDbContext, IServiceProvider, Task> action)
     {
         await using var scope = _app.App.Services.CreateAsyncScope();
-        await action(scope.ServiceProvider.GetRequiredService<SignInLinkedTestDbContext>(), scope.ServiceProvider);
+        await action(scope.ServiceProvider.GetRequiredService<SignInFreshTestDbContext>(), scope.ServiceProvider);
     }
 
     private DateTime Now() => _time.GetUtcNow().UtcDateTime;
 
     private Task<AuthTestHost> StartAppAsync() =>
-        AuthTestHost.StartAsync<SignInLinkedTestDbContext>(
+        AuthTestHost.StartAsync<SignInFreshTestDbContext>(
             time: _time,
             common: options =>
             {
@@ -335,6 +536,10 @@ public sealed class SignInFreshLibraryTests
                 options.Auth.FreshSignInForMcpTokens = true;
                 options.Mcp.Enabled = true;
                 KcMcpOptionsTests.Valid(options.Mcp);
+                options.McpClient.Enabled = true;
+                KcMcpClientOptionsTests.Valid(options.McpClient);
+                options.Speech.Enabled = true;
+                options.Speech.SettingsOnly = true;
                 options.Devices.Enabled = true;
                 KcDevicesOptionsTests.Valid(options.Devices);
                 options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope];
@@ -352,7 +557,10 @@ public sealed class SignInFreshLibraryTests
                     options.HandlerLifetime = Timeout.InfiniteTimeSpan;
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
-                services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
+                services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+                services.AddSingleton<ICloudSpeechProviderSource>(
+                    new FakeCloudSpeechProviderSource(CloudSpeech.ProviderId) { Handler = new HttpClientHandler() });
+                services.AddCogiArtCommonSignInLinked<SignInFreshTestDbContext>();
                 services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
             },
             map: app =>
@@ -360,6 +568,9 @@ public sealed class SignInFreshLibraryTests
                 app.MapCogiArtCommonSignInLinked((_, _) => { });
                 app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName, (_, _) => { });
                 app.MapCogiArtCommonDevices();
+                app.MapCogiArtCommonMcpClient();
+                app.MapCogiArtCommonLlm((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+                app.MapCogiArtCommonSpeech((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
                 app.MapCogiArtCommonAppLinkLinked(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
             });
 }

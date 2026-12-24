@@ -95,7 +95,7 @@ public static class SpeechEndpoints
                     Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
                     return Results.NoContent();
                 })
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
             KcEndpointKind.Write);
 
         configure(
@@ -181,6 +181,12 @@ public static class SpeechEndpoints
         }
 
         var http = request.HttpContext;
+        if (KcFreshSignIn.AsksAtHouse(http) && await service.ChoosesCloudModelAsync(input, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
+        {
+            return unproven;
+        }
+
         var result = await service.UpdateAsync(input, OwnerSessionFeature.Of(http) is not { RecoveryRestricted: true }, cancellationToken);
         if (result == UpdateSpeechSettingsResult.UpdatedAndCloudAgreed)
         {

@@ -21,7 +21,14 @@ public static class OwnerSessionDefaults
     public const int TokenRandomBytes = 32;
     public const int UserAgentScanLength = 512;
 
+    /// <summary>How far a sign-in may lie ahead of the clock that asks; further ahead it is not fresh.</summary>
+    public const int FreshAheadSeconds = 60;
+
     /// <param name="authenticatedUtc">The last real sign-in or step-up of a session</param>
     /// <param name="nowUtc">The moment the freshness is taken at</param>
-    public static bool IsFresh(DateTime authenticatedUtc, DateTime nowUtc) => nowUtc - authenticatedUtc <= TimeSpan.FromMinutes(FreshMinutes);
+    public static bool IsFresh(DateTime authenticatedUtc, DateTime nowUtc)
+    {
+        var elapsed = nowUtc - authenticatedUtc;
+        return elapsed >= -TimeSpan.FromSeconds(FreshAheadSeconds) && elapsed <= TimeSpan.FromMinutes(FreshMinutes);
+    }
 }
