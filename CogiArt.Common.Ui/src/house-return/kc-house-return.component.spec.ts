@@ -23,7 +23,7 @@ describe('KcHouseReturnComponent', () => {
     context = configureHouseReturn({ hash });
     fixture = TestBed.createComponent(KcHouseReturnComponent);
     fixture.detectChanges();
-    context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Home', returnOrigin: null }));
+    context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
     await settle(fixture);
   };
   const text = (): string => textOf(fixture.nativeElement as Element);
@@ -58,7 +58,7 @@ describe('KcHouseReturnComponent', () => {
     expect(globalThis.sessionStorage.length).toBe(0);
   });
 
-  it.each(['//evil.example', '/\\evil', 'https://evil.example', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
+  it.each(['//other.example', '/\\other', 'https://other.example', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
     globalThis.sessionStorage.setItem('kc-house-wanted', path);
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
     const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -87,7 +87,7 @@ describe('KcHouseReturnComponent', () => {
     context.http.expectNone(FINISH);
   });
 
-  it.each(['', '#kc1=x', `#kc1=${ATTEMPT}.short`, '#start.abc'])('takes %s for a sign-in that is no longer valid', async (hash) => {
+  it.each(['', '#kc1=x', `#kc1=${ATTEMPT}.short`])('takes %s for a sign-in that is no longer valid', async (hash) => {
     await create(hash);
 
     expect(text()).toContain('no longer valid');
@@ -134,7 +134,7 @@ describe('KcHouseReturnComponent', () => {
       context = configureHouseReturn({ hash: `#start.${VALUE}` });
       fixture = TestBed.createComponent(KcHouseReturnComponent);
       fixture.detectChanges();
-      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Home', returnOrigin: null }));
+      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
     };
     const answerStart = async (): Promise<void> => {
       context.http.expectOne(FRESH_START).flush({ attemptId: ATTEMPT, request: REQUEST, housePage: HOUSE_PAGE });
@@ -162,7 +162,7 @@ describe('KcHouseReturnComponent', () => {
       context.http.expectNone(FRESH_START);
       vi.useRealTimers();
       await settle(fixture);
-      expect(text()).toContain('Continue to “Home”');
+      expect(text()).toContain('Continue to “Our house”');
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       (fixture.nativeElement as Element).querySelector<HTMLButtonElement>('#kc-house-continue')!.click();
@@ -186,10 +186,40 @@ describe('KcHouseReturnComponent', () => {
       expect(context.went).toEqual([]);
     });
 
-    it('goes nowhere but to a house page', async () => {
+    it.each(['#start', '#start.abc'])('asks nobody and waits for the click without a usable value: %s', async (hash) => {
+      context = configureHouseReturn({ hash });
+      fixture = TestBed.createComponent(KcHouseReturnComponent);
+      fixture.detectChanges();
+      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
+
+      expect(context.posted).toEqual([]);
+      context.http.expectNone(FRESH_START);
+      vi.useRealTimers();
+      await settle(fixture);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      (fixture.nativeElement as Element).querySelector<HTMLButtonElement>('#kc-house-continue')!.click();
+      await answerStart();
+
+      expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
+      expect(context.posted).toEqual([]);
+    });
+
+    it('starts no proof inside the client shell', async () => {
+      context = configureHouseReturn({ hash: `#start.${VALUE}`, shell: true });
+      fixture = TestBed.createComponent(KcHouseReturnComponent);
+      fixture.detectChanges();
+      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
+
+      context.hear({ type: 'yes', value: VALUE });
+
+      context.http.expectNone(FRESH_START);
+      expect(context.went).toEqual([]);
+    });
+
+    it('goes only to the address of a house page', async () => {
       await start();
       context.hear({ type: 'yes', value: VALUE });
-      context.http.expectOne(FRESH_START).flush({ attemptId: ATTEMPT, request: REQUEST, housePage: 'http://evil.example/allow' });
+      context.http.expectOne(FRESH_START).flush({ attemptId: ATTEMPT, request: REQUEST, housePage: 'http://other.example/allow' });
       await vi.advanceTimersByTimeAsync(0);
 
       expect(context.went).toEqual([]);

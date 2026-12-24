@@ -16,7 +16,7 @@ describe('KcHouseSignInComponent', () => {
     context = configureHouseReturn({ path });
     fixture = TestBed.createComponent(KcHouseSignInComponent);
     fixture.detectChanges();
-    context.http.expectOne(SOURCE).flush({ name: 'Home', returnOrigin });
+    context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin });
     await settle(fixture);
   };
   const text = (): string => textOf(fixture.nativeElement as Element);
@@ -34,7 +34,7 @@ describe('KcHouseSignInComponent', () => {
 
   it('says where it leads, and on a click keeps the page and goes to the house with the request', async () => {
     await create();
-    expect(text()).toContain('You will be taken to “Home”.');
+    expect(text()).toContain('You will be taken to “Our house”.');
     expect(context.went).toEqual([]);
 
     await click();
@@ -43,6 +43,19 @@ describe('KcHouseSignInComponent', () => {
 
     expect(context.went).toEqual([`assign ${HOUSE_PAGE}#req~1`]);
     expect(globalThis.sessionStorage.getItem('kc-house-wanted')).toBe('/notes');
+  });
+
+  it('neither starts nor moves inside the client shell', async () => {
+    context = configureHouseReturn({ path: '/notes', shell: true });
+    fixture = TestBed.createComponent(KcHouseSignInComponent);
+    fixture.detectChanges();
+    context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin: 'http://localhost:5100' });
+    await settle(fixture);
+
+    await click();
+
+    context.http.expectNone(START);
+    expect(context.went).toEqual([]);
   });
 
   it('only moves to the host name the house knows before it starts', async () => {
@@ -73,7 +86,7 @@ describe('KcHouseSignInComponent', () => {
     expect(context.went).toEqual([]);
   });
 
-  it.each([undefined, 'http://evil.example/allow', `${HOUSE_PAGE}/x`])('goes nowhere for the house page %s', async (housePage) => {
+  it.each([undefined, 'http://other.example/allow', `${HOUSE_PAGE}/x`])('goes nowhere for the house page %s', async (housePage) => {
     await create();
 
     await click();

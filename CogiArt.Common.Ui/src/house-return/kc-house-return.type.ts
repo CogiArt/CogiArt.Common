@@ -4,4 +4,4 @@
 export type KcHouseReturn =
   | { readonly way: 'back'; readonly attemptId: string; readonly release: string; readonly restricted: boolean }
   | { readonly way: 'refused' }
-  | { readonly way: 'proof'; readonly value: string };
+  | { readonly way: 'proof'; readonly value: string | null };

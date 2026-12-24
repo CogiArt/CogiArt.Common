@@ -3,13 +3,14 @@
 /**
  * The button that leads to the house from a plain browser, in the place of a password: it says where it leads, and only a click
  * starts. Where the app is open under another host name than the one the house knows, the click moves there first. Shown where the
- * app signs in at the house and the page runs in a plain browser.
+ * app signs in at the house and the page runs in a plain browser; inside the client shell a click does nothing.
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { KcShellHostService } from '../core';
 import { parseKcHouseOrigin } from '../house-way/kc-house-origin.helper';
 import { DataHouseReturnService } from './data-house-return.service';
 import { KC_HOUSE_UNREACHABLE_KEY, kcHouseFailureKey } from './kc-house-failure.helper';
@@ -38,6 +39,7 @@ export class KcHouseSignInComponent implements OnInit {
   private readonly data = inject(DataHouseReturnService);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hosted = inject(KcShellHostService).isHosted();
 
   protected readonly source = signal<KcHouseSource | null>(null);
   protected readonly problem = signal<string | null>(null);
@@ -52,13 +54,13 @@ export class KcHouseSignInComponent implements OnInit {
 
   protected signIn(): void {
     const location = this.view?.location;
-    if (location === undefined || this.busy()) return;
+    if (location === undefined || this.hosted || this.busy()) return;
     const known = parseKcHouseOrigin(this.source()?.returnOrigin);
     if (known !== null && location.origin !== known) {
       location.assign(`${known}${location.pathname}`);
       return;
     }
-    keepKcHouseWanted(`${location.pathname}${location.search}`);
+    keepKcHouseWanted(location);
     this.busy.set(true);
     this.problem.set(null);
     this.data

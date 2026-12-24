@@ -3,7 +3,7 @@
 /**
  * The page the owner wanted when the sign-in began, kept in this tab until the way back. Only a path of the app itself is kept or
  * taken: one slash first, no second one, no backslash and no space, and never the return page.
- * @param path - Path with query
+ * @param page - Path and query of the page the sign-in began on
  */
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 
@@ -12,7 +12,8 @@ const OWN_PATH = /^\/(?!\/)[^\\\s]*$/;
 
 const isOwnPage = (path: string): boolean => OWN_PATH.test(path) && !path.startsWith(KC_HOUSE_RETURN_PATH);
 
-export function keepKcHouseWanted(path: string): void {
+export function keepKcHouseWanted(page: { readonly pathname: string; readonly search: string }): void {
+  const path = `${page.pathname}${page.search}`;
   if (isOwnPage(path)) globalThis.sessionStorage.setItem(WANTED_KEY, path);
 }
 

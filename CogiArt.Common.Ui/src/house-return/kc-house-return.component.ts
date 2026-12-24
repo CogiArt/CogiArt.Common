@@ -4,7 +4,7 @@
  * The page /from-house of every app. It reads its fragment and removes it from address and router before anything else. After a
  * sign-in it finishes at the app's server, loads the session state and goes to the page the owner wanted; after a proof it tells
  * the waiting dialog and closes. Opened by the link of a proof dialog, it asks who waits for its value, and goes on by itself with a
- * yes within a second, else by a click. The app puts no guard and no resolver on this route that moves the page before that. The
+ * yes within a second, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
  * release is held only here and never stored or logged.
  */
 import { DOCUMENT } from '@angular/common';
@@ -14,6 +14,7 @@ import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { switchMap } from 'rxjs';
 import { SessionStateService } from '../auth/shared/session-state.service';
+import { KcShellHostService } from '../core';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
 import { DataHouseReturnService } from './data-house-return.service';
 import { KcHouseChannel } from './kc-house-channel.interface';
@@ -54,6 +55,7 @@ export class KcHouseReturnComponent implements OnInit {
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly openChannel = inject(KC_HOUSE_CHANNEL);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hosted = inject(KcShellHostService).isHosted();
   private readonly arrived: KcHouseReturn | null;
   private channel: KcHouseChannel | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +81,7 @@ export class KcHouseReturnComponent implements OnInit {
       .subscribe({ next: (source) => this.name.set(source.name), error: () => this.name.set(null) });
     if (this.arrived === null) this.show(START_AGAIN_KEY, 'back');
     else if (this.arrived.way === 'refused') this.show('auth.house.refused', 'back');
-    else if (this.arrived.way === 'proof') this.askWhoWaits(this.arrived.value);
+    else if (this.arrived.way === 'proof') this.beginProof(this.arrived.value);
     else this.retry();
   }
 
@@ -102,7 +104,7 @@ export class KcHouseReturnComponent implements OnInit {
 
   protected proceed(): void {
     const proof = this.arrived;
-    if (proof?.way !== 'proof') return;
+    if (proof?.way !== 'proof' || this.hosted) return;
     this.awaitingYes = false;
     clearTimeout(this.timer);
     this.show('auth.house.working', null);
@@ -116,7 +118,7 @@ export class KcHouseReturnComponent implements OnInit {
             this.show(KC_HOUSE_UNREACHABLE_KEY, 'continue');
             return;
           }
-          this.channel?.postMessage({ type: 'started', value: proof.value, attemptId: start.attemptId });
+          if (proof.value !== null) this.channel?.postMessage({ type: 'started', value: proof.value, attemptId: start.attemptId });
           this.view?.location.replace(address);
         },
         error: (error: unknown) => {
@@ -124,6 +126,12 @@ export class KcHouseReturnComponent implements OnInit {
           this.show(key, key === KC_HOUSE_UNREACHABLE_KEY ? 'continue' : 'back');
         },
       });
+  }
+
+  private beginProof(value: string | null): void {
+    if (this.hosted) this.show(START_AGAIN_KEY, 'back');
+    else if (value === null) this.show('auth.house.going', 'continue');
+    else this.askWhoWaits(value);
   }
 
   private askWhoWaits(value: string): void {
