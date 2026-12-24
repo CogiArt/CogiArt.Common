@@ -33,6 +33,8 @@ import { finalize, Observable } from 'rxjs';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
+import { KcAfterProof } from '../../auth/step-up/kc-after-proof.interface';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -60,7 +62,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   private readonly preferences = inject(SpeechInputPreferencesService);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
   protected readonly engines = SpeechEngine;
@@ -112,7 +114,7 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.engine ?? SpeechEngine.LOCAL_STT;
       return;
     }
-    this.save({ engine }, () => (select.value = stored.engine));
+    this.save({ engine }, this.afterChoice(select, engine), () => (select.value = stored.engine));
   }
 
   protected onModel(select: HTMLSelectElement): void {
@@ -122,7 +124,7 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.recognitionModel ?? RecognitionModel.PARAKEET;
       return;
     }
-    this.save(this.choice(stored.engine, recognitionModel), () => (select.value = stored.recognitionModel));
+    this.save(this.choice(stored.engine, recognitionModel), this.afterChoice(select, recognitionModel), () => (select.value = stored.recognitionModel));
   }
 
   protected onAiCorrection(input: HTMLInputElement): void {
@@ -131,7 +133,8 @@ export class SpeechSettingsCardComponent implements OnInit {
       input.checked = stored?.aiCorrection ?? input.checked;
       return;
     }
-    this.save({ engine: stored.engine, aiCorrection: input.checked }, () => (input.checked = stored.aiCorrection));
+    const after = { key: input.checked ? 'auth.step-up.after.correction-on' : 'auth.step-up.after.correction-off' };
+    this.save({ engine: stored.engine, aiCorrection: input.checked }, after, () => (input.checked = stored.aiCorrection));
   }
 
   protected onCleanup(input: HTMLInputElement): void {
@@ -140,7 +143,8 @@ export class SpeechSettingsCardComponent implements OnInit {
       input.checked = stored?.cleanup ?? input.checked;
       return;
     }
-    this.save({ engine: stored.engine, cleanup: input.checked }, () => (input.checked = stored.cleanup));
+    const after = { key: input.checked ? 'auth.step-up.after.cleanup-on' : 'auth.step-up.after.cleanup-off' };
+    this.save({ engine: stored.engine, cleanup: input.checked }, after, () => (input.checked = stored.cleanup));
   }
 
   protected previewPause(value: string): void {
@@ -156,6 +160,7 @@ export class SpeechSettingsCardComponent implements OnInit {
     }
     this.save(
       { engine: stored.engine, pauseMs },
+      { key: 'auth.step-up.after.pause' },
       () => this.pauseMs.set(this.preferences.pauseMs()),
       () => this.preferences.setPauseMs(pauseMs),
     );
@@ -163,19 +168,22 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected onAgree(question: SpeechCloudQuestion): void {
     if (!this.busy()) {
-      this.write(() => this.page.agree(question), () => undefined);
+      const after = { key: 'auth.step-up.after.agree', params: { name: question.service } };
+      this.write(() => this.page.agree(question), after, () => undefined);
     }
   }
 
   protected onWithdraw(question: SpeechCloudQuestion): void {
     if (!this.busy()) {
-      this.write(() => this.page.withdraw(question), () => undefined);
+      const after = { key: 'auth.step-up.after.withdraw', params: { name: question.service } };
+      this.write(() => this.page.withdraw(question), after, () => undefined);
     }
   }
 
   protected onUseCloud(recognitionModel: (typeof CLOUD_RECOGNITION_MODELS)[number]['id']): void {
     if (!this.busy()) {
-      this.save(this.choice(SpeechEngine.LOCAL_STT, recognitionModel), () => undefined);
+      const name = CLOUD_RECOGNITION_MODELS.find((model) => model.id === recognitionModel)?.name ?? recognitionModel;
+      this.save(this.choice(SpeechEngine.LOCAL_STT, recognitionModel), { key: 'auth.step-up.after.recognition', params: { name } }, () => undefined);
     }
   }
 
@@ -184,23 +192,17 @@ export class SpeechSettingsCardComponent implements OnInit {
     return recognitionHost === undefined ? { engine, recognitionModel } : { engine, recognitionModel, recognitionHost };
   }
 
-  private save(request: UpdateSpeechSettingsRequest, revert: () => void, keep?: () => void): void {
-    this.write(() => this.page.save(request), revert, keep);
+  private afterChoice(select: HTMLSelectElement, value: string): KcAfterProof {
+    const option = Array.from(select.options).find((candidate) => candidate.value === value);
+    return { key: 'auth.step-up.after.recognition', params: { name: option?.textContent?.trim() ?? value } };
   }
 
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
+  private save(request: UpdateSpeechSettingsRequest, after: KcAfterProof, revert: () => void, keep?: () => void): void {
+    this.write(() => this.page.save(request), after, revert, keep);
   }
 
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.errorKey.set(null);
-  }
-
-  private write(send: () => Observable<WriteResult>, revert: () => void, keep?: () => void): void {
-    this.repeat.set(null);
+  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void): void {
+    this.kept.drop();
     this.busy.set(true);
     this.errorKey.set(null);
     send()
@@ -218,7 +220,8 @@ export class SpeechSettingsCardComponent implements OnInit {
         if (result.errorKey !== null) {
           revert();
           if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
-            this.repeat.set(() => this.write(send, revert, keep));
+            this.errorKey.set(null);
+            this.kept.keep(() => this.write(send, after, revert, keep), after);
           }
           return;
         }

@@ -7,7 +7,8 @@
  * minutes, and shows the answer in a dialog), switch on or off (the power icon of a row; the default model cannot be switched
  * off and says why: its icon is aria-disabled, so it stays reachable by keyboard and the reason is read out, and a click does
  * nothing) and delete (the trash icon, asked first; the default model has none and cannot be deleted). One model action runs
- * at a time and one update runs at a time, so a double click cannot send twice. While the update runs, its icon is disabled
+ * at a time and one update runs at a time, so a double click cannot send twice;
+ * while one of the two runs the other cannot be started from this card. While the update runs, its icon is disabled
  * and busy and a status line says that it can take minutes and that leaving the page ends it. A refusal of the API is shown
  * above the list, in plain words, until the next action starts. When the card ends during the update, the request is dropped
  * and no dialog opens. Once a model became the default, and once the result dialog of an update closed (an update may make a model
@@ -22,8 +23,7 @@
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
- * @param repeat - The action that waits for the owner's proof (asked before it is sent once more, without asking again whether
- *   to do it); null while no proof is asked
+ * @param kept - The action that waits for the owner's proof; it is sent once more after it, without asking again whether to do it
  * @param addTone - The plus is marked (attention) while the list is loaded and empty and a provider exists, so adding is the next step
  */
 import {
@@ -54,6 +54,8 @@ import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.c
 import { LlmModel } from '../../shared/llm-model.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
+import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
+import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcLlmModelAddDialogComponent } from '../model-add-dialog/model-add-dialog.component';
@@ -94,7 +96,7 @@ export class KcLlmModelsCardComponent {
   protected readonly syncing = this.page.modelSyncRunning;
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
@@ -147,14 +149,20 @@ export class KcLlmModelsCardComponent {
   }
 
   protected switchModel(model: LlmModel): void {
-    if (this.switchBlocked(model) || !this.begin(model)) return;
-    this.finish(this.page.setModelEnabled(model.modelId, !model.isEnabled), () => this.switchModel(model));
+    if (this.switchBlocked(model) || this.syncing()) return;
+    this.sendSwitch(model, !model.isEnabled);
+  }
+
+  private sendSwitch(model: LlmModel, enabled: boolean): void {
+    if (!this.begin(model)) return;
+    const after = { key: enabled ? 'auth.step-up.after.model-on' : 'auth.step-up.after.model-off', params: { name: model.modelName } };
+    this.finish(this.page.setModelEnabled(model.modelId, enabled), () => this.sendSwitch(model, enabled), after);
   }
 
   protected sync(): void {
-    if (this.syncing()) return;
+    if (this.syncing() || this.busyModelId() !== null) return;
     this.actionErrorKey.set(null);
-    this.repeat.set(null);
+    this.kept.drop();
     this.page
       .syncModels()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -163,23 +171,27 @@ export class KcLlmModelsCardComponent {
 
   protected add(): void {
     this.actionErrorKey.set(null);
-    this.repeat.set(null);
+    this.kept.drop();
     this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
   }
 
   protected makeDefault(model: LlmModel): void {
+    if (!this.syncing()) this.sendDefault(model);
+  }
+
+  private sendDefault(model: LlmModel): void {
     if (!this.begin(model)) return;
     this.page
       .setDefaultModel(model.modelId)
       .pipe(finalize(() => this.busyModelId.set(null)))
       .subscribe((key) => {
-        this.show(key, () => this.makeDefault(model));
+        this.show(key, () => this.sendDefault(model), { key: 'auth.step-up.after.model-default', params: { name: model.modelName } });
         if (key === null) this.hooks.afterAiStep();
       });
   }
 
   protected remove(model: LlmModel): void {
-    if (!this.begin(model)) return;
+    if (this.syncing() || !this.begin(model)) return;
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
@@ -201,25 +213,20 @@ export class KcLlmModelsCardComponent {
   }
 
   private delete(model: LlmModel): void {
-    this.finish(this.page.deleteModel(model.modelId), () => {
-      if (this.begin(model)) this.delete(model);
-    });
+    this.finish(
+      this.page.deleteModel(model.modelId),
+      () => {
+        if (this.begin(model)) this.delete(model);
+      },
+      { key: 'auth.step-up.after.model-delete', params: { name: model.modelName } },
+    );
   }
 
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.actionErrorKey.set(null);
-  }
-
-  private show(errorKey: string | null, repeat: () => void): void {
-    this.actionErrorKey.set(errorKey);
-    if (errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set(repeat);
+  // A missing proof is no error to read: the step says what happens once it is given.
+  private show(errorKey: string | null, repeat: () => void, after: KcAfterProof): void {
+    const proofWanted = errorKey === AuthErrorKeys.FRESH_SIGN_IN;
+    this.actionErrorKey.set(proofWanted ? null : errorKey);
+    if (proofWanted) this.kept.keep(repeat, after);
   }
 
   private showOutcome(outcome: ModelSyncOutcome): void {
@@ -228,7 +235,7 @@ export class KcLlmModelsCardComponent {
       this.showResult(outcome.result);
       return;
     }
-    this.show(outcome.errorKey, () => this.sync());
+    this.show(outcome.errorKey, () => this.sync(), { key: 'auth.step-up.after.models-update' });
     afterNextRender(() => this.focusSyncButton(), { injector: this.injector });
   }
 
@@ -254,11 +261,11 @@ export class KcLlmModelsCardComponent {
     if (this.busyModelId() !== null) return false;
     this.busyModelId.set(model.modelId);
     this.actionErrorKey.set(null);
-    this.repeat.set(null);
+    this.kept.drop();
     return true;
   }
 
-  private finish(call: Observable<string | null>, repeat: () => void): void {
-    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.show(key, repeat));
+  private finish(call: Observable<string | null>, repeat: () => void, after: KcAfterProof): void {
+    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.show(key, repeat, after));
   }
 }

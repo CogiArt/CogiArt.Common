@@ -4,6 +4,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
+  five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
+  other way round. Nothing to do for apps.
 - **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
   `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
   authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
