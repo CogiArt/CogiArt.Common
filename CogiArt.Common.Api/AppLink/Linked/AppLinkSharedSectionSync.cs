@@ -11,12 +11,14 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// none of the others, except that a source that cannot be reached is not asked again in this run; none of them records a problem on
 /// the link. Only a sealed answer takes a copy away: a bare refusal may come from anything between the two apps.
 /// </summary>
+/// <param name="links">The link row, read again before anything is stored</param>
 /// <param name="consumers">The sections this app takes</param>
 /// <param name="store">Where they are kept</param>
 /// <param name="client">Talks to the source</param>
 /// <param name="protector">Opens token and link key</param>
 /// <param name="logger">Receives section names and failure kinds, never content</param>
 public sealed class AppLinkSharedSectionSync(
+    IAppLinkLinkedStore links,
     IEnumerable<IAppLinkSectionConsumer> consumers,
     IAppLinkSharedSectionStore store,
     AppLinkSourceClient client,
@@ -38,13 +40,13 @@ public sealed class AppLinkSharedSectionSync(
             {
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey, consumer.Section,
-                    held.GetValueOrDefault(consumer.Section)?.Tag, cancellationToken);
+                    held.GetValueOrDefault(consumer.Section)?.Tag, source.ThisMachineOnly, cancellationToken);
                 if (fetched.Unreachable)
                 {
                     return;
                 }
 
-                await TakeAsync(consumer, fetched, cancellationToken);
+                await TakeAsync(source.LinkId, consumer, fetched, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -55,8 +57,14 @@ public sealed class AppLinkSharedSectionSync(
     }
 
     private async Task TakeAsync(
-        IAppLinkSectionConsumer consumer, AppLinkSectionFetchResult fetched, CancellationToken cancellationToken)
+        Guid linkId, IAppLinkSectionConsumer consumer, AppLinkSectionFetchResult fetched, CancellationToken cancellationToken)
     {
+        // Paired or connected anew while the source answered: what the earlier one shares is not the new link's.
+        if ((await links.ReadAsync(cancellationToken))?.LinkId != linkId)
+        {
+            return;
+        }
+
         if (fetched.Answer is { State: AppLinkAnswerStates.NotOffered })
         {
             await store.RemoveAsync(consumer.Section, cancellationToken);

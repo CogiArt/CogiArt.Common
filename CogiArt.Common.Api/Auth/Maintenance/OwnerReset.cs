@@ -50,6 +50,7 @@ public sealed class OwnerReset<TContext>(
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
+        await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, SingleOwnerId.OwnerId).ToListAsync(none);
         var existed = await OwnerExistsAsync(none);
         var atHouse = options?.Value.Auth.SignInAtHouse == true
             || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none);

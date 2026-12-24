@@ -16,6 +16,14 @@ internal static class AppLinkHttpClientSetup
     internal static IServiceCollection AddAppLinkHttpClient(this IServiceCollection services)
     {
         services.TryAddSingleton<AppLinkNameResolver>();
+        services.TryAddSingleton<AppLinkThisMachineDialer>();
+        services.AddHttpClient(AppLinkHttpClientNames.SourceOfThisServer)
+            .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false, UseProxy = false, UseCookies = false,
+                ConnectCallback = provider.GetRequiredService<AppLinkThisMachineDialer>().ConnectAsync,
+            })
+            .RemoveAllLoggers();
         services.AddHttpClient(AppLinkHttpClientNames.Source)
             .ConfigureHttpClient(client =>
             {
@@ -26,7 +34,7 @@ internal static class AppLinkHttpClientSetup
             .AddHttpMessageHandler(provider => new AppLinkServerHttpsHandler(
                 provider.GetRequiredService<IOptions<CogiArtCommonOptions>>(),
                 provider.GetRequiredService<IServiceScopeFactory>(),
-                provider.GetRequiredService<AppLinkNameResolver>()))
+                provider.GetRequiredService<IHttpMessageHandlerFactory>()))
             .RemoveAllLoggers();
         return services;
     }

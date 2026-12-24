@@ -416,11 +416,12 @@ public sealed class SignInFreshAppTests
             {
                 services.AddSingleton<ISignInAppSessions>(_app);
                 services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
-                services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
-                {
-                    options.HandlerLifetime = Timeout.InfiniteTimeSpan;
-                    options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
-                });
+                services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
+                    .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
+                    {
+                        options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, _wire));
+                    });
             },
             map: host => host.MapCogiArtCommonSignInOnly((endpoint, _) => endpoint.AddEndpointFilter(async (context, next) =>
                 context.HttpContext.Request.Headers.ContainsKey(SignInProofHouse.NoGuardHeader)

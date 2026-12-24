@@ -122,7 +122,7 @@ public sealed class AppLinkLinkedService(
             return new AppLinkConnectResult(AppLinkOutcome.AlreadyConnected);
         }
 
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, pairing: replace, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -130,7 +130,7 @@ public sealed class AppLinkLinkedService(
         }
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, Now());
+        AppLinkSourceRow.Fill(source, grant, code, protector, Now(), pairedByRoot: replace);
         await shared.ClearAsync(cancellationToken);
         if (existing is null)
         {
@@ -141,11 +141,13 @@ public sealed class AppLinkLinkedService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }
 
+        // Again after the save: a check of the earlier link may have stored a shared section in between.
+        await shared.ClearAsync(cancellationToken);
         logger.LogInformation("Connected on link {LinkId}; waiting for the owner", source.LinkId);
         return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
     }
@@ -434,9 +436,10 @@ public sealed class AppLinkLinkedService(
         var address = source.SourceAddress;
         var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
         var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
+        var thisMachineOnly = source.ThisMachineOnly;
         store.Remove(source);
         await store.SaveWithoutSharedAsync(cancellationToken);
-        return async () => atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
+        return async () => atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token), thisMachineOnly));
     }
 
     /// <returns>False when the source could not be reached, so that nothing more is asked of it now</returns>
@@ -541,7 +544,7 @@ public sealed class AppLinkLinkedService(
             ? sameMachine.Create(options.Value.AppLink.AppName, source.LinkId)
             : null;
         var result = await client.FetchAsync(
-            source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, cancellationToken);
+            source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, source.ThisMachineOnly, cancellationToken);
         var proven = challenge?.Accepts(source.LinkId, result.Answer?.SameMachineProof) ?? false;
         if (challenge is not null && !proven && result.Answer?.State == AppLinkAnswerStates.Content)
         {

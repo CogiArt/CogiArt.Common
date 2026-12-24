@@ -78,6 +78,12 @@ public sealed class KcAppLinkOptions
     /// </summary>
     public string? ReturnOrigin { get; set; }
 
+    /// <summary>
+    /// Local mode, linked side: the file <c>--emergency-link --to-file</c> writes the page of an emergency link to, in a folder of the
+    /// current account and outside the app's backup. Without a value the command writes to a terminal only.
+    /// </summary>
+    public string? EmergencyLinkFile { get; set; }
+
     internal string? ReturnOriginFor(KcHostingOptions hosting) =>
         AppLinkReturnOrigin.Normalize(
             string.IsNullOrWhiteSpace(ReturnOrigin) && hosting.IsServer ? hosting.NormalizedPublicOrigin : ReturnOrigin,

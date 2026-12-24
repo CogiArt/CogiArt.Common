@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Setup;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Core;
@@ -14,7 +15,8 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// migration, no background service, no port):
 /// <c>--reset-owner</c> only tells whether an owner exists; <c>--reset-owner --confirm</c> first deletes the setup code file (when it
 /// cannot, nothing is reset) and then runs <see cref="IOwnerReset"/>; <c>--setup-link</c> prints the setup link from the code file to the
-/// console (never to the log). Access to the server is the proof of ownership. Nothing printed names a password; the setup link carries
+/// console (never to the log); <c>--emergency-link</c> gives an app whose owner signs in at the house a way in for once
+/// (<see cref="EmergencyLinkCommand"/>). Access to the server is the proof of ownership. Nothing printed names a password; the setup link carries
 /// the setup code by design.
 /// </summary>
 public static class KcOwnerCommandLine
@@ -22,6 +24,7 @@ public static class KcOwnerCommandLine
     public const string ResetSwitch = "--reset-owner";
     public const string ConfirmSwitch = "--confirm";
     public const string SetupLinkSwitch = SetupCodeRules.LinkSwitch;
+    public const string EmergencyLinkSwitch = "--emergency-link";
     public const int SucceededExitCode = 0;
     public const int FailedExitCode = 1;
 
@@ -36,15 +39,24 @@ public static class KcOwnerCommandLine
     /// <summary>True only when the first argument is exactly one of the switches.</summary>
     /// <param name="args">The command line arguments</param>
     public static bool IsRequested(string[] args) =>
-        args.Length > 0 && (string.Equals(args[0], ResetSwitch, StringComparison.Ordinal) || string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal));
+        args.Length > 0 && args[0] is (ResetSwitch or SetupLinkSwitch or EmergencyLinkSwitch);
 
     /// <param name="services">The app's built services (the Auth area on)</param>
     /// <param name="args">The command line arguments, the switch first</param>
     /// <param name="output">Receives the answer (the console)</param>
     /// <param name="error">Receives a failure (the error console)</param>
     /// <returns>The exit code of the process</returns>
-    public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
+    public static Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error) =>
+        RunAsync(services, args, output, error, !Console.IsOutputRedirected);
+
+    internal static async Task<int> RunAsync(
+        IServiceProvider services, string[] args, TextWriter output, TextWriter error, bool outputIsTerminal)
     {
+        if (string.Equals(args[0], EmergencyLinkSwitch, StringComparison.Ordinal))
+        {
+            return await EmergencyLinkCommand.RunAsync(services, args, output, error, outputIsTerminal);
+        }
+
         var common = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
         if (string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal))
         {

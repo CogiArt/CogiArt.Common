@@ -12,7 +12,9 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -57,7 +59,7 @@ public sealed class SignInLinkedTests
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
     private readonly FixedNameResolver _names = new();
-    private readonly AfterSourceSaveInterceptor _afterSave = new();
+    private readonly SourceSaveInterceptor _linkSave = new();
     private FakeSharedProviders _providers = null!;
 
     [SetUp]
@@ -124,13 +126,19 @@ public sealed class SignInLinkedTests
             },
             services: services =>
             {
+                services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
+                    .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>
+                    {
+                        options.HandlerLifetime = Timeout.InfiniteTimeSpan;
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = new ThisMachineStandIn(dialer, _wire));
+                    });
                 services.PostConfigure<HttpClientFactoryOptions>(AppLinkHttpClientNames.Source, options =>
                 {
                     options.HandlerLifetime = Timeout.InfiniteTimeSpan;
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
-                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_afterSave));
+                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave));
                 services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
@@ -285,6 +293,79 @@ public sealed class SignInLinkedTests
         });
     }
 
+    [TestCase("127.0.0.1", 1)]
+    [TestCase("192.0.2.7", 0)]
+    public async Task On_a_server_the_sign_off_of_a_disconnect_leaves_only_to_this_machine(string resolved, int sent)
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        await PairShouldEndAsync(await OfferedCodeAsync("https://app.example.test"), AppLinkPairingOutcome.Paired);
+        var signOffs = 0;
+        _wire.Before = request =>
+        {
+            signOffs += request.Method == HttpMethod.Delete ? 1 : 0;
+            return Task.CompletedTask;
+        };
+        _names.Address = IPAddress.Parse(resolved);
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkLinkedService>().DisconnectAsync(CancellationToken.None))
+                .ShouldNotBeNull().StillListedAtSource.ShouldBe(sent == 0));
+
+        signOffs.ShouldBe(sent);
+    }
+
+    [Test]
+    public async Task On_a_pc_a_link_to_another_machine_is_never_asked_to_sign_in()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        _names.Address = IPAddress.Parse("192.0.2.7");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+        response.IsSuccessStatusCode.ShouldBeFalse();
+        await PairShouldEndAsync(await OfferedCodeAsync("http://127.0.0.1:5100"), AppLinkPairingOutcome.SourceUnreachable);
+
+        calls.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Linking_on_a_database_from_before_the_attested_link_asks_the_house_for_nothing()
+    {
+        var code = await OfferedCodeAsync("http://127.0.0.1:5100");
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id TO same_server_link_id_aside"));
+        try
+        {
+            await WithLinkedAsync(async (_, services) =>
+            {
+                var messages = new StringWriter();
+                (await KcPairingCommandLine.RunAsync(
+                    services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code) + "\n"), TextWriter.Null,
+                    messages, inputIsRedirected: true, outputIsPipe: false))
+                    .ShouldBe(KcPairingCommandLine.NotReadyExitCode, messages.ToString());
+            });
+            calls.ShouldBe(0);
+        }
+        finally
+        {
+            await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
+        }
+    }
+
     [Test]
     public async Task On_a_server_a_code_for_an_http_address_is_not_used()
     {
@@ -367,7 +448,7 @@ public sealed class SignInLinkedTests
         }
 
         var other = Guid.NewGuid();
-        _afterSave.Once(() => WriteAsAnotherProcessAsync(other));
+        _linkSave.After(() => WriteAsAnotherProcessAsync(other));
 
         await WithLinkedAsync(async (_, services) =>
             (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
@@ -416,6 +497,8 @@ public sealed class SignInLinkedTests
         WithLinkedAsync(async context =>
             await context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set
                 .SetProperty(row => row.LinkId, linkId)
+                // Every writer of a new link drops what root attested about the one before.
+                .SetProperty(row => row.SameServerLinkId, (Guid?)null)
                 .SetProperty(row => row.State, AppLinkLinkState.Preview)
                 .SetProperty(row => row.ProtectedToken, OtherSecret)
                 .SetProperty(row => row.ProtectedLinkKey, OtherSecret)));
@@ -756,6 +839,111 @@ public sealed class SignInLinkedTests
 
         (await IsSignedInAsync(cookie)).ShouldBeFalse();
         (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_house_that_cannot_be_reached_leaves_the_session_of_an_emergency_link()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+
+        _time.Advance(TimeSpan.FromHours(3));
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_house_that_answers_again_and_knows_nothing_against_it_leaves_the_session_of_an_emergency_link()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+        _wire.Instead = null;
+
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Signed_out_everywhere_at_the_house_reaches_the_session_of_an_emergency_link(bool beforeItsUse)
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var value = await EmergencyLinkAsync();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        if (beforeItsUse)
+        {
+            _sessions.SignedOutEverywhereUtc = Now();
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var cookie = await UseEmergencyLinkAsync(value);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        if (!beforeItsUse)
+        {
+            _sessions.SignedOutEverywhereUtc = Now();
+        }
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue("the house is off");
+        _wire.Instead = null;
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_link_revoked_at_the_house_ends_the_session_of_an_emergency_link_and_a_new_one_works()
+    {
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        var cookie = await OpenWithEmergencyLinkAsync();
+        await WithSourceAsync(context => context.Set<AppLinkClient>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+        _wire.Instead = null;
+        _time.Advance(SignInLimits.StatusInterval);
+
+        (await IsSignedInAsync(cookie)).ShouldBeFalse();
+
+        var next = await OpenWithEmergencyLinkAsync();
+        _time.Advance(SignInLimits.StatusInterval);
+        (await IsSignedInAsync(next)).ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_sign_in_at_the_house_takes_the_place_of_the_session_of_an_emergency_link(bool restricted)
+    {
+        var emergency = await OpenWithEmergencyLinkAsync();
+        _sessions.Living[SourceSession] = new SignInSourceSession(SourceSession, restricted, Now() + TimeSpan.FromDays(6), Now());
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie + "; " + emergency);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var own = AuthTestHost.SessionCookie(response);
+        (await SignedInViaAsync(own)).ShouldBe("Source");
+        ((await StateAsync(own)).TryGetProperty("recoveryRestricted", out var state) && state.GetBoolean()).ShouldBe(restricted);
+        (await IsSignedInAsync(emergency)).ShouldBeFalse();
+    }
+
+    private async Task<string> OpenWithEmergencyLinkAsync() => await UseEmergencyLinkAsync(await EmergencyLinkAsync());
+
+    private async Task<string> EmergencyLinkAsync()
+    {
+        await WithLinkedAsync(async (_, services) =>
+            await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(Now()));
+        var output = new StringWriter();
+        var error = new StringWriter();
+        (await KcOwnerCommandLine.RunAsync(
+            _linked.App.Services, [KcOwnerCommandLine.EmergencyLinkSwitch], output, error, outputIsTerminal: true)).ShouldBe(0, error.ToString());
+        return output.ToString().Trim().Split(EmergencyLinkRules.Fragment)[1];
+    }
+
+    private async Task<string> UseEmergencyLinkAsync(string value)
+    {
+        using var response = await _linked.PostAsync("/" + SignInRoutes.Once, new { value });
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return AuthTestHost.SessionCookie(response);
     }
 
     [Test]

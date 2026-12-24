@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.EntityFrameworkCore;
 
@@ -63,9 +64,19 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
             .Where(OwnerSession.ActiveAt(nowUtc))
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
 
-    public Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc) =>
-        context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc)).Where(session => session.CreatedUtc <= createdUntilUtc)
+    public async Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
+        await EmergencyLinkLifecycle.LockOwnerAsync(context);
+        // The session of an emergency link counts from the link on: the signal may be older than the session and newer than the link.
+        await context.Set<OwnerSession>()
+            .Where(session => session.RevokedUtc == null && (session.CreatedUtc <= createdUntilUtc
+                || (session.AuthMethod == OwnerAuthMethod.EmergencyLink
+                    && context.Set<EmergencyLink>().Any(link => link.SessionId == session.Id && link.CreatedUtc <= createdUntilUtc))))
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
+        await EmergencyLinkLifecycle.InvalidateOpenAsync(context, nowUtc, createdUntilUtc);
+        await transaction.CommitAsync(CancellationToken.None);
+    }
 
     public Task RemoveDerivedRowsAsync(DateTime? endedBeforeUtc) =>
         context.Set<SignInDerivedSession>().Where(row => endedBeforeUtc == null || row.SourceEndsUtc < endedBeforeUtc)

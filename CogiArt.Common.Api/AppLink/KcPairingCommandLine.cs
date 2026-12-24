@@ -24,6 +24,9 @@ public static class KcPairingCommandLine
     public const int UsageExitCode = 2;
     public const int NotReadyExitCode = 4;
     public const int NoSecretExitCode = 5;
+
+    /// <summary>The app has not the side of the pairing the switch belongs to. Unlike <see cref="UsageExitCode"/>, the call was right.</summary>
+    public const int NoSuchSideExitCode = 9;
     private const int OfferArgumentCount = 4;
     private const int AppIndex = 1;
     private const int SwitchIndex = 2;
@@ -130,6 +133,7 @@ public static class KcPairingCommandLine
         {
             AppLinkPairingOutcome.Paired => (SucceededExitCode, "Paired with the house."),
             AppLinkPairingOutcome.NoReturnOrigin => (NotReadyExitCode, "This app has no return origin in its settings (AppLink:ReturnOrigin); nothing was changed."),
+            AppLinkPairingOutcome.NotUpgraded => (NotReadyExitCode, "The database is older than this program: start the app once, then pair. Nothing was changed."),
             AppLinkPairingOutcome.CodeNotValid => (FailedExitCode, "That is no usable pairing code; nothing was changed."),
             AppLinkPairingOutcome.CodeRefused => (FailedExitCode, "The house refused the code: used, lapsed, offered for another app name, or this is not the house's server."),
             AppLinkPairingOutcome.ReturnOriginDiffers => (FailedExitCode, "The house offered this code for another return origin than this app has (AppLink:ReturnOrigin); the earlier connection stays as it is. Offer again with this app's origin."),
@@ -158,6 +162,6 @@ public static class KcPairingCommandLine
     private static async Task<int> OffAsync(TextWriter error)
     {
         await error.WriteLineAsync("This app has no such side of the pairing; nothing was changed.");
-        return FailedExitCode;
+        return NoSuchSideExitCode;
     }
 }

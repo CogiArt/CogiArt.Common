@@ -99,16 +99,22 @@ describe('KcHouseReturnComponent', () => {
 
   it.each<[number, object | null, string]>([
     [409, { reason: 'start-again' }, 'no longer valid'],
+    [400, null, 'no longer valid'],
+    [500, null, 'no longer valid'],
+    [502, null, 'cannot be reached'],
+    [503, null, 'cannot be reached'],
+    [504, null, 'cannot be reached'],
+    [0, null, 'cannot be reached'],
     [409, { reason: 'link-ended' }, 'was ended'],
     [429, null, 'Too many'],
-  ])('says why finishing failed and drops the kept page: %i %o', async (status, body, expected) => {
+  ])('says why finishing failed and keeps the page only for another try: %i %o', async (status, body, expected) => {
     globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
 
     await finish(body, status);
 
     expect(text()).toContain(expected);
-    expect(globalThis.sessionStorage.length).toBe(0);
+    expect(globalThis.sessionStorage.length).toBe(expected === 'cannot be reached' ? 1 : 0);
   });
 
   it('repeats the same finish after the house could not be reached', async () => {
@@ -121,6 +127,18 @@ describe('KcHouseReturnComponent', () => {
     await click('kc-house-retry');
 
     await finish({ reason: 'start-again' }, 409);
+  });
+
+  it.each<[number, object | null, string]>([
+    [409, { reason: 'link-ended' }, 'was ended'],
+    [429, null, 'Too many'],
+  ])('keeps the own text of %i over the one about the emergency sign-in', async (status, body, expected) => {
+    await create(`#kc1=${ATTEMPT}.${RELEASE}.restricted`);
+
+    await finish(body, status);
+
+    expect(text()).toContain(expected);
+    expect(text()).not.toContain('emergency code');
   });
 
   it('explains an emergency sign-in only when finishing fails', async () => {
@@ -143,7 +161,8 @@ describe('KcHouseReturnComponent', () => {
       context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
     };
     const answerStart = async (): Promise<void> => {
-      context.http.expectOne(FRESH_START).flush({ attemptId: ATTEMPT, request: REQUEST, housePage: HOUSE_PAGE });
+      const dashed = `${'b'.repeat(8)}-${'B'.repeat(4)}-${'b'.repeat(4)}-${'b'.repeat(4)}-${'b'.repeat(12)}`;
+      context.http.expectOne(FRESH_START).flush({ attemptId: dashed, request: REQUEST, housePage: HOUSE_PAGE });
       await vi.advanceTimersByTimeAsync(0);
     };
 

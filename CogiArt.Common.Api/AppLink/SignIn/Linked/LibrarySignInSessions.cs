@@ -44,7 +44,9 @@ public sealed class LibrarySignInSessions(
 
     public bool AcceptsRestricted => true;
 
-    public async Task<bool> HasSessionAsync(HttpContext http) => await OwnerCookieSession.ReadAsync(http) is not null;
+    // The session of an emergency link does not count: the sign-in at the house takes its place.
+    public async Task<bool> HasSessionAsync(HttpContext http) =>
+        await OwnerCookieSession.ReadAsync(http) is { AuthMethod: not OwnerAuthMethod.EmergencyLink };
 
     // These apps take no proof from the source yet; FreshStart is not mapped for them.
     public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
@@ -76,7 +78,8 @@ public sealed class LibrarySignInSessions(
             DeviceBrowser = device.Browser,
             CreatedIp = device.Ip,
         };
-        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, null) ? token.PlainToken : null;
+        var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
+        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

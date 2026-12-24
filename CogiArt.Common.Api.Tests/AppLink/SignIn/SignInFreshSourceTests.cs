@@ -6,7 +6,9 @@ using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
@@ -182,6 +184,25 @@ public sealed class SignInFreshSourceTests
         (await ApprovalsAsync()).ShouldBe(0);
 
         (await _house.RefuseAsync(request)).ShouldBe(_link.ReturnOrigin + "/from-house");
+    }
+
+    [Test]
+    public async Task A_session_of_an_emergency_link_never_proves_with_the_right_password_and_code()
+    {
+        var (request, _, _) = await AnnouncedAsync();
+        await _house.RestrictSessionsAsync();
+        await _house.UseAsync((context, _) => context.Set<OwnerSession>()
+            .ExecuteUpdateAsync(set => set.SetProperty(session => session.AuthMethod, OwnerAuthMethod.EmergencyLink)));
+
+        foreach (var atHouse in new[] { false, true })
+        {
+            await _house.UseAsync((context, _) => context.Set<OwnerAccount>()
+                .ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, atHouse)));
+            using var proven = await _house.ApproveFreshAsync(request, _house.NextProof());
+            proven.StatusCode.ShouldBe(atHouse ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized);
+        }
+
+        (await ApprovalsAsync()).ShouldBe(0);
     }
 
     [TestCase(SignInRoutes.ApproveFresh)]

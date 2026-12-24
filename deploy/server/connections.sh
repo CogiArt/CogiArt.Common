@@ -26,6 +26,7 @@ renew_partner() { # <app>
   local partner="$1" line state status=0
   wait_free 600 "$APP" || { say "$partner: another job of $APP is running."; return 1; }
   ( require_finished "$APP" "$partner" ) || return 1
+  ( require_connection_commands "$APP" ) || return 1
   line="$(owner_of "$APP" --app-connection status "$partner")" || { say "$partner: $APP cannot tell the state of the connection."; return 1; }
   state="$(state_of "$line")"
   case "$state" in
@@ -33,7 +34,7 @@ renew_partner() { # <app>
     none|own|off|refused) echo "$partner: nothing to renew (state=$state)."; return 0 ;;
     *) say "$partner: $APP gave no state of the connection."; return 1 ;;
   esac
-  ( require_partner "$partner" ) || return 1
+  ( require_partner "$partner" && require_connection_commands "$partner" ) || return 1
   owner_of "$APP" --app-connection due "$partner" || status=$?
   case "$status" in
     0) ;;

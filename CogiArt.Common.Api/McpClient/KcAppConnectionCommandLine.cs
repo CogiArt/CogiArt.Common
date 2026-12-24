@@ -47,7 +47,7 @@ public static class KcAppConnectionCommandLine
     public const int NoSecretExitCode = 5;
     public const int NotDueExitCode = 6;
     public const int ConsentNeededExitCode = 7;
-    public const int RepeatAfterStartExitCode = 8;
+    public const int RepeatAfterStartExitCode = KcCommandExitCodes.RepeatAfterStart;
 
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
