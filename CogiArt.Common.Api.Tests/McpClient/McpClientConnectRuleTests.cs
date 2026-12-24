@@ -85,6 +85,25 @@ public class McpClientConnectRuleTests
         failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
     }
 
+    [TestCase(443, true, true, true)]
+    [TestCase(8443, true, true, false)]
+    [TestCase(5432, true, true, false)]
+    [TestCase(8443, true, false, true)]
+    [TestCase(5090, false, true, true)]
+    public void With_hosts_on_this_machine_https_goes_to_the_proxy_port_only(int port, bool https, bool onThisMachine, bool allowed) =>
+        McpClientConnectRule.IsAllowedPort(port, https, onThisMachine).ShouldBe(allowed);
+
+    [Test]
+    public async Task With_hosts_on_this_machine_another_port_is_refused_at_connect()
+    {
+        var rule = new McpClientConnectRule((_, _) => Task.FromResult(new[] { IPAddress.Loopback }), httpsOnThisMachine: true);
+        using var client = new HttpClient(McpClientHttpClientSetup.PrimaryHandler(rule.ConnectAsync));
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("https://apps.example.org:8443/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+    }
+
     private static HttpClient Client(Func<string, IPAddress[]> resolve)
     {
         var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)));

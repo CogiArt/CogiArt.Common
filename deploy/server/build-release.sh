@@ -8,7 +8,8 @@
 # settings example and in deploy/server the server scripts of the pinned CogiArt.Common commit) and the file RELEASE, which names the
 # commit and the commit of that submodule. The SHA-256 of the archive is printed (RELEASE_SHA256=) and written beside it:
 # <app>-install-release takes it as an argument. A checkout with uncommitted changes or another submodule commit than the pinned one
-# is refused, so that RELEASE says what is inside. The UI packages install with --ignore-scripts (no install script of a dependency
+# is refused, and the build runs in a fresh clone of the two commits, so that RELEASE says what is inside: no ignored file of the
+# build machine reaches it. The UI packages install with --ignore-scripts (no install script of a dependency
 # runs).
 #
 # Usage: build-release.sh <app checkout> <out folder>
@@ -40,29 +41,35 @@ read -r _ _ common_commit _ <<< "$(git -C "$src" ls-tree "$commit" "$common_path
   || { echo "$common_path is not at the pinned commit; run: git submodule update --init --recursive" >&2; exit 1; }
 
 version="$(git -C "$src" show -s --format=%cd --date=format-local:%Y%m%d-%H%M%S "$commit")-$(git -C "$src" rev-parse --short=10 "$commit")"
+# With the line ends of the commits: a build machine that writes CRLF would ship scripts Linux cannot run.
+lf=(-c core.autocrlf=false -c core.eol=lf)
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"' EXIT
+build="$work/src"
+git clone -q --no-checkout "${lf[@]}" "$src" "$build"
+git -C "$build" checkout -q "$commit"
+git clone -q --no-checkout "${lf[@]}" "$src/$common_path" "$build/$common_path"
+git -C "$build/$common_path" checkout -q "$common_commit"
+
 stage="${out:?}/${app:?}-${version:?}"
 rm -rf "${stage:?}"
 mkdir -p "$stage/api"
 
 echo "== UI"
-rm -rf "${src:?}/${project:?}/wwwroot"
-( cd "$src/$ui" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent )
-[[ -s "$src/$project/wwwroot/index.html" ]] || { echo "The UI build left no index.html." >&2; exit 1; }
+( cd "$build/$ui" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent )
+[[ -s "$build/$project/wwwroot/index.html" ]] || { echo "The UI build left no index.html." >&2; exit 1; }
 
 echo "== API"
-dotnet publish "$src/$project/$project.csproj" -c Release -r linux-x64 --self-contained false \
+dotnet publish "$build/$project/$project.csproj" -c Release -r linux-x64 --self-contained false \
   -p:UseAppHost=false -o "$stage/api" -v quiet -nologo
 rm -f "${stage:?}/api/appsettings.Development.json"
 [[ -s "$stage/api/CogiArt.Common.Api.dll" ]] || { echo "The API publish carries no CogiArt.Common.Api.dll." >&2; exit 1; }
 [[ -s "$stage/api/wwwroot/index.html" ]] || { echo "The API publish carries no web UI." >&2; exit 1; }
 
-# Out of the commits, never out of the folders: an ignored file of the build machine must not end up in a release. With the line
-# ends of the commits: a build machine that writes CRLF would ship scripts Linux cannot run.
-lf_git=(git -c core.autocrlf=false -c core.eol=lf)
-"${lf_git[@]}" -C "$src" archive "$commit" deploy | tar -x -C "$stage"
+git "${lf[@]}" -C "$build" archive "$commit" deploy | tar -x -C "$stage"
 rm -rf "${stage:?}/deploy/build-release.sh" "${stage:?}/deploy/test"
 mkdir "$stage/deploy/server"
-"${lf_git[@]}" -C "$src/$common_path" archive "$common_commit:deploy/server" | tar -x -C "$stage/deploy/server"
+git "${lf[@]}" -C "$build/$common_path" archive "$common_commit:deploy/server" | tar -x -C "$stage/deploy/server"
 rm -rf "${stage:?}/deploy/server/test" "${stage:?}/deploy/server/build-release.sh"
 if grep -rIlU $'\r' "$stage/deploy" >&2; then echo "These files of deploy/ have CRLF line ends." >&2; exit 1; fi
 printf 'version %s\ncommit %s\ncommon %s\n' "$version" "$commit" "$common_commit" > "$stage/RELEASE"

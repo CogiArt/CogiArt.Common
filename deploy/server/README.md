@@ -42,10 +42,14 @@ RETENTION_DAYS=14
   "This server" includes every local user and process and whatever relays outside traffic over loopback (an SSH port forward, a
   tunnel, another local proxy).
 - `PRIVATE_HOSTS=yes`: the unit gets a hosts file of its own, `/etc/<app>/hosts` (the server's `/etc/hosts` plus `127.0.0.1` for
-  every name in `/etc/<app>/same-server-names`). The administrator writes the names there, one per line, runs setup again and
-  restarts the unit; the other services of the server resolve as before. It relies on `files` standing before other sources in
-  `nsswitch.conf`.
-- `DB_CONNECTION_LIMIT`: the most connections the app's database role may hold; unset leaves the role as it is.
+  every name in `/etc/<app>/same-server-names`; the server's other names of the same lines stay). The administrator writes the names
+  there, one per line, runs setup again and restarts the unit; the other services of the server resolve as before. `<app>-owner` sees
+  the same file. Setup refuses unless the `hosts:` line of `nsswitch.conf` begins with `files`. An app calls such a name on port 443
+  only. The neighbour app is a connection like any other: from the second call after foreign text the calling app asks the owner,
+  until the owner switches off "can pass things on" for that connection.
+- `DB_CONNECTION_LIMIT`: the most connections the app's database role may hold; unset leaves the role as it is. Set
+  `Maximum Pool Size` in the connection string of the env file below it (backups use the same role): without, the app meets refused
+  connections under load. Setup warns when the line is missing.
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 
 The app listens on the unix socket it gets as `Urls` (`/run/<app>/api.sock`) and makes it readable and writable for its group
@@ -59,7 +63,8 @@ in its folder `api/` (the working folder of the service), and `ENTRY` names a fi
 
 `build-release.sh <app checkout> <out folder>` builds `<app>-<version>.tar.gz` from a clean checkout: UI, API (`ENTRY` names the
 project), `deploy/` and the server scripts of the pinned submodule commit, with LF line ends; it prints the SHA-256. An app's own
-`deploy/build-release.sh` only calls it.
+`deploy/build-release.sh` only calls it. The build runs in a fresh clone of the two commits, so ignored files of the checkout stay
+out. `<app>-install-release` says when the release's `deploy/app.conf` or server scripts differ from the last setup.
 
 ## Getting the scripts to the server
 

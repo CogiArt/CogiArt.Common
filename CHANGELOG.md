@@ -43,7 +43,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `AsRouted` changes nothing. An app with a gate of its own can drop it.
 - `deploy/server`: `SAME_SERVER_PATHS` in app.conf, paths only programs of the server itself reach; `PRIVATE_HOSTS` (a hosts file
   of the unit alone) and `DB_CONNECTION_LIMIT`; the owner command prints without information log lines; `build-release.sh` builds
-  every app's release. An installed app takes a changed app.conf or unit only by another run of `setup.sh`.
+  every app's release. An installed app takes a changed app.conf or unit only by another run of `setup.sh`, and
+  `install-release` says so. Beside `DB_CONNECTION_LIMIT` the env file needs `Maximum Pool Size`.
+- `McpClient.HttpsHostsOnThisMachine` also holds https to port 443.
 - `McpClient.HttpsHostsOnThisMachine` (default off): the listed https hosts must resolve to loopback at every connect.
 - A refused theme or language write goes back to what was shown before, is not sent again and names the reason. `GET api/session` names a restricted
   session (`recoveryRestricted`, only when true) and the app frame says so above the page.

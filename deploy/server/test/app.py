@@ -6,11 +6,15 @@
 import http.server
 import os
 import pwd
+import socket
 import socketserver
 import subprocess
 import sys
 
 # The owner command: run with the settings file only, so before anything that needs the environment of the unit.
+if sys.argv[1:2] == ["--resolve"]:
+    print(socket.gethostbyname(sys.argv[2]))
+    sys.exit(0)
 if sys.argv[1:2] == ["--whoami"]:
     print(pwd.getpwuid(os.geteuid()).pw_name)
     sys.exit(0)
