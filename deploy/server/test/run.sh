@@ -519,6 +519,7 @@ restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with an older re
 grep -q 'NOT ENDED' "$out/closed.log" || fail "root is not told"
 ! grep -q 'no app is paired with kcalpha any more' "$out/closed.log" || fail "the restore claims the pairings ended"
 expect "$(web kcalpha /health)" 200 "the older release runs"
+grep -q disconnect /etc/kcalpha/not-ended || fail "what was not ended is not on record"
 no_marks "with a release without the commands"
 env_drop kcalpha Test__Hang
 mv "$release_conf.aside" "$release_conf"

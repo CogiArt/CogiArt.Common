@@ -232,6 +232,13 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
     if [[ -z "$house_host" ]]; then
       note "$HOUSE_APP, the house of $APP, is not set up yet: set it up, then run setup again, or the pairing is refused"
     else
+      earlier_house="$(cat "$CONF_DIR/house-host" 2>/dev/null || true)"
+      if [[ -n "$earlier_house" && "$earlier_house" != "$house_host" ]] && grep -qxF "$earlier_house" "$names" 2>/dev/null \
+        && change "replace the house's earlier name $earlier_house in $names"; then
+        sed -i "/^${earlier_house//./\\.}\$/d" "$names"
+        note "the house was $earlier_house and is $house_host now: the earlier name left $names; pair $APP anew"
+      fi
+      install_text "$CONF_DIR/house-host" 0644 "$house_host"
       if ! grep -qxF "$house_host" "$names" 2>/dev/null && change "add the house $house_host to $names"; then
         [[ -z "$(tail -c1 "$names")" ]] || echo >> "$names"
         printf '%s\n' "$house_host" >> "$names"
@@ -249,6 +256,8 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
     note "$CONF_DIR/hosts changed and $UNIT still sees the old one: systemctl restart $UNIT"
   fi
 fi
+[[ ! -e "$PENDING_MARK" ]] \
+  || note "NOT ENDED since a restore:$(cat "$PENDING_MARK") ($PENDING_MARK). A release with the commands ends it by itself."
 
 echo "== Scripts and units"
 install_scripts

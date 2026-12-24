@@ -88,8 +88,8 @@ closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
 to_end="${closed_before//mixed/}"
 [[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
 [[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
-[[ "$IS_HOUSE" != yes ]] || to_end+=" disconnect"
-[[ -z "$HOUSE_APP" ]] || to_end+=" forget"
+# Both, whatever server.conf says: an app without a side of the pairing says so, and that is no failure.
+to_end+=" disconnect forget"
 
 # The database in use is the one as before: the mark is as before too.
 mark_as_before() {

@@ -171,6 +171,9 @@ run these two only when the installed release says it has them: `PAIRING_COMMAND
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
 pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
 
+A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 2, which is no
+failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.
+
 The commands of the access between apps follow the same rule with `CONNECTION_COMMANDS=yes` in the release's `deploy/app.conf`: without
 the line a restore or rollback does not end the access, says so, and names what root runs. A release that has the commands but not the
 line yet (one installed before this change) is ended by hand: `<app>-owner --app-token revoke-all` and `<app>-owner --app-connection
