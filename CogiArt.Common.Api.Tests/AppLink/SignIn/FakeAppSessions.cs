@@ -43,6 +43,13 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public bool AcceptsRestricted { get; set; }
 
+    public bool HasOwnDoor { get; set; } = true;
+
+    /// <summary>What the door really does, apart from what is declared.</summary>
+    internal bool? DoorOpens { get; set; }
+
+    public Task<bool> OwnSignInIsAcceptedAsync() => Task.FromResult(DoorOpens ?? HasOwnDoor);
+
     internal bool ForgetsTheRestriction { get; set; }
 
     internal HashSet<Guid> Restricted { get; } = [];

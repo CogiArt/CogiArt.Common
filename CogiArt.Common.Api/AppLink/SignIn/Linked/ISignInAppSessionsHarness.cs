@@ -27,6 +27,16 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when a sign-in with the app's own credential is still checked; false when a brake refuses it unchecked</returns>
     Task<bool> OwnSignInIsCheckedAsync();
 
+    /// <summary>
+    /// False when the app has no sign-in of its own any more. To be said outright: the contract then demands that one is refused,
+    /// and a door the app still opens fails it, as does a declared door that opens for nobody.
+    /// </summary>
+    bool HasOwnDoor { get; }
+
+    /// <summary>Signs in at the app's own door with what would be the owner's right credential.</summary>
+    /// <returns>True when the app let it in</returns>
+    Task<bool> OwnSignInIsAcceptedAsync();
+
     /// <returns>True when the app treats that session as a restricted one</returns>
     Task<bool> IsRestrictedAsync(Guid sessionId);
 

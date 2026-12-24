@@ -26,6 +26,14 @@ public sealed class SignInAppSessionsContractTests
         await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
     }
 
+    [Test]
+    public async Task Sessions_of_an_app_without_a_door_of_its_own_pass_and_its_brake_is_not_asked_about_one()
+    {
+        var app = new FakeAppSessions { HasOwnDoor = false, BrakeHoldsOwnToo = true };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
     private static readonly object[] Broken =
     [
         new object[] { (Action<FakeAppSessions>)(app => app.DerivedAreFresh = true), SignInAppSessionsContract.DerivedFresh },
@@ -37,6 +45,12 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresDerivedUntil = true), SignInAppSessionsContract.DerivedEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresOwnUntil = true), SignInAppSessionsContract.OwnEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.BrakeHoldsOwnToo = true), SignInAppSessionsContract.BrakeHoldsOwn },
+        new object[] { (Action<FakeAppSessions>)(app => app.DoorOpens = false), SignInAppSessionsContract.OwnDoorShut },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.HasOwnDoor, app.DoorOpens) = (false, true)),
+            SignInAppSessionsContract.OwnDoorOpen,
+        },
         new object[]
         {
             (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),

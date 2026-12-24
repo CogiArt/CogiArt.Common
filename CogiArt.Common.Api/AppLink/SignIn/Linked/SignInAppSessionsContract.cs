@@ -12,6 +12,8 @@ public static class SignInAppSessionsContract
     public const string DerivedNotActive = "A stored derived session is not active.";
     public const string DerivedFresh = "A derived session counts as freshly confirmed.";
     public const string CapIgnored = "A derived session outlives the latest end it was given.";
+    public const string OwnDoorShut = "The app declares a sign-in of its own, and the right credential does not get in.";
+    public const string OwnDoorOpen = "The app declares no sign-in of its own, and one was accepted.";
     public const string RestrictedNotHeld = "A restricted derived session is not held as restricted, is fresh, or outlives the end of derived sessions.";
     public const string CapNotStored = "The latest end given to a derived session was not stored.";
     public const string OwnRevokedAsDerived = "Revoking a derived session with the id of an own one ended the own session.";
@@ -89,6 +91,9 @@ public static class SignInAppSessionsContract
             Require(!await sessions.IsActiveAsync(restricted), RestrictedNotHeld);
         }
 
+        // Before the brake is filled: what is declared about the own door has to be what the app does.
+        Require(await harness.OwnSignInIsAcceptedAsync() == harness.HasOwnDoor, harness.HasOwnDoor ? OwnDoorShut : OwnDoorOpen);
+
         var tries = 0;
         while (await harness.WrongProofIsCheckedAsync(await RequiredAsync(harness, later, stamp)))
         {
@@ -96,7 +101,10 @@ public static class SignInAppSessionsContract
         }
 
         Require(!await harness.WrongProofIsCheckedAsync(await RequiredAsync(harness, later, stamp)), NoSharedBrake);
-        Require(await harness.OwnSignInIsCheckedAsync() && await harness.WrongProofIsCheckedAsync(own), BrakeHoldsOwn);
+        if (harness.HasOwnDoor)
+        {
+            Require(await harness.OwnSignInIsCheckedAsync() && await harness.WrongProofIsCheckedAsync(own), BrakeHoldsOwn);
+        }
     }
 
     private static async Task RequireNoPlaceTakenFromOwnAsync(
