@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Hosting;
@@ -82,17 +83,57 @@ public class InstanceProofTests
     {
         await using var app = await StartAsync();
 
+        ShouldBeTheUsersOnly(SecretFile);
+    }
+
+    [Test]
+    public async Task A_second_start_whose_port_is_taken_leaves_the_secret_of_the_running_app()
+    {
+        await using var running = Listening("http://127.0.0.1:0");
+        await running.StartAsync();
+        var secret = await File.ReadAllTextAsync(SecretFile);
+        await using var second = Listening(running.Urls.Single());
+
+        await Should.ThrowAsync<IOException>(() => second.StartAsync());
+
+        (await File.ReadAllTextAsync(SecretFile)).ShouldBe(secret);
+    }
+
+    [Test]
+    public async Task Before_the_secret_is_written_the_ping_proves_nothing_and_says_it_is_not_ready()
+    {
+        var probe = new EarlyCallProbe(SecretFile, app => CallAsync(app, Ping + Nonce, ThisComputer));
+        await using var app = Build(KcHostingMode.Local, probe);
+        probe.App = app;
+
+        await app.StartAsync();
+
+        probe.FileExisted.ShouldBeFalse();
+        probe.Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await CallAsync(app, Ping + Nonce, ThisComputer)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task An_earlier_file_that_everyone_may_read_is_the_users_only_afterwards()
+    {
+        Directory.CreateDirectory(_folder);
+        await File.WriteAllTextAsync(SecretFile, "earlier");
         if (OperatingSystem.IsWindows())
         {
-            var rule = new FileInfo(SecretFile).GetAccessControl()
-                .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-                .Cast<FileSystemAccessRule>().ShouldHaveSingleItem();
-            rule.IdentityReference.Value.ShouldBe(WindowsIdentity.GetCurrent().User!.Value);
+            var file = new FileInfo(SecretFile);
+            var security = file.GetAccessControl();
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(security);
         }
         else
         {
-            File.GetUnixFileMode(SecretFile).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.SetUnixFileMode(SecretFile, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
         }
+
+        await using var app = await StartAsync();
+
+        ShouldBeTheUsersOnly(SecretFile);
     }
 
     [TestCase("")]
@@ -126,15 +167,54 @@ public class InstanceProofTests
         File.Exists(SecretFile).ShouldBeFalse();
     }
 
+    private static void ShouldBeTheUsersOnly(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var rule = new FileInfo(path).GetAccessControl()
+                .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>().ShouldHaveSingleItem();
+            rule.IdentityReference.Value.ShouldBe(WindowsIdentity.GetCurrent().User!.Value);
+        }
+        else
+        {
+            File.GetUnixFileMode(path).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
     private async Task<WebApplication> StartAsync(KcHostingMode mode = KcHostingMode.Local)
+    {
+        var app = Build(mode);
+        await app.StartAsync();
+        return app;
+    }
+
+    private WebApplication Build(KcHostingMode mode, IHostedService? earlier = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<IStartupFilter, TestCallerStartupFilter>();
+        return Map(builder, mode, earlier);
+    }
+
+    private WebApplication Listening(string url)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls(url);
+        return Map(builder, KcHostingMode.Local, null);
+    }
+
+    private WebApplication Map(WebApplicationBuilder builder, KcHostingMode mode, IHostedService? earlier)
+    {
         builder.Services.Configure<CogiArtCommonOptions>(options => options.Hosting.Mode = mode);
+        if (earlier is not null)
+        {
+            builder.Services.AddSingleton(earlier);
+        }
+
+        builder.Services.AddCogiArtCommonInstanceSecret();
         var app = builder.Build();
         app.MapCogiArtCommonInstanceProof(_folder);
-        await app.StartAsync();
         return app;
     }
 

@@ -16,7 +16,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (instance proof for the desktop shell)
 
 - `app.MapCogiArtCommonInstanceProof(dataFolder)`: the anonymous `GET api/instance/ping?nonce=<64 hex>` and the file
-  `<dataFolder>/instance-secret` (hex, new at every start, current user only), written by the call, before the app listens (call it after any command line that ends the process); 404 from elsewhere,
+  `<dataFolder>/instance-secret` (hex, new at every start, current user only), written once the app listens (503 until then), so a second start that cannot take the port leaves it alone; a folder that
+  cannot be written still fails the start; 404 from elsewhere,
   through a proxy and in the server mode. Same contract as Dictor's.
 - Dictor: replace `InstanceSecret` and the ping action by this call; `busy` stays in Dictor. `Security:InstanceSecretPath` has no
   counterpart: the file is always below the data folder. Remove it from `WindowsServiceStartCheck.PathKeys` and the test factory too.

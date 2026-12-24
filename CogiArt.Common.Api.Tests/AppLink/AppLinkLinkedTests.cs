@@ -1244,6 +1244,32 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task Ending_the_rest_of_two_providers_at_once_ends_both()
+    {
+        LlmProviderSetting[] providers =
+        [
+            new() { ProviderId = "first", ProviderName = "First", BaseUrl = "https://first.example.com/v1/" },
+            new() { ProviderId = "second", ProviderName = "Second", BaseUrl = "https://second.example.com/v1/" },
+        ];
+        await using var earlier = _app.Services.CreateAsyncScope();
+        await using var later = _app.Services.CreateAsyncScope();
+        var earlierRest = new LlmProviderRest(earlier.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>());
+        var laterRest = new LlmProviderRest(later.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>());
+        await earlierRest.RecordAsync(new Dictionary<string, string?>(), providers, CancellationToken.None);
+        await using var transaction = await earlier.ServiceProvider.GetRequiredService<AppLinkLinkedTestDbContext>()
+            .Database.BeginTransactionAsync();
+        await earlierRest.ForgetAsync(["first"], CancellationToken.None);
+
+        var other = laterRest.ForgetAsync(["second"], CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        other.IsCompleted.ShouldBeFalse();
+        await transaction.CommitAsync();
+        await other;
+
+        (await laterRest.ListAsync(providers, CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_speech_consent_that_cannot_be_stored_keeps_the_earlier_ones()
     {
         await ConnectAndApplyAsync();

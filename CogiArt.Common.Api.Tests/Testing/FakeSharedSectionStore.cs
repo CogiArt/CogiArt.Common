@@ -27,6 +27,16 @@ internal sealed class FakeSharedSectionStore(FakeSharedContent content) : IAppLi
     public Task<byte[]?> ReadLocalAsync(string section, CancellationToken cancellationToken) =>
         Task.FromResult(content.Sections.GetValueOrDefault(section));
 
+    public Task ChangeLocalAsync(string section, Func<byte[]?, byte[]?> change, CancellationToken cancellationToken)
+    {
+        if (change(content.Sections.GetValueOrDefault(section)) is { } changed)
+        {
+            content.Sections[section] = changed;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task ClearAsync(CancellationToken cancellationToken)
     {
         content.Sections.Clear();

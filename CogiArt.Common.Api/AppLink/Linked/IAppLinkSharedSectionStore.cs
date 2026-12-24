@@ -18,4 +18,12 @@ public interface IAppLinkSharedSectionStore
 
     /// <returns>The content of a section of <see cref="AppLinkLocalSections"/>, with or without a source; null when there is none</returns>
     Task<byte[]?> ReadLocalAsync(string section, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads and writes a section of <see cref="AppLinkLocalSections"/> as one step: another change of the same section waits until this
+    /// one is committed, also while the section has no row yet.
+    /// </summary>
+    /// <param name="section">The section</param>
+    /// <param name="change">Gets the content, null when there is none; returns the new content or null to leave the section alone</param>
+    Task ChangeLocalAsync(string section, Func<byte[]?, byte[]?> change, CancellationToken cancellationToken);
 }

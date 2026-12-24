@@ -32,62 +32,51 @@ public sealed class LlmProviderRest(IAppLinkSharedSectionStore store) : ILlmProv
     /// <summary>Notes what a check that ran by itself changed.</summary>
     /// <param name="before">The addresses by provider id before the check</param>
     /// <param name="after">The shared providers as the check leaves them</param>
-    public async Task RecordAsync(
-        IReadOnlyDictionary<string, string?> before, IEnumerable<LlmProviderSetting> after, CancellationToken cancellationToken)
-    {
-        var entries = await ReadAsync(cancellationToken);
-        var changed = false;
-        foreach (var provider in after)
+    public Task RecordAsync(
+        IReadOnlyDictionary<string, string?> before, IEnumerable<LlmProviderSetting> after, CancellationToken cancellationToken) =>
+        ChangeAsync(entries =>
         {
-            var known = before.TryGetValue(provider.ProviderId, out var address);
-            var now = OriginOf(provider.BaseUrl);
-            var was = known ? OriginOf(address) : string.Empty;
-            if (known && string.Equals(was, now, StringComparison.Ordinal))
+            var changed = false;
+            foreach (var provider in after)
             {
-                continue;
+                var known = before.TryGetValue(provider.ProviderId, out var address);
+                var now = OriginOf(provider.BaseUrl);
+                var was = known ? OriginOf(address) : string.Empty;
+                if (known && string.Equals(was, now, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var confirmed = entries.TryGetValue(provider.ProviderId, out var entry) ? entry.Confirmed : was;
+                changed = true;
+                if (IsThisMachine(provider.BaseUrl) || string.Equals(confirmed, now, StringComparison.Ordinal))
+                {
+                    entries.Remove(provider.ProviderId);
+                }
+                else
+                {
+                    entries[provider.ProviderId] = new LlmRestingOrigin(provider.ProviderId, confirmed);
+                }
             }
 
-            var confirmed = entries.TryGetValue(provider.ProviderId, out var entry) ? entry.Confirmed : was;
-            changed = true;
-            if (IsThisMachine(provider.BaseUrl) || string.Equals(confirmed, now, StringComparison.Ordinal))
-            {
-                entries.Remove(provider.ProviderId);
-            }
-            else
-            {
-                entries[provider.ProviderId] = new LlmRestingOrigin(provider.ProviderId, confirmed);
-            }
-        }
-
-        if (changed)
-        {
-            await SaveAsync(entries, cancellationToken);
-        }
-    }
+            return changed;
+        }, cancellationToken);
 
     /// <summary>Ends the rest of providers the owner just saw and applied.</summary>
-    public async Task ForgetAsync(IEnumerable<string> providerIds, CancellationToken cancellationToken)
-    {
-        var entries = await ReadAsync(cancellationToken);
-        if (providerIds.Count(entries.Remove) > 0)
-        {
-            await SaveAsync(entries, cancellationToken);
-        }
-    }
+    public Task ForgetAsync(IEnumerable<string> providerIds, CancellationToken cancellationToken) =>
+        ChangeAsync(entries => providerIds.Count(entries.Remove) > 0, cancellationToken);
 
     /// <returns>False when that provider does not rest at the address that was shown</returns>
     public async Task<bool> ConfirmAsync(
         string providerId, string shown, IEnumerable<LlmProviderSetting> providers, CancellationToken cancellationToken)
     {
-        var resting = await ListAsync(providers, cancellationToken);
-        if (!resting.Any(entry => string.Equals(entry.ProviderId, providerId, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(entry.Host, shown, StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
-        await ForgetAsync([providerId], cancellationToken);
-        return true;
+        var confirmed = false;
+        await ChangeAsync(entries => confirmed = providers.Any(provider =>
+                string.Equals(provider.ProviderId, providerId, StringComparison.OrdinalIgnoreCase)
+                && Rests(entries, provider)
+                && string.Equals(OriginOf(provider.BaseUrl), shown, StringComparison.Ordinal))
+            && entries.Remove(providerId), cancellationToken);
+        return confirmed;
     }
 
     private static bool Rests(Dictionary<string, LlmRestingOrigin> entries, LlmProviderSetting provider) =>
@@ -104,20 +93,18 @@ public sealed class LlmProviderRest(IAppLinkSharedSectionStore store) : ILlmProv
             ? uri.Scheme + Uri.SchemeDelimiter + KcDisplayHost.Of(uri)
             : MakerOrigin;
 
-    private async Task<Dictionary<string, LlmRestingOrigin>> ReadAsync(CancellationToken cancellationToken)
-    {
-        var content = await store.ReadLocalAsync(AppLinkLocalSections.LlmHostRest, cancellationToken);
-        return (content is null ? [] : JsonSerializer.Deserialize<List<LlmRestingOrigin>>(content)!)
-            .ToDictionary(entry => entry.ProviderId, StringComparer.OrdinalIgnoreCase);
-    }
+    private async Task<Dictionary<string, LlmRestingOrigin>> ReadAsync(CancellationToken cancellationToken) =>
+        Parse(await store.ReadLocalAsync(AppLinkLocalSections.LlmHostRest, cancellationToken));
 
-    private Task SaveAsync(Dictionary<string, LlmRestingOrigin> entries, CancellationToken cancellationToken) =>
-        store.SaveAsync(
-            new AppLinkSharedSection
-            {
-                Section = AppLinkLocalSections.LlmHostRest,
-                State = AppLinkSharedSectionState.Held,
-                Content = JsonSerializer.SerializeToUtf8Bytes(entries.Values),
-            },
-            cancellationToken);
+    // Read and written under one lock, so two changes at once cannot undo each other.
+    private Task ChangeAsync(Func<Dictionary<string, LlmRestingOrigin>, bool> change, CancellationToken cancellationToken) =>
+        store.ChangeLocalAsync(AppLinkLocalSections.LlmHostRest, content =>
+        {
+            var entries = Parse(content);
+            return change(entries) ? JsonSerializer.SerializeToUtf8Bytes(entries.Values) : null;
+        }, cancellationToken);
+
+    private static Dictionary<string, LlmRestingOrigin> Parse(byte[]? content) =>
+        (content is null ? [] : JsonSerializer.Deserialize<List<LlmRestingOrigin>>(content)!)
+            .ToDictionary(entry => entry.ProviderId, StringComparer.OrdinalIgnoreCase);
 }

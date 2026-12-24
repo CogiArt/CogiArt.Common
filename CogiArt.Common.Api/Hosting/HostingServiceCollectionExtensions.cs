@@ -22,11 +22,20 @@ namespace CogiArt.Common.Api.Hosting;
 /// </summary>
 public static class HostingServiceCollectionExtensions
 {
+    /// <summary>The writer of the instance secret; it writes only when <c>MapCogiArtCommonInstanceProof</c> gave it one.</summary>
+    internal static IServiceCollection AddCogiArtCommonInstanceSecret(this IServiceCollection services)
+    {
+        services.AddSingleton<KcInstanceSecretPublisher>();
+        services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<KcInstanceSecretPublisher>());
+        return services;
+    }
+
     /// <param name="services">The app's services</param>
     /// <param name="mode">The mode set in the <c>AddCogiArtCommon</c> callback</param>
     internal static IServiceCollection AddCogiArtCommonHosting(this IServiceCollection services, KcHostingMode mode)
     {
         services.AddSingleton<IHostedService, KcHostingStartCheckService>();
+        services.AddCogiArtCommonInstanceSecret();
         services.AddSingleton<IConfigureOptions<HostFilteringOptions>, KcHostFilteringSetup>();
         services.AddSingleton(provider => KcListeners.From(
             provider.GetRequiredService<IConfiguration>(),

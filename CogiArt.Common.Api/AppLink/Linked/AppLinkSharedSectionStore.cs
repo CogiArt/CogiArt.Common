@@ -10,6 +10,9 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public sealed class AppLinkSharedSectionStore<TContext>(TContext context) : IAppLinkSharedSectionStore, IAppLinkSharedContent
     where TContext : DbContext
 {
+    // An advisory lock and not a row lock, because the first change finds no row to lock.
+    private const string LockSectionSql = "SELECT pg_advisory_xact_lock(hashtextextended('app_link_shared_section:' || {0}, 0))";
+
     public async Task<IReadOnlyList<AppLinkSharedSection>> ListAsync(CancellationToken cancellationToken) =>
         await context.Set<AppLinkSharedSection>()
             .Select(row => new AppLinkSharedSection { Section = row.Section, State = row.State, Tag = row.Tag })
@@ -41,6 +44,25 @@ public sealed class AppLinkSharedSectionStore<TContext>(TContext context) : IApp
         finally
         {
             entry.State = EntityState.Detached;
+        }
+    }
+
+    public async Task ChangeLocalAsync(string section, Func<byte[]?, byte[]?> change, CancellationToken cancellationToken)
+    {
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await context.Database.ExecuteSqlRawAsync(LockSectionSql, [section], cancellationToken);
+        if (change(await ReadLocalAsync(section, cancellationToken)) is { } content)
+        {
+            await SaveAsync(
+                new AppLinkSharedSection { Section = section, State = AppLinkSharedSectionState.Held, Content = content },
+                cancellationToken);
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
         }
     }
 
