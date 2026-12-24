@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.McpClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -75,6 +76,11 @@ public static class KcAppTokenCommandLine
 
         try
         {
+            if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+            {
+                return FailedExitCode;
+            }
+
             // Ending an access is possible with the area off too, or it would come back when the area is switched on again.
             if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Mcp.Enabled && !all && verb != DenyVerb)
             {

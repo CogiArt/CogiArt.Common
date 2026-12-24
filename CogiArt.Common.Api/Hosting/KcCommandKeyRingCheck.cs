@@ -1,0 +1,47 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Core;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace CogiArt.Common.Api.Hosting;
+
+/// <summary>
+/// The key ring check of every command of the app's command line. A command runs on a built host that is never started, so
+/// <see cref="KcHostingStartCheckService"/> does not run for it. In the server mode the command first applies the read-only part of
+/// the start's key ring check (<see cref="KcKeyRingCheck.FindProblems"/> and <see cref="KcKeyRingCheck.ReadStoredKeys"/>) and stops
+/// on a problem, before anything could be written under a key ring the start would refuse.
+/// </summary>
+internal static class KcCommandKeyRingCheck
+{
+    internal const string RefusedPrefix = "The command was not run, nothing was changed: ";
+
+    /// <param name="services">The app's built services</param>
+    /// <param name="error">Receives the problems</param>
+    /// <returns>True when the command must not run</returns>
+    internal static async Task<bool> RefusesAsync(IServiceProvider services, TextWriter error)
+    {
+        var hosting = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting;
+        if (!hosting.IsServer)
+        {
+            return false;
+        }
+
+        var problems = KcKeyRingCheck.FindProblems(
+            hosting, services.GetRequiredService<IOptions<KeyManagementOptions>>().Value, OperatingSystem.IsWindows());
+        if (problems.Count == 0)
+        {
+            var now = services.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
+            problems = KcKeyRingCheck.ReadStoredKeys(services, now).Problems;
+        }
+
+        if (problems.Count == 0)
+        {
+            return false;
+        }
+
+        await error.WriteLineAsync(RefusedPrefix + string.Join(KcHostingConfigurationCheck.ProblemSeparator, problems));
+        return true;
+    }
+}

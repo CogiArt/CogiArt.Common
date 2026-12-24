@@ -1675,6 +1675,8 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
   cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
   `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
+  The commands of the app's command line run on a host that is never started: in the server mode each of them applies the same
+  read-only checks first and does not run when they find a problem;
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.

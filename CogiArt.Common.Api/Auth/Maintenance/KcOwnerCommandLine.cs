@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.Setup;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -46,6 +47,11 @@ public static class KcOwnerCommandLine
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
     {
         var common = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+        {
+            return FailedExitCode;
+        }
+
         if (string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal))
         {
             return PrintSetupLink(common, await SignsInAtHouseAsync(services, common), output, error);
