@@ -11,17 +11,19 @@ namespace CogiArt.Common.Api.Hosting;
 /// The key ring check of every command of the app's command line. A command runs on a built host that is never started, so
 /// <see cref="KcHostingStartCheckService"/> does not run for it. In the server mode the command first applies the read-only part of
 /// the start's key ring check (<see cref="KcKeyRingCheck.FindProblems"/> and <see cref="KcKeyRingCheck.ReadStoredKeys"/>) and stops
-/// on a problem, before anything could be written under a key ring the start would refuse.
+/// on a problem, before anything could be written under a key ring the start would refuse. An app's own command calls it too. It acts
+/// only when <see cref="CogiArtCommonOptions.Hosting"/> of the given services says server mode, so a command that builds its own
+/// services must configure the hosting mode and <see cref="KcHostingOptions.KeyRingPath"/> there; otherwise nothing is checked.
 /// </summary>
-internal static class KcCommandKeyRingCheck
+public static class KcCommandKeyRingCheck
 {
     internal const string RefusedPrefix =
         "The command was not run, nothing was changed. Restore the key ring certificate or the key folder from the backup and delete nothing. ";
 
-    /// <param name="services">The app's built services</param>
+    /// <param name="services">The command's built services: the library options and the app's Data Protection</param>
     /// <param name="error">Receives the problems</param>
     /// <returns>True when the command must not run</returns>
-    internal static async Task<bool> RefusesAsync(IServiceProvider services, TextWriter error)
+    public static async Task<bool> RefusesAsync(IServiceProvider services, TextWriter error)
     {
         var hosting = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting;
         if (!hosting.IsServer)
