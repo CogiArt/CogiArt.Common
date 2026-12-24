@@ -883,6 +883,10 @@ giver_kept="$(kept kcalpha)"
 ! move || fail "reported as done although the house has no account"
 grep -q 'was not backed up' "$out/move.log" || fail "root is not told that the account is gone"
 expect "$(kept kcalpha)" "$giver_kept" "no backup of a house without the account"
+# The unit type keeps what a command answers: its exit code, and nothing of systemd beside its message.
+status=0; kcbeta-owner --app-token status nosuch > "$out/type.out" 2> "$out/type.err" || status=$?
+expect "$status" 2 "the exit code of a command through its unit"
+expect "$(cat "$out/type.out")|$(cat "$out/type.err")" "|This app issues no token for an app of that name." "the output of a command through its unit"
 # The shell in front of every command protects the other scripts: a stopped command is a failure, also one that catches SIGTERM and
 # answers 0.
 env_line kcalpha Test__Hang=revoke-all

@@ -304,7 +304,7 @@ install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # Only warnings of the app's log beside the answer of the command. A command that does not end is stopped after KC_COMMAND_SECONDS: an
 # app version that does not know the command may start as a service instead.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
-  -p RuntimeMaxSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
+  -p Type=oneshot -p TimeoutStartSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
   -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api /bin/bash $LIB_DIR/run-command.sh $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"

@@ -223,7 +223,7 @@ command_of_release() { # <release folder> <switch> [<argument>...]
   [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
   # shellcheck disable=SC2086
   systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
-    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
+    -p Type=oneshot -p "TimeoutStartSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
     -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" /bin/bash "$LIB_DIR/run-command.sh" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
 }
 
