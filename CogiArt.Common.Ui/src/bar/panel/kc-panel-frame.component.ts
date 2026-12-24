@@ -9,6 +9,7 @@
  * @param cleared - The new-conversation command was used
  * @param closed - The close cross was used, or Escape was pressed inside the panel outside an input-method composition
  * Inside a client shell that shares the appearance the panel listens to it and shows the shell's theme and language.
+ * What the shell could not do (KcShellNoticeService) is shown as an alert under the head until the panel is closed or cleared.
  * The scroll area follows new content to its end as long as the person has not scrolled up by more than KC_PANEL_FOLLOW_THRESHOLD pixels; scrolling back near the end follows again.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
@@ -16,7 +17,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
-import { COMMAND_ICONS, KcIconCommandDirective } from '../../core';
+import { COMMAND_ICONS, KcIconCommandDirective, KcShellNoticeService } from '../../core';
 import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { KC_BAR_ROLE_STYLES } from '../kc-bar-role.constants';
 import { KcBarRoleName } from '../kc-bar-role.type';
@@ -46,6 +47,7 @@ export class KcPanelFrameComponent {
 
   private readonly scrollRef = viewChild.required<ElementRef<HTMLElement>>('scroll');
   protected readonly icons = COMMAND_ICONS;
+  protected readonly notice = inject(KcShellNoticeService).text;
   protected readonly roleStyle = computed(() => {
     const style = (KC_BAR_ROLE_STYLES as Record<string, (typeof KC_BAR_ROLE_STYLES)[KcBarRoleName] | undefined>)[this.role()];
     if (style === undefined) {
@@ -74,8 +76,18 @@ export class KcPanelFrameComponent {
   protected onKeyDown(event: Event): void {
     const keyEvent = event as KeyboardEvent;
     if (keyEvent.key === KC_PANEL_ESCAPE_KEY && !isCompositionKey(keyEvent)) {
-      this.closed.emit();
+      this.close();
     }
+  }
+
+  protected close(): void {
+    this.notice.set(null);
+    this.closed.emit();
+  }
+
+  protected clear(): void {
+    this.notice.set(null);
+    this.cleared.emit();
   }
 
   private followEnd(): void {

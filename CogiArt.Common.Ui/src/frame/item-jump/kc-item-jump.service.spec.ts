@@ -4,7 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { KC_NOTIFIER, KcShellBridgeService } from '../../core';
+import { KC_NOTIFIER, KcShellBridgeService, KcShellNoticeService } from '../../core';
 import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
 import { KcSectionsConfig } from '../app-sections/kc-sections-config.interface';
@@ -20,8 +20,8 @@ describe('KcItemJumpService', () => {
   let notified: string[];
   const signedIn = signal(true);
 
-  const create = async (openItem: unknown = true, config: KcSectionsConfig = {}, at = '/notes'): Promise<KcItemJumpService> => {
-    shell = fakeShell(2, true, undefined, undefined, undefined, undefined, openItem);
+  const create = async (openItem: unknown = true, config: KcSectionsConfig = {}, at = '/notes', openItemFromPanel?: unknown): Promise<KcItemJumpService> => {
+    shell = fakeShell(2, true, undefined, undefined, undefined, undefined, openItem, openItemFromPanel);
     notified = [];
     signedIn.set(true);
     TestBed.configureTestingModule({
@@ -167,6 +167,56 @@ describe('KcItemJumpService', () => {
 
     expect(url()).toBe('/notes');
     expect(notified).toEqual(['frame.sections-unsaved']);
+  });
+
+  describe('in the chat panel', () => {
+    const inPanel = async (openItem: unknown, openItemFromPanel: unknown): Promise<KcItemJumpService> => {
+      const service = await create(openItem, {}, '/panel', openItemFromPanel);
+      (shell.view['location'] as { pathname: string }).pathname = '/panel';
+      return service;
+    };
+    const asked = `/__shell/open?role=listen&page=item&item=${ITEM}`;
+    const listened = async (): Promise<void> => {
+      await vi.waitFor(() => expect(shell.navigations).toContain(asked), { timeout: 3000 });
+    };
+
+    it('offers a jump only where the shell says so for the panel', async () => {
+      const service = await inPanel(true, undefined);
+
+      expect(service.offered()).toBe(false);
+      expect(service.jump('listen', ITEM)).toBe(false);
+      expect(shell.navigations).toEqual([]);
+    });
+
+    it('tells the shell that it listens before it asks for the entry', async () => {
+      const service = await inPanel(true, true);
+
+      expect(service.jump('listen', ITEM)).toBe(true);
+      await listened();
+
+      expect(shell.listeners()).toBe(1);
+      expect(shell.navigations).toEqual(['/__shell/listen?contract=2', asked]);
+    });
+
+    it('keeps a failed jump for the panel to show, without a toast, until the next jump', async () => {
+      const service = await inPanel(true, true);
+      const notice = TestBed.inject(KcShellNoticeService);
+      service.jump('listen', ITEM);
+      await listened();
+
+      shell.post({ kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
+
+      expect(notice.text()).toBe('frame.item-jump-failed');
+      expect(notified).toEqual([]);
+      service.jump('listen', OTHER);
+      expect(notice.text()).toBeNull();
+    });
+  });
+
+  it('takes no jump of the panel marker outside the panel', async () => {
+    const service = await create(null, {}, '/notes', true);
+
+    expect(service.offered()).toBe(false);
   });
 
   it('leaves a jump to a section to the section service', async () => {

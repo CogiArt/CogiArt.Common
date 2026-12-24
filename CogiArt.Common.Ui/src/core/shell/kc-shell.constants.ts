@@ -10,6 +10,8 @@
  * @param KC_SHELL_APPEARANCE_PROPERTY - Name of the property that is true when the shell shares theme and language between the apps
  * @param KC_SHELL_SIGN_IN_PROPERTY - Name of the property that is true when the shell passes a sign-in on between the apps
  * @param KC_SHELL_OPEN_ITEM_PROPERTY - Name of the property that is true when the shell can jump to one entry of an app
+ * @param KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY - The same for the chat panel: KC_SHELL_OPEN_ITEM_PROPERTY says nothing about it
+ * @param KC_SHELL_PANEL_PATH - The address of the chat panel page, which the shell never lets the panel leave
  * @param KC_SHELL_HOUSE_PROPERTY - Name of the property that is true while a house, the neutral place for the shared settings, is set up
  */
 export const KC_SHELL_MARKER = '__KC_SHELL__';
@@ -18,6 +20,8 @@ export const KC_SHELL_MIN_CONTRACT = 1;
 export const KC_SHELL_SWITCHES_ROLE_PROPERTY = 'switchesRole';
 export const KC_SHELL_APPEARANCE_PROPERTY = 'appearance';
 export const KC_SHELL_OPEN_ITEM_PROPERTY = 'openItem';
+export const KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY = 'openItemFromPanel';
+export const KC_SHELL_PANEL_PATH = '/panel';
 export const KC_SECTION_OPEN_PATH = '/__shell/open';
 export const KC_SECTION_OPEN_ROLE_PARAM = 'role';
 export const KC_SECTION_OPEN_PAGE_PARAM = 'page';

@@ -56,6 +56,11 @@
   min-width: 0;
 }
 
+.kc-panel-notice {
+  margin: 0;
+  padding: var(--spaceMd);
+}
+
 .kc-panel-scroll {
   flex: 1 1 auto;
   min-height: 0;
