@@ -9,14 +9,15 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CogiArt.Common.Api.AppLink;
 
 /// <summary>
-/// Root's commands of the pairing: at the house <c>--pair-offer &lt;app&gt; --return-origin &lt;origin&gt;</c> and
-/// <c>--disconnect-all-apps</c>; in an app <c>--link-to-house</c> and, after a restore, <c>--forget-same-server</c>. The code goes
+/// Root's commands of the pairing: at the house <c>--pair-offer &lt;app&gt; --return-origin &lt;origin&gt;</c> ,
+/// <c>--withdraw-pairing &lt;id&gt;</c> and <c>--disconnect-all-apps</c>; in an app <c>--link-to-house</c> and, after a restore, <c>--forget-same-server</c>. The code goes
 /// from the house into the app through a pipe only, never as an argument.
 /// </summary>
 public static class KcPairingCommandLine
 {
     public const string OfferSwitch = "--pair-offer";
     public const string ReturnOriginSwitch = "--return-origin";
+    public const string WithdrawSwitch = "--withdraw-pairing";
     public const string LinkSwitch = "--link-to-house";
     public const string DisconnectAllSwitch = "--disconnect-all-apps";
     public const string ForgetSameServerSwitch = "--forget-same-server";
@@ -25,16 +26,21 @@ public static class KcPairingCommandLine
     public const int UsageExitCode = 2;
     public const int NotReadyExitCode = 4;
     public const int NoSecretExitCode = 5;
+
+    /// <summary>The app has not the side of the pairing the switch belongs to. Unlike <see cref="UsageExitCode"/>, the call was right.</summary>
+    public const int NoSuchSideExitCode = 9;
     private const int OfferArgumentCount = 4;
+    private const int WithdrawArgumentCount = 2;
     private const int AppIndex = 1;
+    private const int IdIndex = 1;
     private const int SwitchIndex = 2;
     private const int OriginIndex = 3;
     private const string PairAnew = "The earlier connection may have been ended at the house: pair again.";
     private const string Usage = "Usage: --pair-offer <app> --return-origin <origin> | --link-to-house (the code on standard input) | " +
-        "--disconnect-all-apps | --forget-same-server";
+        "--withdraw-pairing <id> | --disconnect-all-apps | --forget-same-server";
 
     public static bool IsRequested(string[] args) =>
-        args.Length > 0 && args[0] is OfferSwitch or LinkSwitch or DisconnectAllSwitch or ForgetSameServerSwitch;
+        args.Length > 0 && args[0] is OfferSwitch or WithdrawSwitch or LinkSwitch or DisconnectAllSwitch or ForgetSameServerSwitch;
 
     public static Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error) =>
         RunAsync(services, args, input, output, error, Console.IsInputRedirected, StandardOutputPipe.IsConnected());
@@ -43,9 +49,13 @@ public static class KcPairingCommandLine
         IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error,
         bool inputIsRedirected, bool outputIsPipe)
     {
-        var known = args[0] == OfferSwitch
-            ? args.Length == OfferArgumentCount && args[SwitchIndex] == ReturnOriginSwitch
-            : args.Length == 1;
+        var id = Guid.Empty;
+        var known = args[0] switch
+        {
+            OfferSwitch => args.Length == OfferArgumentCount && args[SwitchIndex] == ReturnOriginSwitch,
+            WithdrawSwitch => args.Length == WithdrawArgumentCount && Guid.TryParse(args[IdIndex], out id),
+            _ => args.Length == 1,
+        };
         if (!known)
         {
             await error.WriteLineAsync(Usage);
@@ -63,6 +73,7 @@ public static class KcPairingCommandLine
             return args[0] switch
             {
                 OfferSwitch => await OfferAsync(scope.ServiceProvider, args[AppIndex], args[OriginIndex], output, error, outputIsPipe),
+                WithdrawSwitch => await WithdrawAsync(scope.ServiceProvider, id, error),
                 DisconnectAllSwitch => await DisconnectAllAsync(scope.ServiceProvider, error),
                 LinkSwitch => await LinkAsync(scope.ServiceProvider, input, error, inputIsRedirected),
                 _ => await ForgetAsync(scope.ServiceProvider, error),
@@ -92,6 +103,7 @@ public static class KcPairingCommandLine
         var (outcome, created) = await source.OfferPairingAsync(app, origin, CancellationToken.None);
         if (created is not null)
         {
+            await output.WriteLineAsync(AppLinkPairingCodeLine.WriteId(created.Id));
             await output.WriteLineAsync(AppLinkPairingCodeLine.Write(created.Code));
         }
 
@@ -105,6 +117,19 @@ public static class KcPairingCommandLine
         };
         await error.WriteLineAsync(message);
         return exitCode;
+    }
+
+    private static async Task<int> WithdrawAsync(IServiceProvider services, Guid id, TextWriter error)
+    {
+        if (services.GetService<AppLinkSourceService>() is not { } source)
+        {
+            return await OffAsync(error);
+        }
+
+        await error.WriteLineAsync(await source.WithdrawPairingAsync(id, CancellationToken.None)
+            ? "The pairing offer was taken back; a connection made with it has ended."
+            : "There is no such pairing offer any more; nothing was changed.");
+        return SucceededExitCode;
     }
 
     private static async Task<int> DisconnectAllAsync(IServiceProvider services, TextWriter error)
@@ -136,6 +161,7 @@ public static class KcPairingCommandLine
         {
             AppLinkPairingOutcome.Paired => (SucceededExitCode, "Paired with the house."),
             AppLinkPairingOutcome.NoReturnOrigin => (NotReadyExitCode, "This app has no return origin in its settings (AppLink:ReturnOrigin); nothing was changed."),
+            AppLinkPairingOutcome.NotUpgraded => (NotReadyExitCode, "The database is older than this program: start the app once, then pair. Nothing was changed."),
             AppLinkPairingOutcome.CodeNotValid => (FailedExitCode, "That is no usable pairing code; nothing was changed."),
             AppLinkPairingOutcome.CodeRefused => (FailedExitCode, "The house refused the code: used, lapsed, offered for another app name, or this is not the house's server."),
             AppLinkPairingOutcome.ReturnOriginDiffers => (FailedExitCode, "The house offered this code for another return origin than this app has (AppLink:ReturnOrigin); the earlier connection stays as it is. Offer again with this app's origin."),
@@ -145,7 +171,36 @@ public static class KcPairingCommandLine
             _ => (FailedExitCode, "The house's answer was not usable. " + PairAnew),
         };
         await error.WriteLineAsync(message);
+        if (exitCode == SucceededExitCode)
+        {
+            await SayWhatStaysAsync(services, error);
+        }
+
         return exitCode;
+    }
+
+    private static async Task SayWhatStaysAsync(IServiceProvider services, TextWriter error)
+    {
+        if (services.GetService<AppLinkLinkedService>() is not { } linked
+            || await linked.StatusAsync(CancellationToken.None) is not { SourceName: { } house, Notes: { } notes })
+        {
+            return;
+        }
+
+        var waiting = notes.Providers
+            .Where(entry => entry.Kind == AppLinkEntryKind.AwaitsConfirmation)
+            .Select(entry => entry.ProviderName)
+            .ToList();
+        IEnumerable<string> sentences =
+        [
+            .. notes.KeptUntilShared.Count > 0 ? AppLinkKeptProvidersTexts.InAllLanguages(house, notes.KeptUntilShared) : [],
+            .. waiting.Count > 0 ? AppLinkWaitingProvidersTexts.InAllLanguages(house, waiting) : [],
+            .. notes.DefaultQuestion is { } question ? AppLinkDefaultQuestionTexts.InAllLanguages(house, question) : [],
+        ];
+        foreach (var sentence in sentences)
+        {
+            await error.WriteLineAsync(sentence);
+        }
     }
 
     private static async Task<int> ForgetAsync(IServiceProvider services, TextWriter error)
@@ -164,6 +219,6 @@ public static class KcPairingCommandLine
     private static async Task<int> OffAsync(TextWriter error)
     {
         await error.WriteLineAsync("This app has no such side of the pairing; nothing was changed.");
-        return FailedExitCode;
+        return NoSuchSideExitCode;
     }
 }

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using System.Security.Cryptography;
 using System.Text;
 using CogiArt.Common.Api.Auth.Accounts;
@@ -47,7 +48,7 @@ public static class SetupEndpoints
     public static async Task<IResult> SetUpAsync(
         HttpRequest request, IOwnerAccountRepository owners, ISetupCodeGate gate, IOwnerPasswordHasher hasher, OwnerSessionIssuer issuer,
         SignInEventRecorder recorder, IPendingTotpEnrolmentStore pending, OwnerSecondFactor secondFactor, TimeProvider time,
-        IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
+        LocalAppStateFile localState, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
         CancellationToken cancellationToken)
     {
         var (input, refusal) = await JsonRequestBody.ReadAsync<SetupInput>(
@@ -75,8 +76,10 @@ public static class SetupEndpoints
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var hash = hasher.Hash(input.Password);
-        var owner = new OwnerAccount { Id = SingleOwnerId.OwnerId, PasswordHash = hash, CreatedUtc = now, PasswordChangedUtc = now };
+        var owner = new OwnerAccount
+        {
+            Id = SingleOwnerId.OwnerId, PasswordHash = hasher.Hash(input.Password), CreatedUtc = now, PasswordChangedUtc = now,
+        };
         NewRecoveryCodes? codes = null;
         if (common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
         {
@@ -99,9 +102,10 @@ public static class SetupEndpoints
         }
 
         gate.Retire();
+        await localState.RefreshAsync();
         var method = owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
         if (await SignInEndpoints.OpenSessionAsync(
-                request.HttpContext, issuer, recorder, hash, SignInEventKind.Setup, method, SignInDeviceReader.Read(request.HttpContext), null)
+                request.HttpContext, issuer, recorder, owner.CredentialVersion, SignInEventKind.Setup, method, SignInDeviceReader.Read(request.HttpContext), null)
             is { } failed)
         {
             return failed;

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using Microsoft.AspNetCore.Http;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
@@ -13,8 +14,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 ///
 /// The rules below are part of the contract; <see cref="SignInAppSessionsContract"/> checks those that can be checked from outside.
 /// 1. The sign-in through the source alone never makes a session fresh, and never counts as confirmed with a passkey. A right proof
-///    given afterwards (until the source offers one, at the app's own door or with its passkey) may make it fresh for the usual time,
-///    never a restricted session.
+///    given afterwards, at the source (<see cref="ConfirmAtSourceAsync"/>), at the app's own door or with its passkey, may make it
+///    fresh for the usual time, never a restricted session.
 /// 2. A derived session ends no later than the moment it is given.
 /// 3. When the app limits how many sessions there are, a derived session displaces only derived ones, never an own one.
 /// 4. All derived sessions share one brake for proofs of their own (password, code), apart from the brake of the sign-in itself:
@@ -23,6 +24,11 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// 6. Derived sessions have their own way of opening; the app's issuer for its own sign-ins (which marks them fresh and displaces any
 ///    session) is not used.
 /// 7. A derived session alone never disconnects the app: <see cref="SignInOnlyLink"/> is called behind the app's own proof.
+/// 8. The session of an emergency link is neither derived nor own: only <see cref="RevokeEmergencyAsync"/> ends it early. It is restricted
+///    like one after an emergency way at the source, on every route the app keeps from such a session (the library's too), never becomes
+///    fresh, adds no passkey, names its origin "EmergencyLink" and ends at the moment given. It always finds a place, also when own
+///    sessions fill every one, and displaces none of them. After a sign-in at a door of its own the app calls
+///    <see cref="IEmergencyLinkRepository.RevokeAllAsync"/>, as the library does after one at the source.
 /// </summary>
 public interface ISignInAppSessions
 {
@@ -31,6 +37,21 @@ public interface ISignInAppSessions
 
     /// <returns>True when the request already carries a valid session, derived or own</returns>
     Task<bool> HasSessionAsync(HttpContext http);
+
+    /// <summary>
+    /// The valid session of this request, derived or own, after the checks every other request of the app makes. An app that takes the
+    /// owner's proof from the source implements it together with <see cref="ConfirmAtSourceAsync"/>.
+    /// </summary>
+    /// <returns>Null without a session, and in an app that takes no such proof</returns>
+    Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        Task.FromResult<SignInAppSession?>(null);
+
+    /// <summary>
+    /// The owner proved password and code at the source for this one session. One conditional update, "active and not restricted", of
+    /// the time of its last confirmation; never of its id, its end or its passkey mark.
+    /// </summary>
+    /// <returns>True when the session is fresh now; false in an app that takes no such proof</returns>
+    Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => Task.FromResult(false);
 
     /// <summary>Stores a derived session, unless the owner's stamp is no longer <paramref name="ownerStamp"/>.</summary>
     /// <returns>The session's secret; null when it was not stored</returns>
@@ -68,4 +89,35 @@ public interface ISignInAppSessions
     /// such day; the app writes it to its log and says it to the owner.
     /// </summary>
     Task OwnSessionsKeptAsync(DateTime signalUtc);
+
+    /// <summary>
+    /// True when the app holds the session of an emergency link (rule 8) and implements every member below. An app that leaves this false
+    /// gives no emergency link.
+    /// </summary>
+    bool AcceptsEmergencyLink => false;
+
+    /// <returns>True when the owner signs in at the source and not at a door of this app</returns>
+    Task<bool> OwnerComesFromHouseAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>A link was created: the app writes it to its log and tells the owner in its way.</summary>
+    Task EmergencyLinkCreatedAsync(DateTime createdUtc) => Task.CompletedTask;
+
+    /// <summary>Stores the session of an emergency link, unless the owner's stamp is no longer <paramref name="ownerStamp"/>.</summary>
+    /// <returns>The session's secret; null when it was not stored, and the link can then be used again</returns>
+    Task<string?> AddEmergencyAsync(HttpContext http, EmergencyLinkSession session, string ownerStamp) => Task.FromResult<string?>(null);
+
+    /// <summary>Hands the stored session's secret to the browser, logs the use and tells the owner in the app's way.</summary>
+    Task SignInEmergencyAsync(HttpContext http, Guid sessionId, string secret) => Task.CompletedTask;
+
+    /// <returns>True for a stored session of an emergency link, ended or not</returns>
+    Task<bool> IsEmergencyAsync(Guid sessionId) => Task.FromResult(false);
+
+    /// <returns>The session of an emergency link this request carries; null for any other or none</returns>
+    Task<Guid?> EmergencySessionOfAsync(HttpContext http) => Task.FromResult<Guid?>(null);
+
+    /// <returns>True when the request carries a valid session that is not restricted: it may read and confirm the notices of used links</returns>
+    Task<bool> HasUnrestrictedSessionAsync(HttpContext http) => Task.FromResult(false);
+
+    /// <summary>Ends one session of an emergency link, whatever the clock says; never any other.</summary>
+    Task RevokeEmergencyAsync(Guid sessionId) => Task.CompletedTask;
 }

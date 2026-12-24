@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Setup;
@@ -108,7 +109,7 @@ public static class SecondFactorEndpoints
         IOwnerSecondFactorRepository factors, SignInEventRecorder events, TimeProvider time, IOptions<JsonOptions> json,
         CancellationToken cancellationToken)
     {
-        var (input, refusal, _, session) = await ReadAsync<CodeInput>(request, owners, json, cancellationToken);
+        var (input, refusal, owner, session) = await ReadAsync<CodeInput>(request, owners, json, cancellationToken);
         if (refusal is not null)
         {
             return refusal;
@@ -134,7 +135,8 @@ public static class SecondFactorEndpoints
         }
 
         var codes = secondFactor.NewRecoveryCodes(now);
-        if (!await factors.EnableTotpAsync(secondFactor.Protect(enrolment.Base32Secret), step.Value, now, codes.Rows, session!.Id))
+        if (!await factors.EnableTotpAsync(
+                owner!.CredentialVersion, secondFactor.Protect(enrolment.Base32Secret), step.Value, now, codes.Rows, session!.Id))
         {
             return Results.Unauthorized();
         }
@@ -167,7 +169,7 @@ public static class SecondFactorEndpoints
             return failed;
         }
 
-        if (!await factors.DisableTotpAsync(now, session!.Id))
+        if (!await factors.DisableTotpAsync(OwnProofGate.CredentialVersionOf(request.HttpContext, owner), now, session!.Id))
         {
             return Outcome(request.HttpContext, new SecondFactorOutcome(SecondFactorResult.NotPossible));
         }
@@ -201,12 +203,12 @@ public static class SecondFactorEndpoints
         }
 
         var codes = secondFactor.NewRecoveryCodes(now);
-        if (!await factors.ReplaceRecoveryCodesAsync(codes.Rows))
+        if (!await factors.ReplaceRecoveryCodesAsync(OwnProofGate.CredentialVersionOf(request.HttpContext, owner), codes.Rows, now, session!.Id))
         {
             return Outcome(request.HttpContext, new SecondFactorOutcome(SecondFactorResult.NotPossible));
         }
 
-        await events.RecordAsync(SignInEventKind.RecoveryCodesRenewed, SignInEventOutcome.Succeeded, null, SignInDeviceReader.Read(request.HttpContext), session!.Id);
+        await events.RecordAsync(SignInEventKind.RecoveryCodesRenewed, SignInEventOutcome.Succeeded, null, SignInDeviceReader.Read(request.HttpContext), session.Id);
         return Results.Json(new RecoveryCodesResponse(codes.Plain), json.Value.SerializerOptions);
     }
 

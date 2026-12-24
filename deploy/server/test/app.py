@@ -2,7 +2,8 @@
 #
 # Stand-in app of the CI dry run: it "migrates" its own database at the start (migrate.sql, peer sign-in over the local socket),
 # fails after that when the release holds a file BROKEN, and serves HTTP on the unix socket of its service like a CogiArt app.
-# It also plays the commands of CogiArt.Common that connect two apps (--app-token, --app-connection) with their verbs and exit codes,
+# It also plays the commands of CogiArt.Common that connect two apps (--app-token, --app-connection) and that pair an app with its
+# house (--pair-offer, --link-to-house, --disconnect-all-apps, --forget-same-server) with their verbs and exit codes,
 # in tables of its own database. Its secrets start with "kcsecret-", so the dry run finds one that reached a log.
 # Settings that make it misbehave: Test__Fail, Test__Hang and Test__Later name a verb that fails, never ends (like an app version that does
 # not know the command and starts as a service) or asks for another run after the first start; Test__State is a state nobody knows;
@@ -28,13 +29,52 @@ import urllib.request
 import uuid
 
 MARK = "cogiart-app-token:"
+PAIRING_MARK = "cogiart-pairing-code:"
+PAIRING = ("--pair-offer", "--link-to-house", "--disconnect-all-apps", "--forget-same-server")
 APPS = ("kcalpha", "kcbeta")
 NAME = pwd.getpwuid(os.geteuid()).pw_name
+# install-release asks the new release before it switches to it.
+if sys.argv[1:] == ["--check-key-ring"]:
+    answer = os.environ.get("Test__Ring", "yes")
+    print(answer)
+    sys.exit({"yes": 0, "no": 1, "empty": 2, "lost": 3}.get(answer, 4))
+
+# The way back from the house: what it says about the setting, and a mark that it ran.
+if sys.argv[1:2] == ["--way-back"]:
+    print("house-setting=" + ("on" if os.environ.get("House__SignIn", "").lower() == "true" else "off"))
+    if sys.argv[2:] == ["--confirm"]:
+        if os.environ.get("Test__Fail") == "way-back":
+            sys.exit(1)
+        open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
+        # Ends after the row is gone and before the script turns the setting off.
+        if os.environ.get("Test__Fail") == "way-back-late":
+            sys.exit(1)
+    sys.exit(0)
+# The emergency link itself goes to a terminal only; the stand-in says what it sees.
+if sys.argv[1:] == ["--emergency-link"]:
+    if not sys.stdout.isatty():
+        sys.exit(2)
+    print("the output is a terminal")
+    sys.exit(0)
+# Before an older release: which release was asked to end the emergency links.
+if sys.argv[1:] == ["--emergency-link", "revoke-all"]:
+    if os.environ.get("Test__Fail") == "emergency-link":
+        sys.exit(1)
+    with open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/emergency-ended", "w") as ended:
+        ended.write(os.path.basename(os.path.dirname(os.getcwd())))
+    # 9: an app that has not that side; the script goes on.
+    sys.exit(9 if os.environ.get("Test__Fail") == "emergency-link-none" else 0)
+if sys.argv[1:] == ["--setup-link"]:
+    print("https://setup.invalid/#code=test")
+    sys.exit(0)
+
 TABLES = (
     "SET client_min_messages = warning;"
     "CREATE TABLE IF NOT EXISTS app_token(app text PRIMARY KEY, id text, hash text, waiting text, used boolean, revoked boolean, expires timestamptz);"
     "CREATE TABLE IF NOT EXISTS app_refusal(app text PRIMARY KEY);"
     "CREATE TABLE IF NOT EXISTS app_connection(app text PRIMARY KEY, secret text, address text, expires timestamptz);"
+    "CREATE TABLE IF NOT EXISTS app_link(app text PRIMARY KEY, revoked boolean);"
+    "CREATE TABLE IF NOT EXISTS house_link(hash text, attested boolean);"
 )
 
 
@@ -74,6 +114,42 @@ def misbehave(verb):
     if verb == "status" and "Test__State" in os.environ:
         print("state=" + os.environ["Test__State"])
         sys.exit(0)
+
+
+def missing(table):
+    return query(f"SELECT to_regclass('{table}') IS NULL;", tables="") == "t"
+
+
+# The pairing: --pair-offer <app> --return-origin <origin> and --disconnect-all-apps at the house, --link-to-house (the code on the
+# standard input) and --forget-same-server in the app.
+def pairing_command(arguments):
+    verb = arguments[0][2:]
+    misbehave(verb)
+    if verb == "pair-offer":
+        if len(arguments) != 4 or arguments[2] != "--return-origin":
+            say(2, "Usage")
+        if not stat.S_ISFIFO(os.fstat(1).st_mode):
+            say(2, "The code is written into a pipe only.")
+        query(f"INSERT INTO app_link VALUES ('{arguments[1]}', false) ON CONFLICT (app) DO UPDATE SET revoked = false;")
+        print(PAIRING_MARK + os.environ["APP_PUBLIC_HOST"] + " kcsecret-" + secrets.token_hex(24), flush=True)
+        say(0, "A pairing code went into the pipe.")
+    if verb == "link-to-house":
+        codes = [line[len(PAIRING_MARK):] for line in sys.stdin.read().splitlines() if line.startswith(PAIRING_MARK)]
+        if len(codes) != 1:
+            say(5, "No code came in.")
+        host, secret = codes[0].split(" ")
+        # The name of the house has to lead to this machine for this command too.
+        if socket.gethostbyname(host) != "127.0.0.1":
+            say(1, "The name of the house leads elsewhere.")
+        query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{digest(secret)}', true);")
+        say(0, "Paired with the house.")
+    if verb == "disconnect-all-apps":
+        if not missing("app_link"):
+            query("UPDATE app_link SET revoked = true;", tables="")
+        say(0, "Every app has to be paired again.")
+    if not missing("house_link"):
+        query("UPDATE house_link SET attested = false;", tables="")
+    say(0, "The link no longer counts as one of this server.")
 
 
 # The issuing side: --app-token issue <app> [--again] | renew <app> | deny <app> | status <app> | revoke-all.
@@ -198,6 +274,8 @@ if sys.argv[1:2] == ["--whoami"]:
     sys.exit(0)
 if sys.argv[1:2] == ["--app-token"]:
     token_command(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "", sys.argv[4:] == ["--again"])
+if sys.argv[1:] and sys.argv[1] in PAIRING:
+    pairing_command(sys.argv[1:])
 if sys.argv[1:2] == ["--app-connection"]:
     connection_command(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "", sys.argv[4] if len(sys.argv) > 4 else "", sys.argv[5:] == ["--again"])
 

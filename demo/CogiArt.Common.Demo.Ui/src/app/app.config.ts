@@ -14,6 +14,8 @@ import { tap } from 'rxjs';
 import { kcTranslateLoader, provideCogiArtCommon, UI_LANGUAGES } from '@cogiart/common/core';
 import { PreferenceSyncService } from '@cogiart/common/appearance';
 import { LanguageService } from '@cogiart/common/language';
+import { KcHouseReturnComponent } from '@cogiart/common/house-return';
+import { KC_HOUSE_CLOCK } from '@cogiart/common/house-way';
 import { KC_MCP_PUBLIC_BASE_URL } from '@cogiart/common/mcp';
 import { ThemeService } from '@cogiart/common/theme';
 import { DEMO_API_PUBLIC_URL, DEMO_APP_NAME, DEMO_STORAGE_PREFIX } from './demo.constants';
@@ -22,11 +24,17 @@ import { demoOpenSpeechSettings } from './demo-open-speech-settings';
 import { DemoNotifier } from './demo-notifier';
 import { demoRequestInterceptor } from './demo-request.interceptor';
 import { demoSessionInterceptor } from './demo-session.interceptor';
+import { demoHouseClock } from './house-page/demo-house-clock';
+import { DemoHousePageComponent } from './house-page/demo-house-page.component';
 import { DemoTranslateLoader } from './demo-translate-loader';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideRouter([{ path: '**', children: [] }]),
+    provideRouter([
+      { path: 'from-house', component: KcHouseReturnComponent },
+      { path: 'allow', component: DemoHousePageComponent },
+      { path: '**', children: [] },
+    ]),
     provideHttpClient(withInterceptors([demoRequestInterceptor, demoSessionInterceptor])),
     provideCogiArtCommon({
       storagePrefix: DEMO_STORAGE_PREFIX,
@@ -36,6 +44,7 @@ export const appConfig: ApplicationConfig = {
       micPermissionReset: demoMicPermissionReset,
       openSpeechSettings: demoOpenSpeechSettings,
     }),
+    { provide: KC_HOUSE_CLOCK, useValue: demoHouseClock },
     { provide: KC_MCP_PUBLIC_BASE_URL, useValue: DEMO_API_PUBLIC_URL },
     importProvidersFrom(
       TranslateModule.forRoot({

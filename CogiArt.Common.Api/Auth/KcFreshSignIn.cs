@@ -16,7 +16,7 @@ namespace CogiArt.Common.Api.Auth;
 /// change, the second-factor routes and, with the MCP area, the token creation): the owner's session must have signed in or stepped up
 /// within <see cref="OwnerSessionDefaults.FreshMinutes"/> minutes, otherwise the answer is 403 with <see cref="HeaderName"/> =
 /// <see cref="HeaderValue"/>, so the UI can tell it from any other 403 and offer the step-up. Without a validated session the answer is
-/// 401. The route must be pinned to the Auth scheme (the library's owner routes are), so the session cookie was read. The route carries <see cref="KcFreshSignInMetadata"/>.
+/// 401. While the owner signs in at the house, the proof is given there (see <see cref="ProvenAtHouse{TBuilder}"/>). The route must be pinned to the Auth scheme (the library's owner routes are), so the session cookie was read. The route carries <see cref="KcFreshSignInMetadata"/>.
 /// </summary>
 public static class KcFreshSignIn
 {
@@ -26,16 +26,32 @@ public static class KcFreshSignIn
     /// <summary>The header value of a refusal that no proof in this app can lift: it is done at the house, or not at all.</summary>
     public const string NotFromHereValue = "not-from-here";
 
+    /// <summary>The header value of a refusal because the house could not be asked; the same request works once it answers.</summary>
+    public const string HouseUnreachableValue = "house-unreachable";
+
+    private const string HouseUnreachableTitle = "The shared sign-in cannot be reached, and this step is confirmed there.";
+
     private const string NotFromHereTitle = "This is done at the shared sign-in, or not at all for now.";
 
     /// <summary>
-    /// Refuses the route in a session of an owner who signs in at the house. For sensitive routes that ask for no fresh sign-in;
-    /// those that do are refused by <see cref="RequireFreshOwnerSignIn"/> itself.
+    /// Refuses the route in a session of an owner who signs in at the house, also with a proof given there: for what this app has no
+    /// say in then, such as password and authenticator, and for routes whose fresh sign-in is a policy of the app.
     /// </summary>
     public static TBuilder RefusedAtHouse<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcRefusedAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
-            NotFromHere(context.HttpContext) ?? await next(context));
+            (IsRefusedHere(context.HttpContext, closed: true) ? NotFromHere(context.HttpContext) : null) ?? await next(context));
+
+    /// <summary>
+    /// Needs the owner's fresh proof at the house while the owner signs in there, and nothing otherwise. For sensitive routes that ask for
+    /// no fresh sign-in; those that do need it by <see cref="RequireFreshOwnerSignIn"/> itself.
+    /// </summary>
+    public static TBuilder ProvenAtHouse<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(KcProvenAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
+            IsRefusedHere(context.HttpContext, closed: false) || IsAtHouse(context.HttpContext)
+                ? await RefusalAsync(context.HttpContext) ?? await next(context)
+                : await next(context));
 
     private static readonly object Proven = new();
 
@@ -51,9 +67,14 @@ public static class KcFreshSignIn
     internal static async Task<IResult?> RefusalAsync(HttpContext http)
     {
         // Before the own proof: at the house this app has no password to ask for.
-        if (NotFromHere(http) is { } elsewhere)
+        if (IsRefusedHere(http, closed: false))
         {
-            return elsewhere;
+            return NotFromHere(http);
+        }
+
+        if (IsAtHouse(http))
+        {
+            return await HouseRefusalAsync(http);
         }
 
         if (!http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction)
@@ -76,17 +97,55 @@ public static class KcFreshSignIn
         return refusal;
     }
 
-    private static IResult? NotFromHere(HttpContext http)
+    private static bool IsAtHouse(HttpContext http) => http.Features.Get<OwnerSessionFeature>() is { AtHouse: true };
+
+    /// <param name="http">The request</param>
+    /// <param name="closed">True for a route no proof opens while the owner signs in at the house</param>
+    private static bool IsRefusedHere(HttpContext http, bool closed) =>
+        http.Features.Get<OwnerSessionFeature>() is { } feature
+        // A restricted session from the source or an emergency link never becomes fresh, at the house or not.
+        && (feature.Session is { AuthMethod: OwnerAuthMethod.EmergencyLink }
+                or { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked }
+            || (feature.AtHouse && (closed || !TakesHouseProof(http))));
+
+    // The proof of the house counts for a time, never for one action.
+    private static bool TakesHouseProof(HttpContext http) =>
+        http.RequestServices.GetService<IHouseSessionCheck>() is not null
+        && !http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction;
+
+    private static async Task<IResult?> HouseRefusalAsync(HttpContext http)
     {
-        // A restricted session from the source never becomes fresh, at the house or not.
-        if (http.Features.Get<OwnerSessionFeature>() is not { } feature
-            || (!feature.AtHouse && feature.Session is not { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked }))
+        if (http.Items.ContainsKey(Proven))
         {
             return null;
         }
 
-        http.Response.Headers[HeaderName] = NotFromHereValue;
-        return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotFromHereTitle);
+        if (Refusal(http) is { } stale)
+        {
+            return stale;
+        }
+
+        // The house never calls on its own: a sign-out there is only known by asking now.
+        var state = await http.RequestServices.GetRequiredService<IHouseSessionCheck>()
+            .AskNowAsync(OwnerSessionFeature.Of(http)!.Id, http.RequestAborted);
+        switch (state)
+        {
+            case HouseSessionState.Holds:
+                http.Items[Proven] = true;
+                return null;
+            case HouseSessionState.Ended:
+                return Results.StatusCode(StatusCodes.Status401Unauthorized);
+            default:
+                return Refused(http, HouseUnreachableValue, HouseUnreachableTitle);
+        }
+    }
+
+    private static IResult NotFromHere(HttpContext http) => Refused(http, NotFromHereValue, NotFromHereTitle);
+
+    private static IResult Refused(HttpContext http, string value, string title)
+    {
+        http.Response.Headers[HeaderName] = value;
+        return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: title);
     }
 
     /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>

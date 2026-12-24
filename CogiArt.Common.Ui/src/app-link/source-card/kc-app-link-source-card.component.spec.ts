@@ -320,7 +320,10 @@ describe('KcAppLinkSourceCardComponent', () => {
       const question = textOf(byId('kc-app-link-default-question'));
       expect(question).toContain('Big Model (Big Cloud)');
       expect(textOf(host.querySelector('#kc-app-link-default-question .cloud-host'))).toBe('ai.example.com');
-      expect(question).toContain('Home Model');
+      expect(question).toContain('Here it has been «Home Model» so far.');
+      expect(question).not.toContain('local');
+      expect(question).not.toContain('internet');
+      expect(textOf(byId('kc-app-link-default-keep'))).toBe('Keep the current one');
       load.mockClear();
 
       await click(byId(button));
@@ -338,6 +341,13 @@ describe('KcAppLinkSourceCardComponent', () => {
 
       expect(textOf(byId('kc-app-link-default-question'))).toContain('switched off');
       expect(textOf(byId('kc-app-link-default-keep'))).toBe('Choose myself');
+    });
+
+    it('says beside the question that the offered model runs on the internet', async () => {
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', provider: 'Big Cloud', host: 'ai.example.com' };
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion, defaultInCloud: true } });
+
+      expect(textOf(byId('kc-app-link-default-question'))).toContain('runs at a service on the internet');
     });
 
     it('says in the preview that a cloud default model runs on the internet', async () => {
@@ -846,6 +856,43 @@ describe('KcAppLinkSourceCardComponent', () => {
 
       expect(unsaved()).toBe(false);
       expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+    });
+  });
+
+  describe('a source no provider was taken over from yet', () => {
+    const KEPT = { ...NOTES, providers: [], keptUntilShared: ['OpenAI', 'Groq'] };
+    const SENTENCE =
+      'This app has not taken over an AI provider from Hub over this connection yet. The following stay in use here, with their keys: OpenAI, Groq. As soon as it takes one over, the providers of Hub replace them.';
+
+    it('is said while the link is active', async () => {
+      await create({ ...ACTIVE, notes: KEPT });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is said in the preview', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is said instead of deleted keys when that source ends the connection', async () => {
+      await create({ ...PREVIEWING, state: 'Revoked', notes: { keptUntilShared: ['OpenAI', 'Groq'] } });
+
+      expect(textOf(host)).toContain(
+        'Hub ended the connection. This app had not taken over an AI provider over it. The following stay in use here, with their keys: OpenAI, Groq.',
+      );
+      expect(textOf(host)).not.toContain('were deleted');
+    });
+
+    it('is not said once a provider was taken over', async () => {
+      await create({ ...ACTIVE, notes: NOTES });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: NOTES });
+
+      expect(host.querySelector('.kept-until-shared')).toBeNull();
     });
   });
 

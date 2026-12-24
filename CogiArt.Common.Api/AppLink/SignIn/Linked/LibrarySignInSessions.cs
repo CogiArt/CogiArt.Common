@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -29,6 +30,9 @@ public sealed class LibrarySignInSessions(
 
     public Task RevokeAsync(Guid sessionId) => sessions.RevokeAsync(sessionId, Now());
 
+    // The Auth area itself ends such a session at its time; the source is asked about it like about any other.
+    public Task<bool?> EmergencyHoldsAsync(Guid sessionId, CancellationToken cancellationToken) => Task.FromResult<bool?>(null);
+
     public Task RevokeForLinkAsync() => sessions.RevokeOthersAsync(null, Now());
 
     public Task RevokeDerivedAsync() => rows.EndDerivedAsync(Now());
@@ -40,14 +44,29 @@ public sealed class LibrarySignInSessions(
         signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
 
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
-        (await owners.FindAsync(cancellationToken))?.PasswordHash;
+        (await owners.FindAsync(cancellationToken))?.CredentialVersion.ToString(CultureInfo.InvariantCulture);
 
     public bool AcceptsRestricted => true;
 
-    public async Task<bool> HasSessionAsync(HttpContext http) => await OwnerCookieSession.ReadAsync(http) is not null;
+    // The session of an emergency link does not count: the sign-in at the house takes its place.
+    public async Task<bool> HasSessionAsync(HttpContext http) =>
+        await OwnerCookieSession.ReadAsync(http) is { AuthMethod: not OwnerAuthMethod.EmergencyLink };
+
+    // Only while the owner signs in at the house: otherwise the app has its own step-up.
+    public async Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        await OwnerCookieSession.ReadAsync(http) is { } session && http.Features.Get<OwnerSessionFeature>() is { AtHouse: true }
+            ? new SignInAppSession(session.Id, session.RecoveryRestricted || session.AuthMethod == OwnerAuthMethod.EmergencyLink)
+            : null;
+
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => rows.ConfirmAtSourceAsync(sessionId, confirmedUtc);
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
+        if (!long.TryParse(ownerStamp, NumberStyles.None, CultureInfo.InvariantCulture, out var credentialVersion))
+        {
+            return null;
+        }
+
         var now = Now();
         var absolute = now.AddDays(OwnerSessionDefaults.AbsoluteDays);
         absolute = sourceEndsUtc < absolute ? sourceEndsUtc : absolute;
@@ -70,7 +89,8 @@ public sealed class LibrarySignInSessions(
             DeviceBrowser = device.Browser,
             CreatedIp = device.Ip,
         };
-        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, null) ? token.PlainToken : null;
+        var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
+        return await sessions.AddAsync(session, credentialVersion, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

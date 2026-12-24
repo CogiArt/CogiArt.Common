@@ -12,6 +12,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Source;
 /// and sign-off sealed under the link key. A missing right is answered sealed as ended, never by a status code.
 /// </summary>
 /// <param name="approvals">The yeses</param>
+/// <param name="issuer">Stores a yes</param>
+/// <param name="fresh">The owner's proof for a session of a linked app</param>
 /// <param name="sessions">The source's sessions</param>
 /// <param name="right">Which link may use the sign-in</param>
 /// <param name="clients">The connected apps</param>
@@ -20,6 +22,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Source;
 /// <param name="logger">Receives link ids, never a secret</param>
 public sealed class SignInSourceService(
     ISignInApprovalRepository approvals,
+    SignInApprovalIssuer issuer,
+    SignInFreshProofService fresh,
     ISignInSourceSessions sessions,
     ISignInLinkRight right,
     IAppLinkClientRepository clients,
@@ -28,14 +32,17 @@ public sealed class SignInSourceService(
     ILogger<SignInSourceService> logger)
 {
     private static readonly TimeSpan MinimumRemaining = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan ApprovalRetention = TimeSpan.FromDays(Auth.Sessions.OwnerSessionDefaults.AbsoluteDays);
 
-    public async Task<SignInApproveAnswer> ApproveAsync(HttpContext http, string requestText, CancellationToken cancellationToken)
+    /// <summary>
+    /// Says yes for the owner's session; for a proof it only says what to ask the owner. Which app gets the
+    /// answer is decided by the link named in the request alone; the asking side
+    /// can only be compared with it.
+    /// </summary>
+    public async Task<SignInApproveAnswer> ApproveAsync(HttpContext http, SignInApproveInput input, CancellationToken cancellationToken)
     {
-        var refused = new SignInApproveAnswer();
-        if (SignInRequest.Parse(requestText) is not { } request)
+        if (SignInRequest.Parse(input.Request) is not { } request)
         {
-            return refused;
+            return Refused();
         }
 
         var session = await sessions.CurrentAsync(http, cancellationToken);
@@ -44,36 +51,44 @@ public sealed class SignInSourceService(
             return new SignInApproveAnswer { Status = SignInApproveStatuses.SignedOut };
         }
 
-        var client = await clients.FindAsync(request.LinkId, cancellationToken);
-        if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active
-            || !await right.IsGrantedAsync(request.LinkId, cancellationToken)
-            || (session.Restricted && !await HoldsRestrictedAsync(session, cancellationToken)))
+        if (SignInAskingSide.FormRefusal(input) is { } unclear)
         {
-            return refused;
+            return Refused(unclear);
         }
 
-        var now = Now();
-        await approvals.PurgeAsync(now - SignInLimits.AttemptLifetime, now - ApprovalRetention);
-        var release = SignInReleaseValue.Create();
-        var approval = new SignInApproval
+        if (request.Kind == SignInKind.Fresh)
         {
-            Id = Guid.NewGuid(),
-            LinkId = request.LinkId,
-            AttemptId = request.AttemptId,
-            Kind = request.Kind,
-            VerifierHash = request.VerifierHash,
-            ReleaseValueHash = release.Hash(),
-            SessionId = session.Id,
-            Restricted = session.Restricted,
-            ApprovedUtc = now,
-        };
-        if (!await approvals.TryAddAsync(approval))
+            return await fresh.AskAsync(request, input, cancellationToken);
+        }
+
+        var client = await clients.FindAsync(request.LinkId, cancellationToken);
+        if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active)
         {
-            return refused;
+            return Refused();
+        }
+
+        if (SignInAskingSide.LinkRefusal(input, client.ReturnOrigin) is { } foreign)
+        {
+            return Refused(foreign);
+        }
+
+        if (!await right.IsGrantedAsync(request.LinkId, cancellationToken)
+            || (session.Restricted && !await HoldsRestrictedAsync(session, cancellationToken)))
+        {
+            return Refused();
+        }
+
+        if (await issuer.GiveAsync(request, session) is not { } release)
+        {
+            return Refused();
         }
 
         logger.LogInformation("A sign-in was approved for link {LinkId}", request.LinkId);
-        return new SignInApproveAnswer { Status = SignInApproveStatuses.Done, Release = release.Format() };
+        return new SignInApproveAnswer
+        {
+            Status = SignInApproveStatuses.Done, Release = release, ReturnAddress = SignInPages.ReturnAddress(client.ReturnOrigin!),
+            Restricted = session.Restricted,
+        };
     }
 
     /// <returns>The sealed answer; null when the link's key cannot be opened</returns>
@@ -140,11 +155,13 @@ public sealed class SignInSourceService(
         return SignInAnswers.Seal(SignInAnswerPurpose.SignOff, linkKey, context, result);
     }
 
+    private static SignInApproveAnswer Refused(string reason = SignInApproveReasons.NotAllowed) => SignInApproveAnswer.Refused(reason);
+
     private async Task<SignInResult> YesAsync(
         Guid linkId, SignInKind kind, SignInCollectRequest request, CancellationToken cancellationToken)
     {
         var no = SignInResult.Ended();
-        if (kind != SignInKind.Open || !await right.IsGrantedAsync(linkId, cancellationToken))
+        if (!(kind == SignInKind.Open || (kind == SignInKind.Fresh && fresh.IsOffered)) || !await right.IsGrantedAsync(linkId, cancellationToken))
         {
             return no;
         }
@@ -168,7 +185,8 @@ public sealed class SignInSourceService(
         }
 
         var reference = SignInSessionReference.Create();
-        return await approvals.CollectAsync(approval.Id, SignInSessionReference.Hash(reference), now)
+        // A proof is used by its collection: its reference never stands for a session of the source.
+        return await approvals.CollectAsync(approval.Id, SignInSessionReference.Hash(reference), now, kind == SignInKind.Fresh ? now : null)
             ? SignInResult.Alive(reference, session.EndsUtc - now, restricted: approval.Restricted)
             : no;
     }
@@ -180,6 +198,13 @@ public sealed class SignInSourceService(
         if (!await right.IsGrantedAsync(linkId, cancellationToken))
         {
             return ended;
+        }
+
+        if (kind == SignInKind.Fresh && request.SessionReference is null)
+        {
+            return request.VerifierHash is { } hash && fresh.Announce(linkId, request.AttemptId, hash)
+                ? SignInResult.Alive(sinceSignOutEverywhere: since)
+                : ended;
         }
 
         if (request.SessionReference is null)

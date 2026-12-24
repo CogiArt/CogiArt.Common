@@ -35,7 +35,7 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
         }
 
         var session = await context.Set<OwnerSession>().AsNoTracking().Where(OwnerSession.ActiveAt(Now()))
-            .FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(row => row.Id == id && row.AuthMethod != OwnerAuthMethod.EmergencyLink, cancellationToken);
         return session is null ? null : new SignInSourceSession(sessionId, session.RecoveryRestricted, session.AbsoluteExpiresUtc, session.CreatedUtc);
     }
 
@@ -62,7 +62,8 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
         context.Set<SignInEvent>().AnyAsync(
             entry => entry.OccurredUtc > sinceUtc && entry.Outcome == SignInEventOutcome.Succeeded
                 && (entry.Kind == SignInEventKind.SignIn || entry.Kind == SignInEventKind.Setup)
-                && entry.Method != OwnerAuthMethod.PasswordRecoveryCode && entry.Method != OwnerAuthMethod.Linked,
+                && entry.Method != OwnerAuthMethod.PasswordRecoveryCode && entry.Method != OwnerAuthMethod.Linked
+                && entry.Method != OwnerAuthMethod.EmergencyLink,
             cancellationToken);
 
     public async Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>

@@ -15,8 +15,11 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH=""
-CLOSED_MARK="" REPEAT_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS=""
+CLOSED_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
+# The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
+# Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
+readonly KNOWN_EXTENSIONS="vector"
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
 MADE=0 TAKEN=0
@@ -82,7 +85,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -95,6 +98,11 @@ load_config() {
   local package
   for package in $APT_PACKAGES; do
     [[ "$package" =~ ^[a-z0-9][a-z0-9.+-]*$ && "$package" != *- ]] || die "APT_PACKAGES: '$package' is not a package name."
+  done
+  local extension
+  [[ "$DB_EXTENSIONS" != *[^a-z0-9_\ ]* ]] || die "DB_EXTENSIONS holds names from this list: $KNOWN_EXTENSIONS."
+  for extension in $DB_EXTENSIONS; do
+    [[ " $KNOWN_EXTENSIONS " == *" $extension "* ]] || die "DB_EXTENSIONS: '$extension' is none of: $KNOWN_EXTENSIONS."
   done
   [[ -n "$EXEC" && -n "$ENTRY" && "$HEALTH_PATH" == /* && -n "$ENV_EXAMPLE" ]] || die "EXEC, ENTRY, HEALTH_PATH and ENV_EXAMPLE are required."
   BODY_LIMIT="${BODY_LIMIT:-16MB}" MEMORY_MAX="${MEMORY_MAX:-1G}" RETENTION_DAYS="${RETENTION_DAYS:-14}"
@@ -109,7 +117,12 @@ load_config() {
   done
   [[ -z "$DB_CONNECTION_LIMIT" || "$DB_CONNECTION_LIMIT" =~ ^[1-9][0-9]{0,3}$ ]] || die "DB_CONNECTION_LIMIT must be a whole number >= 1."
   [[ -z "$PRIVATE_HOSTS" || "$PRIVATE_HOSTS" == yes ]] || die "PRIVATE_HOSTS must be yes or left out."
-  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
+  [[ -z "$IS_HOUSE" || "$IS_HOUSE" == yes ]] || die "IS_HOUSE must be yes or left out."
+  if [[ -n "$HOUSE_APP" ]]; then
+    [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
+    [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
+  fi
+  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
   # The names of CONNECTS_TO become parts of paths and unit names, and each app knows the other by its APP: an app's partner key
@@ -134,6 +147,7 @@ load_config() {
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
   CLOSED_MARK="$CONF_DIR/restore-unfinished" REPEAT_MARK="$CONF_DIR/connections-to-end"
+  PENDING_MARK="$CONF_DIR/not-ended"
   STILL_CLOSED="$UNIT stays stopped, also after a reboot: a restore is unfinished, and an access to or from another app that was ended since the backup may be back. When the cause above is solved: $APP-restore --finish"
   STILL_TO_REPEAT="Not every access of $APP to and from other apps is ended yet; until then it cannot be connected. When the cause above is solved: $APP-restore --finish"
 }
@@ -185,22 +199,82 @@ wait_free() { # <seconds to wait> <app>
 
 # After a restore. Two marks in /etc/<app>, written by root as a whole:
 #   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
-#                         apps), stored (what it holds from them), mixed (database and files may not belong together).
+#                         apps), stored (what it holds from them), disconnect (every app paired with it, a house), forget (that root
+#                         attested its own link to the house), mixed (database and files may not belong together).
 #   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
 #                         after the first start, and nothing is connected or renewed before.
 mark() { # <file> <what is to do>
   printf '%s\n' "$2" > "$1.next" && chmod 0600 "$1.next" && mv -f -- "$1.next" "$1" && sync -- "$1" "$CONF_DIR"
 }
 
+# Whether a release has a set of commands: named in RELEASE_COMMANDS of ITS deploy/app.conf, not in the server's copy, which a rollback
+# leaves as it is. Without a release folder, the installed one. A release without a command does not refuse the switch: it migrates the
+# database and starts as a server. Known: pairing, connections, key-ring-check.
+release_has() { # <command set> [<release folder>]
+  local conf="${2:-$CURRENT}/deploy/app.conf"
+  [[ -f "$conf" ]] && [[ " $(conf_value "$conf" RELEASE_COMMANDS) " == *" $1 "* ]]
+}
+
+# A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
+command_of_release() { # <release folder> <switch> [<argument>...]
+  local -a host_binds=()
+  [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
+  # shellcheck disable=SC2086
+  systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
+    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
+}
+
+# Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the
+# commands; a newer release of it says so.
+require_connection_commands() { # <app>
+  release_has connections "/opt/$1/current" \
+    || die "The installed release of $1 does not list connections in RELEASE_COMMANDS of its deploy/app.conf, so no command of it was run (a release without it would start a second server). Nothing was changed. Install a release of $1 that lists it, then run this again."
+}
+
+# What the installed release could not end stays on record until a release with the commands ran it (take_pending).
+remember_pending() { # <part>
+  local parts
+  parts="$(cat "$PENDING_MARK" 2>/dev/null || true)"
+  [[ " $parts " == *" $1 "* ]] || mark "$PENDING_MARK" "$parts $1"
+}
+
+# A pairing command of the installed release. An app that has not that side of the pairing answers 9, which is no failure;
+# 2 stays a wrong call. A release
+# without the commands has nothing that could end the pairing: the part stays on record and the app goes on. KC_COMMAND_SECONDS bounds
+# the command as every other one, and a command that does not end keeps the service stopped.
+pairing_of_release() { # <switch> <part>
+  local status=0
+  if release_has pairing; then
+    owner_of "$APP" "$1" || status=$?
+    ((status != 9)) || status=0
+    return "$status"
+  fi
+  remember_pending "$2" || return 1
+  note "NOT ENDED: the installed release of $APP lists no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. If apps are paired here, disconnect them on the house's web page. The next release that lists the commands runs it by itself ($PENDING_MARK records it); then pair anew."
+}
+
+# The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
+connection_of_release() { # <switch> <verb> <part>
+  if release_has connections; then
+    owner_of "$APP" "$1" "$2"
+    return
+  fi
+  remember_pending "$3" || return 1
+  note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
+}
+
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
-end_connections() { # <issued, stored>
+end_connections() { # <issued, stored, disconnect, forget>
   local part status
   OPEN_PARTS="" LATER_PARTS=""
   for part in $1; do
     status=0
     case "$part" in
-      issued) owner_of "$APP" --app-token revoke-all || status=$? ;;
-      stored) owner_of "$APP" --app-connection separate-all || status=$? ;;
+      issued) connection_of_release --app-token revoke-all issued || status=$? ;;
+      stored) connection_of_release --app-connection separate-all stored || status=$? ;;
+      disconnect) pairing_of_release --disconnect-all-apps disconnect || status=$? ;;
+      forget) pairing_of_release --forget-same-server forget || status=$? ;;
       *) status=1 ;;
     esac
     case "$status" in
@@ -211,9 +285,26 @@ end_connections() { # <issued, stored>
   done
 }
 
+# Parts on record that the installed release can end now keep the service closed until they are ended.
+take_pending() {
+  local part key take="" keep=""
+  [[ -e "$PENDING_MARK" ]] || return 0
+  for part in $(cat "$PENDING_MARK"); do
+    case "$part" in
+      issued | stored) key=connections ;;
+      *) key=pairing ;;
+    esac
+    if release_has "$key"; then take+=" $part"; else keep+=" $part"; fi
+  done
+  [[ -n "$take" ]] || return 0
+  mark "$CLOSED_MARK" "$(cat "$CLOSED_MARK" 2>/dev/null || true)$take" || return 1
+  if [[ -n "$keep" ]]; then mark "$PENDING_MARK" "$keep"; else rm -f -- "$PENDING_MARK"; fi
+}
+
 # Before the service starts: true when nothing keeps it closed any more.
 settle_restore() {
   local parts
+  take_pending || return 1
   [[ -e "$CLOSED_MARK" ]] || return 0
   parts="$(cat "$CLOSED_MARK")" || return 1
   if [[ " $parts " == *" mixed "* ]]; then
@@ -360,23 +451,72 @@ closed_to_others() { # <paths, separated by spaces>
   [[ -z "$paths" ]] || printf '%s' "\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
 }
 
-# Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.
+# Administration (create, rename, drop, catalogue) as the database superuser, in the maintenance database. The one exception is
+# extension_sql.
 pg() { (cd / && runuser -u postgres -- env PGOPTIONS='-c search_path=pg_catalog' psql -X -v ON_ERROR_STOP=1 -tAq -d postgres "$@"); }
 # Everything that touches data runs as the app's user (peer sign-in over the local socket).
 # With an empty environment: nothing of root's shell reaches a process that runs as the app's user.
 as_app() { (cd / && runuser -u "$APP" -- env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"); }
 app_sql() { as_app psql -h /var/run/postgresql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"; }
 dump_database() { as_app pg_dump -h /var/run/postgresql --format=custom --no-owner --no-privileges --dbname="$APP"; }
-restore_dump() { as_app pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1" < "$2"; }
+
+# The superuser in a database of the app, for its extensions only: it creates and updates them and looks them up in the catalogue, with
+# the catalogue as the only search path. The app's role cannot do it and gets no right for it.
+extension_sql() { (cd / && runuser -u postgres -- env PGOPTIONS='-c search_path=pg_catalog' psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
+
+# The package of the distribution that brings an extension for the PostgreSQL that runs here.
+extension_package() { # <extension>
+  local major
+  major=$(($(pg -c 'SHOW server_version_num') / 10000))
+  case "$1" in
+    vector) echo "postgresql-$major-pgvector" ;;
+  esac
+}
+
+extension_available() { [[ "$(pg -c "SELECT 1 FROM pg_available_extensions WHERE name = '$1'")" == 1 ]]; }
+
+create_extensions() { # <database>
+  local extension
+  for extension in $DB_EXTENSIONS; do
+    extension_available "$extension" \
+      || { say "This PostgreSQL has no extension $extension. Name its package in APT_PACKAGES ($(extension_package "$extension")) and run setup again."; return 1; }
+    extension_sql "$1" "CREATE EXTENSION IF NOT EXISTS \"$extension\" SCHEMA public" || return 1
+  done
+}
+
+# Loads a dump as the app's role. The extensions of DB_EXTENSIONS are in the database already, and their entries (creation and comment)
+# belong to the superuser, so they are left out.
+restore_dump() { # <database> <dump>
+  local load=(pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1")
+  local entry='^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT) - (EXTENSION )?' contents extension list status=0
+  contents="$(as_app pg_restore --list < "$2")" || return 1
+  for extension in $KNOWN_EXTENSIONS; do
+    if [[ " $DB_EXTENSIONS " != *" $extension "* ]] && grep -E "$entry$extension *\$" <<< "$contents" >/dev/null; then
+      say "The dump needs the extension $extension, but DB_EXTENSIONS of $APP does not name it. Add it to app.conf and run setup again."
+      return 1
+    fi
+  done
+  if [[ -z "$DB_EXTENSIONS" ]]; then
+    as_app "${load[@]}" < "$2"
+    return
+  fi
+  # Readable by the app's role, writable by root alone. It holds names of tables, no data.
+  list="$(mktemp /tmp/kc-contents-XXXXXX)" || return 1
+  grep -Ev "$entry(${DB_EXTENSIONS// /|}) *\$" <<< "$contents" > "$list" && chgrp "$APP" "$list" && chmod 0640 "$list" \
+    && as_app "${load[@]}" --use-list="$list" < "$2" || status=1
+  rm -f -- "$list"
+  return "$status"
+}
 
 database_exists() { [[ "$(pg -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
 
 drop_database() { pg -c "DROP DATABASE IF EXISTS \"$1\""; }
 
-# A new, empty database of this app that only its own role can connect to.
+# A new, empty database of this app that only its own role can connect to, with the extensions it asks for.
 create_database() {
   pg -c "CREATE DATABASE \"$1\" OWNER \"$APP\" ENCODING 'UTF8' TEMPLATE template0" || return 1
   pg -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC" || { drop_database "$1"; return 1; }
+  create_extensions "$1" || { drop_database "$1"; return 1; }
 }
 
 # The steps below check every command themselves: they also run while errors no longer end the script.

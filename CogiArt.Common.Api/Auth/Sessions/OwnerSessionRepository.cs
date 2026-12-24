@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Auth.Accounts;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,12 +8,13 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 
 /// <summary>
 /// Stores the server-side owner sessions (ported from the reference app). A new session is added in one transaction that first locks the
-/// owner row (<see cref="AuthTables.OwnerRowLockSql"/>) and re-reads the password hash: a password change holds the same lock, so a
-/// sign-in checked against the old hash either commits first (and is revoked by the change) or sees the new hash and adds nothing. Under the
+/// owner row and re-reads the credential version (<see cref="OwnerCredentials"/>): every change of the sign-in raises it under the same
+/// lock, so a sign-in checked against the old number either commits first (and is revoked by the change) or adds nothing. Under the
 /// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
 /// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
-/// recovery way never ends the owner's own sessions.
+/// recovery way never ends the owner's own sessions. An unrestricted sign-in also ends the session of an emergency link and invalidates
+/// the open ones.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerSessionRepository
@@ -20,12 +22,11 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
 {
     private DbSet<OwnerSession> Sessions => context.Set<OwnerSession>();
 
-    public async Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId)
+    public async Task<bool> AddAsync(OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
-        var storedHashes = await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, session.OwnerId).ToListAsync(none);
-        if (storedHashes.Count != 1 || !string.Equals(storedHashes[0], verifiedPasswordHash, StringComparison.Ordinal))
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion))
         {
             return false;
         }
@@ -38,13 +39,19 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
         }
 
         var now = session.CreatedUtc;
+        if (!session.RecoveryRestricted)
+        {
+            await AppLinkLifecycle.OwnerSignedInAsync(context, now);
+        }
+
         if (replacedSessionId is { } replaced)
         {
             await Sessions.Where(OwnerSession.ActiveAt(now)).Where(active => active.Id == replaced)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), none);
         }
 
-        var active = await Sessions.Where(OwnerSession.ActiveAt(now))
+        // The session of an emergency link takes no place and is pushed out by none.
+        var active = await Sessions.Where(OwnerSession.ActiveAt(now)).Where(row => row.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .OrderBy(row => row.LastSeenUtc).ThenBy(row => row.CreatedUtc)
             .Select(row => new { row.Id, row.RecoveryRestricted })
             .ToListAsync(none);
@@ -89,16 +96,30 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
                 cancellationToken);
 
     public async Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc) =>
-        await Sessions.Where(OwnerSession.ActiveAt(authenticatedUtc)).Where(session => session.Id == id)
+        await Sessions.Where(OwnerSession.ActiveAt(authenticatedUtc))
+            .Where(session => session.Id == id && session.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthenticatedUtc, authenticatedUtc), CancellationToken.None) == 1;
 
     public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc) =>
         await Sessions.Where(OwnerSession.ActiveAt(revokedUtc)).Where(session => session.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None) == 1;
 
-    public Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc) =>
-        Sessions.Where(session => session.RevokedUtc == null && session.Id != keptSessionId)
+    public async Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc)
+    {
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(CancellationToken.None)
+            : null;
+        // First the owner row, as everywhere: whatever is under way has either committed, and is ended here, or finds the new number.
+        await OwnerCredentials.RaiseAsync(context);
+        var revoked = await Sessions.Where(session => session.RevokedUtc == null && session.Id != keptSessionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+
+        return revoked;
+    }
 
     public Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
         Sessions.Where(session => session.RevokedUtc < cutoffUtc || session.IdleExpiresUtc < cutoffUtc || session.AbsoluteExpiresUtc < cutoffUtc)

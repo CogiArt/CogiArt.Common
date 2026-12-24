@@ -55,7 +55,7 @@ public static class SignInSourceEndpoints
         return input is null
             ? refusal!
             : Results.Json(
-                await service.ApproveAsync(request.HttpContext, input.Request, cancellationToken), json.Value.SerializerOptions);
+                await service.ApproveAsync(request.HttpContext, input, cancellationToken), json.Value.SerializerOptions);
     }
 
     private static Task<IResult> CollectAsync(
@@ -68,8 +68,14 @@ public static class SignInSourceEndpoints
         HttpRequest request, SignInSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
         SealedAsync<SignInStatusRequest>(
             request, json, input => input.Kind,
-            input => input.SessionReference is null || SignInSessionReference.IsValid(input.SessionReference),
+            IsValid,
             (linkId, kind, input, number) => service.StatusAsync(linkId, kind, input, number, cancellationToken), cancellationToken);
+
+    private static bool IsValid(SignInStatusRequest input) =>
+        (input.SessionReference is null || SignInSessionReference.IsValid(input.SessionReference))
+        && (input.VerifierHash is null
+            || (input.Kind == SignInKinds.Fresh && input.SessionReference is null && input.AttemptId != Guid.Empty
+                && SignInRequest.IsHash(input.VerifierHash)));
 
     private static Task<IResult> SignOffAsync(
         HttpRequest request, SignInSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>

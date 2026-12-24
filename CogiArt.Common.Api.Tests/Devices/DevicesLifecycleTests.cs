@@ -69,7 +69,7 @@ public class DevicesLifecycleTests
         await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
         var changed = Start.UtcDateTime.AddMinutes(1);
 
-        (await new OwnerAccountRepository<DevicesTestDbContext>(_context).SavePasswordAsync(await PasswordHashAsync(), "new hash", changed, SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context).SavePasswordAsync(await CredentialVersionAsync(), "new hash", changed, SessionId)).ShouldBeTrue();
 
         (await _context.Set<PairedDevice>().AsNoTracking().Select(device => device.RevokedUtc).ToListAsync()).ShouldAllBe(revoked => revoked == changed);
         var audit = await _context.Set<DeviceEvent>().AsNoTracking().ToListAsync();
@@ -78,18 +78,21 @@ public class DevicesLifecycleTests
     }
 
     [Test]
-    public async Task A_password_change_whose_checked_password_was_replaced_meanwhile_changes_nothing()
+    public async Task A_password_change_whose_checked_number_was_raised_meanwhile_changes_nothing()
     {
         await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
-        var checkedHash = await PasswordHashAsync();
-        await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, "another hash"));
+        var checkedVersion = await CredentialVersionAsync();
+        await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.CredentialVersion, checkedVersion + 1));
 
         (await new OwnerAccountRepository<DevicesTestDbContext>(_context)
-            .SavePasswordAsync(checkedHash, "new hash", Start.UtcDateTime, SessionId)).ShouldBeFalse();
+            .SavePasswordAsync(checkedVersion, "new hash", Start.UtcDateTime, SessionId)).ShouldBeFalse();
 
-        (await PasswordHashAsync()).ShouldBe("another hash");
+        (await PasswordHashAsync()).ShouldBe("hash");
         (await ActiveCountAsync()).ShouldBe(1);
     }
+
+    private async Task<long> CredentialVersionAsync() =>
+        (await _context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).CredentialVersion;
 
     private async Task<string> PasswordHashAsync() =>
         (await _context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).PasswordHash;
@@ -100,11 +103,11 @@ public class DevicesLifecycleTests
         var repository = new OwnerSecondFactorRepository<DevicesTestDbContext>(_context);
         await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
 
-        (await repository.EnableTotpAsync("protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        (await repository.EnableTotpAsync(await CredentialVersionAsync(), "protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
         (await ActiveCountAsync()).ShouldBe(0);
 
         await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime.AddMinutes(2));
-        (await repository.DisableTotpAsync(Start.UtcDateTime.AddMinutes(3), SessionId)).ShouldBeTrue();
+        (await repository.DisableTotpAsync(await CredentialVersionAsync(), Start.UtcDateTime.AddMinutes(3), SessionId)).ShouldBeTrue();
         (await ActiveCountAsync()).ShouldBe(0);
     }
 
@@ -114,7 +117,7 @@ public class DevicesLifecycleTests
         var (owner, pairing, codes) = Services();
         var code = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
 
-        (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync(await PasswordHashAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync(await CredentialVersionAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
 
         (await pairing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
@@ -129,9 +132,9 @@ public class DevicesLifecycleTests
         var repository = new OwnerSecondFactorRepository<DevicesTestDbContext>(_context, codes);
         var first = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
 
-        (await repository.EnableTotpAsync("protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        (await repository.EnableTotpAsync(await CredentialVersionAsync(), "protected", 1, Start.UtcDateTime.AddMinutes(1), [], SessionId)).ShouldBeTrue();
         var second = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
-        (await repository.DisableTotpAsync(Start.UtcDateTime.AddMinutes(2), SessionId)).ShouldBeTrue();
+        (await repository.DisableTotpAsync(await CredentialVersionAsync(), Start.UtcDateTime.AddMinutes(2), SessionId)).ShouldBeTrue();
 
         (await pairing.PairAsync(new DevicePairRequest(first, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
@@ -151,11 +154,11 @@ public class DevicesLifecycleTests
         var services = scope.ServiceProvider;
 
         store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
-        (await services.GetRequiredService<IOwnerAccountRepository>().SavePasswordAsync(await PasswordHashAsync(), "new hash", now, SessionId)).ShouldBeTrue();
+        (await services.GetRequiredService<IOwnerAccountRepository>().SavePasswordAsync(await CredentialVersionAsync(), "new hash", now, SessionId)).ShouldBeTrue();
         store.Status(1, now).State.ShouldBe(PairingCodeState.None);
 
         store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
-        (await services.GetRequiredService<IOwnerSecondFactorRepository>().EnableTotpAsync("protected", 1, now.AddMinutes(1), [], SessionId)).ShouldBeTrue();
+        (await services.GetRequiredService<IOwnerSecondFactorRepository>().EnableTotpAsync(await CredentialVersionAsync(), "protected", 1, now.AddMinutes(1), [], SessionId)).ShouldBeTrue();
         store.Status(1, now).State.ShouldBe(PairingCodeState.None);
 
         store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
@@ -261,8 +264,8 @@ public class DevicesLifecycleTests
         await using var context = new AuthOnlyTestDbContext(
             new DbContextOptionsBuilder<AuthOnlyTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
 
-        (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync(await PasswordHashAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
-        (await new OwnerSecondFactorRepository<AuthOnlyTestDbContext>(context).EnableTotpAsync("p", 1, Start.UtcDateTime, [], SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync(await CredentialVersionAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+        (await new OwnerSecondFactorRepository<AuthOnlyTestDbContext>(context).EnableTotpAsync(await CredentialVersionAsync(), "p", 1, Start.UtcDateTime, [], SessionId)).ShouldBeTrue();
         await new OwnerReset<AuthOnlyTestDbContext>(context).ResetAsync(Start.UtcDateTime);
     }
 

@@ -20,7 +20,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>
 /// The linked side: connect with a code, preview, apply ("use these"), check, adopt (keep chosen copies as own entries and remove
 /// the link), disconnect. A copy is stored in one transaction and never
-/// while a model update runs. Only a sealed <c>revoked</c> of the source deletes keys; every other failure keeps the copy and shows the
+/// while a model update runs. Only a sealed <c>revoked</c> of a source something was taken over from deletes keys; every other failure keeps the copy and shows the
 /// problem.
 /// </summary>
 /// <param name="store">The link row and the provider rows</param>
@@ -122,7 +122,7 @@ public sealed class AppLinkLinkedService(
             return new AppLinkConnectResult(AppLinkOutcome.AlreadyConnected);
         }
 
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, options.Value, pairing: replace, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -130,7 +130,7 @@ public sealed class AppLinkLinkedService(
         }
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, Now());
+        AppLinkSourceRow.Fill(source, grant, code, protector, Now(), pairedByRoot: replace);
         await shared.ClearAsync(cancellationToken);
         if (existing is null)
         {
@@ -141,11 +141,13 @@ public sealed class AppLinkLinkedService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }
 
+        // Again after the save: a check of the earlier link may have stored a shared section in between.
+        await shared.ClearAsync(cancellationToken);
         logger.LogInformation("Connected on link {LinkId}; waiting for the owner", source.LinkId);
         return new AppLinkConnectResult(AppLinkOutcome.Done, source.LinkId);
     }
@@ -174,7 +176,8 @@ public sealed class AppLinkLinkedService(
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
         var noted = ReadNotes(source.Notes);
         var plan = planner.Plan(
-            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+            noted?.SourceHasShared() ?? false);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -184,7 +187,14 @@ public sealed class AppLinkLinkedService(
     public Task<AppLinkOutcome> ApplyAsync(string previewedTag, CancellationToken cancellationToken) =>
         UnlessRewrittenAsync(() => ApplyUnguardedAsync(previewedTag, cancellationToken), AppLinkOutcome.Busy);
 
-    private async Task<AppLinkOutcome> ApplyUnguardedAsync(string previewedTag, CancellationToken cancellationToken)
+    /// <summary>
+    /// The first copy of a pairing by root. Nobody saw a preview, so an own provider is not replaced: it waits for the owner's consent
+    /// on the card, as with a check that runs by itself.
+    /// </summary>
+    internal Task<AppLinkOutcome> ApplyWithoutConsentAsync(CancellationToken cancellationToken) =>
+        UnlessRewrittenAsync(() => ApplyUnguardedAsync(previewedTag: null, cancellationToken), AppLinkOutcome.Busy);
+
+    private async Task<AppLinkOutcome> ApplyUnguardedAsync(string? previewedTag, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         var source = await store.OpenAsync(cancellationToken);
@@ -434,9 +444,10 @@ public sealed class AppLinkLinkedService(
         var address = source.SourceAddress;
         var atSource = source.State is AppLinkLinkState.Preview or AppLinkLinkState.Active;
         var token = atSource ? protector.Unprotect(source.ProtectedToken) : null;
+        var thisMachineOnly = source.ThisMachineOnly;
         store.Remove(source);
         await store.SaveWithoutSharedAsync(cancellationToken);
-        return async () => atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token)));
+        return async () => atSource && (token is null || !await client.SignOffAsync(address, System.Text.Encoding.UTF8.GetString(token), thisMachineOnly));
     }
 
     /// <returns>False when the source could not be reached, so that nothing more is asked of it now</returns>
@@ -541,7 +552,7 @@ public sealed class AppLinkLinkedService(
             ? sameMachine.Create(options.Value.AppLink.AppName, source.LinkId)
             : null;
         var result = await client.FetchAsync(
-            source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, cancellationToken);
+            source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, source.ThisMachineOnly, cancellationToken);
         var proven = challenge?.Accepts(source.LinkId, result.Answer?.SameMachineProof) ?? false;
         if (challenge is not null && !proven && result.Answer?.State == AppLinkAnswerStates.Content)
         {
@@ -560,18 +571,28 @@ public sealed class AppLinkLinkedService(
         }
 
         var local = await store.LoadAsync(tracked: true, cancellationToken);
+        // Read anew after the rows: another process may have taken a provider over since this check began.
+        var tookOver = ReadNotes((await store.ReadAsync(cancellationToken))?.Notes)?.SourceHasShared() ?? false;
+        var kept = new AppLinkNotes();
         foreach (var provider in local.Providers.Where(provider => provider.IsShared))
         {
-            provider.ProtectedApiKey = null;
-            provider.IsEnabled = false;
             provider.IsShared = false;
+            if (tookOver)
+            {
+                provider.ProtectedApiKey = null;
+                provider.IsEnabled = false;
+            }
+            else if (provider.IsEnabled)
+            {
+                kept.KeptUntilShared.Add(provider.ProviderName);
+            }
         }
 
         source.State = AppLinkLinkState.Revoked;
         source.ProtectedToken = null;
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
-        source.Notes = null;
+        source.Notes = kept.KeptUntilShared.Count > 0 ? JsonSerializer.Serialize(kept, AppLinkJson.Options) : null;
         source.Problem = AppLinkProblem.None;
         try
         {
@@ -582,12 +603,14 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        logger.LogWarning("The source revoked the link; the shared keys were deleted");
+        logger.LogWarning(
+            "The source revoked the link; {Outcome}",
+            tookOver ? "the shared keys were deleted" : "nothing was taken over from it, the earlier copies stay as own providers");
         return AppLinkOutcome.NotConnected;
     }
 
     /// <summary>
-    /// Stores a copy in one transaction. Without a previewed tag it is a check that runs by itself. A row the owner changed meanwhile
+    /// Stores a copy in one transaction. Without a previewed tag the owner agreed to nothing: a check that runs by itself, or a pairing. A row the owner changed meanwhile
     /// refuses the whole copy: "use these" is then outdated, a check tries again the next time.
     /// </summary>
     private async Task<AppLinkOutcome> StoreCopyAsync(
@@ -613,7 +636,8 @@ public sealed class AppLinkLinkedService(
                 .Where(provider => provider.IsShared || !string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })
                 .ToDictionary(provider => provider.ProviderId, provider => provider.BaseUrl, StringComparer.OrdinalIgnoreCase);
             var plan = planner.Plan(
-                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+                noted?.SourceHasShared() ?? false);
             store.Add(plan.NewProviders, plan.NewModels);
             var movedAddresses = plan.Notes.AddressChanges.Count;
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
@@ -629,7 +653,10 @@ public sealed class AppLinkLinkedService(
             await (plan.NewDefault is { } newDefault
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
-            var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
+            // Earlier copies that merely stay are not taken over: one that rests goes on resting.
+            var shared = plan.Notes.KeptUntilShared.Count > 0
+                ? []
+                : local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
             await (confirmedByOwner || attested
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));
@@ -641,7 +668,7 @@ public sealed class AppLinkLinkedService(
         catch (DbUpdateConcurrencyException)
         {
             logger.LogInformation("The copy was not stored: an entry changed meanwhile");
-            return confirmedByOwner ? AppLinkOutcome.PreviewOutdated : AppLinkOutcome.Done;
+            return AppLinkOutcome.PreviewOutdated;
         }
         catch (DbUpdateException exception)
         {

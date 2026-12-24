@@ -18,6 +18,9 @@ readonly here
 # shellcheck source=lib.sh
 source "$here/lib.sh"
 
+readonly KEY_RING_CHECK_SWITCH="--check-key-ring"
+readonly EMERGENCY_LINK_SWITCH="--emergency-link"
+
 config="${1:?app.conf}"; shift
 archive="" checksum="" rollback=0
 for argument in "$@"; do
@@ -43,6 +46,20 @@ if ((rollback)); then
   [[ -n "$previous" && -n "$target" && -d "$target" && "$target" != "$previous" ]] || die "No release to roll back to."
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
   trap '' HUP INT TERM PIPE
+  # An older release would take the session of an emergency link for a normal one. The release that runs now ends links and sessions,
+  # with its service stopped so that none is opened meanwhile. 8: its database has no table for them yet; 9: the app has no sign-in at
+  # a house. Either way there is none.
+  if release_has emergency-link "$previous"; then
+    systemctl stop "$UNIT"
+    ended=0
+    command_of_release "$previous" "$EMERGENCY_LINK_SWITCH" revoke-all || ended=$?
+    if ((ended != 0 && ended != 8 && ended != 9)); then
+      refused="$(basename "$previous") could not end its emergency links (exit code $ended), so nothing was switched"
+      [[ ! -e "$CLOSED_MARK" ]] || die "$refused. $STILL_CLOSED"
+      { systemctl start "$UNIT" && healthy; } || die "$refused; it does not run again, see journalctl -u $UNIT."
+      die "$refused; it runs again."
+    fi
+  fi
   switch_release "$target"
   if settle_restore && systemctl restart "$UNIT" && healthy; then
     printf '%s\n' "$previous" > "$BASE/previous"
@@ -79,6 +96,7 @@ change "install $name into $target and switch to it" || exit 0
 work="" switched=0 done_well=0 stopped=0 keep_work=0
 # What a restore left open. The dump before the install is of this moment, so with it these marks come back.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)" repeat_before="$(cat "$REPEAT_MARK" 2>/dev/null || true)"
+pending_before="$(cat "$PENDING_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
 go_back() {
@@ -95,6 +113,7 @@ go_back() {
     rm -rf -- "$target"
     [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
     [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
+    [[ -z "$pending_before" ]] || mark "$PENDING_MARK" "$pending_before"
     if prepare_database "$work/dump" && swap_database failed; then
       if ! settle_restore; then
         say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"
@@ -146,6 +165,16 @@ chmod -R ug-s "$target"
 # The archive carries its build time; pruning goes by the time of the install.
 touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
+
+# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked. The word it
+# prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). "empty" is an app without a key yet: that goes on for a
+# first installation only, since the check does not ask the database, and an installed app with an empty ring may have lost its keys.
+if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; then
+  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH" || true)"
+  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no|lost|unknown' | tail -1 || true)"
+  [[ "$answer" == yes || ( "$answer" == empty && -z "$previous" ) ]] \
+    || die "$name cannot open the key ring of $APP (its check answered: ${answer:-nothing usable}); nothing was switched."
+fi
 
 [[ -z "$previous" ]] || require_space
 # From here on a lost terminal does not stop the job.

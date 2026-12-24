@@ -46,4 +46,10 @@ public enum SignInEventKind : short
 
     /// <summary>A linked app took over a new address of an AI service from its source.</summary>
     AiAddressChanged = 10_004,
+
+    /// <summary>Root created a link that opens this app once while the house cannot sign the owner in.</summary>
+    EmergencyLinkCreated = 10_005,
+
+    /// <summary>This app was opened with such a link.</summary>
+    EmergencyLinkUsed = 10_006,
 }

@@ -103,6 +103,11 @@ public static class KcKeyRingCheck
         return ProbeProblems(services, now);
     }
 
+    /// <summary>For a command that must write nothing: what <see cref="ReadStoredKeys"/> finds, and nothing for an app that keeps no
+    /// keys of its own.</summary>
+    internal static IReadOnlyList<string> ReadProblems(IServiceProvider services, DateTimeOffset now) =>
+        services.GetService<IOptions<KeyManagementOptions>>()?.Value.XmlRepository is null ? [] : ReadStoredKeys(services, now).Problems;
+
     /// <summary>
     /// Reads the repository without writing to it. A key is retired when it has expired or was revoked. Every other key must be
     /// decryptable by the decryptor it names (a key without a readable expiration date counts as unexpired); when all keys are

@@ -67,8 +67,7 @@ var builder = WebApplication.CreateBuilder(args);
 var signInRole = builder.Configuration.GetValue<DemoSignInRole>(DemoSignInSettings.RoleKey);
 if (signInRole != DemoSignInRole.None)
 {
-    await DemoSignInHost.RunAsync(builder, signInRole);
-    return 0;
+    return await DemoSignInHost.RunAsync(builder, signInRole, args);
 }
 
 var connectionString = builder.Configuration.GetConnectionString(DemoSettings.ConnectionStringName)

@@ -130,6 +130,42 @@ public class AppLinkPairingOfferTests
     }
 
     [Test]
+    public async Task Taking_an_offer_back_ends_what_came_of_it_and_nothing_else()
+    {
+        await ExchangeAsync(await CodeAsync());
+        var used = (await LinksAsync()).ShouldHaveSingleItem().Id;
+        var code = await CodeAsync();
+        var waiting = (await LinksAsync()).Single(link => link.Id != used).Id;
+
+        (await WithdrawAsync(waiting.ToString())).ShouldBe(KcPairingCommandLine.SucceededExitCode);
+        (await ExchangeAsync(code)).Status.ShouldBe(HttpStatusCode.NotFound);
+        (await LinksAsync()).ShouldHaveSingleItem().State.ShouldBe(AppLinkClientState.Active);
+
+        (await WithdrawAsync(used.ToString())).ShouldBe(KcPairingCommandLine.SucceededExitCode);
+        (await LinksAsync()).ShouldHaveSingleItem().State.ShouldBe(AppLinkClientState.Revoked);
+        (await WithdrawAsync(waiting.ToString())).ShouldBe(KcPairingCommandLine.SucceededExitCode);
+        (await WithdrawAsync("everything")).ShouldBe(KcPairingCommandLine.UsageExitCode);
+    }
+
+    [Test]
+    public async Task Taking_an_offer_back_leaves_a_connection_of_the_web_page_alone()
+    {
+        using var owner = _source.GetTestClient();
+        owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        using var created = await owner.PostAsync(AppLinkRoutes.Codes, null);
+        var web = await LinkedAppProbe.ConnectAsync(
+            _client, (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!);
+
+        await WithdrawAsync(web.LinkId.ToString());
+
+        (await LinksAsync()).ShouldHaveSingleItem().State.ShouldBe(AppLinkClientState.Active);
+    }
+
+    private Task<int> WithdrawAsync(string id) => KcPairingCommandLine.RunAsync(
+        _source.Services, [KcPairingCommandLine.WithdrawSwitch, id], TextReader.Null, TextWriter.Null, TextWriter.Null,
+        inputIsRedirected: false, outputIsPipe: false);
+
+    [Test]
     public async Task A_service_of_this_machine_travels_to_a_paired_link_only()
     {
         using var owner = _source.GetTestClient();
@@ -170,6 +206,25 @@ public class AppLinkPairingOfferTests
         finally
         {
             await RenameColumnAsync("set_aside", "paired_by_root");
+        }
+    }
+
+    [Test]
+    public async Task Disconnecting_all_apps_on_a_database_without_links_has_nothing_to_do()
+    {
+        await using var scope = _source.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppLinkSourceTestDbContext>();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client RENAME TO app_link_client_aside");
+        try
+        {
+            var messages = new StringWriter();
+            (await KcPairingCommandLine.RunAsync(
+                _source.Services, [KcPairingCommandLine.DisconnectAllSwitch], TextReader.Null, TextWriter.Null, messages,
+                inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client_aside RENAME TO app_link_client");
         }
     }
 

@@ -71,9 +71,9 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     case KcShellMessageType.ROLES:
       return Array.isArray(data['roles']) ? { type, self: placeOrNull(self), roles: data['roles'].flatMap(roleOf) } : null;
     case KcShellMessageType.SIGN_IN_REQUEST: {
-      const { ref, request } = data;
+      const { ref, request, origin } = data;
       if (!isSignInRef(ref) || (mode !== KcShellSignInMode.SILENT && mode !== KcShellSignInMode.VISIBLE) || !isSignInRequest(request)) return null;
-      return { type, ref, from: roleOrNull(from), mode, request };
+      return { type, ref, from: roleOrNull(from), mode, request, ...(typeof origin === 'string' ? { origin } : {}) };
     }
     case KcShellMessageType.SIGN_IN_RESULT: {
       const { release } = data;

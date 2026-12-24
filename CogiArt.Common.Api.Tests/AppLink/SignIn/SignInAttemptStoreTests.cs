@@ -60,6 +60,48 @@ public class SignInAttemptStoreTests
     }
 
     [Test]
+    public void A_proof_is_kept_once_per_session_and_beside_the_open_attempts()
+    {
+        var session = Guid.NewGuid();
+        var first = Proof(session);
+        var other = Proof(Guid.NewGuid());
+        for (var index = 0; index < SignInLimits.MaxOpenAttempts; index++)
+        {
+            Add($"192.0.2.{index}");
+        }
+
+        TryAdd(first).ShouldBe(SignInAttemptAdmission.Added);
+        TryAdd(other).ShouldBe(SignInAttemptAdmission.Added);
+        var second = Proof(session);
+        TryAdd(second).ShouldBe(SignInAttemptAdmission.Added);
+
+        Open(first).ShouldBeFalse();
+        Open(second).ShouldBeTrue();
+        Open(other).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_proof_takes_no_place_of_an_open_attempt()
+    {
+        var own = Add(Own);
+        for (var index = 0; index < SignInLimits.MaxOpenAttempts; index++)
+        {
+            TryAdd(Proof(Guid.NewGuid())).ShouldBe(SignInAttemptAdmission.Added);
+        }
+
+        for (var index = 1; index < SignInLimits.MaxOpenAttemptsPerAddress; index++)
+        {
+            Add(Own);
+        }
+
+        Open(own).ShouldBeTrue();
+        _attempts.Clear();
+        _attempts.Find(own.Id, Now).ShouldBeNull();
+    }
+
+    private static SignInAttempt Proof(Guid sessionId) => Attempt(Own) with { Kind = SignInKind.Fresh, SessionId = sessionId };
+
+    [Test]
     public void An_attempt_prepared_before_a_sign_out_is_dropped()
     {
         var generation = _attempts.Generation;

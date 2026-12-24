@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,13 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedSessions, LibrarySignInSessions>();
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
+        services.AddScoped<IHouseSessionCheck>(provider => provider.GetRequiredService<SignInSessionKeeper>());
+        services.AddSingleton<EmergencyLinkFile>();
+        services.AddScoped<IEmergencyLinkAccountRepository, EmergencyLinkRepository<TContext>>();
+        services.AddScoped<IEmergencyLinkRepository>(provider => provider.GetRequiredService<IEmergencyLinkAccountRepository>());
+        services.AddScoped<IEmergencyLinkOwner, EmergencyLinkAccountOwner>();
+        services.AddScoped<EmergencyLinkCreation>();
+        services.AddScoped<IEmergencyLinkSignIn, EmergencyLinkSignIn>();
         services.AddScoped<SignInLinkedService>();
         services.AddHostedService<SignInDeliveryService>();
         return services;
@@ -43,6 +51,12 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedRepository, SignInLinkedRepository<TContext>>();
         services.AddScoped<ISignInOwnSignOutRepository, SignInOwnSignOutRepository<TContext>>();
         services.AddScoped<ISignInLinkedSessions, SignInOnlySessions>();
+        services.AddSingleton<EmergencyLinkFile>();
+        services.AddScoped<IEmergencyLinkAppRepository, EmergencyLinkAppRepository<TContext>>();
+        services.AddScoped<IEmergencyLinkRepository>(provider => provider.GetRequiredService<IEmergencyLinkAppRepository>());
+        services.AddScoped<IEmergencyLinkOwner, EmergencyLinkAppOwner>();
+        services.AddScoped<EmergencyLinkCreation>();
+        services.AddScoped<IEmergencyLinkSignIn, EmergencyLinkAppSignIn>();
         services.AddScoped<SignInLinkReader>();
         services.AddScoped<SignInSourceClient>();
         services.AddScoped<SignInSessionKeeper>();

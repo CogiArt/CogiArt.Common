@@ -10,6 +10,9 @@ internal sealed class FixedNameResolver : AppLinkNameResolver
 {
     internal IPAddress Address { get; set; } = IPAddress.Loopback;
 
+    /// <summary>A second answer of the same name, when set.</summary>
+    internal IPAddress? Other { get; set; }
+
     internal override Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) =>
-        Task.FromResult(new[] { Address });
+        Task.FromResult(Other is null ? [Address] : new[] { Address, Other });
 }

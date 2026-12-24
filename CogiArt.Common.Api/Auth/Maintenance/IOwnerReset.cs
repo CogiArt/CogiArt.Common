@@ -15,4 +15,20 @@ public interface IOwnerReset
     /// <summary>Removes the owner and every way in, lifts every lock and writes one reset row.</summary>
     /// <returns>Whether an owner existed before</returns>
     Task<bool> ResetAsync(DateTime occurredUtc);
+
+    /// <summary>False for an app that cannot take its sign-in from a house.</summary>
+    bool CanSignInAtHouse { get; }
+
+    /// <returns>True while the owner row carries the house's mark or a link to a house is stored</returns>
+    Task<bool> HasHouseTraceAsync(CancellationToken cancellationToken);
+
+    /// <returns>True while the database is older than the program</returns>
+    Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes the sign-in back from the house, without asking it: in one transaction the link to it, the owner row with its mark,
+    /// password, authenticator and recovery codes, every session, MCP token, paired device and waiting connection code go and every lock is lifted. What the
+    /// owner made stays. The next start, with the setting off, asks for the setup.
+    /// </summary>
+    Task ReturnFromHouseAsync(DateTime occurredUtc);
 }

@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -14,7 +16,8 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// The pairing root does on this machine: exchange and apply in one step, then the link is attested as one of this server. With
+/// The pairing root does on this machine: exchange and apply in one step, then the link is attested as one of this server. An own
+/// provider is not replaced without the owner's consent on the card. With
 /// <c>Auth.SignInAtHouse</c> the owner is marked as coming from the house and every session ends. No route calls it.
 /// </summary>
 /// <param name="store">The link row</param>
@@ -32,6 +35,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="signIn">The sign-in calls, where the sign-in is registered</param>
 /// <param name="derivedSessions">The sessions that came from the house, where the sign-in is registered</param>
 /// <param name="derivedRows">Their rows, where the sign-in is registered</param>
+/// <param name="emergencyLinks">The emergency links, where the sign-in is registered</param>
+/// <param name="localState">Tells the other apps of this computer that the owner now comes from the house</param>
 public sealed class AppLinkPairingService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -47,7 +52,9 @@ public sealed class AppLinkPairingService(
     SignInLinkReader? links = null,
     SignInSourceClient? signIn = null,
     ISignInLinkedSessions? derivedSessions = null,
-    ISignInLinkedRepository? derivedRows = null)
+    ISignInLinkedRepository? derivedRows = null,
+    IEmergencyLinkRepository? emergencyLinks = null,
+    LocalAppStateFile? localState = null)
 {
     /// <param name="codeText">The code of the house's pairing offer</param>
     public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
@@ -56,6 +63,12 @@ public sealed class AppLinkPairingService(
         if (common.AppLink.ReturnOriginFor(common.Hosting) is null)
         {
             return AppLinkPairingOutcome.NoReturnOrigin;
+        }
+
+        // Before the code is used up: the link could not be written.
+        if (await store.HasPendingMigrationsAsync(cancellationToken) || !await store.KnowsAttestationAsync(cancellationToken))
+        {
+            return AppLinkPairingOutcome.NotUpgraded;
         }
 
         var connected = linked is null
@@ -71,7 +84,7 @@ public sealed class AppLinkPairingService(
             return AppLinkPairingOutcome.ChangedMeanwhile;
         }
 
-        var applied = linked is null || await ApplyAsync(linked, cancellationToken);
+        var applied = linked is null || await linked.ApplyWithoutConsentAsync(cancellationToken) == AppLinkOutcome.Done;
         if ((await store.ReadAsync(cancellationToken))?.LinkId != connected.LinkId)
         {
             return AppLinkPairingOutcome.ChangedMeanwhile;
@@ -91,7 +104,7 @@ public sealed class AppLinkPairingService(
 
     /// <summary>
     /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
-    /// paired again.
+    /// paired again. The emergency links and their sessions end too.
     /// </summary>
     /// <returns>False on a database from before the attested link, which has nothing to forget</returns>
     public async Task<bool> ForgetSameServerAsync(CancellationToken cancellationToken)
@@ -116,6 +129,12 @@ public sealed class AppLinkPairingService(
             await derivedRows.RemoveDerivedRowsAsync(null);
         }
 
+        // The backup may be from before their table.
+        if (emergencyLinks is not null && await emergencyLinks.IsReadyAsync(cancellationToken))
+        {
+            await emergencyLinks.RevokeAllAsync(time.GetUtcNow().UtcDateTime);
+        }
+
         return true;
     }
 
@@ -130,7 +149,7 @@ public sealed class AppLinkPairingService(
         }
 
         using var lease = await gate.EnterAsync(cancellationToken);
-        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, cancellationToken);
+        var exchanged = await AppLinkCodeExchange.RunAsync(client, code, common, pairing: true, cancellationToken);
         if (exchanged.Grant is not { } grant)
         {
             return new AppLinkConnectResult(
@@ -139,7 +158,7 @@ public sealed class AppLinkPairingService(
 
         var existing = await store.OpenAsync(cancellationToken);
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime);
+        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime, pairedByRoot: true);
         source.State = AppLinkLinkState.Active;
         if (existing is null)
         {
@@ -150,7 +169,7 @@ public sealed class AppLinkPairingService(
         {
             await store.SaveAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
             return new AppLinkConnectResult(AppLinkOutcome.Busy);
         }
@@ -179,13 +198,6 @@ public sealed class AppLinkPairingService(
         }
     }
 
-    private static async Task<bool> ApplyAsync(AppLinkLinkedService service, CancellationToken cancellationToken)
-    {
-        var preview = await service.PreviewAsync(cancellationToken);
-        return preview.Preview is { } shown
-            && await service.ApplyAsync(shown.ContentTag, cancellationToken) == AppLinkOutcome.Done;
-    }
-
     // Only with the setting: a mark without it closes the door of an app that keeps its own sign-in.
     private async Task MarkHouseOwnerAsync()
     {
@@ -198,6 +210,10 @@ public sealed class AppLinkPairingService(
         var now = time.GetUtcNow().UtcDateTime;
         await owners.MarkSignInAtHouseAsync(now);
         await sessions.RevokeOthersAsync(null, now);
+        if (localState is not null)
+        {
+            await localState.RefreshAsync();
+        }
     }
 
     // Asked once, so that nothing changed at the house falls between the pairing and the first question.

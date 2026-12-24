@@ -1952,6 +1952,10 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   `Hosting.OriginRuleCookieNames` by itself when the app declared that list (an empty list already counts every cookie).
 - **Owner id:** a single row `owner_account.id = 1` (`ICurrentOwnerId` default); with the MCP area on, `IMcpOwnerGate` is replaced by
   `AuthMcpOwnerGate` (active only while the owner row exists).
+- **Credential version (`owner_account.credential_version`):** a number with a random start per row, raised under the lock of the owner row
+  by a new password, setting up or removing the authenticator, new recovery codes and signing out everywhere (not by a rehash). A
+  sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
+  recovery codes also needs its own session to be active. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
@@ -1974,7 +1978,8 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 - **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.
 - **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
   codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
-  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`). Both run instead of
+  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`); on a PC see "Several apps
+  on one PC" below. Both run instead of
   the host and never print a password. A running host keeps refusing the setup after a reset (its setup code was retired at the
   first setup, sessions are gone): **restart it**; the start issues a new setup code where one is needed (the command says so).
 
@@ -1994,6 +1999,28 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 | `POST api/session/totp` | OwnerWrite, fresh | confirms; 200 `{ recoveryCodes }` once; ends every other session |
 | `POST api/session/totp/disable` | OwnerWrite, fresh | local mode only, with a code |
 | `POST api/session/recovery-codes` | OwnerWrite, fresh | new codes once (current code unless the session signed in with a recovery code) |
+
+#### Several apps on one PC (`LocalApp`, local mode only, default off)
+
+One app keeps the password of all. So that it does not offer a new setup while another app has one, every app writes a small state file.
+
+- **`LocalApp.Name` and `LocalApp.Address`** (such as `ratio` and `http://127.0.0.1:5100`): at every start and after the setup, the reset and the
+  pairing the app writes `%LOCALAPPDATA%\CogiArt\apps\<name>.json`: `{ "version": 1, "app", "address", "hasOwner" }`. No secret is in it.
+  `hasOwner` is true only for an owner with a password in this app, not for one who signs in at the house. When the state cannot be read
+  or written, the file goes: no file means "not known". The address must equal `AppLink.ReturnOrigin`, set both from one value. Set the
+  name for an installed app, not for a development start. The uninstaller deletes the file.
+- **An app with a sign-in of its own** registers `ILocalAppOwner` and calls `LocalAppStateFile.RefreshAsync()` whenever its owner is set up,
+  reset or handed over.
+- **An app that runs as a Windows service** has another account, so its installer names a folder (`LocalApp.StateFolder`) that only the
+  service and the administrators write to and the user reads. The app that keeps the password gets the same folder in `KnownApps`.
+- **`LocalApp.SetupLinkFile`:** `--setup-link --to-file` writes a page for the current account alone that leads to the setup link, and prints
+  only its path; open that path, so the code is on no command line. `--setup-link` alone then writes to a terminal only. The page goes
+  after the setup, when the code is replaced and at every start.
+- **`LocalApp.KnownApps`**, only for the app that keeps the password: the other apps with their data folders. `--setup-link` then gives no
+  link (4, with one sentence for the user) while another app has a password, or when its state is not known: a damaged file, an unknown
+  version, a data folder without a file. `--anyway` sets this check aside.
+- Exit codes of `--setup-link`: 0; 1 no setup is open; 2 usage, no terminal or no page in the settings; 4 as above, or the folder of the page is
+  open to another account.
 
 #### Recovery restriction (a2, 2026-12-18)
 
@@ -2181,11 +2208,52 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   user profile folder (DPAPI on Windows, unencrypted elsewhere), the IIS registry key or, with neither, memory only (the server-mode
   start check requires the app's own persisted, protected one).
 
+**Emergency link (`--emergency-link`).** For an app whose owner signs in at the house, when the house does not let the owner in. Root
+runs `dotnet MyApp.dll --emergency-link` (part of `KcOwnerCommandLine`); the link is written to a terminal only, works once within ten
+minutes and opens `<AppLink.ReturnOrigin>/from-house#once=…`. The session lasts four hours, is restricted like one after a recovery
+code, never becomes fresh, says yes to no other app and may not search for, add or sync AI models. The use of the link asks the house nothing;
+afterwards the session asks it like any other. While the house does not answer, the session goes on. When the house answers "signed out
+everywhere" (after the link was made) or "the link to this app was revoked", the session ends, also when the app learns of the
+revocation only after the use: the first question to the house then ends that session, and it takes a second link. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
+In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
+only its path; it refuses (4) a folder that another account owns or may write to, also for root. It does not look at the folders above it:
+put it below a folder only this account or the administrator writes to. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
+`POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
+api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
+The page `from-house` (`KcHouseReturnComponent`) takes the value out of the address, says what the link gives and uses it only
+after a click, so a preview that opens links does not use it up.
+
+An app with sessions of its own (`AppLink.SignInOnlyEnabled`) gives emergency links once its `ISignInAppSessions` says
+`AcceptsEmergencyLink` and implements the members after it. The library creates and uses the link and names the session's id, start and
+end; the app stores it restricted, never fresh, without the right to add a passkey and with the origin `EmergencyLink`, finds it a place
+also when own sessions fill every one, displaces none of them, and does the logging and the notice to the owner. The row of the link
+decides: `SignInSessionKeeper.HoldsAsync`, asked on every request, ends the session at its time, after a clock that was turned back and
+after every end above, also when the app missed it. A token the house refuses ends derived sessions only. An app whose owner can also sign
+in at its own door calls `IEmergencyLinkRepository.RevokeAllAsync` after such a sign-in. No app switches `AcceptsEmergencyLink` on before
+its page `/from-house` knows `#once=`. `SignInAppSessionsContract` checks the rules;
+its harness also names the app's endpoints, and the app has to refuse such a session on every route
+`KcRecoveryRestriction.ClosedToEmergencyLink` lists. Of the owner commands such an app hands on `--emergency-link` only.
+
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
-`signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
-`X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
+`signInAtHouse`. In such a session the proof for a sensitive step is given at the house: a route with
+`RequireFreshOwnerSignIn` answers 403 with `X-Kc-Fresh-Sign-In: required`, the page starts `api/app-link/sign-in/fresh/start` and
+the finish makes the session fresh for 15 minutes. Right before the step the app asks the house about the session; without an answer the
+step is refused with `house-unreachable`. A route with `RefusedAtHouse` (password, authenticator, recovery codes, local step-up)
+answers `not-from-here`, with a proof too, and so does every sensitive route in a restricted session, in one of an emergency link and
+with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
+the house may open them, else with `.RefusedAtHouse()`.
+
+**In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
+has to be updated. An app that signs in at the house adds in its UI:
+
+- the route `from-house` with `KcHouseReturnComponent` (`src/house-return`), without a guard or resolver and exempt from any move
+  of signed-out pages to the sign-in (the fragment is the answer of the house and has to reach the page);
+- nothing for the button, it comes with `kc-sign-in-card`;
+- `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
+  the app is taken from it, and without it the owner lands on the start page.
 
 
 ### 12. Devices (device pairing, opt-in)
@@ -2407,7 +2475,12 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
 
 - `other --app-token issue my-key | me --app-connection pair other-key <address>` reads the secret from the pipe, never from an argument,
   stores the connection and sets the listed tools to "ask", but only when the server gives the partner's name. Every other tool stays off.
-- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
+- `AllowedTools: ["other_list"]` on a partner names those of its tools that run without asking from the first pairing on. **The question
+  the setup asks before has to name what is read without asking, what asks every time, and where the read text goes** (the language model
+  the owner chose). Names that are not in `Tools` stop the start. A tool that does not say it only reads asks all the same. Only the first
+  `pair` sets "allowed": `tools`, `accept`, pairing again and an update of the app never do, and the owner can set each tool back to
+  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text.
+- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet; all of them ask then. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
   differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask"; a tool
@@ -2478,16 +2551,52 @@ origin stands in). One line joins the two sides:
 - `--link-to-house` connects, takes over the offered settings and attests the link as one of this server. With
   `Auth.SignInAtHouse` it also marks the owner as coming from the house and ends every session. Running the line again pairs anew
   and ends the earlier link.
+- `--link-to-house` never replaces a provider the app holds as its own (with a key, or a switched-on one that needs none): the own
+  entry stays in use, the house's waits, and the command names it and says where to agree (card "Settings from another app", "Show
+  preview", "Use these"). All other providers of the house are taken over at once.
+- An own default model stays as well, while its provider is an own one in use (also one on the internet): the card asks whether the
+  house's replaces it, the command says so, and a declined model is not asked about again. The same holds for every automatic check.
+  An app without an own default model, or whose default came from the house, follows the house at once. "Use these" takes the house's
+  default as its preview shows.
+- Until the app has taken over an AI provider of the house over this connection, nothing is deleted: it keeps using the providers it
+  copied earlier, with their keys, and the command and the card say so. One the app refuses, or that waits for the owner's consent
+  because it would replace an own one, does not count. From the first one taken over on the app follows the house completely, also
+  when it deletes the last. This holds for a link made on the web page too. Each new connection starts anew.
+- A disconnection made at the house deletes the copied keys only if a provider was taken over over that connection; else the earlier
+  copies stay as the app's own. Providers the app holds as its own (entered here, or left by a disconnect in the app) are never
+  deleted.
 - The token of a link paired this way answers only programs of the house's server, and the app calls such a house only while its
   host name leads to this machine (a hosts entry for the service **and** the command).
 - `house --disconnect-all-apps` ends every link. After an app's data was restored, run `app --forget-same-server` before it starts,
-  then pair again.
+  then pair again. That also ends the emergency links and their sessions.
 - The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
   server mode a return origin is https.
+- When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
+  the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
-- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
-  sides (`set -o pipefail`, `PIPESTATUS`).
+- The offer also names itself in the pipe (`cogiart-pairing-offer:<id>`, no secret; the app skips the line).
+  `house --withdraw-pairing <id>` takes this one offer back: an unused code goes, a connection made with it ends. Every other connection
+  stays. It answers 0 also when there is nothing left to take back.
+- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in, 9 this app has no such
+  side. In a pipe look at both sides (`set -o pipefail`, `PIPESTATUS`).
+
+**Pairing from an installer on a PC (`tools/CogiArt.Common.PairTool`, program `cogiart-pair`).** The tool runs both commands itself and
+hands the code over in memory: no shell, no file, and no code on a command line, on the screen or in a log.
+
+`cogiart-pair --name <app> --return-origin <origin> [--house-folder <folder>] [--app-folder <folder>] --house <program> [arguments] --app <program> [arguments]`
+
+- Everything after a program belongs to it and stands before the switch of the pairing, so a side can also be `dotnet app.dll` or a
+  program that runs the command under another account. The tool assumes nothing about accounts; both programs inherit its environment.
+- A program runs in the folder it lies in, where it finds its settings; one without a full path needs its folder option.
+- The house must be running. The app gets the code only after the house's command ended with 0. Only exit codes decide.
+- Unless the app ends with 0, also when it takes too long or the run is stopped, the tool takes the offer back, so the house keeps no
+  connection the app does not use. An earlier connection stays when the app had not used the code yet; afterwards it has ended, and the app
+  has to be paired again.
+- Exit codes: 0 paired; 1, 2, 4, 5 and 9 as above, from the side that refused; 3 a program could not be started; 6 the offer could
+  not be taken back, pair again; 7 a program did not end in time or the run was stopped. 5 also means a house whose version does not
+  name its offer.
+- Not covered: when the tool itself is ended by force, nothing takes the offer back. The next pairing of that app ends what is left.
 
 **Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
 `run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok
@@ -2718,4 +2827,3 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   A sign-in page, a 401 handled by `afterUnauthorized` or a `signedIn()` ends those retries, so a new session is never ended.
 - **Source unreachable.** A 409 `unreachable` shows the own sign-in with a sentence saying so; `sign-out-pending` does the same
   after a click and only shows the button after a silent attempt.
-

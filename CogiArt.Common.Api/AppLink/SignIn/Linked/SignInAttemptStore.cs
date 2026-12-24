@@ -5,7 +5,8 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <summary>
 /// The open attempts, in memory: a restart voids them. A caller address has at most <see cref="SignInLimits.MaxOpenAttemptsPerAddress"/>,
 /// its oldest giving way; in all at most <see cref="SignInLimits.MaxOpenAttempts"/>. No attempt gives way to another address.
-/// <see cref="EnterAsync"/> makes "use up the attempt and open its session" and a sign-out exclude each other.
+/// A proof is kept once per session of the app, a new one voiding the last, and is not counted: whoever is signed out cannot keep the
+/// owner from it. <see cref="EnterAsync"/> makes "use up the attempt and open its session" and a sign-out exclude each other.
 /// </summary>
 public sealed class SignInAttemptStore : IDisposable
 {
@@ -40,12 +41,21 @@ public sealed class SignInAttemptStore : IDisposable
             }
 
             Expire(attempt.CreatedUtc);
-            var own = _attempts.Count(open => string.Equals(open.Address, attempt.Address, StringComparison.Ordinal));
-            if (own >= SignInLimits.MaxOpenAttemptsPerAddress || (own > 0 && _attempts.Count >= SignInLimits.MaxOpenAttempts))
+            if (attempt.Kind == SignInKind.Fresh)
             {
-                _attempts.RemoveAt(_attempts.FindIndex(open => string.Equals(open.Address, attempt.Address, StringComparison.Ordinal)));
+                _attempts.RemoveAll(open => open.Kind == SignInKind.Fresh && open.SessionId == attempt.SessionId);
+                _attempts.Add(attempt);
+                return SignInAttemptAdmission.Added;
             }
-            else if (_attempts.Count >= SignInLimits.MaxOpenAttempts)
+
+            var all = _attempts.Count(IsCounted);
+            var own = _attempts.Count(open => IsCounted(open) && string.Equals(open.Address, attempt.Address, StringComparison.Ordinal));
+            if (own >= SignInLimits.MaxOpenAttemptsPerAddress || (own > 0 && all >= SignInLimits.MaxOpenAttempts))
+            {
+                _attempts.RemoveAt(_attempts.FindIndex(
+                    open => IsCounted(open) && string.Equals(open.Address, attempt.Address, StringComparison.Ordinal)));
+            }
+            else if (all >= SignInLimits.MaxOpenAttempts)
             {
                 return SignInAttemptAdmission.Full;
             }
@@ -90,6 +100,8 @@ public sealed class SignInAttemptStore : IDisposable
     }
 
     public void Dispose() => _sessions.Dispose();
+
+    private static bool IsCounted(SignInAttempt attempt) => attempt.Kind != SignInKind.Fresh;
 
     private void Expire(DateTime nowUtc) =>
         _attempts.RemoveAll(attempt => !SignInLimits.IsWithin(attempt.CreatedUtc, nowUtc, SignInLimits.AttemptLifetime));

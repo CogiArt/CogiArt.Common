@@ -4,17 +4,109 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
+  "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
+  (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.
+- **`RELEASE_COMMANDS` knows `owner-handover`.** For the releases of the house and of the app whose owner's sign-in moves to the house.
+  The app builds these commands itself; `KcReleaseCommandList` accepts the word unverified. Nothing to do for other apps.
+- **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
+- **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
+  list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
+  them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
+- **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
+  finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
+  the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
+  that moment; without an answer the step is refused with `X-Kc-Fresh-Sign-In: house-unreachable`, and a session without a proof now gets
+  `required` instead of `not-from-here`. Password, authenticator, recovery codes and the local step-up stay `not-from-here`, and so do a
+  restricted session, one of an emergency link and an app with `Auth.OwnProofPerAction`. `MapCogiArtCommonSignInLinked` maps
+  the start; nothing to add in an app, no migration. `RefusedAtHouse()` now closes a route also with a proof; for an own sensitive route
+  that a proof at the house may open there is `ProvenAtHouse()`. New start reason `no-proof` (409): the house lets the app sign in, but
+  gives no proof. An app with sessions of its own can ask with `SignInSessionKeeper.AskNowAsync`.
+- **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
+  password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
+  only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
+  it to be active. Apps with the Auth area: add a migration (column `credential_version` in `owner_account`; existing rows get their
+  random start from its default). Breaking for apps that implement or call them: `IOwnerSessionRepository.AddAsync`,
+  `IOwnerAccountRepository.SavePasswordAsync`, `IOwnerSecondFactorRepository.EnableTotpAsync`, `DisableTotpAsync` and
+  `ReplaceRecoveryCodesAsync`, and `OwnerSessionIssuer.OpenAsync` take the number instead of the password hash.
+- **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
+  of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
+  refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.
+  From the first one taken over on the app follows the source completely, including deletions. A disconnection made at the source
+  deletes the copied keys only in that case as well; else the copies stay as own providers. No migration; `AppLinkNotes` has the new
+  members `KeptUntilShared` and `TookOverProvider`, and a revoked link can carry notes.
+- **AppLink: `--link-to-house` replaces no own provider (behaviour change).** A provider of the house the app already holds as its own
+  waits for the owner's consent on the source card, as with the automatic check; the own entry with its key stays in use. The command
+  succeeds, takes over all other providers and names the waiting ones in the four languages. "Use these" on the web page is unchanged.
+  A switched-off provider that needs no key and holds none does not count as an own one and is replaced.
+- **AppLink: an own default model is not replaced without asking (behaviour change).** So far only a local one was asked about; now
+  also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
+  automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
+  `--link-to-house` names an open question. "Use these" is unchanged.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
   (in the server mode the public origin stands in); a pairing needs it. Breaking for an app that implements
   `IAppLinkClientRepository` itself: `RevokeAllAsync` is new (and for `IAppLinkLinkedStore`: `KnowsAttestationAsync`). A pairing ends
   the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
-  in the server mode a return origin is https. `app_link_source.link_id` is now a concurrency token (no migration).
+  in the server mode a return origin is https. `--forget-same-server` also ends the emergency links and their sessions.
+  `app_link_source.link_id` is now a concurrency token (no migration).
+- **Pairing from an installer on a PC.** New program `cogiart-pair` (`tools/CogiArt.Common.PairTool`): it runs `--pair-offer` and
+  `--link-to-house` itself, hands the code over in memory and takes the offer back when the app does not get paired. New command at the house
+  `--withdraw-pairing <id>`, part of `KcPairingCommandLine`; `--pair-offer` writes one more line, which the app skips. An app that filters
+  the switches before it calls `KcPairingCommandLine` adds the new one. No migration. See the README, "Pairing with the house".
+- **Linked apps: emergency link.** `--emergency-link` (in `KcOwnerCommandLine`, nothing to add) opens an app whose owner signs in at the
+  house once, for four hours and restricted, when the house does not let the owner in; `--emergency-link revoke-all` ends links and
+  session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). The table is
+  used at every sign-in and after a "signed out everywhere" of the house, also when no link was ever made: raise the version and add
+  the migration together. Optional
+  setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
+  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
+  use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
+  The page at `from-house` takes the link from there: it says what the link gives and uses it only after a click.
+- **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of
+  `CogiArtCommonAreas.SignInOnly`). The table is read on every request, also without `AcceptsEmergencyLink`: raise the version and add
+  the migration together. Nothing else changes until the app's `ISignInAppSessions` says `AcceptsEmergencyLink`; all new members
+  have defaults, and the harness of the contract asks more of an app that holds such a session. No app says so before its page `/from-house` knows
+  `#once=`. `MapCogiArtCommonSignInOnly` also maps the routes of the
+  emergency link, so an app that lists its routes adds them. In code: `ISignInLinkedSessions.EmergencyHoldsAsync` is new,
+  `IEmergencyLinkRepository.UseAsync` moved to `IEmergencyLinkAccountRepository`.
+- **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or
+  `{request, askingOrigin}`, exactly one of the two; `askingOrigin` must equal the return origin stored with the link. Otherwise
+  `refused`, now with a `reason` (`update-shell`, `no-return-origin`, `wrong-app`, `not-allowed`). Links made before the pairing have no
+  return origin and get no yes until the app is paired. `approve` also answers `returnAddress` and, for an emergency sign-in,
+  `restricted`. `start` answers `housePage` and the new reason `link-ended` (before: `not-linked`); a 409 of `finish` carries a
+  `reason` (`unreachable`, `link-ended`, `start-again`) and after `unreachable` the same finish can be sent again; `source` also
+  answers `returnOrigin`. The attempt cookie is named `kc_signin_<link id>_<attempt id>`; attempts open during the update start again.
+  `finish` checks the link also when a session exists. **Raise server and pages together:** an older page sends no asking side. In
+  code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
+  signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
+  hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
+- **Several apps on one PC.** New settings `LocalApp` (default off, no migration): a state file per app that says whether it has a password,
+  `--setup-link --to-file` (a page that leads to the setup link, only its path is printed) and, for the app that keeps the password of all,
+  `KnownApps`. An app that sets `LocalApp.SetupLinkFile` can no longer read the output of `--setup-link` in a script: use `--to-file`. Unknown
+  arguments after `--setup-link` now get the usage (2). See the README, "Several apps on one PC".
+- **AppLink sign-in: the owner's proof at the house, server part.** A linked app that keeps its own sessions can have a sensitive change
+  confirmed at the house, with password and code every time, for the one session that asked.
+  **House:** `AppLink.FreshProofEnabled = true` (off by default; needs `Auth.OwnProofPerAction`, else the app does not start) and
+  `app.MapCogiArtCommonSignInFresh(scheme, configure)` for `approve-fresh` and `refuse`. `approve` answers a proof with `ask` and the
+  app's name, `paused` after two refusals, or `refused`, never with a release. A page that shows the question needs the matching UI.
+  **App with `SignInOnlyEnabled`:** new route `api/app-link/sign-in/fresh/start`; implement `ISignInAppSessions.CurrentSessionAsync`
+  and `ConfirmAtSourceAsync` (both have defaults; without them the route answers 401) and set `TakesProofOfHouse`, `RequestWithAsync` and
+  `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
+  offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
+  `ISignInApprovalRepository.CollectAsync` takes an end. No migration.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
+- **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested
+  link use their own client (`AppLinkHttpClientNames.SourceOfThisServer`): the name is looked up once, every address has to be a
+  loopback one and exactly those are dialled. A test host that replaces the primary handler of the source client replaces this one too.
+- **AppLink: pairing and sign-in stay on this computer in every mode.** Also on a PC, root's pairing and every sealed sign-in call
+  dial this machine only, so a link to another computer shares settings and is never a source of the sign-in. `--link-to-house` on a
+  database with pending migrations exits with 4, and the house's code stays open.
 
 **When raising an app, per area** (details below). One migration of the app takes all new columns and tables; it is needed also without
 partners.
@@ -23,10 +115,25 @@ partners.
 | --- | --- |
 | Mcp | Migration: six columns in `mcp_access_token`, table `mcp_app_token_event`. `TokenLifetimeDays` at most 365. **With `AppPartners` in the server mode set `ServerAccess` to `Closed` or `ThisMachine`, else the app does not start; declare the partners in both cases.** |
 | McpClient | Migration: `token_expires_utc`, `remote_token_id`, `setup_token_set_utc`, `setup_base_url`, `token_renewed_utc`, `token_renewal_failed_utc` and three `previous_…` columns in `mcp_client_connection` (all nullable), table `mcp_client_app_refusal`. **With `AppPartners` in the server mode set `HttpsHostsOnThisMachine = true`, else the app does not start.** |
-| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` (linked app). |
+| Sign-in | Migration: `owner_account.sign_in_at_house` (Auth area), `app_sign_in_approval.restricted` (sign-in source), `app_link_source.same_server_link_id` and table `emergency_link` (linked app; **with the raise, not later**: it is read at every sign-in, in an app with sessions of its own on every request). |
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Emergency links end before a rollback.** `<app>-install-release --rollback` runs `--emergency-link revoke-all` with the newer
+  release first; an app that signs in at a house lists `emergency-link` in `RELEASE_COMMANDS`.
+- **The way back from the house.** New switch `--way-back [--confirm]` of the owner command line (`IOwnerReset` got three members) and
+  `<app>-way-back` on a server; an app lists `way-back` in `RELEASE_COMMANDS` and names `HOUSE_SIGN_IN_SETTING` in `app.conf`.
+- **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired
+  app, and `<app>-restore` ends the pairings before the app starts, only with a release whose own `deploy/app.conf` has
+  `pairing` to `RELEASE_COMMANDS`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
+  `connections` to the same entry**, else a restore no longer ends the access by itself and root is told how. See
+  `deploy/server/README.md`. A pairing command of a side the app does not have now ends with exit code 9 (before 1), which the
+  restore does not count as a failure.
+  An app guards the entry with a test on `KcReleaseCommandList.Problems`.
+- **Sign-in at the house in a plain browser, the app's side.** The sign-in card shows a button that leads to the house (in the client
+  shell without the sign-in relay: the text to update the client). **An app that signs in at the house adds the route `from-house` with
+  `KcHouseReturnComponent` (`src/house-return`)**, without a guard or resolver and exempt from any move of signed-out pages to the
+  sign-in. It needs the server routes of the same way; take it only together with them.
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no
@@ -102,7 +209,7 @@ partners.
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
   `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. In such a session every route
   with `RequireFreshOwnerSignIn` or `RefusedAtHouse` (step-up, password change, disconnect of the source among them) answers 403 with
-  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Nothing sets the column yet.
+  `X-Kc-Fresh-Sign-In: not-from-here`; an app marks its own sensitive routes that ask for no fresh sign-in with `RefusedAtHouse()`. Without both marks the own door stays as it was (the restricted session above is the one change that needs none). Root's pairing sets the column.
   Token creation (MCP) is refused there too, and no setup authenticator is offered. **Breaking:** `IOwnerAccountRepository` has the new
   member `MarkSignInAtHouseAsync` without a default: an app with its own implementation of the interface adds it. The linked sign-in card offers no own password there.
 - **Sign-in contract: an app without a door of its own (breaking for harnesses).** `ISignInAppSessionsHarness` has the new members

@@ -8,8 +8,8 @@
  * so it is not pasted twice. It is dropped on success, on any other failure, when no step-up form can be offered, on Cancel, on a
  * newer code, on Disconnect and with the card. It is never put back into the field. A link that must be connected again takes a new code directly, Disconnect stays possible; afterwards a hint
  * asks to remove the old entry at the source. Connecting or applying refused for a missing fresh sign-in shows the step-up form (after Use these the owner repeats the action; a connect repeats itself). The preview names the
- * source's address beside the name it chose itself. While active, entries that wait for a confirmation offer the preview, and a local default model the source would replace with one
- * that is not local is asked about (take it or keep the local one). Before Use these the card says that speech input follows the source
+ * source's address beside the name it chose itself. While active, entries that wait for a confirmation offer the preview, and an own default model the source would replace
+ * is asked about (take the source's or keep the current one). Before Use these the card says that speech input follows the source
  * too and audio may go to its service. Placed inside kc-llm-settings-section (the card is
  * found by no one else), it tells the AI page which app manages the shared providers and reloads its lists after every change;
  * it also works alone. It registers with the page while it exists, so an empty AI page can point to it by its title. To put it
@@ -141,6 +141,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     () => this.status()?.notes.providers.filter((entry) => ATTENTION_KINDS.includes(entry.kind)) ?? [],
   );
 
+  protected readonly keptAfterEnd = computed(() => this.joined(this.status()?.notes.keptUntilShared ?? []));
   protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 

@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.AppLink.Protocol;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Shouldly;
 using System.Net;
 using System.Net.Http.Json;
@@ -63,6 +64,144 @@ public sealed class SignInSourceTests
         first.Remaining!.Value.ShouldBeInRange(TimeSpan.FromHours(9), TimeSpan.FromHours(10));
         SignInSessionReference.IsValid(first.SessionReference).ShouldBeTrue();
         second.Kind.ShouldBe(SignInResultKind.Ended);
+    }
+
+    [Test]
+    public async Task Two_collections_at_once_bring_one_yes()
+    {
+        var (attempt, verifier, release) = await ApprovedAsync();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _link.CollectAsync(attempt, verifier, release)));
+
+        answers.Count(answer => answer.Kind == SignInResultKind.Alive).ShouldBe(1);
+        answers.Count(answer => answer.Kind == SignInResultKind.Ended).ShouldBe(answers.Length - 1);
+    }
+
+    [Test]
+    public async Task A_yes_goes_to_the_stored_return_address_whichever_side_asks()
+    {
+        var browser = await AskAsync(new { request = Request(out _, out _), way = "browser" });
+        var shell = await AskAsync(new { request = Request(out _, out _), askingOrigin = _link.ReturnOrigin });
+
+        browser.Status.ShouldBe(SignInApproveStatuses.Done);
+        shell.Status.ShouldBe(SignInApproveStatuses.Done);
+        browser.ReturnAddress.ShouldBe(_link.ReturnOrigin + "/from-house");
+        shell.ReturnAddress.ShouldBe(browser.ReturnAddress);
+    }
+
+    [Test]
+    public async Task Without_an_asking_side_or_with_both_there_is_no_yes()
+    {
+        var request = Request(out _, out _);
+
+        await ShouldRefuseAsync(new { request }, SignInApproveReasons.UpdateShell);
+        await ShouldRefuseAsync(new { request, way = "browser", askingOrigin = _link.ReturnOrigin }, SignInApproveReasons.NotAllowed);
+        await ShouldRefuseAsync(new { request, way = "Browser" }, SignInApproveReasons.NotAllowed);
+        await ShouldRefuseAsync(new { request, way = "shell", askingOrigin = _link.ReturnOrigin }, SignInApproveReasons.NotAllowed);
+        // Nothing of this used the attempt up.
+        (await ApproveAsync(request)).Status.ShouldBe(SignInApproveStatuses.Done);
+    }
+
+    [Test]
+    public async Task A_window_of_another_app_or_another_spelling_gets_no_yes()
+    {
+        var other = await SignInTestLink.CreateAsync(_source);
+        var request = Request(out _, out _);
+        var port = new Uri(_link.ReturnOrigin!).Port;
+        string[] origins =
+        [
+            other.ReturnOrigin!, _link.ReturnOrigin + "/", _link.ReturnOrigin!.ToUpperInvariant(), $"http://localhost:{port}",
+            $"https://127.0.0.1:{port}", "null", string.Empty,
+        ];
+
+        foreach (var askingOrigin in origins)
+        {
+            await ShouldRefuseAsync(new { request, askingOrigin }, SignInApproveReasons.WrongApp);
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase("http://127.0.0.1:5100/")]
+    [TestCase("http://192.0.2.7:5100")]
+    [TestCase("https://someone@app.example.test")]
+    [TestCase("https://app.example.test/elsewhere")]
+    public async Task A_link_without_a_proper_return_origin_gets_no_yes_from_any_side(string? stored)
+    {
+        await using (var context = NewContext())
+        {
+            await context.Set<AppLinkClient>().ExecuteUpdateAsync(set => set.SetProperty(row => row.ReturnOrigin, stored));
+        }
+
+        var request = Request(out _, out _);
+
+        await ShouldRefuseAsync(new { request, way = "browser" }, SignInApproveReasons.NoReturnOrigin);
+        await ShouldRefuseAsync(new { request, askingOrigin = stored ?? "http://127.0.0.1:5100" }, SignInApproveReasons.NoReturnOrigin);
+    }
+
+    [Test]
+    public async Task The_return_address_ignores_everything_the_request_says()
+    {
+        const string Elsewhere = "http://elsewhere.example";
+        var body = new { request = Request(out _, out _), way = "browser", returnAddress = Elsewhere, returnOrigin = Elsewhere };
+
+        using var response = await AskForAsync(body, change: message =>
+        {
+            message.RequestUri = new Uri(
+                SignInRoutes.Approve + "?returnAddress=" + Uri.EscapeDataString(Elsewhere) + "&returnOrigin=" + Uri.EscapeDataString(Elsewhere),
+                UriKind.Relative);
+            message.Headers.Referrer = new Uri(Elsewhere);
+            message.Headers.Add("X-Forwarded-Host", "elsewhere.example");
+        });
+
+        (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!.ReturnAddress.ShouldBe(_link.ReturnOrigin + "/from-house");
+    }
+
+    [Test]
+    public async Task A_proof_or_a_confirmation_never_gets_a_release_where_no_proof_is_offered()
+    {
+        var open = Request(out _, out _);
+        var fresh = open[..(open.LastIndexOf('.') + 1)] + "fresh";
+        var confirm = SignInRequest.Create(_link.Id, Guid.NewGuid(), SignInVerifier.Create(), SignInKind.Confirm).Format();
+
+        foreach (var request in new[] { fresh, confirm })
+        {
+            await ShouldRefuseAsync(new { request, way = "browser" }, SignInApproveReasons.NotAllowed);
+            await ShouldRefuseAsync(new { request, askingOrigin = _link.ReturnOrigin }, SignInApproveReasons.NotAllowed);
+        }
+
+        await using var context = NewContext();
+        (await context.Set<SignInApproval>().AnyAsync()).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Signed_out_nobody_learns_anything_about_the_link()
+    {
+        var answer = await AskAsync(new { request = Request(out _, out _), askingOrigin = "http://127.0.0.1:1" }, session: null);
+
+        answer.Status.ShouldBe(SignInApproveStatuses.SignedOut);
+        answer.Reason.ShouldBeNull();
+        answer.ReturnAddress.ShouldBeNull();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Only_a_yes_of_an_emergency_sign_in_says_restricted(bool restricted)
+    {
+        if (restricted)
+        {
+            _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true, StartedUtc = _time.GetUtcNow().UtcDateTime };
+        }
+
+        using var response = await AskForAsync(new { request = Request(out _, out _), way = "browser" });
+        using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        answer.RootElement.GetProperty("status").GetString().ShouldBe(SignInApproveStatuses.Done);
+        answer.RootElement.TryGetProperty("restricted", out var said).ShouldBe(restricted);
+        answer.RootElement.TryGetProperty("reason", out _).ShouldBeFalse();
+        if (restricted)
+        {
+            said.GetBoolean().ShouldBeTrue();
+        }
     }
 
     [Test]
@@ -275,7 +414,7 @@ public sealed class SignInSourceTests
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Approve)
         {
-            Content = JsonContent.Create(new { request = Request(out _, out _) }),
+            Content = JsonContent.Create(new { request = Request(out _, out _), way = "browser" }),
         };
         request.Headers.Add(HeaderNames.Authorization, "Bearer " + _link.Token);
         using var response = await _source.GetTestClient().SendAsync(request);
@@ -298,6 +437,15 @@ public sealed class SignInSourceTests
                 ("session reference", collected.SessionReference!), ("link token", _link.Token),
             ],
             [], _logs.Entries).ShouldBeNull();
+    }
+
+    private async Task ShouldRefuseAsync(object body, string reason)
+    {
+        var answer = await AskAsync(body);
+        answer.Status.ShouldBe(SignInApproveStatuses.Refused);
+        answer.Reason.ShouldBe(reason);
+        answer.Release.ShouldBeNull();
+        answer.ReturnAddress.ShouldBeNull();
     }
 
     private void Alive(string id) =>
@@ -335,20 +483,27 @@ public sealed class SignInSourceTests
         return SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
     }
 
-    private async Task<SignInApproveAnswer> ApproveAsync(string requestText, string? session = Session)
+    private Task<SignInApproveAnswer> ApproveAsync(string requestText, string? session = Session) =>
+        AskAsync(new { request = requestText, way = "browser" }, session);
+
+    private async Task<SignInApproveAnswer> AskAsync(object body, string? session = Session)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Approve)
-        {
-            Content = JsonContent.Create(new { request = requestText }),
-        };
+        using var response = await AskForAsync(body, session);
+        return (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
+    }
+
+    private async Task<HttpResponseMessage> AskForAsync(object body, string? session = Session, Action<HttpRequestMessage>? change = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Approve) { Content = JsonContent.Create(body) };
+        change?.Invoke(request);
         if (session is not null)
         {
             request.Headers.Add(FakeSignInSessions.Header, session);
         }
 
-        using var response = await _source.GetTestClient().SendAsync(request);
+        var response = await _source.GetTestClient().SendAsync(request);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        return (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
+        return response;
     }
 
     private async Task<(Guid Attempt, SignInVerifier Verifier, string Release)> ApprovedAsync()

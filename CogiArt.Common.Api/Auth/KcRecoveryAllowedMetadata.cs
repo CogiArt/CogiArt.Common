@@ -8,9 +8,12 @@ namespace CogiArt.Common.Api.Auth;
 /// </summary>
 public sealed class KcRecoveryAllowedMetadata
 {
-    public static readonly KcRecoveryAllowedMetadata Instance = new();
+    public static readonly KcRecoveryAllowedMetadata Instance = new(alsoEmergencyLink: true);
 
-    private KcRecoveryAllowedMetadata()
-    {
-    }
+    /// <summary>For a session after a recovery code, not for one an emergency link opened.</summary>
+    public static readonly KcRecoveryAllowedMetadata ExceptEmergencyLink = new(alsoEmergencyLink: false);
+
+    private KcRecoveryAllowedMetadata(bool alsoEmergencyLink) => AlsoEmergencyLink = alsoEmergencyLink;
+
+    public bool AlsoEmergencyLink { get; }
 }

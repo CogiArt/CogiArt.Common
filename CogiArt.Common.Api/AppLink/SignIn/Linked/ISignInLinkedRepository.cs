@@ -29,7 +29,14 @@ public interface ISignInLinkedRepository
     /// <summary>Revokes every active owner session that has a derived mark.</summary>
     Task EndDerivedAsync(DateTime nowUtc);
 
-    /// <summary>Revokes every active owner session opened at or before <paramref name="createdUntilUtc"/>.</summary>
+    /// <summary>The owner's proof at the source, for one active derived session that is not restricted.</summary>
+    /// <returns>True when the session is fresh now</returns>
+    Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc);
+
+    /// <summary>
+    /// Revokes every active owner session opened at or before <paramref name="createdUntilUtc"/>, and with it the emergency links created by
+    /// then and the session of a used one.
+    /// </summary>
     Task EndOpenedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc);
 
     /// <summary>Removes the rows of derived sessions whose latest end has passed; null removes all.</summary>

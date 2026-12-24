@@ -47,6 +47,12 @@ public sealed class KcAppLinkOptions
     public const string SignInOnlyNotEnabledMessage =
         "The sign-in-only side is off: set options.AppLink.SignInOnlyEnabled = true in the AddCogiArtCommon callback.";
 
+    public const string FreshProofNotEnabledMessage =
+        "The proof at the source is off: set options.AppLink.FreshProofEnabled = true.";
+
+    public const string FreshProofWithoutOwnProofMessage =
+        "AppLink.FreshProofEnabled needs AppLink.SourceEnabled and Auth.OwnProofPerAction: the proof is password and code, every time.";
+
     public const string MissingEventsMessage =
         "The AppLink source needs the app's IAppLinkEvents, which alarms the owner when an app connects; register it before AddCogiArtCommon.";
 
@@ -72,6 +78,12 @@ public sealed class KcAppLinkOptions
     /// </summary>
     public string? ReturnOrigin { get; set; }
 
+    /// <summary>
+    /// Local mode, linked side: the file <c>--emergency-link --to-file</c> writes the page of an emergency link to, in a folder of the
+    /// current account and outside the app's backup. Without a value the command writes to a terminal only.
+    /// </summary>
+    public string? EmergencyLinkFile { get; set; }
+
     internal string? ReturnOriginFor(KcHostingOptions hosting) =>
         AppLinkReturnOrigin.Normalize(
             string.IsNullOrWhiteSpace(ReturnOrigin) && hosting.IsServer ? hosting.NormalizedPublicOrigin : ReturnOrigin,
@@ -82,6 +94,12 @@ public sealed class KcAppLinkOptions
 
     /// <summary>This app is a source: it hands its AI providers to linked apps.</summary>
     public bool SourceEnabled { get; set; }
+
+    /// <summary>
+    /// Source: the owner may prove password and code here for sensitive changes in a linked app that keeps its own sessions. Off, every
+    /// request for such a proof is refused. Map <c>MapCogiArtCommonSignInFresh</c> with it.
+    /// </summary>
+    public bool FreshProofEnabled { get; set; }
 
     /// <summary>This app can be linked to a source and pull its AI providers.</summary>
     public bool LinkedEnabled { get; set; }

@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CogiArt.Common.Api\CogiArt.Common.Api.csproj" />
+    <ProjectReference Include="..\tools\CogiArt.Common.PairTool\CogiArt.Common.PairTool.csproj" />
     <ProjectReference Include="..\demo\CogiArt.Common.Demo.Api\CogiArt.Common.Demo.Api.csproj" />
   </ItemGroup>
 

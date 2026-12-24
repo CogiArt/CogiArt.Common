@@ -33,12 +33,13 @@ public sealed class SignInApprovalRepository<TContext>(TContext context) : ISign
     public Task<SignInApproval?> FindByReferenceAsync(Guid linkId, string referenceHash, CancellationToken cancellationToken) =>
         Approvals().FirstOrDefaultAsync(row => row.LinkId == linkId && row.ReferenceHash == referenceHash, cancellationToken);
 
-    public async Task<bool> CollectAsync(Guid id, string referenceHash, DateTime collectedUtc) =>
+    public async Task<bool> CollectAsync(Guid id, string referenceHash, DateTime collectedUtc, DateTime? endedUtc) =>
         await context.Set<SignInApproval>().Where(row => row.Id == id && row.CollectedUtc == null && row.EndedUtc == null)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(row => row.CollectedUtc, collectedUtc)
-                    .SetProperty(row => row.ReferenceHash, referenceHash),
+                    .SetProperty(row => row.ReferenceHash, referenceHash)
+                    .SetProperty(row => row.EndedUtc, endedUtc),
                 CancellationToken.None) == 1;
 
     public Task EndAsync(Guid id, DateTime endedUtc) =>

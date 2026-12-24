@@ -36,6 +36,10 @@ export const SIGN_IN_EVENT_CLOUD_CONSENT_KIND = 10003;
 export const SIGN_IN_EVENT_CLOUD_CONSENT_KEY = 'auth.log.kind.cloud-consent';
 export const SIGN_IN_EVENT_AI_ADDRESS_CHANGED_KIND = 10004;
 export const SIGN_IN_EVENT_AI_ADDRESS_CHANGED_KEY = 'auth.log.kind.ai-address-changed';
+export const SIGN_IN_EVENT_EMERGENCY_LINK_CREATED_KIND = 10005;
+export const SIGN_IN_EVENT_EMERGENCY_LINK_CREATED_KEY = 'auth.log.kind.emergency-link-created';
+export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KIND = 10006;
+export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KEY = 'auth.log.kind.emergency-link-used';
 export const SIGN_IN_EVENT_OTHER_KIND_KEY = 'auth.log.kind.other';
 export const SIGN_IN_EVENT_OUTCOME_KEYS: readonly string[] = ['auth.log.outcome.succeeded', 'auth.log.outcome.failed'];
 export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [
@@ -44,6 +48,8 @@ export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [
   'auth.log.method.password-recovery-code',
   'auth.log.method.passkey',
 ];
+export const SIGN_IN_EVENT_EMERGENCY_LINK_METHOD = 5;
+export const SIGN_IN_EVENT_EMERGENCY_LINK_METHOD_KEY = 'auth.log.method.emergency-link';
 export const SIGN_IN_EVENT_PLATFORMS: readonly string[] = ['', 'iPhone', 'iPad', 'Android', 'Windows', 'macOS', 'Linux'];
 export const SIGN_IN_EVENT_BROWSERS: readonly string[] = ['', 'Safari', 'Chrome', 'Edge', 'Firefox'];
 export const SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY = 'auth.log.device-unknown';

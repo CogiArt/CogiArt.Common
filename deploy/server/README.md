@@ -4,7 +4,7 @@ One set of scripts for every app that runs as a service on a Debian/Ubuntu serve
 An app brings only its configuration file and an example of its settings; every name (user, database, folders, socket, units) follows
 from `APP`. Apps on one server do not share a database, a user, a socket or a settings file.
 
-The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs two stand-in apps on a throwaway machine, upgrades,
+The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs stand-in apps on a throwaway machine, upgrades,
 installs broken releases, fails backups and restores on purpose, and connects one of them to the other. It has not been run with a real app or on a real server.
 
 ## What an app brings
@@ -50,11 +50,18 @@ RETENTION_DAYS=14
 - `DB_CONNECTION_LIMIT`: the most connections the app's database role may hold; unset leaves the role as it is. Set
   `Maximum Pool Size` in the connection string of the env file below it (backups use the same role): without, the app meets refused
   connections under load. Setup warns when the line is missing.
+- `DB_EXTENSIONS`: PostgreSQL extensions only the superuser can create, from a fixed list; today it holds `vector` (pgvector) alone.
+  Setup creates them as `postgres` in the app's database, also in one that exists, and brings them to the installed version after a
+  package update; the app's role gets no right for it, so **the app itself must never create or update one**. Name the package in
+  `APT_PACKAGES`: it carries the number of the PostgreSQL that runs, for example `postgresql-17-pgvector`. See "Extensions".
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 - `CONNECTS_TO`: the apps of this server this app may connect to, as `<app>=<path of its MCP server>`, several separated by
   spaces, for example `CONNECTS_TO=calendar=/mcp`. See "Connections between apps".
 - `CONNECT_QUESTION_<app>`: the question `<app>-connect` asks before it connects to that app; one line for every app of
   `CONNECTS_TO`, any printable text, for example `CONNECT_QUESTION_calendar=May Notes read your calendar, asking you each time?`
+  When the app lists tools that run without asking (`AllowedTools`), the question names what it reads without asking, what asks every
+  time, and that the read text goes to the language model chosen in the app. Change question and list in the same release. After an
+  update that changes either, run `setup.sh` of the new release first: it writes the new question, and only then may `<app>-connect` ask.
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
 - Set the keys for connections only with a release of the app that has the commands `--app-token` and `--app-connection`: a restore
@@ -89,6 +96,8 @@ When the scripts come out of the release archive, check it **before** unpacking 
 Before the first run: take a snapshot of the server, run with `--check`, and work inside `tmux` so that a lost connection does not
 matter. A reload of Caddy by setup also takes over changes to the Caddyfile that were made by hand and not loaded yet.
 
+Updating two apps from an older version and connecting them, step by step: `docs/deploy/update-and-connect.md`.
+
 Setup never restarts Caddy, so sites that are served already stay up. When Caddy does not take the new configuration (for example
 because another program holds port 443), it runs as before, the app's site file is put back and setup names who listens.
 `<public-host>` is a name with at least two labels and not below `.localhost`, the apps' own rule.
@@ -99,7 +108,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-install-release <archive.tar.gz> <sha256>  # --check
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer
-<app>-restore <backup.dump.age> --identity <key> [--files]
+<app>-restore <backup.dump.age> --identity <key> [--files | --database-only]
 <app>-restore --finish [--files-checked]         # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
@@ -148,10 +157,68 @@ never connects. Asking waits until no other job of `notes` runs; renewing takes 
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
 
+**Pairing with the house.** One app of a server is the house: it says who may sign in and hands the others their settings. The house
+has `IS_HOUSE=yes`, an app that pairs with it `HOUSE_APP=<APP of the house>` and `PRIVATE_HOSTS=yes`. Set these keys only with a release
+that has the pairing commands (`KcPairingCommandLine`): a restore calls them. Setup of the app adds the house's host to
+`/etc/<app>/same-server-names`, so the service and `<app>-owner` reach the house on this server; set up the house first. The house lets
+this server reach its link routes, for example `SAME_SERVER_PATHS=/api/app-link/exchange /api/app-link/link /api/app-link/sections
+/api/app-link/sign-in/collect /api/app-link/sign-in/status /api/app-link/sign-in/sign-off` (other computers are then refused on them).
+Both apps need a release that has started once. Then, as root, in one line:
+
+```
+home-owner --pair-offer <name of the app> --return-origin https://<host of the app> | notes-owner --link-to-house
+```
+
+The name is the app's own (`AppLink.AppName`), and the app needs `AppLink.ReturnOrigin` (in the server mode the public origin stands
+in). Look at the exit code of both sides (`set -o pipefail`). An AI provider the app holds as its own is not replaced: the command names it, and the
+owner agrees on the card "Settings from another app" in the app.
+
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
-which asks again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
+as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
+run these two only when the installed release says it has them: `pairing` in `RELEASE_COMMANDS` of the `deploy/app.conf` **of the release**
+(a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
+pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
+
+A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 9, which is no
+failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.
+
+The commands of the access between apps follow the same rule with `connections` in the same entry: without
+the line a restore or rollback does not end the access, says so, and names what root runs. A release that has the commands but not the
+line yet (one installed before this change) is ended by hand: `<app>-owner --app-token revoke-all` and `<app>-owner --app-connection
+separate-all`.
+
+From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+**The way back from the house.** `<app>-way-back` takes an app's sign-in back, also when the house is gone: it needs `way-back` in the
+release's `RELEASE_COMMANDS` and `HOUSE_SIGN_IN_SETTING=<name of the Auth:SignInAtHouse setting in the env file>` in `app.conf`. It
+stops the service, runs `--way-back --confirm` (link, owner row with its mark, sessions, MCP tokens and paired devices go; content, AI
+providers and history stay), sets the setting to `false`, starts the service and shows the setup link (on a terminal only; otherwise it names
+`<app>-owner --setup-link`). Each step closes rather than
+opens, and running it again finishes it. Afterwards disconnect the app at the house and run `<app>-connect <other app> --again` where
+needed.
+
+The AI keys inherited from the house stay. If the house was taken over by someone else, replace them at the providers; after a new
+pairing the inherited providers wait on the source card for the owner's consent. Waiting connection codes go; the app's connections to other apps and the apps taking their AI keys from it stay. An app in the local
+mode without `Auth:RequireSetupCode` has its setup open to anyone who reaches the local address until the new password is chosen.
+
+**Emergency links before an older release.** An older release would take the session of an emergency link for a normal one. `--rollback`
+therefore stops the service and runs `--emergency-link revoke-all` with the release that runs now, when it lists `emergency-link` in its
+`RELEASE_COMMANDS`; only exit code 0, 8 (its database has no links yet) or 9 (the app has no sign-in at a house) lets the switch go on.
+List it only in an app that signs in at a house.
+
+**One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
+`deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
+`--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
+exit code). `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
+is run and they say which app needs a newer release. A connection of such a release is not renewed until then and ends with its secret.
+`owner-handover` says that the release has its commands of the
+move of the owner's sign-in to the house; the app builds them, no script here runs them.
+An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
+An app with a key ring is restored with `--files`; `--database-only`
+puts back the database alone and says what may have to be entered anew.
+
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
 When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,
@@ -163,6 +230,17 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
 
 `<app>-owner` stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
 
+## Extensions
+
+- Every new database of the app (first setup, trial restore, restore, way back) gets the extensions of `DB_EXTENSIONS` before a dump is
+  loaded. The dump is loaded as the app's role as always, without the entries that create or comment these extensions.
+- A dump that needs an extension of the list which `DB_EXTENSIONS` does not name is refused, with the key to add. So is a restore on a
+  server without the package; the message names it, and the app keeps running. Other extensions are left as they are: one the role
+  may create itself loads as before, any other fails.
+- After setup added an extension to a database in use, restart the app: it may read the types of the database only when it connects.
+- Taking the key away removes nothing from the database. Setup says so, and backups fail until the key is back.
+- Before the server moves to another major version of PostgreSQL, install the package for the new one and change `APT_PACKAGES`.
+
 ## Going back
 
 - A release that does not get healthy during an upgrade is taken out: the previous one comes back with the database as it was before,
@@ -173,6 +251,8 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
   ```
   runuser -u postgres -- createdb -O <app> -T template0 -E UTF8 <app>_recover
   runuser -u postgres -- psql -c 'REVOKE CONNECT ON DATABASE <app>_recover FROM PUBLIC'
+  # only with DB_EXTENSIONS=vector: add --no-comments to pg_restore below, and first
+  runuser -u postgres -- psql -d <app>_recover -c 'CREATE EXTENSION vector SCHEMA public'
   runuser -u <app> -- pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error \
     --dbname=<app>_recover < /var/backups/kc/<app>/.rollback-XXXXXX/dump
   runuser -u postgres -- psql -c 'BEGIN; ALTER DATABASE <app> RENAME TO <app>_failed_manual; ALTER DATABASE <app>_recover RENAME TO <app>; COMMIT;'
@@ -186,6 +266,22 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
 - Back after a restore: the database as before is `<app>_before_<time>`, the folder `/var/lib/<app>.before-<time>`. Stop the service,
   swap the names (`ALTER DATABASE ... RENAME TO ...` as `postgres`, `mv` for the folder) and start it.
 - The rollback of an upgrade does not undo changes the new release made to files in the data folder.
+- The automatic way back after a failed upgrade turns the database back to the dump taken before it, so what happened while the new
+  release was tried is undone: a sign-out of that time is lost, and an emergency link used then works again until its 10 minutes are
+  over. If that matters, and only when the previous release lists `emergency-link`: `<app>-owner --emergency-link revoke-all`.
+- `--rollback` refuses when the release that runs now cannot end its emergency links. When it never will, root does it by hand, with
+  the service stopped. In an app with the sessions of CogiArt.Common:
+
+  ```
+  systemctl stop <app>
+  runuser -u postgres -- psql -d <app> -v ON_ERROR_STOP=1 -c 'BEGIN;
+    UPDATE owner_session SET revoked_utc = now() WHERE revoked_utc IS NULL AND auth_method = 5;
+    UPDATE emergency_link SET invalidated_utc = now() WHERE invalidated_utc IS NULL; COMMIT;'
+  ```
+
+  An app with sessions of its own keeps them in its own tables: end those of the sessions `emergency_link.session_id` names there.
+  Then delete the word `emergency-link` from `RELEASE_COMMANDS` in `/opt/<app>/current/deploy/app.conf` and run
+  `<app>-install-release --rollback`.
 
 ## A new server
 
@@ -213,6 +309,4 @@ free space kept beyond what a backup or restore needs.
 - Tried on Ubuntu only. The check over IPv6 ran only with an address of the machine's own dummy device, not with a real IPv6 network.
 - An existing Caddyfile is never changed; setup says when it lacks `import /etc/caddy/sites/*.caddy`.
 - Rights on other databases are only reported.
-- PostgreSQL extensions the app's role may not create (for example `vector`) do not work yet: the migration, the nightly backup and
-  every upgrade fail. The way there: name them in a key `DB_EXTENSIONS`, create them as `postgres` in every new database of the app
-  and restore with `pg_restore --no-comments`.
+- PostgreSQL extensions the app's role may not create work only when `DB_EXTENSIONS` knows them; that is `vector` alone.
