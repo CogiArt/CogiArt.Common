@@ -2,22 +2,30 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Shared by the server scripts of deploy/server (README.md): reads an app's configuration file, announces every change before it
-# happens (and only announces it with --check), and holds the database and health steps that the install and the restore share.
+# happens (and only announces it with --check), and holds the lock, database, space and health steps the scripts share. Whatever
+# reads or writes an app's data (dump, restore, queries in its database) runs as the app's user, never as the database superuser:
+# a dump carries the app's own code, which a superuser session would run with every right on every database.
 # Nothing here prints a secret. Sourced, never run.
 # The values set here are used by the scripts that source this file.
 # shellcheck disable=SC2034
 
+# No pathname expansion: lists from the configuration stay what they say.
+set -f
+
 CHECK=0
+FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" BACKUP_EXCLUDE=""
 ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS=""
 
 die() { echo "error: $*" >&2; exit 1; }
-note() { echo "note: $*"; }
+note() { echo "note: $*" || true; }
+# say: a message on the way back; an output that is gone must not stop it.
+say() { echo "$*" >&2 || true; }
 
 # change "<what>": announces a change; false with --check, so the caller skips it.
 change() {
   if ((CHECK)); then echo "would: $1"; return 1; fi
-  echo "change: $1"
+  echo "change: $1" || true
 }
 
 require_root() { [[ $EUID -eq 0 ]] || die "Run as root."; }
@@ -39,13 +47,21 @@ load_config() {
   done < "$file"
 
   [[ "$APP" =~ ^[a-z][a-z0-9_]{1,30}$ ]] || die "APP must be a short lower-case name."
-  case "$APP" in root|postgres|caddy|template0|template1) die "APP must not be $APP." ;; esac
+  case "$APP" in
+    auditus|distill|atrium|cogiart|postgres|root|backup|caddy|template0|template1) die "APP must not be $APP." ;;
+  esac
+  local package
+  for package in $APT_PACKAGES; do
+    [[ "$package" =~ ^[a-z0-9][a-z0-9.+-]*$ && "$package" != *- ]] || die "APT_PACKAGES: '$package' is not a package name."
+  done
   [[ -n "$EXEC" && -n "$ENTRY" && "$HEALTH_PATH" == /* && -n "$ENV_EXAMPLE" ]] || die "EXEC, ENTRY, HEALTH_PATH and ENV_EXAMPLE are required."
   BODY_LIMIT="${BODY_LIMIT:-16MB}" MEMORY_MAX="${MEMORY_MAX:-1G}" RETENTION_DAYS="${RETENTION_DAYS:-14}"
   [[ "$BODY_LIMIT" =~ ^[0-9]+(KB|MB|GB)$ ]] || die "BODY_LIMIT must look like 16MB."
+  [[ "$MEMORY_MAX" =~ ^[0-9]+[KMGT]$ ]] || die "MEMORY_MAX must look like 1G."
   [[ "$RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] || die "RETENTION_DAYS must be a whole number >= 1."
 
   EXEC="${EXEC//@APP@/$APP}"
+  SERVICE_ARGS="${SERVICE_ARGS//@APP@/$APP}"
   BASE="/opt/$APP" RELEASES="/opt/$APP/releases" CURRENT="/opt/$APP/current" DATA="/var/lib/$APP" CONF_DIR="/etc/$APP"
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
@@ -53,29 +69,73 @@ load_config() {
 
 stamp() { date -u +%Y%m%dT%H%M%SZ; }
 
-pg() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq "$@"); }
+# The marker setup leaves before it creates anything: without it, nothing of this name is ours.
+is_set_up() { [[ -f "$CONF_DIR/server.conf" ]] && grep -E "^APP=$APP"$'\r?$' "$CONF_DIR/server.conf" >/dev/null; }
+require_setup() { is_set_up || die "$APP is not set up by these scripts; run setup.sh first."; }
+
+# One job per app at a time: install, backup, restore. A backup started by an install runs under its lock.
+lock_app() { # <seconds to wait>
+  [[ "${KC_LOCK_HELD:-}" != "$APP" ]] || return 0
+  exec 9>"/run/kc-$APP.lock"
+  flock -w "$1" 9 || die "Another install, backup or restore of $APP is running."
+  export KC_LOCK_HELD="$APP"
+}
+
+# Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.
+pg() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d postgres "$@"); }
+# Everything that touches data runs as the app's user (peer sign-in over the local socket).
+as_app() { (cd / && runuser -u "$APP" -- "$@"); }
+app_sql() { as_app psql -h /var/run/postgresql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"; }
+dump_database() { as_app pg_dump -h /var/run/postgresql --format=custom --no-owner --no-privileges --dbname="$APP"; }
+restore_dump() { as_app pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1" < "$2"; }
 
 database_exists() { [[ "$(pg -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
 
+drop_database() { pg -c "DROP DATABASE IF EXISTS \"$1\""; }
+
 # A new, empty database of this app that only its own role can connect to.
 create_database() {
-  pg -c "CREATE DATABASE \"$1\" OWNER \"$APP\" ENCODING 'UTF8' TEMPLATE template0"
-  pg -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC"
+  pg -c "CREATE DATABASE \"$1\" OWNER \"$APP\" ENCODING 'UTF8' TEMPLATE template0" || return 1
+  pg -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC" || { drop_database "$1"; return 1; }
 }
 
-restore_dump() { (cd / && runuser -u postgres -- pg_restore --no-owner --no-privileges --role="$APP" --exit-on-error --dbname="$1") < "$2"; }
+# The steps below check every command themselves: they also run while errors no longer end the script.
 
-# replace_database <dump> <label>: restores into a NEW database and swaps the names; the replaced one is kept as <app>_<label>_<time>.
-replace_database() {
-  local dump="$1" label="$2" now fresh kept
-  now="$(date -u +%Y%m%d%H%M%S)"
-  fresh="${APP}_new_$now" kept="${APP}_${label}_$now"
-  change "restore into the new database $fresh, keep the present one as $kept" || return 0
-  create_database "$fresh"
-  restore_dump "$fresh" "$dump"
-  pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$APP'" >/dev/null
-  pg -c "ALTER DATABASE \"$APP\" RENAME TO \"$kept\""
-  pg -c "ALTER DATABASE \"$fresh\" RENAME TO \"$APP\""
+# prepare_database <dump>: restores into a new database (FRESH_DB) while the present one stays in use; drops it when it fails.
+prepare_database() {
+  FRESH_DB="${APP}_new_$(date -u +%Y%m%d%H%M%S)"
+  create_database "$FRESH_DB" || { FRESH_DB=""; return 1; }
+  restore_dump "$FRESH_DB" "$1" || { drop_database "$FRESH_DB"; FRESH_DB=""; return 1; }
+}
+
+# swap_database <label>: the new database takes the app's name, the present one becomes <app>_<label>_<time>; both or neither.
+swap_database() {
+  KEPT_DB="${APP}_$1_$(date -u +%Y%m%d%H%M%S)"
+  pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$APP'" >/dev/null || return 1
+  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$KEPT_DB\"; ALTER DATABASE \"$FRESH_DB\" RENAME TO \"$APP\"; COMMIT;"
+}
+
+unswap_database() {
+  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$FRESH_DB\"; ALTER DATABASE \"$KEPT_DB\" RENAME TO \"$APP\"; COMMIT;"
+}
+
+free_kb() { df -Pk "$1" | awk 'NR==2{print $4}'; }
+
+# Room for the dump, the second database and the encrypted copies, asked before anything is stopped.
+require_space() {
+  local database data reserve="${KC_SPACE_RESERVE_KB:-102400}"
+  database=$(($(pg -c "SELECT pg_database_size('$APP')") / 1024))
+  data="$(du -sk "$DATA" | cut -f1)"
+  (($(free_kb "$BACKUPS") > 3 * database + 2 * data + reserve)) || die "Not enough free space for $BACKUPS."
+  (($(free_kb "$(pg -c 'SHOW data_directory')") > 2 * database + reserve)) || die "Not enough free space for PostgreSQL."
+}
+
+report_leftovers() {
+  local kept dumps
+  kept="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_(failed|before)_[0-9]{14}$'")"
+  [[ -z "$kept" ]] || note "databases kept from earlier restores (delete by hand when not needed): $kept"
+  dumps="$(find "$BACKUPS" -maxdepth 1 -type d \( -name '.rollback-*' -o -name '.restore-*' \))"
+  [[ -z "$dumps" ]] || note "folders with unencrypted dumps left behind: ${dumps//$'\n'/ }"
 }
 
 public_host() { cat "$CONF_DIR/host"; }

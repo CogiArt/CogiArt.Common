@@ -4,9 +4,9 @@ name: Server deploy scripts
 on:
   push:
     branches: [main, feat/server-deploy]
-    paths: ['deploy/server/**']
+    paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
   pull_request:
-    paths: ['deploy/server/**']
+    paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
   workflow_dispatch:
 
 permissions:

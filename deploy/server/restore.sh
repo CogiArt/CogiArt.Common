@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Restores one backup of an app. Nothing is overwritten: the dump goes into a NEW database that takes the app's name, the present
-# one is kept beside it; with --files the data folder is replaced the same way and the present one kept as <folder>.before-<time>.
-# The private backup key is needed and is never copied.
+# Restores one backup of an app. Nothing is overwritten. First everything is prepared while the app keeps running: the dump goes
+# into a NEW database and, with --files, the files into a new folder. Then the service stops and both take the place of the present
+# ones, which are kept (<app>_before_<time>, <folder>.before-<time>). When that fails half way it is undone; a database and files
+# that do not belong together are never started. The private backup key is needed and is never copied.
 #
 # Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check]
 
@@ -26,36 +27,70 @@ while (($#)); do
 done
 require_root
 load_config "$config"
-[[ -f "$dump" && "$dump" == *.dump.age ]] || die "Name a .dump.age backup."
+require_setup
+[[ -f "$dump" && "$(basename "$dump")" == "$APP"-*.dump.age ]] || die "Name a $APP-....dump.age backup."
 [[ -f "$identity" ]] || die "Name the private backup key with --identity."
 prefix="${dump%.dump.age}"
 checksums="$prefix.sha256"
 [[ -f "$checksums" ]] || die "The checksum file $checksums is missing."
 (cd "$(dirname "$dump")" && sha256sum --check --quiet "$(basename "$checksums")") || die "The backup does not match its checksum."
 change "restore $(basename "$dump") for $APP" || exit 0
+lock_app 0
 
 install -d -m 0700 "$BACKUPS"
+require_space
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
-trap 'rm -rf -- "$work"; systemctl start "$UNIT" 2>/dev/null || true' EXIT
+stopped=0 swapped=0 consistent=1 new_data=""
+
+finish() {
+  local status=$?
+  trap - EXIT
+  set +e
+  trap '' HUP INT TERM PIPE
+  ((swapped)) || [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
+  [[ -z "$new_data" || ! -d "$new_data" ]] || rm -rf -- "$new_data"
+  rm -rf -- "$work"
+  if ((!consistent)); then
+    say "Database and files do not belong together: $UNIT stays stopped."
+  elif ((stopped)) && [[ -e "$CURRENT" ]]; then
+    systemctl start "$UNIT"
+  fi
+  report_leftovers
+  exit "$status"
+}
+trap finish EXIT
+
 age --decrypt --identity "$identity" --output "$work/dump" "$dump"
+prepare_database "$work/dump" || die "The dump could not be restored; nothing was changed."
+now="$(stamp)"
 if ((with_files)); then
   age --decrypt --identity "$identity" --output "$work/files.tar.gz" "$prefix.files.tar.gz.age"
+  new_data="$DATA.new-$now"
+  install -d -o "$APP" -g "$APP" -m 0700 "$new_data"
+  tar -C "$new_data" -xzf "$work/files.tar.gz" --no-same-owner
+  chown -R "$APP:$APP" "$new_data"
 fi
 
+trap '' HUP PIPE
 change "stop $UNIT"
+stopped=1
 systemctl stop "$UNIT"
-replace_database "$work/dump" before
+change "the restored database takes the name $APP"
+swap_database before || die "The databases could not be renamed; nothing was changed."
+swapped=1
 if ((with_files)); then
-  now="$(stamp)"
-  install -d -o "$APP" -g "$APP" -m 0700 "$DATA.new-$now"
-  tar -C "$DATA.new-$now" -xzf "$work/files.tar.gz" --no-same-owner
-  chown -R "$APP:$APP" "$DATA.new-$now"
   change "replace $DATA, keep the present folder as $DATA.before-$now"
-  mv -T "$DATA" "$DATA.before-$now"
-  mv -T "$DATA.new-$now" "$DATA"
+  moved=0
+  if mv -T "$DATA" "$DATA.before-$now"; then
+    if mv -T "$new_data" "$DATA"; then moved=1; else mv -T "$DATA.before-$now" "$DATA" || consistent=0; fi
+  fi
+  if ((!moved)); then
+    if unswap_database; then swapped=0; else consistent=0; fi
+    die "The data folder could not be replaced."
+  fi
 fi
 if [[ -e "$CURRENT" ]]; then
   systemctl start "$UNIT"
-  healthy || die "Restored, but the app does not get healthy; see journalctl -u $UNIT."
+  healthy || die "Restored, but the app does not get healthy; see journalctl -u $UNIT. The database as before is $KEPT_DB."
 fi
-echo "Restored."
+echo "Restored. The database as before is $KEPT_DB."
