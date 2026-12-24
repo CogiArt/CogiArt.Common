@@ -32,7 +32,12 @@ public interface IOwnerSessionRepository
     /// </summary>
     Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc);
 
-    /// <summary>Revokes one active session.</summary>
+    /// <summary>
+    /// Revokes one active session and deletes the waiting link codes of a source under the lock of the owner row; connected apps and the
+    /// credential version stay. The session ends first and by itself: when the codes cannot be deleted, it has ended all the same, the
+    /// problem is logged and a code is left to its own end. In a transaction of the caller both belong to that transaction.
+    /// </summary>
+    /// <returns>True when the session was active</returns>
     Task<bool> RevokeAsync(Guid id, DateTime revokedUtc);
 
     /// <summary>

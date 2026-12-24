@@ -52,6 +52,12 @@ public static class AuthTables
     public const string OwnerCredentialVersionLockSql = "SELECT credential_version AS \"Value\" FROM owner_account WHERE id = {0} FOR UPDATE";
 
     /// <summary>
+    /// How long a step inside a transaction waits for a lock before it gives up, for a step that must not hang on it. The steps that hold
+    /// the owner row take milliseconds.
+    /// </summary>
+    public const string ShortLockWaitSql = "SET LOCAL lock_timeout = '3s'";
+
+    /// <summary>
     /// Drawn per row, from 2 to 2^48 + 1: a number read from one owner row fits no other one, and there is room for every raise.
     /// </summary>
     public const string OwnerCredentialVersionDefault = "(floor(random() * 281474976710656))::bigint + 2";

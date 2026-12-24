@@ -1953,8 +1953,9 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   by a new password, setting up or removing the authenticator, new recovery codes and signing out everywhere (not by a rehash). A
   sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
   recovery codes also needs its own session to be active. Raising it also deletes every waiting link code of a source, one offered by root
-  included; connected apps stay. A link code is stored only while its session and the number hold (401 when the session ended, 409
-  with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
+  included; connected apps stay. Ending a single session (signing out, a sign-off from a linked app) deletes the waiting
+  codes too, without raising the number; a sign-in that replaces or pushes out a session leaves them. A link code is stored only while its session and
+  the number hold (401 when the session ended, 409 with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).

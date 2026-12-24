@@ -22,13 +22,16 @@ public static class AppLinkLifecycle
     /// <param name="nowUtc">The time of the sign-in</param>
     internal static Task OwnerSignedInAsync(DbContext context, DateTime nowUtc) => EmergencyLinkLifecycle.EndAllAsync(context, nowUtc);
 
+    /// <summary>Whether the app's model has the table of the connected apps; without it no code can wait.</summary>
+    internal static bool IsSource(DbContext context) => context.Model.FindEntityType(typeof(AppLinkClient)) is not null;
+
     /// <summary>
     /// Deletes every waiting link code, also one offered by root; connected apps stay. Does nothing in an app that is no source.
     /// </summary>
     /// <param name="context">The app's database context, inside a transaction that holds the lock of the owner row</param>
     internal static async Task EndWaitingCodesAsync(DbContext context)
     {
-        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
+        if (IsSource(context))
         {
             await context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Waiting)
                 .ExecuteDeleteAsync(CancellationToken.None);
@@ -87,7 +90,7 @@ public static class AppLinkLifecycle
         }
 
         await EndWaitingCodesAsync(context);
-        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
+        if (IsSource(context))
         {
             await context.Set<AppLinkClient>()
                 .Where(client => client.State == AppLinkClientState.Active)
