@@ -99,6 +99,7 @@
   "mcp-client.delete-title": "Supprimer la connexion ?",
   "mcp-client.deleted": "Connexion supprimée.",
   "mcp-client.empty": "Aucune app n’est encore connectée.",
+  "mcp-client.error.access-data-moved": "Vos données d’accès viennent d’être modifiées. Veuillez réessayer.",
   "mcp-client.error.base-url": "L’adresse n’est pas acceptée. Utilisez http uniquement pour une adresse sur l’ordinateur où tourne {{appName}}, https uniquement pour un hôte que {{appName}} autorise, et pas l’adresse de {{appName}} lui-même.",
   "mcp-client.error.base-url-server": "L’adresse n’est pas acceptée. Sur un serveur, elle doit commencer par https, mener à un hôte que {{appName}} autorise et ne pas être l’adresse de {{appName}} lui-même.",
   "mcp-client.error.fresh-sign-in": "Confirmez d’abord encore une fois que c’est bien vous (reconnectez-vous), puis réessayez.",

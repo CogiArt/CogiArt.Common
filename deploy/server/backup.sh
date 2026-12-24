@@ -32,11 +32,16 @@ recipient="$CONF_DIR/backup-recipient.txt"
 [[ -s "$recipient" ]] || die "The recipient file $recipient is missing or empty."
 # A restore that is not finished may have left database and files apart: such a state is no backup, and no good one is deleted for it.
 # The release switch (--keep-plain) still takes its dump, to go back to what was there.
-[[ -n "$keep_plain" || ! -e "$CLOSED_MARK" ]] \
-  || die "A restore of $APP is unfinished; no backup was made and none was deleted. First: $APP-restore --finish"
+require_whole() {
+  [[ -n "$keep_plain" || ! -e "$CLOSED_MARK" ]] \
+    || die "A restore of $APP is unfinished; no backup was made and none was deleted. First: $APP-restore --finish"
+}
+require_whole
 change "back up the database $APP and $DATA into $BACKUPS, delete this app's backups older than $RETENTION_DAYS days" || exit 0
 
 lock_app 3600
+# A restore may have run while this waited.
+require_whole
 install -d -m 0700 "$BACKUPS"
 require_space
 now="$(stamp)"

@@ -11,13 +11,13 @@
  * @param body - The error body the HttpClient gave, of unknown shape
  */
 import { errorKeyFor, hasProblemDetailsKey, HttpStatus } from '../../core';
+import { accessDataMoved } from '../../core/access-data-moved.helper';
 import { McpErrorKeys } from './mcp-error-keys.constants';
 import { McpWriteResult } from './mcp-write-result.interface';
 
 const LABEL_FIELD = 'Label';
 const SCOPE_FIELD = 'Scope';
 const CONFIRMATION_FIELD = 'Confirmation';
-const ACCESS_DATA_MOVED_CODE = 'access-data-moved';
 
 const STATUS_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.CONFLICT]: McpErrorKeys.TOO_MANY,
@@ -40,7 +40,6 @@ export function mcpWriteFailure(status: number, body: unknown): McpWriteResult {
     if (labelErrorKey !== null || scopeErrorKey !== null) return { ...MCP_WRITE_OK, labelErrorKey, scopeErrorKey };
     if (hasProblemDetailsKey(body, CONFIRMATION_FIELD)) return { ...MCP_WRITE_OK, errorKey: McpErrorKeys.CONFIRMATION };
   }
-  const code = (body as { readonly code?: unknown } | null | undefined)?.code;
-  if (status === HttpStatus.CONFLICT && code === ACCESS_DATA_MOVED_CODE) return { ...MCP_WRITE_OK, errorKey: errorKeyFor(status, {}) };
+  if (accessDataMoved(status, body)) return { ...MCP_WRITE_OK, errorKey: errorKeyFor(status, {}) };
   return { ...MCP_WRITE_OK, errorKey: errorKeyFor(status, STATUS_KEYS) };
 }

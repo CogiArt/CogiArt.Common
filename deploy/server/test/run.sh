@@ -487,6 +487,7 @@ grep -q 'Failed for kcalpha: issued' "$out/finish.log" || fail "the restore fail
 stays_closed "after a failed finish"
 env_drop kcalpha Test__Fail
 finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished"; }
+grep -q 'has to be made anew' "$out/finish.log" || fail "--finish does not say that connections and pairings are made anew"
 expect "$(web kcalpha /health)" 200 "the app after the finish"
 expect "$(issued)" revoked "the access after the finish"
 no_marks "after the finish"
@@ -687,6 +688,23 @@ not_begun "after the dry run"
 step "an interrupted move leaves no command of the house running"
 interrupt_at owner-import-check kcbeta-move-sign-in
 not_begun "after an interrupted move"
+
+step "an import whose caller dies is ended before the app opens again"
+rm -f /var/lib/kcalpha/hanging
+env_line kcalpha Test__Hang=owner-import
+kcbeta-move-sign-in > "$out/orphan.log" 2>&1 &
+job=$!
+for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
+[[ -s /var/lib/kcalpha/hanging ]] || { cat "$out/orphan.log" >&2; fail "the import was not reached"; }
+env_drop kcalpha Test__Hang
+# The waiting systemd-run alone; the unit of the import goes on.
+caller="$(pgrep -P "$job" -f -- '--owner-import$')" || fail "no waiting systemd-run of the import"
+kill -KILL "$caller"
+! wait "$job" || fail "a move whose import lost its caller was reported as done"
+orphan="$(cat /var/lib/kcalpha/hanging)"
+[[ "$(systemctl show -p ActiveState --value "$orphan")" =~ ^(inactive|failed)$ ]] || gap "the import goes on after the app is open again"
+systemctl stop "$orphan" 2>/dev/null || true
+not_begun "after an import that lost its caller"
 
 step "the move refuses before it begins"
 for side in kcbeta kcalpha; do
@@ -1014,6 +1032,7 @@ rm -f /etc/kcalpha/not-ended
 env_line kcalpha House__SignIn=true
 interrupt_at way-back kcalpha-way-back --confirm
 ! systemctl is-active --quiet kcalpha.service || gap "the service runs after an interrupted way back"
+grep -q 'run kcalpha-way-back again' "$out/interrupt.log" || gap "an interrupted way back does not say how to go on"
 env_drop kcalpha House__SignIn
 systemctl start kcalpha
 healthy_alpha || fail "the app after an interrupted way back"
@@ -1072,6 +1091,52 @@ sleep 1
 restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with a unit that was not reloaded"; }
 expect "$(systemctl show -p NeedDaemonReload --value kcalpha.service)" no "the unit after the restore"
 healthy_alpha || fail "the app after that restore"
+
+step "a rename that failed leaves the mark: the server may still finish it"
+mv "$psql_tool" "$out/psql.link"
+printf '#!/bin/sh\ncase "$*" in *"RENAME TO"*) exit 1 ;; esac\nexec %s "$@"\n' "$real_psql" > "$psql_tool"
+chmod 0755 "$psql_tool"
+! restore_alpha || fail "a restore without a rename was reported as done"
+answers_again
+[[ -e /etc/kcalpha/restore-unfinished ]] || gap "no mark after a rename that failed"
+! systemctl is-active --quiet kcalpha.service || gap "the service runs after a rename that failed"
+[[ ! -e /etc/kcalpha/restore-unfinished ]] || finish_alpha || { cat "$out/finish.log" >&2; fail "the finish after a failed rename"; }
+healthy_alpha || fail "the app after a failed rename"
+
+step "a way back of a release that is killed right after the switch leaves the mark"
+installed="$(readlink -f /opt/kcalpha/current)"
+release kcalpha killed "$v2" BROKEN
+mkdir "$out/killback"
+printf '#!/bin/sh\n%s "$@"; status=$?\n[ "$3" != /opt/kcalpha/current ] || [ "$(readlink /opt/kcalpha/current)" != %s ] || kill -9 "$PPID"\nexit $status\n' \
+  "$(command -v mv)" "$installed" > "$out/killback/mv"
+chmod 0755 "$out/killback/mv"
+PATH="$out/killback:$PATH" ship kcalpha killed > "$out/killback.log" 2>&1 && fail "a broken release was installed"
+expect "$(readlink -f /opt/kcalpha/current)" "$installed" "the release after the killed way back"
+[[ -e /etc/kcalpha/restore-unfinished ]] || gap "no mark when the way back is killed after the switch"
+if [[ -e /etc/kcalpha/restore-unfinished ]]; then
+  ! finish_alpha || gap "--finish starts the app after a killed way back without a look"
+  grep -q "Release before the install: $(basename "$installed")\." "$out/finish.log" || gap "--finish does not name the release before"
+  grep -q '/\.rollback-[^ ]*/dump' "$out/finish.log" || gap "--finish does not name the dump"
+  grep -q 'put the dump back' "$out/finish.log" || gap "--finish does not say that the dump goes back"
+  ! grep -q 'restore with files' "$out/finish.log" || gap "--finish speaks of a restore with files"
+  finish_alpha --files-checked || { cat "$out/finish.log" >&2; fail "the finish after the killed way back"; }
+else
+  systemctl start kcalpha
+fi
+healthy_alpha || fail "the app after the killed way back"
+rm -rf /var/backups/kc/kcalpha/.rollback-* /opt/kcalpha/releases/kcalpha-killed
+
+step "a backup that waited for the lock looks at the mark again"
+flock /run/kc/kcalpha.lock sleep 8 &
+holder=$!
+sleep 1
+kcalpha-backup nightly > "$out/waiting-backup.log" 2>&1 &
+job=$!
+sleep 3
+echo " issued" > /etc/kcalpha/restore-unfinished
+wait "$holder"
+! wait "$job" || gap "a backup that waited runs while a restore is unfinished"
+rm -f /etc/kcalpha/restore-unfinished
 
 step "no backup counts while a restore is unfinished"
 echo " issued" > /etc/kcalpha/restore-unfinished

@@ -8,6 +8,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `MapCogiArtCommonOwnerNotices` and `<kc-owner-notices />` keep the notices of `IOwnerSecurityNotices` in a table and show them until the
   owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
   `IOwnerSecurityNotices` leaves it off and changes nothing; with both the start fails.
+- **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
+  `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
+  latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.
 - **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
   five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
   other way round. Nothing to do for apps.
@@ -16,6 +19,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `POST api/mcp/tokens`, `POST api/mcp-client/connections`, `PUT` of a connection's address or token and `POST api/app-link/source` now
   check the session and the credential number again in the transaction that stores: 401 when the session ended meanwhile, 409 with
   `code: "access-data-moved"` when only the number moved. A source whose code was used up by a refused link is told, as well as it can be.
+  If the source does not confirm that, a warning with the id of the link is logged. Giving a connected app the sign-in right
+  (`PUT api/app-link/clients/{id}/sign-in`) follows the same check and answers. The card of the tool connections has its own text for that
+  code. With the Auth area on, `MapCogiArtCommonMcp` and `MapCogiArtCommonAppLinkLinked` with another scheme than `Auth.SchemeName` now
+  log a warning at start, as the source already does.
   Signing out keeps what is already stored, as before. **An app with sessions of its own has to close this window itself**, and an app
   that implements `IMcpTokenRepository` or `IMcpClientRepository` itself has to join the open transaction of its database context when it
   adds a row. No migration.

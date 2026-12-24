@@ -60,7 +60,8 @@ public static class McpEndpoints
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
             service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
         var auth = endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth;
-        var librarySessions = OwnerSessionHold.AppliesTo(auth, ownerScheme);
+        var librarySessions = OwnerSessionHold.AppliesToOrWarn(
+            endpoints.ServiceProvider, auth, ownerScheme, typeof(McpEndpoints), "the MCP token routes");
         var create = endpoints.MapPost(
             McpRoutes.Tokens,
             (HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>

@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,9 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Source;
 
 /// <summary>
 /// Maps the owner's routes of the sign-in right of one connected app (<see cref="SignInRoutes.Right"/>): read it, give it (PUT, needs
-/// a fresh sign-in) and take it away (DELETE, without one). All need an unrestricted owner session to change anything.
+/// a fresh sign-in) and take it away (DELETE, without one). All need an unrestricted owner session to change anything. With the
+/// library's own sessions the right is given only while the session holds: 401 when it ended meanwhile, 409 with a <c>code</c> when
+/// only the owner's sign-in changed; an app with sessions of its own closes that window itself.
 /// </summary>
 public static class SignInRightEndpoints
 {
@@ -35,8 +38,11 @@ public static class SignInRightEndpoints
         Owner(
             endpoints.MapGet(SignInRoutes.Right, FindAsync).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read,
             configure);
-        var give = endpoints.MapPut(SignInRoutes.Right, (Guid clientId, SignInRightService service, CancellationToken cancellationToken) =>
-            SetAsync(service, clientId, true, cancellationToken));
+        var librarySessions = OwnerSessionHold.AppliesTo(options.Auth, ownerScheme);
+        var give = endpoints.MapPut(
+            SignInRoutes.Right,
+            (HttpContext http, Guid clientId, SignInRightService service, CancellationToken cancellationToken) =>
+                GiveAsync(http, service, clientId, librarySessions, cancellationToken));
         Owner(give, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(give, freshSignIn);
         Owner(
@@ -63,6 +69,23 @@ public static class SignInRightEndpoints
 
     private static async Task<IResult> FindAsync(Guid clientId, SignInRightService service, CancellationToken cancellationToken) =>
         await service.FindAsync(clientId, cancellationToken) is { } answer ? Results.Ok(answer) : Results.NotFound();
+
+    private static async Task<IResult> GiveAsync(
+        HttpContext http, SignInRightService service, Guid clientId, bool librarySessions, CancellationToken cancellationToken)
+    {
+        if (!librarySessions)
+        {
+            return await SetAsync(service, clientId, true, cancellationToken);
+        }
+
+        if (await OwnerSessionHold.ReadAsync(http, cancellationToken) is not { } session)
+        {
+            return Results.Unauthorized();
+        }
+
+        return await session.StoreResultAsync(() => SetAsync(service, clientId, true, cancellationToken))
+            ?? await session.ChangedAsync(cancellationToken);
+    }
 
     private static async Task<IResult> SetAsync(
         SignInRightService service, Guid clientId, bool allowed, CancellationToken cancellationToken) =>

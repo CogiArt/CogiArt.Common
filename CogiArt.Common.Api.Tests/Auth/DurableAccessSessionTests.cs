@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using CogiArt.Common.Api.Auth;
@@ -41,7 +40,6 @@ public sealed class DurableAccessSessionTests
     private const string OtherAddress = "http://127.0.0.1:5999/mcp";
     private const string FirstSecret = "first_token_long_1234";
     private const string OtherSecret = "other_token_long_5678";
-    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
 
     private ManualTimeProvider _time = null!;
     private AuthTestHost _host = null!;
@@ -112,7 +110,7 @@ public sealed class DurableAccessSessionTests
             {
                 await CreateInScopeAsync(access, services);
                 resetting = ResetOwnerAsync();
-                await WaitForWaiterAsync(resetting);
+                await OwnerRowLock.WaitForWaiterAsync(resetting);
                 resetting.IsCompleted.ShouldBeFalse();
             });
             stored.ShouldBeTrue();
@@ -126,7 +124,7 @@ public sealed class DurableAccessSessionTests
     [Test]
     public async Task It_waits_for_a_sign_out_under_way_and_is_not_stored_after_it([Values] DurableAccess access)
     {
-        using var created = await SendWhileLockedAsync(() => CreateAsync(access), SignOutEverywhereAsync);
+        using var created = await OwnerRowLock.SendWhileHeldAsync(() => CreateAsync(access), SignOutEverywhereAsync);
 
         (await CountAsync(access)).ShouldBe(0);
         created.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -135,7 +133,7 @@ public sealed class DurableAccessSessionTests
     [Test]
     public async Task Only_a_moved_number_answers_that_the_access_data_moved_and_the_next_try_works([Values] DurableAccess access)
     {
-        using var refused = await SendWhileLockedAsync(() => CreateAsync(access), OwnerCredentials.RaiseAsync);
+        using var refused = await OwnerRowLock.SendWhileHeldAsync(() => CreateAsync(access), OwnerCredentials.RaiseAsync);
 
         (await CountAsync(access)).ShouldBe(0);
         await ShouldSayMovedAsync(refused);
@@ -174,7 +172,7 @@ public sealed class DurableAccessSessionTests
     {
         var before = await ConnectAsync();
 
-        using var changed = await SendWhileLockedAsync(() => ChangeAsync(before.Id, withAddress), SignOutEverywhereAsync);
+        using var changed = await OwnerRowLock.SendWhileHeldAsync(() => ChangeAsync(before.Id, withAddress), SignOutEverywhereAsync);
 
         ShouldBeUnchanged(await ConnectionAsync(), before);
         changed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -185,7 +183,7 @@ public sealed class DurableAccessSessionTests
     {
         var before = await ConnectAsync();
 
-        using var refused = await SendWhileLockedAsync(() => ChangeAsync(before.Id, withAddress), OwnerCredentials.RaiseAsync);
+        using var refused = await OwnerRowLock.SendWhileHeldAsync(() => ChangeAsync(before.Id, withAddress), OwnerCredentials.RaiseAsync);
 
         ShouldBeUnchanged(await ConnectionAsync(), before);
         await ShouldSayMovedAsync(refused);
@@ -242,19 +240,6 @@ public sealed class DurableAccessSessionTests
         ? _host.SendAsync(HttpMethod.Put, $"{ConnectionsPath}/{id}/endpoint", new { baseUrl = OtherAddress, token = OtherSecret }, _cookie)
         : _host.SendAsync(HttpMethod.Put, $"{ConnectionsPath}/{id}/token", new { token = OtherSecret }, _cookie);
 
-    /// <summary>Sends the request while another transaction holds the owner row, which then makes its change and commits.</summary>
-    private static async Task<HttpResponseMessage> SendWhileLockedAsync(Func<Task<HttpResponseMessage>> send, Func<AuthTestDbContext, Task> change)
-    {
-        await using var context = TestDatabase.CreateAuthContext();
-        await using var transaction = await context.Database.BeginTransactionAsync();
-        await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, 1).ToListAsync();
-        var sending = send();
-        await WaitForWaiterAsync(sending);
-        await change(context);
-        await transaction.CommitAsync();
-        return await sending;
-    }
-
     private Task SignOutEverywhereAsync(AuthTestDbContext context) =>
         new OwnerSessionRepository<AuthTestDbContext>(context).RevokeOthersAsync(null, _time.GetUtcNow().UtcDateTime);
 
@@ -301,20 +286,5 @@ public sealed class DurableAccessSessionTests
     {
         await using var context = TestDatabase.CreateAuthContext();
         return await context.Set<OwnerAccount>().Select(owner => owner.CredentialVersion).SingleAsync();
-    }
-
-    /// <summary>Returns when something waits for a lock, or when <paramref name="running"/> ended without waiting.</summary>
-    private static async Task WaitForWaiterAsync(Task running)
-    {
-        await using var context = TestDatabase.CreateAuthContext();
-        var watch = Stopwatch.StartNew();
-        while (!running.IsCompleted
-               && await context.Database.SqlQueryRaw<int>(
-                       "SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                   .SingleAsync() == 0)
-        {
-            watch.Elapsed.ShouldBeLessThan(WaitLimit, "Nothing waits for the owner row.");
-            await Task.Delay(20);
-        }
     }
 }

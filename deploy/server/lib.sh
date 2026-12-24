@@ -223,7 +223,8 @@ wait_free() { # <seconds to wait> <app>
 # After a restore. Two marks in /etc/<app>, written by root as a whole:
 #   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
 #                         apps), stored (what it holds from them), disconnect (every app paired with it, a house), forget (that root
-#                         attested its own link to the house), mixed (database and files may not belong together).
+#                         attested its own link to the house), mixed (database and files may not belong together), release
+#                         (a way back of a release did not end: database and installed release may not fit together).
 #   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
 #                         after the first start, and nothing is connected or renewed before.
 mark() { # <file> <what is to do>
@@ -333,6 +334,10 @@ settle_restore() {
   parts="$(cat "$CLOSED_MARK")" || return 1
   if [[ " $parts " == *" mixed "* ]]; then
     say "Database and files of $APP may not belong together; $APP-restore --finish says what to look at."
+    return 1
+  fi
+  if [[ " $parts " == *" release "* ]]; then
+    say "Database and installed release of $APP may not fit together; $APP-restore --finish says what to look at."
     return 1
   fi
   end_connections "$parts"

@@ -99,6 +99,7 @@
   "mcp-client.delete-title": "Delete the connection?",
   "mcp-client.deleted": "Connection deleted.",
   "mcp-client.empty": "No app is connected yet.",
+  "mcp-client.error.access-data-moved": "Your access data just changed. Please try again.",
   "mcp-client.error.base-url": "The address is not accepted. Use http only for an address on the computer running {{appName}}, https only for a host {{appName}} allows, and not the address of {{appName}} itself.",
   "mcp-client.error.base-url-server": "The address is not accepted. On a server it must start with https, lead to a host {{appName}} allows, and not be the address of {{appName}} itself.",
   "mcp-client.error.fresh-sign-in": "First confirm once more that it is you (sign in again), then try again.",

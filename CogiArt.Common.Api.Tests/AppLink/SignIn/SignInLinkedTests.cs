@@ -889,6 +889,29 @@ public sealed class SignInLinkedTests
         (await StateOfNewClientAsync()).ShouldBe(AppLinkClientState.Revoked);
     }
 
+    [Test]
+    public async Task A_refused_link_the_source_could_not_be_told_about_is_logged_with_its_id_only()
+    {
+        var code = await OwnerCodeWithoutLinkAsync();
+        DuringTheExchange(() => WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<IOwnerReset>().ResetAsync(_time.GetUtcNow().UtcDateTime)).ShouldBeTrue()));
+        var exchange = _wire.Before!;
+        _wire.Before = request => request.Method == HttpMethod.Delete
+            ? throw new HttpRequestException("The source is away.")
+            : exchange(request);
+
+        using var connected = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code }, _ownCookie);
+
+        connected.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await StateOfNewClientAsync()).ShouldNotBe(AppLinkClientState.Revoked);
+        var linkId = Guid.Empty;
+        await WithSourceAsync(async context =>
+            linkId = await context.Set<AppLinkClient>().Where(client => client.Id != _link.Id).Select(client => client.Id).SingleAsync());
+        _logs.Entries.Where(entry => entry.Category == typeof(AppLinkLinkedService).FullName && entry.Template.Contains("did not confirm"))
+            .ShouldHaveSingleItem().Message
+            .ShouldBe($"The refused link {linkId} was not stored, and the source did not confirm its sign-off; it may still list this app");
+    }
+
     private async Task<string> OwnerCodeWithoutLinkAsync()
     {
         await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteDeleteAsync());

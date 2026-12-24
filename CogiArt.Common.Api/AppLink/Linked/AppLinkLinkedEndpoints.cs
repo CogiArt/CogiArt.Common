@@ -61,7 +61,8 @@ public static class AppLinkLinkedEndpoints
             routes.MapGet(AppLinkRoutes.SourcePicture, PictureAsync).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
-        var librarySessions = OwnerSessionHold.AppliesTo(options.Auth, ownerScheme);
+        var librarySessions = OwnerSessionHold.AppliesToOrWarn(
+            routes.ServiceProvider, options.Auth, ownerScheme, typeof(AppLinkLinkedEndpoints), "the linked app's link routes");
         var connect = routes.MapPost(
             AppLinkRoutes.Source,
             (HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>

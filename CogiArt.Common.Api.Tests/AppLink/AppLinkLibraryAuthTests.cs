@@ -7,14 +7,11 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
-using CogiArt.Common.Api.Tests.Mcp;
-using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Shouldly;
 
@@ -73,41 +70,6 @@ public class AppLinkLibraryAuthTests
         _ = app.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
         scope.ServiceProvider.GetRequiredService<ISharedAiProviderReader>().ShouldBeOfType<LlmSharedAiProviderReader>();
         scope.ServiceProvider.GetRequiredService<IAppLinkEvents>().ShouldBeOfType<SignInLogAppLinkEvents>();
-    }
-
-    [Test]
-    public void The_source_warns_when_its_routes_are_pinned_to_another_scheme_than_the_library_sessions()
-    {
-        MapSourceAndReadWarnings(TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy))
-            .ShouldBe([KcAppLinkOptions.OtherOwnerSchemeMessage]);
-    }
-
-    [Test]
-    public void The_source_does_not_warn_with_the_scheme_of_the_library_sessions()
-    {
-        MapSourceAndReadWarnings(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth).ShouldBeEmpty();
-    }
-
-    private static List<string> MapSourceAndReadWarnings(string ownerScheme, KcAppLinkFreshSignIn freshSignIn)
-    {
-        var logs = new LogCapture();
-        using var app = Build(
-            options =>
-            {
-                options.AppLink.SourceEnabled = true;
-                AppLinkSourceHost.Valid(options.AppLink);
-            },
-            services =>
-            {
-                services.AddSingleton<ISharedAiProviderReader>(new FakeSharedProviders());
-                services.AddSingleton<IAppLinkEvents>(new FakeAppLinkEvents());
-                services.AddSingleton<ILoggerProvider>(new CapturingLoggerProvider(logs));
-                services.AddAppLinkTestSignIn();
-            });
-
-        app.MapCogiArtCommonAppLinkSource(ownerScheme, freshSignIn, (_, _) => { });
-
-        return logs.Entries.Where(entry => entry.Category == typeof(AppLinkSourceEndpoints).FullName).Select(entry => entry.Message).ToList();
     }
 
     private static void ShouldBeProtected(WebApplication app, string[] fresh)
