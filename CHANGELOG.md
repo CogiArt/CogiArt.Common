@@ -11,6 +11,17 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `IAppLinkClientRepository` itself: `RevokeAllAsync` is new (and for `IAppLinkLinkedStore`: `KnowsAttestationAsync`). A pairing ends
   the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
   in the server mode a return origin is https. `app_link_source.link_id` is now a concurrency token (no migration).
+- **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or
+  `{request, askingOrigin}`, exactly one of the two; `askingOrigin` must equal the return origin stored with the link. Otherwise
+  `refused`, now with a `reason` (`update-shell`, `no-return-origin`, `wrong-app`, `not-allowed`). Links made before the pairing have no
+  return origin and get no yes until the app is paired. `approve` also answers `returnAddress` and, for an emergency sign-in,
+  `restricted`. `start` answers `housePage` and the new reason `link-ended` (before: `not-linked`); a 409 of `finish` carries a
+  `reason` (`unreachable`, `link-ended`, `start-again`) and after `unreachable` the same finish can be sent again; `source` also
+  answers `returnOrigin`. The attempt cookie is named `kc_signin_<link id>_<attempt id>`; attempts open during the update start again.
+  `finish` checks the link also when a session exists. **Raise server and pages together:** an older page sends no asking side. In
+  code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
+  signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
+  hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address

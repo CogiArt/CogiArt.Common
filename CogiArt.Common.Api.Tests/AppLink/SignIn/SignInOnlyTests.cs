@@ -122,6 +122,38 @@ public sealed class SignInOnlyTests
     }
 
     [Test]
+    public async Task An_app_that_cannot_hold_an_emergency_sign_in_opens_nothing_with_it()
+    {
+        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = true, StartedUtc = Now() };
+        var client = _linked.App.GetTestClient();
+        var (start, cookie) = await StartAsync(client);
+        var answer = await ApproveAsync(start);
+
+        using var finished = await FinishAsync(client, start, answer, cookie);
+
+        answer.Restricted.ShouldBeTrue();
+        finished.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await finished.Content.ReadFromJsonAsync<SignInRefusal>())!.Reason.ShouldBe(SignInFinishReasons.StartAgain);
+        _app.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task On_a_server_the_house_page_is_https_and_the_return_origin_is_the_public_one()
+    {
+        await using var server = await StartLinkedAsync(_app, onServer: true);
+        await ConnectAsync<SignInOnlyTestDbContext>(server.App.Services);
+        await AttestAsync(server, _link.Id);
+        var client = server.App.GetTestClient();
+
+        var (start, cookie) = await StartAsync(client);
+        using var source = await client.GetAsync(SignInRoutes.SourceName);
+
+        start.HousePage.ShouldBe("https://source.example.com/allow");
+        cookie.ShouldStartWith($"__Host-kc_signin_{_link.Id:N}_{start.AttemptId:N}=");
+        (await source.Content.ReadFromJsonAsync<SignInSourceName>())!.ReturnOrigin.ShouldBe("https://app.example.test");
+    }
+
+    [Test]
     public async Task An_app_with_the_sign_in_only_is_paired_by_root_and_signs_in_over_the_new_link()
     {
         var earlier = await SignInAsync();
@@ -435,28 +467,43 @@ public sealed class SignInOnlyTests
 
     private async Task<FakeAppSession> SignInAsync(HttpClient linked)
     {
+        var (start, cookie) = await StartAsync(linked);
+        var answer = await ApproveAsync(start);
+        answer.Status.ShouldBe(SignInApproveStatuses.Done);
+        using var finished = await FinishAsync(linked, start, answer, cookie);
+        finished.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return _app.Rows.Last(row => row.Derived);
+    }
+
+    private static async Task<(SignInStartAnswer Start, string Cookie)> StartAsync(HttpClient linked)
+    {
         using var begin = SameOrigin(SignInRoutes.Start);
         using var started = await linked.SendAsync(begin);
         started.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var start = (await started.Content.ReadFromJsonAsync<SignInStartAnswer>())!;
-        var cookie = started.Headers.GetValues(HeaderNames.SetCookie).Single().Split(';')[0];
+        return (
+            (await started.Content.ReadFromJsonAsync<SignInStartAnswer>())!,
+            started.Headers.GetValues(HeaderNames.SetCookie).Single().Split(';')[0]);
+    }
 
+    private async Task<SignInApproveAnswer> ApproveAsync(SignInStartAnswer start)
+    {
         using var message = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Approve)
         {
-            Content = JsonContent.Create(new { request = start.Request }),
+            Content = JsonContent.Create(new { request = start.Request, way = "browser" }),
         };
         message.Headers.Add(FakeSignInSessions.Header, SourceSession);
         using var client = _sourceHost.GetTestClient();
         using var approved = await client.SendAsync(message);
-        var answer = (await approved.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
-        answer.Status.ShouldBe(SignInApproveStatuses.Done);
+        return (await approved.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
+    }
 
+    private static async Task<HttpResponseMessage> FinishAsync(
+        HttpClient linked, SignInStartAnswer start, SignInApproveAnswer answer, string cookie)
+    {
         using var finish = SameOrigin(SignInRoutes.Finish);
         finish.Content = JsonContent.Create(new { attemptId = start.AttemptId, release = answer.Release });
         finish.Headers.Add(HeaderNames.Cookie, cookie);
-        using var finished = await linked.SendAsync(finish);
-        finished.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        return _app.Rows.Last(row => row.Derived);
+        return await linked.SendAsync(finish);
     }
 
     private static HttpRequestMessage SameOrigin(string path)

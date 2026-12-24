@@ -55,7 +55,7 @@ public static class SignInSourceEndpoints
         return input is null
             ? refusal!
             : Results.Json(
-                await service.ApproveAsync(request.HttpContext, input.Request, cancellationToken), json.Value.SerializerOptions);
+                await service.ApproveAsync(request.HttpContext, input, cancellationToken), json.Value.SerializerOptions);
     }
 
     private static Task<IResult> CollectAsync(

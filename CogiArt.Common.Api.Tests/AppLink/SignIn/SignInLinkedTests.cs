@@ -549,7 +549,7 @@ public sealed class SignInLinkedTests
         var newer = AuthTestHost.SessionCookie(login);
         _time.Advance(SignInLimits.StatusInterval);
 
-        (await RefusalAsync()).ShouldBe(SignInStartReasons.NotLinked);
+        (await RefusalAsync()).ShouldBe(SignInStartReasons.LinkEnded);
 
         (await IsSignedInAsync(newer)).ShouldBeTrue();
     }
@@ -570,16 +570,17 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
-    public async Task The_sign_in_page_learns_the_name_of_the_source_and_nothing_else()
+    public async Task The_sign_in_page_learns_the_name_of_the_source_and_the_apps_own_origin_and_nothing_else()
     {
         using var linked = await _linked.GetAsync("/api/app-link/sign-in/source");
 
-        (await linked.Content.ReadAsStringAsync()).ShouldBe($"{{\"name\":\"{AppLinkSourceHost.SourceName}\"}}");
+        (await linked.Content.ReadAsStringAsync()).ShouldBe(
+            $"{{\"name\":\"{AppLinkSourceHost.SourceName}\",\"returnOrigin\":\"http://127.0.0.1:5100\"}}");
         linked.Headers.CacheControl!.NoStore.ShouldBeTrue();
 
         (await _linked.SendAsync(HttpMethod.Delete, "/api/app-link/source", cookie: _ownCookie)).IsSuccessStatusCode.ShouldBeTrue();
         using var alone = await _linked.GetAsync("/api/app-link/sign-in/source");
-        (await alone.Content.ReadAsStringAsync()).ShouldBe("{\"name\":null}");
+        (await alone.Content.ReadAsStringAsync()).ShouldBe("{\"name\":null,\"returnOrigin\":\"http://127.0.0.1:5100\"}");
     }
 
     [Test]
@@ -1098,6 +1099,294 @@ public sealed class SignInLinkedTests
             .Count(value => value.StartsWith(prefix, StringComparison.Ordinal)).ShouldBe(SignInLimits.MaxOpenAttempts + 2);
     }
 
+    [Test]
+    public async Task Two_apps_on_one_host_leave_each_others_attempt_cookies_alone()
+    {
+        var open = await StartAsync();
+        var foreign = $"kc_signin_{Guid.NewGuid():N}_{Guid.NewGuid():N}";
+        open.Cookie.ShouldStartWith($"kc_signin_{_link.Id:N}_{open.AttemptId:N}=");
+
+        using var start = await _linked.PostAsync(SignInRoutes.Start, cookie: foreign + "=x");
+        using var logout = await _linked.PostAsync("/api/session/logout", cookie: open.Cookie + "; " + foreign + "=x");
+
+        start.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var set = start.Headers.GetValues(HeaderNames.SetCookie).Concat(logout.Headers.GetValues(HeaderNames.SetCookie)).ToList();
+        var own = open.Cookie[..open.Cookie.IndexOf('=')] + "=;";
+        set.ShouldContain(value => value.StartsWith(own, StringComparison.Ordinal));
+        set.ShouldNotContain(value => value.StartsWith(foreign, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task The_attempt_cookie_is_out_of_reach_of_scripts_and_of_other_sites()
+    {
+        using var start = await _linked.PostAsync(SignInRoutes.Start);
+
+        var cookie = start.Headers.GetValues(HeaderNames.SetCookie).Single();
+        cookie.ShouldContain("httponly", Case.Insensitive);
+        cookie.ShouldContain("samesite=strict", Case.Insensitive);
+        cookie.ShouldNotContain("domain=", Case.Insensitive);
+    }
+
+    [Test]
+    public async Task Without_a_link_no_attempt_cookie_is_touched()
+    {
+        var open = await StartAsync();
+        await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteDeleteAsync());
+
+        using var start = await _linked.PostAsync(SignInRoutes.Start, cookie: open.Cookie);
+
+        start.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        start.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_house_page_comes_from_the_own_link_and_ignores_everything_the_request_says()
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Start + "?housePage=http%3A%2F%2Felsewhere.example%2Fallow")
+        {
+            Content = JsonContent.Create(new { housePage = "http://elsewhere.example/allow", sourceAddress = "http://elsewhere.example" }),
+        };
+        message.Headers.Add("Sec-Fetch-Site", "same-origin");
+        message.Headers.Add("X-Forwarded-Host", "elsewhere.example");
+        message.Headers.Host = "127.0.0.1:9999";
+        message.Headers.Referrer = new Uri("http://elsewhere.example/allow");
+
+        using var response = await _linked.Client.SendAsync(message);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<SignInStartAnswer>())!.HousePage.ShouldBe("http://localhost/allow");
+    }
+
+    [Test]
+    public async Task Nobody_is_sent_to_a_house_that_gave_no_sealed_yes_just_now()
+    {
+        HttpResponseMessage[] answers =
+        [
+            new(HttpStatusCode.OK) { Content = new StringContent("{\"state\":\"alive\"}") },
+            new(HttpStatusCode.NotFound), new(HttpStatusCode.ServiceUnavailable), new(HttpStatusCode.Unauthorized),
+        ];
+        foreach (var answer in answers)
+        {
+            _wire.Instead = _ => answer;
+            using var response = await _linked.PostAsync(SignInRoutes.Start);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await response.Content.ReadAsStringAsync()).ShouldNotContain("housePage");
+            response.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+        }
+    }
+
+    [Test]
+    public async Task After_an_unreachable_house_the_same_finish_can_be_sent_again()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        await ShouldNotFinishAsync(attempt, release, SignInFinishReasons.Unreachable);
+        _wire.Instead = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+        await ShouldNotFinishAsync(attempt, release, SignInFinishReasons.Unreachable);
+        _wire.Instead = null;
+
+        (await FinishAsync(attempt.AttemptId, release, attempt.Cookie)).ShouldBe(HttpStatusCode.NoContent);
+
+        await ShouldNotFinishAsync(attempt, release, SignInFinishReasons.StartAgain);
+    }
+
+    [Test]
+    public async Task Whatever_else_is_wrong_finish_says_start_again_only()
+    {
+        var mine = await StartAsync();
+        var other = await StartAsync();
+        var release = await ApproveAsync(mine.Request);
+
+        await ShouldNotFinishAsync(mine with { Cookie = other.Cookie }, release, SignInFinishReasons.StartAgain);
+        await ShouldNotFinishAsync(mine with { AttemptId = Guid.NewGuid() }, release, SignInFinishReasons.StartAgain);
+        await ShouldNotFinishAsync(other, release, SignInFinishReasons.StartAgain);
+        await ShouldNotFinishAsync(mine, SignInReleaseValue.Create().Format(), SignInFinishReasons.StartAgain);
+        await ShouldNotFinishAsync(mine, "nonsense", SignInFinishReasons.StartAgain);
+        _time.Advance(SignInLimits.ApprovalLifetime);
+        await ShouldNotFinishAsync(mine, release, SignInFinishReasons.StartAgain);
+        _time.Advance(SignInLimits.AttemptLifetime);
+        await ShouldNotFinishAsync(mine, release, SignInFinishReasons.StartAgain);
+        (await CountDerivedAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_link_ended_at_the_house_or_noted_here_is_said_at_finish()
+    {
+        var told = await StartAsync();
+        var release = await ApproveAsync(told.Request);
+        await WithSourceAsync(context => context.Set<AppLinkClient>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+
+        await ShouldNotFinishAsync(told, release, SignInFinishReasons.LinkEnded);
+        (await RefusalAsync()).ShouldBe(SignInStartReasons.LinkEnded);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Also_with_a_session_finish_checks_cookie_attempt_and_link_first(bool ended)
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        await ShouldNotFinishAsync(attempt with { Cookie = _ownCookie }, release, SignInFinishReasons.StartAgain);
+        await ShouldNotFinishAsync(
+            attempt with { AttemptId = Guid.NewGuid(), Cookie = attempt.Cookie + "; " + _ownCookie }, release, SignInFinishReasons.StartAgain);
+        var otherLink = Guid.NewGuid();
+        await WithLinkedAsync(context => ended
+            ? context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkLinkState.Revoked))
+            : context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set.SetProperty(row => row.LinkId, otherLink)));
+
+        await ShouldNotFinishAsync(
+            attempt with { Cookie = attempt.Cookie + "; " + _ownCookie }, release,
+            ended ? SignInFinishReasons.LinkEnded : SignInFinishReasons.StartAgain);
+    }
+
+    [Test]
+    public async Task Two_finishes_at_once_open_one_session()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        var waiting = 0;
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _wire.Before = async request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("collect", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref waiting) == 2)
+                {
+                    both.SetResult();
+                }
+
+                await both.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        };
+
+        var statuses = await Task.WhenAll(
+            FinishAsync(attempt.AttemptId, release, attempt.Cookie), FinishAsync(attempt.AttemptId, release, attempt.Cookie));
+
+        waiting.ShouldBe(2);
+        statuses.ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.Conflict], ignoreOrder: true);
+        (await CountDerivedAsync()).ShouldBe(1);
+    }
+
+    [TestCase(SignInRoutes.Start)]
+    [TestCase(SignInRoutes.Finish)]
+    public async Task A_page_of_another_origin_can_neither_start_nor_finish(string route)
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        foreach (var (header, value) in new[] { ("Origin", "http://elsewhere.example"), ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Site", "same-site") })
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, route)
+            {
+                Content = JsonContent.Create(new { attemptId = attempt.AttemptId, release }),
+            };
+            message.Headers.Add(header, value);
+            message.Headers.Add(HeaderNames.Cookie, attempt.Cookie);
+            using var response = await _linked.Client.SendAsync(message);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            response.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+        }
+    }
+
+    // The house's page takes the attempt from the request, and it comes back in the address exactly so.
+    [Test]
+    public async Task The_attempt_as_the_request_names_it_finishes_the_whole_way()
+    {
+        var attempt = await StartAsync();
+        var named = attempt.Request.Split('.')[2];
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = named, release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await IsSignedInAsync(AuthTestHost.SessionCookie(response))).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Start_names_the_attempt_as_the_request_does()
+    {
+        using var response = await _linked.PostAsync(SignInRoutes.Start);
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        answer.GetProperty("attemptId").GetString().ShouldBe(answer.GetProperty("request").GetString()!.Split('.')[2]);
+    }
+
+    [Test]
+    public async Task The_attempt_with_hyphens_still_finishes()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = attempt.AttemptId.ToString("D"), release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Any_other_form_of_the_attempt_starts_again_and_uses_nothing_up()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        var plain = attempt.AttemptId.ToString("N");
+        object?[] others =
+        [
+            attempt.AttemptId.ToString("B"), attempt.AttemptId.ToString("P"), " " + plain, plain + " ", plain[1..], plain + "0", string.Empty,
+            "x" + plain[1..], "A" + plain[1..], attempt.AttemptId.ToString("D").Insert(3, "-"), "-" + plain, Guid.Empty.ToString("N"), null, 7, true, new[] { plain }, new { plain },
+        ];
+
+        foreach (var attemptId in others)
+        {
+            using var refused = await FinishWithAsync(new { attemptId, release }, attempt.Cookie);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Conflict, attemptId?.ToString());
+            (await refused.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"start-again\"}");
+        }
+
+        using var missing = await FinishWithAsync(new { release }, attempt.Cookie);
+        missing.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await FinishAsync(attempt.AttemptId, release, attempt.Cookie)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task There_is_no_proof_at_the_house_yet()
+    {
+        using var start = await _linked.PostAsync("/api/app-link/sign-in/fresh/start", cookie: _ownCookie);
+        using var approve = await _source.GetTestClient().PostAsJsonAsync("/api/app-link/sign-in/approve-fresh", new { request = "x" });
+
+        start.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        start.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+        approve.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task No_secret_of_a_finish_that_fails_reaches_a_log_line_or_the_answer()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        var verifier = attempt.Cookie[(attempt.Cookie.IndexOf('=') + 1)..];
+        _wire.Instead = _ => throw new HttpRequestException("off");
+        using var unreachable = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+        _wire.Instead = null;
+        _time.Advance(SignInLimits.ApprovalLifetime);
+        using var late = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+
+        (await unreachable.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"unreachable\"}");
+        (await late.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"start-again\"}");
+        SecretLeakScan.FindLeak(
+            [], [("verifier", verifier), ("release value", release), ("request", attempt.Request)], [], _logs.Entries).ShouldBeNull();
+    }
+
+    private async Task ShouldNotFinishAsync(SignInAttemptAnswer attempt, string release, string reason)
+    {
+        using var response = await FinishResponseAsync(attempt.AttemptId, release, attempt.Cookie);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadFromJsonAsync<SignInRefusal>())!.Reason.ShouldBe(reason);
+        response.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+    }
+
     private async Task BackgroundAsync(string cookie)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/session");
@@ -1170,21 +1459,21 @@ public sealed class SignInLinkedTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var answer = (await response.Content.ReadFromJsonAsync<SignInStartAnswer>())!;
         var cookie = response.Headers.GetValues(HeaderNames.SetCookie).Single().Split(';')[0];
-        return new SignInAttemptAnswer(answer.AttemptId, answer.Request, cookie);
+        return new SignInAttemptAnswer(answer.AttemptId, answer.Request, cookie, answer.HousePage);
     }
 
     private async Task<string?> RefusalAsync()
     {
         using var response = await _linked.PostAsync(SignInRoutes.Start);
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        return (await response.Content.ReadFromJsonAsync<SignInStartRefusal>())!.Reason;
+        return (await response.Content.ReadFromJsonAsync<SignInRefusal>())!.Reason;
     }
 
     private async Task<SignInApproveAnswer> ApproveStatusAsync(string request)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.Approve)
         {
-            Content = JsonContent.Create(new { request }),
+            Content = JsonContent.Create(new { request, way = "browser" }),
         };
         message.Headers.Add(FakeSignInSessions.Header, SourceSession);
         using var response = await _source.GetTestClient().SendAsync(message);
@@ -1197,6 +1486,9 @@ public sealed class SignInLinkedTests
         answer.Status.ShouldBe(SignInApproveStatuses.Done);
         return answer.Release!;
     }
+
+    private Task<HttpResponseMessage> FinishWithAsync(object body, string cookie) =>
+        _linked.PostAsync(SignInRoutes.Finish, body, cookie);
 
     private Task<HttpResponseMessage> FinishResponseAsync(Guid attemptId, string release, string? cookie) =>
         _linked.PostAsync(SignInRoutes.Finish, new { attemptId, release }, cookie);

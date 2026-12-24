@@ -105,6 +105,7 @@ public sealed class SignInSessionKeeper(
     public async Task SigningOutAsync(HttpContext context, Guid? sessionId)
     {
         var mode = options.Value.Hosting.Mode;
+        var linkId = (await links.ReadAsync(CancellationToken.None))?.LinkId ?? Guid.Empty;
         var queued = false;
         using (await attempts.EnterAsync(CancellationToken.None))
         {
@@ -115,7 +116,7 @@ public sealed class SignInSessionKeeper(
                 queued = true;
             }
 
-            foreach (var (attemptId, verifier) in SignInAttemptCookie.Held(context, mode))
+            foreach (var (attemptId, verifier) in SignInAttemptCookie.Held(context, mode, linkId))
             {
                 if (await rows.FindSessionByAttemptAsync(attemptId, CancellationToken.None) is { } opened
                     && opened.SessionId != sessionId && SignInVerifier.Parse(verifier)?.Matches(opened.VerifierHash) == true)
@@ -125,7 +126,7 @@ public sealed class SignInSessionKeeper(
                     queued = true;
                 }
 
-                SignInAttemptCookie.Delete(context, mode, attemptId);
+                SignInAttemptCookie.Delete(context, mode, linkId, attemptId);
             }
         }
 
@@ -183,6 +184,11 @@ public sealed class SignInSessionKeeper(
     /// <summary>The link to ask; null without one and once its revocation was applied, also while the row does not say so yet.</summary>
     public async Task<SignInActiveLink?> UsableAsync(AppLinkSource? link, CancellationToken cancellationToken) =>
         links.Open(link) is { } open && (await rows.ReadMarkAsync(cancellationToken))?.RevokedLinkId != open.LinkId ? open : null;
+
+    /// <summary>The source ended this link: the row says so, or its revocation was applied here already.</summary>
+    public async Task<bool> HasEndedAsync(AppLinkSource? link, CancellationToken cancellationToken) =>
+        link is not null
+        && (link.State == AppLinkLinkState.Revoked || (await rows.ReadMarkAsync(cancellationToken))?.RevokedLinkId == link.LinkId);
 
     /// <summary>Applies a revocation noted in the link row, once per link.</summary>
     /// <returns>True when it ended the sessions now</returns>
@@ -249,17 +255,23 @@ public sealed class SignInSessionKeeper(
         }
     }
 
-    /// <summary>
-    /// Deletes the attempt cookies that lead to nothing any more: no open attempt and no session opened from it. The others stay, so a
-    /// second window keeps its attempt and a sign-out still reaches a session whose finish answer is under way.
-    /// </summary>
     /// <summary>Removes what is kept about derived sessions that have ended for good.</summary>
     public Task TidyAsync() => sessions.TidyAsync();
 
+    /// <summary>
+    /// Deletes the attempt cookies of this app's link that lead to nothing any more: no open attempt and no session opened from it. The
+    /// others stay, so a second window keeps its attempt and a sign-out still reaches a session whose finish answer is under way.
+    /// Cookies of another link, such as those of another app on this host, are not touched; their five minutes end them.
+    /// </summary>
     public async Task DropStaleCookiesAsync(HttpContext context, CancellationToken cancellationToken)
     {
+        if ((await links.ReadAsync(cancellationToken))?.LinkId is not { } linkId)
+        {
+            return;
+        }
+
         var mode = options.Value.Hosting.Mode;
-        var gone = SignInAttemptCookie.Held(context, mode)
+        var gone = SignInAttemptCookie.Held(context, mode, linkId)
             .Select(held => held.AttemptId)
             .Where(attemptId => attempts.Find(attemptId, Now()) is null)
             .ToList();
@@ -271,7 +283,7 @@ public sealed class SignInSessionKeeper(
         var opened = await rows.ListOpenedAttemptsAsync(gone, cancellationToken);
         foreach (var attemptId in gone.Except(opened))
         {
-            SignInAttemptCookie.Delete(context, mode, attemptId);
+            SignInAttemptCookie.Delete(context, mode, linkId, attemptId);
         }
     }
 

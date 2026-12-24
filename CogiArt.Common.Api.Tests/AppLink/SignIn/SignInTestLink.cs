@@ -21,12 +21,16 @@ namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 /// <summary>One connected app as the source stored it, and the calls its server makes to the three link routes.</summary>
 internal sealed class SignInTestLink
 {
-    private SignInTestLink(HttpClient client, Guid id, string token, byte[] key)
+    private const int FirstReturnPort = 20000;
+    private static int _lastReturnPort = FirstReturnPort;
+
+    private SignInTestLink(HttpClient client, Guid id, string token, byte[] key, string? returnOrigin)
     {
         Client = client;
         Id = id;
         Token = token;
         Key = key;
+        ReturnOrigin = returnOrigin;
     }
 
     private HttpClient Client { get; }
@@ -37,14 +41,19 @@ internal sealed class SignInTestLink
 
     internal byte[] Key { get; }
 
+    /// <summary>What the source stored; every test link has one of its own, as every connected app has.</summary>
+    internal string? ReturnOrigin { get; }
+
     internal static async Task<SignInTestLink> CreateAsync(
-        WebApplication source, string allowedSections = "ai-providers,sign-in", AppLinkClientState state = AppLinkClientState.Active)
+        WebApplication source, string allowedSections = "ai-providers,sign-in", AppLinkClientState state = AppLinkClientState.Active,
+        bool withReturnOrigin = true)
     {
         await using var scope = source.Services.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
         var token = KcTokenGenerator.Generate(options.AppLink.TokenPrefix);
         var key = RandomNumberGenerator.GetBytes(SignInProtocol.ValueBytes);
         var id = Guid.NewGuid();
+        var returnOrigin = withReturnOrigin ? $"http://127.0.0.1:{Interlocked.Increment(ref _lastReturnPort)}" : null;
         var context = scope.ServiceProvider.GetRequiredService<SignInSourceTestDbContextAccessor>().Context;
         context.Add(new AppLinkClient
         {
@@ -54,10 +63,11 @@ internal sealed class SignInTestLink
             TokenHash = token.Hash,
             ProtectedLinkKey = scope.ServiceProvider.GetRequiredService<AppLinkSecretProtector>().Protect(key),
             AllowedSections = allowedSections,
+            ReturnOrigin = returnOrigin,
             CreatedUtc = DateTime.UtcNow,
         });
         await context.SaveChangesAsync();
-        return new SignInTestLink(source.GetTestClient(), id, token.PlainKey, key);
+        return new SignInTestLink(source.GetTestClient(), id, token.PlainKey, key, returnOrigin);
     }
 
     internal static byte[] Number() => RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
