@@ -104,9 +104,19 @@ public class McpClientConnectRuleTests
         failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
     }
 
-    private static HttpClient Client(Func<string, IPAddress[]> resolve)
+    [Test]
+    public async Task In_server_mode_plain_http_is_not_connected_even_to_loopback()
     {
-        var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)));
+        using var client = Client(_ => [IPAddress.Loopback], refusePlainHttp: true);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("http://localhost:1/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+    }
+
+    private static HttpClient Client(Func<string, IPAddress[]> resolve, bool refusePlainHttp = false)
+    {
+        var rule = new McpClientConnectRule((host, _) => Task.FromResult(resolve(host)), refusePlainHttp: refusePlainHttp);
         return new HttpClient(McpClientHttpClientSetup.PrimaryHandler(rule.ConnectAsync));
     }
 }

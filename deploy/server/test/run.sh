@@ -52,9 +52,11 @@ for version in v8 v9 v10; do release kcalpha "$version" "$v2" BROKEN; done
 # ship <app> <version> [more]: installs with the checksum as the build run would report it.
 ship() { "$1-install-release" "$out/$1-$2.tar.gz" "$(cat "$out/$1-$2.sum")" "${@:3}"; }
 # Some runners have an egress proxy of their own on 127.0.0.2:443; the dry run's Caddy then takes its own addresses only.
+# One of them is the runner's own, for the requests from an address that is not loopback.
+own="$(ip -4 -o addr show scope global | awk 'NR == 1 { sub("/.*", "", $4); print $4 }')"
 if [[ -n "$(ss -Hltn src 127.0.0.2:443)" ]]; then
   mkdir -p /etc/caddy/sites
-  sed 's|^{$|{\n\tdefault_bind 127.0.0.1 [::1]|' "$scripts/templates/Caddyfile.base" > /etc/caddy/Caddyfile
+  sed 's|^{$|{\n\tdefault_bind 127.0.0.1 [::1] '"$own"'|' "$scripts/templates/Caddyfile.base" > /etc/caddy/Caddyfile
 fi
 # The runner's PostgreSQL is installed but stopped; setup asks for it to run before it looks for foreign databases.
 systemctl start postgresql
@@ -141,7 +143,6 @@ ship kcbeta v1
 sql kcbeta "INSERT INTO note VALUES ('beta data')"
 expect "$(web kcbeta /health)" 403 "the second app starts closed"
 # The second app keeps /local for programs of this server: open for loopback before any allowlist, closed for every other address.
-own="$(ip -4 -o addr show scope global | awk 'NR == 1 { sub("/.*", "", $4); print $4 }')"
 [[ -n "$own" ]] || fail "the machine has no address beside loopback"
 from_outside() { curl -sk --max-time 10 --resolve "kcbeta.local:443:$own" -o "$out/body" -w '%{http_code}' "https://kcbeta.local$1"; }
 expect "$(web kcbeta /local)" 200 "a same-server path for this server"
@@ -168,7 +169,8 @@ expect "$(systemctl show -p MainPID --value caddy)" "$caddy_pid" "Caddy was not 
 
 step "a hosts file of the unit alone, and the role's connection limit"
 # A line with a listed name and another one: only the listed name leaves it.
-printf '127.0.1.1 dns.google kcbox\n' >> /etc/hosts
+# A comment glued to the name is no part of it.
+printf '127.0.1.1 dns.google kcbox\n127.0.1.2 dns.google#note\n' >> /etc/hosts
 hosts_before="$(sha256sum /etc/hosts)"
 grep -q 'Maximum Pool Size' "$out/setup-beta.log" || fail "no warning about the pool beside the connection limit"
 printf 'ConnectionStrings__Default=Host=/var/run/postgresql;Maximum Pool Size=5\n' >> /etc/kcbeta/kcbeta.env
@@ -194,7 +196,7 @@ sed -i '/^not a name$/d' /etc/kcbeta/same-server-names
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcbeta'")" 7 "the connection limit of the role"
 expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcalpha'")" -1 "no limit where none is asked for"
 
-sed -i '/^127\.0\.1\.1 dns\.google kcbox$/d' /etc/hosts
+sed -i -e '/^127\.0\.1\.1 dns\.google kcbox$/d' -e '/^127\.0\.1\.2 dns\.google#note$/d' /etc/hosts
 
 step "install-release reminds of a changed app.conf or server scripts"
 mkdir -p "$out/deployed/deploy/server/templates"

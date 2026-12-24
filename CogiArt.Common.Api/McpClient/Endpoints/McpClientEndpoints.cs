@@ -196,6 +196,7 @@ public static class McpClientEndpoints
         McpClientConnectionOutcome.BaseUrlNotLoopback =>
             JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlNotLoopback),
         McpClientConnectionOutcome.HostNotAllowed => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.HostNotAllowed),
+        McpClientConnectionOutcome.HttpNotOnServer => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.HttpNotOnServer),
         McpClientConnectionOutcome.BaseUrlIsSelf => JsonRequestBody.Refused(McpClientEndpointTexts.BaseUrlKey, McpClientEndpointTexts.BaseUrlIsSelf),
         _ => JsonRequestBody.Refused(McpClientEndpointTexts.TokenKey, McpClientEndpointTexts.TokenNotValid),
     };

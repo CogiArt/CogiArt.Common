@@ -230,8 +230,8 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
   # Only the listed names leave a line of the server's file; its other names keep resolving.
   content="$(awk -v own="$own" 'BEGIN { split(own, list, " "); for (i in list) mine[list[i]] = 1 }
     /^[[:space:]]*(#|$)/ { print; next }
-    { line = $1; kept = 0; dropped = 0
-      for (i = 2; i <= NF && $i !~ /^#/; i++) if (tolower($i) in mine) dropped = 1; else { line = line " " $i; kept = 1 }
+    { body = $0; sub(/#.*/, "", body); count = split(body, field); line = field[1]; kept = 0; dropped = 0
+      for (i = 2; i <= count; i++) if (tolower(field[i]) in mine) dropped = 1; else { line = line " " field[i]; kept = 1 }
       if (!dropped) print; else if (kept) print line }' /etc/hosts)"
   for name in $own; do content+=$'\n'"127.0.0.1 $name"; done
   hosts_before="$(cat "$CONF_DIR/hosts" 2>/dev/null || true)"

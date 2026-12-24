@@ -1,14 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
 using CogiArt.Common.Api.Auth.Maintenance;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
+using System.Text.Json;
 
 namespace CogiArt.Common.Api.Tests.McpClient;
 
@@ -152,6 +155,14 @@ public class McpClientConnectionServiceTests
 
         (await context.Set<McpClientConnection>().CountAsync()).ShouldBe(0);
         (await context.Set<McpClientCall>().CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task In_server_mode_a_loopback_http_address_is_not_saved()
+    {
+        _services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.Mode = KcHostingMode.Server;
+
+        (await Service().AddAsync("peer", "Peer", Url, Token)).Outcome.ShouldBe(McpClientConnectionOutcome.HttpNotOnServer);
     }
 
     private McpClientConnectionService Service() =>
