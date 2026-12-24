@@ -5,8 +5,11 @@
 # into a NEW database and, with --files, the files into a new folder. Then the service stops and both take the place of the present
 # ones, which are kept (<app>_before_<time>, <folder>.before-<time>). When that fails half way it is undone; a database and files
 # that do not belong together are never started. The private backup key is needed and is never copied.
+# The restored database may bring back an access that was ended since. So a mark lies in /etc/<app> from before the databases change
+# places until every access to and from other apps is ended, and the service does not start while it lies there, also not after a reboot.
+# --finish ends what a run left open and starts the service.
 #
-# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check]
+# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check] | --finish [--check]
 
 set -euo pipefail
 umask 077
@@ -15,11 +18,12 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 config="${1:?app.conf}"; shift
-dump="" identity="" with_files=0
+dump="" identity="" with_files=0 only_finish=0
 while (($#)); do
   case "$1" in
     --identity) identity="${2:?key file}"; shift ;;
     --files) with_files=1 ;;
+    --finish) only_finish=1 ;;
     --check) CHECK=1 ;;
     *) dump="$1" ;;
   esac
@@ -28,6 +32,26 @@ done
 require_root
 load_config "$config"
 require_setup
+
+if ((only_finish)); then
+  [[ -z "$dump$identity" ]] && ((!with_files)) || die "--finish takes no backup."
+  if [[ ! -e "$CLOSED_MARK" && ! -e "$REPEAT_MARK" ]]; then echo "No restore of $APP is unfinished."; exit 0; fi
+  change "end the access of $APP to and from other apps, then start $UNIT" || exit 0
+  lock_app 0
+  [[ -e "$CURRENT" ]] || die "$APP has no release installed; the first one does this before it starts."
+  if [[ -e "$CLOSED_MARK" ]]; then
+    # Whoever runs this has seen to it that database and files belong together.
+    open="$(cat "$CLOSED_MARK")"
+    mark "$CLOSED_MARK" "${open//mixed/}"
+    settle_restore || die "$STILL_CLOSED"
+  fi
+  systemctl start "$UNIT"
+  healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT."
+  repeat_ending || die "$STILL_TO_REPEAT"
+  echo "Done: $UNIT runs, and no access from before the restore is left."
+  exit 0
+fi
+
 [[ -f "$dump" && "$(basename "$dump")" == "$APP"-*.dump.age ]] || die "Name a $APP-....dump.age backup."
 [[ -f "$identity" ]] || die "Name the private backup key with --identity."
 prefix="${dump%.dump.age}"
@@ -44,6 +68,30 @@ require_space "$dump" "${files[@]}"
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
 stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 
+# Every secret this app issued to another app and every one it holds from another app ends, and the owner decides anew.
+closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
+to_end="${closed_before//mixed/}"
+[[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
+[[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
+
+# The database in use is the one as before: the mark is as before too.
+mark_as_before() {
+  if [[ -n "$closed_before" ]]; then mark "$CLOSED_MARK" "$closed_before"; else rm -f -- "$CLOSED_MARK"; fi
+}
+
+report_connections() {
+  local entry
+  if [[ -e "$CLOSED_MARK" ]]; then
+    note "$APP has no release yet: the first one ends every access to and from other apps before it starts."
+    return 0
+  fi
+  if [[ -e "$REPEAT_MARK" ]]; then say "$STILL_TO_REPEAT"; return 0; fi
+  [[ -z "$SAME_MACHINE_SWITCH" ]] || note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
+  for entry in $CONNECTS_TO; do
+    note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
+  done
+}
+
 finish() {
   local status=$?
   trap - EXIT
@@ -59,8 +107,19 @@ finish() {
     if ((swapped)); then say "The database $APP is the restored one; the one as before is $KEPT_DB."
     else say "The database $APP is the one as before."; fi
     say "Data folders (in use before: $DATA.before-$now): $(find "$(dirname "$DATA")" -maxdepth 1 -name "$APP*" | tr '\n' ' ')"
-  elif ((stopped)) && [[ -e "$CURRENT" ]]; then
-    ((status == 0)) || { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
+    say "When both belong together again: $APP-restore --finish"
+  elif [[ -e "$CLOSED_MARK" && -e "$CURRENT" ]]; then
+    say "$STILL_CLOSED"
+    ((status)) || status=1
+  else
+    if ((stopped && status)) && [[ -e "$CURRENT" ]]; then
+      { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
+    fi
+    if ((swapped)); then
+      # A database from before the connections has room for the owner's no only now that the service has migrated it.
+      [[ ! -e "$CURRENT" ]] || repeat_ending || status=1
+      report_connections
+    fi
   fi
   report_leftovers
   exit "$status"
@@ -84,8 +143,13 @@ stopped=1
 systemctl stop "$UNIT"
 # Database and folder change places together: no interrupt in between.
 trap '' INT TERM
+if ((with_files)); then mark "$CLOSED_MARK" "$to_end mixed"; else mark "$CLOSED_MARK" "$to_end"; fi
 change "the restored database takes the name $APP"
-swap_database before || die "The databases could not be renamed; nothing was changed."
+if ! swap_database before; then
+  # Without an answer of the server the databases may have changed places all the same; then the mark stays.
+  ! database_exists "$FRESH_DB" || mark_as_before
+  die "The databases could not be renamed."
+fi
 swapped=1
 if ((with_files)); then
   change "replace $DATA, keep the present folder as $DATA.before-$now"
@@ -94,14 +158,24 @@ if ((with_files)); then
     if mv -T "$new_data" "$DATA"; then moved=1; else mv -T "$DATA.before-$now" "$DATA" || consistent=0; fi
   fi
   if ((!moved)); then
-    if unswap_database; then swapped=0; else consistent=0; fi
+    if unswap_database; then
+      swapped=0
+      ((!consistent)) || mark_as_before
+    else
+      consistent=0
+    fi
     die "The data folder could not be replaced."
   fi
+  mark "$CLOSED_MARK" "$to_end"
 fi
 trap - INT TERM
 if [[ -e "$CURRENT" ]]; then
+  # Before the service starts, so that no restored secret signs in.
+  settle_restore || die "Restored, but the access to and from other apps is not ended. The database as before is $KEPT_DB."
   systemctl start "$UNIT"
   healthy || die "Restored, but the app does not get healthy; see journalctl -u $UNIT. The database as before is $KEPT_DB."
+elif [[ -z "${to_end// /}" ]]; then
+  rm -f -- "$CLOSED_MARK"
 fi
 done_well=1
 echo "Restored. The database as before is $KEPT_DB." || true

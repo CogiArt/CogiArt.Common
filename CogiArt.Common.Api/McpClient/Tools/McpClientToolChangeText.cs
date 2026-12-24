@@ -3,13 +3,15 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.McpClient.Store;
 
 namespace CogiArt.Common.Api.McpClient.Tools;
 
 /// <summary>
 /// What another app changed in an accepted tool, as lines for a person: name and fingerprint, the accepted title and text after "- ",
 /// the present ones after "+ ", and the lines of the input schema that differ. The text is the other app's: every line of it carries its
-/// sign, so it cannot pass for a line of the command, and control and format characters are gone.
+/// sign, so it cannot pass for a line of the command, and control and format characters are gone. What was removed and what cannot be
+/// compared is said.
 /// </summary>
 public static class McpClientToolChangeText
 {
@@ -35,7 +37,18 @@ public static class McpClientToolChangeText
 
         if (lines.Count == before)
         {
-            lines.Add("no visible difference: hidden characters, the hints or the output schema changed");
+            lines.Add("no visible difference");
+        }
+
+        if (tool.HadHiddenCharacters || HidesCharacters(tool.InputSchema))
+        {
+            lines.Add("hidden characters were removed from the present text above; the other app sends them");
+        }
+
+        lines.Add("not compared: the output schema and the hints as they were accepted are not kept; they may have changed too");
+        if (tool.Policy == McpClientToolPolicy.Off)
+        {
+            lines.Add("switched off by the owner: accepting the change leaves it off");
         }
 
         lines.Add($"hints now: reads only {Word(tool.Hints.ReadOnly)}, destroys {Word(tool.Hints.Destructive)}, reaches outside {Word(tool.Hints.OpenWorld)}");
@@ -59,6 +72,18 @@ public static class McpClientToolChangeText
 
     private static string[] Schema(JsonElement schema) =>
         schema.ValueKind == JsonValueKind.Undefined ? [] : Lines(JsonSerializer.Serialize(schema, Indented));
+
+    private static bool HidesCharacters(JsonElement schema) =>
+        schema.ValueKind switch
+        {
+            JsonValueKind.Object => schema.EnumerateObject().Any(property => Hides(property.Name) || HidesCharacters(property.Value)),
+            JsonValueKind.Array => schema.EnumerateArray().Any(HidesCharacters),
+            JsonValueKind.String => Hides(schema.GetString()),
+            _ => false,
+        };
+
+    private static bool Hides(string? text) =>
+        !string.Equals(text ?? string.Empty, TextSanitizer.RemoveFormatCharacters(text), StringComparison.Ordinal);
 
     private static string[] Lines(string? text) =>
         string.IsNullOrEmpty(text)

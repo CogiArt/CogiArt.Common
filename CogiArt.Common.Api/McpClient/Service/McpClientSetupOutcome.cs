@@ -40,4 +40,7 @@ public enum McpClientSetupOutcome
 
     /// <summary>The tool is no longer as it was shown, or the fingerprint is wrong; nothing was accepted.</summary>
     ToolNotAsShown = 11,
+
+    /// <summary>The change is accepted, but the owner had switched the tool off, and it stays off.</summary>
+    AcceptedOff = 12,
 }
