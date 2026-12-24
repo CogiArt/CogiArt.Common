@@ -13,7 +13,7 @@ namespace CogiArt.Common.Api.McpClient.Address;
 /// (<c>McpClient.HttpsHostsOnThisMachine</c>) https is held to loopback like http and to port 443, the proxy of this machine.
 /// </summary>
 /// <param name="resolve">Resolves a host name (the system resolver by default; tests pass their own)</param>
-public sealed class McpClientConnectRule(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null, bool httpsOnThisMachine = false)
+public sealed class McpClientConnectRule(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null, bool httpsOnThisMachine = false, bool refusePlainHttp = false)
 {
     private const int HttpsPort = 443;
 
@@ -26,7 +26,8 @@ public sealed class McpClientConnectRule(Func<string, CancellationToken, Task<IP
         var https = context.InitialRequestMessage.RequestUri?.Scheme == Uri.UriSchemeHttps;
         var host = context.DnsEndPoint.Host;
         var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await _resolve(host, cancellationToken);
-        if (!IsAllowedPort(context.DnsEndPoint.Port, https, httpsOnThisMachine)
+        if ((!https && refusePlainHttp)
+            || !IsAllowedPort(context.DnsEndPoint.Port, https, httpsOnThisMachine)
             || addresses.Length == 0
             || !addresses.All(address => IsAllowed(address, https, httpsOnThisMachine)))
         {

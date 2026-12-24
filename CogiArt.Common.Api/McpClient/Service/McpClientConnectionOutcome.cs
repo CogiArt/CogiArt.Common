@@ -18,4 +18,5 @@ public enum McpClientConnectionOutcome
     BaseUrlIsSelf = 8,
     InvalidToken = 9,
     TooManyConnections = 10,
+    HttpNotOnServer = 11,
 }

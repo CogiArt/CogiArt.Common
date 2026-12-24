@@ -18,6 +18,7 @@ public static class McpClientEndpointTexts
     public const string BaseUrlNotValid = "The field BaseUrl must be an absolute http or https address without user, query or fragment.";
     public const string BaseUrlNotLoopback = "An http address must point to this computer (localhost or a loopback address).";
     public const string HostNotAllowed = "An https address must use a host the app allows.";
+    public const string HttpNotOnServer = "On a server an address must start with https.";
     public const string BaseUrlIsSelf = "The address is this app itself.";
     public const string TokenKey = "Token";
     public const string TokenNotValid = "The field Token must be 8 to 4096 visible characters.";

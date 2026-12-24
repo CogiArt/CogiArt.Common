@@ -12,6 +12,15 @@ namespace CogiArt.Common.Api.Tests.McpClient;
 [TestFixture]
 public class McpClientAddressRuleTests
 {
+    [TestCase("http://127.0.0.1:5095/mcp")]
+    [TestCase("http://localhost:5095/mcp")]
+    [TestCase("http://[::1]:5095/mcp")]
+    public void Plain_http_is_refused_in_server_mode_and_kept_on_a_computer(string address)
+    {
+        McpClientAddressRule.Check(address, Hosts, Self, out _, refusePlainHttp: true).ShouldBe(McpClientAddressCheck.HttpRefused);
+        McpClientAddressRule.Check(address, Hosts, Self, out _).ShouldBe(McpClientAddressCheck.Ok);
+    }
+
     private static readonly string[] Hosts = ["apps.lan", "192.168.1.5"];
     private static readonly McpClientSelfAddresses Self = new([5000], ["https://self.lan"]);
 
