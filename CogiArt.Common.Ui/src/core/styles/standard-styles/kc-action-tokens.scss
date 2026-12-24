@@ -4,7 +4,7 @@
 /// panels that are attached to the body, outside the frame.
 :root {
   --kcShade: #000000;
-  --kcActionFill: var(--primaryActionColor);
+  --kcActionFill: var(--primaryActionFillColor, var(--primaryActionColor));
   --kcActionText: var(--onAccent);
   --kcActionEdge: var(--primaryActionColor);
   --kcActionHover: var(--primaryActionHoverColor);

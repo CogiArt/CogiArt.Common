@@ -123,11 +123,11 @@
   border: none;
   padding: 0;
   padding-inline-end: var(--space2xl);
-  color: var(--standartRedColor);
+  color: var(--dangerTextColor, var(--standartRedColor));
   transition: color 0.2s ease;
 
   &:hover:not(:disabled) {
-    color: var(--dangerActionColor);
+    color: var(--dangerTextColor, var(--dangerActionColor));
   }
 
   &:disabled {

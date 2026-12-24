@@ -20,7 +20,7 @@ const EDGE = '--kcActionEdge';
 const CARD = '--backgroundColorCard';
 const NON_TEXT_RATIO = 3;
 const ROLE_TEXT_RATIO = 4.5;
-const DEFAULT_TEXT_RATIO = 3;
+const DEFAULT_TEXT_RATIO = 4.5;
 
 const tokens = read('kc-action-tokens.scss');
 const ruleBody = (selector: string): string => new RegExp('^' + selector + '\\s*\\{([^}]*)\\}', 'm').exec(tokens)?.[1] ?? '';
@@ -35,7 +35,7 @@ describe('the filled action of a card', () => {
 
   it('is the primary action colour outside a role', () => {
     expect([rootTokens.get(FILL), rootTokens.get(TEXT), rootTokens.get(EDGE)]).toEqual([
-      'var(--primaryActionColor)',
+      'var(--primaryActionFillColor, var(--primaryActionColor))',
       'var(--onAccent)',
       'var(--primaryActionColor)',
     ]);

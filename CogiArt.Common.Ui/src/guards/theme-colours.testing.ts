@@ -49,7 +49,8 @@ export const resolveColour = (
   let value = theme.get(name) ?? root.get(name);
   value = value === undefined ? value : (NAMED_COLOURS.get(value) ?? value);
   for (let depth = 0; value !== undefined && depth < MAX_REFERENCE_DEPTH; depth++) {
-    const reference = /^var\((--[\w-]+)\)$/.exec(value);
+    // A fallback is for apps with themes of their own; the themes of the library define the first name.
+    const reference = /^var\((--[\w-]+)(?:,\s*var\(--[\w-]+\))?\)$/.exec(value);
     const interpolation = /^#\{colors\.\$([\w-]+)\}$/.exec(value);
     if (reference) {
       value = theme.get(reference[1]) ?? root.get(reference[1]);
