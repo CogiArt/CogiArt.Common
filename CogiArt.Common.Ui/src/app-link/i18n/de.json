@@ -47,6 +47,7 @@
   "app-link.clients.state.waiting": "Offen",
   "app-link.clients.title": "Verbundene Apps",
   "app-link.clients.waiting": "Wartet auf eine App",
+  "app-link.error.access-data-moved": "Deine Zugangsdaten wurden gerade geändert. Bitte versuche es noch einmal.",
   "app-link.error.already-connected": "Es besteht schon eine Verbindung. Trenne sie zuerst.",
   "app-link.error.apply-failed": "Die Einstellungen konnten nicht gespeichert werden. Die bisherigen bleiben.",
   "app-link.error.busy": "Gerade läuft eine Modell-Aktualisierung. Versuche es gleich noch einmal.",

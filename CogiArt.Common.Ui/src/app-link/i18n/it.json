@@ -47,6 +47,7 @@
   "app-link.clients.state.waiting": "Aperto",
   "app-link.clients.title": "App collegate",
   "app-link.clients.waiting": "In attesa di un'app",
+  "app-link.error.access-data-moved": "I tuoi dati di accesso sono appena cambiati. Riprova.",
   "app-link.error.already-connected": "Esiste già un collegamento. Scollegalo prima.",
   "app-link.error.apply-failed": "Non è stato possibile salvare le impostazioni. Restano le precedenti.",
   "app-link.error.busy": "È in corso un aggiornamento dei modelli. Riprova tra poco.",

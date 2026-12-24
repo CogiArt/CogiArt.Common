@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
@@ -123,6 +124,7 @@ public sealed class AppLinkWaitingCodeTests
         using var created = await CreateCodeAsync();
 
         created.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString().ShouldBe("access-data-moved");
         (await StatesAsync()).ShouldBeEmpty();
 
         _providers.WhileCreating = null;

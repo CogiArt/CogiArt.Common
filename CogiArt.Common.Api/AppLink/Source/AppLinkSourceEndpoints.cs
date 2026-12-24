@@ -164,7 +164,9 @@ public static class AppLinkSourceEndpoints
                 cancellationToken);
         if (result is not { } answer)
         {
-            return await AuthResults.SessionChangedAsync(http, session!.Id, cancellationToken);
+            return await AuthResults.SessionChangedAsync(http, session!.Id, cancellationToken, Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { [AppLinkErrorTexts.CodeField] = AppLinkErrorTexts.AccessDataMovedCode }));
         }
 
         var (outcome, created) = answer;

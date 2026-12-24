@@ -22,17 +22,19 @@ public static class AuthResults
     }
 
     /// <summary>
-    /// For a write refused under the lock of the owner row: 401 when the session ended meanwhile, an empty 409 when it holds and only the
+    /// For a write refused under the lock of the owner row: 401 when the session ended meanwhile, 409 when it holds and only the
     /// credential version moved.
     /// </summary>
     /// <param name="context">The request</param>
     /// <param name="sessionId">The session of the request</param>
     /// <param name="cancellationToken">Cancels</param>
-    internal static async Task<IResult> SessionChangedAsync(HttpContext context, Guid sessionId, CancellationToken cancellationToken)
+    /// <param name="moved">The 409 of this route; null gives an empty one</param>
+    internal static async Task<IResult> SessionChangedAsync(
+        HttpContext context, Guid sessionId, CancellationToken cancellationToken, IResult? moved = null)
     {
         var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         return await context.RequestServices.GetRequiredService<IOwnerSessionRepository>().IsActiveAsync(sessionId, now, cancellationToken)
-            ? Results.Conflict()
+            ? moved ?? Results.Conflict()
             : Results.Unauthorized();
     }
 }

@@ -8,8 +8,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
   authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
   `--pair-offer`: offer again after such a step. Connected apps stay. With the library's sessions `POST api/app-link/codes` stores the
-  code only while the session is active and the number unchanged: 401 when the session ended meanwhile, an empty 409 when only the number
-  moved. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
+  code only while the session is active and the number unchanged: 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` in the
+  problem details when only the number moved; the card has its own text for that code, also when an app sends it from its own route. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
   No migration.
 - **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
   `POST api/session/totp` answered 401 then, which reads as a wrong password; it is an empty 409 now, as with the other steps. An ended
