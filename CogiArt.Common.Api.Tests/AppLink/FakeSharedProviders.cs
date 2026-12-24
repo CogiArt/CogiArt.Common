@@ -13,7 +13,18 @@ internal sealed class FakeSharedProviders : ISharedAiProviderReader
 
     internal string? DefaultModelId { get; set; }
 
-    public Task<bool> IsLockedAsync(CancellationToken cancellationToken) => Task.FromResult(Locked);
+    /// <summary>Runs while a link code is being created, before it is stored.</summary>
+    internal Func<Task>? WhileCreating { get; set; }
+
+    public async Task<bool> IsLockedAsync(CancellationToken cancellationToken)
+    {
+        if (WhileCreating is { } step)
+        {
+            await step();
+        }
+
+        return Locked;
+    }
 
     public Task<SharedAiProviderSet> ReadAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new SharedAiProviderSet { Providers = Providers.ToList(), DefaultModelId = DefaultModelId });

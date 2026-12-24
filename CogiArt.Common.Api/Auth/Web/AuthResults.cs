@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 
 namespace CogiArt.Common.Api.Auth.Web;
@@ -17,5 +19,20 @@ public static class AuthResults
         var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
         context.Response.Headers[HeaderNames.RetryAfter] = seconds.ToString(CultureInfo.InvariantCulture);
         return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+
+    /// <summary>
+    /// For a write refused under the lock of the owner row: 401 when the session ended meanwhile, an empty 409 when it holds and only the
+    /// credential version moved.
+    /// </summary>
+    /// <param name="context">The request</param>
+    /// <param name="sessionId">The session of the request</param>
+    /// <param name="cancellationToken">Cancels</param>
+    internal static async Task<IResult> SessionChangedAsync(HttpContext context, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        return await context.RequestServices.GetRequiredService<IOwnerSessionRepository>().IsActiveAsync(sessionId, now, cancellationToken)
+            ? Results.Conflict()
+            : Results.Unauthorized();
     }
 }

@@ -46,11 +46,35 @@ public sealed class AppLinkSourceService(
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
         [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
 
+    /// <summary>
+    /// Creates the one waiting code. It does not look at any session: the library's route does so for sessions of the library's Auth
+    /// area, in the transaction that stores the code. An app with sessions of its own must close this window itself: a sign-out or a
+    /// change of the sign-in that commits while the code is being created does not stop it, so the app has to check its session again
+    /// in the transaction that stores the code (in its own <see cref="IAppLinkClientRepository"/>, which must let a code offered by
+    /// root through: it has no session), and it has to delete the waiting codes when it ends its sessions.
+    /// </summary>
     /// <param name="chosen">The rights the owner chose; null takes what a link gets without a choice</param>
     /// <param name="cancellationToken">Cancels</param>
     /// <param name="signIn">The sign-in right goes with the code; only with the own proof on</param>
     public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(
-        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken, bool signIn = false)
+        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken, bool signIn = false) =>
+        (await CreateCodeWhileAsync(
+            chosen, signIn,
+            async store =>
+            {
+                await store();
+                return true;
+            },
+            cancellationToken))!.Value;
+
+    /// <summary>As <see cref="CreateCodeAsync"/>, with a condition on the write.</summary>
+    /// <param name="chosen">The rights the owner chose; null takes what a link gets without a choice</param>
+    /// <param name="signIn">The sign-in right goes with the code; only with the own proof on</param>
+    /// <param name="guard">Runs the write it is given, or refuses with false and stores nothing</param>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>Null when the guard refused</returns>
+    internal async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)?> CreateCodeWhileAsync(
+        IReadOnlyList<string?>? chosen, bool signIn, Func<Func<Task>, Task<bool>> guard, CancellationToken cancellationToken)
     {
         var granted = AppLinkSections.Grant(chosen, sections.Select(source => source.Section));
         if (granted is null)
@@ -80,13 +104,16 @@ public sealed class AppLinkSourceService(
         var client = WaitingClient(code, now, granted);
         using (await gate.EnterAsync(cancellationToken))
         {
-            await repository.ReplaceWaitingAsync(client, cancellationToken);
+            if (!await guard(() => repository.ReplaceWaitingAsync(client, cancellationToken)))
+            {
+                return null;
+            }
         }
 
         logger.LogInformation("A link code was created for link {LinkId}", client.Id);
         return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated
         {
-            Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc.Value,
+            Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc!.Value,
             Rights = ownProof ? AppLinkSections.Entries(granted) : null,
         });
     }
