@@ -10,6 +10,11 @@ import socketserver
 import subprocess
 import sys
 
+# The owner command: run with the settings file only, so before anything that needs the environment of the unit.
+if "--whoami" in sys.argv:
+    print(pwd.getpwuid(os.geteuid()).pw_name)
+    sys.exit(0)
+
 here = os.path.dirname(os.path.abspath(__file__))
 database = os.path.basename(os.environ["HOME"])
 path = os.environ["Urls"].split("unix:", 1)[1]
@@ -43,9 +48,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return "socket"
 
 
-if "--whoami" in sys.argv:
-    print(pwd.getpwuid(os.geteuid()).pw_name)
-    sys.exit(0)
 if psql("-f", os.path.join(here, "migrate.sql")) != 0 or os.path.exists(os.path.join(here, "BROKEN")):
     sys.exit(1)
 if os.path.exists(path):
