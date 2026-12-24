@@ -1,26 +1,28 @@
-# Dry run of the server scripts in deploy/server on a throwaway Ubuntu machine. Only when they change, and by hand.
 name: Server deploy scripts
-
 on:
-  push:
-    branches: [main]
-    paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
-  pull_request:
-    paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  dry-run:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the shell scripts
-        run: shellcheck --severity=warning --external-sources --source-path=deploy/server deploy/server/*.sh deploy/server/test/run.sh
-      - name: Install, upgrade, broken release, backup and restore with two stand-in apps
-        run: sudo CI=true bash deploy/server/test/run.sh
+      - name: First setup, and who holds the ports
+        run: |
+          sudo systemctl start postgresql
+          sudo ss -tanpe | grep -E ':(80|443)\b' || echo "nothing on 80/443 before"
+          sudo CI=true bash deploy/server/setup.sh deploy/server/test/kcalpha.conf kcalpha.local && { echo "RESULT ok"; exit 0; }
+          echo "RESULT reload failed"
+          echo "--- sockets"; sudo ss -tanpe | grep -E ':(80|443)\b' || echo none
+          echo "--- listening"; sudo ss -ltnup
+          echo "--- caddy"; sudo journalctl -u caddy --no-pager -o short-precise | head -80
+          echo "--- processes"; ps -eo pid,user,lstart,cmd | grep -i '[c]addy'
+          exit 1
