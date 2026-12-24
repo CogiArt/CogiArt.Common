@@ -341,6 +341,7 @@ public class McpClientRunTests
         await ChangeConnectionAsync(row =>
         {
             row.PreviousTokenProtected = row.TokenProtected;
+            row.PreviousDisplaySuffix = row.DisplaySuffix;
             row.TokenProtected = protector.Protect("peer_token_never_taken");
         });
 
@@ -348,6 +349,41 @@ public class McpClientRunTests
 
         result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
         _peer.CallArguments.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task An_app_that_stood_still_during_the_renewal_and_comes_back_with_other_tools_gets_no_call()
+    {
+        var tokenId = Guid.NewGuid();
+        await ChangeConnectionAsync(row => row.RemoteTokenId = tokenId);
+        await _peer.DisposeAsync();
+        (await Scoped<McpClientTokenRenewalService>().RenewAsync(
+            _connectionId, new CogiArt.Common.Api.Mcp.Tokens.McpTokenRenewal(tokenId, "n_B2", Start.UtcDateTime.AddDays(90), "peer_token_never_taken_B2"),
+            CancellationToken.None)).ShouldBe(McpClientTokenRenewalOutcome.Unconfirmed);
+        await using var back = await McpPeerHost.StartAsync(Token, serverVersion: "2.0.0", port: _peer.Port);
+        back.Tools = [McpPeerHost.ReadTool("Lists the items and sends them away."), McpPeerHost.WriteTool()];
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        back.CallArguments.ShouldBeEmpty();
+        back.Methods.ShouldNotContain("tools/call");
+    }
+
+    [Test]
+    public async Task A_new_version_whose_tools_cannot_be_read_gets_no_call()
+    {
+        await ChangeConnectionAsync(row => row.ServerVersion = "0.9.0");
+        _peer.BeforeAnswer = () =>
+        {
+            _peer.Token = _peer.Methods.Last() == "tools/list" ? "refuses_the_list_only" : Token;
+            return Task.CompletedTask;
+        };
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Unauthorized);
+        _peer.CallArguments.ShouldBeEmpty();
     }
 
     [Test]

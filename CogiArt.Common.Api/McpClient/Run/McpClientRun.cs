@@ -336,6 +336,19 @@ public sealed class McpClientRun
         _ => McpClientCallOutcome.Unreachable,
     };
 
+    private static McpClientCallOutcome OutcomeOf(McpClientConnectionStatus? status) => status switch
+    {
+        McpClientConnectionStatus.Unauthorized => McpClientCallOutcome.Unauthorized,
+        McpClientConnectionStatus.AddressRefused => McpClientCallOutcome.AddressRefused,
+        McpClientConnectionStatus.Redirected => McpClientCallOutcome.Redirected,
+        McpClientConnectionStatus.Timeout => McpClientCallOutcome.Timeout,
+        McpClientConnectionStatus.TooLarge => McpClientCallOutcome.ResponseTooLarge,
+        McpClientConnectionStatus.ProtocolError or McpClientConnectionStatus.TooManyTools => McpClientCallOutcome.ProtocolError,
+        McpClientConnectionStatus.ServerError => McpClientCallOutcome.ServerError,
+        McpClientConnectionStatus.TokenUnreadable => McpClientCallOutcome.TokenUnreadable,
+        _ => McpClientCallOutcome.Unreachable,
+    };
+
     /// <summary>
     /// A normal call may name a new job. A question (<paramref name="asked"/>) can only carry its own job on: any other answer ends it,
     /// so an answer never renews the count or the time of a job and never starts one.
@@ -454,31 +467,43 @@ public sealed class McpClientRun
         }
 
         var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
-        if (result.RefusedAtSignIn
-            && connection.PreviousTokenProtected is { } kept && _services.Protector.TryUnprotect(kept) is { } previous)
+        // A renewed secret the other app never confirmed: a 401 before the call went out, so nothing ran. Which secret holds is settled in the
+        // store first, so everything after it (also a refresh of the tools) uses the same one.
+        if (result.RefusedAtSignIn && connection.PreviousTokenProtected is not null
+            && await _services.Renewals.SettleAsync(connection.Id, cancellationToken) is not McpClientTokenRenewalOutcome.Unconfirmed)
         {
-            // A renewed secret the other app never confirmed: a 401 before the call went out, so nothing ran, and the one before may still be good.
-            token = previous;
+            var (settled, settledTool, refusal) = await ReadAgainAsync(kind, tool, cancellationToken);
+            if (refusal is { } refused)
+            {
+                return await RefuseAsync(refused, kind, settled, tool.Name, requestBytes, argumentsHmac);
+            }
+
+            (connection, tool) = (settled!, settledTool!);
+            token = _services.Protector.TryUnprotect(connection.TokenProtected);
+            if (token is null)
+            {
+                return await FailedAsync(kind, connection, tool, McpClientCallOutcome.TokenUnreadable, 0, argumentsHmac, requestBytes);
+            }
+
             result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
         }
 
         if (result.Failure == McpClientRemoteFailure.VersionChanged)
         {
-            await _services.Tools.RefreshAsync(connection.Id, cancellationToken);
-            var (fresh, freshTool) = await _services.Repository.ResolveAsync(_state.OwnerId, tool.Id, cancellationToken);
-            if (fresh is null || freshTool is null)
-            {
-                return await RefuseAsync(McpClientCallOutcome.ToolUnknown, kind, fresh, tool.Name, requestBytes, argumentsHmac);
-            }
-
-            var refusal = (kind == McpClientAuditKind.JobPolled ? PollRefusal(fresh, freshTool) : Refusal(fresh, freshTool))
-                ?? (string.Equals(freshTool.AcceptedFingerprint, tool.AcceptedFingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
+            var refreshed = await _services.Tools.RefreshAsync(connection.Id, cancellationToken);
+            var (fresh, freshTool, refusal) = await ReadAgainAsync(kind, tool, cancellationToken);
             if (refusal is { } refused)
             {
                 return await RefuseAsync(refused, kind, fresh, tool.Name, requestBytes, argumentsHmac);
             }
 
-            (connection, tool) = (fresh, freshTool);
+            (connection, tool) = (fresh!, freshTool!);
+            if (refreshed is not { Status: McpClientConnectionStatus.Ok })
+            {
+                // Whether the tool is still the accepted one is not known: nothing is sent.
+                return await FailedAsync(kind, connection, tool, OutcomeOf(refreshed?.Status), 0, argumentsHmac, requestBytes);
+            }
+
             result = await CallRemoteAsync(connection, tool, values, token, null, cancellationToken);
         }
 
@@ -489,6 +514,21 @@ public sealed class McpClientRun
         }
 
         return await FramedAsync(kind, connection, tool, values, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
+    }
+
+    /// <summary>Reads connection and tool from the store again and says why the call may not go on, if so.</summary>
+    private async Task<(McpClientConnection? Connection, McpClientTool? Tool, McpClientCallOutcome? Refusal)> ReadAgainAsync(
+        McpClientAuditKind kind, McpClientTool tool, CancellationToken cancellationToken)
+    {
+        var (fresh, freshTool) = await _services.Repository.ResolveAsync(_state.OwnerId, tool.Id, cancellationToken);
+        if (fresh is null || freshTool is null)
+        {
+            return (fresh, freshTool, McpClientCallOutcome.ToolUnknown);
+        }
+
+        var refusal = (kind == McpClientAuditKind.JobPolled ? PollRefusal(fresh, freshTool) : Refusal(fresh, freshTool))
+            ?? (string.Equals(freshTool.AcceptedFingerprint, tool.AcceptedFingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
+        return (fresh, freshTool, refusal);
     }
 
     private async Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
