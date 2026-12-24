@@ -487,6 +487,7 @@ grep -q 'Failed for kcalpha: issued' "$out/finish.log" || fail "the restore fail
 stays_closed "after a failed finish"
 env_drop kcalpha Test__Fail
 finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished"; }
+grep -q 'has to be made anew' "$out/finish.log" || fail "--finish does not say that connections and pairings are made anew"
 expect "$(web kcalpha /health)" 200 "the app after the finish"
 expect "$(issued)" revoked "the access after the finish"
 no_marks "after the finish"
@@ -1113,6 +1114,11 @@ PATH="$out/killback:$PATH" ship kcalpha killed > "$out/killback.log" 2>&1 && fai
 expect "$(readlink -f /opt/kcalpha/current)" "$installed" "the release after the killed way back"
 [[ -e /etc/kcalpha/restore-unfinished ]] || gap "no mark when the way back is killed after the switch"
 if [[ -e /etc/kcalpha/restore-unfinished ]]; then
+  ! finish_alpha || gap "--finish starts the app after a killed way back without a look"
+  grep -q "Release before the install: $(basename "$installed")\." "$out/finish.log" || gap "--finish does not name the release before"
+  grep -q '/\.rollback-[^ ]*/dump' "$out/finish.log" || gap "--finish does not name the dump"
+  grep -q 'put the dump back' "$out/finish.log" || gap "--finish does not say that the dump goes back"
+  ! grep -q 'restore with files' "$out/finish.log" || gap "--finish speaks of a restore with files"
   finish_alpha --files-checked || { cat "$out/finish.log" >&2; fail "the finish after the killed way back"; }
 else
   systemctl start kcalpha

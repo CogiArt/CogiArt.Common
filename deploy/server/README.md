@@ -323,6 +323,9 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
   rm -r /var/backups/kc/<app>/.rollback-XXXXXX
   ```
 
+  A way back that did not get to its end keeps the app closed; `<app>-restore --finish` then names the installed release, the one
+  before, the dump and what is to do, and `<app>-restore --finish --files-checked` takes the place of `systemctl start` above.
+
 - `--rollback` switches to the release that ran before and **leaves the database as it is**: the older release must cope with it.
 - `<app>-restore` puts a backup in place of the database. Add `--files` when the files must be of the same moment, for example after
   files were lost or changed wrongly, or on a new server; without it the files stay as they are.
