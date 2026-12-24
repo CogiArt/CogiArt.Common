@@ -72,4 +72,5 @@ find "$BACKUPS" -maxdepth 1 -type f -mtime "+$((RETENTION_DAYS - 1))" -regextype
   -regex ".*/$APP-(nightly|pre-deploy)-[0-9]{8}T[0-9]{6}Z\.(dump\.age|files\.tar\.gz\.age|sha256)" -delete
 
 echo "Backup written: $base.dump.age and $base.files.tar.gz.age"
-report_leftovers
+# Inside an install its own dump folder is still in use; the install reports at its end.
+[[ -n "$keep_plain" ]] || report_leftovers
