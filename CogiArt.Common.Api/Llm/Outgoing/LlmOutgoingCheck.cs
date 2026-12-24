@@ -11,7 +11,7 @@ namespace CogiArt.Common.Api.Llm.Outgoing;
 /// answer, where a local one or none answers now, or one of the linked source, where an own one answers now. It compares the models that
 /// answer before and after the change, so it also sees an internet model that steps in for one that is taken away. Going back to a local
 /// model and changing between own internet models let nothing out anew. A model the owner names counts also while it
-/// cannot answer yet. It changes nothing itself.
+/// cannot answer yet, and one that is not known counts as on the internet: it may be added before the choice is stored. It changes nothing itself.
 /// </summary>
 /// <param name="reader">Reads the settings as they are</param>
 /// <param name="registry">The tasks the app declared</param>
@@ -22,8 +22,8 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
     internal async Task<bool> OfDefaultAsync(string modelId, CancellationToken cancellationToken)
     {
         var settings = await reader.ReadAsync(cancellationToken);
-        return Model(settings, modelId) is { IsDefault: false } chosen
-            && IsAnew(Destination(settings, settings.UsableDefault), Destination(settings, chosen));
+        return Model(settings, modelId) is not { } chosen
+            || (!chosen.IsDefault && IsAnew(Destination(settings, settings.UsableDefault), Destination(settings, chosen)));
     }
 
     /// <param name="taskKey">The task</param>
@@ -37,8 +37,10 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
         }
 
         var settings = await reader.ReadAsync(cancellationToken);
-        return registry.IsDeclared(taskKey) && Model(settings, modelId) is { } chosen && chosen != settings.ChosenFor(taskKey)
-            && IsAnew(Destination(settings, settings.EffectiveFor(taskKey)), Destination(settings, chosen));
+        return registry.IsDeclared(taskKey)
+            && (Model(settings, modelId) is not { } chosen
+                || (chosen != settings.ChosenFor(taskKey)
+                    && IsAnew(Destination(settings, settings.EffectiveFor(taskKey)), Destination(settings, chosen))));
     }
 
     internal Task<bool> OfModelSwitchAsync(string modelId, bool isEnabled, CancellationToken cancellationToken) =>

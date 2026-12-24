@@ -24,9 +24,10 @@ internal static class LlmOutgoingProof
         }
 
         var services = http.RequestServices;
-        var stored = await services.GetRequiredService<LlmChoiceGate>().RunAsync(
+        var gate = services.GetRequiredService<LlmChoiceGate>();
+        var stored = await gate.RunAsync(
             async () => await letsOut(services.GetRequiredService<LlmOutgoingCheck>()) ? null : await change(), http.RequestAborted);
-        return stored ?? await KcFreshSignIn.RefusalAsync(http) ?? await change();
+        return stored ?? await KcFreshSignIn.RefusalAsync(http) ?? await gate.RunAsync(change, http.RequestAborted);
     }
 
     /// <summary>The check alone, for a change that takes long and cannot hold up the others.</summary>

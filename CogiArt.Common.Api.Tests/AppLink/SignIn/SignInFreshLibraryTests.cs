@@ -75,6 +75,7 @@ public sealed class SignInFreshLibraryTests
 
     private readonly FakeCorrectionModel _correction = FakeCorrectionModel.Says("text");
     private FakeCloudSpeechProviderSource _cloudSpeech = null!;
+    private AfterReadInterceptor _afterRead = null!;
     private ManualTimeProvider _time = null!;
     private FakeSignInSessions _sessions = null!;
     private WebApplication _house = null!;
@@ -453,6 +454,32 @@ public sealed class SignInFreshLibraryTests
 
         _time.Advance(TimeSpan.FromHours(1));
         await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Choosing_an_internet_model_that_is_added_while_the_choice_is_checked_needs_the_proof(bool forTask)
+    {
+        await SeedModelsAsync(Local);
+        const string added = "added";
+        _afterRead.Once("ORDER BY l.model_name", () => WithAppAsync(async (context, _) =>
+        {
+            context.Add(new LlmModelSetting
+            {
+                Id = Guid.NewGuid(), ModelId = ModelOf(added), ModelName = added, ApiModelId = added, ProviderId = Cloud, IsEnabled = true,
+            });
+            await context.SaveChangesAsync();
+        }));
+
+        using var refused = forTask
+            ? await PutAsync(TaskPath(WritingTask), new { modelId = ModelOf(added) })
+            : await PutAsync(ModelPath(LlmRoutes.ModelDefault, added), new { });
+
+        _afterRead.Done.ShouldBeTrue();
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.HeaderValue]);
+        (await DefaultAsync()).ShouldBe(ModelOf(Local));
+        await WithAppAsync(async (context, _) => (await context.Set<LlmTaskModel>().AnyAsync()).ShouldBeFalse());
     }
 
     [Test]
@@ -911,6 +938,8 @@ public sealed class SignInFreshLibraryTests
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+                _afterRead = new AfterReadInterceptor();
+                services.ConfigureDbContext<SignInFreshTestDbContext>(options => options.AddInterceptors(_afterRead));
                 _cloudSpeech = new FakeCloudSpeechProviderSource(CloudSpeech.ProviderId) { Handler = new HttpClientHandler() };
                 services.AddSingleton<ICloudSpeechProviderSource>(_cloudSpeech);
                 var correction = Substitute.For<ISpeechCorrectionModelResolver>();
