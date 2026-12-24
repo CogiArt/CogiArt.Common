@@ -102,6 +102,21 @@ public class KcDevicesOptionsTests
         StartFails(options => options.Brake.FailedSignInsPerAddress = 0).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
     }
 
+    [TestCase(-1)]
+    [TestCase(366)]
+    [TestCase(int.MaxValue)]
+    public void A_device_lifetime_outside_1_to_365_days_stops_the_start(int days) =>
+        StartFails(options => options.MaxLifetimeDays = days).ShouldContain(KcDevicesOptions.InvalidNumberMessage);
+
+    [TestCase(1)]
+    [TestCase(365)]
+    public void A_device_lifetime_of_1_to_365_days_starts(int days) =>
+        Value(options => options.MaxLifetimeDays = days).Devices.MaxLifetimeDays.ShouldBe(days);
+
+    [Test]
+    public void A_device_lifetime_cannot_be_left_out() =>
+        typeof(KcDevicesOptions).GetProperty(nameof(KcDevicesOptions.MaxLifetimeDays))!.PropertyType.ShouldBe(typeof(int));
+
     [Test]
     public void Switching_the_area_on_outside_the_callback_stops_the_start()
     {

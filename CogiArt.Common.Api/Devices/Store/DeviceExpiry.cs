@@ -4,11 +4,10 @@ namespace CogiArt.Common.Api.Devices.Store;
 
 /// <summary>
 /// The two limits a device must be inside of at one moment: its last use (or, never used, its pairing) after
-/// <see cref="IdleCutoffUtc"/>, and its pairing after <see cref="LifetimeCutoffUtc"/> (<see cref="DateTime.MinValue"/> without a lifetime
-/// limit). A device on a limit is expired.
+/// <see cref="IdleCutoffUtc"/>, and its pairing after <see cref="LifetimeCutoffUtc"/>. A device on a limit is expired.
 /// </summary>
 /// <param name="IdleCutoffUtc">The moment <see cref="KcDevicesOptions.IdleExpiryDays"/> days back</param>
-/// <param name="LifetimeCutoffUtc">The moment <see cref="KcDevicesOptions.MaxLifetimeDays"/> days back, or the minimum</param>
+/// <param name="LifetimeCutoffUtc">The moment <see cref="KcDevicesOptions.MaxLifetimeDays"/> days back</param>
 public sealed record DeviceExpiry(DateTime IdleCutoffUtc, DateTime LifetimeCutoffUtc)
 {
     /// <param name="nowUtc">The moment the limits are taken at</param>
@@ -16,5 +15,5 @@ public sealed record DeviceExpiry(DateTime IdleCutoffUtc, DateTime LifetimeCutof
     public static DeviceExpiry At(DateTime nowUtc, KcDevicesOptions options) =>
         new(
             nowUtc.AddDays(-options.IdleExpiryDays),
-            options.MaxLifetimeDays is { } days ? nowUtc.AddDays(-days) : DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc));
+            nowUtc.AddDays(-options.MaxLifetimeDays));
 }

@@ -16,7 +16,7 @@ namespace CogiArt.Common.Api.Devices;
 /// wrong try counts on every waiting code); after a wrong try, every try from any address is refused for
 /// <see cref="GlobalPairingFailureIntervalMilliseconds"/> before any code counts, so a flood cannot burn codes faster than that; at
 /// most <see cref="MaxActiveDevices"/> devices per owner are active; a device expires after <see cref="IdleExpiryDays"/> days without use
-/// and <see cref="MaxLifetimeDays"/> after pairing (365 by default, null for no limit); its last use is written at most once per
+/// and <see cref="MaxLifetimeDays"/> after pairing (365 by default and at most); its last use is written at most once per
 /// <see cref="LastUsedWriteIntervalSeconds"/>; revoked and expired devices are deleted after <see cref="RetentionDays"/>, audit rows after
 /// <see cref="EventRetentionDays"/>. <see cref="OriginMode"/> and <see cref="AllowedOrigins"/> decide about browser origins;
 /// <see cref="Brake"/> holds the pre-auth brake of the device token.
@@ -33,6 +33,7 @@ public sealed partial class KcDevicesOptions
     public const int DefaultIdleExpiryDays = 90;
     public const int MaxIdleExpiryDays = 365;
     public const int DefaultMaxLifetimeDays = 365;
+    public const int MaxMaxLifetimeDays = 365;
     public const int DefaultLastUsedWriteIntervalSeconds = 300;
     public const int DefaultRetentionDays = 30;
     public const int DefaultEventRetentionDays = 180;
@@ -55,7 +56,7 @@ public sealed partial class KcDevicesOptions
     public const string InvalidOriginMessage =
         "Devices AllowedOrigins must be origins like https://host or chrome-extension://id, or the wildcards chrome-extension://* and moz-extension://*.";
     public const string InvalidNumberMessage =
-        "Devices PairingCodeLifetimeMinutes (1-30), MaxPairingFailures (1-100), GlobalPairingFailureIntervalMilliseconds (1-60000), MaxActiveDevices, IdleExpiryDays (1-365), MaxLifetimeDays (null or > 0), " +
+        "Devices PairingCodeLifetimeMinutes (1-30), MaxPairingFailures (1-100), GlobalPairingFailureIntervalMilliseconds (1-60000), MaxActiveDevices, IdleExpiryDays (1-365), MaxLifetimeDays (1-365), " +
         "LastUsedWriteIntervalSeconds, RetentionDays, EventRetentionDays and every brake number must be greater than zero.";
 
     private static readonly string[] RefusedLinkSchemes =
@@ -79,7 +80,7 @@ public sealed partial class KcDevicesOptions
 
     public int IdleExpiryDays { get; set; } = DefaultIdleExpiryDays;
 
-    public int? MaxLifetimeDays { get; set; } = DefaultMaxLifetimeDays;
+    public int MaxLifetimeDays { get; set; } = DefaultMaxLifetimeDays;
 
     public int LastUsedWriteIntervalSeconds { get; set; } = DefaultLastUsedWriteIntervalSeconds;
 
@@ -115,7 +116,7 @@ public sealed partial class KcDevicesOptions
         && MaxPairingFailures is > 0 and <= MaxMaxPairingFailures
         && MaxActiveDevices > 0
         && IdleExpiryDays is > 0 and <= MaxIdleExpiryDays
-        && MaxLifetimeDays is null or > 0
+        && MaxLifetimeDays is > 0 and <= MaxMaxLifetimeDays
         && LastUsedWriteIntervalSeconds > 0
         && GlobalPairingFailureIntervalMilliseconds is > 0 and <= MaxGlobalPairingFailureIntervalMilliseconds
         && RetentionDays > 0

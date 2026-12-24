@@ -2168,7 +2168,7 @@ app.MapGet("api/my/fetch", (HttpContext http) => KcDeviceCallerReader.Read(http.
 | `GlobalPairingFailureIntervalMilliseconds` (after a wrong try, every pair try from any address is refused that long, 429) | 1000 | 1–60000 |
 | `MaxActiveDevices` | 10 | > 0 |
 | `IdleExpiryDays` (a device not used that long stops working) | 90 | 1–365 |
-| `MaxLifetimeDays` (a device ends that long after pairing, however often used; null = no limit) | 365 | > 0 or null |
+| `MaxLifetimeDays` (a device ends that long after pairing, however often used) | 365 | 1–365 |
 | `LastUsedWriteIntervalSeconds` (last use written at most that often per device) | 300 | > 0 |
 | `RetentionDays` (ended devices kept for the list) / `EventRetentionDays` (audit) | 30 / 180 | > 0 |
 | `Brake` (wrong device tokens per address and in all, per 60 s) | 20 / 200 | > 0 |
