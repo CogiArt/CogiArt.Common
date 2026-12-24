@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace CogiArt.Common.Api.McpClient.Store;
 
@@ -62,6 +63,10 @@ public class McpClientTool
     public DateTime? AcceptedUtc { get; set; }
 
     public DateTime? GoneUtc { get; set; }
+
+    /// <summary>Set while the tool is read from the server: its title or description held characters that were taken out. Not stored.</summary>
+    [NotMapped]
+    public bool HadHiddenCharacters { get; set; }
 
     public override string ToString() => nameof(McpClientTool);
 }

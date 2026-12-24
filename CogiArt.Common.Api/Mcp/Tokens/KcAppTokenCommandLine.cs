@@ -2,6 +2,7 @@
 
 using System.Data.Common;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.McpClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -30,9 +31,10 @@ public static class KcAppTokenCommandLine
     public const int SucceededExitCode = 0;
     public const int FailedExitCode = 1;
     public const int UsageExitCode = 2;
-    public const int ConsentNeededExitCode = 3;
     public const int AlreadyActiveExitCode = 4;
     public const int NotRenewableExitCode = 5;
+    public const int ConsentNeededExitCode = KcAppConnectionCommandLine.ConsentNeededExitCode;
+    public const int RepeatAfterStartExitCode = KcAppConnectionCommandLine.RepeatAfterStartExitCode;
 
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
@@ -88,6 +90,7 @@ public static class KcAppTokenCommandLine
                 await error.WriteLineAsync($"{await tokens.RevokeAllAsync(CancellationToken.None)} token(s) revoked; every app needs a new yes ({IssueVerb} … {AgainSwitch}).");
                 return SucceededExitCode;
             }
+
             return verb switch
             {
                 IssueVerb => await WriteAsync(await tokens.IssueAsync(app, again, CancellationToken.None), app, output, error),
@@ -98,8 +101,8 @@ public static class KcAppTokenCommandLine
         }
         catch (DbException exception) when (all && AppConnectionSchema.IsMissing(exception))
         {
-            await error.WriteLineAsync("The database is of a version that knew no tokens for other apps; nothing to do.");
-            return SucceededExitCode;
+            await error.WriteLineAsync($"The database is of a version that knew no tokens for other apps, so nothing could be written. Run this command again after the first start of the app and before any {IssueVerb}.");
+            return RepeatAfterStartExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

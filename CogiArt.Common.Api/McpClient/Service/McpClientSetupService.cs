@@ -45,7 +45,7 @@ public sealed class McpClientSetupService(
             return new(McpClientSetupOutcome.UnknownApp);
         }
 
-        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, partner.StaysInside, again, cancellationToken);
+        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, again, cancellationToken);
         if (stored.Outcome != McpClientConnectionOutcome.Saved)
         {
             return stored.Outcome switch
@@ -190,7 +190,7 @@ public sealed class McpClientSetupService(
         return new(new(changed.Count == 0 ? McpClientSetupOutcome.Ready : McpClientSetupOutcome.ToolsOpen), changed);
     }
 
-    /// <summary>Accepts a changed tool of the fixed list exactly as it was shown and sets it to "ask", never to "allowed".</summary>
+    /// <summary>Accepts a changed tool of the fixed list exactly as it was shown and sets it to "ask", never to "allowed"; one that is off stays off.</summary>
     /// <param name="app">The partner's key</param>
     /// <param name="tool">The tool's exact name</param>
     /// <param name="fingerprint">The fingerprint shown with the change</param>
@@ -215,8 +215,8 @@ public sealed class McpClientSetupService(
 
         var known = (await tools.ToolsAsync(connection!.Id, cancellationToken))?.SingleOrDefault(row => string.Equals(row.Name, tool, StringComparison.Ordinal));
         return known?.State == McpClientToolState.Changed
-            && await tools.SetPolicyAsync(known.Id, McpClientToolPolicy.Confirm, fingerprint) == McpClientPolicyOutcome.Saved
-                ? new(McpClientSetupOutcome.Ready)
+            && await tools.AcceptShownAsync(known.Id, fingerprint) == McpClientPolicyOutcome.Saved
+                ? new(known.Policy == McpClientToolPolicy.Off ? McpClientSetupOutcome.AcceptedOff : McpClientSetupOutcome.Ready)
                 : new(McpClientSetupOutcome.ToolNotAsShown);
     }
 
@@ -253,6 +253,7 @@ public sealed class McpClientSetupService(
         }
 
         var open = new List<string>();
+        var acceptedOne = false;
         foreach (var name in partner.Tools)
         {
             var tool = listed.SingleOrDefault(tool => string.Equals(tool.Name, name, StringComparison.Ordinal));
@@ -265,7 +266,16 @@ public sealed class McpClientSetupService(
                 || await tools.SetPolicyAsync(tool.Id, McpClientToolPolicy.Confirm, tool.SeenFingerprint) != McpClientPolicyOutcome.Saved)
             {
                 open.Add(name);
+                continue;
             }
+
+            acceptedOne = true;
+        }
+
+        // Together with the first accepted tool: from then on the switch is the owner's.
+        if (first && acceptedOne && partner.StaysInside)
+        {
+            await connections.StayInsideAsync(connection.Id);
         }
 
         return open.Count == 0 ? new(McpClientSetupOutcome.Ready) : new(McpClientSetupOutcome.ToolsOpen, OpenTools: open);

@@ -46,11 +46,11 @@ public sealed class McpClientConnectionService(
     /// <summary>
     /// The setup's way: adds the connection tied to the other app's token, or gives the one a setup made its new secret and, when it
     /// moved, its new address. Answers KeyTaken for a connection the owner made or changed, and ConsentNeeded while the owner's no stands,
-    /// unless <paramref name="again"/> says that the user gave a new yes. Only for a connection it adds, <paramref name="staysInside"/>
-    /// switches "can pass things on" off.
+    /// unless <paramref name="again"/> says that the user gave a new yes. Outside the server mode
+    /// the address has to be on this computer, also when the app lists other hosts.
     /// </summary>
     internal async Task<McpClientConnectionResult> SetUpAsync(
-        string key, string name, string baseUrl, McpTokenRenewal secret, bool staysInside, bool again, CancellationToken cancellationToken)
+        string key, string name, string baseUrl, McpTokenRenewal secret, bool again, CancellationToken cancellationToken)
     {
         var stored = (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == key);
         if (stored is { SetupTokenId: null })
@@ -63,19 +63,36 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.ConsentNeeded);
         }
 
-        if (stored is null)
-        {
-            return await AddAsync(key, name, baseUrl, secret.Token, staysInside ? false : null, secret.ExpiresUtc, secret.Id);
-        }
-
         if (AddressOutcome(baseUrl, out var normalized) is { } refused)
         {
             return new(refused);
         }
 
+        if (!options.Value.Hosting.IsServer && !McpClientAddressRule.IsLoopbackHost(new Uri(normalized!).DnsSafeHost))
+        {
+            return new(McpClientConnectionOutcome.BaseUrlNotLoopback);
+        }
+
+        if (stored is null)
+        {
+            return await AddAsync(key, name, baseUrl, secret.Token, null, secret.ExpiresUtc, secret.Id);
+        }
+
         return string.Equals(normalized, stored.BaseUrl, StringComparison.Ordinal)
             ? await ReplaceTokenAsync(stored.Id, secret.Token, secret.ExpiresUtc, secret.Id)
             : await ChangeEndpointAsync(stored.Id, baseUrl, secret.Token, secret.ExpiresUtc, secret.Id);
+    }
+
+    /// <summary>The setup's way to switch "can pass things on" off, after the other app answered under the partner's name.</summary>
+    internal async Task StayInsideAsync(Guid id)
+    {
+        if (await repository.FindAsync(owner.Value, id, CancellationToken.None) is { } connection && (connection.ReachesOutside ?? true))
+        {
+            connection.ReachesOutside = false;
+            connection.UpdatedUtc = Now();
+            repository.AddAudit(Audit(McpClientAuditKind.OutwardSwitchedOff, connection));
+            await repository.SaveAsync();
+        }
     }
 
     private async Task<McpClientConnectionResult> AddAsync(

@@ -22,7 +22,7 @@ namespace CogiArt.Common.Api.McpClient;
 /// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
 /// restore, before the app starts: no connection of a setup keeps its secret; it also works while the area is off. For a person:
 /// <c>changes &lt;app&gt;</c> shows what the other app changed in an accepted tool, <c>accept &lt;app&gt; &lt;tool&gt; &lt;fingerprint&gt;</c>
-/// accepts exactly what was shown and sets it to "ask". Only partners of
+/// accepts exactly what was shown and sets it to "ask", and only at a terminal. Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
 /// </summary>
 public static class KcAppConnectionCommandLine
@@ -46,6 +46,7 @@ public static class KcAppConnectionCommandLine
     public const int NoSecretExitCode = 5;
     public const int NotDueExitCode = 6;
     public const int ConsentNeededExitCode = 7;
+    public const int RepeatAfterStartExitCode = 8;
 
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
@@ -88,6 +89,12 @@ public static class KcAppConnectionCommandLine
         if (!known)
         {
             await error.WriteLineAsync(Usage);
+            return UsageExitCode;
+        }
+
+        if (verb == AcceptVerb && inputIsRedirected)
+        {
+            await error.WriteLineAsync($"{AcceptVerb} is for a person who read what {ChangesVerb} shows: run it at a terminal, not from a script or a service. Nothing was accepted.");
             return UsageExitCode;
         }
 
@@ -148,8 +155,8 @@ public static class KcAppConnectionCommandLine
         }
         catch (DbException exception) when (verb == SeparateAllVerb && AppConnectionSchema.IsMissing(exception))
         {
-            await error.WriteLineAsync("The database is of a version that knew no connections between apps; nothing to do.");
-            return SucceededExitCode;
+            await error.WriteLineAsync($"The database is of a version that knew no connections between apps, so nothing could be written. Run this command again after the first start of the app and before any {PairVerb}.");
+            return RepeatAfterStartExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -235,14 +242,15 @@ public static class KcAppConnectionCommandLine
     {
         var (exitCode, message) = result.Outcome switch
         {
-            McpClientSetupOutcome.Ready => (SucceededExitCode, $"The connection to '{app}' is ready; its tools ask before they run."),
+            McpClientSetupOutcome.Ready => (SucceededExitCode, $"The connection to '{app}' is ready. Its tools ask before they run, unless the owner decided otherwise."),
             McpClientSetupOutcome.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}' in the settings; it was left alone. Delete it there to let the setup connect."),
             McpClientSetupOutcome.NotPaired => (NotReadyExitCode, NoConnection(app)),
             McpClientSetupOutcome.ConsentNeeded => (ConsentNeededExitCode, $"The owner said no to the connection to '{app}' or deleted it. Nothing was stored; ask again and then use {AgainSwitch}."),
             McpClientSetupOutcome.SwitchedOff => (NotReadyExitCode, $"The connection to '{app}' is stored, but the owner switched it off; it stays off."),
             McpClientSetupOutcome.NotAnswered => (NotReadyExitCode, $"The connection to '{app}' is stored, but the app gave no usable answer ({result.Status}). When it runs, use {ToolsVerb}; a secret from its renew command lapses after 10 minutes without use."),
             McpClientSetupOutcome.ServerChanged => (NotReadyExitCode, $"Under the address of '{app}' an app with another name answers; no tool was accepted. The owner has to look at it in the settings."),
-            McpClientSetupOutcome.ToolsOpen => (NotReadyExitCode, $"The connection to '{app}' is stored, but these tools stay off (missing, changed or not usable): {string.Join(", ", result.OpenTools ?? [])}."),
+            McpClientSetupOutcome.ToolsOpen => (NotReadyExitCode, $"The connection to '{app}' is stored, but these tools stay off (missing, changed or not usable): {string.Join(", ", result.OpenTools ?? [])}. For a missing one use {ToolsVerb} after an update of '{app}', for a changed one {ChangesVerb}."),
+            McpClientSetupOutcome.AcceptedOff => (SucceededExitCode, "The change is accepted. The tool stays off, as the owner set it."),
             McpClientSetupOutcome.ToolNotListed => (UsageExitCode, "The setup switches on no tool of that name; the owner can accept it in the settings."),
             McpClientSetupOutcome.ToolNotAsShown => (NotReadyExitCode, $"The tool is not as it was shown; nothing was accepted. Use {ChangesVerb} again."),
             McpClientSetupOutcome.Refused => (FailedExitCode, $"The connection to '{app}' was refused ({result.Refusal}); nothing was changed."),

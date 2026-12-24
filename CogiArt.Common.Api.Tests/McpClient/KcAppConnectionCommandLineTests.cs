@@ -364,13 +364,14 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
-    public async Task A_restored_database_from_before_the_connections_has_nothing_to_separate()
+    public async Task A_restored_database_from_before_the_connections_asks_for_the_command_again_after_the_start()
     {
         await using var context = TestDatabase.CreateMcpClientContext();
         await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_client_connection RENAME COLUMN remote_token_id TO remote_token_id_hidden");
         try
         {
-            (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(0, _error);
+            (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(KcAppConnectionCommandLine.RepeatAfterStartExitCode);
+            _error.ShouldContain("start");
         }
         finally
         {
@@ -655,11 +656,11 @@ public class KcAppConnectionCommandLineTests
         lines.ShouldContain("+ - +forged line.");
         lines.ShouldContain(line => line.StartsWith('+') && line.Contains("\"limit\""));
         lines.ShouldNotContain(line => line.Contains("\"filter\""));
-        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, new string('0', 64)))
+        (await AcceptAsync(McpPeerHost.ReadToolName, new string('0', 64)))
             .ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
         McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
 
-        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, fingerprint)).ShouldBe(0, _error);
+        (await AcceptAsync(McpPeerHost.ReadToolName, fingerprint)).ShouldBe(0, _error);
 
         var tool = (await ToolsAsync())[McpPeerHost.ReadToolName];
         McpClientToolStates.Of(tool).ShouldBe(McpClientToolState.Accepted);
@@ -675,7 +676,7 @@ public class KcAppConnectionCommandLineTests
         _peer.Tools = [Changed("Lists more.")];
         await RunAsync("", "--app-connection", "changes", App);
 
-        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint))
+        (await AcceptAsync(McpPeerHost.ReadToolName, (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint))
             .ShouldBe(0, _error);
 
         (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Confirm);
@@ -691,7 +692,7 @@ public class KcAppConnectionCommandLineTests
         _peer.Tools = [Changed("Third text.")];
         await RunAsync("", "--app-connection", "tools", App);
 
-        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, shown)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        (await AcceptAsync(McpPeerHost.ReadToolName, shown)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
 
         McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
     }
@@ -708,7 +709,7 @@ public class KcAppConnectionCommandLineTests
 
         (await RunAsync("", "--app-connection", "changes", App)).ShouldBe(0);
         _output.ShouldBeEmpty();
-        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.WriteToolName, (await ToolsAsync())[McpPeerHost.WriteToolName].SeenFingerprint))
+        (await AcceptAsync(McpPeerHost.WriteToolName, (await ToolsAsync())[McpPeerHost.WriteToolName].SeenFingerprint))
             .ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
 
         McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.WriteToolName]).ShouldBe(McpClientToolState.Changed);
@@ -723,6 +724,87 @@ public class KcAppConnectionCommandLineTests
         await RunAsync("", "--app-connection", "changes", App);
 
         _output.ShouldContain("no visible difference");
+        _output.ShouldContain("hidden characters were removed");
+        _output.ShouldContain("not compared:");
+    }
+
+    [Test]
+    public async Task What_cannot_be_compared_and_removed_characters_are_named_beside_a_visible_change()
+    {
+        await PairAsync(First);
+        _peer.Tools = [Changed("Lists more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+        _output.ShouldContain("not compared:");
+        _output.ShouldNotContain("hidden characters were removed");
+
+        _peer.Tools = [Changed("Lists\u202E more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+        _output.ShouldContain("not compared:");
+        _output.ShouldContain("hidden characters were removed");
+    }
+
+    [Test]
+    public async Task A_changed_tool_the_owner_switched_off_stays_off_after_its_change_was_accepted()
+    {
+        await PairAsync(First);
+        await ToolService.SetPolicyAsync((await ToolsAsync())[McpPeerHost.ReadToolName].Id, McpClientToolPolicy.Off, null);
+        _peer.Tools = [Changed("Lists more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+        _output.ShouldContain("switched off");
+
+        (await AcceptAsync(McpPeerHost.ReadToolName, (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint)).ShouldBe(0, _error);
+
+        _error.ShouldContain("stays off");
+        var tool = (await ToolsAsync())[McpPeerHost.ReadToolName];
+        McpClientToolStates.Of(tool).ShouldBe(McpClientToolState.Accepted);
+        tool.Policy.ShouldBe(McpClientToolPolicy.Off);
+    }
+
+    [Test]
+    public async Task A_change_is_accepted_only_at_a_terminal()
+    {
+        await PairAsync(First);
+        _peer.Tools = [Changed("Lists more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint))
+            .ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
+
+        _error.ShouldContain("terminal");
+        McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
+    }
+
+    [Test]
+    public async Task Passing_on_is_switched_off_only_for_a_server_with_the_partners_name()
+    {
+        await using var services = StaysInsideServices(true);
+        await using var other = await McpPeerHost.StartAsync(First, "someone-else");
+        other.Tools = [McpPeerHost.ReadTool("Lists.")];
+        using var error = new StringWriter();
+
+        (await KcAppConnectionCommandLine.RunAsync(
+            services, ["--app-connection", "pair", App, other.BaseUrl], new StringReader(Line(First)), TextWriter.Null, error, inputIsRedirected: true))
+            .ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+
+        (await RowsAsync()).Single().ReachesOutside.ShouldBe(true);
+    }
+
+    [Test]
+    public async Task Outside_the_server_mode_an_address_beyond_this_computer_is_refused_also_when_the_host_is_listed()
+    {
+        await using var services = McpClientServices.Build(_time, options =>
+        {
+            options.AllowedHttpsHosts = ["other.example.org"];
+            options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName])];
+        });
+        using var error = new StringWriter();
+
+        (await KcAppConnectionCommandLine.RunAsync(
+            services, ["--app-connection", "pair", App, "https://other.example.org/mcp"], new StringReader(Line(First)), TextWriter.Null, error, inputIsRedirected: true))
+            .ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+
+        error.ToString().ShouldContain(nameof(McpClientConnectionOutcome.BaseUrlNotLoopback));
+        (await RowsAsync()).ShouldBeEmpty();
     }
 
     private static ModelContextProtocol.Protocol.Tool Changed(string description)
@@ -768,6 +850,9 @@ public class KcAppConnectionCommandLineTests
         (_output, _error) = (output.ToString(), error.ToString());
         return exit;
     }
+
+    private Task<int> AcceptAsync(string tool, string fingerprint) =>
+        RunAsync("", ["--app-connection", "accept", App, tool, fingerprint], redirected: false);
 
     private static async Task<List<McpClientConnection>> RowsAsync()
     {
