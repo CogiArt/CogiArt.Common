@@ -38,7 +38,8 @@ RETENTION_DAYS=14
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 
 The app listens on the unix socket it gets as `Urls` (`/run/<app>/api.sock`) and makes it readable and writable for its group
-(mode 0660): the proxy's user reaches it through an access list on that folder.
+(mode 0660): the proxy's user reaches it through an access list on that folder. Only the socket belongs in `/run/<app>`: the
+access list opens whatever else is created there to the proxy's user too.
 
 A release is `<app>-<version>.tar.gz` with the one top folder `<app>-<version>/`, plain files and folders only. The published app is
 in its folder `api/` (the working folder of the service), and `ENTRY` names a file of it. The build run reports the archive's SHA-256.

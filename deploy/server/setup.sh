@@ -113,6 +113,8 @@ if ((${#missing[@]})) && change "install packages: ${missing[*]}"; then
   DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends --no-remove \
     -o Dpkg::Options::=--force-confold -- "${missing[@]}" >/dev/null
 fi
+# The unit of every app gives this user the way to its socket; without it no app would start.
+((CHECK)) || id caddy >/dev/null 2>&1 || die "There is no user caddy. Install Caddy from a package that creates it, then run setup again."
 
 echo "== Users and folders"
 if ! id "$APP" >/dev/null 2>&1 && change "system user $APP"; then
@@ -239,12 +241,12 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
   restore_site() {
     if [[ -n "$previous_site" ]]; then printf '%s\n' "$previous_site" > "$site"; else rm -f "$site"; fi
   }
-  # not_taken <what>: Caddy keeps the configuration it has; says who listens on the web ports.
+  # not_taken <what happened>: puts the site file back and says who listens on the web ports.
   not_taken() {
     restore_site
     say "Who listens on the web ports:"
     ss -ltnp '( sport = :80 or sport = :443 )' >&2 || true
-    die "Caddy did not $1 the new configuration; it runs as before and the site file is as before. See journalctl -u caddy, then run setup again."
+    die "$1; the site file is as before. See journalctl -u caddy, then run setup again."
   }
   if ! caddy validate --config "$caddyfile" --adapter caddyfile >/dev/null 2>&1; then
     restore_site
@@ -256,7 +258,7 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
   # Never a restart: it would interrupt every site of this server.
   if ! systemctl is-active --quiet caddy; then
     if change "start and enable caddy"; then
-      systemctl enable --now caddy >/dev/null 2>&1 || not_taken "start with"
+      systemctl enable --now caddy >/dev/null 2>&1 || not_taken "Caddy did not start: none of its sites is served"
       printf '%s\n' "$site_sum" > "$loaded"
     fi
   elif [[ "$(cat "$loaded" 2>/dev/null || true)" != "$site_sum" ]] && change "reload caddy (configuration validated)"; then
@@ -266,7 +268,7 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
       if systemctl reload caddy; then reloaded=1; break; fi
       sleep 2
     done
-    ((reloaded)) || not_taken "take"
+    ((reloaded)) || not_taken "Caddy did not take the new configuration and runs as before"
     printf '%s\n' "$site_sum" > "$loaded"
   fi
 fi

@@ -3,6 +3,7 @@
 # Written by setup.sh. The app listens on the unix socket /run/@APP@/api.sock only; its primary group is @APP@-proxy, which has no
 # other member. The proxy's user gets to the socket by an access list on the folder, so no other process of the server can open it and
 # the proxy needs no new group (which only a restart would give it).
+# Only the socket belongs in /run/@APP@: the access list opens whatever else is created there to the proxy's user too.
 
 [Unit]
 Description=@APP@
