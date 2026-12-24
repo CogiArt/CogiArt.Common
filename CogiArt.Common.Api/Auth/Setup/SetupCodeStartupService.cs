@@ -26,8 +26,11 @@ public sealed class SetupCodeStartupService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var common = options.Value;
-        if (!gate.IsRequired)
+        if (common.Auth.SignInAtHouse)
         {
+            // Never a setup code and no authenticator of its own: whatever the database holds, the door stays closed.
+            gate.Retire();
+            logger.LogInformation("The owner signs in at the house; this app takes no password of its own and asks for no setup");
             return;
         }
 
@@ -44,7 +47,24 @@ public sealed class SetupCodeStartupService(
                 throw new InvalidOperationException(KcAuthOptions.OwnerStateUnreadableMessage, exception);
             }
 
-            logger.LogWarning("The owner setup state could not be read at start ({ExceptionType}); no setup code was issued", exception.GetType().Name);
+            if (gate.IsRequired)
+            {
+                logger.LogWarning("The owner setup state could not be read at start ({ExceptionType}); no setup code was issued", exception.GetType().Name);
+            }
+
+            return;
+        }
+
+        if (owner?.SignInAtHouse == true)
+        {
+            gate.Retire();
+            logger.LogError(
+                "The owner is marked as signing in at the house, but Auth.SignInAtHouse is not set: the door stays closed. Set it in the environment or the installation settings of this app");
+            return;
+        }
+
+        if (!gate.IsRequired)
+        {
             return;
         }
 

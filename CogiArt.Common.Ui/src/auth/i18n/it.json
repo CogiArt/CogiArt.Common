@@ -133,6 +133,7 @@
   "auth.setup.start-authenticator": "Configura l'app di autenticazione",
   "auth.setup.submit": "Configura",
   "auth.setup.title": "Configurazione",
+  "auth.sign-in.at-house": "Questa app non ha una password propria: l'accesso avviene con l'accesso comune. Se non funziona, l'app deve prima essere collegata.",
   "auth.sign-in.submit": "Accedi",
   "auth.sign-in.title": "Accesso",
   "auth.sign-in.use-code": "Usa il codice dell'app",

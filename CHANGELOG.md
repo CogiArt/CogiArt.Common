@@ -22,6 +22,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   With `kc-panel-frame` there is nothing else to wire: the frame shows a failed jump. A panel without that frame shows
   `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
   empties it at the next jump and when the page is hidden.
+- **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
+  `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
+  alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
+  `AppLink.LinkedEnabled`. The session state says `signInAtHouse`. Without both marks nothing changes. Nothing sets the column yet.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and

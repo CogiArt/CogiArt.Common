@@ -76,7 +76,9 @@ public static class KcOwnerCommandLine
             await output.WriteLineAsync(existed ? "The owner was removed, every MCP token revoked and every lock lifted." : "No owner existed; every lock was lifted.");
             await output.WriteLineAsync(AppLinksNotice);
             await output.WriteLineAsync(KeptNotice);
-            await output.WriteLineAsync($"Restart the app now. Where a setup code is needed the start writes a new one; run the app with {SetupLinkSwitch} to show the setup link.");
+            await output.WriteLineAsync(common.Auth.SignInAtHouse
+                ? "Restart the app now. The owner signs in at the house: the app stays closed until it is connected to it again."
+                : $"Restart the app now. Where a setup code is needed the start writes a new one; run the app with {SetupLinkSwitch} to show the setup link.");
             return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -88,6 +90,12 @@ public static class KcOwnerCommandLine
 
     private static int PrintSetupLink(CogiArtCommonOptions common, TextWriter output, TextWriter error)
     {
+        if (common.Auth.SignInAtHouse)
+        {
+            error.WriteLine("No setup here: the owner signs in at the house. Connect this app to it instead.");
+            return FailedExitCode;
+        }
+
         var code = common.Auth.SetupCodeFile is { } file ? SetupCodeFile.ReadCode(file) : null;
         if (code is null)
         {
