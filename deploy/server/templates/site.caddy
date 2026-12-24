@@ -4,7 +4,22 @@
 # the connection is in /etc/caddy/@APP@-allowlist.caddy; the proxy sets the only forwarded address the app sees. Sign-in headers and
 # cookies never reach the log.
 
+# Caddy matches paths cleaned but forwards them as sent. So that the proxy and the app read the same path, a request with a "." or ".."
+# segment (also written as %2e or between %2F) is refused: no browser or client library sends one. So is a request target that does
+# not start with "/" (absolute or opaque form): its path may be empty here and would skip every path matcher.
 (@APP@_upstream) {
+	@not_a_path not vars_regexp {http.request.orig_uri} ^/
+	handle @not_a_path {
+		respond 404 {
+			close
+		}
+	}
+	@dot_segments vars_regexp {http.request.orig_uri.path} (?i)(/|%2f)(\.|%2e){1,2}(/|%2f|$)
+	handle @dot_segments {
+		respond 404 {
+			close
+		}
+	}
 @BLOCKED@
 	handle {
 		reverse_proxy unix//run/@APP@/api.sock {

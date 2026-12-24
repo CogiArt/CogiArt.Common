@@ -1,7 +1,8 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Written by setup.sh. The app listens on the unix socket /run/@APP@/api.sock only; its primary group is @APP@-proxy, whose only
-# other member is the proxy's user, so no other process of the server can open the socket.
+# Written by setup.sh. The app listens on the unix socket /run/@APP@/api.sock only; its primary group is @APP@-proxy, which has no
+# other member. The proxy's user gets to the socket by an access list on the folder, so no other process of the server can open it and
+# the proxy needs no new group (which only a restart would give it).
 
 [Unit]
 Description=@APP@
@@ -22,6 +23,7 @@ Environment=HOME=/var/lib/@APP@
 Environment=Urls=http://unix:/run/@APP@/api.sock
 RuntimeDirectory=@APP@
 RuntimeDirectoryMode=0750
+ExecStartPre=/usr/bin/setfacl -m u:caddy:x,d:u:caddy:rw /run/@APP@
 ExecStart=@EXEC@@SERVICE_ARGS@
 Restart=on-failure
 RestartSec=5

@@ -20,7 +20,7 @@ export KC_HEALTH_ATTEMPTS=10
 step() { echo; echo "######## $*"; }
 fail() { echo "FAILED: $*" >&2; journalctl -u kcalpha -u caddy --no-pager | tail -60 >&2; exit 1; }
 sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
-web() { curl -sk --max-time 10 --resolve "$1.localhost:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.localhost$2"; }
+web() { curl -sk --max-time 10 --resolve "$1.local:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.local$2"; }
 expect() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; }
 
 release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time the archive carries
@@ -51,46 +51,44 @@ for version in v8 v9 v10; do release kcalpha "$version" "$v2" BROKEN; done
 
 # ship <app> <version> [more]: installs with the checksum as the build run would report it.
 ship() { "$1-install-release" "$out/$1-$2.tar.gz" "$(cat "$out/$1-$2.sum")" "${@:3}"; }
+# Some runners have an egress proxy of their own on 127.0.0.2:443; the dry run's Caddy then takes its own addresses only.
+if [[ -n "$(ss -Hltn src 127.0.0.2:443)" ]]; then
+  mkdir -p /etc/caddy/sites
+  sed 's|^{$|{\n\tdefault_bind 127.0.0.1 [::1]|' "$scripts/templates/Caddyfile.base" > /etc/caddy/Caddyfile
+fi
 # The runner's PostgreSQL is installed but stopped; setup asks for it to run before it looks for foreign databases.
 systemctl start postgresql
 
 step "check mode changes nothing"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --check | tee "$out/check.log"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local --check | tee "$out/check.log"
 grep -q '^would: ' "$out/check.log" || fail "check mode announced nothing"
 ! grep -q '^change: ' "$out/check.log" || fail "check mode changed something"
 ! id kcalpha >/dev/null 2>&1 || fail "check mode created the user"
 [[ ! -e /etc/kcalpha && ! -e /opt/kcalpha && ! -e /etc/caddy/sites/kcalpha.caddy ]] || fail "check mode created files"
 
 step "setup, and again"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --restart-caddy 2>&1 | tee "$out/setup.log" || fail "setup"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost 2>&1 | tee "$out/again.log"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local 2>&1 | tee "$out/setup.log" || fail "setup"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local 2>&1 | tee "$out/again.log"
 ! grep -q '^change: ' "$out/again.log" || fail "the second setup changed something"
-caddyfile_before="$(sha256sum /etc/caddy/Caddyfile)"
-alpha_site="$(sha256sum /etc/caddy/sites/kcalpha.caddy)"
-bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.localhost --restart-caddy 2>&1 | tee "$out/setup-beta.log"
-expect "$(sha256sum /etc/caddy/Caddyfile)" "$caddyfile_before" "the second app changed the Caddyfile"
-expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$alpha_site" "the second app changed the first one's site"
 password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalpha/kcalpha.env)"
 [[ -n "$password" ]] || fail "no certificate password"
 ! grep -qF "$password" "$out"/*.log || fail "a password was printed"
 ! grep -q 'AGE-SECRET-KEY' "$out"/*.log || fail "a private key was printed"
 
-step "first releases"
+step "first release"
 ship kcalpha v1
-! ship kcbeta v0 || fail "a broken first release was accepted"
-[[ ! -e /opt/kcbeta/current && ! -e /opt/kcbeta/releases/kcbeta-v0 ]] || fail "a broken first release stayed"
-! systemctl is-active --quiet kcbeta.service || fail "the service runs without a release"
-ship kcbeta v1
 expect "$(stat -c '%U %a' /opt/kcalpha/current/api/app.py | cut -d' ' -f1)" root "owner of the release"
 expect "$(stat -c '%a %G' /run/kcalpha/api.sock)" "660 kcalpha-proxy" "socket"
 sql kcalpha "INSERT INTO note VALUES ('alpha data')"
-sql kcbeta "INSERT INTO note VALUES ('beta data')"
 
 step "proxy: closed, then open for one address"
+allow() {
+  printf '@%s_owner remote_ip 127.0.0.1/32\nhandle @%s_owner {\n\timport %s_upstream\n}\n' "$1" "$1" "$1" > "/etc/caddy/$1-allowlist.caddy"
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
+}
 sleep 3
 expect "$(web kcalpha /health)" 403 "empty allowlist"
-printf '@kcalpha_owner remote_ip 127.0.0.1/32\nhandle @kcalpha_owner {\n\timport kcalpha_upstream\n}\n' > /etc/caddy/kcalpha-allowlist.caddy
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
+allow kcalpha
 expect "$(web kcalpha /health -H 'Authorization: Bearer MARKER-AUTH-93c1' -H 'Cookie: s=MARKER-COOKIE-93c1')" 200 "allowed address"
 expect "$(cat "$out/body")" Healthy "health body"
 expect "$(web kcalpha /headers -D "$out/headers" -H 'X-Forwarded-For: 198.51.100.7' -H 'Forwarded: for=198.51.100.7')" 200 "forwarded headers"
@@ -98,13 +96,48 @@ expect "$(cat "$out/body")" "127.0.0.1|None" "the forwarded address the app sees
 ! grep -qi '^server:' "$out/headers" || fail "the Server header reached the client"
 expect "$(web kcalpha /mcp)" 403 "blocked path"
 expect "$(web kcalpha /MCP/x)" 403 "blocked path in capitals"
-expect "$(web kcbeta /health)" 403 "the other app stays closed"
+
+step "the app never reads another path than the proxy"
+refused() { # <what> <path> [curl arguments]
+  local code
+  code="$(web kcalpha "$2" --path-as-is "${@:3}")"
+  [[ "$code" == 403 || "$code" == 404 ]] || fail "$1: status $code, body $(head -c 200 "$out/body")"
+}
+for path in /a/../mcp '/a%2Fb/../mcp' '/x/%2e%2e/mcp' '/a%2F..%2Fmcp' //mcp /./health; do refused "$path" "$path"; done
+refused "an absolute request target" /health --request-target "https://kcalpha.local/mcp"
+expect "$(web kcalpha '/a%2Fb/..name' --path-as-is)" 200 "a path with dots inside a name"
 head -c 2000000 /dev/zero > "$out/big"
 expect "$(web kcalpha /upload --data-binary "@$out/big")" 413 "body limit"
 sleep 2
 journalctl -u caddy --no-pager > "$out/caddy.log"
-grep -q 'kcalpha.localhost' "$out/caddy.log" || fail "nothing was logged"
+grep -q 'kcalpha.local' "$out/caddy.log" || fail "nothing was logged"
 ! grep -q 'MARKER-' "$out/caddy.log" || fail "a sign-in header or cookie reached the log"
+
+step "a second app joins while the first is served: reload only, the first stays reachable"
+caddy_pid="$(systemctl show -p MainPID --value caddy)"
+: > "$out/alive"
+( while [[ ! -e "$out/stop" ]]; do web_status="$(curl -sk --max-time 10 --resolve kcalpha.local:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://kcalpha.local/health || true)"; echo "$web_status" >> "$out/alive"; sleep 0.1; done ) &
+watcher=$!
+caddyfile_before="$(sha256sum /etc/caddy/Caddyfile)"
+alpha_site="$(sha256sum /etc/caddy/sites/kcalpha.caddy)"
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local 2>&1 | tee "$out/setup-beta.log"
+expect "$(sha256sum /etc/caddy/Caddyfile)" "$caddyfile_before" "the second app changed the Caddyfile"
+expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$alpha_site" "the second app changed the first one's site"
+! ship kcbeta v0 || fail "a broken first release was accepted"
+[[ ! -e /opt/kcbeta/current && ! -e /opt/kcbeta/releases/kcbeta-v0 ]] || fail "a broken first release stayed"
+! systemctl is-active --quiet kcbeta.service || fail "the service runs without a release"
+ship kcbeta v1
+sql kcbeta "INSERT INTO note VALUES ('beta data')"
+expect "$(web kcbeta /health)" 403 "the second app starts closed"
+allow kcbeta
+sleep 1
+expect "$(web kcbeta /health)" 200 "the second app answers"
+touch "$out/stop"
+wait "$watcher"
+[[ "$(wc -l < "$out/alive")" -gt 20 ]] || fail "the first app was hardly asked"
+expect "$(grep -vc '^200$' "$out/alive" || true)" 0 "failed requests to the first app"
+expect "$(systemctl show -p MainPID --value caddy)" "$caddy_pid" "Caddy was not restarted"
+! id -nG caddy | tr ' ' '\n' | grep -qx kcbeta-proxy || fail "the proxy's user was put into the app's group"
 
 step "separation"
 ! runuser -u kcalpha -- psql -X -d kcbeta -c 'SELECT 1' >/dev/null 2>&1 || fail "one app opens the other's database"
@@ -193,7 +226,7 @@ grep -q '^ExecStart=.*app.py --Logging:LogLevel:Default=Warning$' /etc/systemd/s
 step "a missing settings example stops the setup before it changes anything"
 mkdir "$out/gamma"
 sed -e 's/^APP=.*/APP=kcgamma/' -e 's/^ENV_EXAMPLE=.*/ENV_EXAMPLE=missing.env.example/' "$here/kcbeta.conf" > "$out/gamma/app.conf"
-! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcgamma.localhost || fail "setup ran without the example"
+! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcgamma.local || fail "setup ran without the example"
 [[ ! -e /etc/kcgamma/kcgamma.env ]] || fail "a settings file was left behind"
 ! id kcgamma >/dev/null 2>&1 || fail "the user was created before the example was checked"
 
@@ -208,12 +241,12 @@ systemctl daemon-reload
 before="$(foreign)"
 sed -e 's/^APP=.*/APP=kcepsilon/' "$here/kcbeta.conf" > "$out/gamma/app.conf"
 cp "$here/test.env.example" "$out/gamma/"
-! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.localhost || fail "setup took over foreign names"
+! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.local || fail "setup took over foreign names"
 expect "$(foreign)" "$before" "foreign unit and database"
 ! id kcepsilon >/dev/null 2>&1 || fail "setup created a user beside foreign things"
 for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots; do
   { grep -v "^${line%%=*}=" "$here/kcbeta.conf" | sed -e 's/^APP=kcbeta$/APP=kcdelta/'; echo "$line"; } > "$out/gamma/app.conf"
-  ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.localhost --check || fail "accepted: $line"
+  ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.local --check || fail "accepted: $line"
 done
 
 step "a dump's code never runs as superuser"
@@ -222,6 +255,11 @@ sql_app kcbeta "CREATE TABLE public.probed(t text CHECK (public.probe(t))); INSE
 kcbeta-backup nightly || fail "the backup with a check function failed"
 expect "$(sql postgres "SELECT count(*) FROM pg_roles WHERE rolname = 'kc_escalated'")" 0 "a dump ran as superuser"
 sql_app kcbeta "DROP TABLE public.probed; DROP FUNCTION public.probe(text)"
+
+step "a name the apps refuse is refused by setup"
+for name in kcalpha.localhost .example.org kcalpha; do
+  ! bash "$scripts/setup.sh" "$here/kcalpha.conf" "$name" --check || fail "setup accepts $name"
+done
 
 step "one lock for install, backup and restore"
 # -o: the sleep does not inherit the lock, so killing flock releases it.
@@ -328,11 +366,19 @@ expect "$(find /opt/kcalpha/releases/kcalpha-v20 -perm /6000 | wc -l)" 0 "set-id
 
 step "setup reloads Caddy when an earlier reload is not on record, and says what a new host name leaves open"
 echo stale > /etc/kcalpha/caddy-site.sha256
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost | tee "$out/reload.log"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local | tee "$out/reload.log"
 grep -q '^change: reload caddy' "$out/reload.log" || fail "Caddy was not reloaded"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" other.localhost | tee "$out/host.log"
+mkdir "$out/noreload"
+printf '#!/bin/sh\n[ "$1 $2" != "reload caddy" ] || exit 1\nexec %s "$@"\n' "$(command -v systemctl)" > "$out/noreload/systemctl"
+chmod 0755 "$out/noreload/systemctl"
+site_before="$(sha256sum /etc/caddy/sites/kcalpha.caddy)"
+! PATH="$out/noreload:$PATH" bash "$scripts/setup.sh" "$here/kcalpha.conf" third.local > "$out/refused.log" 2>&1 || fail "a failed reload was reported as done"
+grep -q 'runs as before' "$out/refused.log" || fail "the message does not say that Caddy runs as before"
+grep -q 'caddy' <(sed -n '/web ports/,$p' "$out/refused.log") || fail "the message does not name who listens"
+expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$site_before" "the site after a failed reload"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" other.local | tee "$out/host.log"
 grep -q '^note: .*kcalpha.env' "$out/host.log" || fail "the settings still name the old host and nobody is told"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost >/dev/null
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local >/dev/null
 
 step "when the database cannot be restored, the service stays stopped and the dump stays"
 restore_tool="$(command -v pg_restore)"
