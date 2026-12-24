@@ -2,7 +2,8 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Dry run of the server scripts on a throwaway Ubuntu machine (CI): two stand-in apps side by side; check mode, setup twice,
-# install, the proxy rules, separation, upgrade, a broken release with rollback, backup, retention and restore. It creates users,
+# install, the proxy rules, separation, upgrade, a broken release with rollback, backup, retention, restore and the connection of one
+# app to the other. It creates users,
 # databases and services and removes nothing: never run it on a real server.
 #
 # Usage (as root): run.sh
@@ -280,6 +281,152 @@ expect "$(sql kcbeta "SELECT string_agg(text, ',') FROM note")" "beta data" "the
 expect "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE 'kcbeta%'")" 1 "the other app's databases"
 expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-v1 "the other app's release"
 expect "$(kcalpha-owner --whoami)" kcalpha "the user of the owner command"
+
+issued() { kcalpha-owner --app-token status kcbeta | sed -n 's/^state=//p'; }
+stored() { sql kcbeta "SELECT coalesce(string_agg(md5(secret), ''), 'none') FROM app_connection"; }
+ends_soon() { sql kcbeta "UPDATE app_connection SET expires = now() + interval '10 days'"; }
+# What the timer starts; reset-failed also forgets how often it was started.
+run_timer() { systemctl reset-failed kcbeta-connections.service 2>/dev/null || true; systemctl start kcbeta-connections.service; }
+connect() { kcbeta-connect kcalpha "$@" > "$out/connect.log" 2>&1; }
+renewals() { journalctl -u kcbeta-connections --no-pager | grep -c 'kcalpha: renewing the secret' || true; }
+
+step "a connection to another app: nothing without an answer, and a no stays a no"
+grep -q 'kcbeta-connect kcalpha' "$out/setup-beta.log" || fail "setup does not name the connect command"
+systemctl is-active --quiet kcbeta-connections.timer || fail "the connections timer does not run"
+[[ ! -e /usr/local/sbin/kcalpha-connect ]] || fail "an app without CONNECTS_TO got the command"
+connect < /dev/null || fail "without a terminal the command failed"
+expect "$(issued)" none "without a terminal and an answer"
+run_timer || fail "the timer without a connection"
+expect "$(issued)" none "the timer never issues"
+settings() { cat /etc/kcalpha/kcalpha.env /etc/kcbeta/kcbeta.env /etc/kcbeta/same-server-names /etc/kcbeta/hosts | sha256sum; }
+untouched="$(settings)"
+connect --answer no || fail "the no was not taken"
+expect "$(issued)" revoked "after the no"
+status=0; connect --answer yes || status=$?
+expect "$status" 3 "a yes after a no, without --again"
+expect "$(issued)" revoked "the no stays"
+expect "$(stored)" none "nothing stored after a no"
+
+expect "$(settings)" "$untouched" "a no changes no file"
+
+step "an app.conf that does not fit is named, and nothing is changed"
+grep -v '^SAME_MACHINE_HOSTS_SETTING' "$here/kcbeta.conf" > "$out/moved/app.conf"
+bash "$scripts/setup.sh" "$out/moved/app.conf" kcbeta.local > "$out/no-setting.log" 2>&1 || fail "setup without the name of the setting"
+! connect --answer yes --again || fail "connected without the name of the setting"
+grep -q 'SAME_MACHINE_HOSTS_SETTING' "$out/connect.log" || fail "the message does not name the missing key"
+expect "$(issued)" revoked "nothing was issued"
+expect "$(settings)" "$untouched" "a refused run changes no file"
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/setting-again.log" 2>&1 || fail "setup with the name of the setting"
+
+step "a yes sets both apps up, keeps the settings files' owner and mode, and connects"
+printf 'Alpha__Mcp__AllowFromSameMachine=false\n' >> /etc/kcalpha/kcalpha.env
+printf 'Beta__Hosting__SameMachineHosts__3="other.local"' >> /etc/kcbeta/kcbeta.env
+rights="$(stat -c '%U:%G %a' /etc/kcalpha/kcalpha.env /etc/kcbeta/kcbeta.env)"
+
+connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected"; }
+expect "$(issued)" active "issued"
+[[ "$(stored)" != none ]] || fail "no secret was stored"
+! grep -q 'kcsecret-' "$out/connect.log" || fail "the secret was printed"
+expect "$(grep -i AllowFromSameMachine /etc/kcalpha/kcalpha.env)" Alpha__Mcp__AllowFromSameMachine=true "the switch of the other app"
+grep -qx 'Beta__Hosting__SameMachineHosts__4=kcalpha.local' /etc/kcbeta/kcbeta.env || fail "the host does not stand under the next number"
+grep -q 'SameMachineHosts__3="other.local"' /etc/kcbeta/kcbeta.env || fail "an earlier host was lost"
+grep -qx '127.0.0.1 kcalpha.local' /etc/kcbeta/hosts || fail "the hosts file of the unit does not hold the other app"
+expect "$(stat -c '%U:%G %a' /etc/kcalpha/kcalpha.env /etc/kcbeta/kcbeta.env)" "$rights" "owner and mode of the settings files"
+[[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.next-*')" ]] || fail "a half written settings file is left"
+own_address="$(ip -o route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+expect "$(curl -sk --max-time 10 --resolve "kcalpha.local:443:$own_address" -o /dev/null -w '%{http_code}' https://kcalpha.local/connect)" 403 "the path from another address"
+connected="$(settings)"
+started="$(systemctl show -p ActiveEnterTimestampMonotonic --value kcalpha kcbeta)"
+before="$(stored)"
+connect --answer yes || { cat "$out/connect.log" >&2; fail "connecting again"; }
+expect "$(settings)" "$connected" "connecting again changes no file"
+expect "$(systemctl show -p ActiveEnterTimestampMonotonic --value kcalpha kcbeta)" "$started" "connecting again restarts nothing"
+[[ "$(stored)" != "$before" ]] || fail "connecting again stored no new secret"
+
+step "the timer renews a secret that ends soon, and only then"
+before="$(stored)"
+run_timer || fail "the timer"
+expect "$(stored)" "$before" "a secret that is not due"
+ends_soon
+run_timer || fail "the timer with a due secret"
+[[ "$(stored)" != "$before" ]] || fail "the secret was not renewed"
+
+step "one app's failure does not stop the others, and the unit ends as failed"
+{ grep -v '^CONNECT' "$here/kcbeta.conf"
+  echo 'CONNECTS_TO=kcgone=/connect kcalpha=/connect'
+  echo 'CONNECT_QUESTION_kcgone=Connect?'
+  grep '^CONNECT_QUESTION_' "$here/kcbeta.conf"; } > "$out/moved/app.conf"
+bash "$scripts/setup.sh" "$out/moved/app.conf" kcbeta.local > "$out/two.log" 2>&1 || fail "setup with two partners"
+ends_soon
+before="$(stored)"
+! run_timer || fail "a run with a failing app ended well"
+[[ "$(stored)" != "$before" ]] || fail "the other app's secret was not renewed"
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/one.log" 2>&1 || fail "setup with one partner again"
+
+step "the other app is stopped during a renewal; the renewal waits for a held lock"
+ends_soon
+before="$(stored)"
+count="$(renewals)"
+flock -o /run/kc/kcalpha.lock sleep 120 > /dev/null 2>&1 &
+holder=$!
+sleep 1
+systemctl reset-failed kcbeta-connections.service 2>/dev/null || true
+systemctl start --no-block kcbeta-connections.service
+for _ in $(seq 60); do (($(renewals) > count)) && break; sleep 1; done
+(($(renewals) > count)) || fail "the timer did not come to the renewal"
+sleep 2
+expect "$(stored)" "$before" "a renewal beside another job"
+systemctl stop kcalpha
+kill "$holder"
+wait "$holder" || true
+for _ in $(seq 90); do [[ "$(systemctl show -p ActiveState --value kcbeta-connections.service)" != activating ]] && break; sleep 1; done
+expect "$(systemctl show -p ActiveState --value kcbeta-connections.service)" failed "a renewal the app could not be asked about"
+[[ "$(stored)" != "$before" ]] || fail "the renewed secret was not kept"
+systemctl start kcalpha
+for _ in $(seq 30); do [[ "$(web kcalpha /health)" == 200 ]] && break; sleep 1; done
+run_timer || fail "the run after the other app is back"
+
+step "the timer runs while backups run"
+ends_soon
+before="$(stored)"
+kcalpha-backup nightly > "$out/beside-alpha.log" 2>&1 &
+job=$!
+kcbeta-backup nightly > "$out/beside-beta.log" 2>&1 &
+other=$!
+run_timer || fail "the timer beside backups"
+wait "$job" || fail "the backup of the other app beside the timer"
+wait "$other" || fail "the backup beside the timer"
+[[ "$(stored)" != "$before" ]] || fail "the secret was not renewed beside backups"
+
+step "a restore of the connected app ends its connection, and connecting anew needs a new yes"
+sleep 1
+kcbeta-backup nightly > "$out/before-restore-beta.log" 2>&1 || fail "the backup of the connected app"
+latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
+kcbeta-restore "$latest" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
+expect "$(stored)" none "no secret after the restore"
+run_timer || fail "the timer after the restore"
+expect "$(stored)" none "the timer does not connect"
+status=0; connect --answer yes || status=$?
+expect "$status" 3 "a yes after a restore, without --again"
+connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected after the restore of the connected app"; }
+
+step "a restore revokes what this app issued, and connecting anew needs a new yes"
+sleep 1
+kcalpha-backup nightly > "$out/before-restore.log" 2>&1 || fail "the backup before the restore"
+latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/restore-connected.log" 2>&1 || fail "the restore"
+grep -q 'connect kcalpha --again' "$out/restore-connected.log" || fail "the restore does not name the connect command"
+expect "$(issued)" revoked "after the restore"
+! run_timer || fail "the timer renewed a revoked access"
+expect "$(issued)" revoked "the timer does not issue anew"
+connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected after the restore"; }
+expect "$(issued)" active "connected anew"
+run_timer || fail "the timer after connecting anew"
+
+step "no secret in the journal"
+journalctl --no-pager > "$out/journal.log"
+grep -q 'The connection is ready' "$out/journal.log" || fail "the journal holds nothing of the renewals"
+! grep -q -e 'kcsecret-' -e 'cogiart-app-token:' "$out/journal.log" || fail "a secret reached the journal"
 
 step "three releases are kept, by the time of their install"
 sleep 1

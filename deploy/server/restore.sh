@@ -44,6 +44,37 @@ require_space "$dump" "${files[@]}"
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
 stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 
+# The restored database may bring back an access that was ended since: every secret this app issued to another app and every one it holds
+# from another app ends, and the owner decides anew. to_end holds what is still to do.
+to_end=""
+[[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
+[[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
+end_connections() {
+  local part left=""
+  for part in $to_end; do
+    case "$part" in
+      issued) owner_of "$APP" --app-token revoke-all || left+=" $part" ;;
+      stored) owner_of "$APP" --app-connection separate-all || left+=" $part" ;;
+    esac
+  done
+  to_end="$left"
+}
+
+report_connections() {
+  local entry
+  if [[ " $to_end " == *" issued "* ]]; then
+    say "What $APP issued to other apps was NOT revoked. Do it by hand: $APP-owner --app-token revoke-all"
+  elif [[ -n "$SAME_MACHINE_SWITCH" ]]; then
+    note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
+  fi
+  if [[ " $to_end " == *" stored "* ]]; then
+    say "The secrets $APP holds from other apps were NOT taken. Do it by hand: $APP-owner --app-connection separate-all"
+  fi
+  for entry in $CONNECTS_TO; do
+    note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
+  done
+}
+
 finish() {
   local status=$?
   trap - EXIT
@@ -61,6 +92,12 @@ finish() {
     say "Data folders (in use before: $DATA.before-$now): $(find "$(dirname "$DATA")" -maxdepth 1 -name "$APP*" | tr '\n' ' ')"
   elif ((stopped)) && [[ -e "$CURRENT" ]]; then
     ((status == 0)) || { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
+  fi
+  if ((swapped)); then
+    # What failed before the start gets a second try, now that the service has migrated the database.
+    [[ ! -e "$CURRENT" ]] || end_connections
+    report_connections
+    [[ -z "$to_end" ]] || ((status)) || status=1
   fi
   report_leftovers
   exit "$status"
@@ -100,6 +137,8 @@ if ((with_files)); then
 fi
 trap - INT TERM
 if [[ -e "$CURRENT" ]]; then
+  # Before the service starts, so that no restored secret signs in.
+  end_connections
   systemctl start "$UNIT"
   healthy || die "Restored, but the app does not get healthy; see journalctl -u $UNIT. The database as before is $KEPT_DB."
 fi

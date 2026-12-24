@@ -15,7 +15,10 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH=""
+# The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
+declare -gA CONNECT_QUESTIONS=()
+MADE=0 TAKEN=0
 
 die() { echo "error: $*" >&2; exit 1; }
 note() { echo "note: $*" || true; }
@@ -28,6 +31,36 @@ change() {
   echo "change: $1" || true
 }
 
+# install_text <target> <mode> <text>: writes a file of this app only when it differs.
+install_text() {
+  if [[ -f "$1" ]] && [[ "$(cat "$1")" == "$3" ]]; then return 0; fi
+  change "write $1" || return 0
+  install -d -m 0755 "$(dirname "$1")"
+  printf '%s\n' "$3" > "$1"
+  chmod "$2" "$1"
+}
+
+# The hosts file of the unit alone (PRIVATE_HOSTS): the names listed in same-server-names resolve to loopback for this app and for
+# nobody else.
+write_private_hosts() {
+  local names="$CONF_DIR/same-server-names" name own="" content
+  while IFS= read -r name || [[ -n "$name" ]]; do
+    name="${name%$'\r'}"
+    [[ -z "$name" || "$name" == \#* ]] && continue
+    [[ "$name" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ ]] || die "$names: '$name' is not a public host name."
+    own+="$name "
+  done < <(cat "$names" 2>/dev/null || true)
+  # A line of the server's own file that names one of them would win over ours.
+  # Only the listed names leave a line of the server's file; its other names keep resolving.
+  content="$(awk -v own="$own" 'BEGIN { split(own, list, " "); for (i in list) mine[list[i]] = 1 }
+    /^[[:space:]]*(#|$)/ { print; next }
+    { body = $0; sub(/#.*/, "", body); count = split(body, field); line = field[1]; kept = 0; dropped = 0
+      for (i = 2; i <= count; i++) if (tolower(field[i]) in mine) dropped = 1; else { line = line " " field[i]; kept = 1 }
+      if (!dropped) print; else if (kept) print line }' /etc/hosts)"
+  for name in $own; do content+=$'\n'"127.0.0.1 $name"; done
+  install_text "$CONF_DIR/hosts" 0644 "$content"
+}
+
 require_root() { [[ $EUID -eq 0 ]] || die "Run as root."; }
 
 # The file is read, never executed: KEY=value lines with a known key and a value without quotes or shell characters.
@@ -37,10 +70,16 @@ load_config() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ -z "$line" || "$line" == \#* ]] && continue
+    # A question is text for people: it may hold any printable character. It is only ever printed.
+    if [[ "$line" =~ ^CONNECT_QUESTION_([a-z][a-z0-9]{1,11})=(.*)$ ]]; then
+      [[ -n "${BASH_REMATCH[2]}" && "${BASH_REMATCH[2]}" != *[[:cntrl:]]* ]] || die "Unreadable line in $file: ${line%%=*}"
+      CONNECT_QUESTIONS["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+      continue
+    fi
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -67,6 +106,25 @@ load_config() {
   done
   [[ -z "$DB_CONNECTION_LIMIT" || "$DB_CONNECTION_LIMIT" =~ ^[1-9][0-9]{0,3}$ ]] || die "DB_CONNECTION_LIMIT must be a whole number >= 1."
   [[ -z "$PRIVATE_HOSTS" || "$PRIVATE_HOSTS" == yes ]] || die "PRIVATE_HOSTS must be yes or left out."
+  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
+    [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
+  done
+  # The names of CONNECTS_TO become parts of paths and unit names, and each app knows the other by its APP: an app's partner key
+  # is a lower-case letter, then up to 11 letters or digits.
+  local entry partner listed=" "
+  for entry in $CONNECTS_TO; do
+    [[ "$entry" =~ ^([a-z][a-z0-9]{1,11})=/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] \
+      || die "CONNECTS_TO: '$entry' is not <app>=<path> such as notes=/mcp."
+    partner="${BASH_REMATCH[1]}"
+    [[ "$partner" != "$APP" && "$listed" != *" $partner "* ]] || die "CONNECTS_TO: '$partner' is this app or listed twice."
+    [[ -n "${CONNECT_QUESTIONS[$partner]:-}" ]] || die "CONNECTS_TO: the line CONNECT_QUESTION_$partner=... is missing."
+    listed+="$partner "
+  done
+  for partner in "${!CONNECT_QUESTIONS[@]}"; do
+    [[ "$listed" == *" $partner "* ]] || die "CONNECT_QUESTION_$partner: CONNECTS_TO does not name $partner."
+  done
+  [[ -z "$CONNECTS_TO" || "$APP" =~ ^[a-z][a-z0-9]{1,11}$ ]] \
+    || die "With CONNECTS_TO, APP must be a lower-case letter, then up to 11 letters or digits."
   EXEC="${EXEC//@APP@/$APP}"
   SERVICE_ARGS="${SERVICE_ARGS//@APP@/$APP}"
   BASE="/opt/$APP" RELEASES="/opt/$APP/releases" CURRENT="/opt/$APP/current" DATA="/var/lib/$APP" CONF_DIR="/etc/$APP"
@@ -76,9 +134,10 @@ load_config() {
 
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
-  cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" \
+  cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
-    "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer | sha256sum | cut -d' ' -f1
+    "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
+    "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
 }
 
 stamp() { date -u +%Y%m%dT%H%M%SZ; }
@@ -95,6 +154,108 @@ lock_app() { # <seconds to wait>
   exec 9>"/run/kc/$APP.lock"
   flock -w "$1" 9 || die "Another install, backup or restore of $APP is running."
   export KC_LOCK_HELD="$APP"
+}
+
+# The locks of two apps, for a job that writes into both. Always taken in the order of the app names, and neither is held while
+# waiting for the other, so two apps cannot block each other. Held until the calling (sub)shell ends.
+lock_apps() { # <seconds to wait> <app> <app>
+  local LC_ALL=C first="$2" second="$3" until_second=$((SECONDS + $1)) first_lock second_lock
+  if [[ "$3" < "$2" ]]; then first="$3" second="$2"; fi
+  install -d -m 0700 /run/kc
+  while true; do
+    exec {first_lock}>"/run/kc/$first.lock" {second_lock}>"/run/kc/$second.lock"
+    if flock -n "$first_lock" && flock -n "$second_lock"; then return 0; fi
+    exec {first_lock}>&- {second_lock}>&-
+    ((SECONDS < until_second)) || return 1
+    sleep 5
+  done
+}
+
+# Connections between apps of this server (CONNECTS_TO). The other app's name is checked by load_config before it comes here.
+# Root's own and writable by nobody else, no link.
+root_only() { [[ -e "$1" && ! -L "$1" && "$(stat -c %u "$1")" == 0 && -z "$(find "$1" -maxdepth 0 -perm /022)" ]]; }
+
+# One value of another app's configuration, without its other keys: that app may be set up by a newer version of these scripts.
+conf_value() { sed -n "s/\r\$//; s/^$2=//p" "$1" | tail -1; }
+
+# connect_path <app>: the path CONNECTS_TO names for it.
+connect_path() {
+  local entry
+  for entry in $CONNECTS_TO; do
+    [[ "${entry%%=*}" != "$1" ]] || { echo "${entry#*=}"; return 0; }
+  done
+  return 1
+}
+
+require_partner() { # <app>
+  local file="/etc/$1/server.conf"
+  root_only "/etc/$1" && root_only "$file" && grep -E "^APP=$1"$'\r?$' "$file" >/dev/null || die "$1 is not set up by these scripts on this server."
+  [[ -x "/usr/local/sbin/$1-owner" && -e "/opt/$1/current" ]] || die "$1 has no release installed yet."
+}
+
+# The host name setup wrote for another app: one name, in a file only root writes.
+partner_host() { # <app>
+  local file="/etc/$1/host" lines=()
+  root_only "/etc/$1" && root_only "$file" && [[ -f "$file" ]] || die "$file is missing, or does not belong to root alone."
+  mapfile -t lines < "$file"
+  [[ ${#lines[@]} == 1 && "${lines[0]}" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ ]] || die "$file does not hold exactly one host name."
+  echo "${lines[0]}"
+}
+
+# A command of an app's own command line that takes no input.
+owner_of() { "/usr/local/sbin/$1-owner" "${@:2}" < /dev/null; }
+
+# The state of the line a status command prints, beside which the app may log.
+state_of() { sed -n 's/^state=\([a-z]*\).*/\1/p' <<< "$1"; }
+
+# env_value <file> <name>: the value of a setting; its last line counts and the name has no case, as for the app.
+env_value() {
+  local found
+  found="$(tr -d '\r' < "$1" | grep -Ei -- "^$2=" | tail -1 || true)"
+  found="${found#*=}"; found="${found%\"}"
+  echo "${found#\"}"
+}
+
+# env_list_has <file> <name> <value>: whether a line <name>__<number> holds the value.
+env_list_has() { tr -d '\r"' < "$1" | grep -Eix -- "$2__[0-9]+=${3//./\\.}" > /dev/null; }
+
+# The number after the highest one of a list setting.
+env_next_number() { # <file> <name>
+  local last
+  last="$(tr -d '\r' < "$1" | grep -Eio -- "^$2__[0-9]+=" | grep -Eo '[0-9]+=$' | tr -d '=' | sort -n | tail -1 || true)"
+  if [[ -z "$last" ]]; then echo 0; else echo $((10#$last + 1)); fi
+}
+
+# env_set <file> <name> <value>: replaces the lines of the setting, or adds one. The whole file changes place at once, with owner and
+# mode as before; the one as before stays beside it as <file>.before-connect.
+env_set() {
+  local file="$1" next
+  next="$(mktemp "$file.next-XXXXXX")"
+  { grep -Eiv -- "^$2=" "$file" || true; printf '%s=%s\n' "$2" "$3"; } > "$next"
+  chown --reference="$file" "$next" && chmod --reference="$file" "$next" && cp -p -- "$file" "$file.before-connect" && mv -f -- "$next" "$file" \
+    || { rm -f -- "$next"; return 1; }
+}
+
+# restart_app <app>: restarts it and waits until it is healthy again. Also for the other app of a connection.
+restart_app() (
+  local APP="$1" UNIT="$1.service" SOCKET="/run/$1/api.sock" CONF_DIR="/etc/$1" HEALTH_PATH
+  HEALTH_PATH="$(conf_value "/etc/$1/server.conf" HEALTH_PATH)"
+  change "restart $UNIT"
+  systemctl restart "$UNIT" && healthy
+)
+
+# pipe_secret <other app> <issue|renew> <--again or empty> <pair|renew> [address]: the other app's command makes the secret and this
+# app's command takes it, joined by one pipe and nothing else, so it is in no argument, variable, file or log. Sets MADE and TAKEN to
+# the two exit codes and succeeds only when both are 0.
+pipe_secret() {
+  local sides made=(--app-token "$2" "$APP") taken=(--app-connection "$4" "$1")
+  [[ -z "$3" || "$2" != issue ]] || made+=("$3")
+  [[ "$4" != pair ]] || taken+=("$5")
+  [[ -z "$3" || "$4" != pair ]] || taken+=("$3")
+  "/usr/local/sbin/$1-owner" "${made[@]}" < /dev/null | "/usr/local/sbin/$APP-owner" "${taken[@]}" \
+    && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
+  MADE=${sides[0]} TAKEN=${sides[1]}
+  ((MADE == 0 && TAKEN == 0))
 }
 
 # Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.
