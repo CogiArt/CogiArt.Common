@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Wording of the sign-in and the proof at the house.** The dialog for a yes to another app says what it opens (15 minutes of sensitive
+  changes) instead of "this one action only"; the sign-in card says that one click leads to the house; the card of a proof at the
+  house has new words for its sentence and both buttons ("Sign in at ...", "Already confirmed"). Specs of an app that look for the old
+  words need the new ones. Nothing else to do for apps.
 - **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
   five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
   other way round. Nothing to do for apps.

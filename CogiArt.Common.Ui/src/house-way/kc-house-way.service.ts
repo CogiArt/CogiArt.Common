@@ -25,10 +25,12 @@
  * @param answer - What approve or approveFresh gave, or refused after refuse
  */
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { KC_OWN_PROOF_ACTIONS } from '../auth/own-proof/kc-own-proof-actions.constants';
+import { ownProofContext } from '../auth/own-proof/kc-own-proof-context.helper';
 import { FRESH_SIGN_IN_HEADER } from '../auth/shared/auth-routes.constants';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { HttpStatus, KC_API_BASE } from '../core';
@@ -94,7 +96,7 @@ export class KcHouseWayService {
   approveFresh(): Promise<KcHouseAnswer> {
     this.hold();
     const shown = this.current();
-    return this.ask(KcHouseRoutes.APPROVE_FRESH).catch((error: unknown) => {
+    return this.ask(KcHouseRoutes.APPROVE_FRESH, ownProofContext(KC_OWN_PROOF_ACTIONS.appFresh)).catch((error: unknown) => {
       // A missing or cancelled proof is a 403 too, marked by its header; without one the session itself may not.
       if (error instanceof HttpErrorResponse && error.status === HttpStatus.FORBIDDEN && !error.headers.has(FRESH_SIGN_IN_HEADER)) {
         this.forbidden.set(shown);
@@ -196,10 +198,10 @@ export class KcHouseWayService {
     this.inUse.set(false);
   }
 
-  private async ask(route: string): Promise<KcHouseAnswer> {
+  private async ask(route: string, context?: HttpContext): Promise<KcHouseAnswer> {
     const shown = this.current();
     this.done = null;
-    const answer = await this.send<KcHouseAnswer>(route, shown);
+    const answer = await this.send<KcHouseAnswer>(route, shown, context);
     if (shown !== null) {
       this.answered.set(answer, shown);
       if (FINAL.has(answer.status)) this.settle(shown, answer.status);
@@ -207,9 +209,9 @@ export class KcHouseWayService {
     return answer;
   }
 
-  private async send<T>(route: string, shown: KcHouseShown | null): Promise<T> {
+  private async send<T>(route: string, shown: KcHouseShown | null, context?: HttpContext): Promise<T> {
     if (shown === null) throw new Error(NOTHING_SHOWN);
-    const said = await firstValueFrom(this.http.post<T>(`${this.apiBase}${route}`, shown.ask));
+    const said = await firstValueFrom(this.http.post<T>(`${this.apiBase}${route}`, shown.ask, { context }));
     if (this.current() !== shown) throw new Error(GONE);
     return said;
   }
