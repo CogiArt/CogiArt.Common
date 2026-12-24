@@ -13,6 +13,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the start; nothing to add in an app, no migration. `RefusedAtHouse()` now closes a route also with a proof; for an own sensitive route
   that a proof at the house may open there is `ProvenAtHouse()`. New start reason `no-proof` (409): the house lets the app sign in, but
   gives no proof. An app with sessions of its own can ask with `SignInSessionKeeper.AskNowAsync`.
+- **Letting content out anew needs the proof while the owner signs in at the house (behaviour change there, none elsewhere).** Agreeing
+  to a cloud speech service, choosing a cloud speech model or switching speech on again with one, taking over the default model of the
+  source and switching an own internet AI provider on answer `X-Kc-Fresh-Sign-In: required` without it. Declining, withdrawing, switching
+  off, a provider on this machine or network and another model of a provider that is on stay free. The UI starts the proof as for the
+  other steps. The house is asked only after a JSON body has arrived completely; one over 1 MB is refused with 413 on such a route. A
+  sign-in more than 60 seconds ahead of the clock is not fresh.
 - **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
   password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
   only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
