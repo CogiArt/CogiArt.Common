@@ -2246,7 +2246,15 @@ with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for 
 the house may open them, else with `.RefusedAtHouse()`.
 At the house the library also asks for the proof before content goes somewhere new: agreeing to a cloud speech service, a cloud speech
 model (or switching speech on again with one), the default model of the source, an own internet AI provider that is switched on again,
-a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet.
+a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet,
+and every change of the AI settings after which an internet model answers where a local one or none did, or one of the house where an own
+one did. "Local" goes by the address: a service on this machine that itself forwards to the internet counts as local. Known limits:
+- An own provider whose key was cleared, or a keyless one that was switched off, no longer counts as own: the next changed answer of the
+  house takes over its provider of the same id without asking first, and a task that chose a model of the same id then uses the one of the
+  house. Its address waits for a confirmation, except on a link root made, where the owner proved it at the house.
+- What the app takes over from the house by itself, or with "refresh", asks for no proof: a missing default model is filled with the one of
+  the house, and a task falls back to the default model when the house switches the chosen model off.
+
 Closing something never needs it. The house is asked after the JSON body has arrived, so such a body may hold at most 1 MB.
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected

@@ -4,6 +4,7 @@ using CogiArt.Common.Api.Core.Usage;
 using CogiArt.Common.Api.Llm.Audit;
 using CogiArt.Common.Api.Llm.Clients;
 using CogiArt.Common.Api.Llm.Discovery;
+using CogiArt.Common.Api.Llm.Outgoing;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
@@ -50,6 +51,9 @@ internal static class LlmServiceCollectionExtensions
         services.AddScoped<LlmProviderService>();
         services.AddScoped<LlmModelService>();
         services.AddScoped<LlmTaskModelService>();
+        services.AddSingleton<LlmChoiceGate>();
+        services.AddScoped<LlmEffectiveModelsReader>();
+        services.AddScoped<LlmOutgoingCheck>();
         services.AddScoped<ConnectivityProbeLlmProviderClient>();
         services.AddScoped<LlmProviderDiscoveryService>();
         services.AddScoped<ILlmModelEndpointClient, ModelEndpointLlmProviderClient>();

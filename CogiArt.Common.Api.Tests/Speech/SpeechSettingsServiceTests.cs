@@ -4,6 +4,7 @@ using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.AppLink.Protocol;
 using System.Text.Json;
 using CogiArt.Common.Api.Speech.Shared;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.Speech.Cleanup;
 using CogiArt.Common.Api.Speech.Cloud;
@@ -13,6 +14,9 @@ using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Tests.Testing;
 using NSubstitute;
 using CogiArt.Common.Api.Speech.PostProcess;
+using CogiArt.Common.Api.Speech.Correction;
+using CogiArt.Common.Api.Core;
+using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Speech;
@@ -329,7 +333,34 @@ public class SpeechSettingsServiceTests
         _repository.SaveCount.ShouldBe(0);
     }
 
-    private SpeechSettingsService Service() =>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Without_a_store_for_agreements_choosing_a_cloud_model_is_always_new(bool hasConsentService)
+    {
+        var target = TestSpeechTarget.Create(_address);
+        var consent = hasConsentService
+            ? new SharedSpeechConsentService(_repository, new SharedSpeechReader(_shared, target), new SharedSpeechGate(
+                target, new SpeechCloudConsents(_shared), new NoSpeechCorrectionModel(), new NoSpeechPostProcessModel(),
+                Options.Create(new CogiArtCommonOptions()), _cloud))
+            : null;
+        var cloud = new SpeechSettingsInput
+        {
+            Engine = SpeechEngine.LocalStt,
+            RecognitionModel = CloudSpeechModels.All.First(model => model.ProviderId == CloudSpeechModels.GroqProviderId).Id,
+        };
+        Task<UpdateSpeechSettingsResult> SaveAsync(SpeechSettingsInput input, bool proven) =>
+            Service(consent).UpdateAsync(input, true, proven, CancellationToken.None);
+
+        (await SaveAsync(cloud, false)).ShouldBe(UpdateSpeechSettingsResult.ProofNeeded);
+        _repository.SaveCount.ShouldBe(0);
+        (await SaveAsync(cloud, true)).ShouldBe(UpdateSpeechSettingsResult.Updated);
+        (await SaveAsync(cloud, false)).ShouldBe(UpdateSpeechSettingsResult.Updated, "the model in use is no new choice");
+
+        (await SaveAsync(new SpeechSettingsInput { Engine = SpeechEngine.None }, false)).ShouldBe(UpdateSpeechSettingsResult.Updated);
+        (await SaveAsync(cloud, false)).ShouldBe(UpdateSpeechSettingsResult.ProofNeeded);
+    }
+
+    private SpeechSettingsService Service(SharedSpeechConsentService? consent = null) =>
         new(
             _repository,
             TestSpeechTarget.Create(_address),
@@ -339,7 +370,8 @@ public class SpeechSettingsServiceTests
             new CloudSpeechProviders(_cloud),
             _trigger,
             new ManualTimeProvider(Now),
-            new SharedSpeechReader(_shared, TestSpeechTarget.Create(_address)));
+            new SharedSpeechReader(_shared, TestSpeechTarget.Create(_address)),
+            consent);
 
     private async Task<bool> WokenAsync()
     {
