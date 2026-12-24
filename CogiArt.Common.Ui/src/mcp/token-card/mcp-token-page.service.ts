@@ -64,7 +64,7 @@ export class McpTokenPageService {
         if (this.handledByApp(error)) return of<McpWriteResult>({ ...MCP_WRITE_OK, handledByApp: true });
         const status = statusOf(error);
         const refusedKey = authFailure(error).errorKey;
-        if (refusedKey === AuthErrorKeys.PROOF_NEEDED || refusedKey === AuthErrorKeys.NOT_FROM_HERE) return of<McpWriteResult>({ ...MCP_WRITE_OK, errorKey: refusedKey });
+        if (refusedKey === AuthErrorKeys.PROOF_NEEDED || refusedKey === AuthErrorKeys.NOT_FROM_HERE || refusedKey === AuthErrorKeys.HOUSE_UNREACHABLE) return of<McpWriteResult>({ ...MCP_WRITE_OK, errorKey: refusedKey });
         if (status === HttpStatus.NOT_FOUND) this.tokenResource.load();
         return of(mcpWriteFailure(status, error instanceof HttpErrorResponse ? error.error : null));
       }),

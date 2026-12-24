@@ -147,6 +147,21 @@ describe('KcHouseProofComponent in the client shell', () => {
     expect(outcome.confirmed).toBe(0);
   });
 
+  it('lets the owner ask again when the shell stays silent or could not pass it on', async () => {
+    await create(true);
+    await ask();
+    await vi.advanceTimersByTimeAsync(600_000);
+    fixture.detectChanges();
+    expect(element<HTMLButtonElement>(fixture, 'kc-house-proof-ask')!.disabled).toBe(false);
+    expect(textOf(fixture.nativeElement as Element)).toContain('no longer valid');
+
+    await ask();
+    await post(context.shell, { type: 'sign-in-result', status: 'failed', reason: 'busy' });
+    fixture.detectChanges();
+
+    expect(textOf(fixture.nativeElement as Element)).toContain('no longer valid');
+  });
+
   it('asks for an update where the shell cannot pass a sign-in on', async () => {
     await create(false);
 

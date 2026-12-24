@@ -86,6 +86,15 @@ describe('KcSignInAnswerService with a request for a proof', () => {
     expect(answers()).toEqual([answer('1', 'refused')]);
   });
 
+  it('refuses one in the hidden page of the house, which shows nothing', async () => {
+    TestBed.inject(KcSignInAnswerService).start(true);
+
+    await post(context.shell, request('visible', '1'));
+
+    expect(answers()).toEqual([answer('1', 'refused')]);
+    expect(went).toEqual([]);
+  });
+
   it('refuses one without a known origin', async () => {
     await post(context.shell, request('visible', '1', '1', ''));
 

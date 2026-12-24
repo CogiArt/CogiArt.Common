@@ -13,12 +13,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcShellBridgeService, KcShellHostService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus } from '../core';
+import { KC_SIGN_IN_VISIBLE_WAIT_MS } from '../auth/linked-sign-in/kc-linked-sign-in.constants';
 import { KC_SHELL_MODE_PARAM, KC_SHELL_SIGN_IN_PATH } from '../core/shell/kc-shell-bridge.constants';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 import { DataHouseReturnService } from './data-house-return.service';
 import { KcHouseChannel } from './kc-house-channel.interface';
 import { KC_HOUSE_CHANNEL } from './kc-house-channel.token';
-import { kcHouseFailureKey } from './kc-house-failure.helper';
+import { KC_HOUSE_START_AGAIN_KEY, kcHouseFailureKey } from './kc-house-failure.helper';
 
 const VALUE_BYTES = 16;
 
@@ -66,6 +67,7 @@ export class KcHouseProofComponent implements OnInit {
   private armed = false;
   private attemptId: string | null = null;
   private asked: { attemptId: string } | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly hosted = inject(KcShellHostService).isHosted();
   protected readonly passes = this.bridge.passesSignIn();
@@ -102,6 +104,7 @@ export class KcHouseProofComponent implements OnInit {
       .subscribe({
         next: (start) => {
           this.asked = start;
+          this.timer = setTimeout(() => this.unanswered(), KC_SIGN_IN_VISIBLE_WAIT_MS);
           this.bridge.afterListen(() => this.bridge.signal(`${KC_SHELL_SIGN_IN_PATH}?${KC_SHELL_MODE_PARAM}=${KcShellSignInMode.VISIBLE}#${start.request}`));
         },
         error: (error: unknown) => this.fail(kcHouseFailureKey(error)),
@@ -128,15 +131,19 @@ export class KcHouseProofComponent implements OnInit {
 
   private listenToShell(): void {
     const stop = this.bridge.onMessage((message) => this.answered(message));
-    this.destroyRef.onDestroy(stop);
+    this.destroyRef.onDestroy(() => {
+      clearTimeout(this.timer);
+      stop();
+    });
   }
 
   private answered(message: KcShellMessage): void {
     const asked = this.asked;
     if (message.type !== KcShellMessageType.SIGN_IN_RESULT || asked === null) return;
     this.asked = null;
+    clearTimeout(this.timer);
     if (message.status !== KcShellSignInStatus.DONE) {
-      this.fail('auth.house.refused');
+      this.fail(message.status === KcShellSignInStatus.REFUSED ? 'auth.house.refused' : KC_HOUSE_START_AGAIN_KEY);
       return;
     }
     this.data
@@ -149,6 +156,11 @@ export class KcHouseProofComponent implements OnInit {
         },
         error: (error: unknown) => this.fail(kcHouseFailureKey(error)),
       });
+  }
+
+  private unanswered(): void {
+    this.asked = null;
+    this.fail(KC_HOUSE_START_AGAIN_KEY);
   }
 
   private fail(key: string): void {

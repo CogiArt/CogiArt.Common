@@ -370,9 +370,22 @@ try {
     await second.click('kc-own-proof-submit');
     await page.until(`document.querySelector('#demo-sensitive-result')?.textContent.includes('Done')`, 'the step repeated by itself');
     await page.shot('r9-proof-given');
+    switches.houseDown = true;
+    await page.click('demo-sensitive');
+    await page.text('cannot be reached');
+    await page.shot('r11-step-house-unreachable');
+    switches.houseDown = false;
+    await page.click('demo-sensitive');
+    await page.until(`document.querySelector('#demo-sensitive-result')?.textContent.includes('Done')`, 'done once the house answers');
+    const houseTab = await tab(cdp);
+    await atHouse('code', 0, houseTab);
+    await houseTab.read(`fetch('/api/demo/sign-in/sign-out-everywhere', { method: 'POST', headers: { 'X-Kc-Demo-Request': '1' } }).then((r) => r.status)`);
+    await page.click('demo-sensitive');
+    await page.until(`!!document.querySelector('#kc-house-sign-in')`, 'signed out at the house leads to the sign-in');
+    await atHouse('code', 0, houseTab);
     await sleep(500);
     const open = (await cdp.send('Target.getTargets')).targetInfos.some((target) => target.targetId === second.id);
-    return `closed first, done after the proof; the second tab ${open ? 'stayed open' : 'closed itself'}`;
+    return `closed first, done after the proof; house away: says so and works again; signed out at the house: the sign-in; the second tab ${open ? 'stayed open' : 'closed itself'}`;
   });
   await scenario('a proof refused: That was not me', async () => {
     await signInToSensitiveStep();

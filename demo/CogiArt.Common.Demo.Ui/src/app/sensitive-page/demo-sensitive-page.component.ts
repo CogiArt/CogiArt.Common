@@ -3,13 +3,14 @@
 /**
  * A step that needs a fresh sign-in, for the walks through the proof at the house (npm run house-way-walk and
  * house-way-real-walk): it calls a route of the demo, shows the library's step-up where the answer asks for it, which leads to the
- * house where the app has no password, and calls again after the proof.
+ * house where the app has no password, and calls again after the proof. A 401 means signed out, also at the house: to the sign-in.
  */
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { authFailure, KcStepUpFormComponent } from '@cogiart/common/auth';
-import { KC_API_BASE } from '@cogiart/common/core';
+import { HttpStatus, KC_API_BASE, statusOf } from '@cogiart/common/core';
 
 @Component({
   selector: 'demo-sensitive-page',
@@ -34,6 +35,7 @@ import { KC_API_BASE } from '@cogiart/common/core';
 export class DemoSensitivePageComponent {
   private readonly http = inject(HttpClient);
   private readonly apiBase = inject(KC_API_BASE);
+  private readonly router = inject(Router);
   protected readonly done = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly proofNeeded = signal(false);
@@ -47,6 +49,10 @@ export class DemoSensitivePageComponent {
         this.done.set(true);
       },
       error: (error: unknown) => {
+        if (statusOf(error) === HttpStatus.UNAUTHORIZED) {
+          void this.router.navigateByUrl('/');
+          return;
+        }
         const failure = authFailure(error);
         this.proofNeeded.set(failure.freshSignInRequired);
         this.problem.set(failure.errorKey);
