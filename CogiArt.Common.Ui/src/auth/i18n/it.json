@@ -74,6 +74,7 @@
   "auth.log.kind.setup": "Configurazione",
   "auth.log.kind.sign-in": "Accesso",
   "auth.log.kind.sign-in-reset": "Accesso reimpostato",
+  "auth.log.kind.sign-in-taken-over": "Accesso acquisito",
   "auth.log.kind.sign-out": "Disconnessione",
   "auth.log.kind.sign-out-everywhere": "Disconnesso ovunque",
   "auth.log.kind.step-up": "Accesso confermato",

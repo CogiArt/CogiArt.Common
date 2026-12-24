@@ -58,6 +58,22 @@ describe('KcSignInLogCardComponent', () => {
     expect((host.querySelector('#kc-sign-in-log-older') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('names the taking over of the sign-in', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne('/api/session/events?page=1&pageSize=20').flush({
+      items: [{ ...EVENT, kind: 10007 }],
+      totalCount: 1,
+      page: 1,
+      pageSize: 20,
+    });
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('.event-row') as Element)).toContain('Sign-in taken over');
+  });
+
   it('names the creation and the use of an emergency link', async () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);

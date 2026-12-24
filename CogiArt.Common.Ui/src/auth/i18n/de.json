@@ -74,6 +74,7 @@
   "auth.log.kind.setup": "Einrichtung",
   "auth.log.kind.sign-in": "Anmeldung",
   "auth.log.kind.sign-in-reset": "Anmeldung zurückgesetzt",
+  "auth.log.kind.sign-in-taken-over": "Anmeldung übernommen",
   "auth.log.kind.sign-out": "Abmeldung",
   "auth.log.kind.sign-out-everywhere": "Überall abgemeldet",
   "auth.log.kind.step-up": "Anmeldung bestätigt",
