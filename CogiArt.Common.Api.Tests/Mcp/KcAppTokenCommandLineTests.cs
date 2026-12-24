@@ -1,12 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Mcp;
@@ -53,6 +55,7 @@ public class KcAppTokenCommandLineTests
     [TestCase("--app-token issue partner --unmasked")]
     [TestCase("--app-token renew partner --again")]
     [TestCase("--app-token issue partner --again more")]
+    [TestCase("--app-token revoke-all partner")]
     [TestCase("--app-token issue stranger")]
     [TestCase("--app-token renew stranger")]
     [TestCase("--app-token deny stranger")]
@@ -208,6 +211,102 @@ public class KcAppTokenCommandLineTests
     }
 
     [Test]
+    public async Task Every_step_leaves_a_row_with_app_token_and_kind()
+    {
+        await RunAsync("--app-token", "issue", App);
+        var id = (await SecretAsync()).Id;
+        await UseAsync();
+        await RunAsync("--app-token", "issue", App);
+        await RunAsync("--app-token", "renew", App);
+        await RunAsync("--app-token", "deny", App);
+        await RunAsync("--app-token", "renew", App);
+
+        await using var context = TestDatabase.CreateMcpContext();
+        var rows = await context.Set<McpAppTokenEvent>().AsNoTracking().OrderBy(row => row.Id).ToListAsync();
+
+        rows.Select(row => row.Kind).ShouldBe([McpAppTokenEventKind.Issued, McpAppTokenEventKind.RenewalOffered, McpAppTokenEventKind.Denied]);
+        rows.ShouldAllBe(row => row.App == App && row.TokenId == id && row.OccurredUtc == Start.UtcDateTime);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task After_a_restore_every_app_needs_a_new_yes_also_one_without_a_row(bool issued)
+    {
+        if (issued)
+        {
+            await RunAsync("--app-token", "issue", App);
+            await UseAsync();
+        }
+
+        (await RunAsync(["--app-token", "revoke-all"], pipe: false)).ShouldBe(0, _error);
+
+        _output.ShouldBeEmpty();
+        (await RowsAsync()).ShouldHaveSingleItem().RevokedUtc.ShouldBe(Start.UtcDateTime);
+        (await RunAsync("--app-token", "renew", App)).ShouldBe(KcAppTokenCommandLine.NotRenewableExitCode);
+        (await RunAsync("--app-token", "issue", App)).ShouldBe(KcAppTokenCommandLine.ConsentNeededExitCode);
+        (await RunAsync("--app-token", "issue", App, "--again")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_restore_leaves_the_owners_own_tokens_alone()
+    {
+        await using (var context = TestDatabase.CreateMcpContext())
+        {
+            context.Add(new McpAccessToken
+            {
+                Id = Guid.NewGuid(), OwnerId = 1, Label = "Mine", TokenHash = McpTokenGenerator.Hash("mine"), DisplaySuffix = "mine",
+                CreatedUtc = Start.UtcDateTime, ExpiresUtc = Start.UtcDateTime.AddDays(1),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await RunAsync("--app-token", "revoke-all");
+
+        (await RowsAsync()).Single(row => row.IssuedFor is null).RevokedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_restored_database_from_before_the_app_tokens_has_nothing_to_revoke()
+    {
+        await using var context = TestDatabase.CreateMcpContext();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_access_token RENAME COLUMN issued_for TO issued_for_hidden");
+        try
+        {
+            (await RunAsync("--app-token", "revoke-all")).ShouldBe(0, _error);
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_access_token RENAME COLUMN issued_for_hidden TO issued_for");
+        }
+    }
+
+    [Test]
+    public async Task With_the_area_off_a_no_is_still_written_and_nothing_is_issued()
+    {
+        await RunAsync("--app-token", "issue", App);
+        await _provider.DisposeAsync();
+        _provider = Provider(enabled: false);
+
+        (await RunAsync("--app-token", "renew", App)).ShouldBe(KcAppTokenCommandLine.FailedExitCode);
+        (await RunAsync("--app-token", "deny", App)).ShouldBe(0, _error);
+
+        (await RowsAsync()).ShouldHaveSingleItem().RevokedUtc.ShouldBe(Start.UtcDateTime);
+    }
+
+    [TestCase(McpServerAccess.AsRouted, false)]
+    [TestCase(McpServerAccess.Closed, false)]
+    [TestCase(McpServerAccess.ThisMachine, true)]
+    public async Task In_the_server_mode_partners_need_a_route_for_this_machine_only(McpServerAccess access, bool valid)
+    {
+        await _provider.DisposeAsync();
+        _provider = Provider(configure: options => (options.Hosting.Mode, options.Mcp.ServerAccess) = (KcHostingMode.Server, access));
+
+        var problems = Problems();
+
+        problems.Contains(KcMcpOptions.AppPartnersElsewhereMessage).ShouldBe(!valid);
+    }
+
+    [Test]
     public async Task An_expired_token_is_not_renewed_but_issuing_fills_the_same_row()
     {
         await RunAsync("--app-token", "issue", App);
@@ -310,7 +409,20 @@ public class KcAppTokenCommandLineTests
         return await context.Set<McpAccessToken>().AsNoTracking().ToListAsync();
     }
 
-    private ServiceProvider Provider(string scope = "masked")
+    private IEnumerable<string> Problems()
+    {
+        try
+        {
+            _ = _provider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+            return [];
+        }
+        catch (OptionsValidationException exception)
+        {
+            return exception.Failures;
+        }
+    }
+
+    private ServiceProvider Provider(string scope = "masked", bool enabled = true, Action<CogiArtCommonOptions>? configure = null)
     {
         var services = new ServiceCollection().AddLogging();
         services.AddSingleton<TimeProvider>(_time);
@@ -318,13 +430,14 @@ public class KcAppTokenCommandLineTests
         services.AddCogiArtCommon<McpOnlyTestDbContext>(options =>
         {
             options.Speech.Enabled = false;
-            options.Mcp.Enabled = true;
+            options.Mcp.Enabled = enabled;
             options.Mcp.SingleOwner = true;
             KcMcpOptionsTests.Valid(options.Mcp);
             options.Mcp.Scopes = ["masked", "titles", "real"];
             options.Mcp.DefaultScope = "masked";
             options.Mcp.ConfirmScopes = ["real"];
             options.Mcp.AppPartners = [new KcMcpAppPartner(App, "Partner app", scope)];
+            configure?.Invoke(options);
         });
         return services.BuildServiceProvider();
     }

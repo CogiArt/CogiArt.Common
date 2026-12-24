@@ -9,6 +9,8 @@ namespace CogiArt.Common.Api.Mcp;
 public static class McpTables
 {
     public const string AccessToken = "mcp_access_token";
+    public const string AppTokenEvent = "mcp_app_token_event";
+    public const string AppTokenEventTimeIndex = "ix_mcp_app_token_event_occurred_utc";
     public const string TokenHashIndex = "ux_mcp_access_token_token_hash";
     public const string RenewalHashIndex = "ux_mcp_access_token_renewal_hash";
     public const string IssuedForIndex = "ux_mcp_access_token_issued_for";

@@ -11,6 +11,7 @@ using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.LlmSpeech;
 using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
@@ -205,6 +206,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         if (mcpEnabled)
         {
             services.AddCogiArtCommonMcp<TContext>();
+        }
+        else
+        {
+            // The owner's no to another app can be written while the area is off (KcAppTokenCommandLine).
+            services.TryAddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
+            services.TryAddScoped<McpAppTokenService>();
         }
 
         if (authEnabled)

@@ -28,6 +28,7 @@ public sealed class McpAppTokenService(
 
     private const string IssueMessage = "App token for {App}: issue {Outcome}";
     private const string RenewMessage = "App token for {App}: renewal {Outcome}";
+    private const string RevokedAllMessage = "App tokens: {Count} revoked, every app needs a new yes";
     private const string DeniedMessage = "App token for {App}: denied by the owner";
 
     public bool Knows(string app) => Partner(app) is not null;
@@ -78,12 +79,24 @@ public sealed class McpAppTokenService(
             return false;
         }
 
-        var now = Now();
-        var (token, _) = NewToken(partner, now);
-        token.RevokedUtc = now;
-        await tokens.DenyAppAsync(token, cancellationToken);
+        await tokens.DenyAppAsync(No(partner, Now()), cancellationToken);
         logger.LogInformation(DeniedMessage, partner.App);
         return true;
+    }
+
+    /// <summary>
+    /// For after a restore, before the app starts, when old rows count again: revokes every token issued for another app and writes a no for
+    /// every partner without one, so only a new yes issues again.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the write early</param>
+    /// <returns>How many tokens it revoked</returns>
+    public async Task<int> RevokeAllAsync(CancellationToken cancellationToken)
+    {
+        var now = Now();
+        var revoked = await tokens.RevokeAllIssuedAsync(
+            options.Value.Mcp.AppPartners.Select(partner => No(partner, now)).ToList(), now, cancellationToken);
+        logger.LogInformation(RevokedAllMessage, revoked);
+        return revoked;
     }
 
     /// <summary>The app's token without a secret or a hash; null when none was ever issued or denied.</summary>
@@ -111,6 +124,13 @@ public sealed class McpAppTokenService(
 
     private KcMcpAppPartner? Partner(string app) =>
         options.Value.Mcp.AppPartners.FirstOrDefault(partner => string.Equals(partner.App, app, StringComparison.Ordinal));
+
+    private McpAccessToken No(KcMcpAppPartner partner, DateTime now)
+    {
+        var (token, _) = NewToken(partner, now);
+        token.RevokedUtc = now;
+        return token;
+    }
 
     private (McpAccessToken Token, string PlainKey) NewToken(KcMcpAppPartner partner, DateTime now)
     {

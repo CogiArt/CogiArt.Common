@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.IO.Pipes;
+using System.Net.Sockets;
 using CogiArt.Common.Api.Mcp.Tokens;
 using Shouldly;
 
@@ -32,6 +34,21 @@ public class StandardOutputPipeTests
     [Test]
     public async Task An_output_into_nothing_is_none() =>
         (await ProbeAsync(OperatingSystem.IsWindows() ? "> nul" : "> /dev/null")).ShouldContain(Program.OtherAnswer);
+
+    [Test]
+    [Platform("Win")]
+    public void On_Windows_a_socket_and_a_terminal_pipe_of_msys_or_cygwin_are_none()
+    {
+        using var anonymous = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var msys = new NamedPipeServerStream($"msys-{Guid.NewGuid():N}-pty0-to-master");
+        using var cygwin = new NamedPipeServerStream($"cygwin-{Guid.NewGuid():N}-pty0-to-master");
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+        StandardOutputPipe.IsWindowsPipe(anonymous.SafePipeHandle.DangerousGetHandle()).ShouldBeTrue();
+        StandardOutputPipe.IsWindowsPipe(msys.SafePipeHandle.DangerousGetHandle()).ShouldBeFalse();
+        StandardOutputPipe.IsWindowsPipe(cygwin.SafePipeHandle.DangerousGetHandle()).ShouldBeFalse();
+        StandardOutputPipe.IsWindowsPipe(socket.Handle).ShouldBeFalse();
+    }
 
     private static async Task<string> ProbeAsync(string target)
     {

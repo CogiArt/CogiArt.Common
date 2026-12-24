@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Data.Common;
 using CogiArt.Common.Api.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -11,9 +12,10 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 /// right after <c>builder.Build()</c> (beside <c>KcOwnerCommandLine</c>) and returns <see cref="RunAsync(IServiceProvider, string[], TextWriter, TextWriter)"/>
 /// as its exit code instead of starting the host. <c>--app-token issue &lt;app&gt; [--again]</c> issues, <c>renew</c> makes a new secret
 /// for the same token, <c>deny</c> writes the owner's lasting no (and revokes an existing token), <c>status</c> tells the state without
-/// a secret. A secret goes only into a pipe, as one <see cref="McpAppTokenLine"/>; everything meant for people goes to the error stream.
+/// a secret; <c>revoke-all</c> is for after a restore, before the app starts: no app keeps a token. A secret goes only into a pipe, as one <see cref="McpAppTokenLine"/>; everything meant for people goes to the error stream.
 /// Only partners of <see cref="KcMcpOptions.AppPartners"/> are known; scope and lifetime are fixed there and have no switch. After a no or
-/// a revocation only <c>--again</c> issues again; the caller sets it only after a new yes of the user.
+/// a revocation only <c>--again</c> issues again; the caller sets it only after a new yes of the user. <c>deny</c> and <c>revoke-all</c>
+/// also work while the area is off.
 /// </summary>
 public static class KcAppTokenCommandLine
 {
@@ -22,6 +24,7 @@ public static class KcAppTokenCommandLine
     public const string RenewVerb = "renew";
     public const string DenyVerb = "deny";
     public const string StatusVerb = "status";
+    public const string RevokeAllVerb = "revoke-all";
     public const string AgainSwitch = "--again";
 
     public const int SucceededExitCode = 0;
@@ -34,9 +37,10 @@ public static class KcAppTokenCommandLine
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
     private const int ArgumentCount = 3;
+    private const int AllArgumentCount = 2;
 
     private const string Usage =
-        "Usage: --app-token issue <app> [--again] | --app-token renew <app> | --app-token deny <app> | --app-token status <app>";
+        "Usage: --app-token issue <app> [--again] | --app-token renew <app> | --app-token deny <app> | --app-token status <app> | --app-token revoke-all";
 
     /// <summary>True only when the first argument is exactly the switch.</summary>
     /// <param name="args">The command line arguments</param>
@@ -52,24 +56,26 @@ public static class KcAppTokenCommandLine
 
     internal static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error, bool outputIsPipe)
     {
-        var verb = args.Length >= ArgumentCount ? args[VerbIndex] : null;
+        var all = args.Length == AllArgumentCount && args[VerbIndex] == RevokeAllVerb;
+        var verb = all || args.Length >= ArgumentCount ? args[VerbIndex] : null;
         var again = args.Length == ArgumentCount + 1 && verb == IssueVerb && args[ArgumentCount] == AgainSwitch;
-        if (verb is not (IssueVerb or RenewVerb or DenyVerb or StatusVerb) || (args.Length != ArgumentCount && !again))
+        if (!all && (verb is not (IssueVerb or RenewVerb or DenyVerb or StatusVerb) || (args.Length != ArgumentCount && !again)))
         {
             await error.WriteLineAsync(Usage);
             return UsageExitCode;
         }
 
-        var app = args[AppIndex];
+        var app = all ? string.Empty : args[AppIndex];
         if (verb is IssueVerb or RenewVerb && !outputIsPipe)
         {
-            await error.WriteLineAsync("The token is written only into a pipe, never to a terminal, a file, a socket or a log (a service manager may connect a socket: join both commands with a pipe inside the service); nothing was changed.");
+            await error.WriteLineAsync("The token is written only into a pipe, not to a terminal, a file or a socket: join this command with the other app's --app-connection command. Nothing was changed.");
             return UsageExitCode;
         }
 
         try
         {
-            if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Mcp.Enabled)
+            // Ending an access is possible with the area off too, or it would come back when the area is switched on again.
+            if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Mcp.Enabled && !all && verb != DenyVerb)
             {
                 await error.WriteLineAsync("The MCP area of this app is off; nothing was changed.");
                 return FailedExitCode;
@@ -77,6 +83,11 @@ public static class KcAppTokenCommandLine
 
             await using var scope = services.CreateAsyncScope();
             var tokens = scope.ServiceProvider.GetRequiredService<McpAppTokenService>();
+            if (all)
+            {
+                await error.WriteLineAsync($"{await tokens.RevokeAllAsync(CancellationToken.None)} token(s) revoked; every app needs a new yes ({IssueVerb} … {AgainSwitch}).");
+                return SucceededExitCode;
+            }
             return verb switch
             {
                 IssueVerb => await WriteAsync(await tokens.IssueAsync(app, again, CancellationToken.None), app, output, error),
@@ -84,6 +95,11 @@ public static class KcAppTokenCommandLine
                 DenyVerb => await DenyAsync(tokens, app, error),
                 _ => await StatusAsync(tokens, app, output, error),
             };
+        }
+        catch (DbException exception) when (all && AppConnectionSchema.IsMissing(exception))
+        {
+            await error.WriteLineAsync("The database is of a version that knew no tokens for other apps; nothing to do.");
+            return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -104,7 +120,7 @@ public static class KcAppTokenCommandLine
         var (exitCode, message) = result.Outcome switch
         {
             McpAppTokenOutcome.ConsentNeeded => (ConsentNeededExitCode, $"The owner said no to '{app}' or revoked its token, or what it may do has changed. Nothing was issued; ask again and then use {AgainSwitch}."),
-            McpAppTokenOutcome.AlreadyActive => (AlreadyActiveExitCode, $"'{app}' has an active token already; use {RenewVerb} for a new secret."),
+            McpAppTokenOutcome.AlreadyActive => (AlreadyActiveExitCode, $"'{app}' has an active token already; use {RenewVerb} for a new secret. When '{app}' lost its connection, pipe {RenewVerb} into its pair command while this app runs."),
             McpAppTokenOutcome.NotRenewable => (NotRenewableExitCode, $"'{app}' has no active token to renew: it was never issued, has expired or was revoked. Nothing was changed."),
             McpAppTokenOutcome.TooManyTokens => (FailedExitCode, "The owner has the maximum of active tokens; revoke one first."),
             _ => (UsageExitCode, UnknownApp),

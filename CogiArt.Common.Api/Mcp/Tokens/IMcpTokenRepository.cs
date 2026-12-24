@@ -27,6 +27,11 @@ public interface IMcpTokenRepository
     /// <summary>Revokes the app's row; without one, adds <paramref name="revoked"/> as the lasting no. One step under a table lock.</summary>
     Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken);
 
+    /// <summary>Revokes every row issued for another app and adds each of <paramref name="revoked"/> whose app has no row, as the lasting no
+    /// after a restore. One step under a table lock.</summary>
+    /// <returns>How many tokens were still active or expired and are revoked now</returns>
+    Task<int> RevokeAllIssuedAsync(IReadOnlyList<McpAccessToken> revoked, DateTime revokedUtc, CancellationToken cancellationToken);
+
     /// <summary>Puts a renewed secret beside the current one of an active token issued for <paramref name="issuedFor"/> with exactly this scope; one that still
     /// waits is replaced. False when no such token is active; nothing is changed then.</summary>
     Task<bool> OfferRenewalAsync(
