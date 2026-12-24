@@ -20,7 +20,8 @@ namespace CogiArt.Common.Api.McpClient;
 /// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
 /// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. After the owner's no, also
 /// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
-/// restore, before the app starts: no connection of a setup keeps its secret; it also works while the area is off. For a person:
+/// restore, before the app starts: no connection of a setup keeps its secret; <c>separate &lt;app&gt;</c> does it for one app
+/// after the owner's no. Both also work while the area is off. For a person:
 /// <c>changes &lt;app&gt;</c> shows what the other app changed in an accepted tool, <c>accept &lt;app&gt; &lt;tool&gt; &lt;fingerprint&gt;</c>
 /// accepts exactly what was shown and sets it to "ask", and only at a terminal. Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
@@ -36,6 +37,7 @@ public static class KcAppConnectionCommandLine
     public const string ChangesVerb = "changes";
     public const string AcceptVerb = "accept";
     public const string SeparateAllVerb = "separate-all";
+    public const string SeparateVerb = "separate";
     public const string AgainSwitch = "--again";
 
     public const int SucceededExitCode = 0;
@@ -57,7 +59,7 @@ public static class KcAppConnectionCommandLine
     private const int FingerprintIndex = 4;
     private const int AcceptArgumentCount = 5;
     private const int AllArgumentCount = 2;
-    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> [--again] | --app-connection tools|due|renew|status|changes <app> | " +
+    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> [--again] | --app-connection tools|due|renew|status|changes|separate <app> | " +
         "--app-connection accept <app> <tool> <fingerprint> | --app-connection separate-all";
 
     /// <summary>True only when the first argument is exactly the switch.</summary>
@@ -81,7 +83,7 @@ public static class KcAppConnectionCommandLine
         var known = verb switch
         {
             PairVerb => again || args.Length == PairArgumentCount,
-            ToolsVerb or DueVerb or RenewVerb or StatusVerb or ChangesVerb => args.Length == ShortArgumentCount,
+            ToolsVerb or DueVerb or RenewVerb or StatusVerb or ChangesVerb or SeparateVerb => args.Length == ShortArgumentCount,
             AcceptVerb => args.Length == AcceptArgumentCount,
             SeparateAllVerb => args.Length == AllArgumentCount,
             _ => false,
@@ -101,7 +103,7 @@ public static class KcAppConnectionCommandLine
         var app = verb == SeparateAllVerb ? string.Empty : args[AppIndex];
         try
         {
-            if (verb != SeparateAllVerb && !services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
+            if (verb is not (SeparateAllVerb or SeparateVerb) && !services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
             {
                 await error.WriteLineAsync("The McpClient area of this app is off; nothing was changed.");
                 return FailedExitCode;
@@ -112,6 +114,19 @@ public static class KcAppConnectionCommandLine
             {
                 var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
                 await error.WriteLineAsync($"{await separation.SeparateAllAsync(CancellationToken.None)} connection(s) lost their secret; every app needs a new yes ({PairVerb} … {AgainSwitch}).");
+                return SucceededExitCode;
+            }
+
+            if (verb == SeparateVerb)
+            {
+                var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
+                if (!separation.Knows(app))
+                {
+                    return await WriteAsync(new McpClientSetupResult(McpClientSetupOutcome.UnknownApp), app, error);
+                }
+
+                await separation.SeparateAsync(app, CancellationToken.None);
+                await error.WriteLineAsync($"This app holds no secret of '{app}' from a setup any more; it needs a new yes ({PairVerb} … {AgainSwitch}).");
                 return SucceededExitCode;
             }
 
@@ -153,7 +168,7 @@ public static class KcAppConnectionCommandLine
 
             return await WriteAsync(await setup.PairAsync(app, args[AddressIndex], secret, again, CancellationToken.None), app, error);
         }
-        catch (DbException exception) when (verb == SeparateAllVerb && AppConnectionSchema.IsMissing(exception))
+        catch (DbException exception) when (verb is SeparateAllVerb or SeparateVerb && AppConnectionSchema.IsMissing(exception))
         {
             await error.WriteLineAsync($"The database is of a version that knew no connections between apps, so nothing could be written. Run this command again after the first start of the app and before any {PairVerb}.");
             return RepeatAfterStartExitCode;

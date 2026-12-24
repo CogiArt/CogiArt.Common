@@ -2423,6 +2423,8 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
   partner needs a new yes. Name, switches and tool decisions stay. A database from before the connections answers 8: run it again after
   the first start and before any `pair`. This also works while the area is off, as long as the app's model has
   the tables.
+- After a no to a connection that exists, `other --app-token deny my-key` ends the access and `me --app-connection separate other-key` takes
+  the stored secret here; without the second one a timer reports a failed renewal every day. A connection of the owner's own stays.
 - `me --app-connection status other-key` prints one line
   `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…`, `state=refused` while a no stands, or
   `state=none`; never a secret.

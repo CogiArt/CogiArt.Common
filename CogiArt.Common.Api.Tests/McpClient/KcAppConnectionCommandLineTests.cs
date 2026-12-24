@@ -330,6 +330,28 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
+    public async Task Separating_one_app_leaves_the_others_and_the_owners_own_connection_alone()
+    {
+        await using var services = McpClientServices.Build(_time, options => options.AppPartners =
+        [
+            new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName]),
+            new KcMcpClientAppPartner("second", "Second app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName]),
+        ]);
+        await PairAsync(services, First);
+        await Connections.AddAsync("second", "Mine", _peer.BaseUrl, Second);
+
+        (await RunAsync(services, "separate", App)).ShouldBe(0, _error);
+        (await RunAsync(services, "separate", "second")).ShouldBe(0, _error);
+        (await RunAsync(services, "separate", "stranger")).ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
+
+        var rows = await RowsAsync();
+        rows.Single(row => row.Key == App).TokenProtected.ShouldBeEmpty();
+        rows.Single(row => row.Key == "second").TokenProtected.ShouldNotBeEmpty();
+        (await RunAsync(services, "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        (await PairAsync(services, First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+    }
+
+    [Test]
     public async Task With_the_area_off_a_restore_still_takes_the_secrets_and_nothing_else_runs()
     {
         await PairAsync(First);

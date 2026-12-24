@@ -20,19 +20,25 @@ public sealed class McpClientSeparation(
 {
     /// <param name="cancellationToken">Ends the read early</param>
     /// <returns>How many connections lost their secret</returns>
-    public async Task<int> SeparateAllAsync(CancellationToken cancellationToken)
+    public Task<int> SeparateAllAsync(CancellationToken cancellationToken) => SeparateAsync(null, cancellationToken);
+
+    /// <summary>The same for one partner, after the owner said no to it.</summary>
+    /// <param name="app">The partner's key; null for every partner and every connection a setup made</param>
+    /// <param name="cancellationToken">Ends the read early</param>
+    /// <returns>How many connections lost their secret</returns>
+    public async Task<int> SeparateAsync(string? app, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var connections = await repository.ListAsync(owner.Value, cancellationToken);
+        var connections = (await repository.ListAsync(owner.Value, cancellationToken)).Where(connection => app is null || connection.Key == app).ToList();
         var separated = connections.Where(connection => connection.SetupTokenId is not null).ToList();
-        var apps = options.Value.McpClient.AppPartners.Select(partner => partner.App)
+        var apps = options.Value.McpClient.AppPartners.Select(partner => partner.App).Where(partner => app is null || partner == app)
             .Except(connections.Select(connection => connection.Key), StringComparer.Ordinal)
             .Concat(separated.Select(connection => connection.Key));
-        foreach (var app in apps)
+        foreach (var refused in apps)
         {
-            if (await repository.FindRefusalAsync(owner.Value, app, cancellationToken) is null)
+            if (await repository.FindRefusalAsync(owner.Value, refused, cancellationToken) is null)
             {
-                repository.AddRefusal(new McpClientAppRefusal { OwnerId = owner.Value, App = app, OccurredUtc = now });
+                repository.AddRefusal(new McpClientAppRefusal { OwnerId = owner.Value, App = refused, OccurredUtc = now });
             }
         }
 
@@ -57,6 +63,8 @@ public sealed class McpClientSeparation(
         await repository.SaveAsync();
         return separated.Count;
     }
+
+    public bool Knows(string app) => options.Value.McpClient.AppPartners.Any(partner => partner.App == app);
 
     public override string ToString() => nameof(McpClientSeparation);
 }
