@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Mcp.Auth;
@@ -21,7 +22,9 @@ namespace CogiArt.Common.Api.Mcp.Endpoints;
 /// scheme), carry the recovery gate (<see cref="KcRecoveryRestriction"/>: a session opened with a recovery code may only read them), answer with <c>Cache-Control: no-store</c> and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is
 /// <see cref="KcEndpointKind.SecretWrite"/>, revoke <see cref="KcEndpointKind.Destructive"/>). Create answers 201 with the token (the only
 /// time it leaves the server), 400 with the key <c>Label</c>, <c>Scope</c> or
-/// <c>Confirmation</c> (a scope of <see cref="KcMcpOptions.ConfirmScopes"/> without <c>confirmed: true</c>), 409 over the active limit; revoke answers 204 (also again)
+/// <c>Confirmation</c> (a scope of <see cref="KcMcpOptions.ConfirmScopes"/> without <c>confirmed: true</c>), 409 over the active limit;
+/// with the library's own sessions the token is stored only while the session holds (401 when it ended meanwhile, 409 with a
+/// <c>code</c> when only the owner's sign-in changed), an app with sessions of its own closes that window itself; revoke answers 204 (also again)
 /// or 404 for an unknown or invisible token. The MCP route (<see cref="KcMcpOptions.Route"/>) is the SDK's endpoint with
 /// <see cref="McpEndpointMetadata"/>, the policy <see cref="KcMcpAuthentication.PolicyName"/> and the gate <see cref="McpRouteGate"/>;
 /// every other method there is 405, anonymous, so an app's fallback policy cannot turn it into 401 (it answers nothing but 405). With the Auth area on and the owner scheme being its cookie scheme, creating a token needs a fresh
@@ -56,7 +59,13 @@ public static class McpEndpoints
         Owner(endpoints.MapGet(McpRoutes.Settings, Settings).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
         Owner(endpoints.MapGet(McpRoutes.Tokens, (McpTokenService service, CancellationToken cancellationToken) =>
             service.ListAsync(cancellationToken)).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Read, configure);
-        Owner(endpoints.MapPost(McpRoutes.Tokens, CreateAsync).ProvenAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
+        var auth = endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth;
+        var librarySessions = OwnerSessionHold.AppliesTo(auth, ownerScheme);
+        var create = endpoints.MapPost(
+            McpRoutes.Tokens,
+            (HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+                CreateAsync(request, service, json, librarySessions, cancellationToken));
+        Owner(create.ProvenAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
@@ -112,8 +121,15 @@ public static class McpEndpoints
     }
 
     private static async Task<IResult> CreateAsync(
-        HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, bool librarySessions, CancellationToken cancellationToken)
     {
+        // Read first: whatever changes from here on is found when the token is stored.
+        var session = librarySessions ? await OwnerSessionHold.ReadAsync(request.HttpContext, cancellationToken) : null;
+        if (librarySessions && session is null)
+        {
+            return Results.Unauthorized();
+        }
+
         var (input, refusal) = await JsonRequestBody.ReadAsync<McpTokenInput>(
             request, McpFieldLimits.MaxManagementBodyBytes, json.Value.SerializerOptions, McpEndpointTexts.BodyKey,
             McpEndpointTexts.BodyNotValid, cancellationToken);
@@ -122,7 +138,13 @@ public static class McpEndpoints
             return refusal;
         }
 
-        var result = await service.CreateAsync(input!.Label, input.Scope, input.Confirmed == true, cancellationToken);
+        Task<McpTokenCreateResult> Create() => service.CreateAsync(input!.Label, input.Scope, input.Confirmed == true, cancellationToken);
+        var result = session is null ? await Create() : await session.StoreResultAsync(Create);
+        if (result is null)
+        {
+            return await session!.ChangedAsync(cancellationToken);
+        }
+
         return result.Outcome switch
         {
             McpTokenCreateOutcome.Created => Results.Json(result.Token, json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created),

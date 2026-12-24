@@ -28,6 +28,10 @@ describe('mcpWriteFailure', () => {
     expect(mcpWriteFailure(status, null).errorKey).toBe(key);
   });
 
+  it('asks to try again for a 409 that says the access data moved', () => {
+    expect(mcpWriteFailure(409, { status: 409, code: 'access-data-moved' }).errorKey).toBe('errors.generic');
+  });
+
   it('gives no text and marks the session as ended for a 401', () => {
     expect(mcpWriteFailure(401, null)).toMatchObject({ sessionEnded: true, errorKey: null });
   });

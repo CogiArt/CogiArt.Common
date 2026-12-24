@@ -7,9 +7,6 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Auth;
-using CogiArt.Common.Api.Auth.Accounts;
-using CogiArt.Common.Api.Auth.OwnProof;
-using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
@@ -57,7 +54,7 @@ public static class AppLinkSourceEndpoints
         Owner(
             endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
-        var librarySessions = options.Auth.Enabled && string.Equals(ownerScheme, options.Auth.SchemeName, StringComparison.Ordinal);
+        var librarySessions = OwnerSessionHold.AppliesTo(options.Auth, ownerScheme);
         if (options.Auth.Enabled && !librarySessions)
         {
             endpoints.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AppLinkSourceEndpoints))
@@ -131,12 +128,8 @@ public static class AppLinkSourceEndpoints
         IOptions<CogiArtCommonOptions> options, bool librarySessions, CancellationToken cancellationToken)
     {
         // Read first: whatever changes from here on is found when the code is stored.
-        var http = request.HttpContext;
-        var session = librarySessions ? OwnerSessionFeature.Of(http) : null;
-        var owner = session is null
-            ? null
-            : await http.RequestServices.GetRequiredService<IOwnerAccountRepository>().FindAsync(cancellationToken);
-        if (librarySessions && owner is null)
+        var session = librarySessions ? await OwnerSessionHold.ReadAsync(request.HttpContext, cancellationToken) : null;
+        if (librarySessions && session is null)
         {
             return Results.Unauthorized();
         }
@@ -164,16 +157,10 @@ public static class AppLinkSourceEndpoints
 
         var result = session is null
             ? await service.CreateCodeAsync(sections, cancellationToken, signIn)
-            : await service.CreateCodeWhileAsync(
-                sections, signIn,
-                store => http.RequestServices.GetRequiredService<IOwnerSessionWrite>()
-                    .StoreAsync(session.Id, OwnProofGate.CredentialVersionOf(http, owner!), store),
-                cancellationToken);
+            : await service.CreateCodeWhileAsync(sections, signIn, session.StoreAsync, cancellationToken);
         if (result is not { } answer)
         {
-            return await AuthResults.SessionChangedAsync(http, session!.Id, cancellationToken, Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                extensions: new Dictionary<string, object?> { [AppLinkErrorTexts.CodeField] = AppLinkErrorTexts.AccessDataMovedCode }));
+            return await session!.ChangedAsync(cancellationToken);
         }
 
         var (outcome, created) = answer;
