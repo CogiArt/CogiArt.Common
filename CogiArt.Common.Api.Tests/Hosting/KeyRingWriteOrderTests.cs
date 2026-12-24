@@ -32,6 +32,9 @@ public class KeyRingWriteOrderTests
     private const string SecretMarker = "<encryptedSecret decryptorType=";
     private const string CipherElement = "CipherValue";
     private const string RelativeDataPathName = "Files";
+    private const int OlderDays = 100;
+    private const int NewerDays = 50;
+    private const int ExpiredDaysAgo = 10;
 
     private string _folder = null!;
     private string _ring = null!;
@@ -142,10 +145,10 @@ public class KeyRingWriteOrderTests
     }
 
     [Test]
-    public async Task With_all_keys_expired_one_readable_key_is_enough_and_the_other_one_is_warned_about()
+    public async Task With_all_keys_expired_a_readable_newest_key_is_enough_and_an_older_unreadable_one_is_warned_about()
     {
-        await AddForeignKeyAsync(_wrong, expired: true);
-        await AddForeignKeyAsync(_right, expired: true);
+        await AddForeignKeyAsync(_wrong, expired: true, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_right, expired: true, createdDaysAgo: NewerDays);
         var logs = new LogCapture();
 
         using (await StartAsync(_ring, _right, logs))
@@ -153,6 +156,15 @@ public class KeyRingWriteOrderTests
         }
 
         logs.Messages.Count(message => message.Contains(UnreadableKeysWarning)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_all_keys_expired_an_unreadable_newest_key_is_refused_without_a_write_although_an_older_one_is_readable()
+    {
+        await AddForeignKeyAsync(_right, expired: true, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_wrong, expired: true, createdDaysAgo: NewerDays);
+
+        await ShouldBeRefusedUnchangedAsync(_right);
     }
 
     [Test]
@@ -246,13 +258,13 @@ public class KeyRingWriteOrderTests
     }
 
     /// <summary>Lets a host of its own write one key under <paramref name="certificate"/> and moves that key into the ring.</summary>
-    private async Task AddForeignKeyAsync(X509Certificate2 certificate, bool expired)
+    private async Task AddForeignKeyAsync(X509Certificate2 certificate, bool expired, int createdDaysAgo = OlderDays)
     {
         var source = Path.Combine(_folder, $"source-{Guid.NewGuid():N}");
         await StartAndProtectAsync(source, certificate);
         if (expired)
         {
-            Expire(source);
+            Expire(source, createdDaysAgo);
         }
 
         Directory.CreateDirectory(_ring);
@@ -308,10 +320,10 @@ public class KeyRingWriteOrderTests
         }
     }
 
-    private static void Expire(string ring)
+    private static void Expire(string ring, int createdDaysAgo = OlderDays)
     {
-        var past = DateTimeOffset.UtcNow.AddDays(-100).ToString("O", CultureInfo.InvariantCulture);
-        var expired = DateTimeOffset.UtcNow.AddDays(-10).ToString("O", CultureInfo.InvariantCulture);
+        var past = DateTimeOffset.UtcNow.AddDays(-createdDaysAgo).ToString("O", CultureInfo.InvariantCulture);
+        var expired = DateTimeOffset.UtcNow.AddDays(-ExpiredDaysAgo).ToString("O", CultureInfo.InvariantCulture);
         foreach (var file in Directory.GetFiles(ring, KeyFilePattern))
         {
             var document = XDocument.Load(file);
