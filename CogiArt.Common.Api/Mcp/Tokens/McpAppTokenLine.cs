@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 
 namespace CogiArt.Common.Api.Mcp.Tokens;
@@ -55,5 +56,12 @@ public static class McpAppTokenLine
         }
     }
 
-    private sealed record Content(Guid Id, string Token, DateTime ExpiresUtc);
+    private sealed record Content(Guid Id, string Token, DateTime ExpiresUtc)
+    {
+        private bool PrintMembers(StringBuilder builder)
+        {
+            builder.Append(nameof(Id)).Append(" = ").Append(Id);
+            return true;
+        }
+    }
 }
