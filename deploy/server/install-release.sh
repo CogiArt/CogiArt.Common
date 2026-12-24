@@ -81,6 +81,7 @@ change "install $name into $target and switch to it" || exit 0
 work="" switched=0 done_well=0 stopped=0 keep_work=0
 # What a restore left open. The dump before the install is of this moment, so with it these marks come back.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)" repeat_before="$(cat "$REPEAT_MARK" 2>/dev/null || true)"
+pending_before="$(cat "$PENDING_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
 go_back() {
@@ -97,6 +98,7 @@ go_back() {
     rm -rf -- "$target"
     [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
     [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
+    [[ -z "$pending_before" ]] || mark "$PENDING_MARK" "$pending_before"
     if prepare_database "$work/dump" && swap_database failed; then
       if ! settle_restore; then
         say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"

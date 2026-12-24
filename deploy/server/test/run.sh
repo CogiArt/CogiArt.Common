@@ -508,6 +508,16 @@ grep -q 'cannot open the key ring' "$out/ring.log" || fail "root is not told why
 expect "$(readlink -f /opt/kcalpha/current)" "$running" "nothing was switched"
 env_drop kcalpha Test__Ring
 
+step "what is on record as not ended is still on record after going back"
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$release_conf" "$release_conf.aside"
+echo " issued" > /etc/kcalpha/not-ended
+release kcalpha broken "$v2" BROKEN
+! kcalpha-install-release "$out/kcalpha-broken.tar.gz" "$(cat "$out/kcalpha-broken.sum")" > "$out/pending.log" 2>&1 || fail "the broken release was installed"
+grep -q issued /etc/kcalpha/not-ended || fail "the record was lost with the release that did not work"
+rm -f /etc/kcalpha/not-ended
+mv "$release_conf.aside" "$release_conf"
+
 step "a release that does not say it has the commands of the access between apps is not asked: it starts, and root is told how"
 release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
 mv "$release_conf" "$release_conf.aside"

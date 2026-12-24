@@ -24,6 +24,9 @@ public static class KcPairingCommandLine
     public const int UsageExitCode = 2;
     public const int NotReadyExitCode = 4;
     public const int NoSecretExitCode = 5;
+
+    /// <summary>The app has not the side of the pairing the switch belongs to. Unlike <see cref="UsageExitCode"/>, the call was right.</summary>
+    public const int NoSuchSideExitCode = 9;
     private const int OfferArgumentCount = 4;
     private const int AppIndex = 1;
     private const int SwitchIndex = 2;
@@ -159,6 +162,6 @@ public static class KcPairingCommandLine
     private static async Task<int> OffAsync(TextWriter error)
     {
         await error.WriteLineAsync("This app has no such side of the pairing; nothing was changed.");
-        return UsageExitCode;
+        return NoSuchSideExitCode;
     }
 }

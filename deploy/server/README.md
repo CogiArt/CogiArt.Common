@@ -171,7 +171,7 @@ run these two only when the installed release says it has them: `pairing` in `RE
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
 pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
 
-A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 2, which is no
+A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 9, which is no
 failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.
 
 The commands of the access between apps follow the same rule with `connections` in the same entry: without
@@ -183,7 +183,8 @@ From before the databases change places until that is done, `/etc/<app>/restore-
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
 **One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
 `deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
-`--check-key-ring` before it switches: only `yes` and `empty` go on. An app with a key ring is restored with `--files`; `--database-only`
+`--check-key-ring` before it switches: only `yes` and `empty` go on. An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
+An app with a key ring is restored with `--files`; `--database-only`
 puts back the database alone and says what may have to be entered anew.
 
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
