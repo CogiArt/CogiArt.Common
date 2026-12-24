@@ -83,7 +83,7 @@ public sealed class KcMcpClientOptions
 
     public const string InvalidAppPartnerMessage =
         "McpClient AppPartners must have distinct keys (a lower-case letter, then up to 11 letters or digits), a name as the owner could " +
-        "enter it, and at least one tool name, each once and at most as long as a stored one.";
+        "enter it, and at least one tool name, each once and at most as long as a stored one; AllowedTools may hold only names of Tools, each once.";
 
     public bool Enabled { get; set; }
 
@@ -143,7 +143,9 @@ public sealed class KcMcpClientOptions
             && Service.McpClientInputRules.Name(partner.Name) is not null
             && Mcp.KcMcpOptions.IsServerNameValid(partner.ServerName)
             && partner.Tools.All(tool => tool is { Length: > 0 and <= McpClientFieldLimits.ToolNameLength })
-            && partner.Tools.Distinct(StringComparer.Ordinal).Count() == partner.Tools.Count)
+            && partner.Tools.Distinct(StringComparer.Ordinal).Count() == partner.Tools.Count
+            && (partner.AllowedTools ?? []).All(tool => partner.Tools.Contains(tool, StringComparer.Ordinal))
+            && (partner.AllowedTools ?? []).Distinct(StringComparer.Ordinal).Count() == (partner.AllowedTools ?? []).Count)
         && AppPartners.Select(partner => partner.App).Distinct(StringComparer.Ordinal).Count() == AppPartners.Count;
 
     internal bool AreHostsValid() =>

@@ -1,0 +1,201 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Mcp.Tokens;
+using CogiArt.Common.Api.McpClient;
+using CogiArt.Common.Api.McpClient.Run;
+using CogiArt.Common.Api.McpClient.Service;
+using CogiArt.Common.Api.McpClient.Store;
+using CogiArt.Common.Api.McpClient.Tools;
+using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.McpClient;
+
+/// <summary>
+/// <see cref="KcMcpClientAppPartner.AllowedTools"/>: only the first pairing lets a listed tool that only reads run without asking; a writing
+/// one asks, nothing later sets "allowed", the owner's "ask" stays, and foreign text in the run asks as before.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class McpClientPartnerReadingTests
+{
+    private const string App = "peer";
+    private const string Secret = "peer_token_first_AAAA";
+    private const string OtherTool = "peer_count_items";
+    private const string ReadKey = App + "__" + McpPeerHost.ReadToolName;
+    private static readonly Guid TokenId = Guid.NewGuid();
+    private static readonly string[] Both = [McpPeerHost.ReadToolName, McpPeerHost.WriteToolName];
+    private ManualTimeProvider _time = null!;
+    private McpPeerHost _peer = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _peer = await McpPeerHost.StartAsync(Secret);
+        _time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
+    }
+
+    [TearDown]
+    public async Task TearDown() => await _peer.DisposeAsync();
+
+    [Test]
+    public async Task The_first_pairing_allows_a_listed_tool_that_reads_and_a_writing_one_asks_though_it_is_listed()
+    {
+        await using var services = Services(Both, Both);
+
+        await PairAsync(services);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Allowed);
+        (await PolicyAsync(McpPeerHost.WriteToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task Without_the_list_every_tool_asks()
+    {
+        await using var services = Services(Both, null);
+
+        await PairAsync(services);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task A_reading_tool_that_says_nothing_about_itself_asks()
+    {
+        _peer.Tools = [Silent()];
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName]);
+
+        await PairAsync(services);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task The_owners_ask_stays_through_pairing_again_and_the_tools_command()
+    {
+        await using var services = Services(Both, Both);
+        await PairAsync(services);
+        var tool = await ToolAsync(McpPeerHost.ReadToolName);
+        await using (var scope = services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<McpClientToolService>()
+                .SetPolicyAsync(tool.Id, McpClientToolPolicy.Confirm, tool.SeenFingerprint)).ShouldBe(McpClientPolicyOutcome.Saved);
+        }
+
+        await PairAsync(services);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+        await AcceptAsync(services);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task An_update_that_lists_more_allows_nothing_on_a_connection_that_exists()
+    {
+        _peer.Tools = [McpPeerHost.ReadTool(), Counting()];
+        await using (var before = Services([McpPeerHost.ReadToolName], null))
+        {
+            await PairAsync(before);
+        }
+
+        await using var after = Services([McpPeerHost.ReadToolName, OtherTool], [McpPeerHost.ReadToolName, OtherTool]);
+        await AcceptAsync(after);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+        (await PolicyAsync(OtherTool)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task Tools_accepted_after_the_pairing_ask()
+    {
+        await using var other = await McpPeerHost.StartAsync(Secret);
+        var port = other.Port;
+        await other.DisposeAsync();
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName]);
+        (await PairAsync(services, other.BaseUrl)).Outcome.ShouldBe(McpClientSetupOutcome.NotAnswered);
+
+        await using var late = await McpPeerHost.StartAsync(Secret, port: port);
+        await AcceptAsync(services);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task An_allowed_tool_runs_at_once_and_asks_after_foreign_text_when_the_partner_can_pass_things_on(bool staysInside)
+    {
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName], staysInside);
+        await PairAsync(services);
+        await using var scope = services.CreateAsyncScope();
+        var run = scope.ServiceProvider.GetRequiredService<IKcMcpClientService>().BeginRun(foreignContent: false);
+
+        (await run.CallToolAsync(ReadKey, null, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        var second = await run.CallToolAsync(ReadKey, null, CancellationToken.None);
+
+        second.Outcome.ShouldBe(staysInside ? McpClientCallOutcome.Ok : McpClientCallOutcome.RequiresConfirmation);
+        second.Pending?.Reason.ShouldBe(McpClientConfirmReason.ForeignContentOutward);
+    }
+
+    [Test]
+    public void The_allowed_tools_are_a_part_of_the_tools()
+    {
+        Valid(null).ShouldBeTrue();
+        Valid([]).ShouldBeTrue();
+        Valid(["a_tool"]).ShouldBeTrue();
+        Valid(["other_tool"]).ShouldBeFalse();
+        Valid(["A_tool"]).ShouldBeFalse();
+        Valid(["a_tool", "a_tool"]).ShouldBeFalse();
+        Valid([null!]).ShouldBeFalse();
+    }
+
+    private static bool Valid(string[]? allowed) =>
+        new KcMcpClientOptions { AppPartners = [new KcMcpClientAppPartner(App, "Peer", "peer", ["a_tool", "b_tool"], AllowedTools: allowed)] }
+            .AreAppPartnersValid();
+
+    private ServiceProvider Services(string[] tools, string[]? allowed, bool staysInside = false) => McpClientServices.Build(
+        _time,
+        options => options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, tools, staysInside, allowed)]);
+
+    private async Task PairAsync(ServiceProvider services) =>
+        (await PairAsync(services, _peer.BaseUrl)).Outcome.ShouldBe(McpClientSetupOutcome.Ready);
+
+    private async Task<McpClientSetupResult> PairAsync(ServiceProvider services, string address)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<McpClientSetupService>().PairAsync(
+            App, address, new McpTokenRenewal(TokenId, "AAAA", _time.GetUtcNow().UtcDateTime.AddDays(90), Secret), false, CancellationToken.None);
+    }
+
+    private static async Task AcceptAsync(ServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<McpClientSetupService>().AcceptToolsAsync(App, CancellationToken.None))
+            .Outcome.ShouldBe(McpClientSetupOutcome.Ready);
+    }
+
+    private static ModelContextProtocol.Protocol.Tool Silent()
+    {
+        var tool = McpPeerHost.ReadTool();
+        tool.Annotations = null;
+        return tool;
+    }
+
+    private static ModelContextProtocol.Protocol.Tool Counting()
+    {
+        var tool = McpPeerHost.ReadTool("Counts the items.");
+        tool.Name = OtherTool;
+        return tool;
+    }
+
+    private static async Task<McpClientToolPolicy> PolicyAsync(string name) => (await ToolAsync(name)).Policy;
+
+    private static async Task<McpClientTool> ToolAsync(string name)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        return await context.Set<McpClientTool>().AsNoTracking().SingleAsync(tool => tool.Name == name);
+    }
+}

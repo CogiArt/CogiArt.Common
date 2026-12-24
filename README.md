@@ -2463,7 +2463,12 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
 
 - `other --app-token issue my-key | me --app-connection pair other-key <address>` reads the secret from the pipe, never from an argument,
   stores the connection and sets the listed tools to "ask", but only when the server gives the partner's name. Every other tool stays off.
-- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
+- `AllowedTools: ["other_list"]` on a partner names those of its tools that run without asking from the first pairing on. **The question
+  the setup asks before has to name what is read without asking, what asks every time, and where the read text goes** (the language model
+  the owner chose). Names that are not in `Tools` stop the start. A tool that does not say it only reads asks all the same. Only the first
+  `pair` sets "allowed": `tools`, `accept`, pairing again and an update of the app never do, and the owner can set each tool back to
+  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text.
+- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet; all of them ask then. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
   differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask"; a tool

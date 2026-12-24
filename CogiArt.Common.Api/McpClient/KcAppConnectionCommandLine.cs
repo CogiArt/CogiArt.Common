@@ -15,7 +15,8 @@ namespace CogiArt.Common.Api.McpClient;
 /// <see cref="KcAppTokenCommandLine"/>. The app checks <see cref="IsRequested"/> right after <c>builder.Build()</c> and returns
 /// <see cref="RunAsync(IServiceProvider, string[], TextReader, TextWriter, TextWriter)"/> as its exit code instead of starting the host.
 /// <c>--app-connection pair &lt;app&gt; &lt;address&gt;</c> reads the secret from the standard input, stores the connection and sets the
-/// tools of the fixed list to "ask"; <c>tools &lt;app&gt;</c> does the tools alone, for when the other app did not run yet. For a timer:
+/// tools of the fixed list to "ask", those the program lists as allowed and that only read to "allowed"; <c>tools &lt;app&gt;</c> does the
+/// tools alone, for when the other app did not run yet, and all of them ask then. For a timer:
 /// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
 /// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. After the owner's no, also
 /// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
@@ -268,7 +269,7 @@ public static class KcAppConnectionCommandLine
     {
         var (exitCode, message) = result.Outcome switch
         {
-            McpClientSetupOutcome.Ready => (SucceededExitCode, $"The connection to '{app}' is ready. Its tools ask before they run, unless the owner decided otherwise."),
+            McpClientSetupOutcome.Ready => (SucceededExitCode, $"The connection to '{app}' is ready. Its tools ask before they run, except those that only read and that the yes allowed or the owner allowed since."),
             McpClientSetupOutcome.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}' in the settings; it was left alone. Delete it there to let the setup connect."),
             McpClientSetupOutcome.NotPaired => (NotReadyExitCode, NoConnection(app)),
             McpClientSetupOutcome.ConsentNeeded => (ConsentNeededExitCode, $"The owner said no to the connection to '{app}' or deleted it. Nothing was stored; ask again and then use {AgainSwitch}."),
