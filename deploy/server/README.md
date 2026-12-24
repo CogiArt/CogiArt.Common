@@ -191,13 +191,14 @@ providers and history stay), sets the setting to `false`, starts the service and
 opens, and running it again finishes it. Afterwards disconnect the app at the house and run `<app>-connect <other app> --again` where
 needed.
 
-Waiting connection codes go; the app's connections to other apps and the apps taking their AI keys from it stay. An app in the local
+The AI keys inherited from the house stay. If the house was taken over by someone else, replace them at the providers; after a new
+pairing the inherited providers wait on the source card for the owner's consent. Waiting connection codes go; the app's connections to other apps and the apps taking their AI keys from it stay. An app in the local
 mode without `Auth:RequireSetupCode` has its setup open to anyone who reaches the local address until the new password is chosen.
 
 **Emergency links before an older release.** An older release would take the session of an emergency link for a normal one. `--rollback`
 therefore stops the service and runs `--emergency-link revoke-all` with the release that runs now, when it lists `emergency-link` in its
-`RELEASE_COMMANDS`; only exit code 0, or 8 (its database has no links yet), lets the switch go on. List it only in an app that signs in
-at a house.
+`RELEASE_COMMANDS`; only exit code 0, 8 (its database has no links yet) or 9 (the app has no sign-in at a house) lets the switch go on.
+List it only in an app that signs in at a house.
 
 **One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
 `deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
@@ -242,6 +243,22 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
 - Back after a restore: the database as before is `<app>_before_<time>`, the folder `/var/lib/<app>.before-<time>`. Stop the service,
   swap the names (`ALTER DATABASE ... RENAME TO ...` as `postgres`, `mv` for the folder) and start it.
 - The rollback of an upgrade does not undo changes the new release made to files in the data folder.
+- The automatic way back after a failed upgrade turns the database back to the dump taken before it, so what happened while the new
+  release was tried is undone: a sign-out of that time is lost, and an emergency link used then works again until its 10 minutes are
+  over. If that matters, and only when the previous release lists `emergency-link`: `<app>-owner --emergency-link revoke-all`.
+- `--rollback` refuses when the release that runs now cannot end its emergency links. When it never will, root does it by hand, with
+  the service stopped. In an app with the sessions of CogiArt.Common:
+
+  ```
+  systemctl stop <app>
+  runuser -u postgres -- psql -d <app> -v ON_ERROR_STOP=1 -c 'BEGIN;
+    UPDATE owner_session SET revoked_utc = now() WHERE revoked_utc IS NULL AND auth_method = 5;
+    UPDATE emergency_link SET invalidated_utc = now() WHERE invalidated_utc IS NULL; COMMIT;'
+  ```
+
+  An app with sessions of its own keeps them in its own tables: end those of the sessions `emergency_link.session_id` names there.
+  Then delete the word `emergency-link` from `RELEASE_COMMANDS` in `/opt/<app>/current/deploy/app.conf` and run
+  `<app>-install-release --rollback`.
 
 ## A new server
 

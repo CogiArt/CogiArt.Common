@@ -242,6 +242,9 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     internal bool MissesEmergencyEnd { get; set; }
 
+    /// <summary>The next end of an emergency session throws, as a run that stops there.</summary>
+    internal bool BreaksNextEmergencyEnd { get; set; }
+
     internal bool EmergencyIsFresh { get; set; }
 
     internal bool EmergencyIsUnrestricted { get; set; }
@@ -355,8 +358,16 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     public Task<bool> HasUnrestrictedSessionAsync(HttpContext http) =>
         Task.FromResult(Presented(http) is { } row && Active(row) && (!Restricted.Contains(row.Id) || EmergencyCountsAsUnrestricted));
 
-    public Task RevokeEmergencyAsync(Guid sessionId) =>
-        MissesEmergencyEnd ? Task.CompletedTask : End(row => row.Id == sessionId && (row.Emergency || EmergencyEndingEndsOwn));
+    public Task RevokeEmergencyAsync(Guid sessionId)
+    {
+        if (BreaksNextEmergencyEnd)
+        {
+            BreaksNextEmergencyEnd = false;
+            throw new InvalidOperationException("The run stops here.");
+        }
+
+        return MissesEmergencyEnd ? Task.CompletedTask : End(row => row.Id == sessionId && (row.Emergency || EmergencyEndingEndsOwn));
+    }
 
     public Task<bool> MayAddPasskeyAsync(Guid sessionId) => Task.FromResult(EmergencyAddsPasskey || !Restricted.Contains(sessionId));
 

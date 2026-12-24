@@ -11,7 +11,8 @@ public interface IEmergencyLinkRepository
     /// <summary>Stores a new link, invalidates every open one and has the creation logged. No session ends.</summary>
     Task AddAsync(EmergencyLink link);
 
-    /// <summary>Invalidates every open link and ends the session of a used one.</summary>
+    /// <summary>Invalidates every open link and ends the session of a used one, also of one invalidated before, so that a run repeated after
+    /// a stop leaves no session alive.</summary>
     /// <returns>How many links and sessions ended</returns>
     Task<int> RevokeAllAsync(DateTime nowUtc);
 

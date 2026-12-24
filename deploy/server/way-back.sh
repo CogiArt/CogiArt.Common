@@ -41,8 +41,9 @@ fi
 
 systemctl stop "$UNIT"
 if ! owner_of "$APP" --way-back --confirm; then
-  systemctl start "$UNIT" || true
-  die "The command of $APP did not succeed and the setting was not touched: $APP stays closed to a new password. Run this again."
+  failed="The command of $APP did not succeed and the setting was not touched: $APP stays closed to a new password. Run this again"
+  { systemctl start "$UNIT" && healthy; } || die "$failed. $UNIT does not run again, see journalctl -u $UNIT."
+  die "$failed; the service runs again."
 fi
 env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" false || die "$ENV_FILE could not be written; $UNIT stays stopped. Run this again."
 state="$(owner_of "$APP" --way-back)" || die "$APP cannot be asked whether its sign-in is still at the house; $UNIT stays stopped."

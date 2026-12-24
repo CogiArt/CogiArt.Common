@@ -40,7 +40,7 @@ internal static class EmergencyLinkCommand
             if (scope.ServiceProvider.GetService<IEmergencyLinkRepository>() is not { } links)
             {
                 await error.WriteLineAsync("This app has no sign-in at the house, so it gives no emergency link. Nothing was changed.");
-                return KcOwnerCommandLine.FailedExitCode;
+                return KcOwnerCommandLine.NoSuchSideExitCode;
             }
 
             if (!await links.IsReadyAsync(CancellationToken.None))

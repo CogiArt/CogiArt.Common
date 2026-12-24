@@ -516,6 +516,7 @@ env_line kcalpha House__SignIn=true
 env_line kcalpha Test__Fail=way-back
 ! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a failed way back was reported as done"
 grep -q 'the setting was not touched' "$out/way-back.log" || fail "the way back failed for another reason"
+expect "$(web kcalpha /health)" 200 "health after the failed way back"
 env_drop kcalpha Test__Fail
 env_line kcalpha Test__Fail=way-back-late
 ! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a way back that ended early was reported as done"
@@ -847,9 +848,12 @@ env_line kcalpha Test__Fail=emergency-link
 grep -q 'could not end its emergency links' "$out/emergency.log" || fail "the rollback was refused for another reason: $(cat "$out/emergency.log")"
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v6 "the release after the refused rollback"
 expect "$(web kcalpha /health)" 200 "health after the refused rollback"
+grep -q 'it runs again' "$out/emergency.log" || fail "root is not told that the release runs again"
 env_drop kcalpha Test__Fail
 rm -f /var/lib/kcalpha/emergency-ended
+env_line kcalpha Test__Fail=emergency-link-none
 kcalpha-install-release --rollback
+env_drop kcalpha Test__Fail
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
 expect "$(cat /var/lib/kcalpha/emergency-ended)" kcalpha-v6 "the newer release ends the emergency links before the older one starts"
 

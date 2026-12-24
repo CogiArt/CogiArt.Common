@@ -62,7 +62,8 @@ if sys.argv[1:] == ["--emergency-link", "revoke-all"]:
         sys.exit(1)
     with open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/emergency-ended", "w") as ended:
         ended.write(os.path.basename(os.path.dirname(os.getcwd())))
-    sys.exit(0)
+    # 9: an app that has not that side; the script goes on.
+    sys.exit(9 if os.environ.get("Test__Fail") == "emergency-link-none" else 0)
 if sys.argv[1:] == ["--setup-link"]:
     print("https://setup.invalid/#code=test")
     sys.exit(0)

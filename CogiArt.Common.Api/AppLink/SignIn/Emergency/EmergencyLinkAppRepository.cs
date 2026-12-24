@@ -61,22 +61,36 @@ public sealed class EmergencyLinkAppRepository<TContext>(TContext context, ISign
     public Task EndCreatedUntilAsync(DateTime createdUntilUtc, DateTime nowUtc) =>
         EndAsync(link => link.CreatedUtc <= createdUntilUtc, nowUtc);
 
-    public Task<int> RevokeAllAsync(DateTime nowUtc) => EndAsync(_ => true, nowUtc);
+    public async Task<int> RevokeAllAsync(DateTime nowUtc)
+    {
+        var ended = await InvalidateAsync(_ => true, nowUtc);
+        // Every session the rows name, also of rows ended before: a run that stopped between the two steps left those sessions alive.
+        await RevokeSessionsAsync(Links);
+        return ended;
+    }
 
     private async Task<int> EndAsync(Expression<Func<EmergencyLink, bool>> which, DateTime nowUtc)
     {
-        var ended = await Links.Where(link => link.InvalidatedUtc == null).Where(which)
-            .ExecuteUpdateAsync(set => set.SetProperty(link => link.InvalidatedUtc, nowUtc), CancellationToken.None);
+        var ended = await InvalidateAsync(which, nowUtc);
         if (ended > 0)
         {
-            var sessions = await Links.Where(link => link.InvalidatedUtc == nowUtc && link.SessionId != null).Where(which)
-                .Select(link => link.SessionId!.Value).ToListAsync(CancellationToken.None);
-            foreach (var session in sessions)
-            {
-                await app.RevokeEmergencyAsync(session);
-            }
+            await RevokeSessionsAsync(Links.Where(link => link.InvalidatedUtc == nowUtc).Where(which));
         }
 
         return ended;
+    }
+
+    private Task<int> InvalidateAsync(Expression<Func<EmergencyLink, bool>> which, DateTime nowUtc) =>
+        Links.Where(link => link.InvalidatedUtc == null).Where(which)
+            .ExecuteUpdateAsync(set => set.SetProperty(link => link.InvalidatedUtc, nowUtc), CancellationToken.None);
+
+    private async Task RevokeSessionsAsync(IQueryable<EmergencyLink> links)
+    {
+        var sessions = await links.Where(link => link.SessionId != null).Select(link => link.SessionId!.Value)
+            .ToListAsync(CancellationToken.None);
+        foreach (var session in sessions)
+        {
+            await app.RevokeEmergencyAsync(session);
+        }
     }
 }

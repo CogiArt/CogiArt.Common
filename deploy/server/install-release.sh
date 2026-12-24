@@ -47,14 +47,17 @@ if ((rollback)); then
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
   trap '' HUP INT TERM PIPE
   # An older release would take the session of an emergency link for a normal one. The release that runs now ends links and sessions,
-  # with its service stopped so that none is opened meanwhile. 8: its database has no table for them yet, so there is none.
+  # with its service stopped so that none is opened meanwhile. 8: its database has no table for them yet; 9: the app has no sign-in at
+  # a house. Either way there is none.
   if release_has emergency-link "$previous"; then
     systemctl stop "$UNIT"
     ended=0
     command_of_release "$previous" "$EMERGENCY_LINK_SWITCH" revoke-all || ended=$?
-    if ((ended != 0 && ended != 8)); then
-      systemctl start "$UNIT" || true
-      die "$(basename "$previous") could not end its emergency links (exit code $ended), so nothing was switched."
+    if ((ended != 0 && ended != 8 && ended != 9)); then
+      refused="$(basename "$previous") could not end its emergency links (exit code $ended), so nothing was switched"
+      [[ ! -e "$CLOSED_MARK" ]] || die "$refused. $STILL_CLOSED"
+      { systemctl start "$UNIT" && healthy; } || die "$refused; it does not run again, see journalctl -u $UNIT."
+      die "$refused; it runs again."
     fi
   fi
   switch_release "$target"
