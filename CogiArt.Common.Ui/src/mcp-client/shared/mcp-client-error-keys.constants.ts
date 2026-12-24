@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export const McpClientErrorKeys = {
+  ACCESS_DATA_MOVED: 'mcp-client.error.access-data-moved',
   KEY: 'mcp-client.error.key',
   NAME: 'mcp-client.error.name',
   BASE_URL: 'mcp-client.error.base-url',
