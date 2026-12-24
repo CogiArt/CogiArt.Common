@@ -39,8 +39,17 @@ public sealed class SignInSessionKeeper(
 {
     private static readonly TimeSpan SignOffRetention = TimeSpan.FromDays(OwnerSessionDefaults.AbsoluteDays);
 
-    public Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken) =>
-        HoldsAsync(context, session.Id, session.AuthMethod == OwnerAuthMethod.Linked, cancellationToken);
+    public async Task<bool> HoldsAsync(HttpContext context, ValidatedOwnerSession session, CancellationToken cancellationToken)
+    {
+        // The emergency link is for a house that does not let the owner in, so its session never makes the app ask there: the answer
+        // "revoked" would end the very session that was opened because of it. A revocation noted by another way still ends it.
+        if (session.AuthMethod == OwnerAuthMethod.EmergencyLink)
+        {
+            return !await ApplyRevocationAsync(cancellationToken) || await sessions.IsActiveAsync(session.Id);
+        }
+
+        return await HoldsAsync(context, session.Id, session.AuthMethod == OwnerAuthMethod.Linked, cancellationToken);
+    }
 
     /// <param name="context">The request that presented the session</param>
     /// <param name="sessionId">The session</param>

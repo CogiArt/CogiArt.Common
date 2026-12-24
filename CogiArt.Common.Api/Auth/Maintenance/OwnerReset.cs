@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -20,7 +21,8 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// authenticator, and by cascading foreign keys the recovery codes and the sessions), every MCP token goes when the app's model has the
 /// MCP table (one issued for another app stays as a revoked row, so nothing issues it again without a new yes), every paired device when it has the Devices tables (their audit stays), every McpClient connection (stored tokens of
 /// other apps, with their tools) when it has the McpClient tables (the audit stays), every link to another CogiArt app when it has the
-/// AppLink tables (<see cref="AppLinkLifecycle"/>), every row of the brake goes (all locks lifted),
+/// AppLink tables (<see cref="AppLinkLifecycle"/>), every open emergency link ends (the owner's
+/// notice of a used one stays), every row of the brake goes (all locks lifted),
 /// and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
 /// the sign-in log and every other table of the app stay. The next start asks for the setup again (with a new setup code where one is
 /// required). An owner who signs in at the house (marked row or <c>Auth.SignInAtHouse</c>) stays one: an empty marked row takes the
@@ -50,6 +52,7 @@ public sealed class OwnerReset<TContext>(
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
+        await EmergencyLinkLifecycle.LockOwnerAsync(context);
         var existed = await OwnerExistsAsync(none);
         var atHouse = options?.Value.Auth.SignInAtHouse == true
             || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none);
@@ -62,6 +65,7 @@ public sealed class OwnerReset<TContext>(
         await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
         await McpClientLifecycle.DeleteAllAsync(context, occurredUtc);
         await AppLinkLifecycle.ResetAsync(context, occurredUtc);
+        await EmergencyLinkLifecycle.EndAllAsync(context, occurredUtc);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);

@@ -2173,6 +2173,17 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   user profile folder (DPAPI on Windows, unencrypted elsewhere), the IIS registry key or, with neither, memory only (the server-mode
   start check requires the app's own persisted, protected one).
 
+**Emergency link (`--emergency-link`).** For an app whose owner signs in at the house, when the house does not let the owner in. Root
+runs `dotnet MyApp.dll --emergency-link` (part of `KcOwnerCommandLine`); the link is written to a terminal only, works once within ten
+minutes and opens `<AppLink.ReturnOrigin>/from-house#once=…`. The session lasts four hours, is restricted like one after a recovery
+code, never becomes fresh, says yes to no other app and never asks the house. A normal sign-in ends it, as do a sign-out everywhere, a
+reset and `--emergency-link revoke-all`. A revocation of the link to the house that this app has already noted is applied before the use.
+In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
+only its path. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
+`POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
+api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
+
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
