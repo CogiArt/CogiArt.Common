@@ -18,7 +18,8 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// of it was taken over over this connection; until then the earlier copies and the default stay as they are. Every address is
 /// checked again here; a key stored here is only replaced by a usable entry of the source. A provider this app uses as its own is
 /// only taken over when the owner confirms; a check that runs by itself names it and leaves it. What could not be created here
-/// by hand is not taken over either. An address of this computer is taken over only from a source proven to run on it. The default model follows the source, except that a local default is never replaced by one that
+/// by hand is not taken over either. An address of this computer is taken over only from a source proven to run on it. The default model follows the source, except that an own default in use stays until the owner agrees
+/// (in the preview, or to the question of a copy nobody previewed), and a local default is never replaced by one that
 /// is not local without the owner's word.
 /// </summary>
 /// <param name="protector">The app's protector of provider keys</param>
@@ -36,7 +37,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null,
         string? ownDefaultBefore = null, bool sameMachine = false, bool sourceHasShared = false)
     {
-        var ownDefault = OwnDefaultName(local, ownDefaultBefore);
+        var ownDefault = OwnDefaultName(local, ownDefaultBefore, confirmedByOwner);
         var plan = new AppLinkPlan();
         plan.Notes.OwnDefault = ownDefault;
         plan.Notes.DefaultDeclined = declinedDefault;
@@ -83,7 +84,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
 
         if (plan.Notes.KeptUntilShared.Count == 0)
         {
-            TakeDefault(plan, local, content.DefaultModelId);
+            TakeDefault(plan, local, content.DefaultModelId, confirmedByOwner);
         }
 
         return plan;
@@ -127,8 +128,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        var isOwn = existing is { IsShared: false }
-            && (!string.IsNullOrEmpty(existing.ProtectedApiKey) || existing is { IsEnabled: true, RequiresApiKey: false });
+        var isOwn = existing is not null && IsOwn(existing);
         if (isOwn && !confirmedByOwner)
         {
             plan.Notes.Providers.Add(new AppLinkEntry(existing!.ProviderId, name, AppLinkEntryKind.AwaitsConfirmation, address));
@@ -229,10 +229,10 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     }
 
     /// <summary>
-    /// The name of the own default model when it runs locally, or still the one noted before while that model is the default and
-    /// switched off; read before the plan changes the providers and models.
+    /// The name of the own default model when it runs locally or, in a copy nobody previewed, at an own provider in use; or still the
+    /// one noted before while that model is the default and switched off. Read before the plan changes the providers and models.
     /// </summary>
-    private static string? OwnDefaultName(AppLinkLocalSettings local, string? noted)
+    private static string? OwnDefaultName(AppLinkLocalSettings local, string? noted, bool confirmedByOwner)
     {
         var current = local.Models.FirstOrDefault(known => known.IsDefault);
         if (current is not { IsEnabled: true })
@@ -241,19 +241,24 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         }
 
         var provider = local.Providers.FirstOrDefault(known => IsOf(current, known));
-        return provider is not null && AppLinkLocalModelRule.IsLocal(provider.BaseUrl) ? current.ModelName : null;
+        return provider is not null && (AppLinkLocalModelRule.IsLocal(provider.BaseUrl) || (!confirmedByOwner && IsOwnInUse(provider)))
+            ? current.ModelName
+            : null;
     }
 
-    /// <summary>True while the own default model is switched on at a switched-on local service; read after the plan.</summary>
-    private static bool CanBeKept(AppLinkLocalSettings local)
-    {
-        var current = local.Models.FirstOrDefault(known => known.IsDefault);
-        return current is { IsEnabled: true }
-            && local.Providers.FirstOrDefault(known => IsOf(current, known)) is { IsEnabled: true } provider
-            && AppLinkLocalModelRule.IsLocal(provider.BaseUrl);
-    }
+    /// <summary>The switched-on provider of the switched-on default model; read after the plan.</summary>
+    private static LlmProviderSetting? ProviderOfDefault(AppLinkLocalSettings local) =>
+        local.Models.FirstOrDefault(known => known.IsDefault) is { IsEnabled: true } current
+            ? local.Providers.FirstOrDefault(known => known.IsEnabled && IsOf(current, known))
+            : null;
 
-    private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId)
+    private static bool IsOwn(LlmProviderSetting provider) =>
+        !provider.IsShared && (!string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false });
+
+    private static bool IsOwnInUse(LlmProviderSetting provider) =>
+        provider.IsEnabled && IsOwn(provider) && (!provider.RequiresApiKey || !string.IsNullOrEmpty(provider.ProtectedApiKey));
+
+    private static void TakeDefault(AppLinkPlan plan, AppLinkLocalSettings local, string? defaultModelId, bool confirmedByOwner)
     {
         if (defaultModelId is null)
         {
@@ -282,10 +287,13 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        if (plan.Notes.OwnDefault is { } own && plan.Notes.DefaultInCloud)
+        var current = ProviderOfDefault(local);
+        var ownInUse = current is not null && IsOwnInUse(current);
+        if (plan.Notes.OwnDefault is { } own && (plan.Notes.DefaultInCloud || (ownInUse && !confirmedByOwner)))
         {
+            var canBeKept = ownInUse || (current is not null && AppLinkLocalModelRule.IsLocal(current.BaseUrl));
             plan.Notes.DefaultQuestion = new AppLinkDefaultQuestion(
-                model.ModelId, model.ModelName, own, !CanBeKept(local), provider.ProviderName, KcDisplayHost.Of(provider.BaseUrl));
+                model.ModelId, model.ModelName, own, !canBeKept, provider.ProviderName, KcDisplayHost.Of(provider.BaseUrl));
             return;
         }
 

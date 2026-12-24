@@ -195,6 +195,57 @@ public class AppLinkPlannerTests
         plan.Notes.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeFalse();
     }
 
+    [TestCase("https://own.example.com/v1/", true)]
+    [TestCase("http://localhost:11434/v1/", false)]
+    public void An_own_default_in_use_is_not_replaced_by_a_local_one_of_the_source_without_asking(string address, bool requiresApiKey)
+    {
+        var protector = Protector();
+        var (provider, model) = OwnDefaultAt(address, requiresApiKey ? protector.Protect(OwnKey) : null, requiresApiKey);
+
+        var plan = Planner(protector).Plan(
+            new AppLinkLocalSettings([provider], [model]), LocalContent(), confirmedByOwner: false, sameMachine: true);
+
+        plan.NewDefault.ShouldBeNull();
+        plan.Notes.DefaultQuestion.ShouldNotBeNull().OwnOff.ShouldBeFalse();
+        plan.Notes.DefaultInCloud.ShouldBeFalse();
+    }
+
+    [TestCase(false, true, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    public void A_default_whose_cloud_provider_is_off_has_no_key_or_is_the_source_s_follows_at_once(bool isOn, bool hasKey, bool isShared)
+    {
+        var protector = Protector();
+        var (provider, model) = OwnDefaultAt("https://own.example.com/v1/", hasKey ? protector.Protect(OwnKey) : null, requiresApiKey: true);
+        provider.IsEnabled = isOn;
+        provider.IsShared = isShared;
+
+        var plan = Planner(protector).Plan(
+            new AppLinkLocalSettings([provider], [model]), LocalContent(), confirmedByOwner: false, sameMachine: true);
+
+        plan.Notes.DefaultQuestion.ShouldBeNull();
+        plan.NewDefault.ShouldNotBeNull().ModelId.ShouldBe("source-model");
+    }
+
+    private static (LlmProviderSetting Provider, LlmModelSetting Model) OwnDefaultAt(string address, string? protectedKey, bool requiresApiKey)
+    {
+        var (provider, model) = OwnLocalDefault();
+        provider.BaseUrl = address;
+        provider.RequiresApiKey = requiresApiKey;
+        provider.ProtectedApiKey = protectedKey;
+        return (provider, model);
+    }
+
+    private static AppLinkAiContent LocalContent() => new()
+    {
+        Providers =
+        [
+            FakeSharedProviders.Provider(
+                "source", null, "http://localhost:8080/v1/", requiresApiKey: false, models: FakeSharedProviders.Model("source-model")),
+        ],
+        DefaultModelId = "source-model",
+    };
+
     [Test]
     public void The_question_is_asked_again_while_the_replaced_default_is_still_unanswered()
     {

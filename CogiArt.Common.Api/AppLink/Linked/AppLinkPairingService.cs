@@ -16,7 +16,8 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.AppLink.Linked;
 
 /// <summary>
-/// The pairing root does on this machine: exchange and apply in one step, then the link is attested as one of this server. With
+/// The pairing root does on this machine: exchange and apply in one step, then the link is attested as one of this server. An own
+/// provider is not replaced without the owner's consent on the card. With
 /// <c>Auth.SignInAtHouse</c> the owner is marked as coming from the house and every session ends. No route calls it.
 /// </summary>
 /// <param name="store">The link row</param>
@@ -83,7 +84,7 @@ public sealed class AppLinkPairingService(
             return AppLinkPairingOutcome.ChangedMeanwhile;
         }
 
-        var applied = linked is null || await ApplyAsync(linked, cancellationToken);
+        var applied = linked is null || await linked.ApplyWithoutConsentAsync(cancellationToken) == AppLinkOutcome.Done;
         if ((await store.ReadAsync(cancellationToken))?.LinkId != connected.LinkId)
         {
             return AppLinkPairingOutcome.ChangedMeanwhile;
@@ -195,13 +196,6 @@ public sealed class AppLinkPairingService(
         {
             return false;
         }
-    }
-
-    private static async Task<bool> ApplyAsync(AppLinkLinkedService service, CancellationToken cancellationToken)
-    {
-        var preview = await service.PreviewAsync(cancellationToken);
-        return preview.Preview is { } shown
-            && await service.ApplyAsync(shown.ContentTag, cancellationToken) == AppLinkOutcome.Done;
     }
 
     // Only with the setting: a mark without it closes the door of an app that keeps its own sign-in.

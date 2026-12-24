@@ -163,7 +163,8 @@ home-owner --pair-offer <name of the app> --return-origin https://<host of the a
 ```
 
 The name is the app's own (`AppLink.AppName`), and the app needs `AppLink.ReturnOrigin` (in the server mode the public origin stands
-in). Look at the exit code of both sides (`set -o pipefail`).
+in). Look at the exit code of both sides (`set -o pipefail`). An AI provider the app holds as its own is not replaced: the command names it, and the
+owner agrees on the card "Settings from another app" in the app.
 
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,

@@ -320,7 +320,10 @@ describe('KcAppLinkSourceCardComponent', () => {
       const question = textOf(byId('kc-app-link-default-question'));
       expect(question).toContain('Big Model (Big Cloud)');
       expect(textOf(host.querySelector('#kc-app-link-default-question .cloud-host'))).toBe('ai.example.com');
-      expect(question).toContain('Home Model');
+      expect(question).toContain('Here it has been «Home Model» so far.');
+      expect(question).not.toContain('local');
+      expect(question).not.toContain('internet');
+      expect(textOf(byId('kc-app-link-default-keep'))).toBe('Keep the current one');
       load.mockClear();
 
       await click(byId(button));
@@ -338,6 +341,13 @@ describe('KcAppLinkSourceCardComponent', () => {
 
       expect(textOf(byId('kc-app-link-default-question'))).toContain('switched off');
       expect(textOf(byId('kc-app-link-default-keep'))).toBe('Choose myself');
+    });
+
+    it('says beside the question that the offered model runs on the internet', async () => {
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', provider: 'Big Cloud', host: 'ai.example.com' };
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion, defaultInCloud: true } });
+
+      expect(textOf(byId('kc-app-link-default-question'))).toContain('runs at a service on the internet');
     });
 
     it('says in the preview that a cloud default model runs on the internet', async () => {

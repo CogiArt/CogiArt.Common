@@ -187,7 +187,14 @@ public sealed class AppLinkLinkedService(
     public Task<AppLinkOutcome> ApplyAsync(string previewedTag, CancellationToken cancellationToken) =>
         UnlessRewrittenAsync(() => ApplyUnguardedAsync(previewedTag, cancellationToken), AppLinkOutcome.Busy);
 
-    private async Task<AppLinkOutcome> ApplyUnguardedAsync(string previewedTag, CancellationToken cancellationToken)
+    /// <summary>
+    /// The first copy of a pairing by root. Nobody saw a preview, so an own provider is not replaced: it waits for the owner's consent
+    /// on the card, as with a check that runs by itself.
+    /// </summary>
+    internal Task<AppLinkOutcome> ApplyWithoutConsentAsync(CancellationToken cancellationToken) =>
+        UnlessRewrittenAsync(() => ApplyUnguardedAsync(previewedTag: null, cancellationToken), AppLinkOutcome.Busy);
+
+    private async Task<AppLinkOutcome> ApplyUnguardedAsync(string? previewedTag, CancellationToken cancellationToken)
     {
         using var lease = await gate.EnterAsync(cancellationToken);
         var source = await store.OpenAsync(cancellationToken);
@@ -603,7 +610,7 @@ public sealed class AppLinkLinkedService(
     }
 
     /// <summary>
-    /// Stores a copy in one transaction. Without a previewed tag it is a check that runs by itself. A row the owner changed meanwhile
+    /// Stores a copy in one transaction. Without a previewed tag the owner agreed to nothing: a check that runs by itself, or a pairing. A row the owner changed meanwhile
     /// refuses the whole copy: "use these" is then outdated, a check tries again the next time.
     /// </summary>
     private async Task<AppLinkOutcome> StoreCopyAsync(
@@ -661,7 +668,7 @@ public sealed class AppLinkLinkedService(
         catch (DbUpdateConcurrencyException)
         {
             logger.LogInformation("The copy was not stored: an entry changed meanwhile");
-            return confirmedByOwner ? AppLinkOutcome.PreviewOutdated : AppLinkOutcome.Done;
+            return AppLinkOutcome.PreviewOutdated;
         }
         catch (DbUpdateException exception)
         {

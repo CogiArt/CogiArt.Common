@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using System.Net;
 using System.Net.Http.Json;
@@ -61,12 +62,14 @@ public sealed class SignInLinkedTests
     private string _ownCookie = string.Empty;
     private readonly FixedNameResolver _names = new();
     private readonly SourceSaveInterceptor _linkSave = new();
+    private readonly RunSqlBeforeSaveInterceptor _ownerInput = new();
     private FakeSharedProviders _providers = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        _ownerInput.Sql = null;
         _providers = new FakeSharedProviders();
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _sessions = new FakeSignInSessions();
@@ -139,7 +142,7 @@ public sealed class SignInLinkedTests
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
-                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave));
+                services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave, _ownerInput));
                 services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
@@ -317,6 +320,203 @@ public sealed class SignInLinkedTests
             var earlier = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "earlier");
             earlier.IsEnabled.ShouldBe(!houseHasOne);
             earlier.ProtectedApiKey.ShouldBe(houseHasOne ? null : "stored");
+        });
+    }
+
+    [TestCase("https://own.example.com/v1/", "sk-test-own-1234567890", true)]
+    [TestCase("https://own.example.com/v1/", "sk-test-own-1234567890", false)]
+    [TestCase("http://localhost:11434/v1/", null, true)]
+    public async Task Pairing_never_replaces_an_own_provider_and_the_card_can(string address, string? ownKey, bool isOn)
+    {
+        await AddOwnAsync(address, ownKey, isOn);
+        var before = await OwnRowAsync();
+        ShareAtHouse(defaultModel: "openai-model");
+
+        // Pairing a second time changes nothing about it either.
+        for (var pairing = 0; pairing < 2; pairing++)
+        {
+            var said = await LinkToHouseAsync();
+
+            (await OwnRowAsync()).ShouldBe(before);
+            await WithLinkedAsync(async context =>
+            {
+                (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.ModelId == "own-model"))
+                    .ShouldSatisfyAllConditions(model => model.IsEnabled.ShouldBeTrue(), model => model.IsDefault.ShouldBeTrue());
+                var other = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "mistral");
+                other.IsShared.ShouldBeTrue();
+                other.IsEnabled.ShouldBeTrue();
+                Unprotect(other.ProtectedApiKey).ShouldBe(HouseMistralKey);
+                (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).State.ShouldBe(AppLinkLinkState.Active);
+            });
+            foreach (var words in new[]
+            {
+                "wait for the owner's consent", "warten auf die Zustimmung", "attendent l’accord", "attendono il consenso",
+                "«Settings from another app»", "«Einstellungen von einer anderen App»", "« Réglages d'une autre application »", "«Impostazioni da un'altra app»",
+            })
+            {
+                said.ShouldContain(words, Case.Sensitive);
+            }
+
+            said.ShouldContain("openai name");
+            said.ShouldNotContain("mistral name");
+            foreach (var secret in new[] { HouseOpenAiKey, HouseMistralKey, ownKey, before.ProtectedApiKey }.OfType<string>())
+            {
+                said.ShouldNotContain(secret);
+                _logs.Entries.ShouldAllBe(entry => !entry.Message.Contains(secret));
+            }
+        }
+
+        // "Use these" on the card: what the preview showed is applied.
+        await WithLinkedAsync(async (_, services) =>
+        {
+            var linked = services.GetRequiredService<AppLinkLinkedService>();
+            (await linked.StatusAsync(CancellationToken.None)).Notes!.Providers
+                .Single(entry => entry.ProviderId == "openai").Kind.ShouldBe(AppLinkEntryKind.AwaitsConfirmation);
+            var preview = (await linked.PreviewAsync(CancellationToken.None)).Preview.ShouldNotBeNull();
+            preview.Notes.Providers.Single(entry => entry.ProviderId == "openai").Kind.ShouldBe(AppLinkEntryKind.Replaces);
+            (await linked.ApplyAsync(preview.ContentTag, CancellationToken.None)).ShouldBe(AppLinkOutcome.Done);
+        });
+        var agreed = await OwnRowAsync();
+        agreed.Id.ShouldBe(before.Id);
+        agreed.IsShared.ShouldBeTrue();
+        agreed.IsEnabled.ShouldBeTrue();
+        agreed.BaseUrl.ShouldBe("https://openai.example.com/v1/");
+        Unprotect(agreed.ProtectedApiKey).ShouldBe(HouseOpenAiKey);
+    }
+
+    [Test]
+    public async Task Pairing_names_no_waiting_provider_when_none_is_an_own_one()
+    {
+        ShareAtHouse(defaultModel: null);
+
+        var said = await LinkToHouseAsync();
+
+        said.ShouldNotContain("consent");
+        await WithLinkedAsync(async context =>
+            (await context.Set<LlmProviderSetting>().AsNoTracking().Where(row => row.ProviderId == "openai" || row.ProviderId == "mistral").ToListAsync())
+                .ShouldAllBe(row => row.IsShared && row.IsEnabled));
+    }
+
+    [Test]
+    public async Task A_provider_that_changes_while_the_pairing_stores_is_no_success()
+    {
+        ShareAtHouse(defaultModel: null);
+        await WithLinkedAsync(async context =>
+        {
+            context.Add(new LlmProviderSetting
+            {
+                Id = Guid.NewGuid(), ProviderId = "mistral", ProviderName = "Earlier", BaseUrl = "https://earlier.example.com/v1/",
+                IsEnabled = true, IsShared = true, RequiresApiKey = true, ProtectedApiKey = "stored",
+            });
+            await context.SaveChangesAsync();
+        });
+        var code = await OfferedCodeAsync("http://127.0.0.1:5100");
+        _wire.Before = request => request.RequestUri!.AbsolutePath.Contains("sections", StringComparison.Ordinal)
+            ? ArmOwnerInputAsync()
+            : Task.CompletedTask;
+
+        await PairShouldEndAsync(code, AppLinkPairingOutcome.NotApplied);
+
+        Task ArmOwnerInputAsync()
+        {
+            _ownerInput.Sql = "UPDATE llm_provider_setting SET priority = priority + 1 WHERE provider_id = 'mistral'";
+            return Task.CompletedTask;
+        }
+    }
+
+    [Test]
+    public async Task Pairing_takes_the_default_of_the_house_at_once_without_an_own_one_and_follows_it_when_paired_again()
+    {
+        ShareAtHouse(defaultModel: "openai-model");
+
+        foreach (var expected in new[] { "openai-model", "mistral-model" })
+        {
+            _providers.DefaultModelId = expected;
+            (await LinkToHouseAsync()).ShouldNotContain("default model");
+            await WithLinkedAsync(async context =>
+                (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe(expected));
+        }
+    }
+
+    private const string HouseOpenAiKey = "sk-test-house-openai-0123";
+    private const string HouseMistralKey = "sk-test-house-mistral-456";
+
+    private void ShareAtHouse(string? defaultModel)
+    {
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", HouseOpenAiKey, models: FakeSharedProviders.Model("openai-model")));
+        _providers.Providers.Add(FakeSharedProviders.Provider("mistral", HouseMistralKey, models: FakeSharedProviders.Model("mistral-model")));
+        _providers.DefaultModelId = defaultModel;
+    }
+
+    private Task AddOwnAsync(string address, string? key, bool isOn) => WithLinkedAsync(async (context, services) =>
+    {
+        context.Add(new LlmProviderSetting
+        {
+            Id = Guid.NewGuid(), ProviderId = "openai", ProviderName = "My own", BaseUrl = address, ApiVersion = "own-version", Priority = 7,
+            IsEnabled = isOn, RequiresApiKey = key is not null,
+            ProtectedApiKey = key is null ? null : services.GetRequiredService<ISecretProtector>().Protect(key),
+        });
+        context.Add(new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = "own-model", ModelName = "Own model", ApiModelId = "own-model", ProviderId = "openai",
+            IsEnabled = true, IsDefault = true,
+        });
+        await context.SaveChangesAsync();
+    });
+
+    private async Task<(Guid Id, string? BaseUrl, string? ProtectedApiKey, bool IsEnabled, bool IsShared, string? ApiVersion, int Priority, string Name)> OwnRowAsync()
+    {
+        await using var scope = _linked.App.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<SignInLinkedTestDbContext>().Set<LlmProviderSetting>()
+            .AsNoTracking().SingleAsync(provider => provider.ProviderId == "openai");
+        return (row.Id, row.BaseUrl, row.ProtectedApiKey, row.IsEnabled, row.IsShared, row.ApiVersion, row.Priority, row.ProviderName);
+    }
+
+    private string Unprotect(string? protectedKey) =>
+        _linked.App.Services.GetRequiredService<ISecretProtector>().Unprotect(protectedKey.ShouldNotBeNull());
+
+    private async Task<string> LinkToHouseAsync()
+    {
+        var offered = AppLinkPairingCodeLine.Write(await OfferedCodeAsync("http://127.0.0.1:5100"));
+        var messages = new StringWriter();
+        await WithLinkedAsync(async (_, services) =>
+            (await KcPairingCommandLine.RunAsync(
+                services, [KcPairingCommandLine.LinkSwitch], new StringReader(offered), TextWriter.Null, messages,
+                inputIsRedirected: true, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString()));
+        return messages.ToString();
+    }
+
+    [Test]
+    public async Task Pairing_leaves_an_own_default_model_and_names_the_open_question()
+    {
+        await AddOwnAsync("https://own.example.com/v1/", "sk-test-own-1234567890", isOn: true);
+        ShareAtHouse(defaultModel: "mistral-model");
+
+        for (var pairing = 0; pairing < 2; pairing++)
+        {
+            var said = await LinkToHouseAsync();
+            foreach (var words in new[]
+            {
+                "The default model here stays «Own model»", "Das Standardmodell bleibt hier «Own model»",
+                "Le modèle par défaut reste ici « Own model »", "Il modello predefinito qui resta «Own model»",
+                "«mistral-model name» (mistral name, mistral.example.com)",
+            })
+            {
+                said.ShouldContain(words, Case.Sensitive);
+            }
+
+            said.ShouldNotContain(HouseMistralKey);
+        }
+
+        await WithLinkedAsync(async (context, services) =>
+        {
+            var question = (await services.GetRequiredService<AppLinkLinkedService>().StatusAsync(CancellationToken.None)).Notes!.DefaultQuestion;
+            question.ShouldNotBeNull().ModelId.ShouldBe("mistral-model");
+            (await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.IsDefault)).ModelId.ShouldBe("own-model");
+            var provider = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "openai");
+            var model = await context.Set<LlmModelSetting>().AsNoTracking().SingleAsync(row => row.ModelId == "own-model");
+            services.GetRequiredService<LlmEndpointPolicy>().IsUsable(model, provider).ShouldBeTrue();
+            (await services.GetRequiredService<LlmProviderRest>().IsRestingAsync(provider, CancellationToken.None)).ShouldBeFalse();
         });
     }
 

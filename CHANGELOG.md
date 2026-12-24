@@ -11,6 +11,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   From the first one taken over on the app follows the source completely, including deletions. A disconnection made at the source
   deletes the copied keys only in that case as well; else the copies stay as own providers. No migration; `AppLinkNotes` has the new
   members `KeptUntilShared` and `TookOverProvider`, and a revoked link can carry notes.
+- **AppLink: `--link-to-house` replaces no own provider (behaviour change).** A provider of the house the app already holds as its own
+  waits for the owner's consent on the source card, as with the automatic check; the own entry with its key stays in use. The command
+  succeeds, takes over all other providers and names the waiting ones in the four languages. "Use these" on the web page is unchanged.
+  A switched-off provider that needs no key and holds none does not count as an own one and is replaced.
+- **AppLink: an own default model is not replaced without asking (behaviour change).** So far only a local one was asked about; now
+  also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
+  automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
+  `--link-to-house` names an open question. "Use these" is unchanged.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`

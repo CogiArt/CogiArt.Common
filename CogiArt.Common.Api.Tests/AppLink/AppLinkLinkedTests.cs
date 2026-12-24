@@ -633,6 +633,75 @@ public class AppLinkLinkedTests
         question.OwnName.ShouldBe(OwnModel);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_check_asks_before_the_default_leaves_an_own_cloud_provider_and_follows_once_it_is_the_source_s(bool declineFirst)
+    {
+        await ConnectWithOwnCloudDefaultAsync();
+        _providers.DefaultModelId = "gpt";
+
+        await RefreshAsync();
+
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+        var question = (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull();
+        (question.ModelId, question.OwnName, question.OwnOff, question.Provider, question.Host)
+            .ShouldBe(("gpt", OwnModel, false, OfferedProvider, OfferedHost));
+
+        var offered = "gpt";
+        if (declineFirst)
+        {
+            await AnswerDefaultAsync(offered, adopt: false);
+            Share("openai", "sk-test-rotated", "gpt", "gpt-mini");
+            await RefreshAsync();
+            (await StatusAsync()).Notes!.DefaultQuestion.ShouldBeNull();
+            (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+
+            offered = _providers.DefaultModelId = "gpt-mini";
+            await RefreshAsync();
+            (await StatusAsync()).Notes!.DefaultQuestion.ShouldNotBeNull().ModelId.ShouldBe(offered);
+        }
+
+        await AnswerDefaultAsync(offered, adopt: true);
+        (await DefaultModelIdAsync()).ShouldBe(offered);
+
+        // From now on the default is the source's.
+        _providers.DefaultModelId = offered == "gpt" ? "gpt-mini" : "gpt";
+        await RefreshAsync();
+        (await DefaultModelIdAsync()).ShouldBe(_providers.DefaultModelId);
+        (await StatusAsync()).Notes!.DefaultQuestion.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Use_these_shows_the_new_default_in_its_preview_and_takes_it()
+    {
+        await AddOwnAsync("home", OwnModel);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        await ConnectAsync();
+
+        var preview = await PreviewAsync();
+        preview.Notes.DefaultNow.ShouldBe("gpt name");
+        preview.Notes.DefaultQuestion.ShouldBeNull();
+        await ApplyAsync(preview.ContentTag);
+
+        (await DefaultModelIdAsync()).ShouldBe("gpt");
+    }
+
+    private async Task ConnectWithOwnCloudDefaultAsync()
+    {
+        await AddOwnAsync("home", OwnModel);
+        await SqlAsync($"UPDATE llm_model_setting SET is_default = true WHERE model_id = '{OwnModel}'");
+        _providers.DefaultModelId = null;
+        await ConnectAndApplyAsync();
+        (await DefaultModelIdAsync()).ShouldBe(OwnModel);
+    }
+
+    private async Task AnswerDefaultAsync(string modelId, bool adopt)
+    {
+        using var answered = await _linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceDefault, new { modelId, provider = OfferedProvider, host = OfferedHost, adopt });
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Test]
     public async Task An_answer_naming_another_provider_than_the_offered_one_is_refused()
     {
