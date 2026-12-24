@@ -96,7 +96,7 @@ public static class AppLinkLinkedEndpoints
                     null => Results.NotFound(),
                     { StillListedAtSource: true } stillListed => Results.Ok(stillListed),
                     _ => Results.NoContent(),
-                }).RefusedAtHouse(),
+                }).ProvenAtHouse(),
             KcEndpointKind.Destructive);
         return routes;
     }

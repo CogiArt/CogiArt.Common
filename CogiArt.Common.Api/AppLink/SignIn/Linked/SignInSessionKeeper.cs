@@ -35,7 +35,7 @@ public sealed class SignInSessionKeeper(
     AppLinkSecretProtector protector,
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time,
-    ILogger<SignInSessionKeeper> logger) : IOwnerSessionGate
+    ILogger<SignInSessionKeeper> logger) : IOwnerSessionGate, IHouseSessionCheck
 {
     private static readonly TimeSpan SignOffRetention = TimeSpan.FromDays(OwnerSessionDefaults.AbsoluteDays);
 
@@ -101,6 +101,30 @@ public sealed class SignInSessionKeeper(
             row?.Kind ?? SignInKind.Open);
         await ApplyAsync(active.LinkId, row, call);
         return await sessions.IsActiveAsync(sessionId);
+    }
+
+    /// <summary>Asks the source about a derived session now, whenever it was asked last. For the moment before a sensitive step.</summary>
+    /// <param name="sessionId">The session; one the source did not open counts as ended</param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    public async Task<HouseSessionState> AskNowAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        if (await rows.FindSessionAsync(sessionId, cancellationToken) is not { } row || Reference(row.ProtectedReference) is not { } reference
+            || await UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken) is not { } link || link.LinkId != row.LinkId)
+        {
+            return HouseSessionState.Ended;
+        }
+
+        var call = await source.StatusAsync(
+            link,
+            new SignInStatusRequest { AttemptId = row.AttemptId, Kind = SignInKinds.Text(row.Kind), SessionReference = reference },
+            row.Kind);
+        await ApplyAsync(link.LinkId, row, call);
+        if (!await sessions.IsActiveAsync(sessionId))
+        {
+            return HouseSessionState.Ended;
+        }
+
+        return call is { TokenRefused: false, Result.Kind: SignInResultKind.Alive } ? HouseSessionState.Holds : HouseSessionState.Unreachable;
     }
 
     /// <summary>

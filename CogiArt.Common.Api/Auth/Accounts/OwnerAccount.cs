@@ -21,6 +21,12 @@ public class OwnerAccount
     /// <summary>The owner comes from the house: no password of this row counts any more.</summary>
     public bool SignInAtHouse { get; set; }
 
+    /// <summary>
+    /// Raised by a new password, the authenticator set up or removed, new recovery codes and signing out everywhere. A sign-in or a
+    /// change counts only while the number it was checked against is still stored. The database draws the first one.
+    /// </summary>
+    public long CredentialVersion { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime PasswordChangedUtc { get; set; }

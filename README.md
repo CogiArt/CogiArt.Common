@@ -1980,6 +1980,10 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   `Hosting.OriginRuleCookieNames` by itself when the app declared that list (an empty list already counts every cookie).
 - **Owner id:** a single row `owner_account.id = 1` (`ICurrentOwnerId` default); with the MCP area on, `IMcpOwnerGate` is replaced by
   `AuthMcpOwnerGate` (active only while the owner row exists).
+- **Credential version (`owner_account.credential_version`):** a number with a random start per row, raised under the lock of the owner row
+  by a new password, setting up or removing the authenticator, new recovery codes and signing out everywhere (not by a rehash). A
+  sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
+  recovery codes also needs its own session to be active. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
@@ -2262,8 +2266,13 @@ its harness also names the app's endpoints, and the app has to refuse such a ses
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
-`signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
-`X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
+`signInAtHouse`. In such a session the proof for a sensitive step is given at the house: a route with
+`RequireFreshOwnerSignIn` answers 403 with `X-Kc-Fresh-Sign-In: required`, the page starts `api/app-link/sign-in/fresh/start` and
+the finish makes the session fresh for 15 minutes. Right before the step the app asks the house about the session; without an answer the
+step is refused with `house-unreachable`. A route with `RefusedAtHouse` (password, authenticator, recovery codes, local step-up)
+answers `not-from-here`, with a proof too, and so does every sensitive route in a restricted session, in one of an emergency link and
+with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
+the house may open them, else with `.RefusedAtHouse()`.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:
@@ -2494,7 +2503,12 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
 
 - `other --app-token issue my-key | me --app-connection pair other-key <address>` reads the secret from the pipe, never from an argument,
   stores the connection and sets the listed tools to "ask", but only when the server gives the partner's name. Every other tool stays off.
-- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
+- `AllowedTools: ["other_list"]` on a partner names those of its tools that run without asking from the first pairing on. **The question
+  the setup asks before has to name what is read without asking, what asks every time, and where the read text goes** (the language model
+  the owner chose). Names that are not in `Tools` stop the start. A tool that does not say it only reads asks all the same. Only the first
+  `pair` sets "allowed": `tools`, `accept`, pairing again and an update of the app never do, and the owner can set each tool back to
+  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text.
+- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet; all of them ask then. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
   differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask"; a tool

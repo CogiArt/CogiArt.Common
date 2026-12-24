@@ -193,6 +193,21 @@ public sealed class EmergencyLinkTests
     }
 
     [Test]
+    public async Task A_repeated_sign_out_everywhere_raises_the_owner_number_once()
+    {
+        await _app.UseAsync(await _app.CreateAsync());
+        var signedOut = _app.Now;
+        var before = await _app.ReadAsync(context => context.Set<OwnerAccount>().Select(owner => owner.CredentialVersion).SingleAsync());
+
+        for (var answer = 0; answer < 3; answer++)
+        {
+            await _app.WithAsync(services => services.GetRequiredService<ISignInLinkedRepository>().EndOpenedUntilAsync(signedOut, _app.Now));
+        }
+
+        (await _app.ReadAsync(context => context.Set<OwnerAccount>().Select(owner => owner.CredentialVersion).SingleAsync())).ShouldBe(before + 1);
+    }
+
+    [Test]
     public async Task A_link_made_after_the_sign_out_everywhere_stays()
     {
         var signedOut = _app.Now;

@@ -108,17 +108,13 @@ public static class SignInEndpoints
             await recorder.RecordFailureAsync(SignInEventKind.SecondFactorRefused, method, device, null, reservation);
             return Results.Unauthorized();
         }
-        var verifiedHash = owner.PasswordHash;
+
         if (check == OwnerPasswordCheck.CorrectRehashNeeded)
         {
-            var rehashed = hasher.Hash(input.Password!);
-            if (await owners.SavePasswordHashAsync(verifiedHash, rehashed))
-            {
-                verifiedHash = rehashed;
-            }
+            await owners.SavePasswordHashAsync(owner.PasswordHash, hasher.Hash(input.Password!));
         }
 
-        if (await OpenSessionAsync(context, issuer, recorder, verifiedHash, SignInEventKind.SignIn, method, device, replaced, recoveryWay) is { } failed)
+        if (await OpenSessionAsync(context, issuer, recorder, owner.CredentialVersion, SignInEventKind.SignIn, method, device, replaced, recoveryWay) is { } failed)
         {
             return failed;
         }
@@ -149,12 +145,12 @@ public static class SignInEndpoints
     }
 
     /// <summary>Opens the session, sets the cookie and records the success.</summary>
-    /// <returns>Null when the session was opened; 401 when the password changed meanwhile or a restricted session found no place</returns>
+    /// <returns>Null when the session was opened; 401 when the credential version changed meanwhile or a restricted session found no place</returns>
     internal static async Task<IResult?> OpenSessionAsync(
-        HttpContext context, OwnerSessionIssuer issuer, SignInEventRecorder recorder, string verifiedHash, SignInEventKind kind,
+        HttpContext context, OwnerSessionIssuer issuer, SignInEventRecorder recorder, long verifiedCredentialVersion, SignInEventKind kind,
         OwnerAuthMethod method, SignInDevice device, Guid? replaced, bool recoveryRestricted = false)
     {
-        var opened = await issuer.OpenAsync(verifiedHash, method, device, replaced, recoveryRestricted);
+        var opened = await issuer.OpenAsync(verifiedCredentialVersion, method, device, replaced, recoveryRestricted);
         if (opened is null)
         {
             return Results.Unauthorized();

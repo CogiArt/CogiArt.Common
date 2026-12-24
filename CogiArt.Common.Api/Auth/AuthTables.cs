@@ -49,6 +49,13 @@ public static class AuthTables
     public const string EventMethod = "method IS NULL OR method >= 0";
 
     public const string OwnerRowLockSql = "SELECT password_hash AS \"Value\" FROM owner_account WHERE id = {0} FOR UPDATE";
+    public const string OwnerCredentialVersionLockSql = "SELECT credential_version AS \"Value\" FROM owner_account WHERE id = {0} FOR UPDATE";
+
+    /// <summary>
+    /// Drawn per row, from 2 to 2^48 + 1: a number read from one owner row fits no other one, and there is room for every raise.
+    /// </summary>
+    public const string OwnerCredentialVersionDefault = "(floor(random() * 281474976710656))::bigint + 2";
+
     public const string ThrottleLockSql = "LOCK TABLE auth_throttle IN SHARE ROW EXCLUSIVE MODE";
 
     private const string DevicePlatformColumn = "device_platform";

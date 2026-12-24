@@ -59,6 +59,9 @@ RETENTION_DAYS=14
   spaces, for example `CONNECTS_TO=calendar=/mcp`. See "Connections between apps".
 - `CONNECT_QUESTION_<app>`: the question `<app>-connect` asks before it connects to that app; one line for every app of
   `CONNECTS_TO`, any printable text, for example `CONNECT_QUESTION_calendar=May Notes read your calendar, asking you each time?`
+  When the app lists tools that run without asking (`AllowedTools`), the question names what it reads without asking, what asks every
+  time, and that the read text goes to the language model chosen in the app. Change question and list in the same release. After an
+  update that changes either, run `setup.sh` of the new release first: it writes the new question, and only then may `<app>-connect` ask.
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
 - Set the keys for connections only with a release of the app that has the commands `--app-token` and `--app-connection`: a restore
@@ -210,6 +213,8 @@ List it only in an app that signs in at a house.
 `--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
 exit code). `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
 is run and they say which app needs a newer release. A connection of such a release is not renewed until then and ends with its secret.
+`owner-handover` says that the release has its commands of the
+move of the owner's sign-in to the house; the app builds them, no script here runs them.
 An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
 An app with a key ring is restored with `--files`; `--database-only`
 puts back the database alone and says what may have to be entered anew.

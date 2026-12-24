@@ -13,7 +13,7 @@ internal sealed class FailingOwnerAccountRepository : IOwnerAccountRepository
 
     public Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes) => throw new TimeoutException("database closed");
 
-    public Task<bool> SavePasswordAsync(string verifiedPasswordHash, string passwordHash, DateTime changedUtc, Guid keptSessionId) => throw new TimeoutException("database closed");
+    public Task<bool> SavePasswordAsync(long verifiedCredentialVersion, string passwordHash, DateTime changedUtc, Guid keptSessionId) => throw new TimeoutException("database closed");
 
     public Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash) => throw new TimeoutException("database closed");
 }
