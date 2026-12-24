@@ -318,7 +318,7 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
   runuser -u postgres -- psql -d <app>_recover -c 'CREATE EXTENSION vector SCHEMA public'
   runuser -u <app> -- pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error \
     --dbname=<app>_recover < /var/backups/kc/<app>/.rollback-XXXXXX/dump
-  runuser -u postgres -- psql -c 'BEGIN; ALTER DATABASE <app> RENAME TO <app>_failed_manual; ALTER DATABASE <app>_recover RENAME TO <app>; COMMIT;'
+  runuser -u postgres -- psql -c "BEGIN; ALTER DATABASE <app> RENAME TO <app>_failed_$(date -u +%Y%m%d%H%M%S); ALTER DATABASE <app>_recover RENAME TO <app>; COMMIT;"
   systemctl start <app>
   rm -r /var/backups/kc/<app>/.rollback-XXXXXX
   ```

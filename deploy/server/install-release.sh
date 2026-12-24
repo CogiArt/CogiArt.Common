@@ -37,6 +37,10 @@ require_root
 load_config "$config"
 require_setup
 ((CHECK)) || lock_app 0
+# No release is switched to while database and release, or database and files, may not fit together: a second way back would hide
+# what restore.sh --finish has to tell about the first one.
+! grep -qwE 'release|mixed' "$CLOSED_MARK" 2>/dev/null \
+  || die "$APP stays closed: database, files and installed release may not fit together; nothing was changed. First: $APP-restore --finish"
 
 previous=""
 [[ ! -L "$CURRENT" ]] || previous="$(readlink -f "$CURRENT")"
