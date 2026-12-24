@@ -34,6 +34,7 @@ grep -Fx -- "127.0.0.1 $house_host" "$CONF_DIR/hosts" > /dev/null 2>&1 \
 
 lock_apps 0 "$APP" "$HOUSE_APP" || die "Another install, backup, restore or renewal of $APP or $HOUSE_APP is running."
 require_finished "$APP" "$HOUSE_APP"
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
 systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
 
 value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p" | tail -1; }

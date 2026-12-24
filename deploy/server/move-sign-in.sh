@@ -55,6 +55,8 @@ rollback="$(cat "/opt/$APP/previous" 2>/dev/null || true)"
 [[ ! -d "$rollback" || "$rollback" -ef "$current" ]] || release_has owner-mark "$rollback" \
   || die "The release $APP would roll back to, $(basename "$rollback"), does not list owner-mark in RELEASE_COMMANDS; nothing was changed. Install one more release of $APP."
 require_finished "$APP" "$HOUSE_APP"
+# Commands an interrupted run left behind.
+((CHECK)) || stop_commands "$APP" "$HOUSE_APP" || die "A command of $APP or $HOUSE_APP could not be stopped; nothing was changed."
 systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
 
 value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p"; }
