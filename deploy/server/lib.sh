@@ -8,7 +8,7 @@
 # shellcheck disable=SC2034
 
 CHECK=0
-APP="" EXEC="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" BACKUP_EXCLUDE=""
+APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" BACKUP_EXCLUDE=""
 ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS=""
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -32,7 +32,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac

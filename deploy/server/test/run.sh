@@ -18,7 +18,8 @@ readonly out
 export KC_HEALTH_ATTEMPTS=10
 
 step() { echo; echo "######## $*"; }
-fail() { echo "FAILED: $*" >&2; journalctl -u kcalpha -u caddy --no-pager | tail -60 >&2; exit 1; }
+failures=0
+fail() { echo "FAILED: $*" >&2; failures=$((failures + 1)); }
 sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
 web() { curl -sk --max-time 10 --resolve "$1.localhost:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.localhost$2"; }
 expect() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; }
@@ -32,6 +33,7 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
   (cd "$out" && sha256sum "$1-$2.tar.gz" > "$1-$2.tar.gz.sha256")
+  sha256sum "$out/$1-$2.tar.gz" | cut -d' ' -f1 > "$out/$1-$2.sum"
 }
 
 v1="CREATE TABLE IF NOT EXISTS note(text text);"
@@ -43,6 +45,15 @@ release kcalpha v4 "$v2"
 release kcalpha v5 "$v2"
 RELEASE_TIME=2001-01-01 release kcalpha v6 "$v2"
 release kcbeta v2 "$v2"
+release kcbeta v0 "$v1" BROKEN
+release kcalpha v7 "$v2"
+release kcalpha v11 "$v2"
+for version in v8 v9 v10; do release kcalpha "$version" "$v2" BROKEN; done
+
+# ship <app> <version> [more]: installs with the checksum as the build run would report it.
+ship() { "$1-install-release" "$out/$1-$2.tar.gz" "$(cat "$out/$1-$2.sum")" "${@:3}"; }
+# The runner's PostgreSQL is installed but stopped; setup asks for it to run before it looks for foreign databases.
+systemctl start postgresql
 
 step "check mode changes nothing"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --check | tee "$out/check.log"
@@ -66,8 +77,11 @@ password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalpha/kc
 ! grep -q 'AGE-SECRET-KEY' "$out"/*.log || fail "a private key was printed"
 
 step "first releases"
-kcalpha-install-release "$out/kcalpha-v1.tar.gz"
-kcbeta-install-release "$out/kcbeta-v1.tar.gz"
+ship kcalpha v1
+! ship kcbeta v0 || fail "a broken first release was accepted"
+[[ ! -e /opt/kcbeta/current && ! -e /opt/kcbeta/releases/kcbeta-v0 ]] || fail "a broken first release stayed"
+! systemctl is-active --quiet kcbeta.service || fail "the service runs without a release"
+ship kcbeta v1
 expect "$(stat -c '%U %a' /opt/kcalpha/current/api/app.py | cut -d' ' -f1)" root "owner of the release"
 expect "$(stat -c '%a %G' /run/kcalpha/api.sock)" "660 kcalpha-proxy" "socket"
 sql kcalpha "INSERT INTO note VALUES ('alpha data')"
@@ -100,18 +114,18 @@ step "separation"
 
 step "check mode of install and backup changes nothing"
 files_before="$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)"
-kcbeta-install-release "$out/kcbeta-v2.tar.gz" --check
+ship kcbeta v2 --check
 kcbeta-backup nightly --check
 expect "$(ls -A /var/backups/kc/kcbeta /opt/kcbeta/releases)" "$files_before" "check mode wrote files"
 
 step "upgrade keeps the data"
-kcalpha-install-release "$out/kcalpha-v2.tar.gz"
+ship kcalpha v2
 expect "$(sql kcalpha "SELECT string_agg(text, ',') FROM note")" "alpha data" "data after upgrade"
 expect "$(sql kcalpha "SELECT to_regclass('tag') IS NOT NULL")" t "migration"
 ls /var/backups/kc/kcalpha/kcalpha-pre-deploy-*.dump.age >/dev/null || fail "no backup before the upgrade"
 
 step "a broken release goes back, database included"
-! kcalpha-install-release "$out/kcalpha-v3.tar.gz" || fail "the broken release was accepted"
+! ship kcalpha v3 || fail "the broken release was accepted"
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v2 "current release"
 [[ ! -e /opt/kcalpha/releases/kcalpha-v3 ]] || fail "the broken release stayed"
 expect "$(sql kcalpha "SELECT string_agg(text, ',') FROM note")" "alpha data" "data after rollback"
@@ -123,12 +137,10 @@ expect "$(web kcalpha /health)" 200 "health after rollback"
 
 step "a wrong checksum is refused"
 printf 'x' >> "$out/kcalpha-v4.tar.gz"
-! kcalpha-install-release "$out/kcalpha-v4.tar.gz" || fail "a damaged archive was accepted"
+! ship kcalpha v4 || fail "a damaged archive was accepted"
 [[ ! -e /opt/kcalpha/releases/kcalpha-v4 ]] || fail "a damaged archive was unpacked"
 
-mv "$out/kcalpha-v5.tar.gz.sha256" "$out/v5.sha256"
-! kcalpha-install-release "$out/kcalpha-v5.tar.gz" || fail "an archive without checksum was accepted"
-mv "$out/v5.sha256" "$out/kcalpha-v5.tar.gz.sha256"
+! kcalpha-install-release "$out/kcalpha-v5.tar.gz" || fail "an archive was accepted without its expected checksum"
 
 step "backup, retention, restore"
 echo "a document" > /var/lib/kcalpha/document.txt
@@ -158,12 +170,166 @@ expect "$(kcalpha-owner --whoami)" kcalpha "the user of the owner command"
 
 step "three releases are kept, by the time of their install"
 sleep 1
-kcalpha-install-release "$out/kcalpha-v5.tar.gz"
+ship kcalpha v5
 sleep 1
-kcalpha-install-release "$out/kcalpha-v6.tar.gz"
+ship kcalpha v6
 expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"
 kcalpha-install-release --rollback
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
 
+alpha_is() { # <release> <what>
+  expect "$(readlink -f /opt/kcalpha/current)" "/opt/kcalpha/releases/$1" "$2: current release"
+  expect "$(web kcalpha /health)" 200 "$2: health"
+}
+alpha_data() { sql kcalpha "SELECT string_agg(text, ',' ORDER BY text) FROM note"; }
+leftovers() { sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE '%\_verify\_%' OR datname LIKE '%\_new\_%'"; }
+sql_app() { (cd / && runuser -u "$1" -- psql -X -v ON_ERROR_STOP=1 -tAq -h /var/run/postgresql -d "$1" -c "$2"); }
+
+step "service arguments belong to the unit, not to the owner command"
+grep -q '^ExecStart=.*app.py --Logging:LogLevel:Default=Warning$' /etc/systemd/system/kcalpha.service || fail "the unit lacks the service arguments"
+! grep -q 'Logging' /usr/local/sbin/kcalpha-owner || fail "the owner command carries the service arguments"
+
+step "a missing settings example stops the setup before it changes anything"
+mkdir "$out/gamma"
+sed -e 's/^APP=.*/APP=kcgamma/' -e 's/^ENV_EXAMPLE=.*/ENV_EXAMPLE=missing.env.example/' "$here/kcbeta.conf" > "$out/gamma/app.conf"
+! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcgamma.localhost || fail "setup ran without the example"
+[[ ! -e /etc/kcgamma/kcgamma.env ]] || fail "a settings file was left behind"
+! id kcgamma >/dev/null 2>&1 || fail "the user was created before the example was checked"
+
+step "what setup did not create is never touched"
+foreign() {
+  sha256sum /etc/systemd/system/kcepsilon.service
+  sql postgres "SELECT coalesce(datacl::text, 'default') FROM pg_database WHERE datname = 'kcepsilon'"
+}
+sql postgres "CREATE DATABASE kcepsilon"
+printf '[Service]\nExecStart=/bin/true\n' > /etc/systemd/system/kcepsilon.service
+systemctl daemon-reload
+before="$(foreign)"
+sed -e 's/^APP=.*/APP=kcepsilon/' "$here/kcbeta.conf" > "$out/gamma/app.conf"
+cp "$here/test.env.example" "$out/gamma/"
+! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.localhost || fail "setup took over foreign names"
+expect "$(foreign)" "$before" "foreign unit and database"
+! id kcepsilon >/dev/null 2>&1 || fail "setup created a user beside foreign things"
+for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots; do
+  { grep -v "^${line%%=*}=" "$here/kcbeta.conf" | sed -e 's/^APP=kcbeta$/APP=kcdelta/'; echo "$line"; } > "$out/gamma/app.conf"
+  ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.localhost --check || fail "accepted: $line"
+done
+
+step "a dump's code never runs as superuser"
+sql_app kcbeta "CREATE FUNCTION public.probe(t text) RETURNS boolean LANGUAGE plpgsql AS \$f\$ BEGIN RESET ROLE; IF current_setting('is_superuser') = 'on' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'kc_escalated') THEN CREATE ROLE kc_escalated; END IF; RETURN true; END \$f\$"
+sql_app kcbeta "CREATE TABLE public.probed(t text CHECK (public.probe(t))); INSERT INTO public.probed VALUES ('x')"
+kcbeta-backup nightly || fail "the backup with a check function failed"
+expect "$(sql postgres "SELECT count(*) FROM pg_roles WHERE rolname = 'kc_escalated'")" 0 "a dump ran as superuser"
+sql_app kcbeta "DROP TABLE public.probed; DROP FUNCTION public.probe(text)"
+
+step "one lock for install, backup and restore"
+flock /run/kc-kcalpha.lock sleep 30 &
+holder=$!
+sleep 1
+! kcalpha-install-release --rollback || fail "a rollback ran beside another job"
+! kcalpha-restore "$dump" --identity /root/kcalpha-backup-identity.txt || fail "a restore ran beside another job"
+! timeout 5 kcalpha-backup nightly || fail "a backup ran beside another job"
+kill "$holder" 2>/dev/null || true
+wait "$holder" || true
+
+step "a manual rollback to a release that does not get healthy goes back"
+alpha_is kcalpha-v5 "before"
+touch /opt/kcalpha/releases/kcalpha-v6/api/BROKEN
+! kcalpha-install-release --rollback || fail "the rollback to a broken release was reported as done"
+alpha_is kcalpha-v5 "after the failed rollback"
+rm /opt/kcalpha/releases/kcalpha-v6/api/BROKEN
+
+step "a restore that fails at the files changes nothing"
+sql kcalpha "INSERT INTO note VALUES ('after the backup')"
+mkdir "$out/bad"
+bad="$out/bad/$(basename "${dump%.dump.age}")"
+cp "$dump" "$bad.dump.age"
+echo "not an archive" | age --encrypt --recipients-file /etc/kcalpha/backup-recipient.txt --output "$bad.files.tar.gz.age"
+(cd "$out/bad" && sha256sum "${bad##*/}.dump.age" "${bad##*/}.files.tar.gz.age" > "${bad##*/}.sha256")
+! kcalpha-restore "$bad.dump.age" --identity /root/kcalpha-backup-identity.txt --files || fail "a broken files archive was restored"
+expect "$(alpha_data)" "after the backup,alpha data" "database after the failed restore"
+expect "$(leftovers)" 0 "database left by the failed restore"
+[[ -z "$(find /var/lib -maxdepth 1 -name 'kcalpha.new-*')" ]] || fail "a half restored data folder stayed"
+alpha_is kcalpha-v5 "after the failed restore"
+
+step "a failed backup before an upgrade keeps the old service running"
+mv /etc/kcalpha/backup-recipient.txt "$out/recipient"
+! ship kcalpha v7 || fail "an upgrade without backup was accepted"
+mv "$out/recipient" /etc/kcalpha/backup-recipient.txt
+[[ ! -e /opt/kcalpha/releases/kcalpha-v7 ]] || fail "the release stayed"
+alpha_is kcalpha-v5 "after the failed backup"
+
+step "no room, no upgrade"
+! KC_SPACE_RESERVE_KB=999999999999 ship kcalpha v7 || fail "an upgrade without room was accepted"
+alpha_is kcalpha-v5 "after the refused upgrade"
+
+step "the way back does not need a writable error output"
+! ship kcalpha v8 2>/dev/full || fail "the broken release was accepted"
+[[ ! -e /opt/kcalpha/releases/kcalpha-v8 ]] || fail "the broken release stayed"
+alpha_is kcalpha-v5 "after the silent failure"
+
+step "a hang-up during an upgrade does not stop the way back"
+setsid /usr/local/sbin/kcalpha-install-release "$out/kcalpha-v9.tar.gz" "$(cat "$out/kcalpha-v9.sum")" &
+job=$!
+for _ in $(seq 120); do [[ "$(readlink -f /opt/kcalpha/current)" == */kcalpha-v9 ]] && break; sleep 0.5; done
+kill -HUP -- "-$job"
+! wait "$job" || fail "the broken release was accepted"
+[[ ! -e /opt/kcalpha/releases/kcalpha-v9 ]] || fail "the broken release stayed"
+alpha_is kcalpha-v5 "after the hang-up"
+expect "$(alpha_data)" "after the backup,alpha data" "data after the hang-up"
+
+step "only plain files and folders are unpacked, without set-id bits"
+odd="$out/odd/kcalpha-v20"
+mkdir -p "$odd/api"
+cp "$out/releases/kcalpha-v2/api/"* "$odd/api/"
+pack() {
+  tar -C "$out/odd" -czf "$out/kcalpha-v20.tar.gz" kcalpha-v20
+  sha256sum "$out/kcalpha-v20.tar.gz" | cut -d' ' -f1 > "$out/kcalpha-v20.sum"
+  (cd "$out" && sha256sum kcalpha-v20.tar.gz > kcalpha-v20.tar.gz.sha256)
+}
+ln "$odd/api/app.py" "$odd/api/second.py"
+pack
+! ship kcalpha v20 || fail "an archive with a hard link was accepted"
+rm "$odd/api/second.py"
+chmod u+s "$odd/api/app.py"
+pack
+mkdir -m 0777 "$out/open"
+cp "$out/kcalpha-v20.tar.gz" "$out/kcalpha-v20.tar.gz.sha256" "$out/open/"
+! kcalpha-install-release "$out/open/kcalpha-v20.tar.gz" "$(cat "$out/kcalpha-v20.sum")" || fail "an archive from a folder others can write was accepted"
+
+step "the release that ran before is never pruned and is where --rollback goes"
+ln -sfn /opt/kcalpha/releases/kcalpha-v2 /opt/kcalpha/current
+systemctl restart kcalpha.service
+ship kcalpha v11 || fail "the upgrade from the oldest release failed"
+[[ -d /opt/kcalpha/releases/kcalpha-v2 ]] || fail "the release that ran before was deleted"
+kcalpha-install-release --rollback || fail "rollback"
+alpha_is kcalpha-v2 "rollback to the release that ran before"
+ship kcalpha v20 || fail "a release with a set-id bit was refused"
+expect "$(find /opt/kcalpha/releases/kcalpha-v20 -perm /6000 | wc -l)" 0 "set-id bits"
+
+step "setup reloads Caddy when an earlier reload is not on record, and says what a new host name leaves open"
+echo stale > /etc/kcalpha/caddy-site.sha256
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost | tee "$out/reload.log"
+grep -q '^change: reload caddy' "$out/reload.log" || fail "Caddy was not reloaded"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" other.localhost | tee "$out/host.log"
+grep -q '^note: .*kcalpha.env' "$out/host.log" || fail "the settings still name the old host and nobody is told"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost >/dev/null
+
+step "when the database cannot be restored, the service stays stopped and the dump stays"
+restore_tool="$(command -v pg_restore)"
+real_restore="$(find /usr/lib/postgresql -name pg_restore -type f | sort -V | tail -1)"
+mv "$restore_tool" "$out/pg_restore.link"
+printf '#!/bin/sh\ncase "$*" in *_new_*) exit 1 ;; esac\nexec %s "$@"\n' "$real_restore" > "$restore_tool"
+chmod 0755 "$restore_tool"
+ship kcalpha v10 2>&1 | tee "$out/stopped.log" || true
+rm "$restore_tool"
+mv "$out/pg_restore.link" "$restore_tool"
+grep -q 'was not restored' "$out/stopped.log" || fail "the message does not say that the database was not restored"
+! systemctl is-active --quiet kcalpha.service || fail "the service runs on a database that was not restored"
+[[ ! -e /opt/kcalpha/releases/kcalpha-v10 ]] || fail "the broken release stayed"
+ls /var/backups/kc/kcalpha/.rollback-*/dump >/dev/null || fail "the dump as before is gone"
+expect "$(leftovers)" 0 "database left by the failed way back"
+
 echo
+((failures == 0)) || { echo "$failures check(s) failed."; journalctl -u kcalpha --no-pager | tail -40; exit 1; }
 echo "All checks passed."

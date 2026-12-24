@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 # The owner command: run with the settings file only, so before anything that needs the environment of the unit.
-if "--whoami" in sys.argv:
+if sys.argv[1:2] == ["--whoami"]:
     print(pwd.getpwuid(os.geteuid()).pw_name)
     sys.exit(0)
 
