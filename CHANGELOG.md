@@ -5,6 +5,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (after R3)
 
 - **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
+- **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
+  list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
+  them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
 - **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
   of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
   refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.
@@ -43,6 +46,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
   use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
+  The page at `from-house` takes the link from there: it says what the link gives and uses it only after a click.
 - **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of
   `CogiArtCommonAreas.SignInOnly`). The table is read on every request, also without `AcceptsEmergencyLink`: raise the version and add
   the migration together. Nothing else changes until the app's `ISignInAppSessions` says `AcceptsEmergencyLink`; all new members
