@@ -19,44 +19,37 @@ public sealed class SpeechCloudConsents(IAppLinkSharedContent content, IAppLinkS
     /// <summary>False where the app has no store for them: no background sync changes an address there, and nothing is asked.</summary>
     public bool CanKeep => store is not null;
 
-    public async Task<IReadOnlySet<string>> ReadAsync(CancellationToken cancellationToken)
-    {
-        var kept = store is null
+    public async Task<IReadOnlySet<string>> ReadAsync(CancellationToken cancellationToken) =>
+        Parse(store is null
             ? await content.ReadAsync(Section, cancellationToken)
-            : await store.ReadLocalAsync(Section, cancellationToken);
-        return kept is null ? new HashSet<string>() : JsonSerializer.Deserialize<HashSet<string>>(kept)!;
-    }
+            : await store.ReadLocalAsync(Section, cancellationToken));
 
-    public async Task AddAsync(string consent, CancellationToken cancellationToken) =>
-        await SaveAsync([.. await ReadAsync(cancellationToken), consent], cancellationToken);
+    public Task AddAsync(string consent, CancellationToken cancellationToken) =>
+        ChangeAsync(consents => consents.Add(consent), cancellationToken);
 
     /// <returns>False when nothing like it was agreed to</returns>
     public async Task<bool> RemoveAsync(string consent, CancellationToken cancellationToken)
     {
-        var consents = new HashSet<string>(await ReadAsync(cancellationToken), StringComparer.Ordinal);
-        if (!consents.Remove(consent))
-        {
-            return false;
-        }
-
-        await SaveAsync(consents, cancellationToken);
-        return true;
-    }
-
-    private async Task SaveAsync(HashSet<string> consents, CancellationToken cancellationToken)
-    {
         if (store is null)
         {
-            return;
+            return (await ReadAsync(cancellationToken)).Contains(consent);
         }
 
-        await store.SaveAsync(
-            new AppLinkSharedSection
-            {
-                Section = Section,
-                State = AppLinkSharedSectionState.Held,
-                Content = JsonSerializer.SerializeToUtf8Bytes(consents),
-            },
-            cancellationToken);
+        var removed = false;
+        await ChangeAsync(consents => removed = consents.Remove(consent), cancellationToken);
+        return removed;
     }
+
+    private static HashSet<string> Parse(byte[]? kept) =>
+        kept is null ? new HashSet<string>(StringComparer.Ordinal) : new(JsonSerializer.Deserialize<List<string>>(kept)!, StringComparer.Ordinal);
+
+    // Read and written under one lock: a withdrawal must not come back through a change made at the same time.
+    private Task ChangeAsync(Func<HashSet<string>, bool> change, CancellationToken cancellationToken) =>
+        store is null
+            ? Task.CompletedTask
+            : store.ChangeLocalAsync(Section, kept =>
+            {
+                var consents = Parse(kept);
+                return change(consents) ? JsonSerializer.SerializeToUtf8Bytes(consents) : null;
+            }, cancellationToken);
 }

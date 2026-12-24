@@ -69,13 +69,30 @@ public class DevicesLifecycleTests
         await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
         var changed = Start.UtcDateTime.AddMinutes(1);
 
-        (await new OwnerAccountRepository<DevicesTestDbContext>(_context).SavePasswordAsync("new hash", changed, SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context).SavePasswordAsync(await PasswordHashAsync(), "new hash", changed, SessionId)).ShouldBeTrue();
 
         (await _context.Set<PairedDevice>().AsNoTracking().Select(device => device.RevokedUtc).ToListAsync()).ShouldAllBe(revoked => revoked == changed);
         var audit = await _context.Set<DeviceEvent>().AsNoTracking().ToListAsync();
         audit.Count.ShouldBe(2);
         audit.ShouldAllBe(row => row.Kind == DeviceEventKind.RevokedWithSessions && row.DeviceId != null && row.IpHash == null);
     }
+
+    [Test]
+    public async Task A_password_change_whose_checked_password_was_replaced_meanwhile_changes_nothing()
+    {
+        await DevicesTestHost.AddDeviceAsync(Start.UtcDateTime);
+        var checkedHash = await PasswordHashAsync();
+        await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, "another hash"));
+
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context)
+            .SavePasswordAsync(checkedHash, "new hash", Start.UtcDateTime, SessionId)).ShouldBeFalse();
+
+        (await PasswordHashAsync()).ShouldBe("another hash");
+        (await ActiveCountAsync()).ShouldBe(1);
+    }
+
+    private async Task<string> PasswordHashAsync() =>
+        (await _context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).PasswordHash;
 
     [Test]
     public async Task Confirming_and_removing_the_authenticator_revoke_every_device()
@@ -97,7 +114,7 @@ public class DevicesLifecycleTests
         var (owner, pairing, codes) = Services();
         var code = (await owner.CreateCodeAsync(SessionId, null, null, Server, Ip, CancellationToken.None)).Created!.Code;
 
-        (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<DevicesTestDbContext>(_context, codes).SavePasswordAsync(await PasswordHashAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
 
         (await pairing.PairAsync(new DevicePairRequest(code, "Laptop", null, null), new DeviceClient(Ip, null, Server)))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
@@ -134,7 +151,7 @@ public class DevicesLifecycleTests
         var services = scope.ServiceProvider;
 
         store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
-        (await services.GetRequiredService<IOwnerAccountRepository>().SavePasswordAsync("new hash", now, SessionId)).ShouldBeTrue();
+        (await services.GetRequiredService<IOwnerAccountRepository>().SavePasswordAsync(await PasswordHashAsync(), "new hash", now, SessionId)).ShouldBeTrue();
         store.Status(1, now).State.ShouldBe(PairingCodeState.None);
 
         store.Create(1, SessionId, null, KcDevicesOptionsTests.ValidScope, now, TimeSpan.FromMinutes(10));
@@ -244,7 +261,7 @@ public class DevicesLifecycleTests
         await using var context = new AuthOnlyTestDbContext(
             new DbContextOptionsBuilder<AuthOnlyTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options);
 
-        (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync("new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
+        (await new OwnerAccountRepository<AuthOnlyTestDbContext>(context).SavePasswordAsync(await PasswordHashAsync(), "new hash", Start.UtcDateTime, SessionId)).ShouldBeTrue();
         (await new OwnerSecondFactorRepository<AuthOnlyTestDbContext>(context).EnableTotpAsync("p", 1, Start.UtcDateTime, [], SessionId)).ShouldBeTrue();
         await new OwnerReset<AuthOnlyTestDbContext>(context).ResetAsync(Start.UtcDateTime);
     }

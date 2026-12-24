@@ -2,7 +2,7 @@
 
 /**
  * Modal body of the own proof: password and authenticator code for exactly the request that waits; it closes with both and keeps
- * neither. The code is asked only while an authenticator is set up, or when that cannot be read. The other modes only tell why the
+ * neither. The code field goes once it is known that no authenticator is set up; until that is known nothing is confirmed. The other modes only tell why the
  * request cannot be confirmed now.
  * @param question - Mode, the action that names what is confirmed, and the error of the last try
  */
@@ -34,7 +34,8 @@ export class KcOwnProofDialogComponent {
   protected readonly question = signal<KcOwnProofQuestion>({ mode: 'confirm', action: null, errorKey: null });
   protected readonly password = signal('');
   protected readonly code = signal('');
-  protected readonly codeWanted = signal(false);
+  protected readonly codeWanted = signal(true);
+  protected readonly authenticatorKnown = signal(false);
   protected readonly inputValue = inputValue;
 
   configure(question: KcOwnProofQuestion): void {
@@ -44,7 +45,7 @@ export class KcOwnProofDialogComponent {
   }
 
   protected submit(): void {
-    if (this.password() === '') return;
+    if (this.password() === '' || !this.authenticatorKnown()) return;
     const code = this.code().trim();
     const proof: KcOwnProof = { password: this.password(), code: code === '' ? undefined : code };
     this.password.set('');
@@ -57,8 +58,12 @@ export class KcOwnProofDialogComponent {
       .secondFactor()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (status) => this.codeWanted.set(status.totpEnabled !== false),
-        error: () => this.codeWanted.set(true),
+        next: (status) => {
+          this.codeWanted.set(status.totpEnabled !== false);
+          this.authenticatorKnown.set(true);
+        },
+        // Without the state the code field stays: an owner with an authenticator needs it.
+        error: () => this.authenticatorKnown.set(true),
       });
   }
 }

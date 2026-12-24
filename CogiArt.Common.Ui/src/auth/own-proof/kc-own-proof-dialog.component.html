@@ -7,7 +7,7 @@
       @case ('confirm') {
         <p>{{ (codeWanted() ? 'auth.proof.hint' : 'auth.proof.hint-password') | translate }}</p>
         @if (question().action; as action) {
-          <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target } }}</p>
+          <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target, client: ('devices.app.client-name' | translate) } }}</p>
           @if (action.host) {
             <p class="host" id="kc-own-proof-host">{{ action.host }}</p>
           }
@@ -66,7 +66,7 @@
       {{ (question().mode === 'confirm' ? 'common.cancel' : 'common.close') | translate }}
     </button>
     @if (question().mode === 'confirm') {
-      <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === ''">
+      <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === '' || !authenticatorKnown()">
         {{ (question().action?.button ?? 'auth.step-up.confirm') | translate: { client: ('devices.app.client-name' | translate) } }}
       </button>
     }

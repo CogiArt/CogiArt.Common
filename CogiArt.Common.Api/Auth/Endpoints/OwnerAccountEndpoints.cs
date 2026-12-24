@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -8,6 +9,7 @@ using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core.Http;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
@@ -19,6 +21,34 @@ namespace CogiArt.Common.Api.Auth.Endpoints;
 /// </summary>
 public static class OwnerAccountEndpoints
 {
+    /// <summary>
+    /// Runs before the proof is checked: a body the route would refuse anyway, a new password of the wrong length among them, does not
+    /// use up the authenticator code. A request without a proof passes, so the route can ask for one.
+    /// </summary>
+    public static async ValueTask<object?> RefuseBeforeProofAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var request = context.HttpContext.Request;
+        if (!OwnProofHeader.Read(request).Present)
+        {
+            return await next(context);
+        }
+
+        request.EnableBuffering();
+        var json = context.HttpContext.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+        var (input, refusal) = await JsonRequestBody.ReadAsync<PasswordChangeInput>(
+            request, AuthEndpointTexts.MaxBodyBytes, json, AuthEndpointTexts.BodyKey, AuthEndpointTexts.BodyNotValid,
+            context.HttpContext.RequestAborted);
+        request.Body.Position = 0;
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        return input!.NewPassword!.Length < OwnerPasswordRules.MinLength
+            ? JsonRequestBody.Refused(AuthEndpointTexts.PasswordKey, AuthEndpointTexts.PasswordNotValid)
+            : await next(context);
+    }
+
     public static async Task<IResult> ChangePasswordAsync(
         HttpRequest request, IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, IAuthThrottleRepository throttle,
         SignInEventRecorder recorder, TimeProvider time, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
@@ -69,9 +99,10 @@ public static class OwnerAccountEndpoints
             return Results.UnprocessableEntity();
         }
 
-        if (!await owners.SavePasswordAsync(hasher.Hash(input.NewPassword), time.GetUtcNow().UtcDateTime, session.Id))
+        if (!await owners.SavePasswordAsync(
+                context.Items[OwnProofGate.VerifiedPasswordHash] as string ?? owner.PasswordHash, hasher.Hash(input.NewPassword), time.GetUtcNow().UtcDateTime, session.Id))
         {
-            return Results.Unauthorized();
+            return Results.Conflict();
         }
 
         await throttle.ClearAsync(counters);

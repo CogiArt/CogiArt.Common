@@ -26,6 +26,9 @@ public sealed class OwnProofGate(
     IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, StepUpCodeCheck check, SignInEventRecorder events,
     OwnProofFloodGate flood, TimeProvider time, ILogger<OwnProofGate> logger)
 {
+    /// <summary>The request item with the password hash the proof was checked against.</summary>
+    internal static readonly object VerifiedPasswordHash = new();
+
     private const string AcceptedMessage = "Own proof accepted: {Route}";
     private const string RefusedMessage = "Own proof refused: {Route}";
 
@@ -80,6 +83,7 @@ public sealed class OwnProofGate(
         await events.RecordAsync(
             SignInEventKind.ActionConfirmed, SignInEventOutcome.Succeeded, StepUpCodeCheck.MethodOf(attempt), device, session.Id);
         logger.LogInformation(AcceptedMessage, OwnProofRouteKey.Of(http));
+        http.Items[VerifiedPasswordHash] = owner.PasswordHash;
         return null;
     }
 

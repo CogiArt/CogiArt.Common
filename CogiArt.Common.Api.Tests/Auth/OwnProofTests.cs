@@ -288,6 +288,20 @@ public class OwnProofTests
     }
 
     [Test]
+    public async Task A_new_password_that_is_too_short_is_refused_before_the_code_is_used_up()
+    {
+        await EnrolledAsync();
+        var code = NextCode();
+
+        var refused = await SendAsync(HttpMethod.Post, "/api/session/password", new { newPassword = "short" }, Proof(AuthTestHost.Password, code));
+        var again = await SendAsync(HttpMethod.Post, "/api/session/password", new { newPassword = "a new long password" },
+            Proof(AuthTestHost.Password, code));
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        again.StatusCode.ShouldBe(HttpStatusCode.NoContent, await again.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task Confirming_the_authenticator_needs_neither_proof_nor_fresh_sign_in_and_one_code_is_asked()
     {
         var host = await StartAsync();

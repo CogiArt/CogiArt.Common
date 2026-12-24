@@ -1270,6 +1270,28 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task A_withdrawn_cloud_consent_does_not_come_back_through_a_change_made_at_the_same_time()
+    {
+        await OnConsentsAsync(consents => consents.AddAsync("first", CancellationToken.None));
+        await using var earlier = _app.Services.CreateAsyncScope();
+        await using var later = _app.Services.CreateAsyncScope();
+        SpeechCloudConsents Consents(AsyncServiceScope scope) => new(
+            scope.ServiceProvider.GetRequiredService<IAppLinkSharedContent>(),
+            scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>());
+        await using var transaction = await earlier.ServiceProvider.GetRequiredService<AppLinkLinkedTestDbContext>()
+            .Database.BeginTransactionAsync();
+        await Consents(earlier).RemoveAsync("first", CancellationToken.None);
+
+        var other = Consents(later).AddAsync("second", CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        other.IsCompleted.ShouldBeFalse();
+        await transaction.CommitAsync();
+        await other;
+
+        (await Consents(later).ReadAsync(CancellationToken.None)).ShouldBe(["second"]);
+    }
+
+    [Test]
     public async Task A_speech_consent_that_cannot_be_stored_keeps_the_earlier_ones()
     {
         await ConnectAndApplyAsync();

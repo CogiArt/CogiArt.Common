@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { KC_API_BASE } from '../../core';
@@ -16,8 +16,9 @@ describe('KcOwnProofDialogComponent', () => {
   let host: HTMLElement;
   let closed: unknown[];
   let http: HttpTestingController;
+  let lateStatus: TestRequest;
 
-  const create = async (question: Partial<KcOwnProofQuestion> = {}, enrolled: boolean | null = true): Promise<void> => {
+  const create = async (question: Partial<KcOwnProofQuestion> = {}, enrolled: boolean | null | 'later' = true): Promise<void> => {
     closed = [];
     TestBed.configureTestingModule({
       providers: [
@@ -36,7 +37,8 @@ describe('KcOwnProofDialogComponent', () => {
     http = TestBed.inject(HttpTestingController);
     if ((question.mode ?? 'confirm') === 'confirm') {
       const status = http.expectOne('/api/session/second-factor');
-      if (enrolled === null) status.flush(null, { status: 500, statusText: 'Error' });
+      if (enrolled === 'later') lateStatus = status;
+      else if (enrolled === null) status.flush(null, { status: 500, statusText: 'Error' });
       else status.flush({ totpEnabled: enrolled });
     } else {
       http.expectNone('/api/session/second-factor');
@@ -74,6 +76,23 @@ describe('KcOwnProofDialogComponent', () => {
     submit();
 
     expect(closed).toEqual([{ password: 'secret', code: undefined }]);
+  });
+
+  it('shows the code field but confirms nothing until the state of the authenticator is known', async () => {
+    await create({}, 'later');
+    typeInto(password(), 'secret');
+    await settle(fixture);
+
+    expect(field('kc-own-proof-code')).not.toBeNull();
+    expect(field<HTMLButtonElement>('kc-own-proof-submit').disabled).toBe(true);
+    submit();
+    expect(closed).toEqual([]);
+
+    lateStatus.flush({ totpEnabled: false });
+    await settle(fixture);
+
+    expect(field('kc-own-proof-code')).toBeNull();
+    expect(field<HTMLButtonElement>('kc-own-proof-submit').disabled).toBe(false);
   });
 
   it('asks for no code while no authenticator is set up', async () => {

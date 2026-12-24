@@ -8,9 +8,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - The last jump of the shell wins also between an entry and a section; a failed answer is named only for the jump asked last.
 - A sign-in refused because too many are open says so.
 - The own-proof dialog asks for a code only while an authenticator is set up (it reads `GET api/session/second-factor`); the button
-  of a device pairing reads like the button of the device card. File inputs no longer look disabled. German says "Authenticator-App".
+  of a device pairing reads like the button of the device card. File inputs no longer look disabled, and checked boxes, switches, radios and sliders keep their own look. German says "Authenticator-App".
 - With `OwnProofPerAction`, `POST api/session/password` needs no `currentPassword`: a password page asks the current one only without
   the proof. It names its request with `ownProofContext(KC_OWN_PROOF_ACTIONS.passwordChange)`.
+- Only Home has to change; Dictor and Ratio keep sending `currentPassword` (400 without it). An app that still sends it with the proof
+  keeps working and asks twice.
+- A new password of the wrong length that comes with a proof is refused before the authenticator code is used up.
+- A password change stores only while the checked password is still the stored one (409 otherwise);
+  `IOwnerAccountRepository.SavePasswordAsync` takes the checked hash first.
+- `IAppLinkSharedSectionStore` has `ChangeLocalAsync`; an own implementation or test fake needs it.
+- Apps say "Authenticator-App" in their own German texts too (Home four places, Dictor three and one in `docs/mcp-setup.md`).
 
 ## Unreleased (a locked input hears no interruption)
 

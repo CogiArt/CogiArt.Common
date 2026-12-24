@@ -44,12 +44,12 @@ public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingC
         }
     }
 
-    public async Task<bool> SavePasswordAsync(string passwordHash, DateTime changedUtc, Guid keptSessionId)
+    public async Task<bool> SavePasswordAsync(string verifiedPasswordHash, string passwordHash, DateTime changedUtc, Guid keptSessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
         var changed = await context.Set<OwnerAccount>()
-            .Where(owner => owner.Id == SingleOwnerId.OwnerId)
+            .Where(owner => owner.Id == SingleOwnerId.OwnerId && owner.PasswordHash == verifiedPasswordHash)
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash).SetProperty(owner => owner.PasswordChangedUtc, changedUtc), none);
         if (changed != 1)
         {
