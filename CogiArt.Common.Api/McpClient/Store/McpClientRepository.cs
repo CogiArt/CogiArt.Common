@@ -19,7 +19,7 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
     public async Task<IReadOnlyList<McpClientConnection>> ListAsync(int ownerId, CancellationToken cancellationToken) =>
         await context.Set<McpClientConnection>().Where(row => row.OwnerId == ownerId).OrderBy(row => row.Key).ToListAsync(cancellationToken);
 
-    public async Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, McpClientCall audit)
+    public async Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
@@ -36,7 +36,7 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
         }
 
         context.Set<McpClientConnection>().Add(connection);
-        context.Set<McpClientCall>().Add(audit);
+        context.Set<McpClientCall>().AddRange(audits);
         await context.SaveChangesAsync(none);
         await transaction.CommitAsync(none);
         return McpClientAddOutcome.Added;

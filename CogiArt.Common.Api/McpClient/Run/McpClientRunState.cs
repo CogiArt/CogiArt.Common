@@ -21,6 +21,9 @@ internal sealed class McpClientRunState(Guid id, int ownerId, DateTime expiresUt
     /// <summary>Set once, never taken back.</summary>
     public bool ForeignContent { get; set; }
 
+    /// <summary>Questions about jobs sent by this run, all jobs together.</summary>
+    public int PollsUsed { get; set; }
+
     /// <summary>Per connection, the job its last result named as still running.</summary>
     public Dictionary<Guid, McpClientJob> Jobs { get; } = [];
 

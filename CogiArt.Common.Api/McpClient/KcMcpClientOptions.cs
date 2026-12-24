@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.McpClient;
 /// inside the <c>AddCogiArtCommon</c> callback, and only together with the Auth area. Every remote operation ends after
 /// <see cref="CallDeadlineSeconds"/> (a call) or <see cref="CheckDeadlineSeconds"/> (test, refresh), the body included; an HTTP answer
 /// carries at most <see cref="MaxResponseBytes"/>, a framed result at most <see cref="MaxResultChars"/> characters; one run of the app
-/// makes at most <see cref="MaxToolCallsPerRun"/> calls, the process at most <see cref="MaxConcurrentCalls"/> at a time.
+/// makes at most <see cref="MaxToolCallsPerRun"/> calls and, apart from them, <see cref="MaxJobPollsPerRun"/> questions about running jobs, the process at most <see cref="MaxConcurrentCalls"/> at a time.
 /// </summary>
 public sealed class KcMcpClientOptions
 {
@@ -29,6 +29,8 @@ public sealed class KcMcpClientOptions
     public const int MaxMaxArgumentBytes = 1024 * 1024;
     public const int DefaultMaxToolCallsPerRun = 10;
     public const int MaxMaxToolCallsPerRun = 100;
+    public const int DefaultMaxJobPollsPerRun = 120;
+    public const int MaxMaxJobPollsPerRun = DefaultMaxJobPollsPerRun;
     public const int DefaultMaxConcurrentCalls = 2;
     public const int MaxMaxConcurrentCalls = 16;
     public const int DefaultMaxConnections = 10;
@@ -70,7 +72,7 @@ public sealed class KcMcpClientOptions
         "McpClient AllowedHttpsHosts must hold distinct host names or IP addresses (no wildcard, no port, no scheme, at most 253 characters).";
     public const string InvalidNumberMessage =
         "McpClient CallDeadlineSeconds (1-300), CheckDeadlineSeconds (1-120), MaxResponseBytes (16384-16777216), MaxResultChars (1000-1000000), " +
-        "MaxArgumentBytes (1024-1048576), MaxToolCallsPerRun (1-100), MaxConcurrentCalls (1-16), MaxConnections (1-50), MaxToolsPerConnection (1-256), " +
+        "MaxArgumentBytes (1024-1048576), MaxToolCallsPerRun (1-100), MaxJobPollsPerRun (1-120), MaxConcurrentCalls (1-16), MaxConnections (1-50), MaxToolsPerConnection (1-256), " +
         "MaxToolDescriptionChars (100-10000), MaxToolSchemaBytes (1024-262144), PendingConfirmationMinutes (1-60), RunLifetimeMinutes (5-240) " +
         "and AuditRetentionDays (1-3650) must lie in their ranges.";
     public const string InvalidUntrustedContentNoticeMessage =
@@ -93,6 +95,9 @@ public sealed class KcMcpClientOptions
     public int MaxArgumentBytes { get; set; } = DefaultMaxArgumentBytes;
 
     public int MaxToolCallsPerRun { get; set; } = DefaultMaxToolCallsPerRun;
+
+    /// <summary>The questions about running jobs of one run, all jobs together; apart from the tool calls. An app can only lower it.</summary>
+    public int MaxJobPollsPerRun { get; set; } = DefaultMaxJobPollsPerRun;
 
     public int MaxConcurrentCalls { get; set; } = DefaultMaxConcurrentCalls;
 
@@ -127,6 +132,7 @@ public sealed class KcMcpClientOptions
         && MaxResultChars is >= MinMaxResultChars and <= MaxMaxResultChars
         && MaxArgumentBytes is >= MinMaxArgumentBytes and <= MaxMaxArgumentBytes
         && MaxToolCallsPerRun is > 0 and <= MaxMaxToolCallsPerRun
+        && MaxJobPollsPerRun is > 0 and <= MaxMaxJobPollsPerRun
         && MaxConcurrentCalls is > 0 and <= MaxMaxConcurrentCalls
         && MaxConnections is > 0 and <= MaxMaxConnections
         && MaxToolsPerConnection is > 0 and <= MaxMaxToolsPerConnection

@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Mcp.Tools;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.McpClient.Run;
 using CogiArt.Common.Api.McpClient.Service;
@@ -29,6 +31,7 @@ public class McpClientJobPollTests
     private const string WriteKey = "peer__" + McpPeerHost.WriteToolName;
     private const string OtherReadKey = "other__" + McpPeerHost.ReadToolName;
     private const int Budget = 4;
+    private const int Polls = 5;
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
     private McpPeerHost _peer = null!;
     private ServiceProvider _services = null!;
@@ -48,7 +51,13 @@ public class McpClientJobPollTests
         _time = new ManualTimeProvider(Start);
         var owner = new TestOwnerId();
         _services = McpClientServices.Build(
-            _time, options => options.MaxToolCallsPerRun = Budget, services => services.AddSingleton<ICurrentOwnerId>(owner));
+            _time,
+            options =>
+            {
+                options.MaxToolCallsPerRun = Budget;
+                options.MaxJobPollsPerRun = Polls;
+            },
+            services => services.AddSingleton<ICurrentOwnerId>(owner));
         _connectionId = await ConnectAsync("peer");
         await ConnectAsync("other");
     }
@@ -137,15 +146,116 @@ public class McpClientJobPollTests
     }
 
     [Test]
-    public async Task Every_question_takes_a_call_of_the_budget()
+    public async Task Questions_have_their_own_budget_and_calls_theirs()
     {
         var run = await StartedAsync();
-        for (var index = 1; index < Budget; index++)
+        var callsLeft = run.CallsLeft;
+        for (var index = 0; index < Polls; index++)
         {
             (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
         }
 
         (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.CallBudgetExceeded);
+        run.CallsLeft.ShouldBe(callsLeft);
+    }
+
+    [Test]
+    public async Task A_run_whose_calls_are_used_up_still_asks_about_its_job()
+    {
+        var run = await StartedAsync();
+        for (var index = 0; index < Budget; index++)
+        {
+            await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "more" + index }, CancellationToken.None);
+        }
+
+        run.CallsLeft.ShouldBe(0);
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    [Test]
+    public async Task All_jobs_of_a_run_share_one_count_and_a_failed_question_counts()
+    {
+        var run = await StartedAsync();
+        var second = await run.CallToolAsync("other__" + McpPeerHost.WriteToolName, new JsonObject { ["text"] = "b" }, CancellationToken.None);
+        await run.ConfirmAsync(second.Pending!.Id, CancellationToken.None);
+        var answer = _peer.OnCall;
+        _peer.OnCall = _ => throw new InvalidOperationException("broken");
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldNotBe(McpClientCallOutcome.Ok);
+        _peer.OnCall = answer;
+        for (var index = 1; index < Polls; index++)
+        {
+            (await run.PollJobAsync(index % 2 == 0 ? ReadKey : OtherReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        }
+
+        (await run.PollJobAsync(OtherReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.CallBudgetExceeded);
+    }
+
+    [Test]
+    public async Task An_answer_that_names_another_job_ends_the_job()
+    {
+        var run = await StartedAsync();
+        _jobId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+    }
+
+    [TestCase("{\"a\":1,\"a\":2}")]
+    [TestCase("{\"status\":\"\\ud800\",\"jobId\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\"}")]
+    public async Task An_answer_that_cannot_be_read_names_no_job_and_is_still_recorded(string answer)
+    {
+        _peer.OnCall = _ => McpPeerHost.Text(answer);
+        var run = await StartedAsync();
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+        await using var context = TestDatabase.CreateMcpClientContext();
+        (await context.Set<McpClientCall>().CountAsync(row => row.Kind == McpClientAuditKind.ConfirmationGiven)).ShouldBe(1);
+    }
+
+    // Built directly: the test server cannot send half a surrogate pair, another server can.
+    [TestCase("{\"a\":1,\"a\":2}")]
+    [TestCase("{\"status\":\"\\ud800\"}")]
+    public void Structured_content_that_cannot_be_read_is_left_out(string structured)
+    {
+        var result = new CallToolResult
+        {
+            Content = [new TextContentBlock { Text = "done" }], StructuredContent = JsonDocument.Parse(structured).RootElement,
+        };
+
+        var frame = McpClientResultFrame.Build(result, "peer", "tool", "notice", 1000);
+
+        frame[McpClientResultFrame.TruncatedKey]!.GetValue<bool>().ShouldBeTrue();
+        frame[McpUntrustedFrame.DataKey]!.AsArray().Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_job_named_in_structured_content_is_found()
+    {
+        _peer.OnCall = _ => new CallToolResult
+        {
+            Content = [], StructuredContent = JsonDocument.Parse($"{{\"status\":\"working\",\"jobId\":\"{JobId}\"}}").RootElement,
+        };
+        var run = await StartedAsync();
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    [TestCase("base_url = 'http://127.0.0.1:9/mcp'")]
+    [TestCase("token_set_utc = token_set_utc + interval '1 minute'")]
+    [TestCase("accepted_server_name = 'another', server_name = 'another'")]
+    public async Task A_job_is_not_asked_about_over_a_changed_connection(string change)
+    {
+        var run = await StartedAsync();
+        var before = _peer.CallArguments.Count;
+        await using (var context = TestDatabase.CreateMcpClientContext())
+        {
+            await context.Database.ExecuteSqlRawAsync($"UPDATE mcp_client_connection SET {change} WHERE key = 'peer'");
+        }
+
+        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.NoRunningJob);
+
+        _peer.CallArguments.Count.ShouldBe(before);
     }
 
     [Test]

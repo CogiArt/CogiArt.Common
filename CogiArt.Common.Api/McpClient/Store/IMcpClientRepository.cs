@@ -13,7 +13,7 @@ public interface IMcpClientRepository
 
     Task<IReadOnlyList<McpClientConnection>> ListAsync(int ownerId, CancellationToken cancellationToken);
 
-    Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, McpClientCall audit);
+    Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits);
 
     Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit);
 

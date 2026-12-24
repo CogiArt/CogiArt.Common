@@ -85,6 +85,7 @@ public class KcMcpClientOptionsTests
         StartFails(options => options.CallDeadlineSeconds = 301).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
         StartFails(options => options.MaxResponseBytes = 1000).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
         StartFails(options => options.MaxToolCallsPerRun = 0).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
+        StartFails(options => options.MaxJobPollsPerRun = 121).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
         StartFails(options => options.MaxConcurrentCalls = 17).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
         StartFails(options => options.RunLifetimeMinutes = 4).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);
         StartFails(options => options.AuditRetentionDays = 0).ShouldContain(KcMcpClientOptions.InvalidNumberMessage);

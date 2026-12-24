@@ -13,7 +13,20 @@ namespace CogiArt.Common.Api.McpClient.Run;
 internal static class McpClientJobReader
 {
     internal static Guid? Working(JsonObject frame) =>
-        frame[McpUntrustedFrame.DataKey] is JsonArray items ? items.Select(item => Of(Parse(item))).FirstOrDefault(id => id is not null) : null;
+        frame[McpUntrustedFrame.DataKey] is JsonArray items ? items.Select(Read).FirstOrDefault(id => id is not null) : null;
+
+    /// <summary>The other app's text can be JSON that only fails when it is read (a double key, half a surrogate pair): it names no job.</summary>
+    private static Guid? Read(JsonNode? item)
+    {
+        try
+        {
+            return Of(Parse(item));
+        }
+        catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
 
     private static JsonObject? Parse(JsonNode? item)
     {
@@ -27,19 +40,13 @@ internal static class McpClientJobReader
             return null;
         }
 
-        try
-        {
-            return JsonNode.Parse(text.GetValue<string>()) as JsonObject;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return JsonNode.Parse(text.GetValue<string>()) as JsonObject;
     }
 
     private static Guid? Of(JsonObject? answer)
     {
-        var status = answer?[McpUntrustedFrame.DataKey] as JsonObject ?? answer;
+        var body = answer?[McpClientResultFrame.StructuredKey] as JsonObject ?? answer;
+        var status = body?[McpUntrustedFrame.DataKey] as JsonObject ?? body;
         return status?[McpClientJobProtocol.StatusKey] is JsonValue state && state.GetValueKind() == JsonValueKind.String
             && state.GetValue<string>() == McpClientJobProtocol.StatusWorking
             && status[McpClientJobProtocol.JobIdKey] is JsonValue id && id.GetValueKind() == JsonValueKind.String

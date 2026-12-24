@@ -2308,6 +2308,7 @@ await mcp.FindRun(run.Id)!.ConfirmAsync(result.Pending!.Id, ct);            // r
 | `MaxResultChars` (framed data per call) | 32000 | 1000–1000000 |
 | `MaxArgumentBytes` | 64 KB | 1 KB–1 MB |
 | `MaxToolCallsPerRun` | 10 | 1–100 |
+| `MaxJobPollsPerRun` | 120 | 1–120 |
 | `MaxConcurrentCalls` (process-wide, and one at a time per connection address; a call waits for its slots only within its deadline, then `Busy`) | 2 | 1–16 |
 | `MaxConnections` (per owner) | 10 | 1–50 |
 | `MaxToolsPerConnection` (more: nothing is stored, status `TooManyTools`) | 64 | 1–256 |
@@ -2352,8 +2353,10 @@ longer found (restart, expiry, evicted) runs no calls. So in one model answer wi
 **Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
 `run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok
 result of the same connection in the same run, so the app can pass no text and the question does not wait for the owner. Only a
-reading tool set to `Allowed`; address, token and server unchanged; every question takes a call of the run's budget; at most 60
-questions and 15 minutes per job; it ends once an answer no longer says `working`. Never offer it to the model as a tool.
+reading tool set to `Allowed`; address, token and server unchanged. Questions do not take tool calls: they have their own budget
+(`MaxJobPollsPerRun`, default and most 120, one count per run for all jobs, failed questions count). At most 60 questions and 15
+minutes per job; it ends once an answer no longer says `working` or names another job. Never offer it to the model as a tool, and
+give the model only the last answer of a job, not the ones in between.
 
 **Token scopes (Q1).** At every test and refresh the client reads the server capability `cogiart-common/token-scope` (`{"scopes":
 [...]}`, see section 8) from `ServerCapabilities.Experimental` and stores the list in `scopes_seen` (JSON list, entries cleaned like

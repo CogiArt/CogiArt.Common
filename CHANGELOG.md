@@ -8,8 +8,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   that is not the owner's own words; an app that cannot tell says true. Another server answering under a connection's address switches
   "can pass things on" on again.
 - **McpClient: `run.PollJobAsync(toolKey)`** asks about a job that still runs without a confirmation: the only argument is the job id
-  the library read from the last result of the same connection. A reading tool set to Allowed only; counts against the run's call
-  budget; at most 60 questions and 15 minutes per job. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
+  the library read from the last result of the same connection. A reading tool set to Allowed only; at most 60 questions and 15
+  minutes per job. Questions have their own budget, `McpClient.MaxJobPollsPerRun` (default and most 120, an app can only lower it),
+  one count per run for all jobs; they take no tool call. An answer to a question can end its job, never start or renew one.
+  Apps give the model only the last answer of a job, not the ones in between. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
+- **McpClient: results that cannot be read.** Structured content with a double key or half a surrogate pair is left out instead of
+  failing the call, and such a text names no job.
 - **McpClient: tools that reach outside (behaviour change, on for every connection).** Once a run carries foreign content, a call to a
   connection that can pass things on waits for the owner, also a read-only `Allowed` tool. Every tool call marks the run, so from the
   second call on such a connection asks, until the owner turns its switch off. Apps: add a migration (nullable column

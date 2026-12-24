@@ -240,9 +240,10 @@ public sealed class McpClientRun
     /// <summary>
     /// Asks a tool about the job that the last Ok result of the same connection named as still running. The job id is the only argument
     /// and the library's own copy of it, so the app can pass no text; that is why this does not wait for the owner although the run
-    /// carries foreign content. Only a tool that reads and is set to Allowed is asked, and the connection must be unchanged. Each
-    /// question takes a call of the run's budget; one job is asked at most <see cref="McpClientJobProtocol.MaxPolls"/> times and for
-    /// <see cref="McpClientJobProtocol.MaxMinutes"/> minutes, and no longer once an answer no longer says it works. It is for the app's
+    /// carries foreign content. Only a tool that reads and is set to Allowed is asked, and the connection must be unchanged.
+    /// Questions have a budget of their own (<see cref="KcMcpClientOptions.MaxJobPollsPerRun"/>, one count for all jobs of the run, a
+    /// failed question counts) and take no tool call; one job is asked at most <see cref="McpClientJobProtocol.MaxPolls"/> times and for
+    /// <see cref="McpClientJobProtocol.MaxMinutes"/> minutes, and no longer once an answer no longer says it works or names another job. It is for the app's
     /// own code: never offer it to the model as a tool.
     /// </summary>
     /// <param name="toolKey">The tool to ask, a constant of the app</param>
@@ -255,8 +256,7 @@ public sealed class McpClientRun
             return await RefuseAsync(McpClientCallOutcome.ToolUnknown, McpClientAuditKind.JobPolled, connection, null);
         }
 
-        var refusal = Refusal(connection, tool)
-            ?? (tool.AcceptedReadOnlyHint == true && tool.Policy == McpClientToolPolicy.Allowed ? null : McpClientCallOutcome.PollNotAllowed);
+        var refusal = PollRefusal(connection, tool);
         McpClientJob? job = null;
         if (refusal is null)
         {
@@ -266,13 +266,13 @@ public sealed class McpClientRun
                 {
                     refusal = McpClientCallOutcome.NoRunningJob;
                 }
-                else if (_state.CallsUsed >= Settings.MaxToolCallsPerRun)
+                else if (_state.PollsUsed >= Settings.MaxJobPollsPerRun)
                 {
                     refusal = McpClientCallOutcome.CallBudgetExceeded;
                 }
                 else
                 {
-                    _state.CallsUsed++;
+                    _state.PollsUsed++;
                     _state.ForeignContent = true;
                     job = known with { Polls = known.Polls + 1 };
                     _state.Jobs[connection.Id] = job;
@@ -291,6 +291,12 @@ public sealed class McpClientRun
             McpClientAuditKind.JobPolled, connection, tool, values, await _services.Hmac.OfAsync(canonical), Encoding.UTF8.GetByteCount(canonical),
             await TokensAsync(cancellationToken), cancellationToken);
     }
+
+    private static McpClientCallOutcome? PollRefusal(McpClientConnection connection, McpClientTool tool) =>
+        Refusal(connection, tool)
+        ?? (tool.AcceptedReadOnlyHint == true && McpClientToolStates.Effective(tool, connection) == McpClientToolPolicy.Allowed
+            ? null
+            : McpClientCallOutcome.PollNotAllowed);
 
     private bool StillAsked(McpClientJob job, McpClientConnection connection) =>
         job.Polls < McpClientJobProtocol.MaxPolls && Now() <= job.SinceUtc.AddMinutes(McpClientJobProtocol.MaxMinutes)
@@ -327,11 +333,22 @@ public sealed class McpClientRun
         _ => McpClientCallOutcome.Unreachable,
     };
 
-    private void KeepJob(McpClientConnection connection, Guid? jobId)
+    /// <summary>
+    /// A normal call may name a new job. A question (<paramref name="asked"/>) can only carry its own job on: any other answer ends it,
+    /// so an answer never renews the count or the time of a job and never starts one.
+    /// </summary>
+    private void KeepJob(McpClientConnection connection, Guid? jobId, Guid? asked)
     {
         lock (_state.Gate)
         {
-            if (jobId is not { } id)
+            if (asked is { } question)
+            {
+                if (jobId != question && _state.Jobs.TryGetValue(connection.Id, out var current) && current.JobId == question)
+                {
+                    _state.Jobs.Remove(connection.Id);
+                }
+            }
+            else if (jobId is not { } id)
             {
                 _state.Jobs.Remove(connection.Id);
             }
@@ -443,7 +460,7 @@ public sealed class McpClientRun
                 return await RefuseAsync(McpClientCallOutcome.ToolUnknown, kind, fresh, tool.Name, requestBytes, argumentsHmac);
             }
 
-            var refusal = Refusal(fresh, freshTool)
+            var refusal = (kind == McpClientAuditKind.JobPolled ? PollRefusal(fresh, freshTool) : Refusal(fresh, freshTool))
                 ?? (string.Equals(freshTool.AcceptedFingerprint, tool.AcceptedFingerprint, StringComparison.Ordinal) ? null : McpClientCallOutcome.ToolChanged);
             if (refusal is { } refused)
             {
@@ -460,7 +477,7 @@ public sealed class McpClientRun
             return await FailedAsync(kind, connection, tool, failed, result.DurationMs, argumentsHmac, requestBytes);
         }
 
-        return await FramedAsync(kind, connection, tool, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
+        return await FramedAsync(kind, connection, tool, values, value, argumentsHmac, requestBytes, result.DurationMs, tokens);
     }
 
     private async Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
@@ -489,20 +506,26 @@ public sealed class McpClientRun
     }
 
     private async Task<McpClientCallResult> FramedAsync(
-        McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, CallToolResult value, string argumentsHmac, int requestBytes,
+        McpClientAuditKind kind, McpClientConnection connection, McpClientTool tool, JsonObject values, CallToolResult value, string argumentsHmac,
+        int requestBytes,
         int durationMs, IReadOnlyList<string> tokens)
     {
         var frame = McpClientSecretScan.Redact(
             McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
         var text = frame.ToJsonString();
         var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
-        if (outcome == McpClientCallOutcome.Ok)
-        {
-            KeepJob(connection, McpClientJobReader.Working(frame));
-        }
         await AuditAsync(
             kind, connection, tool.Name, outcome, tool.Policy, durationMs, requestBytes, Encoding.UTF8.GetByteCount(text), argumentsHmac,
             await _services.Hmac.OfAsync(text));
+        if (outcome == McpClientCallOutcome.Ok)
+        {
+            var asked = kind == McpClientAuditKind.JobPolled
+                && Guid.TryParse(values[McpClientJobProtocol.JobIdKey]?.GetValue<string>(), out var jobId)
+                    ? jobId
+                    : (Guid?)null;
+            KeepJob(connection, McpClientJobReader.Working(frame), asked);
+        }
+
         return new McpClientCallResult(outcome, frame, null, McpClientCallTexts.Of(outcome));
     }
 

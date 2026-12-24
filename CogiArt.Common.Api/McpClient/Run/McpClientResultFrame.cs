@@ -56,9 +56,7 @@ public static class McpClientResultFrame
 
         if (result.StructuredContent is { } structured && structured.ValueKind != JsonValueKind.Undefined)
         {
-            var node = CleanNode(JsonNode.Parse(structured.GetRawText()));
-            var length = node?.ToJsonString().Length ?? 0;
-            if (length <= left)
+            if (TryCleanStructured(structured, out var node) && (node?.ToJsonString().Length ?? 0) <= left)
             {
                 data.Add(new JsonObject { [StructuredKey] = node });
             }
@@ -83,6 +81,21 @@ public static class McpClientResultFrame
     {
         var visible = TextSanitizer.RemoveFormatCharacters(text);
         return TextSanitizer.Clean(visible, visible.Length, allowLineBreaks: true);
+    }
+
+    /// <summary>False when the content cannot be read (a double key, half a surrogate pair); it is then left out as too long content is.</summary>
+    private static bool TryCleanStructured(JsonElement structured, out JsonNode? node)
+    {
+        try
+        {
+            node = CleanNode(JsonNode.Parse(structured.GetRawText()));
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException or FormatException)
+        {
+            node = null;
+            return false;
+        }
     }
 
     private static JsonNode? CleanNode(JsonNode? node)
