@@ -8,6 +8,22 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
   list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
   them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
+- **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
+  finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
+  the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
+  that moment; without an answer the step is refused with `X-Kc-Fresh-Sign-In: house-unreachable`, and a session without a proof now gets
+  `required` instead of `not-from-here`. Password, authenticator, recovery codes and the local step-up stay `not-from-here`, and so do a
+  restricted session, one of an emergency link and an app with `Auth.OwnProofPerAction`. `MapCogiArtCommonSignInLinked` maps
+  the start; nothing to add in an app, no migration. `RefusedAtHouse()` now closes a route also with a proof; for an own sensitive route
+  that a proof at the house may open there is `ProvenAtHouse()`. New start reason `no-proof` (409): the house lets the app sign in, but
+  gives no proof. An app with sessions of its own can ask with `SignInSessionKeeper.AskNowAsync`.
+- **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
+  password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
+  only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
+  it to be active. Apps with the Auth area: add a migration (column `credential_version` in `owner_account`; existing rows get their
+  random start from its default). Breaking for apps that implement or call them: `IOwnerSessionRepository.AddAsync`,
+  `IOwnerAccountRepository.SavePasswordAsync`, `IOwnerSecondFactorRepository.EnableTotpAsync`, `DisableTotpAsync` and
+  `ReplaceRecoveryCodesAsync`, and `OwnerSessionIssuer.OpenAsync` take the number instead of the password hash.
 - **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
   of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
   refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.

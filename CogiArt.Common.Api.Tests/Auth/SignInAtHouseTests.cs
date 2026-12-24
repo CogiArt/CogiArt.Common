@@ -321,7 +321,8 @@ public sealed class SignInAtHouseTests
     private static async Task ShouldRefuseEverySensitiveRouteAsync(AuthTestHost app, string cookie, string expected)
     {
         var sensitive = Routes(app, endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
-            || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null);
+            || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null
+            || endpoint.Metadata.GetMetadata<KcProvenAtHouseMetadata>() is not null);
 
         sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.StepUp, StringComparison.Ordinal));
         sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.Password, StringComparison.Ordinal));

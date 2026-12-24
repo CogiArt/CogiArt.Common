@@ -22,6 +22,7 @@ public class OwnerSessionRepositoryTests
     private const string Hash = "stored-hash";
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
     private static readonly SignInDevice Device = new(DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.7");
+    private long _version;
     private ManualTimeProvider _time = null!;
     private AuthTestDbContext _context = null!;
     private OwnerSessionRepository<AuthTestDbContext> _sessions = null!;
@@ -33,8 +34,10 @@ public class OwnerSessionRepositoryTests
         _time = new ManualTimeProvider(Start);
         _context = TestDatabase.CreateAuthContext();
         _sessions = new OwnerSessionRepository<AuthTestDbContext>(_context);
-        _context.Add(new OwnerAccount { Id = 1, PasswordHash = Hash, CreatedUtc = Start.UtcDateTime, PasswordChangedUtc = Start.UtcDateTime });
+        var owner = new OwnerAccount { Id = 1, PasswordHash = Hash, CreatedUtc = Start.UtcDateTime, PasswordChangedUtc = Start.UtcDateTime };
+        _context.Add(owner);
         await _context.SaveChangesAsync();
+        _version = owner.CredentialVersion;
         _context.ChangeTracker.Clear();
     }
 
@@ -44,7 +47,7 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task A_sign_in_opens_a_session_whose_hash_only_is_stored_and_that_validates()
     {
-        var opened = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null)).ShouldNotBeNull();
+        var opened = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null)).ShouldNotBeNull();
 
         var row = await _context.Set<OwnerSession>().AsNoTracking().SingleAsync();
         row.TokenHash.ShouldBe(OwnerSessionTokens.Hash(opened.PlainToken));
@@ -59,7 +62,7 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task A_session_is_active_until_it_is_revoked_or_its_idle_end_passes()
     {
-        var opened = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null)).ShouldNotBeNull();
+        var opened = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null)).ShouldNotBeNull();
         var now = Start.UtcDateTime;
 
         (await _sessions.IsActiveAsync(opened.Id, now, CancellationToken.None)).ShouldBeTrue();
@@ -76,23 +79,23 @@ public class OwnerSessionRepositoryTests
             .SetProperty(owner => owner.ProtectedTotpSecret, "protected")
             .SetProperty(owner => owner.TotpEnrolledUtc, Start.UtcDateTime));
 
-        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null)).ShouldBeNull();
-        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordTotp, Device, null)).ShouldNotBeNull();
+        (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null)).ShouldBeNull();
+        (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordTotp, Device, null)).ShouldNotBeNull();
     }
 
     [Test]
-    public async Task A_sign_in_against_a_changed_password_opens_nothing()
+    public async Task A_sign_in_checked_against_another_number_opens_nothing()
     {
-        (await Issuer().OpenAsync("an older hash", OwnerAuthMethod.Password, Device, null)).ShouldBeNull();
+        (await Issuer().OpenAsync(_version + 1, OwnerAuthMethod.Password, Device, null)).ShouldBeNull();
         (await _context.Set<OwnerSession>().CountAsync()).ShouldBe(0);
     }
 
     [Test]
     public async Task A_sign_in_with_a_valid_cookie_ends_that_session()
     {
-        var first = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var first = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
 
-        var second = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, first.Id))!;
+        var second = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, first.Id))!;
 
         (await Validator().ValidateAsync(first.PlainToken, CancellationToken.None)).ShouldBeNull();
         (await Validator().ValidateAsync(second.PlainToken, CancellationToken.None)).ShouldNotBeNull();
@@ -104,7 +107,7 @@ public class OwnerSessionRepositoryTests
         var opened = new List<OpenedOwnerSession>();
         for (var index = 0; index < 11; index++)
         {
-            opened.Add((await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!);
+            opened.Add((await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!);
             _time.Advance(TimeSpan.FromMinutes(2));
         }
 
@@ -116,11 +119,11 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task A_session_ends_after_two_idle_days_and_after_seven_days_at_most()
     {
-        var idle = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var idle = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
         _time.Advance(TimeSpan.FromHours(48));
         (await Validator().ValidateAsync(idle.PlainToken, CancellationToken.None)).ShouldBeNull();
 
-        var busy = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var busy = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
         for (var day = 0; day < 6; day++)
         {
             _time.Advance(TimeSpan.FromDays(1));
@@ -134,7 +137,7 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task The_last_use_is_written_at_most_once_a_minute()
     {
-        var opened = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var opened = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
         _time.Advance(TimeSpan.FromSeconds(30));
         await Validator().ValidateAsync(opened.PlainToken, CancellationToken.None);
         (await Row()).LastSeenUtc.ShouldBe(Start.UtcDateTime);
@@ -147,7 +150,7 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task A_revoked_session_is_refused_at_the_next_request_and_a_step_up_renews_only_the_freshness()
     {
-        var opened = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var opened = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
         _time.Advance(TimeSpan.FromMinutes(20));
 
         (await _sessions.RenewAuthenticationAsync(opened.Id, _time.GetUtcNow().UtcDateTime)).ShouldBeTrue();
@@ -162,10 +165,10 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task The_sweep_deletes_sessions_that_ended_thirty_days_ago()
     {
-        var ended = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var ended = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
         await _sessions.RevokeAsync(ended.Id, Start.UtcDateTime);
         _time.Advance(TimeSpan.FromDays(31));
-        var current = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!;
+        var current = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
 
         (await _sessions.DeleteEndedBeforeAsync(_time.GetUtcNow().UtcDateTime.AddDays(-30), CancellationToken.None)).ShouldBe(1);
         (await Row()).Id.ShouldBe(current.Id);
@@ -174,8 +177,8 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task The_restriction_is_fixed_at_the_open_and_reaches_the_validated_session()
     {
-        var restricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
-        var free = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null))!;
+        var restricted = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        var free = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null))!;
 
         (await Validator().ValidateAsync(restricted.PlainToken, CancellationToken.None)).ShouldNotBeNull().RecoveryRestricted.ShouldBeTrue();
         (await Validator().ValidateAsync(free.PlainToken, CancellationToken.None)).ShouldNotBeNull().RecoveryRestricted.ShouldBeFalse();
@@ -184,10 +187,10 @@ public class OwnerSessionRepositoryTests
     [Test]
     public async Task Enabling_the_authenticator_in_a_restricted_session_keeps_it_restricted()
     {
-        var restricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        var restricted = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
         var factors = new OwnerSecondFactorRepository<AuthTestDbContext>(_context);
 
-        (await factors.EnableTotpAsync("protected", 1, Start.UtcDateTime, [], restricted.Id)).ShouldBeTrue();
+        (await factors.EnableTotpAsync(_version, "protected", 1, Start.UtcDateTime, [], restricted.Id)).ShouldBeTrue();
 
         var row = await Row();
         row.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordTotp);
@@ -200,13 +203,13 @@ public class OwnerSessionRepositoryTests
         var owner = new List<OpenedOwnerSession>();
         for (var index = 0; index < 9; index++)
         {
-            owner.Add((await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!);
+            owner.Add((await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!);
             _time.Advance(TimeSpan.FromMinutes(2));
         }
 
-        var firstRestricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
+        var firstRestricted = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true))!;
         _time.Advance(TimeSpan.FromMinutes(2));
-        var secondRestricted = (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true));
+        var secondRestricted = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true));
 
         secondRestricted.ShouldNotBeNull();
         (await Validator().ValidateAsync(firstRestricted.PlainToken, CancellationToken.None)).ShouldBeNull();
@@ -222,11 +225,11 @@ public class OwnerSessionRepositoryTests
         var owner = new List<OpenedOwnerSession>();
         for (var index = 0; index < 10; index++)
         {
-            owner.Add((await Issuer().OpenAsync(Hash, OwnerAuthMethod.Password, Device, null))!);
+            owner.Add((await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!);
             _time.Advance(TimeSpan.FromMinutes(2));
         }
 
-        (await Issuer().OpenAsync(Hash, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true)).ShouldBeNull();
+        (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true)).ShouldBeNull();
         (await _context.Set<OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(10);
     }
 

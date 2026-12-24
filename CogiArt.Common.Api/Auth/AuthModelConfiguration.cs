@@ -27,6 +27,7 @@ internal static class AuthModelConfiguration
             });
             entity.Property(owner => owner.Id).ValueGeneratedNever();
             entity.Property(owner => owner.SignInAtHouse).HasDefaultValue(false);
+            entity.Property(owner => owner.CredentialVersion).HasDefaultValueSql(AuthTables.OwnerCredentialVersionDefault);
             entity.Ignore(owner => owner.HasTotp);
         });
 

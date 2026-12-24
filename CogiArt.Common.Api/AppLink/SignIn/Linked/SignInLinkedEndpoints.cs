@@ -16,8 +16,9 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>
-/// Maps start, finish and the source's name of the linked app. All are anonymous (there is no session yet) behind a flood limit; the
-/// app's callback attaches its write guard to start and finish. The name route answers <c>{"name": …, "returnOrigin": …}</c>: the name
+/// Maps start, finish and the source's name of the linked app, and <see cref="SignInRoutes.FreshStart"/>, which needs a session of the app:
+/// it asks for the owner's proof at the source. All are anonymous for the framework (there is no session yet) behind a flood limit; the
+/// app's callback attaches its write guard to the writing ones. The name route answers <c>{"name": …, "returnOrigin": …}</c>: the name
 /// is null without a usable link, the origin is this app's own setting, and nothing else is said about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
 /// Both ways also map the routes of the emergency link (<see cref="EmergencyLinkEndpoints"/>).
 /// </summary>
@@ -32,13 +33,14 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException("The shared sign-in needs AppLink.LinkedEnabled and the Auth area.");
         }
 
+        MapFreshStart(endpoints, configure);
         EmergencyLinkEndpoints.Map(endpoints, options.Auth.SchemeName, configure);
         return Map(endpoints, configure);
     }
 
     /// <summary>
-    /// The same routes for an app that keeps its own sessions (AppLink.SignInOnlyEnabled), and <see cref="SignInRoutes.FreshStart"/>, which
-    /// needs one of them: it asks for the owner's proof at the source. An app that takes no such proof answers it with 401.
+    /// The same routes for an app that keeps its own sessions (AppLink.SignInOnlyEnabled). An app that takes no proof from the source
+    /// answers <see cref="SignInRoutes.FreshStart"/> with 401.
     /// </summary>
     public static IEndpointRouteBuilder MapCogiArtCommonSignInOnly(
         this IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
@@ -49,12 +51,15 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
         }
 
-        Anonymous(
-            endpoints.MapPost(SignInRoutes.FreshStart, StartFreshAsync), endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>(),
-            configure);
+        MapFreshStart(endpoints, configure);
         EmergencyLinkEndpoints.MapForAppSessions(endpoints, configure);
         return Map(endpoints, configure);
     }
+
+    private static void MapFreshStart(IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure) =>
+        Anonymous(
+            endpoints.MapPost(SignInRoutes.FreshStart, StartFreshAsync), endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>(),
+            configure);
 
     private static IEndpointRouteBuilder Map(
         IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
