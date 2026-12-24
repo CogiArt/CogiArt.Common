@@ -518,6 +518,15 @@ grep -q issued /etc/kcalpha/not-ended || fail "the record was lost with the rele
 rm -f /etc/kcalpha/not-ended
 mv "$release_conf.aside" "$release_conf"
 
+step "no command of a release that does not list the access between apps is run"
+for side in kcbeta kcalpha; do
+  side_conf="$(readlink -f /opt/$side/current)/deploy/app.conf"
+  mv "$side_conf" "$side_conf.aside"
+  ! kcbeta-connect kcalpha --answer yes > "$out/unlisted.log" 2>&1 || fail "connected although $side does not list the commands"
+  grep -q "release of $side does not list connections" "$out/unlisted.log" || fail "root is not told what is missing in $side"
+  mv "$side_conf.aside" "$side_conf"
+done
+
 step "a release that does not say it has the commands of the access between apps is not asked: it starts, and root is told how"
 release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
 mv "$release_conf" "$release_conf.aside"

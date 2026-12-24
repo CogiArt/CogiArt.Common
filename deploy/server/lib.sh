@@ -217,6 +217,13 @@ command_of_release() { # <release folder> <switch>
     -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
 }
 
+# Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the
+# commands; a newer release of it says so.
+require_connection_commands() { # <app>
+  release_has connections "/opt/$1/current" \
+    || die "The installed release of $1 does not list connections in RELEASE_COMMANDS of its deploy/app.conf, so no command of it was run (a release without it would start a second server). Nothing was changed. Install a release of $1 that lists it, then run this again."
+}
+
 # What the installed release could not end stays on record until a release with the commands ran it (take_pending).
 remember_pending() { # <part>
   local parts
