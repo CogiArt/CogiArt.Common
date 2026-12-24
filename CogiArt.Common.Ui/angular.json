@@ -29,7 +29,7 @@
         },
         "test": {
           "builder": "@angular/build:unit-test",
-          "options": { "tsConfig": "tsconfig.spec.json", "buildTarget": "kc-test-host:build:development" }
+          "options": { "tsConfig": "tsconfig.spec.json", "buildTarget": "kc-test-host:build:development", "setupFiles": ["src/testing/kc-reset-page.setup.ts"] }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
