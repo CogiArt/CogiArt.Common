@@ -294,6 +294,9 @@ step "a connection to another app: nothing without an answer, and a no stays a n
 grep -q 'kcbeta-connect kcalpha' "$out/setup-beta.log" || fail "setup does not name the connect command"
 systemctl is-active --quiet kcbeta-connections.timer || fail "the connections timer does not run"
 [[ ! -e /usr/local/sbin/kcalpha-connect ]] || fail "an app without CONNECTS_TO got the command"
+# The restore above wrote a no for every app this one could issue to, also for one that was never connected.
+expect "$(issued)" revoked "an app that was never connected, after a restore"
+sql kcalpha "DELETE FROM app_token"
 connect < /dev/null || fail "without a terminal the command failed"
 expect "$(issued)" none "without a terminal and an answer"
 run_timer || fail "the timer without a connection"
