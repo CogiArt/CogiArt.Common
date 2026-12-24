@@ -15,8 +15,8 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH=""
-CLOSED_MARK="" REPEAT_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS=""
+CLOSED_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
 MADE=0 TAKEN=0
@@ -82,7 +82,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -109,6 +109,11 @@ load_config() {
   done
   [[ -z "$DB_CONNECTION_LIMIT" || "$DB_CONNECTION_LIMIT" =~ ^[1-9][0-9]{0,3}$ ]] || die "DB_CONNECTION_LIMIT must be a whole number >= 1."
   [[ -z "$PRIVATE_HOSTS" || "$PRIVATE_HOSTS" == yes ]] || die "PRIVATE_HOSTS must be yes or left out."
+  [[ -z "$IS_HOUSE" || "$IS_HOUSE" == yes ]] || die "IS_HOUSE must be yes or left out."
+  if [[ -n "$HOUSE_APP" ]]; then
+    [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
+    [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
+  fi
   for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
@@ -134,6 +139,7 @@ load_config() {
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
   CLOSED_MARK="$CONF_DIR/restore-unfinished" REPEAT_MARK="$CONF_DIR/connections-to-end"
+  PENDING_MARK="$CONF_DIR/not-ended"
   STILL_CLOSED="$UNIT stays stopped, also after a reboot: a restore is unfinished, and an access to or from another app that was ended since the backup may be back. When the cause above is solved: $APP-restore --finish"
   STILL_TO_REPEAT="Not every access of $APP to and from other apps is ended yet; until then it cannot be connected. When the cause above is solved: $APP-restore --finish"
 }
@@ -185,22 +191,75 @@ wait_free() { # <seconds to wait> <app>
 
 # After a restore. Two marks in /etc/<app>, written by root as a whole:
 #   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
-#                         apps), stored (what it holds from them), mixed (database and files may not belong together).
+#                         apps), stored (what it holds from them), disconnect (every app paired with it, a house), forget (that root
+#                         attested its own link to the house), mixed (database and files may not belong together).
 #   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
 #                         after the first start, and nothing is connected or renewed before.
 mark() { # <file> <what is to do>
   printf '%s\n' "$2" > "$1.next" && chmod 0600 "$1.next" && mv -f -- "$1.next" "$1" && sync -- "$1" "$CONF_DIR"
 }
 
+# Whether a release has a set of commands: named in RELEASE_COMMANDS of ITS deploy/app.conf, not in the server's copy, which a rollback
+# leaves as it is. Without a release folder, the installed one. A release without a command does not refuse the switch: it migrates the
+# database and starts as a server. Known: pairing, connections, key-ring-check.
+release_has() { # <command set> [<release folder>]
+  local conf="${2:-$CURRENT}/deploy/app.conf"
+  [[ -f "$conf" ]] && [[ " $(conf_value "$conf" RELEASE_COMMANDS) " == *" $1 "* ]]
+}
+
+# A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
+command_of_release() { # <release folder> <switch>
+  local -a hosts=()
+  [[ "$PRIVATE_HOSTS" != yes ]] || hosts=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
+  # shellcheck disable=SC2086
+  systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
+    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${hosts[@]}" \
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
+}
+
+# What the installed release could not end stays on record until a release with the commands ran it (take_pending).
+remember_pending() { # <part>
+  local parts
+  parts="$(cat "$PENDING_MARK" 2>/dev/null || true)"
+  [[ " $parts " == *" $1 "* ]] || mark "$PENDING_MARK" "$parts $1"
+}
+
+# A pairing command of the installed release. An app that has not that side of the pairing answers 2, which is no failure. A release
+# without the commands has nothing that could end the pairing: the part stays on record and the app goes on. KC_COMMAND_SECONDS bounds
+# the command as every other one, and a command that does not end keeps the service stopped.
+pairing_of_release() { # <switch> <part>
+  local status=0
+  if release_has pairing; then
+    owner_of "$APP" "$1" || status=$?
+    ((status != 2)) || status=0
+    return "$status"
+  fi
+  remember_pending "$2" || return 1
+  [[ "$IS_HOUSE" == yes || -n "$HOUSE_APP" ]] || return 0
+  note "NOT ENDED: the installed release of $APP has no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. Disconnect the apps on the house's web page. The next release that has the commands runs it by itself ($PENDING_MARK records it); then pair anew."
+}
+
+# The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
+connection_of_release() { # <switch> <verb> <part>
+  if release_has connections; then
+    owner_of "$APP" "$1" "$2"
+    return
+  fi
+  remember_pending "$3" || return 1
+  note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
+}
+
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
-end_connections() { # <issued, stored>
+end_connections() { # <issued, stored, disconnect, forget>
   local part status
   OPEN_PARTS="" LATER_PARTS=""
   for part in $1; do
     status=0
     case "$part" in
-      issued) owner_of "$APP" --app-token revoke-all || status=$? ;;
-      stored) owner_of "$APP" --app-connection separate-all || status=$? ;;
+      issued) connection_of_release --app-token revoke-all issued || status=$? ;;
+      stored) connection_of_release --app-connection separate-all stored || status=$? ;;
+      disconnect) pairing_of_release --disconnect-all-apps disconnect || status=$? ;;
+      forget) pairing_of_release --forget-same-server forget || status=$? ;;
       *) status=1 ;;
     esac
     case "$status" in
@@ -211,9 +270,26 @@ end_connections() { # <issued, stored>
   done
 }
 
+# Parts on record that the installed release can end now keep the service closed until they are ended.
+take_pending() {
+  local part key take="" keep=""
+  [[ -e "$PENDING_MARK" ]] || return 0
+  for part in $(cat "$PENDING_MARK"); do
+    case "$part" in
+      issued | stored) key=connections ;;
+      *) key=pairing ;;
+    esac
+    if release_has "$key"; then take+=" $part"; else keep+=" $part"; fi
+  done
+  [[ -n "$take" ]] || return 0
+  mark "$CLOSED_MARK" "$(cat "$CLOSED_MARK" 2>/dev/null || true)$take" || return 1
+  if [[ -n "$keep" ]]; then mark "$PENDING_MARK" "$keep"; else rm -f -- "$PENDING_MARK"; fi
+}
+
 # Before the service starts: true when nothing keeps it closed any more.
 settle_restore() {
   local parts
+  take_pending || return 1
   [[ -e "$CLOSED_MARK" ]] || return 0
   parts="$(cat "$CLOSED_MARK")" || return 1
   if [[ " $parts " == *" mixed "* ]]; then

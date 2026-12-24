@@ -1668,8 +1668,13 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
-  protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`) and decrypts every unexpired key of the folder afresh;
-  a certificate without its private key or a key the app cannot decrypt stops the start (the first start creates the first key there).
+  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every unexpired key of the folder
+  must be decryptable, and when all keys have expired at least one of them must be (expired keys that cannot be read beside enough
+  readable ones only log a warning with their number). Only when this and every other start check before the port is bound pass, the
+  start protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`; it creates a key when the ring has no usable
+  one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
+  cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
+  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.

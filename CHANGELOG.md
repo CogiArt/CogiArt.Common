@@ -37,6 +37,12 @@ partners.
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired
+  app, and `<app>-restore` ends the pairings before the app starts, only with a release whose own `deploy/app.conf` has
+  `pairing` to `RELEASE_COMMANDS`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
+  `connections` to the same entry**, else a restore no longer ends the access by itself and root is told how. See
+  `deploy/server/README.md`. A pairing command of a side the app does not have now ends with exit code 2 (before 1), which the
+  restore does not count as a failure.
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no

@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Xml;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -18,9 +19,9 @@ namespace CogiArt.Common.Api.Hosting;
 /// the key ring must be persisted in a file-system folder that is exactly <see cref="KcHostingOptions.KeyRingPath"/> (absolute; never the
 /// default below the user profile), its keys must be encrypted with a certificate (any system) or with DPAPI / DPAPI-NG (Windows only; on
 /// Linux the folder alone would be the protection), and no key file already in the folder may lack that encryption (a key written
-/// before, in the clear, would stay readable from a copy of the folder). When all of that holds, the start protects and unprotects a probe
-/// (<see cref="RoundTripProblems"/>), so a certificate without its private key or a key the app cannot decrypt stops the start instead of
-/// every later read. No text names a path's content or a password. Outside the server mode, <see cref="StateOf(IServiceProvider)"/>
+/// before, in the clear, would stay readable from a copy of the folder). When all of that holds, the start first reads the stored keys
+/// (<see cref="ReadStoredKeys"/>, writes nothing) and only then protects and unprotects a probe (<see cref="ProbeProblems"/>), so a
+/// certificate without its private key or a key the app cannot decrypt stops the start instead of every later read. No text names a path's content or a password. Outside the server mode, <see cref="StateOf(IServiceProvider)"/>
 /// reports the real state including the framework's fallback, for start warnings.
 /// </summary>
 public static class KcKeyRingCheck
@@ -36,13 +37,14 @@ public static class KcKeyRingCheck
 
     public const string RoundTripPurpose = "CogiArt.Common.Hosting.KeyRingCheck";
     public const string RoundTripProblem =
-        "The Data Protection key ring failed the start check (a protect/unprotect round trip, then a fresh decryption of every unexpired key in the repository; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
+        "The Data Protection key ring failed the start check (every unexpired key in the repository must be decrypted, at least one when all have expired, then a protect/unprotect round trip; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
 
     private const int RoundTripProbeBytes = 32;
     private const string KeyElement = "key";
     private const string ExpirationDateElement = "expirationDate";
     private const string EncryptedSecretName = "encryptedSecret";
     private const string DecryptorTypeAttribute = "decryptorType";
+    private const string EncryptorProbeElement = "probe";
     private const string KeyFilePattern = "key-*.xml";
     private const string EncryptedSecretElement = "<encryptedSecret";
     private const string DecryptorTypePrefix = "decryptorType=\"";
@@ -82,35 +84,77 @@ public static class KcKeyRingCheck
     }
 
     /// <summary>
-    /// Protects a random probe with the app's key ring and reads it back (purpose <see cref="RoundTripPurpose"/>; creates the first key
-    /// when the ring is empty), then decrypts every unexpired key element of the repository afresh with the decryptor it names: the key
-    /// manager keeps the keys it created or read in memory, so only that second read shows a key the next start could not decrypt (e.g.
-    /// a certificate without its private key). Run it only when <see cref="FindProblems"/> found none, so a key is never written
-    /// unprotected.
+    /// The key ring part that needs a usable ring: <see cref="ReadStoredKeys"/> and, only when that found no problem,
+    /// <see cref="ProbeProblems"/>. Run it only when <see cref="FindProblems"/> found none, so a key is never written unprotected.
+    /// With automatic key generation off (a check that must write nothing) and only expired keys in the ring, the read is the whole
+    /// answer: the probe would need a new key, which a start of the app creates.
     /// </summary>
     /// <param name="services">The app's services (Data Protection provider, key management options, decryptor dependencies)</param>
-    /// <param name="now">The current time; expired keys are not read</param>
+    /// <param name="now">The current time; decides which keys have expired</param>
     public static IReadOnlyList<string> RoundTripProblems(IServiceProvider services, DateTimeOffset now)
+    {
+        var stored = ReadStoredKeys(services, now);
+        if (stored.Problems.Count > 0
+            || (stored.OnlyExpiredKeys && !services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys))
+        {
+            return stored.Problems;
+        }
+
+        return ProbeProblems(services, now);
+    }
+
+    /// <summary>
+    /// Reads the repository without writing to it. Every key that has not expired must be decryptable by the decryptor it names
+    /// (a key without a readable expiration date counts as unexpired); when all keys have expired, at least one of them must be.
+    /// The app's encryptor and its decryptor must also round-trip a value in memory, which covers an empty ring: a certificate
+    /// without its private key is found before the first key is written.
+    /// </summary>
+    /// <param name="services">The app's services (key management options, decryptor dependencies)</param>
+    /// <param name="now">The current time; decides which keys have expired</param>
+    internal static KcStoredKeyRead ReadStoredKeys(IServiceProvider services, DateTimeOffset now)
+    {
+        try
+        {
+            var options = services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
+            RoundTripInMemory(options.XmlEncryptor, services);
+            var keys = StoredElements(options.XmlRepository).Where(element => element.Name.LocalName == KeyElement).ToList();
+            var expired = keys.Where(key => IsExpired(key, now)).ToList();
+            foreach (var secret in keys.Except(expired).SelectMany(EncryptedSecrets))
+            {
+                Decrypt(secret, services);
+            }
+
+            var unreadable = expired.Count(key => !IsReadable(key, services));
+            var onlyExpired = keys.Count > 0 && expired.Count == keys.Count;
+            return keys.Count > 0 && unreadable == keys.Count
+                ? new KcStoredKeyRead([RoundTripProblem], unreadable, onlyExpired)
+                : new KcStoredKeyRead([], unreadable, onlyExpired);
+        }
+        catch (Exception exception) when (IsKeyRingFailure(exception))
+        {
+            return new KcStoredKeyRead([RoundTripProblem], 0, OnlyExpiredKeys: false);
+        }
+    }
+
+    /// <summary>
+    /// The write part: protects a random probe with the app's key ring and reads it back (purpose <see cref="RoundTripPurpose"/>;
+    /// creates a key when the ring has no usable one), then reads the stored keys afresh: the key manager keeps the keys it created
+    /// or read in memory, so only that second read shows a key the next start could not decrypt. Run it only after
+    /// <see cref="ReadStoredKeys"/> found no problem (the start also waits for its other checks), so a refused start writes nothing.
+    /// </summary>
+    /// <param name="services">The app's services (Data Protection provider, key management options, decryptor dependencies)</param>
+    /// <param name="now">The current time; decides which keys have expired</param>
+    internal static IReadOnlyList<string> ProbeProblems(IServiceProvider services, DateTimeOffset now)
     {
         try
         {
             var protector = services.GetRequiredService<IDataProtectionProvider>().CreateProtector(RoundTripPurpose);
             var probe = Convert.ToBase64String(RandomNumberGenerator.GetBytes(RoundTripProbeBytes));
-            if (!string.Equals(protector.Unprotect(protector.Protect(probe)), probe, StringComparison.Ordinal))
-            {
-                return [RoundTripProblem];
-            }
-
-            var repository = services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository;
-            foreach (var secret in (repository?.GetAllElements() ?? []).Where(element => IsUnexpiredKey(element, now)).SelectMany(EncryptedSecrets))
-            {
-                Decrypt(secret, services);
-            }
-
-            return [];
+            return string.Equals(protector.Unprotect(protector.Protect(probe)), probe, StringComparison.Ordinal)
+                ? ReadStoredKeys(services, now).Problems
+                : [RoundTripProblem];
         }
-        catch (Exception exception) when (exception is CryptographicException or InvalidOperationException or IOException
-            or UnauthorizedAccessException or FormatException or TypeLoadException)
+        catch (Exception exception) when (IsKeyRingFailure(exception))
         {
             return [RoundTripProblem];
         }
@@ -185,14 +229,53 @@ public static class KcKeyRingCheck
             : KcKeyRingFallback.Ephemeral;
     }
 
-    private static bool IsUnexpiredKey(XElement element, DateTimeOffset now) =>
-        element.Name.LocalName == KeyElement
-        && DateTimeOffset.TryParse(
-            element.Elements().FirstOrDefault(child => child.Name.LocalName == ExpirationDateElement)?.Value,
+    private static bool IsKeyRingFailure(Exception exception) =>
+        exception is CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException
+            or FormatException or TypeLoadException or XmlException;
+
+    /// <summary>The repository's elements; a file-system folder that does not exist is empty and stays missing (reading would create it).</summary>
+    private static IReadOnlyCollection<XElement> StoredElements(IXmlRepository? repository) =>
+        repository is null || (repository is FileSystemXmlRepository files && !Directory.Exists(files.Directory.FullName))
+            ? []
+            : repository.GetAllElements();
+
+    private static bool IsExpired(XElement key, DateTimeOffset now) =>
+        DateTimeOffset.TryParse(
+            key.Elements().FirstOrDefault(child => child.Name.LocalName == ExpirationDateElement)?.Value,
             CultureInfo.InvariantCulture,
             DateTimeStyles.None,
             out var expires)
-        && expires > now;
+        && expires <= now;
+
+    private static bool IsReadable(XElement key, IServiceProvider services)
+    {
+        try
+        {
+            var secrets = EncryptedSecrets(key).ToList();
+            foreach (var secret in secrets)
+            {
+                Decrypt(secret, services);
+            }
+
+            return secrets.Count > 0;
+        }
+        catch (Exception exception) when (IsKeyRingFailure(exception))
+        {
+            return false;
+        }
+    }
+
+    private static void RoundTripInMemory(IXmlEncryptor? encryptor, IServiceProvider services)
+    {
+        if (encryptor is null)
+        {
+            return;
+        }
+
+        var encrypted = encryptor.Encrypt(new XElement(EncryptorProbeElement, Convert.ToBase64String(RandomNumberGenerator.GetBytes(RoundTripProbeBytes))));
+        var decryptor = (IXmlDecryptor)ActivatorUtilities.CreateInstance(services, encrypted.DecryptorType);
+        decryptor.Decrypt(encrypted.EncryptedElement);
+    }
 
     private static IEnumerable<XElement> EncryptedSecrets(XElement key) =>
         key.Descendants().Where(element => element.Name.LocalName == EncryptedSecretName);
@@ -226,8 +309,22 @@ public static class KcKeyRingCheck
             ? [nameof(EncryptedXmlDecryptor), nameof(DpapiXmlDecryptor), nameof(DpapiNGXmlDecryptor)]
             : [nameof(EncryptedXmlDecryptor)];
         return Directory.EnumerateFiles(folder, KeyFilePattern)
-            .Select(File.ReadAllText)
+            .Select(ReadableText)
+            .OfType<string>()
             .Any(text => !text.Contains(EncryptedSecretElement, StringComparison.Ordinal)
                 || !accepted.Any(decryptor => text.Contains(DecryptorTypePrefix + typeof(EncryptedXmlDecryptor).Namespace + Dot + decryptor, StringComparison.Ordinal)));
+    }
+
+    /// <summary>The file's text; null when it cannot be opened, which <see cref="ReadStoredKeys"/> then reports.</summary>
+    private static string? ReadableText(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }
