@@ -174,6 +174,25 @@ public class AppLinkPairingOfferTests
     }
 
     [Test]
+    public async Task Disconnecting_all_apps_on_a_database_without_links_has_nothing_to_do()
+    {
+        await using var scope = _source.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppLinkSourceTestDbContext>();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client RENAME TO app_link_client_aside");
+        try
+        {
+            var messages = new StringWriter();
+            (await KcPairingCommandLine.RunAsync(
+                _source.Services, [KcPairingCommandLine.DisconnectAllSwitch], TextReader.Null, TextWriter.Null, messages,
+                inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client_aside RENAME TO app_link_client");
+        }
+    }
+
+    [Test]
     public async Task Disconnecting_all_apps_ends_every_link()
     {
         await ExchangeAsync(await CodeAsync());
