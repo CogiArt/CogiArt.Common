@@ -29,8 +29,8 @@ partners.
 
 - **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired
   app, and `<app>-restore` ends the pairings before the app starts, only with a release whose own `deploy/app.conf` has
-  `PAIRING_COMMANDS=yes`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
-  `CONNECTION_COMMANDS=yes` to its `deploy/app.conf`**, else a restore no longer ends the access by itself and root is told how. See
+  `pairing` to `RELEASE_COMMANDS`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
+  `connections` to the same entry**, else a restore no longer ends the access by itself and root is told how. See
   `deploy/server/README.md`. A pairing command of a side the app does not have now ends with exit code 2 (before 1), which the
   restore does not count as a failure.
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,

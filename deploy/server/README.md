@@ -99,7 +99,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-install-release <archive.tar.gz> <sha256>  # --check
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer
-<app>-restore <backup.dump.age> --identity <key> [--files]
+<app>-restore <backup.dump.age> --identity <key> [--files | --database-only]
 <app>-restore --finish [--files-checked]         # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
@@ -167,20 +167,25 @@ in). Look at the exit code of both sides (`set -o pipefail`).
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
 which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
 as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
-run these two only when the installed release says it has them: `PAIRING_COMMANDS=yes` in the `deploy/app.conf` **of the release**
+run these two only when the installed release says it has them: `pairing` in `RELEASE_COMMANDS` of the `deploy/app.conf` **of the release**
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
 pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
 
 A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 2, which is no
 failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.
 
-The commands of the access between apps follow the same rule with `CONNECTION_COMMANDS=yes` in the release's `deploy/app.conf`: without
+The commands of the access between apps follow the same rule with `connections` in the same entry: without
 the line a restore or rollback does not end the access, says so, and names what root runs. A release that has the commands but not the
 line yet (one installed before this change) is ended by hand: `<app>-owner --app-token revoke-all` and `<app>-owner --app-connection
 separate-all`.
 
 From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+**One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
+`deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
+`--check-key-ring` before it switches: only `yes` and `empty` go on. An app with a key ring is restored with `--files`; `--database-only`
+puts back the database alone and says what may have to be entered anew.
+
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
 When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,

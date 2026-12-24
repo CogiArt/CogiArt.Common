@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" PAIRING_COMMANDS="" CONNECTION_COMMANDS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS=""
 CLOSED_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
@@ -82,7 +82,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|PAIRING_COMMANDS|CONNECTION_COMMANDS)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -199,10 +199,22 @@ mark() { # <file> <what is to do>
   printf '%s\n' "$2" > "$1.next" && chmod 0600 "$1.next" && mv -f -- "$1.next" "$1" && sync -- "$1" "$CONF_DIR"
 }
 
-# Whether the installed release has a set of commands: <KEY>=yes in ITS deploy/app.conf, not in the server's copy, which a rollback
-# leaves as it is. A release without a command does not refuse the switch: it migrates the database and starts as a server.
-release_has() { # <PAIRING_COMMANDS, CONNECTION_COMMANDS>
-  [[ -f "$CURRENT/deploy/app.conf" ]] && [[ "$(conf_value "$CURRENT/deploy/app.conf" "$1")" == yes ]]
+# Whether a release has a set of commands: named in RELEASE_COMMANDS of ITS deploy/app.conf, not in the server's copy, which a rollback
+# leaves as it is. Without a release folder, the installed one. A release without a command does not refuse the switch: it migrates the
+# database and starts as a server. Known: pairing, connections, key-ring-check.
+release_has() { # <command set> [<release folder>]
+  local conf="${2:-$CURRENT}/deploy/app.conf"
+  [[ -f "$conf" ]] && [[ " $(conf_value "$conf" RELEASE_COMMANDS) " == *" $1 "* ]]
+}
+
+# A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
+command_of_release() { # <release folder> <switch>
+  local -a hosts=()
+  [[ "$PRIVATE_HOSTS" != yes ]] || hosts=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
+  # shellcheck disable=SC2086
+  systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
+    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${hosts[@]}" \
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
 }
 
 # What the installed release could not end stays on record until a release with the commands ran it (take_pending).
@@ -217,7 +229,7 @@ remember_pending() { # <part>
 # the command as every other one, and a command that does not end keeps the service stopped.
 pairing_of_release() { # <switch> <part>
   local status=0
-  if release_has PAIRING_COMMANDS; then
+  if release_has pairing; then
     owner_of "$APP" "$1" || status=$?
     ((status != 2)) || status=0
     return "$status"
@@ -229,12 +241,12 @@ pairing_of_release() { # <switch> <part>
 
 # The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
 connection_of_release() { # <switch> <verb> <part>
-  if release_has CONNECTION_COMMANDS; then
+  if release_has connections; then
     owner_of "$APP" "$1" "$2"
     return
   fi
   remember_pending "$3" || return 1
-  note "NOT ENDED: the installed release of $APP does not say that it has the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf has CONNECTION_COMMANDS=yes, then run it."
+  note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
 }
 
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
@@ -264,8 +276,8 @@ take_pending() {
   [[ -e "$PENDING_MARK" ]] || return 0
   for part in $(cat "$PENDING_MARK"); do
     case "$part" in
-      issued | stored) key=CONNECTION_COMMANDS ;;
-      *) key=PAIRING_COMMANDS ;;
+      issued | stored) key=connections ;;
+      *) key=pairing ;;
     esac
     if release_has "$key"; then take+=" $part"; else keep+=" $part"; fi
   done

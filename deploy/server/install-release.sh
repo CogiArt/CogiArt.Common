@@ -18,6 +18,8 @@ readonly here
 # shellcheck source=lib.sh
 source "$here/lib.sh"
 
+readonly KEY_RING_CHECK_SWITCH="--check-key-ring"
+
 config="${1:?app.conf}"; shift
 archive="" checksum="" rollback=0
 for argument in "$@"; do
@@ -146,6 +148,15 @@ chmod -R ug-s "$target"
 # The archive carries its build time; pruning goes by the time of the install.
 touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
+
+# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked, and only
+# "yes" and "empty" go on; the release says "no" also for an empty ring beside a database that already holds protected values.
+if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; then
+  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH")" || answer=""
+  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no' | tail -1 || true)"
+  [[ "$answer" == yes || "$answer" == empty ]] \
+    || die "$name cannot open the key ring of $APP (its check answered: ${answer:-nothing usable}); nothing was switched."
+fi
 
 [[ -z "$previous" ]] || require_space
 # From here on a lost terminal does not stop the job.
