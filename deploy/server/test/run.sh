@@ -107,10 +107,13 @@ for path in /a/../mcp '/a%2Fb/../mcp' '/x/%2e%2e/mcp' '/a%2F..%2Fmcp' //mcp /./h
 # The guard reads the path decoded once, so dots encoded twice are refused as well; a backslash is no separator on Linux; ";x" is part of the name.
 refused "dot segments behind an encoded slash, encoded twice" '/a%252Fb/../mcp'
 refused "dot segments encoded twice" '/%252e%252e/mcp'
-for path in '/a%5C..%5Cmcp' '/a\..\mcp' '/mcp;x'; do
+for path in '/a%5C..%5Cmcp' '/mcp;x'; do
   expect "$(web kcalpha "$path" --path-as-is)" 200 "$path"
   expect "$(cat "$out/body")" "reached $path" "$path reaches the app as sent"
 done
+# Caddy writes a bare backslash as %5C when it forwards it: still no separator.
+expect "$(web kcalpha '/a\..\mcp' --path-as-is)" 200 "a bare backslash"
+expect "$(cat "$out/body")" 'reached /a%5C..%5Cmcp' "a bare backslash reaches the app encoded"
 ! runuser -u caddy -- ls /run/kcalpha >/dev/null 2>&1 || fail "the proxy's user lists the socket folder"
 refused "an absolute request target" /health --request-target "https://kcalpha.local/mcp"
 expect "$(web kcalpha '/a%2Fb/..name' --path-as-is)" 200 "a path with dots inside a name"
