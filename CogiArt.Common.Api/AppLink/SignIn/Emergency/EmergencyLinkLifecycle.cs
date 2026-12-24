@@ -25,8 +25,9 @@ internal static class EmergencyLinkLifecycle
         IsMapped(context) ? await EndSessionsAsync(context, nowUtc) + await InvalidateOpenAsync(context, nowUtc) : 0;
 
     internal static Task<int> EndSessionsAsync(DbContext context, DateTime nowUtc) =>
-        context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc))
-            .Where(session => session.AuthMethod == OwnerAuthMethod.EmergencyLink)
+        // Every row that is not revoked, not only the active ones: after the clock was turned back an ended one would count again.
+        context.Set<OwnerSession>()
+            .Where(session => session.RevokedUtc == null && session.AuthMethod == OwnerAuthMethod.EmergencyLink)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
 
     /// <param name="context">The app's database context</param>

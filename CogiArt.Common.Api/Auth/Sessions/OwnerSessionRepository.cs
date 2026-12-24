@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.Auth.Accounts;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,7 +42,7 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
         var now = session.CreatedUtc;
         if (!session.RecoveryRestricted)
         {
-            await EmergencyLinkLifecycle.EndAllAsync(context, now);
+            await AppLinkLifecycle.OwnerSignedInAsync(context, now);
         }
 
         if (replacedSessionId is { } replaced)

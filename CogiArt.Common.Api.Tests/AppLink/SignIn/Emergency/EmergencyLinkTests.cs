@@ -14,6 +14,7 @@ using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
+using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
@@ -56,14 +57,49 @@ public sealed class EmergencyLinkTests
     }
 
     [Test]
-    public async Task A_connected_app_asks_the_house_nothing_for_the_session_of_a_link()
+    public async Task A_connected_app_uses_the_link_without_the_house_and_asks_it_afterwards()
     {
         await _app.ConnectAsync();
         var cookie = await _app.UseAsync(await _app.CreateAsync());
+        _app.CallsToTheHouse.ShouldBe(0);
 
         (await _app.IsSignedInAsync(cookie)).ShouldBeTrue();
 
-        _app.CallsToTheHouse.ShouldBe(0);
+        _app.CallsToTheHouse.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_clock_turned_back_makes_no_link_and_no_session_valid_again()
+    {
+        var cookie = await _app.UseAsync(await _app.CreateAsync());
+        var open = await _app.CreateAsync();
+        _app.Time.Advance(TimeSpan.FromHours(-1));
+        (await _app.StatusOfAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+        _app.Time.Advance(TimeSpan.FromHours(6));
+        await _app.CommandAsync(terminal: true, EmergencyLinkCommand.RevokeAllVerb);
+
+        _app.Time.Advance(TimeSpan.FromHours(-5));
+
+        (await _app.IsSignedInAsync(cookie)).ShouldBeFalse();
+        (await _app.StatusOfAsync(open)).ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [TestCase(LlmRoutes.DiscoverProviders)]
+    [TestCase(LlmRoutes.Models)]
+    [TestCase(LlmRoutes.ModelSync)]
+    [TestCase("api/llm/providers/example/models/sync")]
+    public async Task The_session_adds_no_AI_models_though_one_after_a_recovery_code_may(string route)
+    {
+        await _app.ConnectAsync();
+        var emergency = await _app.UseAsync(await _app.CreateAsync());
+        var recovered = await _app.OpenAsHouseAsync(restricted: true);
+
+        using var refused = await _app.Host.PostAsync("/" + route, new { }, emergency);
+        using var other = await _app.Host.PostAsync("/" + route, new { }, recovered);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(KcRecoveryRestriction.HeaderName).ShouldBe([KcRecoveryRestriction.HeaderValue]);
+        other.StatusCode.ShouldNotBe(HttpStatusCode.Forbidden);
     }
 
     [Test]

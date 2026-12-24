@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -33,8 +34,9 @@ public static class KcRecoveryRestriction
         builder.WithMetadata(KcRecoveryGateMetadata.Instance).AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (OwnerSessionFeature.Of(http) is { RecoveryRestricted: true }
-                && http.GetEndpoint()?.Metadata.GetMetadata<KcRecoveryAllowedMetadata>() is null)
+            if (OwnerSessionFeature.Of(http) is { RecoveryRestricted: true } session
+                && http.GetEndpoint()?.Metadata.GetMetadata<KcRecoveryAllowedMetadata>() is var allowed
+                && (allowed is null || (!allowed.AlsoEmergencyLink && session.AuthMethod == OwnerAuthMethod.EmergencyLink)))
             {
                 http.Response.Headers[HeaderName] = HeaderValue;
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -47,6 +49,12 @@ public static class KcRecoveryRestriction
     public static TBuilder AllowRecoveryRestrictedSession<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcRecoveryAllowedMetadata.Instance);
+
+    /// <summary>As <see cref="AllowRecoveryRestrictedSession"/>, but the session of an emergency link stays refused.</summary>
+    /// <param name="builder">The route</param>
+    public static TBuilder AllowRecoveryRestrictedSessionExceptEmergencyLink<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(KcRecoveryAllowedMetadata.ExceptEmergencyLink);
 
     /// <param name="endpoints">The app's endpoints (its endpoint data sources)</param>
     /// <param name="ownerScheme">The owner's session scheme (<see cref="KcAuthOptions.SchemeName"/>); an endpoint pinned only to other schemes

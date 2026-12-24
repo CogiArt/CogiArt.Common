@@ -39,7 +39,8 @@ public sealed class EmergencyLinkRepository<TContext>(TContext context) : IEmerg
         }
 
         var used = await Links
-            .Where(link => link.ValueHash == valueHash && link.UsedUtc == null && link.InvalidatedUtc == null && link.ExpiresUtc > now)
+            .Where(link => link.ValueHash == valueHash && link.UsedUtc == null && link.InvalidatedUtc == null
+                && link.CreatedUtc <= now && link.ExpiresUtc > now)
             .ExecuteUpdateAsync(
                 set => set.SetProperty(link => link.UsedUtc, now).SetProperty(link => link.SessionId, session.Id), CancellationToken.None);
         if (used != 1)

@@ -44,7 +44,9 @@ public sealed class LibrarySignInSessions(
 
     public bool AcceptsRestricted => true;
 
-    public async Task<bool> HasSessionAsync(HttpContext http) => await OwnerCookieSession.ReadAsync(http) is not null;
+    // The session of an emergency link does not count: the sign-in at the house takes its place.
+    public async Task<bool> HasSessionAsync(HttpContext http) =>
+        await OwnerCookieSession.ReadAsync(http) is { AuthMethod: not OwnerAuthMethod.EmergencyLink };
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
@@ -70,7 +72,8 @@ public sealed class LibrarySignInSessions(
             DeviceBrowser = device.Browser,
             CreatedIp = device.Ip,
         };
-        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, null) ? token.PlainToken : null;
+        var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
+        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

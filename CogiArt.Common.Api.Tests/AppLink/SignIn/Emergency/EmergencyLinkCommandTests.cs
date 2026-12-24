@@ -158,6 +158,32 @@ public sealed class EmergencyLinkCommandTests
     }
 
     [Test]
+    public async Task A_folder_another_account_may_write_to_gets_no_page()
+    {
+        await using var app = await EmergencyLinkTestApp.StartAsync(file: _file);
+        var folder = Directory.CreateDirectory(_folder);
+        if (OperatingSystem.IsWindows())
+        {
+            var security = folder.GetAccessControl();
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.CreateFiles, AccessControlType.Allow));
+            folder.SetAccessControl(security);
+        }
+        else
+        {
+            folder.UnixFileMode |= UnixFileMode.OtherWrite;
+        }
+
+        var (exitCode, output, error) = await app.CommandAsync(terminal: false, EmergencyLinkCommand.FileSwitch);
+
+        exitCode.ShouldBe(EmergencyLinkCommand.NotPossibleExitCode);
+        output.ShouldBeEmpty();
+        error.ShouldContain("folder");
+        File.Exists(_file).ShouldBeFalse();
+        (await app.LinksAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task The_page_goes_after_the_lifetime_of_the_link_and_at_the_next_start()
     {
         await using (var app = await EmergencyLinkTestApp.StartAsync(file: _file))

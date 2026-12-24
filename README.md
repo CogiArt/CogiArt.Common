@@ -2176,10 +2176,12 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
 **Emergency link (`--emergency-link`).** For an app whose owner signs in at the house, when the house does not let the owner in. Root
 runs `dotnet MyApp.dll --emergency-link` (part of `KcOwnerCommandLine`); the link is written to a terminal only, works once within ten
 minutes and opens `<AppLink.ReturnOrigin>/from-house#once=…`. The session lasts four hours, is restricted like one after a recovery
-code, never becomes fresh, says yes to no other app and never asks the house. A normal sign-in ends it, as do a sign-out everywhere, a
-reset and `--emergency-link revoke-all`. A revocation of the link to the house that this app has already noted is applied before the use.
+code, never becomes fresh, says yes to no other app and may not search for, add or sync AI models. The use of the link asks the house nothing;
+afterwards the session asks it like any other. While the house does not answer, the session goes on. When the house answers "signed out
+everywhere" (after the link was made) or "the link to this app was revoked", the session ends, also when the app learns of the
+revocation only after the use; a new link helps then. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
 In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
-only its path. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+only its path; it refuses (4) a folder another account may write to. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
 api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.

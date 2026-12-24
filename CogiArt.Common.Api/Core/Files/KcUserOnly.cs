@@ -10,6 +10,9 @@ internal static class KcUserOnly
 {
     private const int WriteBufferBytes = 4096;
 
+    private const FileSystemRights WritingRights = FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories | FileSystemRights.Delete
+        | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+
     /// <param name="path">The file; it must not exist yet</param>
     internal static FileStream CreateFile(string path)
     {
@@ -31,6 +34,34 @@ internal static class KcUserOnly
         return new FileInfo(path).Create(
             FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, WriteBufferBytes, FileOptions.None, security);
     }
+
+    /// <param name="path">An existing folder</param>
+    /// <returns>True when it is no link and only the current account (on Windows also the system and the administrators) may write to it</returns>
+    internal static bool OnlyThisAccountWrites(string path)
+    {
+        var folder = new DirectoryInfo(path);
+        if (!folder.Exists || folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return (folder.UnixFileMode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0;
+        }
+
+        var security = folder.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        return IsTrusted(security.GetOwner(typeof(SecurityIdentifier)))
+            && security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+                .All(rule => rule.AccessControlType == AccessControlType.Deny || rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly)
+                    || (rule.FileSystemRights & WritingRights) == 0 || IsTrusted(rule.IdentityReference));
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool IsTrusted(IdentityReference? account) =>
+        account is SecurityIdentifier sid
+        && (sid == WindowsIdentity.GetCurrent().User || sid.IsWellKnown(WellKnownSidType.LocalSystemSid)
+            || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid));
 
     /// <param name="path">The folder; an existing one is left as it is</param>
     internal static void CreateFolder(string path)

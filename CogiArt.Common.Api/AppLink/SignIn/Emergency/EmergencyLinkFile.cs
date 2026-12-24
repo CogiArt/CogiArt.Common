@@ -22,11 +22,19 @@ public sealed class EmergencyLinkFile(IOptions<CogiArtCommonOptions> options, Ti
     /// <summary>The full path; null when the app has none or runs in the server mode.</summary>
     public string? FullPath => options.Value is { Hosting.IsServer: false, AppLink.EmergencyLinkFile: { Length: > 0 } path } ? Path.GetFullPath(path) : null;
 
+    /// <summary>Creates the folder for this account alone when it is missing.</summary>
+    /// <returns>False when another account may write to the folder, which could then put its own page in place of this one</returns>
+    internal bool HasOwnFolder()
+    {
+        var folder = Path.GetDirectoryName(FullPath!)!;
+        KcUserOnly.CreateFolder(folder);
+        return KcUserOnly.OnlyThisAccountWrites(folder);
+    }
+
     /// <param name="address">The whole address of the link</param>
     internal async Task WriteAsync(string address)
     {
         var path = FullPath!;
-        KcUserOnly.CreateFolder(Path.GetDirectoryName(path)!);
         File.Delete(path);
         await using var writer = new StreamWriter(KcUserOnly.CreateFile(path));
         await writer.WriteAsync(string.Format(System.Globalization.CultureInfo.InvariantCulture, PageFormat, HtmlEncoder.Default.Encode(address)));

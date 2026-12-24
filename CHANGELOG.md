@@ -16,7 +16,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). Optional
   setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
   `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` that uses the link
-  is not in the library yet. See the README, "Emergency link".
+  is not in the library yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address

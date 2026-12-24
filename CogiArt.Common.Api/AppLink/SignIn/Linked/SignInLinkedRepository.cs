@@ -69,10 +69,10 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
         await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
         await EmergencyLinkLifecycle.LockOwnerAsync(context);
         // The session of an emergency link counts from the link on: the signal may be older than the session and newer than the link.
-        await context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc))
-            .Where(session => session.CreatedUtc <= createdUntilUtc
+        await context.Set<OwnerSession>()
+            .Where(session => session.RevokedUtc == null && (session.CreatedUtc <= createdUntilUtc
                 || (session.AuthMethod == OwnerAuthMethod.EmergencyLink
-                    && context.Set<EmergencyLink>().Any(link => link.SessionId == session.Id && link.CreatedUtc <= createdUntilUtc)))
+                    && context.Set<EmergencyLink>().Any(link => link.SessionId == session.Id && link.CreatedUtc <= createdUntilUtc))))
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
         await EmergencyLinkLifecycle.InvalidateOpenAsync(context, nowUtc, createdUntilUtc);
         await transaction.CommitAsync(CancellationToken.None);

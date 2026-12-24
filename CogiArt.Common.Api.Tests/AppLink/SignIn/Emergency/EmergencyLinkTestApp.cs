@@ -9,10 +9,13 @@ using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Tests.Auth;
@@ -103,6 +106,7 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
             map: web =>
             {
                 web.MapCogiArtCommonSignInLinked((_, _) => { });
+                web.MapCogiArtCommonLlm((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
                 web.MapPost(HouseSignInPath, SignedInAtHouseAsync);
             });
         if (atHouse)

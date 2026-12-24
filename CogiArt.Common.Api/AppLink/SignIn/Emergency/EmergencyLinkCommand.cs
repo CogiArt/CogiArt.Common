@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Maintenance;
-using CogiArt.Common.Api.McpClient;
+using CogiArt.Common.Api.Core;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Emergency;
@@ -46,7 +46,7 @@ internal static class EmergencyLinkCommand
             if (!await links.IsReadyAsync(CancellationToken.None))
             {
                 await error.WriteLineAsync("The database is of a version that knew no emergency links. Nothing was changed.");
-                return KcAppConnectionCommandLine.RepeatAfterStartExitCode;
+                return KcCommandExitCodes.RepeatAfterStart;
             }
 
             return verb == RevokeAllVerb
@@ -88,6 +88,12 @@ internal static class EmergencyLinkCommand
         if (await creation.RefusalAsync() is { } refusal)
         {
             await error.WriteLineAsync($"{refusal} Nothing was created.");
+            return NotPossibleExitCode;
+        }
+
+        if (toFile && !file.HasOwnFolder())
+        {
+            await error.WriteLineAsync("Another account may write to the folder of the page (AppLink:EmergencyLinkFile); name a folder of this account. Nothing was created.");
             return NotPossibleExitCode;
         }
 
