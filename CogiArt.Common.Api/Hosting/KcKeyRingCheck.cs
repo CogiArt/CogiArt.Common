@@ -86,13 +86,21 @@ public static class KcKeyRingCheck
     /// <summary>
     /// The key ring part that needs a usable ring: <see cref="ReadStoredKeys"/> and, only when that found no problem,
     /// <see cref="ProbeProblems"/>. Run it only when <see cref="FindProblems"/> found none, so a key is never written unprotected.
+    /// With automatic key generation off (a check that must write nothing) and only expired keys in the ring, the read is the whole
+    /// answer: the probe would need a new key, which a start of the app creates.
     /// </summary>
     /// <param name="services">The app's services (Data Protection provider, key management options, decryptor dependencies)</param>
     /// <param name="now">The current time; decides which keys have expired</param>
     public static IReadOnlyList<string> RoundTripProblems(IServiceProvider services, DateTimeOffset now)
     {
         var stored = ReadStoredKeys(services, now);
-        return stored.Problems.Count > 0 ? stored.Problems : ProbeProblems(services, now);
+        if (stored.Problems.Count > 0
+            || (stored.OnlyExpiredKeys && !services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys))
+        {
+            return stored.Problems;
+        }
+
+        return ProbeProblems(services, now);
     }
 
     /// <summary>
@@ -117,13 +125,14 @@ public static class KcKeyRingCheck
             }
 
             var unreadable = expired.Count(key => !IsReadable(key, services));
+            var onlyExpired = keys.Count > 0 && expired.Count == keys.Count;
             return keys.Count > 0 && unreadable == keys.Count
-                ? new KcStoredKeyRead([RoundTripProblem], unreadable)
-                : new KcStoredKeyRead([], unreadable);
+                ? new KcStoredKeyRead([RoundTripProblem], unreadable, onlyExpired)
+                : new KcStoredKeyRead([], unreadable, onlyExpired);
         }
         catch (Exception exception) when (IsKeyRingFailure(exception))
         {
-            return new KcStoredKeyRead([RoundTripProblem], 0);
+            return new KcStoredKeyRead([RoundTripProblem], 0, OnlyExpiredKeys: false);
         }
     }
 
