@@ -17,9 +17,9 @@ import { expireDemoHouseRequest } from './demo-house-clock';
       <section class="card">
         <div class="card-body">
           <h3 class="container-header">House (stand-in)</h3>
+          <p role="status">{{ answer() }}</p>
           @if (way.shown(); as shown) {
             <p id="demo-house-question">An app asks to sign in ({{ shown.kind }}).</p>
-            <p role="status">{{ answer() }}</p>
             @if (way.mayAllow()) {
               <button type="button" class="btn btn-primary" id="demo-house-allow" (click)="allow()">Allow</button>
             } @else {

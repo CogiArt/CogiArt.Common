@@ -37,6 +37,8 @@ import { McpClientCredentialEdit } from '../connections/mcp-client-credential-ed
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
+import { KC_HOUSE_START_AGAIN_KEY } from '../../house-return/kc-house-failure.helper';
+import { MCP_CLIENT_WRITE_OK } from '../shared/mcp-client-write-failure.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 
 @Component({
@@ -110,6 +112,11 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
   protected cancelProof(): void {
     this.repeat.set(null);
     this.result.set(null);
+  }
+
+  protected lapse(): void {
+    this.repeat.set(null);
+    this.result.set({ ...MCP_CLIENT_WRITE_OK, errorKey: KC_HOUSE_START_AGAIN_KEY });
   }
 
   protected readEntry(): void {

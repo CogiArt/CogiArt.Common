@@ -4,13 +4,15 @@
  * The house's side of a sign-in that another app asks for. It holds the one request that is shown, asks the house's server about it
  * and takes the answer back the way the question came: a request from the address goes back into an address, never to the shell, and
  * the other way round. In the browser nothing replaces an unanswered request. A request handed over by the client shell is replaced
- * only by a newer one of the same asking origin, and only while it is not held (handOver). A request expires 5 minutes after it was taken, unless done or refused answered it before; the server's own times decide in any case. An answer belongs
- * A request of the client shell is answered through the function it was handed over with: with the release or with null for
- * refused, once, also when a newer one replaces it or it expires. A session from a recovery or emergency code cannot allow a
- * proof, only refuse it: mayAllow says so, from the session state or after the house forbade the yes; the page then shows no
- * button to allow and the text of KC_HOUSE_MAY_NOT_ALLOW_KEY. An answer belongs to its request: the promise of a replaced or expired one rejects, and leave takes the very object that approve or approveFresh
- * gave. A failed call rejects with the HttpErrorResponse as it came, status and headers included, so the page tells a cancelled
- * proof, a 401 and a network failure apart. Request and release are never stored or logged and are part of no error text.
+ * only by a newer one of the same asking origin, and only while it is not held (handOver); it is answered through the function it
+ * was handed over with: with the release or with null for refused, once, also when a newer one replaces it or it expires.
+ * A request expires 5 minutes after it was taken, unless done or refused answered it before; the server's own times decide in any
+ * case. An answer belongs to its request: the promise of a replaced or expired one rejects, and leave takes the very object that
+ * approve or approveFresh gave; after a final answer it was left with, no request is shown any more. A session from a recovery or
+ * emergency code cannot allow a proof, only refuse it: mayAllow says so, from the session state or after the house forbade the
+ * yes; the page then shows no button to allow and the text of KC_HOUSE_MAY_NOT_ALLOW_KEY. A failed call rejects with the
+ * HttpErrorResponse as it came, status and headers included, so the page tells a cancelled proof, a 401 and a network failure
+ * apart. Request and release are never stored or logged and are part of no error text.
  * @param shown - The one request, or null; a new object for every new request
  * @param held - The shown request is in use; ends with the answer (done, refused, paused, or that of refuse) or with expiry
  * @param expired - The last request ran out; false again with a new one
@@ -132,6 +134,7 @@ export class KcHouseWayService {
     if (!('way' in shown.ask)) {
       if (answer === 'refused' || answer.status === 'refused' || answer.status === 'paused') this.toShell(shown, null);
       else if (answer.status === 'done' && isKcHouseRelease(answer.release)) this.toShell(shown, answer.release);
+      this.forgetAnswered(answer);
       return;
     }
     const attemptId = kcHouseRequestOf(shown.ask.request)?.attemptId ?? '';
@@ -140,7 +143,15 @@ export class KcHouseWayService {
     else if (answer.status === 'done' && isKcHouseRelease(answer.release)) {
       back = kcHouseWayBack(answer.returnAddress, attemptId, answer.restricted ? `${answer.release}.restricted` : answer.release);
     }
+    this.forgetAnswered(answer);
     if (back !== null) this.view?.location.replace(back);
+  }
+
+  private forgetAnswered(answer: KcHouseAnswer | 'refused'): void {
+    if (answer !== 'refused' && !FINAL.has(answer.status)) return;
+    this.withdraw();
+    this.refusal = null;
+    this.done = null;
   }
 
   /** A request the client shell hands over, with the origin the shell reports; false when it may not take the place of the shown one. */
