@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
+using CogiArt.Common.Api.Core.Endpoints;
 using CogiArt.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -21,7 +21,6 @@ public static class KcInstanceProofEndpoints
 
     private const int NonceHexDigits = 64;
 
-    private static readonly string[] ProxyHeaders = ["X-Forwarded-For", "Forwarded", "X-Real-IP"];
 
     /// <summary>
     /// Maps the ping and hands this start's secret to <see cref="KcInstanceSecretPublisher"/>, which writes it into the data folder once
@@ -43,7 +42,7 @@ public static class KcInstanceProofEndpoints
 
         routes.MapGet(PingRoute, (HttpContext context, string? nonce) =>
         {
-            if (isServer || !FromThisComputer(context))
+            if (isServer || !KcThisComputerRequest.Is(context))
             {
                 return Results.NotFound();
             }
@@ -59,8 +58,4 @@ public static class KcInstanceProofEndpoints
         }).AllowAnonymous();
         return routes;
     }
-
-    private static bool FromThisComputer(HttpContext context) =>
-        context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote)
-        && !ProxyHeaders.Any(context.Request.Headers.ContainsKey);
 }

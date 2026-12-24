@@ -18,6 +18,10 @@ public static class AppLinkHostRule
     private static readonly string[] LocalSuffixes =
         [".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa", ".localdomain", ".fritz.box"];
 
+    /// <summary>A web address that names this computer itself: localhost or a loopback address.</summary>
+    internal static bool IsThisMachine(string? baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && WebScheme.Is(uri) && LocalMachineHostRule.IsThisMachine(uri.DnsSafeHost);
+
     /// <returns>True also for an address that cannot be read</returns>
     public static bool IsLocalToItsMachine(string? baseUrl)
     {

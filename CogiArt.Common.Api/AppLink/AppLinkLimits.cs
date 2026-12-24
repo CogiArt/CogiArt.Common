@@ -31,4 +31,7 @@ public static class AppLinkLimits
     public static readonly TimeSpan RevokedRetention = TimeSpan.FromDays(365);
     public static readonly TimeSpan DefaultCheckInterval = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan MinimumCheckInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>A file of the same-machine proof older than this was left behind by a crash.</summary>
+    public static readonly TimeSpan SameMachineLeftoverAge = TimeSpan.FromMinutes(5);
 }

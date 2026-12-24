@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- A model service on loopback (127.0.0.1, ::1, localhost) of the source is shared with a linked app that proves to run on the same
+  computer: it writes a file into the user profile (`CogiArt/same-machine`) and the source answers with an HMAC of it. Both sides
+  need this version. It works only when the link was made over a loopback source address, both apps run under the same user account
+  and neither runs in the server mode. LAN addresses stay at the source as before.
 - While providers come from a linked app, the providers card lists the shared ones and those in use; the others stand, without a
   warning, in a closed part "A provider of this app only".
 - `deploy/server`: shared server scripts (setup, release install with rollback, backup, restore) driven by one `deploy/app.conf` per app; see `deploy/server/README.md`.

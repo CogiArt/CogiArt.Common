@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
 using CogiArt.Common.Api.AppLink.Wire;
@@ -53,7 +54,8 @@ public sealed class AppLinkLinkedService(
     AppLinkProfileCache profiles,
     AppLinkSharedAdopter adopter,
     LlmEndpointPolicy endpointPolicy,
-    LlmProviderRest rest)
+    LlmProviderRest rest,
+    AppLinkSameMachineFolder sameMachine)
 {
     private const int DisconnectAttempts = 3;
 
@@ -157,7 +159,7 @@ public sealed class AppLinkLinkedService(
             return new AppLinkPreviewResult(AppLinkOutcome.NotConnected, null);
         }
 
-        var (answer, outcome) = await AskAsync(source, contentTag: null, cancellationToken);
+        var (answer, outcome, onSameMachine) = await AskAsync(source, contentTag: null, cancellationToken);
         if (answer?.Content is null)
         {
             return new AppLinkPreviewResult(outcome, null);
@@ -167,7 +169,8 @@ public sealed class AppLinkLinkedService(
         var local = await store.LoadAsync(tracked: false, cancellationToken);
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
         var noted = ReadNotes(source.Notes);
-        var plan = planner.Plan(local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault);
+        var plan = planner.Plan(
+            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -183,7 +186,7 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.NotConnected;
         }
 
-        var (answer, outcome) = await AskAsync(source, contentTag: null, cancellationToken);
+        var (answer, outcome, onSameMachine) = await AskAsync(source, contentTag: null, cancellationToken);
         if (answer?.Content is null)
         {
             return outcome;
@@ -195,7 +198,7 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        var stored = await StoreCopyAsync(source, answer, previewedTag, cancellationToken);
+        var stored = await StoreCopyAsync(source, answer, onSameMachine, previewedTag, cancellationToken);
         if (stored == AppLinkOutcome.Done)
         {
             await CheckSharedAsync(cancellationToken);
@@ -408,7 +411,7 @@ public sealed class AppLinkLinkedService(
     private async Task<bool> CheckAsync(AppLinkSource source, CancellationToken cancellationToken)
     {
         var active = source.State == AppLinkLinkState.Active;
-        var (answer, outcome) = await AskAsync(source, active ? source.ContentTag : null, cancellationToken);
+        var (answer, outcome, onSameMachine) = await AskAsync(source, active ? source.ContentTag : null, cancellationToken);
         if (answer is null)
         {
             return outcome != AppLinkOutcome.SourceUnreachable;
@@ -419,7 +422,7 @@ public sealed class AppLinkLinkedService(
             using var sync = syncGate.TryEnter();
             if (sync is not null)
             {
-                await StoreCopyAsync(source, answer, previewedTag: null, cancellationToken);
+                await StoreCopyAsync(source, answer, onSameMachine, previewedTag: null, cancellationToken);
                 return true;
             }
         }
@@ -466,7 +469,7 @@ public sealed class AppLinkLinkedService(
     /// One fetch with its bookkeeping: a problem is recorded and stored at once, a sealed revocation wipes the shared keys. An answer is
     /// returned only for content or unchanged, with the check recorded on the tracked row but not yet stored.
     /// </summary>
-    private async Task<(AppLinkSectionAnswer? Answer, AppLinkOutcome Outcome)> AskAsync(
+    private async Task<(AppLinkSectionAnswer? Answer, AppLinkOutcome Outcome, bool SameMachine)> AskAsync(
         AppLinkSource source, string? contentTag, CancellationToken cancellationToken)
     {
         source.LastCheckUtc = Now();
@@ -474,8 +477,7 @@ public sealed class AppLinkLinkedService(
         var linkKey = protector.Unprotect(source.ProtectedLinkKey);
         var result = token is null || linkKey is null
             ? new AppLinkFetchResult(null, AppLinkProblem.ReconnectNeeded)
-            : await client.FetchAsync(
-                source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey, contentTag, cancellationToken);
+            : await FetchAsync(source, System.Text.Encoding.UTF8.GetString(token), linkKey, contentTag, cancellationToken);
         if (result.Answer is null)
         {
             source.Problem = result.Problem;
@@ -483,12 +485,12 @@ public sealed class AppLinkLinkedService(
             logger.LogWarning("The check of the source failed ({Problem}); the copy is kept", result.Problem);
             return (null, result.Problem == AppLinkProblem.Unreachable
                 ? AppLinkOutcome.SourceUnreachable
-                : AppLinkOutcome.SourceAnswerNotValid);
+                : AppLinkOutcome.SourceAnswerNotValid, false);
         }
 
         if (result.Answer.State == AppLinkAnswerStates.Revoked)
         {
-            return (null, await RevokeAsync(source, cancellationToken));
+            return (null, await RevokeAsync(source, cancellationToken), false);
         }
 
         source.Problem = AppLinkProblem.None;
@@ -497,7 +499,18 @@ public sealed class AppLinkLinkedService(
             source.LastSuccessUtc = source.LastCheckUtc;
         }
 
-        return (result.Answer, AppLinkOutcome.Done);
+        return (result.Answer, AppLinkOutcome.Done, result.SameMachine);
+    }
+
+    private async Task<AppLinkFetchResult> FetchAsync(
+        AppLinkSource source, string token, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
+    {
+        using var challenge = AppLinkSameMachineRule.MayAsk(options.Value.Hosting.IsServer, source.SourceAddress)
+            ? sameMachine.Create(options.Value.AppLink.AppName)
+            : null;
+        var result = await client.FetchAsync(
+            source.SourceAddress, token, source.LinkId, linkKey, contentTag, challenge?.Id, cancellationToken);
+        return result with { SameMachine = challenge?.Accepts(source.LinkId, result.Answer?.SameMachineProof) ?? false };
     }
 
     private async Task<AppLinkOutcome> RevokeAsync(AppLinkSource source, CancellationToken cancellationToken)
@@ -540,7 +553,8 @@ public sealed class AppLinkLinkedService(
     /// refuses the whole copy: "use these" is then outdated, a check tries again the next time.
     /// </summary>
     private async Task<AppLinkOutcome> StoreCopyAsync(
-        AppLinkSource source, AppLinkSectionAnswer answer, string? previewedTag, CancellationToken cancellationToken)
+        AppLinkSource source, AppLinkSectionAnswer answer, bool onSameMachine, string? previewedTag,
+        CancellationToken cancellationToken)
     {
         var confirmedByOwner = previewedTag is not null;
         try
@@ -557,12 +571,16 @@ public sealed class AppLinkLinkedService(
             var before = local.Providers
                 .Where(provider => provider.IsShared || !string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })
                 .ToDictionary(provider => provider.ProviderId, provider => provider.BaseUrl, StringComparer.OrdinalIgnoreCase);
-            var plan = planner.Plan(local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault);
+            var plan = planner.Plan(
+                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
             source.State = AppLinkLinkState.Active;
             source.LastSuccessUtc = source.LastCheckUtc;
-            source.ContentTag = answer.ContentTag;
+            // Without the tag the next check gets the content again, so a refused address of this computer is taken up once proven.
+            var refusedHere = !onSameMachine
+                && answer.Content!.Providers.Any(provider => AppLinkHostRule.IsThisMachine(provider.BaseUrl));
+            source.ContentTag = refusedHere ? null : answer.ContentTag;
             source.Notes = JsonSerializer.Serialize(plan.Notes, AppLinkJson.Options);
             // One transaction: a moved address is never stored without the note that the provider rests.
             await using var transaction = await store.BeginTransactionAsync(cancellationToken);

@@ -69,11 +69,18 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <param name="linkId">The link</param>
     /// <param name="linkKey">The link key</param>
     /// <param name="contentTag">The tag of the content held, so an unchanged source sends none</param>
+    /// <param name="sameMachineId">The file written for this fetch, when the source may run on this computer</param>
+    /// <param name="cancellationToken">Cancels</param>
     public async Task<AppLinkFetchResult> FetchAsync(
-        string address, string token, Guid linkId, byte[] linkKey, string? contentTag, CancellationToken cancellationToken)
+        string address, string token, Guid linkId, byte[] linkKey, string? contentTag, string? sameMachineId,
+        CancellationToken cancellationToken)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
         using var request = SectionRequest(address, AppLinkRoutes.AiProvidersSection, token, requestNumber, contentTag);
+        if (sameMachineId is not null)
+        {
+            request.Headers.Add(AppLinkRoutes.SameMachineHeader, sameMachineId);
+        }
         var (body, problem) = await SendAsync(request, cancellationToken);
         if (body is null)
         {

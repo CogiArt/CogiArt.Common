@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using System.Buffers.Text;
 using System.Text.Json;
@@ -27,6 +28,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="time">The clock</param>
 /// <param name="logger">Receives link ids and states, never a secret</param>
 /// <param name="librarySections">The shared settings of the library's own areas</param>
+/// <param name="sameMachine">Where a linked app on this computer leaves its proof</param>
 /// <param name="profile">The app's profile; null when it shares none</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
@@ -38,6 +40,7 @@ public sealed class AppLinkSourceService(
     TimeProvider time,
     ILogger<AppLinkSourceService> logger,
     IEnumerable<IAppLinkSectionSource> librarySections,
+    AppLinkSameMachineFolder sameMachine,
     ISharedProfileReader? profile = null)
 {
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
@@ -157,10 +160,10 @@ public sealed class AppLinkSourceService(
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
     public Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
-        Guid linkId, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken) =>
+        Guid linkId, byte[] requestNumber, string? contentTag, string? sameMachineId, CancellationToken cancellationToken) =>
         AnswerAsync(
             linkId, AppLinkProtocol.AiProvidersSection, requestNumber,
-            linkKey => ContentAnswerAsync(linkKey, contentTag, cancellationToken),
+            linkKey => ContentAnswerAsync(linkId, linkKey, contentTag, sameMachineId, cancellationToken),
             new AppLinkSectionAnswer { State = AppLinkAnswerStates.Revoked },
             allowed => AppLinkSections.Allows(allowed, AppLinkProtocol.AiProvidersSection)
                 ? null
@@ -294,15 +297,22 @@ public sealed class AppLinkSourceService(
             "The app of link {LinkId} cannot be told of a revocation: the link key cannot be opened. Change the provider keys it received",
             linkId);
 
-    private async Task<AppLinkSectionAnswer> ContentAnswerAsync(byte[] linkKey, string? heldTag, CancellationToken cancellationToken)
+    private async Task<AppLinkSectionAnswer> ContentAnswerAsync(
+        Guid linkId, byte[] linkKey, string? heldTag, string? sameMachineId, CancellationToken cancellationToken)
     {
+        var proof = sameMachineId is not null && sameMachine.Read(sameMachineId) is { } secret
+            ? AppLinkSameMachineProof.Of(secret, linkId, sameMachineId)
+            : null;
         var content = AppLinkTravelRule.Select(
-            await reader.ReadAsync(cancellationToken), options.Value.Llm.AllowKeyOverPlainHttp);
+            await reader.ReadAsync(cancellationToken), options.Value.Llm.AllowKeyOverPlainHttp, includeThisMachine: proof is not null);
         var tag = Base64Url.EncodeToString(
             AppLinkCrypto.ContentTag(linkKey, JsonSerializer.SerializeToUtf8Bytes(content, AppLinkJson.Options)));
         return string.Equals(tag, heldTag, StringComparison.Ordinal)
             ? new AppLinkSectionAnswer { State = AppLinkAnswerStates.Unchanged, ContentTag = tag }
-            : new AppLinkSectionAnswer { State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content };
+            : new AppLinkSectionAnswer
+            {
+                State = AppLinkAnswerStates.Content, ContentTag = tag, Content = content, SameMachineProof = proof,
+            };
     }
 
     private static async Task<AppLinkSharedAnswer> SharedAnswerAsync(

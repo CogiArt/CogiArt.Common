@@ -17,7 +17,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// so task choices survive. Nothing is deleted: what the source no longer shares is switched off and loses its key. Every address is
 /// checked again here; a key stored here is only replaced by a usable entry of the source. A provider this app uses as its own is
 /// only taken over when the owner confirms; a check that runs by itself names it and leaves it. What could not be created here
-/// by hand is not taken over either. The default model follows the source, except that a local default is never replaced by one that
+/// by hand is not taken over either. An address of this computer is taken over only from a source proven to run on it. An address of this computer is taken over only from a source proven to run on it. The default model follows the source, except that a local default is never replaced by one that
 /// is not local without the owner's word.
 /// </summary>
 /// <param name="protector">The app's protector of provider keys</param>
@@ -28,10 +28,11 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
     /// <param name="local">The app's rows; changed in place</param>
     /// <param name="content">The source's content</param>
     /// <param name="confirmedByOwner">True only for the preview and "use these"</param>
+    /// <param name="sameMachine">True when the source proved that it runs on this computer</param>
     /// <param name="declinedDefault">The offered default the owner declined, carried over from the last copy</param>
     public AppLinkPlan Plan(
         AppLinkLocalSettings local, AppLinkAiContent content, bool confirmedByOwner, string? declinedDefault = null,
-        string? ownDefaultBefore = null)
+        string? ownDefaultBefore = null, bool sameMachine = false)
     {
         var ownDefault = OwnDefaultName(local, ownDefaultBefore);
         var plan = new AppLinkPlan();
@@ -43,7 +44,7 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         {
             if (incomingIds.Add(incoming.ProviderId))
             {
-                PlanProvider(plan, local, incoming, confirmedByOwner);
+                PlanProvider(plan, local, incoming, confirmedByOwner, sameMachine);
             }
         }
 
@@ -66,7 +67,8 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
         return plan;
     }
 
-    private void PlanProvider(AppLinkPlan plan, AppLinkLocalSettings local, SharedAiProvider incoming, bool confirmedByOwner)
+    private void PlanProvider(
+        AppLinkPlan plan, AppLinkLocalSettings local, SharedAiProvider incoming, bool confirmedByOwner, bool sameMachine)
     {
         var existing = local.Providers.FirstOrDefault(provider =>
             string.Equals(provider.ProviderId, incoming.ProviderId, StringComparison.OrdinalIgnoreCase));
@@ -85,7 +87,9 @@ public sealed class AppLinkPlanner(ISecretProtector protector, LlmEndpointPolicy
             return;
         }
 
-        var address = AppLinkHostRule.IsLocalToItsMachine(incoming.BaseUrl)
+        var meansElsewhere = AppLinkHostRule.IsLocalToItsMachine(incoming.BaseUrl)
+            && !(sameMachine && AppLinkHostRule.IsThisMachine(incoming.BaseUrl));
+        var address = meansElsewhere
             ? null
             : endpointPolicy.NormalizeBaseUrl(incoming.BaseUrl, incoming.RequiresApiKey, hasKey);
         if (address is { Length: > LlmFieldLimits.UrlLength })

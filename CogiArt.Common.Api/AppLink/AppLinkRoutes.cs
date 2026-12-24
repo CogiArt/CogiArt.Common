@@ -34,4 +34,5 @@ public static class AppLinkRoutes
 
     public const string RequestNumberHeader = "X-Kc-Link-Request";
     public const string ContentTagHeader = "X-Kc-Link-Tag";
+    public const string SameMachineHeader = "X-Kc-Link-Same-Machine";
 }

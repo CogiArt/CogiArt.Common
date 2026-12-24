@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SameMachine;
+using CogiArt.Common.Api.Core.Endpoints;
 using System.Buffers.Text;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -206,9 +208,15 @@ public static class AppLinkSourceEndpoints
     }
 
     private static Task<IResult> FetchAsync(
-        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
-        SectionAsync(
-            context, json, (linkId, number, tag) => service.FetchAiProvidersAsync(linkId, number, tag, cancellationToken));
+        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, IOptions<CogiArtCommonOptions> options,
+        CancellationToken cancellationToken)
+    {
+        var asked = context.Request.Headers[AppLinkRoutes.SameMachineHeader].ToString();
+        var sameMachineId = asked.Length > 0 && AppLinkSameMachineRule.MayAnswer(options.Value.Hosting.IsServer, context) ? asked : null;
+        return SectionAsync(
+            context, json,
+            (linkId, number, tag) => service.FetchAiProvidersAsync(linkId, number, tag, sameMachineId, cancellationToken));
+    }
 
     private static async Task<IResult> SectionAsync(
         HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSealedResponse?>> fetch)

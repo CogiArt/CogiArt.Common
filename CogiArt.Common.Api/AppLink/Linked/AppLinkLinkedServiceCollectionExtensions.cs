@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.AppLink.Sections;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ internal static class AppLinkLinkedServiceCollectionExtensions
     internal static IServiceCollection AddCogiArtCommonAppLinkLinked<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
+        services.TryAddSingleton(_ => AppLinkSameMachineFolder.OfTheUser());
         services.AddAppLinkHttpClient();
         services.TryAddSingleton<AppLinkSecretProtector>();
         services.TryAddSingleton<AppLinkGate>();

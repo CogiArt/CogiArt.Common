@@ -1,9 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
+using CogiArt.Common.Api.Core.Files;
 
 namespace CogiArt.Common.Api.Hosting;
 
@@ -18,7 +17,6 @@ internal sealed class KcInstanceSecret(string dataFolder)
     internal const string FileName = "instance-secret";
 
     private const int SecretBytes = 32;
-    private const int WriteBufferBytes = 4096;
     private const string TemporarySuffix = ".tmp";
 
     private readonly byte[] _secret = RandomNumberGenerator.GetBytes(SecretBytes);
@@ -30,7 +28,7 @@ internal sealed class KcInstanceSecret(string dataFolder)
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + TemporarySuffix;
         File.Delete(temporary);
-        using (var stream = CreateUserOnly(temporary))
+        using (var stream = KcUserOnly.CreateFile(temporary))
         {
             stream.Write(Encoding.ASCII.GetBytes(Convert.ToHexStringLower(_secret)));
         }
@@ -40,25 +38,4 @@ internal sealed class KcInstanceSecret(string dataFolder)
 
     /// <returns>The lower-case hex HMAC-SHA256 of the nonce under the secret</returns>
     internal string Prove(byte[] nonce) => Convert.ToHexStringLower(HMACSHA256.HashData(_secret, nonce));
-
-    private static FileStream CreateUserOnly(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return new FileStream(path, new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew,
-                Access = FileAccess.Write,
-                Share = FileShare.None,
-                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            });
-        }
-
-        var security = new FileSecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, AccessControlType.Allow));
-        return new FileInfo(path).Create(
-            FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, WriteBufferBytes, FileOptions.None, security);
-    }
 }
