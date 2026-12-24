@@ -78,7 +78,7 @@
   "app-link.source.default-not-usable": "Il modello predefinito di {{source}} («{{name}}») non è utilizzabile qui. Questa app mantiene il proprio.",
   "app-link.source.default-now": "Modello predefinito ora: «{{name}}» (di {{source}}).",
   "app-link.source.default-question": "{{source}} usa «{{name}}» come modello predefinito. Qui finora era «{{own}}». Usare quello di {{source}}? I tuoi testi andranno allora a un altro servizio di IA.",
-  "app-link.source.default-question-off": "{{source}} usa «{{name}}» come modello predefinito. Il tuo modello locale «{{own}}» ora è disattivato. Usare «{{name}}»? I tuoi testi andranno allora a un servizio su Internet. Con «Scelgo io» indichi poi il modello predefinito tra i modelli.",
+  "app-link.source.default-question-off": "{{source}} usa «{{name}}» come modello predefinito. Il tuo modello predefinito «{{own}}» al momento non è utilizzabile; finché non decidi, nessun altro lo sostituisce. Usare quello di {{source}}? I tuoi testi andranno allora a un altro servizio di IA. Con «Scelgo io» indichi poi il modello predefinito tra i modelli.",
   "app-link.source.disconnect": "Scollega",
   "app-link.source.disconnect-message": "Le voci restano qui con le loro chiavi, come proprie di questa app. {{name}} non le modificherà più.",
   "app-link.source.disconnect-title": "Scollegare?",

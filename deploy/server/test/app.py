@@ -39,17 +39,6 @@ if sys.argv[1:] == ["--check-key-ring"]:
     print(answer)
     sys.exit({"yes": 0, "no": 1, "empty": 2, "lost": 3}.get(answer, 4))
 
-# The way back from the house: what it says about the setting, and a mark that it ran.
-if sys.argv[1:2] == ["--way-back"]:
-    print("house-setting=" + ("on" if os.environ.get("House__SignIn", "").lower() == "true" else "off"))
-    if sys.argv[2:] == ["--confirm"]:
-        if os.environ.get("Test__Fail") == "way-back":
-            sys.exit(1)
-        open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
-        # Ends after the row is gone and before the script turns the setting off.
-        if os.environ.get("Test__Fail") == "way-back-late":
-            sys.exit(1)
-    sys.exit(0)
 # The emergency link itself goes to a terminal only; the stand-in says what it sees.
 if sys.argv[1:] == ["--emergency-link"]:
     if not sys.stdout.isatty():
@@ -73,8 +62,9 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS app_token(app text PRIMARY KEY, id text, hash text, waiting text, used boolean, revoked boolean, expires timestamptz);"
     "CREATE TABLE IF NOT EXISTS app_refusal(app text PRIMARY KEY);"
     "CREATE TABLE IF NOT EXISTS app_connection(app text PRIMARY KEY, secret text, address text, expires timestamptz);"
-    "CREATE TABLE IF NOT EXISTS app_link(app text PRIMARY KEY, revoked boolean);"
-    "CREATE TABLE IF NOT EXISTS house_link(hash text, attested boolean);"
+    "CREATE TABLE IF NOT EXISTS app_link(app text PRIMARY KEY, revoked boolean, origin text, waiting text, hash text);"
+    "CREATE TABLE IF NOT EXISTS house_link(secret text, address text, attested boolean);"
+    "CREATE TABLE IF NOT EXISTS app_owner(origin text);"
 )
 
 
@@ -130,8 +120,16 @@ def pairing_command(arguments):
             say(2, "Usage")
         if not stat.S_ISFIFO(os.fstat(1).st_mode):
             say(2, "The code is written into a pipe only.")
-        query(f"INSERT INTO app_link VALUES ('{arguments[1]}', false) ON CONFLICT (app) DO UPDATE SET revoked = false;")
-        print(PAIRING_MARK + os.environ["APP_PUBLIC_HOST"] + " kcsecret-" + secrets.token_hex(24), flush=True)
+        app, origin = arguments[1], arguments[3]
+        if query(f"SELECT 1 FROM app_link WHERE origin = '{origin}' AND app <> '{app}' AND NOT revoked;") == "1":
+            say(1, "Another connected app uses that return origin.")
+        secret = "kcsecret-" + secrets.token_hex(24)
+        # The link of the app as before holds until the code is used.
+        query(
+            f"INSERT INTO app_link VALUES ('{app}', true, '{origin}', '{digest(secret)}', NULL) "
+            "ON CONFLICT (app) DO UPDATE SET origin = excluded.origin, waiting = excluded.waiting;"
+        )
+        print(PAIRING_MARK + os.environ["APP_PUBLIC_HOST"] + " " + secret, flush=True)
         say(0, "A pairing code went into the pipe.")
     if verb == "link-to-house":
         codes = [line[len(PAIRING_MARK):] for line in sys.stdin.read().splitlines() if line.startswith(PAIRING_MARK)]
@@ -141,7 +139,16 @@ def pairing_command(arguments):
         # The name of the house has to lead to this machine for this command too.
         if socket.gethostbyname(host) != "127.0.0.1":
             say(1, "The name of the house leads elsewhere.")
-        query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{digest(secret)}', true);")
+        address = f"https://{host}/connect"
+        answer = accepted(address + "/pair", secret)
+        if not answer:
+            say(4 if answer is None else 1, "The house did not take the code.")
+        # The house has stored the link, this app has not.
+        if os.environ.get("Test__Fail") == "link-to-house-late":
+            sys.exit(1)
+        query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{secret}', '{address}', true);")
+        if signs_in_at_house():
+            query("DELETE FROM app_owner; INSERT INTO app_owner VALUES ('house');")
         say(0, "Paired with the house.")
     if verb == "disconnect-all-apps":
         if not missing("app_link"):
@@ -150,6 +157,34 @@ def pairing_command(arguments):
     if not missing("house_link"):
         query("UPDATE house_link SET attested = false;", tables="")
     say(0, "The link no longer counts as one of this server.")
+
+
+def signs_in_at_house():
+    return os.environ.get("House__SignIn", "").lower() == "true"
+
+
+# --way-back [--ask-house | --confirm]: what it says about this app, and with --confirm a mark that it ran. Test__Old is a release that
+# says no more than its setting.
+def way_back_command(arguments):
+    print("house-setting=" + ("on" if signs_in_at_house() else "off"))
+    if arguments == ["--confirm"]:
+        if os.environ.get("Test__Fail") == "way-back":
+            sys.exit(1)
+        query("DELETE FROM app_owner; DELETE FROM house_link;")
+        open(f"/var/lib/{NAME}/way-back-ran", "w").close()
+        # Ends after the row is gone and before the script turns the setting off.
+        if os.environ.get("Test__Fail") == "way-back-late":
+            sys.exit(1)
+    elif os.environ.get("Test__Old") != "way-back":
+        print("owner=" + (query("SELECT origin FROM app_owner;") or "none"))
+        row = query("SELECT secret, address, attested FROM house_link;")
+        secret, address, attested = row.split("|") if row else ("", "", "f")
+        print("house-link=" + ("paired" if attested == "t" else "none"))
+        print("app-name=" + NAME)
+        if arguments == ["--ask-house"]:
+            answer = accepted(address + "/link", secret) if row else "none"
+            print("house-answer=" + {True: "holds", False: "ended", None: "unreachable"}.get(answer, "none"))
+    sys.exit(0)
 
 
 # The issuing side: --app-token issue <app> [--again] | renew <app> | deny <app> | status <app> | revoke-all.
@@ -272,6 +307,11 @@ if sys.argv[1:2] == ["--resolve"]:
 if sys.argv[1:2] == ["--whoami"]:
     print(NAME)
     sys.exit(0)
+if sys.argv[1:2] == ["--way-back"]:
+    way_back_command(sys.argv[2:])
+if sys.argv[1:] == ["--reset-owner"]:
+    print("owner=" + (query("SELECT origin FROM app_owner;") or "none"))
+    sys.exit(0)
 if sys.argv[1:2] == ["--app-token"]:
     token_command(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "", sys.argv[4:] == ["--again"])
 if sys.argv[1:] and sys.argv[1] in PAIRING:
@@ -296,6 +336,14 @@ def signed_in(header):
     return query(f"UPDATE app_token SET used = true WHERE hash = '{presented}' AND NOT revoked AND expires > now() RETURNING 1;") == "1"
 
 
+# The house's side of a link: /connect/pair uses up a code, in the place of the app's earlier link; /connect/link says whether it holds.
+def house_knows(route, header):
+    presented = digest(header.removeprefix("Bearer "))
+    if route == "/connect/pair":
+        return query(f"UPDATE app_link SET hash = waiting, waiting = NULL, revoked = false WHERE waiting = '{presented}' RETURNING 1;") == "1"
+    return query(f"SELECT 1 FROM app_link WHERE hash = '{presented}' AND NOT revoked;") == "1"
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self, status, text):
         body = text.encode()
@@ -310,6 +358,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200 if healthy else 503, "Healthy" if healthy else "Unhealthy")
         elif self.path == "/headers":
             self.answer(200, f"{self.headers.get('X-Forwarded-For')}|{self.headers.get('Forwarded')}")
+        elif self.path in ("/connect/pair", "/connect/link"):
+            self.answer(200 if house_knows(self.path, self.headers.get("Authorization", "")) else 401, "the house")
         elif self.path == "/connect" and os.environ.get("Alpha__Mcp__AllowFromSameMachine") != "true":
             self.answer(403, "closed")
         elif self.path == "/connect":

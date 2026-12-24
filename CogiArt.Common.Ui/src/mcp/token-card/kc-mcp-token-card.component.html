@@ -273,3 +273,7 @@
     }
   </div>
 </section>
+
+@if (repeat()) {
+  <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+}

@@ -21,6 +21,7 @@
  * @param lastCheck - The connection and answer of the last test or refresh; null when none
  * @param busy - A write is running or its question is open
  * @param errorKey - i18n key of a refusal; null when there is none
+ * A switch that needs a fresh proof shows the step before a sensitive change and is sent again once it is given.
  */
 import {
   afterNextRender,
@@ -50,6 +51,8 @@ import { KcMcpClientCredentialsFormComponent } from '../credentials/kc-mcp-clien
 import { KcMcpClientActionsMenuComponent } from '../menu/kc-mcp-client-actions-menu.component';
 import { McpClientMenuItem } from '../menu/mcp-client-menu-item.interface';
 import { McpClientCheckResult } from '../shared/mcp-client-check-result.interface';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
 import { McpClientConnectionStatus } from '../shared/mcp-client-connection-status.type';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientLimits } from '../shared/mcp-client-limits.constants';
@@ -93,6 +96,7 @@ const MENU_LABEL_KEYS = {
     KcExplanationComponent,
     KcTimestampPipe,
     KcMcpClientAddPanelComponent,
+    KcStepUpAgainComponent,
     KcMcpClientCredentialsFormComponent,
     KcMcpClientToolsPanelComponent,
     KcMcpClientActionsMenuComponent,
@@ -122,6 +126,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly lastCheck = signal<{ readonly connectionId: string; readonly check: McpClientCheckResult } | null>(null);
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.renameChanged() });
@@ -252,14 +257,24 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected toggleEnabled(connection: McpClientConnection): void {
     if (this.busy()) return;
-    this.send(this.page.update(connection, connection.name, !connection.enabled), () => undefined);
+    this.switchConnection(
+      () => this.toggleEnabled(connection),
+      () => this.page.update(connection, connection.name, !connection.enabled),
+    );
   }
 
   protected setOutside(connection: McpClientConnection, box: HTMLInputElement): void {
     const wanted = box.checked;
     // The box shows what is stored; it moves when the list comes back.
     box.checked = connection.reachesOutside;
-    this.send(this.page.update(connection, connection.name, connection.enabled, wanted), () => undefined);
+    this.switchOutside(connection, wanted);
+  }
+
+  private switchOutside(connection: McpClientConnection, wanted: boolean): void {
+    this.switchConnection(
+      () => this.switchOutside(connection, wanted),
+      () => this.page.update(connection, connection.name, connection.enabled, wanted),
+    );
   }
 
   protected startRename(connection: McpClientConnection): void {
@@ -333,7 +348,24 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
       });
   }
 
-  private send(write: Observable<McpClientWriteResult>, onSuccess: () => void): void {
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.errorKey.set(null);
+  }
+
+  // Switching may need a fresh proof: the step is shown and the same switch sent again once it is given.
+  private switchConnection(switching: () => void, write: () => Observable<McpClientWriteResult>): void {
+    this.repeat.set(null);
+    this.send(write(), () => undefined, () => this.repeat.set(switching));
+  }
+
+  private send(write: Observable<McpClientWriteResult>, onSuccess: () => void, unproven?: () => void): void {
     this.busy.set(true);
     write
       .pipe(
@@ -342,6 +374,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
       )
       .subscribe((result) => {
         if (!this.refused(result)) onSuccess();
+        else if (result.errorKey === McpClientErrorKeys.FRESH_SIGN_IN) unproven?.();
       });
   }
 

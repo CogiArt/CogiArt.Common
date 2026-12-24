@@ -32,6 +32,9 @@ public sealed class SharedSpeechConsentService(ISpeechSettingsRepository own, Sh
     public Task<SpeechCloudQuestion?> QuestionOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
         gate.QuestionOfAsync(recognitionModel, cancellationToken);
 
+    /// <returns>True when the model that corrects texts now is a service on the internet</returns>
+    public Task<bool> CorrectsOutsideAsync(CancellationToken cancellationToken) => gate.CorrectsOutsideAsync(cancellationToken);
+
     public Task<bool> IsAgreedAsync(SpeechCloudQuestion question, CancellationToken cancellationToken) =>
         gate.IsAgreedAsync(question, cancellationToken);
 

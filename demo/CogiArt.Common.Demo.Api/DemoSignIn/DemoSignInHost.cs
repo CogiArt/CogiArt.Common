@@ -36,7 +36,7 @@ public static class DemoSignInHost
         builder.Services.AddAuthorization();
         if (source)
         {
-            AddSource(builder.Services, connection, address);
+            AddSource(builder.Services, connection, address, builder.Configuration.GetValue<bool>(DemoSignInSettings.FreshProofKey));
         }
         else
         {
@@ -77,7 +77,7 @@ public static class DemoSignInHost
         return 0;
     }
 
-    private static void AddSource(IServiceCollection services, string connection, string address)
+    private static void AddSource(IServiceCollection services, string connection, string address, bool freshProof)
     {
         services.AddDbContext<DemoSignInSourceDbContext>(options => DemoDatabase.Configure(options, connection));
         services.AddSingleton<ISharedAiProviderReader, DemoSignInProviders>();
@@ -87,6 +87,8 @@ public static class DemoSignInHost
             options.Speech.Enabled = false;
             UseAuth(options, DemoSignInSettings.SourceCookie);
             options.AppLink.SourceEnabled = true;
+            options.AppLink.FreshProofEnabled = freshProof;
+            options.Auth.OwnProofPerAction = freshProof;
             options.AppLink.SecretPurpose = DemoSignInSettings.LinkSecretPurpose;
             options.AppLink.SourceAddress = address;
             options.AppLink.SourceName = DemoSignInSettings.SourceName;
@@ -134,6 +136,10 @@ public static class DemoSignInHost
         app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RequireDemoHeaderOnWrites);
         app.MapCogiArtCommonSignInSource(RequireDemoHeaderOnWrites);
         app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RequireDemoHeaderOnWrites);
+        if (app.Configuration.GetValue<bool>(DemoSignInSettings.FreshProofKey))
+        {
+            app.MapCogiArtCommonSignInFresh(KcAuthOptions.DefaultSchemeName, RequireDemoHeaderOnWrites);
+        }
         OwnerDemoRoute(app, DemoSignInSettings.SignOutEverywhereRoute, async (ISignInSourceSessions sessions, CancellationToken cancellationToken) =>
         {
             await ((KcOwnerSignInSessions<DemoSignInSourceDbContext>)sessions).SignOutEverywhereAsync(cancellationToken);
@@ -146,6 +152,10 @@ public static class DemoSignInHost
         app.MapCogiArtCommonLlm(RequireOwnerAndDemoHeader);
         app.MapCogiArtCommonAppLinkLinked(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RequireDemoHeaderOnWrites);
         app.MapCogiArtCommonSignInLinked(RequireDemoHeaderOnWrites);
+        var sensitive = app.MapPost(DemoSignInSettings.SensitiveRoute, () => Results.NoContent());
+        sensitive.RequireScheme(KcAuthOptions.DefaultSchemeName);
+        sensitive.AddEndpointFilter<IEndpointConventionBuilder, DemoRequestHeaderFilter>();
+        sensitive.RequireFreshOwnerSignIn();
     }
 
     private static void OwnerDemoRoute(WebApplication app, string route, Delegate handler)

@@ -18,5 +18,6 @@ export const AuthErrorKeys = {
   PROOF_NEEDED: 'auth.proof.needed',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
   NOT_FROM_HERE: 'auth.error.not-from-here',
+  HOUSE_UNREACHABLE: 'auth.error.house-unreachable',
   RECOVERY_RESTRICTED: RECOVERY_RESTRICTED_ERROR_KEY,
 } as const;

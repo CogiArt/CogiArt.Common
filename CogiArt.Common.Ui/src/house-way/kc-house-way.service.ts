@@ -4,25 +4,33 @@
  * The house's side of a sign-in that another app asks for. It holds the one request that is shown, asks the house's server about it
  * and takes the answer back the way the question came: a request from the address goes back into an address, never to the shell, and
  * the other way round. In the browser nothing replaces an unanswered request. A request handed over by the client shell is replaced
- * only by a newer one of the same asking origin, and only while it is not held (the hand-over itself is not built yet, nor is the
- * answer to the shell). A request expires 5 minutes after it was taken, unless done or refused answered it before; the server's own times decide in any case. An answer belongs
- * to its request: the promise of a replaced or expired one rejects, and leave takes the very object that approve or approveFresh
+ * only by a newer one of the same asking origin, and only while it is not held (handOver). A request expires 5 minutes after it was taken, unless done or refused answered it before; the server's own times decide in any case. An answer belongs
+ * A request of the client shell is answered through the function it was handed over with: with the release or with null for
+ * refused, once, also when a newer one replaces it or it expires. A session from a recovery or emergency code cannot allow a
+ * proof, only refuse it: mayAllow says so, from the session state or after the house forbade the yes; the page then shows no
+ * button to allow and the text of KC_HOUSE_MAY_NOT_ALLOW_KEY. An answer belongs to its request: the promise of a replaced or expired one rejects, and leave takes the very object that approve or approveFresh
  * gave. A failed call rejects with the HttpErrorResponse as it came, status and headers included, so the page tells a cancelled
  * proof, a 401 and a network failure apart. Request and release are never stored or logged and are part of no error text.
  * @param shown - The one request, or null; a new object for every new request
  * @param held - The shown request is in use; ends with the answer (done, refused, paused, or that of refuse) or with expiry
  * @param expired - The last request ran out; false again with a new one
+ * @param mayAllow - False for a proof this session cannot give
+ * @param handOver - A request of the client shell, the origin the shell reports and the way to answer it; false when not taken
+ * @param withdraw - The shell signed out: the shown request is gone and nothing is answered
  * @param takeFromAddress - Reads and removes the fragment (see kcTakeFragment for when to call it); false in the client shell, if
  * malformed, or while an unanswered request is shown
  * @param hold - The page calls it at the first character typed for this request; approveFresh and refuse hold by themselves
  * @param answer - What approve or approveFresh gave, or refused after refuse
  */
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { KC_API_BASE } from '../core';
+import { OWN_PROOF_VALUE } from '../auth/own-proof/kc-own-proof.constants';
+import { FRESH_SIGN_IN_HEADER } from '../auth/shared/auth-routes.constants';
+import { SessionStateService } from '../auth/shared/session-state.service';
+import { HttpStatus, KC_API_BASE } from '../core';
 import { kcShellContract } from '../core/shell/kc-shell-host.helper';
 import { KcHouseAnswer } from './kc-house-answer.type';
 import { KC_HOUSE_CLOCK } from './kc-house-clock.token';
@@ -42,9 +50,12 @@ export class KcHouseWayService {
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly router = inject(Router);
   private readonly clock = inject(KC_HOUSE_CLOCK);
+  private readonly session = inject(SessionStateService);
   private readonly current = signal<KcHouseShown | null>(null);
   private readonly inUse = signal(false);
   private readonly ranOut = signal(false);
+  private readonly forbidden = signal<KcHouseShown | null>(null);
+  private readonly replies = new WeakMap<KcHouseShown, (release: string | null) => void>();
   private readonly answered = new WeakMap<KcHouseAnswer, KcHouseShown>();
   private refusal: { shown: KcHouseShown; returnAddress: string | null } | null = null;
   private done: KcHouseShown | null = null;
@@ -53,6 +64,11 @@ export class KcHouseWayService {
   readonly shown = this.current.asReadonly();
   readonly held = this.inUse.asReadonly();
   readonly expired = this.ranOut.asReadonly();
+  readonly mayAllow = computed(() => {
+    const shown = this.current();
+    if (shown?.kind !== 'fresh') return true;
+    return this.session.state()?.recoveryRestricted !== true && this.forbidden() !== shown;
+  });
 
   takeFromAddress(): boolean {
     const view = this.view;
@@ -76,7 +92,27 @@ export class KcHouseWayService {
 
   approveFresh(): Promise<KcHouseAnswer> {
     this.hold();
-    return this.ask(KcHouseRoutes.APPROVE_FRESH);
+    const shown = this.current();
+    return this.ask(KcHouseRoutes.APPROVE_FRESH).catch((error: unknown) => {
+      // A cancelled proof is a 403 too, marked by its header.
+      if (error instanceof HttpErrorResponse && error.status === HttpStatus.FORBIDDEN && error.headers.get(FRESH_SIGN_IN_HEADER) !== OWN_PROOF_VALUE) {
+        this.forbidden.set(shown);
+      }
+      throw error;
+    });
+  }
+
+  handOver(request: string, askingOrigin: string, answer: (release: string | null) => void): boolean {
+    if (!this.arrive(request, askingOrigin)) return false;
+    const shown = this.current();
+    if (shown !== null) this.replies.set(shown, answer);
+    return true;
+  }
+
+  withdraw(): void {
+    this.stopClock();
+    this.current.set(null);
+    this.inUse.set(false);
   }
 
   async refuse(): Promise<{ returnAddress: string | null }> {
@@ -93,7 +129,12 @@ export class KcHouseWayService {
   leave(answer: KcHouseAnswer | 'refused'): void {
     const shown = this.current();
     const from = answer === 'refused' ? this.refusal?.shown : this.answered.get(answer);
-    if (shown === null || from !== shown || !('way' in shown.ask)) return;
+    if (shown === null || from !== shown) return;
+    if (!('way' in shown.ask)) {
+      if (answer === 'refused' || answer.status === 'refused' || answer.status === 'paused') this.toShell(shown, null);
+      else if (answer.status === 'done' && isKcHouseRelease(answer.release)) this.toShell(shown, answer.release);
+      return;
+    }
     const attemptId = kcHouseRequestOf(shown.ask.request)?.attemptId ?? '';
     let back: string | null = null;
     if (answer === 'refused') back = kcHouseWayBack(this.refusal?.returnAddress ?? null, attemptId, 'refused');
@@ -119,14 +160,23 @@ export class KcHouseWayService {
 
   private show(shown: KcHouseShown): void {
     this.stopClock();
+    this.toShell(this.current(), null);
     this.current.set(shown);
     this.inUse.set(false);
     this.ranOut.set(false);
     this.stopClock = this.clock(() => {
+      this.toShell(this.current(), null);
       this.current.set(null);
       this.inUse.set(false);
       this.ranOut.set(true);
     }, KC_HOUSE_REQUEST_MS);
+  }
+
+  private toShell(shown: KcHouseShown | null, release: string | null): void {
+    const answer = shown === null ? undefined : this.replies.get(shown);
+    if (shown === null || answer === undefined) return;
+    this.replies.delete(shown);
+    answer(release);
   }
 
   /** After done or refused the clock stops, so that expired never covers a final answer; after paused it runs on. */

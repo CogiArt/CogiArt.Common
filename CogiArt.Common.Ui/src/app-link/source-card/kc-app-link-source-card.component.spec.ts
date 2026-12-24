@@ -335,11 +335,14 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(load).toHaveBeenCalled();
     });
 
-    it('offers to choose oneself, not to keep the local model, when that one is switched off', async () => {
+    it('offers to choose oneself, not to keep the own model, when that one cannot be used', async () => {
       const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', ownOff: true };
-      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion, defaultInCloud: true } });
 
-      expect(textOf(byId('kc-app-link-default-question'))).toContain('switched off');
+      const question = textOf(byId('kc-app-link-default-question'));
+      expect(question).toContain('Your own default model «Home Model» cannot be used at the moment');
+      expect(question).toContain('runs at a service on the internet');
+      expect(question).not.toContain('local');
       expect(textOf(byId('kc-app-link-default-keep'))).toBe('Choose myself');
     });
 
@@ -481,6 +484,23 @@ describe('KcAppLinkSourceCardComponent', () => {
       expect(byId('kc-step-up-code')).not.toBeNull();
       expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
       expect(host.innerHTML).not.toContain(CODE);
+    });
+
+    it('takes over the default model of the source by itself once confirmed', async () => {
+      const defaultQuestion = { modelId: 'big', name: 'Big Model', ownName: 'Home Model', provider: 'Big Cloud', host: 'ai.example.com' };
+      await createActive({ ...ACTIVE, notes: { ...NOTES, defaultQuestion } });
+      await click(byId('kc-app-link-default-adopt'));
+      http.expectOne({ method: 'POST', url: SOURCE_URL + '/default' }).flush(null, FRESH);
+      await settle(fixture);
+      await answer(http.expectOne(SECOND_FACTOR_URL), { totpEnabled: false });
+      typeInto(byId<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(byId('kc-step-up-submit'));
+      await answer(http.expectOne('/api/session/step-up'), null);
+
+      const repeated = http.expectOne({ method: 'POST', url: SOURCE_URL + '/default' });
+      expect(repeated.request.body).toEqual({ modelId: 'big', provider: 'Big Cloud', host: 'ai.example.com', adopt: true });
+      await answer(repeated, { ...ACTIVE, notes: NOTES });
+      expect(byId('kc-app-link-default-question')).toBeNull();
     });
 
     it('closes the form once confirmed and asks to repeat the action', async () => {

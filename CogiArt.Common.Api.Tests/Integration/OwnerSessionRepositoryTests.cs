@@ -240,6 +240,13 @@ public class OwnerSessionRepositoryTests
         OwnerSessionDefaults.IsFresh(Start.UtcDateTime, Start.UtcDateTime.AddMinutes(15).AddSeconds(1)).ShouldBeFalse();
     }
 
+    [Test]
+    public void A_proof_from_the_future_is_fresh_only_within_the_difference_of_two_clocks()
+    {
+        OwnerSessionDefaults.IsFresh(Start.UtcDateTime.AddSeconds(60), Start.UtcDateTime).ShouldBeTrue();
+        OwnerSessionDefaults.IsFresh(Start.UtcDateTime.AddSeconds(61), Start.UtcDateTime).ShouldBeFalse();
+    }
+
     private OwnerSessionIssuer Issuer() => new(_sessions, _time);
 
     private OwnerSessionValidator Validator() => new(_sessions, _time);

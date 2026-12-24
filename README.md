@@ -2244,6 +2244,10 @@ step is refused with `house-unreachable`. A route with `RefusedAtHouse` (passwor
 answers `not-from-here`, with a proof too, and so does every sensitive route in a restricted session, in one of an emergency link and
 with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
 the house may open them, else with `.RefusedAtHouse()`.
+At the house the library also asks for the proof before content goes somewhere new: agreeing to a cloud speech service, a cloud speech
+model (or switching speech on again with one), the default model of the source, an own internet AI provider that is switched on again,
+a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet.
+Closing something never needs it. The house is asked after the JSON body has arrived, so such a body may hold at most 1 MB.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:
@@ -2253,6 +2257,17 @@ has to be updated. An app that signs in at the house adds in its UI:
 - nothing for the button, it comes with `kc-sign-in-card`;
 - `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
   the app is taken from it, and without it the owner lands on the start page.
+
+**The proof at the house before a sensitive change.** An app with the library's sessions and cards adds nothing: where the answer
+asks for a fresh sign-in, `kc-step-up-form` shows `kc-house-proof` in place of the password. An app with a dialog of its own puts
+`<kc-house-proof (confirmed)="repeat()" (cancelled)="close()" />` into it and keeps the dialog open while the call is refused. It
+opens the house in a tab of its own, or asks through the client shell, and needs the route `from-house` above.
+
+**The house's page.** `KcHouseWayService` holds the one request (`src/house-way`). For a proof, show the button to allow only while
+`mayAllow()` is true, else the text of `KC_HOUSE_MAY_NOT_ALLOW_KEY`; offer "that was not me" for a proof only, the house refuses
+nothing else. The page has to run `kcOwnProofInterceptor` (password and code for the yes) and has to be exempt from any move of
+signed-out pages to the sign-in. A request the client shell hands over arrives through `KcSignInAnswerService`, which opens
+`/allow`; `leave` answers it.
 
 
 ### 12. Devices (device pairing, opt-in)
@@ -2553,9 +2568,12 @@ origin stands in). One line joins the two sides:
 - `--link-to-house` never replaces a provider the app holds as its own (with a key, or a switched-on one that needs none): the own
   entry stays in use, the house's waits, and the command names it and says where to agree (card "Settings from another app", "Show
   preview", "Use these"). All other providers of the house are taken over at once.
-- An own default model stays as well, while its provider is an own one in use (also one on the internet): the card asks whether the
-  house's replaces it, the command says so, and a declined model is not asked about again. The same holds for every automatic check.
-  An app without an own default model, or whose default came from the house, follows the house at once. "Use these" takes the house's
+- An own default model stays as well, when the owner recognisably chose it: a key of their own is stored at its provider, switched on or
+  off, or the provider needs none and is switched on. The card asks whether the house's replaces it, the command says so, and a declined
+  model is not asked about again. The same holds for every automatic check. Once noted, the choice counts for as long as the
+  connection lasts, also when the provider is switched off or loses its key, so an open question stays open; a default model that cannot be used is not replaced by another one until then.
+  An app without a default model, with one at a provider that lacks its key, or whose default came from the house, follows at once.
+  Known limit: pairing again clears these notes, so if the own key was removed in between, the app follows the house at once. "Use these" takes the house's
   default as its preview shows.
 - Until the app has taken over an AI provider of the house over this connection, nothing is deleted: it keeps using the providers it
   copied earlier, with their keys, and the command and the card say so. One the app refuses, or that waits for the owner's consent

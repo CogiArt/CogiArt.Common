@@ -200,7 +200,12 @@ public static class AppLinkLinkedEndpoints
             return refusal!;
         }
 
-        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Provider, input.Host, input.Adopt!.Value, cancellationToken);
+        if (input.Adopt!.Value && await KcFreshSignIn.RefusalAtHouseAsync(request.HttpContext) is { } unproven)
+        {
+            return unproven;
+        }
+
+        var outcome = await service.AnswerDefaultAsync(input.ModelId, input.Provider, input.Host, input.Adopt.Value, cancellationToken);
         if (outcome == AppLinkOutcome.Done && input.Adopt.Value)
         {
             await CloudConsentLog.RecordAsync(request.HttpContext);

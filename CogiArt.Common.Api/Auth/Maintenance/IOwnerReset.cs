@@ -12,6 +12,9 @@ public interface IOwnerReset
 
     Task<bool> OwnerExistsAsync(CancellationToken cancellationToken);
 
+    /// <summary>Whose sign-in the stored owner has; the mark in the row alone decides, not the setting.</summary>
+    Task<OwnerOrigin> OwnerOriginAsync(CancellationToken cancellationToken);
+
     /// <summary>Removes the owner and every way in, lifts every lock and writes one reset row.</summary>
     /// <returns>Whether an owner existed before</returns>
     Task<bool> ResetAsync(DateTime occurredUtc);
