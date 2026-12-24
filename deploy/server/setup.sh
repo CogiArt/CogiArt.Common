@@ -45,13 +45,15 @@ render() {
   paths=""
   for path in $SAME_SERVER_PATHS; do paths+=" $path $path/*"; done
   if [[ -n "$paths" ]]; then
-    blocked+="${blocked:+\n}\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
+    blocked+="${blocked:+\n}$(closed_to_others "$SAME_SERVER_PATHS")"
     same="\t@same_server {\n\t\tpath$paths\n\t\tremote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @same_server {\n\t\timport ${APP}_upstream\n\t}\n"
   fi
-  local private=""
+  # The daily look may wait 600 seconds twice for each app, beside its commands.
+  local private="" entry limit=600
+  for entry in $CONNECTS_TO; do limit=$((limit + 2000)); done
   [[ "$PRIVATE_HOSTS" != yes ]] || private="BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
   sed -e "s|@HOSTS@|$private|" -e "s|@BLOCKED@|$blocked|" -e "s|@SAME_SERVER@|$same|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
-    -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
+    -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" -e "s|@CONNECTIONS_LIMIT@|$limit|g" "$1"
 }
 
 folder() {
@@ -86,7 +88,23 @@ is_set_up || refuse_foreign
 # The unit's own hosts file only counts when files are asked before every other source.
 [[ "$PRIVATE_HOSTS" != yes ]] || grep -Eq '^hosts:[[:space:]]+files([[:space:]]|$)' /etc/nsswitch.conf \
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
+install_scripts() {
+  local script
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh; do
+    install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
+  done
+}
+old_partners=""
+if is_set_up; then
+  # First the scripts: the ones as before may not know a new key of app.conf, and a timer may run them at any moment.
+  install_scripts
+  old_partners="$(conf_value "$CONF_DIR/server.conf" CONNECTS_TO)"
+fi
 install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
+for entry in $old_partners; do
+  [[ " $CONNECTS_TO " != *" ${entry%%=*}="* ]] || continue
+  note "CONNECTS_TO names ${entry%%=*} no longer: a connection that exists goes on until its secret ends. To end it now: ${entry%%=*}-owner --app-token deny $APP; $APP-owner --app-connection separate ${entry%%=*}"
+done
 
 echo "== Packages"
 missing=()
@@ -217,9 +235,7 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
 fi
 
 echo "== Scripts and units"
-for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh; do
-  install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
-done
+install_scripts
 for command in install-release backup restore; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
@@ -228,8 +244,10 @@ owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
-# Only warnings of the app's log beside the answer of the command.
+# Only warnings of the app's log beside the answer of the command. A command that does not end is stopped after KC_COMMAND_SECONDS: an
+# app version that does not know the command may start as a service instead.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
+  -p RuntimeMaxSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
   -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"

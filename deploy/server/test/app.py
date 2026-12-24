@@ -3,7 +3,10 @@
 # Stand-in app of the CI dry run: it "migrates" its own database at the start (migrate.sql, peer sign-in over the local socket),
 # fails after that when the release holds a file BROKEN, and serves HTTP on the unix socket of its service like a CogiArt app.
 # It also plays the commands of CogiArt.Common that connect two apps (--app-token, --app-connection) with their verbs and exit codes,
-# in two tables of its own database. Its secrets start with "kcsecret-", so the dry run finds one that reached a log.
+# in tables of its own database. Its secrets start with "kcsecret-", so the dry run finds one that reached a log.
+# Settings that make it misbehave: Test__Fail, Test__Hang and Test__Later name a verb that fails, never ends (like an app version that does
+# not know the command and starts as a service) or asks for another run after the first start; Test__State is a state nobody knows;
+# Test__BreakOn is a host with which the service does not start.
 
 import datetime
 import hashlib
@@ -18,6 +21,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -33,10 +37,10 @@ TABLES = (
 )
 
 
-def query(sql):
+def query(sql, tables=TABLES):
     # Over the standard input, so a secret is in no argument of a process.
     command = ["psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-d", NAME, "-f", "-"]
-    result = subprocess.run(command, input=TABLES + sql, capture_output=True, text=True)
+    result = subprocess.run(command, input=tables + sql, capture_output=True, text=True)
     if result.returncode != 0:
         print(result.stderr, file=sys.stderr)
         sys.exit(1)
@@ -57,8 +61,23 @@ def later(days):
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def misbehave(verb):
+    if os.environ.get("Test__Fail") == verb:
+        say(1, "The command failed.")
+    if os.environ.get("Test__Hang") == verb:
+        time.sleep(600)
+    if verb in ("revoke-all", "separate-all"):
+        old = query("SELECT to_regclass('app_token') IS NULL;", tables="") == "t"
+        if old or os.environ.get("Test__Later") == verb:
+            say(8, "The database is older than the connections; run this again after the first start.")
+    if verb == "status" and "Test__State" in os.environ:
+        print("state=" + os.environ["Test__State"])
+        sys.exit(0)
+
+
 # The issuing side: --app-token issue <app> [--again] | renew <app> | deny <app> | status <app> | revoke-all.
 def token_command(verb, app, again):
+    misbehave(verb)
     if verb == "revoke-all":
         for other in APPS:
             if other != NAME:
@@ -85,7 +104,7 @@ def token_command(verb, app, again):
         if state == "active" and used == "t":
             say(4, f"'{app}' has an active token already.")
         if state == "revoked" and not again:
-            say(3, "The owner said no; nothing was issued.")
+            say(7, "The owner said no; nothing was issued.")
         token_id = str(uuid.uuid4())
         query(f"DELETE FROM app_token WHERE app = '{app}'; INSERT INTO app_token VALUES ('{app}', '{token_id}', '{digest(secret)}', NULL, false, false, '{expires}');")
     elif verb == "renew":
@@ -110,8 +129,9 @@ def accepted(address, secret):
         return None
 
 
-# The receiving side: --app-connection pair <app> <address> [--again] | due|renew|status <app> | separate-all.
+# The receiving side: --app-connection pair <app> <address> [--again] | due|renew|status|separate <app> | separate-all.
 def connection_command(verb, app, address, again):
+    misbehave(verb)
     if verb == "separate-all":
         for other in APPS:
             if other != NAME:
@@ -119,6 +139,9 @@ def connection_command(verb, app, address, again):
         say(0, "Every app needs a new yes.")
     if app == NAME or app not in APPS:
         say(2, "This app connects to no app of that name.")
+    if verb == "separate":
+        query(f"DELETE FROM app_connection WHERE app = '{app}'; INSERT INTO app_refusal VALUES ('{app}') ON CONFLICT DO NOTHING;")
+        say(0, "The secret is gone.")
     row = query(f"SELECT secret, address, expires > now() + interval '30 days' FROM app_connection WHERE app = '{app}';")
     if verb == "status":
         refused = query(f"SELECT 1 FROM app_refusal WHERE app = '{app}';") == "1"
@@ -219,6 +242,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return "socket"
 
 
+query("")
+if os.environ.get("Test__BreakOn") in [value for name, value in os.environ.items() if name.startswith("Beta__Hosting__SameMachineHosts__")]:
+    sys.exit(1)
 if psql("-f", os.path.join(here, "migrate.sql")) != 0 or os.path.exists(os.path.join(here, "BROKEN")):
     sys.exit(1)
 if os.path.exists(path):

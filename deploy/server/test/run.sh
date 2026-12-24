@@ -48,7 +48,7 @@ release kcbeta v0 "$v1" BROKEN
 release kcalpha v7 "$v2"
 release kcalpha v11 "$v2"
 release kcalpha v12 "$v2"
-for version in v8 v9 v10; do release kcalpha "$version" "$v2" BROKEN; done
+for version in v8 v9 v10 v13; do release kcalpha "$version" "$v2" BROKEN; done
 
 # ship <app> <version> [more]: installs with the checksum as the build run would report it.
 ship() { "$1-install-release" "$out/$1-$2.tar.gz" "$(cat "$out/$1-$2.sum")" "${@:3}"; }
@@ -365,6 +365,8 @@ before="$(stored)"
 ! run_timer || fail "a run with a failing app ended well"
 [[ "$(stored)" != "$before" ]] || fail "the other app's secret was not renewed"
 bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/one.log" 2>&1 || fail "setup with one partner again"
+grep -q 'CONNECTS_TO names kcgone no longer' "$out/one.log" || fail "setup does not say what a removed app leaves"
+! grep -q 'names kcalpha no longer' "$out/one.log" || fail "setup calls a listed app removed"
 
 step "the other app is stopped during a renewal; the renewal waits for a held lock"
 ends_soon
@@ -426,6 +428,165 @@ connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connecte
 expect "$(issued)" active "connected anew"
 run_timer || fail "the timer after connecting anew"
 
+env_line() { printf '%s\n' "$2" >> "/etc/$1/$1.env"; }
+env_drop() { sed -i "/^$2/d" "/etc/$1/$1.env"; }
+starts() { systemctl show -p ActiveEnterTimestampMonotonic --value "$1"; }
+restore_alpha() { kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/closed.log" 2>&1; }
+finish_alpha() { kcalpha-restore --finish > "$out/finish.log" 2>&1; }
+stays_closed() { # <what>
+  [[ -e /etc/kcalpha/restore-unfinished ]] || fail "$1: no mark"
+  systemctl start kcalpha 2>/dev/null || true
+  sleep 1
+  ! systemctl is-active --quiet kcalpha || fail "$1: the service starts"
+}
+no_marks() { [[ ! -e /etc/kcalpha/restore-unfinished && ! -e /etc/kcalpha/connections-to-end ]] || fail "$1: a mark is left"; }
+connected_again() { connect --answer yes --again || { cat "$out/connect.log" >&2; fail "$1"; }; }
+
+step "a restore that cannot end the access keeps the app closed until it is finished"
+env_line kcalpha Test__Fail=revoke-all
+! restore_alpha || fail "the restore was reported as done"
+stays_closed "after a failed revocation"
+grep -q 'kcalpha-restore --finish' "$out/closed.log" || fail "the message does not say how to go on"
+! connect --answer yes --again || fail "connected to an app with an unfinished restore"
+! run_timer || fail "the timer ran beside an unfinished restore"
+! kcalpha-install-release --rollback > "$out/closed-rollback.log" 2>&1 || fail "a rollback opened the app"
+stays_closed "after a rollback"
+! finish_alpha || fail "finished although the revocation failed"
+stays_closed "after a failed finish"
+env_drop kcalpha Test__Fail
+finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished"; }
+expect "$(web kcalpha /health)" 200 "the app after the finish"
+expect "$(issued)" revoked "the access after the finish"
+no_marks "after the finish"
+
+step "a command that never ends is stopped, and the app stays closed"
+env_line kcalpha Test__Hang=revoke-all
+began=$SECONDS
+! KC_COMMAND_SECONDS=5 restore_alpha || fail "the restore was reported as done"
+((SECONDS - began < 90)) || fail "the command was not stopped"
+stays_closed "after a command without an end"
+env_drop kcalpha Test__Hang
+finish_alpha || fail "the restore was not finished after the stopped command"
+
+step "without a release the mark stays until there is one"
+systemctl stop kcalpha
+mv /opt/kcalpha/current /opt/kcalpha/current.aside
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore without a release"; }
+[[ -e /etc/kcalpha/restore-unfinished ]] || fail "no mark without a release"
+mv /opt/kcalpha/current.aside /opt/kcalpha/current
+stays_closed "with a release again"
+finish_alpha || fail "the restore was not finished with a release"
+
+step "a backup from before the connections: the app starts, then the no is written"
+sql kcalpha "DROP TABLE app_token, app_refusal, app_connection"
+sleep 1
+kcalpha-backup nightly > "$out/old-backup.log" 2>&1 || fail "the backup of an older database"
+latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore of an older database"; }
+no_marks "after the restore of an older database"
+expect "$(issued)" revoked "the no after the restore of an older database"
+env_line kcalpha Test__Later=revoke-all
+! restore_alpha || fail "the restore was reported as done although the no is missing"
+expect "$(web kcalpha /health)" 200 "the app starts meanwhile"
+! connect --answer yes --again || fail "connected before the no was written"
+grep -q 'kcalpha-restore --finish' "$out/connect.log" || fail "connect does not say how to go on"
+! run_timer || fail "the timer ran before the no was written"
+env_drop kcalpha Test__Later
+finish_alpha || fail "the no was not written"
+no_marks "after the no was written"
+connected_again "not connected after the restores"
+
+step "a no to a connection that exists ends it on both sides"
+untouched="$(settings)"
+connect --answer no || { cat "$out/connect.log" >&2; fail "the no to a connection"; }
+expect "$(issued)" revoked "the access after the no"
+expect "$(stored)" none "the secret after the no"
+expect "$(settings)" "$untouched" "a no to a connection changes no file"
+run_timer || fail "the timer after the no"
+connected_again "not connected after the no"
+
+step "a run that ended before the restart is made up by the next one"
+[[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.before-connect')" ]] || fail "a copy of a settings file is left"
+for app in kcalpha kcbeta; do
+  alpha="$(starts kcalpha)" beta="$(starts kcbeta)"
+  env_line "$app" '# newer than the last start'
+  connect --answer yes || { cat "$out/connect.log" >&2; fail "connecting with newer settings of $app"; }
+  if [[ "$app" == kcalpha ]]; then
+    [[ "$(starts kcalpha)" != "$alpha" ]] || fail "kcalpha was not restarted"
+    expect "$(starts kcbeta)" "$beta" "kcbeta was restarted without need"
+  else
+    [[ "$(starts kcbeta)" != "$beta" ]] || fail "kcbeta was not restarted"
+    expect "$(starts kcalpha)" "$alpha" "kcalpha was restarted without need"
+  fi
+done
+
+step "an app that does not get healthy with the new setting gets its files back"
+env_drop kcbeta Beta__Hosting__SameMachineHosts__4=
+sed -i '/^kcalpha\.local$/d' /etc/kcbeta/same-server-names
+env_line kcbeta Test__BreakOn=kcalpha.local
+systemctl restart kcbeta
+untouched="$(settings)"
+! connect --answer yes || fail "connected although the app does not start"
+expect "$(settings)" "$untouched" "the files after the way back"
+expect "$(web kcbeta /health)" 200 "the app after the way back"
+grep -q 'What stays: Alpha__Mcp__AllowFromSameMachine=true' "$out/connect.log" || fail "the message does not name what stays"
+[[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.before-connect')" ]] || fail "a copy is left after the way back"
+env_drop kcbeta Test__BreakOn
+connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected after the way back"; }
+
+step "no secret unless the path is known to be closed for other computers"
+before="$(stored)"
+not_issued() { # <what the message says> <what>
+  ! connect --answer yes || fail "connected: $2"
+  grep -q "$1" "$out/connect.log" || { cat "$out/connect.log" >&2; fail "the message: $2"; }
+  expect "$(stored)" "$before" "$2"
+}
+mkdir "$out/noroute" "$out/noanswer"
+printf '#!/bin/sh\nexit 2\n' > "$out/noroute/ip"
+printf '#!/bin/sh\nprintf 000\nexit 7\n' > "$out/noanswer/curl"
+chmod 0755 "$out/noroute/ip" "$out/noanswer/curl"
+PATH="$out/noroute:$PATH" not_issued 'is not known' "no outward address"
+PATH="$out/noanswer:$PATH" not_issued 'did not answer' "no answer"
+alpha_site=/etc/caddy/sites/kcalpha.caddy alpha_sum=/etc/kcalpha/caddy-site.sha256
+cp -p "$alpha_site" "$out/site"
+cp -p "$alpha_sum" "$out/site.sum"
+load_site() { sha256sum "$alpha_site" | cut -d' ' -f1 > "$alpha_sum"; systemctl reload caddy; sleep 1; }
+sed -i 's|^kcalpha\.local {$|&\n\tredir /connect /elsewhere|' "$alpha_site"
+not_issued 'had Caddy load' "a site changed by hand"
+load_site
+not_issued 'instead of 403' "a path that is open from outside"
+cp -p "$out/site" "$alpha_site"
+sed -i 's|@elsewhere|@otherwise|' "$alpha_site"
+load_site
+not_issued 'does not close' "a site without the rule"
+cp -p "$out/site" "$alpha_site"
+cp -p "$out/site.sum" "$alpha_sum"
+systemctl reload caddy
+# With the own outward address in the allowlist the 403 can only come from the rule for the path.
+printf '@kcalpha_owner remote_ip 127.0.0.1/32 %s/32\nhandle @kcalpha_owner {\n\timport kcalpha_upstream\n}\n' "$own_address" > /etc/caddy/kcalpha-allowlist.caddy
+systemctl reload caddy
+sleep 1
+expect "$(curl -sk --max-time 10 --resolve "kcalpha.local:443:$own_address" -o /dev/null -w '%{http_code}' https://kcalpha.local/health)" 200 "the allowed outward address"
+connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected with the own address in the allowlist"; }
+allow kcalpha
+
+step "a state nobody knows stops the command"
+before="$(stored)"
+env_line kcalpha Test__State=strange
+not_issued 'no known state' "an unknown state"
+env_drop kcalpha Test__State
+
+step "an install finishes a restore, also when the release is broken"
+systemctl stop kcalpha
+echo issued > /etc/kcalpha/restore-unfinished
+! ship kcalpha v13 > "$out/closed-broken.log" 2>&1 || fail "the broken release was accepted"
+expect "$(web kcalpha /health)" 200 "the release before runs again"
+expect "$(issued)" revoked "the access after the way back"
+no_marks "after the way back"
+connected_again "not connected after the way back"
+systemctl stop kcalpha
+echo issued > /etc/kcalpha/restore-unfinished
+
 step "no secret in the journal"
 journalctl --no-pager > "$out/journal.log"
 grep -q 'The connection is ready' "$out/journal.log" || fail "the journal holds nothing of the renewals"
@@ -434,6 +595,8 @@ grep -q 'The connection is ready' "$out/journal.log" || fail "the journal holds 
 step "three releases are kept, by the time of their install"
 sleep 1
 ship kcalpha v5
+no_marks "after an install that finished a restore"
+expect "$(issued)" revoked "the access after an install that finished a restore"
 sleep 1
 ship kcalpha v6
 expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"

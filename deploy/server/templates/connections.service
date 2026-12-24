@@ -9,5 +9,12 @@ After=network-online.target postgresql.service caddy.service
 
 [Service]
 Type=oneshot
-TimeoutStartSec=1h
+TimeoutStartSec=@CONNECTIONS_LIMIT@
+RuntimeDirectory=kc
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 ExecStart=/bin/bash /usr/local/lib/kc-server/@APP@/connections.sh /etc/@APP@/server.conf

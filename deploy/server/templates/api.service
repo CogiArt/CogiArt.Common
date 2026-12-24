@@ -9,6 +9,8 @@
 Description=@APP@
 Wants=network-online.target postgresql.service
 After=network-online.target postgresql.service
+# Lies there while a restore is unfinished (<app>-restore --finish).
+ConditionPathExists=!/etc/@APP@/restore-unfinished
 
 [Service]
 Type=simple

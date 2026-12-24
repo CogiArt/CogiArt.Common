@@ -16,6 +16,7 @@ CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
 ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH=""
+CLOSED_MARK="" REPEAT_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
 MADE=0 TAKEN=0
@@ -36,8 +37,10 @@ install_text() {
   if [[ -f "$1" ]] && [[ "$(cat "$1")" == "$3" ]]; then return 0; fi
   change "write $1" || return 0
   install -d -m 0755 "$(dirname "$1")"
-  printf '%s\n' "$3" > "$1"
-  chmod "$2" "$1"
+  # Written beside and renamed: a script that runs meanwhile keeps the one it began with.
+  printf '%s\n' "$3" > "$1.next"
+  chmod "$2" "$1.next"
+  mv -f -- "$1.next" "$1"
 }
 
 # The hosts file of the unit alone (PRIVATE_HOSTS): the names listed in same-server-names resolve to loopback for this app and for
@@ -130,6 +133,9 @@ load_config() {
   BASE="/opt/$APP" RELEASES="/opt/$APP/releases" CURRENT="/opt/$APP/current" DATA="/var/lib/$APP" CONF_DIR="/etc/$APP"
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
+  CLOSED_MARK="$CONF_DIR/restore-unfinished" REPEAT_MARK="$CONF_DIR/connections-to-end"
+  STILL_CLOSED="$UNIT stays stopped, also after a reboot: a restore is unfinished, and an access to or from another app that was ended since the backup may be back. When the cause above is solved: $APP-restore --finish"
+  STILL_TO_REPEAT="Not every access of $APP to and from other apps is ended yet; until then it cannot be connected. When the cause above is solved: $APP-restore --finish"
 }
 
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
@@ -171,6 +177,79 @@ lock_apps() { # <seconds to wait> <app> <app>
   done
 }
 
+# Waits until no job holds the lock of an app, and takes none.
+wait_free() { # <seconds to wait> <app>
+  install -d -m 0700 /run/kc
+  flock -w "$1" "/run/kc/$2.lock" true
+}
+
+# After a restore. Two marks in /etc/<app>, written by root as a whole:
+#   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
+#                         apps), stored (what it holds from them), mixed (database and files may not belong together).
+#   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
+#                         after the first start, and nothing is connected or renewed before.
+mark() { # <file> <what is to do>
+  printf '%s\n' "$2" > "$1.next" && chmod 0600 "$1.next" && mv -f -- "$1.next" "$1" && sync -- "$1" "$CONF_DIR"
+}
+
+# Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
+end_connections() { # <issued, stored>
+  local part status
+  OPEN_PARTS="" LATER_PARTS=""
+  for part in $1; do
+    status=0
+    case "$part" in
+      issued) owner_of "$APP" --app-token revoke-all || status=$? ;;
+      stored) owner_of "$APP" --app-connection separate-all || status=$? ;;
+      *) status=1 ;;
+    esac
+    case "$status" in
+      0) ;;
+      8) LATER_PARTS+=" $part" ;;
+      *) OPEN_PARTS+=" $part"; say "Failed for $APP: $part (exit code $status)." ;;
+    esac
+  done
+}
+
+# Before the service starts: true when nothing keeps it closed any more.
+settle_restore() {
+  local parts
+  [[ -e "$CLOSED_MARK" ]] || return 0
+  parts="$(cat "$CLOSED_MARK")" || return 1
+  if [[ " $parts " == *" mixed "* ]]; then
+    say "Database and files of $APP may not belong together."
+    return 1
+  fi
+  end_connections "$parts"
+  if [[ -n "$LATER_PARTS" ]]; then
+    mark "$REPEAT_MARK" "$(cat "$REPEAT_MARK" 2>/dev/null || true)$LATER_PARTS" || return 1
+  fi
+  if [[ -n "$OPEN_PARTS" ]]; then
+    mark "$CLOSED_MARK" "$OPEN_PARTS" || true
+    return 1
+  fi
+  rm -f -- "$CLOSED_MARK"
+}
+
+# After the service started and migrated its database.
+repeat_ending() {
+  [[ -e "$REPEAT_MARK" ]] || return 0
+  end_connections "$(cat "$REPEAT_MARK")"
+  if [[ -n "$OPEN_PARTS$LATER_PARTS" ]]; then
+    mark "$REPEAT_MARK" "$OPEN_PARTS$LATER_PARTS" || true
+    return 1
+  fi
+  rm -f -- "$REPEAT_MARK"
+}
+
+require_finished() { # <app>...
+  local app
+  for app in "$@"; do
+    [[ ! -e "/etc/$app/restore-unfinished" && ! -e "/etc/$app/connections-to-end" ]] \
+      || die "A restore of $app is unfinished; nothing was done. First: $app-restore --finish"
+  done
+}
+
 # Connections between apps of this server (CONNECTS_TO). The other app's name is checked by load_config before it comes here.
 # Root's own and writable by nobody else, no link.
 root_only() { [[ -e "$1" && ! -L "$1" && "$(stat -c %u "$1")" == 0 && -z "$(find "$1" -maxdepth 0 -perm /022)" ]]; }
@@ -202,8 +281,8 @@ partner_host() { # <app>
   echo "${lines[0]}"
 }
 
-# A command of an app's own command line that takes no input.
-owner_of() { "/usr/local/sbin/$1-owner" "${@:2}" < /dev/null; }
+# A command of an app's own command line that takes no input. One that hangs is ended after two minutes.
+owner_of() { KC_COMMAND_SECONDS="${KC_COMMAND_SECONDS:-120}" "/usr/local/sbin/$1-owner" "${@:2}" < /dev/null; }
 
 # The state of the line a status command prints, beside which the app may log.
 state_of() { sed -n 's/^state=\([a-z]*\).*/\1/p' <<< "$1"; }
@@ -227,13 +306,27 @@ env_next_number() { # <file> <name>
 }
 
 # env_set <file> <name> <value>: replaces the lines of the setting, or adds one. The whole file changes place at once, with owner and
-# mode as before; the one as before stays beside it as <file>.before-connect.
+# mode as before.
 env_set() {
   local file="$1" next
   next="$(mktemp "$file.next-XXXXXX")"
   { grep -Eiv -- "^$2=" "$file" || true; printf '%s=%s\n' "$2" "$3"; } > "$next"
-  chown --reference="$file" "$next" && chmod --reference="$file" "$next" && cp -p -- "$file" "$file.before-connect" && mv -f -- "$next" "$file" \
+  chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
     || { rm -f -- "$next"; return 1; }
+}
+
+# older_than <app> <file>...: whether one of the files changed after the service of the app was last started. When that cannot be told,
+# it counts as changed.
+older_than() {
+  local since file changed
+  since="$(TZ=UTC systemctl show --timestamp=us -p InactiveExitTimestamp --value "$1.service" 2>/dev/null)" || return 0
+  [[ -n "$since" ]] || return 0
+  for file in "${@:2}"; do
+    [[ -e "$file" ]] || continue
+    changed="$(find "$file" -newerct "$since")" || return 0
+    [[ -z "$changed" ]] || return 0
+  done
+  return 1
 }
 
 # restart_app <app>: restarts it and waits until it is healthy again. Also for the other app of a connection.
@@ -252,10 +345,19 @@ pipe_secret() {
   [[ -z "$3" || "$2" != issue ]] || made+=("$3")
   [[ "$4" != pair ]] || taken+=("$5")
   [[ -z "$3" || "$4" != pair ]] || taken+=("$3")
+  local -x KC_COMMAND_SECONDS="${KC_COMMAND_SECONDS:-120}"
   "/usr/local/sbin/$1-owner" "${made[@]}" < /dev/null | "/usr/local/sbin/$APP-owner" "${taken[@]}" \
     && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
   MADE=${sides[0]} TAKEN=${sides[1]}
   ((MADE == 0 && TAKEN == 0))
+}
+
+# The rule in an app's site that closes its SAME_SERVER_PATHS for every other computer, with \t and \n written out: setup puts it into the
+# site, connect looks for it there.
+closed_to_others() { # <paths, separated by spaces>
+  local path paths=""
+  for path in $1; do paths+=" $path $path/*"; done
+  [[ -z "$paths" ]] || printf '%s' "\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
 }
 
 # Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.

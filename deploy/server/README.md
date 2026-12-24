@@ -57,6 +57,8 @@ RETENTION_DAYS=14
   `CONNECTS_TO`, any printable text, for example `CONNECT_QUESTION_calendar=May Notes read your calendar, asking you each time?`
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
+- Set the keys for connections only with a release of the app that has the commands `--app-token` and `--app-connection`: a restore
+  calls them and keeps the app closed when they fail.
 - `SAME_MACHINE_SWITCH`, on the app it connects to: the name of its setting that lets programs of this server in, for example
   `Calendar__Mcp__AllowFromSameMachine`. With this key a restore also ends every access the app issued.
 
@@ -98,6 +100,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer
 <app>-restore <backup.dump.age> --identity <key> [--files]
+<app>-restore --finish                           # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
 ```
@@ -126,26 +129,35 @@ notes-connect calendar --answer yes    # for an installer without a terminal
 
 Without a terminal and without `--answer` it does nothing. On a **yes** it does, each step only when needed:
 
-1. sets the switch of `calendar` to `true` in `/etc/calendar/calendar.env` and restarts `calendar`;
-2. adds the host of `calendar` (from `/etc/calendar/host`) to `/etc/notes/same-server-names` and the unit's hosts file, and under the next
+1. checks that `https://<host>/mcp` is closed for other computers: the site Caddy took over holds the rule for the path, and the server's
+   own outward addresses (IPv4 and, where there is one, IPv6) get 403. Any other answer, or none, stops it before anything changes;
+2. sets the switch of `calendar` to `true` in `/etc/calendar/calendar.env` and restarts `calendar`;
+3. adds the host of `calendar` (from `/etc/calendar/host`) to `/etc/notes/same-server-names` and the unit's hosts file, and under the next
    free number to the hosts setting in `/etc/notes/notes.env`, and restarts `notes`;
-3. asks for `https://<host>/mcp` with the server's own outward address: anything but 403 stops it before a secret is issued;
 4. lets `calendar` issue a secret that goes through a pipe into `notes`, never into an argument, a file or a log.
 
-A changed env file changes place as a whole, with owner and mode as before; the one as before is beside it as `<file>.before-connect` and
-comes back when the app does not get healthy. It holds the same secrets as the env file. Running the command again stores a new secret and
-changes no file. On a **no** no file changes; `calendar` keeps the no (and revokes an access that exists): a later yes is refused until
-`--again` is given as well. The same holds after the owner deleted the connection in `notes`. A connection the owner made in the
+A changed env file changes place as a whole, with owner and mode as before. The files as before lie beside it as `<file>.before-connect`
+until both apps run with the new ones; when an app does not get healthy, its files come back and the message names what stays. Running the
+command again stores a new secret and changes no file; it restarts an app whose env or hosts file is newer than its last start, for
+example after a run that ended early. On a **no** no file changes; `calendar` keeps the no (and revokes an access that exists), and
+`notes` drops the secret it holds: a later yes is refused until `--again` is given as well. The same holds after the owner deleted the connection in `notes`. A connection the owner made in the
 settings of `notes` is left alone.
 
 `notes-connections.timer` looks once a day: it asks whether a secret is due and renews it then. It never issues a first secret and
-never connects. Asking takes no lock; renewing takes the locks of both apps, in the order of their names, and waits up to ten
+never connects. Asking waits until no other job of `notes` runs; renewing takes the locks of both apps, in the order of their names, and waits up to ten
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
 
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
-which asks again.
+which asks again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+Without an installed release the first one does it before it starts. A backup from before the connections has no place for the no yet: the
+app starts, the no is written right after, and until that worked (`/etc/<app>/connections-to-end`) nothing is connected or renewed.
+
+An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup names the two commands that end it at once.
+
+`<app>-owner` stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
 
 ## Going back
 
