@@ -117,7 +117,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreAppPartnersValid(), KcMcpOptions.InvalidAppPartnerMessage)
             .Validate(
-                value => !value.Mcp.Enabled || !value.Hosting.IsServer || value.Mcp.AppPartners is not { Count: > 0 } || value.Mcp.ServerAccess == McpServerAccess.ThisMachine,
+                value => !value.Mcp.Enabled || !value.Hosting.IsServer || value.Mcp.AppPartners is not { Count: > 0 } || value.Mcp.ServerAccess != McpServerAccess.AsRouted,
                 KcMcpOptions.AppPartnersElsewhereMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.IsUntrustedContentNoticeValid(), KcMcpOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)

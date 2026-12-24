@@ -313,9 +313,9 @@ public class KcAppTokenCommandLineTests
     }
 
     [TestCase(McpServerAccess.AsRouted, false)]
-    [TestCase(McpServerAccess.Closed, false)]
+    [TestCase(McpServerAccess.Closed, true)]
     [TestCase(McpServerAccess.ThisMachine, true)]
-    public async Task In_the_server_mode_partners_need_a_route_for_this_machine_only(McpServerAccess access, bool valid)
+    public async Task In_the_server_mode_partners_need_a_route_closed_to_other_computers(McpServerAccess access, bool valid)
     {
         await _provider.DisposeAsync();
         _provider = Provider(configure: options => (options.Hosting.Mode, options.Mcp.ServerAccess) = (KcHostingMode.Server, access));
