@@ -33,4 +33,9 @@
     <ProjectReference Include="..\demo\CogiArt.Common.Demo.Api\CogiArt.Common.Demo.Api.csproj" />
   </ItemGroup>
 
+  <!-- The demo is referenced for its model only; its settings would reach every test host. -->
+  <Target Name="LeaveDemoSettingsOut" AfterTargets="Build">
+    <Delete Files="$(OutDir)appsettings.json;$(OutDir)appsettings.Server.json" />
+  </Target>
+
 </Project>

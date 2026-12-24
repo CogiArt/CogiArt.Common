@@ -99,7 +99,7 @@ public sealed class SignInOnlyTests
     public async Task After_an_emergency_way_at_the_source_an_app_that_can_opens_a_restricted_session_until_a_normal_sign_in()
     {
         _app.AcceptsRestricted = true;
-        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = true };
+        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = true, StartedUtc = Now() };
 
         var derived = await SignInAsync();
 
