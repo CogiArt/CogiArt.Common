@@ -85,6 +85,12 @@ not run the setup-link command for it and set no password in it. Until it is pai
 pairing**; it then takes over the sign-in of the house. An app that already has an owner goes on with that sign-in until then. The pairing
 is a step of its own, after this guide: "Pairing with the house" in the server README.
 
+**The app's own AI keys stay.** An AI provider the owner entered in the app is not replaced by the pairing, also when the house has the
+same one: the app goes on with its own key, and the version of the house waits. The pairing command names what waits. To agree, the
+owner opens the AI settings of the app, card "Settings from another app", chooses "Show preview" and confirms with "Use these". All
+other providers of the house are there at once. Look at the default model afterwards: it follows the house, except that a local one is
+only replaced when the owner says so.
+
 ## 6. Afterwards
 
 - [ ] `systemctl --failed` lists nothing of the two apps.

@@ -145,21 +145,30 @@ public static class KcPairingCommandLine
         await error.WriteLineAsync(message);
         if (exitCode == SucceededExitCode)
         {
-            await SayKeptProvidersAsync(services, error);
+            await SayWhatStaysAsync(services, error);
         }
 
         return exitCode;
     }
 
-    private static async Task SayKeptProvidersAsync(IServiceProvider services, TextWriter error)
+    private static async Task SayWhatStaysAsync(IServiceProvider services, TextWriter error)
     {
         if (services.GetService<AppLinkLinkedService>() is not { } linked
-            || await linked.StatusAsync(CancellationToken.None) is not { SourceName: { } house, Notes.KeptUntilShared: { Count: > 0 } kept })
+            || await linked.StatusAsync(CancellationToken.None) is not { SourceName: { } house, Notes: { } notes })
         {
             return;
         }
 
-        foreach (var sentence in AppLinkKeptProvidersTexts.InAllLanguages(house, kept))
+        var waiting = notes.Providers
+            .Where(entry => entry.Kind == AppLinkEntryKind.AwaitsConfirmation)
+            .Select(entry => entry.ProviderName)
+            .ToList();
+        IEnumerable<string> sentences =
+        [
+            .. notes.KeptUntilShared.Count > 0 ? AppLinkKeptProvidersTexts.InAllLanguages(house, notes.KeptUntilShared) : [],
+            .. waiting.Count > 0 ? AppLinkWaitingProvidersTexts.InAllLanguages(house, waiting) : [],
+        ];
+        foreach (var sentence in sentences)
         {
             await error.WriteLineAsync(sentence);
         }
