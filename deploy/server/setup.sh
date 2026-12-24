@@ -39,7 +39,18 @@ render() {
   local blocked="" paths="" path
   for path in $BLOCKED_PATHS; do paths+=" $path $path/*"; done
   [[ -z "$paths" ]] || blocked="\t@blocked path$paths\n\thandle @blocked {\n\t\trespond 403\n\t}"
-  sed -e "s|@BLOCKED@|$blocked|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
+  # SAME_SERVER_PATHS answer programs of this server only: everybody else gets 403, also from an allowed address, and this server
+  # itself needs no place in the allowlist for them. remote_ip is the address of the connection.
+  local same=""
+  paths=""
+  for path in $SAME_SERVER_PATHS; do paths+=" $path $path/*"; done
+  if [[ -n "$paths" ]]; then
+    blocked+="${blocked:+\n}\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
+    same="\t@same_server {\n\t\tpath$paths\n\t\tremote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @same_server {\n\t\timport ${APP}_upstream\n\t}\n"
+  fi
+  local private=""
+  [[ "$PRIVATE_HOSTS" != yes ]] || private="BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
+  sed -e "s|@HOSTS@|$private|" -e "s|@BLOCKED@|$blocked|" -e "s|@SAME_SERVER@|$same|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
     -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
 }
 
@@ -151,6 +162,10 @@ if command -v pg_lsclusters >/dev/null; then
       others="$(pg -c "SELECT string_agg(datname, ' ') FROM pg_database WHERE datallowconn AND datname <> '$APP' AND has_database_privilege('$APP', datname, 'CONNECT')")"
       [[ -z "$others" ]] || note "the role $APP can also connect to: $others (rights of other databases are not changed)."
     fi
+    if [[ -n "$DB_CONNECTION_LIMIT" && "$(pg -c "SELECT rolconnlimit FROM pg_roles WHERE rolname = '$APP'")" != "$DB_CONNECTION_LIMIT" ]] \
+      && change "at most $DB_CONNECTION_LIMIT connections for the database role $APP"; then
+      pg -c "ALTER ROLE \"$APP\" CONNECTION LIMIT $DB_CONNECTION_LIMIT"
+    fi
     [[ -z "$(pg -c 'SHOW listen_addresses')" ]] || note "PostgreSQL also listens on TCP (not changed)."
   fi
 else
@@ -192,6 +207,30 @@ install_text "$CONF_DIR/host" 0644 "$host"
 [[ -z "$old_host" || "$old_host" == "$host" ]] \
   || note "the host name was $old_host: $ENV_FILE may still name it; change it there and restart $UNIT."
 
+# A hosts file of the unit alone: the listed names of this server resolve to loopback for this app and for nobody else.
+if [[ "$PRIVATE_HOSTS" == yes ]]; then
+  names="$CONF_DIR/same-server-names"
+  if [[ ! -f "$names" ]] && change "write the empty list $names"; then
+    printf '# Public names of apps on this server that %s calls, one per line. Run setup again after a change.\n' "$APP" > "$names"
+  fi
+  own=""
+  while IFS= read -r name || [[ -n "$name" ]]; do
+    name="${name%$'\r'}"
+    [[ -z "$name" || "$name" == \#* ]] && continue
+    [[ "$name" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ ]] || die "$names: '$name' is not a public host name."
+    own+="$name "
+  done < <(cat "$names" 2>/dev/null || true)
+  # A line of the server's own file that names one of them would win over ours.
+  content="$(awk -v own="$own" 'BEGIN { split(own, list, " "); for (i in list) mine[list[i]] = 1 }
+    { for (i = 2; i <= NF; i++) if (tolower($i) in mine) next; print }' /etc/hosts)"
+  for name in $own; do content+=$'\n'"127.0.0.1 $name"; done
+  hosts_before="$(cat "$CONF_DIR/hosts" 2>/dev/null || true)"
+  install_text "$CONF_DIR/hosts" 0644 "$content"
+  if [[ -n "$hosts_before" && "$hosts_before" != "$(cat "$CONF_DIR/hosts")" ]] && systemctl is-active --quiet "$UNIT"; then
+    note "$CONF_DIR/hosts changed and $UNIT still sees the old one: systemctl restart $UNIT"
+  fi
+fi
+
 echo "== Scripts and units"
 for script in lib.sh install-release.sh backup.sh restore.sh; do
   install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
@@ -202,7 +241,9 @@ exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
 done
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
+# Only warnings of the app's log beside the answer of the command.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
+  -p Environment=Logging__LogLevel__Default=Warning \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
 unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"
 install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"

@@ -140,6 +140,22 @@ expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$alpha_site" "the second a
 ship kcbeta v1
 sql kcbeta "INSERT INTO note VALUES ('beta data')"
 expect "$(web kcbeta /health)" 403 "the second app starts closed"
+# The second app keeps /local for programs of this server: open for loopback before any allowlist, closed for every other address.
+own="$(ip -4 -o addr show scope global | awk 'NR == 1 { sub("/.*", "", $4); print $4 }')"
+[[ -n "$own" ]] || fail "the machine has no address beside loopback"
+from_outside() { curl -sk --max-time 10 --resolve "kcbeta.local:443:$own" -o "$out/body" -w '%{http_code}' "https://kcbeta.local$1"; }
+expect "$(web kcbeta /local)" 200 "a same-server path for this server"
+expect "$(cat "$out/body")" "reached /local" "a same-server path reaches the app"
+expect "$(from_outside /local)" 403 "a same-server path from another address"
+printf '@kcbeta_owner remote_ip %s/32\nhandle @kcbeta_owner {\n\timport kcbeta_upstream\n}\n' "$own" > /etc/caddy/kcbeta-allowlist.caddy
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
+sleep 1
+expect "$(from_outside /health)" 200 "an allowed address that is not this server"
+for path in /local /LOCAL/x //local '/a%2Fb/../local'; do
+  code="$(from_outside "$path")"
+  [[ "$code" == 403 || "$code" == 404 ]] || fail "a same-server path from an allowed outside address ($path): $code"
+done
+expect "$(web kcbeta /health)" 403 "this server gets the other paths only when it is allowed"
 allow kcbeta
 sleep 1
 expect "$(web kcbeta /health)" 200 "the second app answers"
@@ -149,6 +165,33 @@ wait "$watcher"
 expect "$(grep -vc '^200$' "$out/alive" || true)" 0 "failed requests to the first app"
 expect "$(systemctl show -p MainPID --value caddy)" "$caddy_pid" "Caddy was not restarted"
 ! id -nG caddy | tr ' ' '\n' | grep -qx kcbeta-proxy || fail "the proxy's user was put into the app's group"
+
+step "a hosts file of the unit alone, and the role's connection limit"
+hosts_before="$(sha256sum /etc/hosts)"
+beta_hosts() { nsenter -t "$(systemctl show -p MainPID --value kcbeta)" -m -- grep -c '^127\.0\.0\.1 other\.local$' /etc/hosts || true; }
+expect "$(beta_hosts)" 0 "a name before it is listed"
+printf '# names\nother.local\n' >> /etc/kcbeta/same-server-names
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/names.log" 2>&1 || fail "setup with a name"
+grep -q 'systemctl restart kcbeta' "$out/names.log" || fail "setup did not ask for a restart"
+systemctl restart kcbeta
+for _ in $(seq 30); do [[ "$(web kcbeta /health)" == 200 ]] && break; sleep 1; done
+expect "$(web kcbeta /health)" 200 "the app with its own hosts file answers"
+expect "$(beta_hosts)" 1 "the unit resolves the listed name to loopback"
+expect "$(sha256sum /etc/hosts)" "$hosts_before" "the server's own hosts file"
+printf 'not a name\n' >> /etc/kcbeta/same-server-names
+! bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/badname.log" 2>&1 || fail "a broken name was accepted"
+sed -i '/^not a name$/d' /etc/kcbeta/same-server-names
+expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcbeta'")" 7 "the connection limit of the role"
+expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcalpha'")" -1 "no limit where none is asked for"
+
+step "a path moves from blocked to same-server by another run of setup, as an installed app is upgraded"
+mkdir "$out/moved"
+cp "$here/test.env.example" "$out/moved/"
+sed -e 's|^BLOCKED_PATHS=.*|BLOCKED_PATHS=/mcp /local|' -e 's|^SAME_SERVER_PATHS=.*|SAME_SERVER_PATHS=|' "$here/kcbeta.conf" > "$out/moved/app.conf"
+bash "$scripts/setup.sh" "$out/moved/app.conf" kcbeta.local > "$out/moved.log" 2>&1 || fail "setup with the path blocked"
+expect "$(web kcbeta /local)" 403 "the path while it is blocked"
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/moved-back.log" 2>&1 || fail "setup with the path for this server"
+expect "$(web kcbeta /local)" 200 "the path after the move"
 
 step "separation"
 ! runuser -u kcalpha -- psql -X -d kcbeta -c 'SELECT 1' >/dev/null 2>&1 || fail "one app opens the other's database"
@@ -232,7 +275,7 @@ sql_app() { (cd / && runuser -u "$1" -- psql -X -v ON_ERROR_STOP=1 -tAq -h /var/
 
 step "service arguments belong to the unit, not to the owner command"
 grep -q '^ExecStart=.*app.py --Logging:LogLevel:Default=Warning$' /etc/systemd/system/kcalpha.service || fail "the unit lacks the service arguments"
-! grep -q 'Logging' /usr/local/sbin/kcalpha-owner || fail "the owner command carries the service arguments"
+! grep -q -- '--Logging' /usr/local/sbin/kcalpha-owner || fail "the owner command carries the service arguments"
 
 step "a missing settings example stops the setup before it changes anything"
 mkdir "$out/gamma"
@@ -255,7 +298,7 @@ cp "$here/test.env.example" "$out/gamma/"
 ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcepsilon.local || fail "setup took over foreign names"
 expect "$(foreign)" "$before" "foreign unit and database"
 ! id kcepsilon >/dev/null 2>&1 || fail "setup created a user beside foreign things"
-for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots; do
+for line in APP=auditus APP=backup APT_PACKAGES=curl- MEMORY_MAX=lots SAME_SERVER_PATHS=/MCP DB_CONNECTION_LIMIT=0; do
   { grep -v "^${line%%=*}=" "$here/kcbeta.conf" | sed -e 's/^APP=kcbeta$/APP=kcdelta/'; echo "$line"; } > "$out/gamma/app.conf"
   ! bash "$scripts/setup.sh" "$out/gamma/app.conf" kcdelta.local --check || fail "accepted: $line"
 done

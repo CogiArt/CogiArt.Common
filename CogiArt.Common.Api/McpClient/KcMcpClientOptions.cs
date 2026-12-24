@@ -84,6 +84,12 @@ public sealed class KcMcpClientOptions
 
     public IReadOnlyList<string> AllowedHttpsHosts { get; set; } = [];
 
+    /// <summary>
+    /// The listed https hosts are names of this machine (a server where the apps share a reverse proxy): every connect then demands
+    /// that the name resolves to loopback only, so a listed name never reaches another computer. Off by default.
+    /// </summary>
+    public bool HttpsHostsOnThisMachine { get; set; }
+
     public int CallDeadlineSeconds { get; set; } = DefaultCallDeadlineSeconds;
 
     public int CheckDeadlineSeconds { get; set; } = DefaultCheckDeadlineSeconds;

@@ -35,6 +35,17 @@ RETENTION_DAYS=14
   (`Security__KeyRingCertificatePath` / `...Password`). Leave it out of the example then.
 - `BODY_LIMIT`: the largest request the app accepts (the app's server documentation says how much that is).
 - `BLOCKED_PATHS`: paths the proxy answers with 403 even for allowed addresses.
+- `SAME_SERVER_PATHS`: paths only programs of this server reach (connection from `127.0.0.0/8` or `::1`), without an entry in the
+  allowlist; everybody else gets 403. Empty as delivered here; a path cannot be in both lists. The app has to check it as well: the
+  proxy is one of two locks. A program calls `https://<public-host>/...` and has to resolve that name to `127.0.0.1`, for itself
+  alone: the calling app sets `PRIVATE_HOSTS=yes`, not a line in the server's `/etc/hosts`.
+  "This server" includes every local user and process and whatever relays outside traffic over loopback (an SSH port forward, a
+  tunnel, another local proxy).
+- `PRIVATE_HOSTS=yes`: the unit gets a hosts file of its own, `/etc/<app>/hosts` (the server's `/etc/hosts` plus `127.0.0.1` for
+  every name in `/etc/<app>/same-server-names`). The administrator writes the names there, one per line, runs setup again and
+  restarts the unit; the other services of the server resolve as before. It relies on `files` standing before other sources in
+  `nsswitch.conf`.
+- `DB_CONNECTION_LIMIT`: the most connections the app's database role may hold; unset leaves the role as it is.
 - `BACKUP_EXCLUDE`: names directly in `/var/lib/<app>` that are not backed up.
 
 The app listens on the unix socket it gets as `Urls` (`/run/<app>/api.sock`) and makes it readable and writable for its group
@@ -43,6 +54,12 @@ access list opens whatever else is created there to the proxy's user too.
 
 A release is `<app>-<version>.tar.gz` with the one top folder `<app>-<version>/`, plain files and folders only. The published app is
 in its folder `api/` (the working folder of the service), and `ENTRY` names a file of it. The build run reports the archive's SHA-256.
+
+## Building a release
+
+`build-release.sh <app checkout> <out folder>` builds `<app>-<version>.tar.gz` from a clean checkout: UI, API (`ENTRY` names the
+project), `deploy/` and the server scripts of the pinned submodule commit, with LF line ends; it prints the SHA-256. An app's own
+`deploy/build-release.sh` only calls it.
 
 ## Getting the scripts to the server
 

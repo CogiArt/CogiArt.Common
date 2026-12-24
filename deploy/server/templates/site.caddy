@@ -1,7 +1,7 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # The site of @APP@, written by setup.sh (changes here are replaced by the next setup). Nothing reaches the app unless the address of
-# the connection is in /etc/caddy/@APP@-allowlist.caddy; the proxy sets the only forwarded address the app sees. Sign-in headers and
+# the connection is in /etc/caddy/@APP@-allowlist.caddy (or, for the paths of SAME_SERVER_PATHS only, is this server itself); the proxy sets the only forwarded address the app sees. Sign-in headers and
 # cookies never reach the log.
 
 # Caddy matches paths cleaned but forwards them as sent. So that the proxy and the app read the same path, a request with a "." or ".."
@@ -47,7 +47,7 @@
 		}
 	}
 
-	import /etc/caddy/@APP@-allowlist.caddy
+@SAME_SERVER@	import /etc/caddy/@APP@-allowlist.caddy
 
 	handle {
 		respond 403 {

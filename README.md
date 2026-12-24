@@ -1185,6 +1185,7 @@ builder.Services.AddCogiArtCommon<AppDbContext>(o =>
     o.Mcp.ServerInstructions = "...";           // optional
     // o.Mcp.Scopes = ["read", "write"]; o.Mcp.DefaultScope = "read";   // optional, app-defined words
     // o.Mcp.OriginMode = McpOriginMode.AllowList; o.Mcp.AllowedOrigins = ["https://..."];
+    // o.Mcp.ServerAccess = McpServerAccess.ThisMachine;  // server mode: AsRouted (default), Closed, or only programs of this server
 });
 builder.Services.AddCogiArtCommonMcpTool<MyReadTool>();   // IKcMcpTool, scoped
 builder.Services.AddAuthentication().AddCookie(...);      // the app's own owner sign-in
@@ -2322,7 +2323,8 @@ await mcp.FindRun(run.Id)!.ConfirmAsync(result.Pending!.Id, ct);            // r
 fragment, at most 400 characters; the app's own addresses (its loopback ports and its public origin) are refused. The same rule runs
 again at every connect (`ConnectCallback`): each resolved address is checked (http: loopback only; https: loopback or private ranges)
 and only a checked address is dialled, so DNS rebinding cannot turn a saved host into another target. No redirect is followed (a
-redirect could carry the token elsewhere), no proxy, no cookie.
+redirect could carry the token elsewhere), no proxy, no cookie. With `HttpsHostsOnThisMachine` (default off) an https name must
+resolve to loopback only: for apps of one server behind the same proxy (the server points the public name to `127.0.0.1`).
 
 **Tokens.** The other app's token is stored only protected by the app's Data Protection under `SecretPurpose`; the API and the UI
 show only its last four characters (a token has 16–4096 visible ASCII characters, so the four shown are at most a quarter of it;

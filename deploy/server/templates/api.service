@@ -54,6 +54,7 @@ SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 ProtectProc=invisible
 ReadWritePaths=/var/lib/@APP@
+@HOSTS@
 MemoryMax=@MEMORY_MAX@
 OOMPolicy=continue
 IPAddressDeny=link-local
