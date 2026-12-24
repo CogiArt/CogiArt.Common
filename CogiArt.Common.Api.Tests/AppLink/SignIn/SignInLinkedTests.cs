@@ -1211,6 +1211,64 @@ public sealed class SignInLinkedTests
         }
     }
 
+    // The house's page takes the attempt from the request, and it comes back in the address exactly so.
+    [Test]
+    public async Task The_attempt_as_the_request_names_it_finishes_the_whole_way()
+    {
+        var attempt = await StartAsync();
+        var named = attempt.Request.Split('.')[2];
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = named, release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await IsSignedInAsync(AuthTestHost.SessionCookie(response))).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Start_names_the_attempt_as_the_request_does()
+    {
+        using var response = await _linked.PostAsync(SignInRoutes.Start);
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        answer.GetProperty("attemptId").GetString().ShouldBe(answer.GetProperty("request").GetString()!.Split('.')[2]);
+    }
+
+    [Test]
+    public async Task The_attempt_with_hyphens_still_finishes()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+
+        using var response = await FinishWithAsync(new { attemptId = attempt.AttemptId.ToString("D"), release }, attempt.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Any_other_form_of_the_attempt_starts_again_and_uses_nothing_up()
+    {
+        var attempt = await StartAsync();
+        var release = await ApproveAsync(attempt.Request);
+        var plain = attempt.AttemptId.ToString("N");
+        object?[] others =
+        [
+            attempt.AttemptId.ToString("B"), attempt.AttemptId.ToString("P"), " " + plain, plain + " ", plain[1..], plain + "0", string.Empty,
+            "x" + plain[1..], "A" + plain[1..], attempt.AttemptId.ToString("D").Insert(3, "-"), "-" + plain, Guid.Empty.ToString("N"), null, 7, true, new[] { plain }, new { plain },
+        ];
+
+        foreach (var attemptId in others)
+        {
+            using var refused = await FinishWithAsync(new { attemptId, release }, attempt.Cookie);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Conflict, attemptId?.ToString());
+            (await refused.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"start-again\"}");
+        }
+
+        using var missing = await FinishWithAsync(new { release }, attempt.Cookie);
+        missing.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await FinishAsync(attempt.AttemptId, release, attempt.Cookie)).ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Test]
     public async Task There_is_no_proof_at_the_house_yet()
     {
@@ -1347,6 +1405,9 @@ public sealed class SignInLinkedTests
         answer.Status.ShouldBe(SignInApproveStatuses.Done);
         return answer.Release!;
     }
+
+    private Task<HttpResponseMessage> FinishWithAsync(object body, string cookie) =>
+        _linked.PostAsync(SignInRoutes.Finish, body, cookie);
 
     private Task<HttpResponseMessage> FinishResponseAsync(Guid attemptId, string release, string? cookie) =>
         _linked.PostAsync(SignInRoutes.Finish, new { attemptId, release }, cookie);
