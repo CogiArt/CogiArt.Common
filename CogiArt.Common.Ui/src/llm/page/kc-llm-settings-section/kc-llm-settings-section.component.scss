@@ -19,13 +19,19 @@
   margin-bottom: 0;
 }
 
+// The live region stays in the document, it only takes no room while it says nothing.
+.status.quiet {
+  min-height: 0;
+  margin: 0;
+}
+
 .load-error {
   @include page.inline-error;
 }
 
 :host .container-profilline {
   @include page.card-grid;
-  padding-top: var(--space2xl);
+  padding-top: var(--spaceLg);
 
   > ::ng-deep * {
     @include page.card-grid-item;

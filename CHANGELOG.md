@@ -4,6 +4,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- AI settings: the empty status line takes no room and the cards follow the grid spacing.
 - A model service on loopback (127.0.0.1, ::1, localhost) of the source is shared with a linked app that proves to run on the same
   computer: it writes a file into the user profile (`CogiArt/same-machine`) and the source answers with an HMAC of it. Both sides
   need this version. It works only when the link was made over a loopback source address, both apps run under the same user account

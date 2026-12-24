@@ -7,7 +7,7 @@
     [text]="'ai-settings.intro-details' | translate"
   />
 
-  <div class="status" role="status" aria-live="polite">
+  <div class="status" role="status" aria-live="polite" [class.quiet]="!page.loading()">
     @if (page.loading()) {
       {{ 'common.loading' | translate }}
     }

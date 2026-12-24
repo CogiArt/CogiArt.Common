@@ -86,6 +86,21 @@ describe('KcLlmSettingsSectionComponent', () => {
     expect(fixture.componentInstance.loadedCount).toBe(1);
   });
 
+  it('lets the status line take no room once there is nothing to say', async () => {
+    await open();
+    document.body.appendChild(host);
+    const status = host.querySelector('.status') as HTMLElement;
+    expect(getComputedStyle(status).minHeight).toBe('1.5em');
+
+    flushStart();
+    await settle(fixture);
+
+    expect(status.textContent?.trim()).toBe('');
+    expect(getComputedStyle(status).minHeight).toBe('0');
+    expect(['0', '0px']).toContain(getComputedStyle(status).marginTop);
+    host.remove();
+  });
+
   it('projects a marked card before the providers, so it comes first in DOM and tab order', async () => {
     TestBed.configureTestingModule({
       imports: [LeadingCardHostComponent],
