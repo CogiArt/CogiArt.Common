@@ -1677,15 +1677,17 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
   `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired or been revoked.
   The commands of the app's command line run on a host that is never started: in the server mode each of them applies the same
-  read-only checks first and does not run when they find a problem.
+  read-only checks first and does not run when they find a problem. The one exception is `--emergency-link revoke-all`: it runs
+  without them, with automatic key generation switched off for that run.
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
   Read them with `o.Hosting.DataPath(name)`.
 
-**A lost key ring certificate.** While the ring cannot be read, the app does not start and no command of the library runs, `--emergency-link
-revoke-all` included, so a rollback with `deploy/server` stops too. First restore the certificate or the key folder from the backup and
-delete nothing. Only when both ways are gone, everything the old keys protected is lost; then:
+**A lost key ring certificate.** This procedure has not been rehearsed yet. While the ring cannot be read, the app does not start and no
+command of the library runs, except `--emergency-link revoke-all` (it only ends links and sessions and creates no key, so a rollback
+with `deploy/server` still works). First restore the certificate or the key folder from the backup and delete nothing. Only when both
+ways are gone, everything the old keys protected is lost; then:
 
 1. Stop the service.
 2. Move the files of the key ring folder (`KeyRingPath`) into a folder of their own, outside it. Do not delete them: a certificate found
@@ -2236,7 +2238,7 @@ everywhere" (after the link was made) or "the link to this app was revoked", the
 revocation only after the use: the first question to the house then ends that session, and it takes a second link. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
 In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
 only its path; it refuses (4) a folder that another account owns or may write to, also for root. It does not look at the folders above it:
-put it below a folder only this account or the administrator writes to. Exit codes: 0; 1 failed, in the server mode also for a key ring the start would refuse; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+put it below a folder only this account or the administrator writes to. Exit codes: 0; 1 failed, in the server mode also for a key ring the start would refuse (not for `revoke-all`); 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
 api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
