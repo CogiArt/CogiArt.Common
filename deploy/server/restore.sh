@@ -127,6 +127,7 @@ finish() {
   trap - EXIT
   set +e
   trap '' HUP INT TERM PIPE
+  stop_commands "$APP" || say "A command of $APP could not be stopped."
   # A signal leaves $? at 0: without the mark of a finished restore every end is a failure.
   ((done_well)) || ((status)) || status=1
   ((swapped)) || [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
@@ -168,6 +169,8 @@ if ((with_files)); then
 fi
 
 trap '' HUP PIPE
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
+current_unit || die "systemd could not reload $UNIT; nothing was changed."
 change "stop $UNIT"
 stopped=1
 systemctl stop "$UNIT"
@@ -198,7 +201,7 @@ if ((with_files)); then
   fi
   mark "$CLOSED_MARK" "$to_end"
 fi
-trap - INT TERM
+watch_interrupt
 if [[ -e "$CURRENT" ]]; then
   # Before the service starts, so that no restored secret signs in.
   settle_restore || die "Restored, but the access to and from other apps is not ended. The database as before is $KEPT_DB."

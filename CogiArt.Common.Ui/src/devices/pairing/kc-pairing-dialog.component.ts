@@ -35,6 +35,7 @@ import { PairingCodeState } from '../shared/pairing-code-state.type';
 import { formatRemaining, remainingSeconds } from './remaining-time.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KcKeepPageService } from '../../core/shell/kc-keep-page.service';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 
@@ -79,7 +80,7 @@ export class KcPairingDialogComponent {
   protected readonly labelErrorKey = signal<string | null>(null);
   protected readonly scopeErrorKey = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
   protected readonly nowMs = signal(Date.now());
 
   protected readonly scopes = computed(() => this.settings().scopes);
@@ -121,7 +122,7 @@ export class KcPairingDialogComponent {
 
   private requestCode(label: string, scope: string | null): void {
     if (this.busy()) return;
-    this.repeat.set(null);
+    this.kept.drop();
     this.labelErrorKey.set(null);
     this.scopeErrorKey.set(null);
     this.errorKey.set(null);
@@ -136,24 +137,16 @@ export class KcPairingDialogComponent {
         this.labelErrorKey.set(result.labelErrorKey);
         this.scopeErrorKey.set(result.scopeErrorKey);
         this.errorKey.set(result.errorKey);
-        if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.requestCode(label, scope));
+        if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
+          this.errorKey.set(null);
+          this.kept.keep(() => this.requestCode(label, scope), { key: 'auth.step-up.after.pairing-code', params: { name: label } });
+        }
         if (created === null) return;
         this.ended.set(null);
         this.created.set(created);
         this.startTimers();
         this.focus('#kc-pairing-copy');
       });
-  }
-
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.errorKey.set(null);
   }
 
   protected newCode(): void {

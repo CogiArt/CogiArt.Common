@@ -152,6 +152,13 @@ HOUSE_APP=notes_home
 
 The script comes with the house's installation: `bash /usr/local/lib/kc-server/notes_home/move-sign-in.sh <that file> [--check]`.
 
+## Interrupted runs
+
+Every command of an app that a script or `<app>-owner` starts runs in a unit named `kc-command-<app>-...`. A script that is interrupted
+(Ctrl-C, SIGTERM, a lost session) stops the commands of the apps it holds locked and waits for them before it undoes anything; an app with
+a wrapper of its own gives its commands the same names. A rename of a database counts by what the server shows afterwards. While a restore
+is unfinished no backup is made or deleted.
+
 ## Connections between apps
 
 Two apps of one server: one uses the other's tools. Both have the commands of CogiArt.Common (`--app-token` and

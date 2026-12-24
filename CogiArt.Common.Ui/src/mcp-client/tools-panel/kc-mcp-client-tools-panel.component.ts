@@ -35,6 +35,7 @@ import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
 import { McpClientToolState } from '../shared/mcp-client-tool-state.type';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -69,7 +70,7 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly choices = signal<ReadonlyMap<string, McpClientToolPolicy>>(new Map());
   protected readonly savingId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.page.tools().some((tool) => this.canSave(tool)) });
@@ -148,7 +149,7 @@ export class KcMcpClientToolsPanelComponent {
     if (this.savingId() !== null) return;
     this.savingId.set(tool.id);
     this.errorKey.set(null);
-    this.repeat.set(null);
+    this.kept.drop();
     this.page
       .setPolicy(tool, policy)
       .pipe(
@@ -159,21 +160,16 @@ export class KcMcpClientToolsPanelComponent {
         if (result.sessionEnded || result.handledByApp === true) return;
         const key = result.errorKey ?? result.fieldErrorKeys.Policy ?? null;
         this.errorKey.set(key);
-        if (key === McpClientErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.savePolicy(tool, policy));
+        if (key === McpClientErrorKeys.FRESH_SIGN_IN) {
+          this.errorKey.set(null);
+          this.kept.keep(() => this.savePolicy(tool, policy), {
+            key: policy === 'Allowed' ? 'auth.step-up.after.tool-allow' : 'auth.step-up.after.tool-confirm',
+            params: { name: tool.name },
+          });
+        }
         if (key === null || result.toolChanged) this.forget(tool);
         if (key === null) this.notifier.success?.(COMMON_SAVED_KEY);
       });
-  }
-
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.errorKey.set(null);
   }
 
   private forget(tool: McpClientTool): void {

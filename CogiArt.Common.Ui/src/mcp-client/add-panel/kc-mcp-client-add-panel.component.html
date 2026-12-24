@@ -135,6 +135,6 @@
   </button>
 </div>
 
-@if (repeat()) {
-  <kc-step-up-again [keepsSecret]="true" (lapsed)="lapse()" (confirmed)="proven()" (cancelled)="cancelProof()" />
+@if (kept.shown()) {
+  <kc-step-up-again [kept]="kept" />
 }

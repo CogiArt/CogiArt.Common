@@ -313,7 +313,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
     });
 
-    it('drops the kept token after five minutes without a proof and says to start again', async () => {
+    it('drops the kept token after five minutes without a proof and says that nothing happened', async () => {
       await create();
       await fill(await open());
       vi.useFakeTimers();
@@ -327,7 +327,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       vi.useRealTimers();
 
       expect(field('kc-step-up')).toBeNull();
-      expect(textOf(field('kc-mcp-client-add-error'))).toContain('start again');
+      expect(textOf(field('kc-step-up-lapsed'))).toContain('Nothing was changed');
     });
 
     it('suggests the key from the name, keeps the token in a password field and sends it once in the body', async () => {
@@ -541,7 +541,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     vi.useRealTimers();
 
     expect(field('kc-step-up')).toBeNull();
-    expect(textOf(row().querySelector('.credentials-error') as HTMLElement)).toContain('start again');
+    expect(textOf(field('kc-step-up-lapsed'))).toContain('Nothing was changed');
   });
 
   it('renames inline with Enter and keeps the switch', async () => {

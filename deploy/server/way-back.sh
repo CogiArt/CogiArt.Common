@@ -39,6 +39,7 @@ if ((!confirmed)); then
   [[ "$reply" == yes ]] || die "Nothing was changed."
 fi
 
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
 systemctl stop "$UNIT"
 if ! owner_of "$APP" --way-back --confirm; then
   failed="The command of $APP did not succeed and the setting was not touched: $APP stays closed to a new password. Run this again"
