@@ -22,8 +22,14 @@ internal sealed class FakeCloudSpeechProviderSource(params string[] usable) : IC
     /// <summary>Runs after each client, for an address that moves between two looks at it.</summary>
     internal Action? ClientCreated { get; set; }
 
-    public Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlySet<string>>(usable.ToHashSet(StringComparer.Ordinal));
+    /// <summary>Runs before the usable ids are answered, for something that happens while a change is being decided.</summary>
+    internal Func<Task>? UsableListed { get; set; }
+
+    public async Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken)
+    {
+        await (UsableListed?.Invoke() ?? Task.CompletedTask);
+        return usable.ToHashSet(StringComparer.Ordinal);
+    }
 
     public Task<HttpClient?> CreateClientAsync(string providerId, CancellationToken cancellationToken)
     {
