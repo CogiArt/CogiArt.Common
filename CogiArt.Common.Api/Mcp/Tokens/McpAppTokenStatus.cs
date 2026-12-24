@@ -9,4 +9,7 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 /// <param name="State">Active, expired or revoked</param>
 /// <param name="DisplaySuffix">The last four characters of its current secret</param>
 /// <param name="ExpiresUtc">When it ends (or ended)</param>
-public sealed record McpAppTokenStatus(Guid Id, McpTokenState State, string DisplaySuffix, DateTime ExpiresUtc);
+/// <param name="LastUsedUtc">Its last use; null when its current secret was never used</param>
+/// <param name="RenewedUtc">When its secret was last renewed; null when never</param>
+public sealed record McpAppTokenStatus(Guid Id, McpTokenState State, string DisplaySuffix, DateTime ExpiresUtc, DateTime? LastUsedUtc,
+    DateTime? RenewedUtc);

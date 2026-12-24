@@ -19,9 +19,9 @@ public interface IMcpTokenRepository
     /// <summary>The row issued for the app in any state; null when there is none.</summary>
     Task<McpAccessToken?> FindIssuedForAsync(string issuedFor, CancellationToken cancellationToken);
 
-    /// <summary>Stores a token for another app, one step under a table lock: adds it when the app has no row; fills an expired row of the
-    /// same owner and scope anew and keeps its id; replaces a revoked row, or an expired one with another owner or scope, only with
-    /// <paramref name="again"/>; leaves an active row alone.</summary>
+    /// <summary>Stores a token for another app, one step under a table lock: adds it when the app has no row; fills an expired row, or an
+    /// active one whose secret nobody used yet (it may be lost), of the same owner and scope anew and keeps its id; replaces a revoked row,
+    /// or such a one with another owner or scope, only with <paramref name="again"/>; leaves an active row in use alone.</summary>
     Task<McpAppTokenIssue> IssueForAppAsync(McpAccessToken token, bool again, int maxActive, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>Revokes the app's row; without one, adds <paramref name="revoked"/> as the lasting no. One step under a table lock.</summary>

@@ -106,6 +106,7 @@ public class KcAppTokenCommandLineTests
     {
         await RunAsync("--app-token", "issue", App);
         var first = await SecretAsync();
+        await UseAsync();
 
         (await RunAsync("--app-token", "issue", App)).ShouldBe(KcAppTokenCommandLine.AlreadyActiveExitCode);
         (await RunAsync("--app-token", "issue", App, "--again")).ShouldBe(KcAppTokenCommandLine.AlreadyActiveExitCode);
@@ -116,6 +117,48 @@ public class KcAppTokenCommandLineTests
         var row = (await RowsAsync()).ShouldHaveSingleItem();
         row.TokenHash.ShouldBe(McpTokenGenerator.Hash(first.Token));
         row.RenewalHash.ShouldBe(McpTokenGenerator.Hash(renewed.Token));
+    }
+
+    [Test]
+    public async Task A_token_nobody_ever_used_is_filled_anew_in_its_row_because_its_secret_may_be_lost()
+    {
+        await RunAsync("--app-token", "issue", App);
+        var lost = await SecretAsync();
+        _time.Advance(TimeSpan.FromDays(1));
+
+        (await RunAsync("--app-token", "issue", App)).ShouldBe(0);
+
+        var second = await SecretAsync();
+        second.Id.ShouldBe(lost.Id);
+        var row = (await RowsAsync()).ShouldHaveSingleItem();
+        row.TokenHash.ShouldBe(McpTokenGenerator.Hash(second.Token));
+        row.ExpiresUtc.ShouldBe(Start.UtcDateTime.AddDays(91));
+    }
+
+    [Test]
+    public async Task A_refilled_expired_token_counts_as_unused_until_its_new_secret_is_used()
+    {
+        await RunAsync("--app-token", "issue", App);
+        await UseAsync();
+        _time.Advance(TimeSpan.FromDays(90));
+        await RunAsync("--app-token", "issue", App);
+        var lost = await SecretAsync();
+
+        (await RunAsync("--app-token", "issue", App)).ShouldBe(0);
+        (await SecretAsync()).Id.ShouldBe(lost.Id);
+        await UseAsync();
+
+        (await RunAsync("--app-token", "issue", App)).ShouldBe(KcAppTokenCommandLine.AlreadyActiveExitCode);
+    }
+
+    [Test]
+    public async Task An_unused_token_with_another_scope_needs_a_new_yes()
+    {
+        await RunAsync("--app-token", "issue", App);
+        await _provider.DisposeAsync();
+        _provider = Provider(scope: "titles");
+
+        (await RunAsync("--app-token", "issue", App)).ShouldBe(KcAppTokenCommandLine.ConsentNeededExitCode);
     }
 
     [Test]
@@ -190,13 +233,12 @@ public class KcAppTokenCommandLineTests
     }
 
     [Test]
-    public async Task Several_commands_at_once_leave_one_row_and_one_secret()
+    public async Task Several_commands_at_once_leave_one_row()
     {
         var exits = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => KcAppTokenCommandLine.RunAsync(
             _provider, ["--app-token", "issue", App], new StringWriter(), new StringWriter(), outputIsPipe: true)));
 
-        exits.Count(exit => exit == 0).ShouldBe(1);
-        exits.Count(exit => exit == KcAppTokenCommandLine.AlreadyActiveExitCode).ShouldBe(5);
+        exits.ShouldAllBe(exit => exit == 0);
         (await RowsAsync()).ShouldHaveSingleItem();
     }
 
@@ -204,13 +246,17 @@ public class KcAppTokenCommandLineTests
     public async Task The_status_names_state_id_suffix_and_end_but_no_secret()
     {
         (await RunAsync(["--app-token", "status", App], pipe: false)).ShouldBe(0);
-        _output.Trim().ShouldBe("none");
+        _output.Trim().ShouldBe("state=none");
         await RunAsync("--app-token", "issue", App);
         var secret = await SecretAsync();
 
         (await RunAsync(["--app-token", "status", App], pipe: false)).ShouldBe(0);
 
-        _output.Trim().ShouldBe($"active {secret.Id} {secret.Token[^4..]} 2027-03-18T09:00:00Z");
+        _output.Trim().ShouldBe($"state=active id={secret.Id} suffix={secret.Token[^4..]} expires=2027-03-18T09:00:00Z used=- renewed=-");
+        await UseAsync();
+        await RunAsync(["--app-token", "status", App], pipe: false);
+        _output.ShouldContain("used=2026-12-18T09:00:00Z");
+        _output.ShouldNotContain(McpTokenGenerator.Hash(secret.Token));
     }
 
     [Test]
@@ -240,6 +286,12 @@ public class KcAppTokenCommandLineTests
     }
 
     private async Task<McpTokenRenewal> SecretAsync() => (await ReadAsync(_output)).ShouldNotBeNull();
+
+    private async Task UseAsync()
+    {
+        await using var context = TestDatabase.CreateMcpContext();
+        await context.Set<McpAccessToken>().ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastUsedUtc, _time.GetUtcNow().UtcDateTime));
+    }
 
     private static async Task<List<McpAccessToken>> RowsAsync()
     {

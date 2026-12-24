@@ -10,7 +10,8 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 /// Issues, renews and denies the tokens for the apps of <see cref="KcMcpOptions.AppPartners"/>, at most one row per app. A renewal
 /// changes the secret of the same row and never issues a token: id, owner, scope and label stay, a revoked, expired or missing token stays
 /// what it is. The current secret works until the renewed one is used for the first time; a renewed one nobody uses lapses after
-/// <see cref="McpAccessToken.RenewalWindow"/>. Issuing fills an expired row anew (the app keeps its id and what hangs on it); a revoked row
+/// <see cref="McpAccessToken.RenewalWindow"/>. Issuing fills an expired row anew (the app keeps its id and what hangs on
+/// it), and so an active one whose secret nobody used yet, because it may have been lost on its way; a revoked row
 /// is the owner's lasting no, and only a new yes replaces it, with a new id. For a command on the server; it has no route and asks no
 /// visibility hook. Logs name the app and never a secret.
 /// </summary>
@@ -85,12 +86,12 @@ public sealed class McpAppTokenService(
         return true;
     }
 
-    /// <summary>The app's token without a secret; null when none was ever issued or denied.</summary>
+    /// <summary>The app's token without a secret or a hash; null when none was ever issued or denied.</summary>
     /// <param name="app">The partner's key</param>
     /// <param name="cancellationToken">Ends the read early</param>
     public async Task<McpAppTokenStatus?> StatusAsync(string app, CancellationToken cancellationToken) =>
         await tokens.FindIssuedForAsync(app, cancellationToken) is { } row
-            ? new McpAppTokenStatus(row.Id, row.StateAt(Now()), row.DisplaySuffix, row.ExpiresUtc)
+            ? new McpAppTokenStatus(row.Id, row.StateAt(Now()), row.DisplaySuffix, row.ExpiresUtc, row.LastUsedUtc, row.RenewedUtc)
             : null;
 
     /// <param name="id">The token</param>

@@ -1239,10 +1239,12 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   (key, label, the one scope; a scope of `ConfirmScopes` stops the start) and calls, after `builder.Build()`,
   `if (KcAppTokenCommandLine.IsRequested(args)) return await KcAppTokenCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);`.
   `--app-token issue <app>` issues (90 days), `renew <app>` makes a new secret, `deny <app>` writes the owner's lasting no (or revokes),
-  `status <app>` prints state, id, last four characters and end. A secret is written **only into a pipe** (Windows and Linux; a
+  `status <app>` prints one line `state=… id=… suffix=… expires=… used=… renewed=…` (or `state=none`), never a secret or a hash. A secret is written **only into a pipe** (Windows and Linux; a
   terminal, a file and a service journal are refused) as one line `cogiart-app-token:{…}`; messages for people go to the error stream.
-  After a no or a revocation only `issue <app> --again` issues, with a new id; set it only after a new yes of the user. An expired token
-  with the same scope is filled anew in its row and keeps its id. The owner reset keeps these rows, revoked. Exit codes: 0 done, 1 failed,
+  After a no or a revocation only `issue <app> --again` issues, with a new id; set it only after a new yes of the user. After a new yes
+  the partner no longer sees what it made before. An expired token with the same scope is filled anew in its row and keeps its id, and so
+  is an active one whose secret nobody used yet: when the pipe broke, just run `issue` again. A socket is no pipe (`systemd-run`, a
+  service's output): join both commands with a pipe inside the service. The owner reset keeps these rows, revoked. Exit codes: 0 done, 1 failed,
   2 wrong use or unknown app, 3 a new yes is needed, 4 already active (use `renew`), 5 nothing to renew.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own

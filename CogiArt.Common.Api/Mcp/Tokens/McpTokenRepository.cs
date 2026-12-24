@@ -42,19 +42,20 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
         await context.Database.ExecuteSqlRawAsync(McpTables.LockSql, cancellationToken);
         var stored = await FindIssuedForAsync(token.IssuedFor!, cancellationToken);
         var state = stored?.StateAt(nowUtc);
-        if (state == McpTokenState.Active)
+        if (state == McpTokenState.Active && stored!.LastUsedUtc is not null)
         {
             return new McpAppTokenIssue(McpAppTokenOutcome.AlreadyActive);
         }
 
-        var refill = state == McpTokenState.Expired && stored!.OwnerId == token.OwnerId && stored.Scope == token.Scope;
+        var refill = state is McpTokenState.Expired or McpTokenState.Active && stored!.OwnerId == token.OwnerId && stored.Scope == token.Scope;
         if (stored is not null && !refill && !again)
         {
             return new McpAppTokenIssue(McpAppTokenOutcome.ConsentNeeded);
         }
 
         var ownerId = token.OwnerId;
-        if (await Tokens().Where(McpAccessToken.ActiveAt(nowUtc)).CountAsync(other => other.OwnerId == ownerId, cancellationToken) >= maxActive)
+        if (await Tokens().Where(McpAccessToken.ActiveAt(nowUtc)).CountAsync(
+                other => other.OwnerId == ownerId && other.IssuedFor != token.IssuedFor, cancellationToken) >= maxActive)
         {
             return new McpAppTokenIssue(McpAppTokenOutcome.TooManyTokens);
         }
@@ -177,6 +178,7 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
                 .SetProperty(stored => stored.ExpiresUtc, expiresUtc)
                 .SetProperty(stored => stored.Label, label)
                 .SetProperty(stored => stored.RenewedUtc, nowUtc)
+                .SetProperty(stored => stored.LastUsedUtc, (DateTime?)null)
                 .SetProperty(stored => stored.RenewalHash, (string?)null)
                 .SetProperty(stored => stored.RenewalSuffix, (string?)null)
                 .SetProperty(stored => stored.RenewalExpiresUtc, (DateTime?)null)

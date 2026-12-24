@@ -1,0 +1,27 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Mcp.Tokens;
+
+namespace CogiArt.Common.Api.Tests;
+
+/// <summary>
+/// The entry point a test starts as a process of its own (the test host never runs it): <see cref="OutputPipeProbe"/> tells on the error
+/// stream whether the standard output is a pipe.
+/// </summary>
+internal static class Program
+{
+    internal const string OutputPipeProbe = "--output-pipe-probe";
+    internal const string PipeAnswer = "output-is-pipe";
+    internal const string OtherAnswer = "output-is-something-else";
+
+    private static int Main(string[] args)
+    {
+        if (args is not [OutputPipeProbe])
+        {
+            return 1;
+        }
+
+        Console.Error.WriteLine(StandardOutputPipe.IsConnected() ? PipeAnswer : OtherAnswer);
+        return 0;
+    }
+}

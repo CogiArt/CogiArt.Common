@@ -69,7 +69,7 @@ public static class KcAppTokenCommandLine
 
         if (verb is IssueVerb or RenewVerb && !outputIsPipe)
         {
-            await error.WriteLineAsync("The token is written only into a pipe, never to a terminal, a file or a log; nothing was changed.");
+            await error.WriteLineAsync("The token is written only into a pipe, never to a terminal, a file, a socket or a log (a service manager may connect a socket: join both commands with a pipe inside the service); nothing was changed.");
             return UsageExitCode;
         }
 
@@ -136,7 +136,11 @@ public static class KcAppTokenCommandLine
         }
 
         var status = await tokens.StatusAsync(app, CancellationToken.None);
-        await output.WriteLineAsync(status is null ? "none" : $"{status.State.ToString().ToLowerInvariant()} {status.Id} {status.DisplaySuffix} {status.ExpiresUtc:yyyy-MM-ddTHH:mm:ssZ}");
+        await output.WriteLineAsync(status is null
+            ? "state=none"
+            : $"state={status.State.ToString().ToLowerInvariant()} id={status.Id} suffix={status.DisplaySuffix} expires={Moment(status.ExpiresUtc)} used={Moment(status.LastUsedUtc)} renewed={Moment(status.RenewedUtc)}");
         return SucceededExitCode;
     }
+
+    private static string Moment(DateTime? utc) => utc?.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
 }
