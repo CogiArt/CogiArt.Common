@@ -2136,6 +2136,13 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
   user profile folder (DPAPI on Windows, unencrypted elsewhere), the IIS registry key or, with neither, memory only (the server-mode
   start check requires the app's own persisted, protected one).
 
+**Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
+setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
+marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
+`signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
+`X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
+
+
 ### 12. Devices (device pairing, opt-in)
 
 The owner connects the app's own client (a desktop shell, a browser extension, a phone app) with a short one-time code instead of a

@@ -110,6 +110,9 @@ public sealed class KcAuthOptions
     /// </summary>
     public bool OwnProofPerAction { get; set; }
 
+    internal const string HouseWithoutAuthMessage =
+        "Auth.SignInAtHouse is set, but the Auth area is not enabled: the setting would close nothing. An app with a sign-in of its own does not use it.";
+
     internal const string OwnProofWithoutAuthMessage =
         "Auth.OwnProofPerAction is set, but the Auth area is not enabled: nothing could check a proof.";
 
@@ -123,9 +126,9 @@ public sealed class KcAuthOptions
 
     internal bool IsSetupPagePathValid() => SetupPagePath is { Length: > 0 } path && path[0] == PathRoot;
 
-    /// <param name="hosting">The hosting options: the server mode always requires the setup code</param>
     internal bool SignsInAtHouse(OwnerAccount? owner) => SignInAtHouse || owner?.SignInAtHouse == true;
 
+    /// <param name="hosting">The hosting options: the server mode always requires the setup code</param>
     internal bool NeedsSetupCode(KcHostingOptions hosting) => hosting.IsServer || RequireSetupCode;
 
     internal bool NeedsAuthenticatorAtSetup(KcHostingOptions hosting) => hosting.IsServer && !AllowPasswordOnlyInServerMode;

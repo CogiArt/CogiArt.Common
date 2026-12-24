@@ -76,9 +76,6 @@ public static class KcFreshSignIn
         return refusal;
     }
 
-    /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>
-    /// <param name="http">The request</param>
-    /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
     private static IResult? NotFromHere(HttpContext http)
     {
         // A restricted session from the source never becomes fresh, at the house or not.
@@ -92,6 +89,9 @@ public static class KcFreshSignIn
         return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotFromHereTitle);
     }
 
+    /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>
+    /// <param name="http">The request</param>
+    /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
     private static IResult? Refusal(HttpContext http)
     {
         if (OwnerSessionFeature.Of(http) is not { } session)

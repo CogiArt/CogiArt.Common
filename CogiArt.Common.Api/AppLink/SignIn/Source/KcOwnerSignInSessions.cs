@@ -36,7 +36,7 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
 
         var session = await context.Set<OwnerSession>().AsNoTracking().Where(OwnerSession.ActiveAt(Now()))
             .FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return session is null ? null : new SignInSourceSession(sessionId, session.RecoveryRestricted, session.AbsoluteExpiresUtc);
+        return session is null ? null : new SignInSourceSession(sessionId, session.RecoveryRestricted, session.AbsoluteExpiresUtc, session.CreatedUtc);
     }
 
     public async Task UsedAsync(string sessionId, CancellationToken cancellationToken)

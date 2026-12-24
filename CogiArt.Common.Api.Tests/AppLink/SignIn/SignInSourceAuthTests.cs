@@ -132,6 +132,27 @@ public sealed class SignInSourceAuthTests
     }
 
     [Test]
+    public async Task An_emergency_session_older_than_a_normal_sign_in_cannot_say_yes_again()
+    {
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<OwnerSession>()
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.RecoveryRestricted, true));
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        using var secondBrowser = await _host.PostAsync("/" + AuthRoutes.Login, new { password = AuthTestHost.Password });
+        secondBrowser.IsSuccessStatusCode.ShouldBeTrue();
+
+        var verifier = SignInVerifier.Create();
+        var request = SignInRequest.Create(_link.Id, Guid.NewGuid(), verifier, SignInKind.Open).Format();
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
+
+        approved.Status.ShouldNotBe(SignInApproveStatuses.Done);
+    }
+
+    [Test]
     public async Task Sign_out_everywhere_ends_all_sessions_and_is_reported_to_the_linked_app()
     {
         var (attempt, reference) = await CollectedAsync();

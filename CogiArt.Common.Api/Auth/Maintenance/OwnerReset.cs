@@ -5,11 +5,13 @@ using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Devices.Pairing;
 using CogiArt.Common.Api.Devices.Store;
 using CogiArt.Common.Api.McpClient.Store;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Auth.Maintenance;
 
@@ -21,10 +23,14 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// AppLink tables (<see cref="AppLinkLifecycle"/>), every row of the brake goes (all locks lifted),
 /// and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
 /// the sign-in log and every other table of the app stay. The next start asks for the setup again (with a new setup code where one is
-/// required).
+/// required). An owner who signs in at the house (marked row or <c>Auth.SignInAtHouse</c>) stays one: an empty marked row takes the
+/// place of the old one in the same transaction, so the reset opens no setup.
 /// </summary>
 /// <param name="context">The app's database context</param>
-public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerReset
+/// <param name="pairingCodes">Forgets open pairing codes of devices</param>
+/// <param name="options">The Auth settings</param>
+public sealed class OwnerReset<TContext>(
+    TContext context, IPairingCodeRevoker? pairingCodes = null, IOptions<CogiArtCommonOptions>? options = null) : IOwnerReset
     where TContext : DbContext
 {
     private const string DatabaseNameFormat = "{0} on {1}";
@@ -45,6 +51,8 @@ public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? 
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
         var existed = await OwnerExistsAsync(none);
+        var atHouse = options?.Value.Auth.SignInAtHouse == true
+            || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none);
         if (context.Model.FindEntityType(typeof(McpAccessToken)) is not null)
         {
             await context.Set<McpAccessToken>().ExecuteDeleteAsync(none);
@@ -67,6 +75,17 @@ public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? 
             DeviceBrowser = DeviceBrowser.Other,
         };
         context.Set<SignInEvent>().Add(entry);
+        var marked = atHouse
+            ? new OwnerAccount
+            {
+                Id = SingleOwnerId.OwnerId, SignInAtHouse = true, CreatedUtc = occurredUtc, PasswordChangedUtc = occurredUtc,
+            }
+            : null;
+        if (marked is not null)
+        {
+            context.Set<OwnerAccount>().Add(marked);
+        }
+
         try
         {
             await context.SaveChangesAsync(none);
@@ -75,6 +94,10 @@ public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? 
         finally
         {
             context.Entry(entry).State = EntityState.Detached;
+            if (marked is not null)
+            {
+                context.Entry(marked).State = EntityState.Detached;
+            }
         }
 
         return existed;

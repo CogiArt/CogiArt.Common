@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Setup;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -47,7 +48,7 @@ public static class KcOwnerCommandLine
         var common = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
         if (string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal))
         {
-            return PrintSetupLink(common, output, error);
+            return PrintSetupLink(common, await SignsInAtHouseAsync(services, common), output, error);
         }
 
         await using var scope = services.CreateAsyncScope();
@@ -55,11 +56,16 @@ public static class KcOwnerCommandLine
         {
             var reset = scope.ServiceProvider.GetRequiredService<IOwnerReset>();
             await output.WriteLineAsync($"Database: {reset.DatabaseName}");
+            var atHouse = await SignsInAtHouseAsync(services, common);
             if (args.Length <= ConfirmIndex || !string.Equals(args[ConfirmIndex], ConfirmSwitch, StringComparison.Ordinal))
             {
-                await output.WriteLineAsync(await reset.OwnerExistsAsync(CancellationToken.None)
-                    ? $"An owner exists. Run again with {ResetSwitch} {ConfirmSwitch} to remove the password, the authenticator, the recovery codes, every session and every MCP token, and to lift every lock."
-                    : "No owner exists; the next start asks for the setup.");
+                var exists = await reset.OwnerExistsAsync(CancellationToken.None);
+                await output.WriteLineAsync((exists, atHouse) switch
+                {
+                    (_, true) => $"The owner signs in at the house. Run again with {ResetSwitch} {ConfirmSwitch} to remove every session, every MCP token and every link and to lift every lock; the app stays closed until it is connected to the house again.",
+                    (true, false) => $"An owner exists. Run again with {ResetSwitch} {ConfirmSwitch} to remove the password, the authenticator, the recovery codes, every session and every MCP token, and to lift every lock.",
+                    _ => "No owner exists; the next start asks for the setup.",
+                });
                 await output.WriteLineAsync(AppLinksNotice);
                 await output.WriteLineAsync(KeptNotice);
                 return SucceededExitCode;
@@ -76,7 +82,7 @@ public static class KcOwnerCommandLine
             await output.WriteLineAsync(existed ? "The owner was removed, every MCP token revoked and every lock lifted." : "No owner existed; every lock was lifted.");
             await output.WriteLineAsync(AppLinksNotice);
             await output.WriteLineAsync(KeptNotice);
-            await output.WriteLineAsync(common.Auth.SignInAtHouse
+            await output.WriteLineAsync(atHouse
                 ? "Restart the app now. The owner signs in at the house: the app stays closed until it is connected to it again."
                 : $"Restart the app now. Where a setup code is needed the start writes a new one; run the app with {SetupLinkSwitch} to show the setup link.");
             return SucceededExitCode;
@@ -88,9 +94,24 @@ public static class KcOwnerCommandLine
         }
     }
 
-    private static int PrintSetupLink(CogiArtCommonOptions common, TextWriter output, TextWriter error)
+    // A database that cannot be read leaves the setting to speak; the command after this one reports the failure.
+    private static async Task<bool> SignsInAtHouseAsync(IServiceProvider services, CogiArtCommonOptions common)
     {
-        if (common.Auth.SignInAtHouse)
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            var owners = scope.ServiceProvider.GetRequiredService<IOwnerAccountRepository>();
+            return common.Auth.SignsInAtHouse(await owners.FindAsync(CancellationToken.None));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return common.Auth.SignInAtHouse;
+        }
+    }
+
+    private static int PrintSetupLink(CogiArtCommonOptions common, bool atHouse, TextWriter output, TextWriter error)
+    {
+        if (atHouse)
         {
             error.WriteLine("No setup here: the owner signs in at the house. Connect this app to it instead.");
             return FailedExitCode;

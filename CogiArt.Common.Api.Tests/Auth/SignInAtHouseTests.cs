@@ -19,6 +19,7 @@ using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Endpoints;
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Tests.AppLink;
 using CogiArt.Common.Api.Tests.Integration;
@@ -130,7 +131,36 @@ public sealed class SignInAtHouseTests
         }
 
         await ShouldRefuseEverySensitiveRouteAsync(app, cookie, McpRoutes.Tokens);
+
+        // Every writing route either refuses a house session or stands in this list on purpose.
+        var open = new List<string>();
+        foreach (var (method, path, pattern) in Routes(app, _ => true).Where(route => route.Method != HttpMethod.Get.Method)
+            .OrderBy(route => route.Pattern.EndsWith(AuthRoutes.Logout, StringComparison.Ordinal)))
+        {
+            using var response = await app.SendAsync(new HttpMethod(method), path, new { password = AuthTestHost.Password }, cookie);
+            if (!response.Headers.TryGetValues(KcFreshSignIn.HeaderName, out var values) || !values.Contains(KcFreshSignIn.NotFromHereValue))
+            {
+                open.Add(method + " " + pattern);
+            }
+        }
+
+        open.Order(StringComparer.Ordinal).ShouldBe(OpenToAHouseSession.Order(StringComparer.Ordinal));
     }
+
+    private static readonly string[] OpenToAHouseSession =
+    [
+        // Takes access away, or belongs to a device or a token of its own.
+        "DELETE api/devices/pairing-code", "DELETE api/devices/self", "DELETE api/devices/{deviceId:guid}",
+        "DELETE api/mcp-client/connections/{connectionId:guid}", "DELETE api/mcp/tokens/{tokenId:guid}",
+        "POST api/devices/pair", "POST mcp", "POST mcp/",
+        // Refuses on its own: no password, no setup and no setup code at the house.
+        "POST api/session/login", "POST api/session/logout", "POST api/session/setup", "POST api/session/setup/authenticator",
+        "POST api/session/setup/code",
+        // Asks for no fresh sign-in in any app: names, checks and the policy of one tool.
+        "POST api/mcp-client/connections/{connectionId:guid}/test",
+        "POST api/mcp-client/connections/{connectionId:guid}/tools/refresh", "PUT api/devices/{deviceId:guid}",
+        "PUT api/mcp-client/connections/{connectionId:guid}", "PUT api/mcp-client/tools/{toolId:guid}/policy",
+    ];
 
     [TestCase(true, true)]
     [TestCase(true, false)]
@@ -163,6 +193,66 @@ public sealed class SignInAtHouseTests
     }
 
     [Test]
+    public async Task The_mark_on_an_existing_owner_keeps_what_the_row_held()
+    {
+        await using var app = await StartAsync(atHouse: false);
+        await app.SetUpOwnerAsync();
+        await using var scope = app.App.Services.CreateAsyncScope();
+        var owners = scope.ServiceProvider.GetRequiredService<IOwnerAccountRepository>();
+        var before = (await owners.FindAsync(CancellationToken.None))!;
+
+        await owners.MarkSignInAtHouseAsync(DateTime.UtcNow.AddDays(1));
+        var after = (await owners.FindAsync(CancellationToken.None))!;
+
+        after.SignInAtHouse.ShouldBeTrue();
+        after.PasswordHash.ShouldBe(before.PasswordHash);
+        after.CreatedUtc.ShouldBe(before.CreatedUtc);
+        after.PasswordChangedUtc.ShouldBe(before.PasswordChangedUtc);
+    }
+
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task A_reset_leaves_an_owner_of_the_house_marked_and_opens_no_setup(bool setting, bool row)
+    {
+        await using (var before = await StartAsync(atHouse: false))
+        {
+            await before.SetUpOwnerAsync();
+            if (row)
+            {
+                await MarkRowAsync(before);
+            }
+        }
+
+        await using (var resetting = await StartAsync(setting))
+        {
+            await using var scope = resetting.App.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IOwnerReset>().ResetAsync(DateTime.UtcNow);
+        }
+
+        var file = Path.Combine(Path.GetTempPath(), "kc-house-" + Guid.NewGuid().ToString("N"), "code.txt");
+        await using var app = await StartAsync(atHouse: false, serverCodeFile: file);
+        using var setup = await app.PostAsync(SetupPath, new { password = AuthTestHost.Password });
+        var state = await StateAsync(app, null);
+
+        File.Exists(file).ShouldBeFalse();
+        setup.IsSuccessStatusCode.ShouldBeFalse();
+        state.SignInAtHouse.ShouldBeTrue();
+        await using var check = app.App.Services.CreateAsyncScope();
+        var owner = await check.ServiceProvider.GetRequiredService<IOwnerAccountRepository>().FindAsync(CancellationToken.None);
+        owner!.PasswordHash.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_setting_needs_the_auth_area() =>
+        Should.Throw<Exception>(() => AuthTestHost.StartAsync<OwnProofLinkedTestDbContext>(
+                auth =>
+                {
+                    auth.SignInAtHouse = true;
+                    auth.Enabled = false;
+                }))
+            .ToString().ShouldContain(KcAuthOptions.HouseWithoutAuthMessage);
+
+    [Test]
     public async Task With_the_setting_and_no_owner_there_is_no_setup()
     {
         await using var app = await StartAsync(atHouse: true);
@@ -185,18 +275,13 @@ public sealed class SignInAtHouseTests
 
     private static async Task ShouldRefuseEverySensitiveRouteAsync(AuthTestHost app, string cookie, string expected)
     {
-        var sensitive = app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
-                || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null)
-            .Select(endpoint => (
-                Method: endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods[0],
-                Path: "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", Guid.NewGuid().ToString())))
-            .ToList();
+        var sensitive = Routes(app, endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null
+            || endpoint.Metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null);
 
         sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.StepUp, StringComparison.Ordinal));
         sensitive.ShouldContain(route => route.Path.EndsWith(AuthRoutes.Password, StringComparison.Ordinal));
         sensitive.ShouldContain(route => route.Path.EndsWith(expected, StringComparison.Ordinal));
-        foreach (var (method, path) in sensitive)
+        foreach (var (method, path, _) in sensitive)
         {
             using var response = await app.SendAsync(new HttpMethod(method), path, new { password = AuthTestHost.Password }, cookie);
 
@@ -204,6 +289,15 @@ public sealed class SignInAtHouseTests
             response.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue], path);
         }
     }
+
+    private static List<(string Method, string Path, string Pattern)> Routes(AuthTestHost app, Func<RouteEndpoint, bool> wanted) =>
+        app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(wanted)
+            .Select(endpoint => (
+                Method: endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods[0] ?? HttpMethod.Post.Method,
+                Path: "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", Guid.NewGuid().ToString()),
+                Pattern: endpoint.RoutePattern.RawText!.TrimStart('/')))
+            .ToList();
 
     private static void Areas(CogiArtCommonOptions options)
     {

@@ -47,10 +47,7 @@ public sealed class SetupCodeStartupService(
                 throw new InvalidOperationException(KcAuthOptions.OwnerStateUnreadableMessage, exception);
             }
 
-            if (gate.IsRequired)
-            {
-                logger.LogWarning("The owner setup state could not be read at start ({ExceptionType}); no setup code was issued", exception.GetType().Name);
-            }
+            logger.LogWarning("The owner setup state could not be read at start ({ExceptionType}); no setup code was issued", exception.GetType().Name);
 
             return;
         }

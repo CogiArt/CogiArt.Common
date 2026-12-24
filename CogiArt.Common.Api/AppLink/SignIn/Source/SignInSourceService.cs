@@ -46,7 +46,8 @@ public sealed class SignInSourceService(
 
         var client = await clients.FindAsync(request.LinkId, cancellationToken);
         if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active
-            || !await right.IsGrantedAsync(request.LinkId, cancellationToken))
+            || !await right.IsGrantedAsync(request.LinkId, cancellationToken)
+            || (session.Restricted && !await HoldsRestrictedAsync(session, cancellationToken)))
         {
             return refused;
         }
@@ -208,10 +209,14 @@ public sealed class SignInSourceService(
         return SignInResult.Alive(remaining: session.EndsUtc - now, sinceSignOutEverywhere: since);
     }
 
-    // A restricted yes holds only until the owner signs in normally at the source.
     private async Task<bool> StillAsApprovedAsync(SignInApproval approval, SignInSourceSession session, CancellationToken cancellationToken) =>
         session.Restricted == approval.Restricted
-        && (!approval.Restricted || !await sessions.SignedInNormallySinceAsync(approval.ApprovedUtc, cancellationToken));
+        && (!approval.Restricted || await HoldsRestrictedAsync(session, cancellationToken));
+
+    // A restricted yes holds only until the owner signs in normally at the source, counted from the start of the restricted session:
+    // counted from the yes, an old emergency session would just say yes again after that sign-in.
+    private async Task<bool> HoldsRestrictedAsync(SignInSourceSession session, CancellationToken cancellationToken) =>
+        session.StartedUtc is { } started && !await sessions.SignedInNormallySinceAsync(started, cancellationToken);
 
     private async Task<SignInApproval?> ReferencedAsync(
         Guid linkId, SignInKind kind, Guid attemptId, string reference, CancellationToken cancellationToken)

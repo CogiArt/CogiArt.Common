@@ -95,7 +95,7 @@ public sealed class SignInSourceTests
     [Test]
     public async Task A_restricted_session_gives_an_app_that_cannot_hold_it_no_yes()
     {
-        _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true };
+        _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true, StartedUtc = _time.GetUtcNow().UtcDateTime };
         var request = Request(out var attempt, out var verifier);
         var approved = await ApproveAsync(request);
 
@@ -153,7 +153,7 @@ public sealed class SignInSourceTests
         }
         else
         {
-            _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true };
+            _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true, StartedUtc = _time.GetUtcNow().UtcDateTime };
         }
 
         (await _link.CollectAsync(attempt, verifier, release)).Kind.ShouldBe(SignInResultKind.Ended);
