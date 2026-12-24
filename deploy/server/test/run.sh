@@ -166,6 +166,24 @@ expect "$(grep -vc '^200$' "$out/alive" || true)" 0 "failed requests to the firs
 expect "$(systemctl show -p MainPID --value caddy)" "$caddy_pid" "Caddy was not restarted"
 ! id -nG caddy | tr ' ' '\n' | grep -qx kcbeta-proxy || fail "the proxy's user was put into the app's group"
 
+step "a hosts file of the unit alone, and the role's connection limit"
+hosts_before="$(sha256sum /etc/hosts)"
+beta_hosts() { nsenter -t "$(systemctl show -p MainPID --value kcbeta)" -m -- grep -c '^127\.0\.0\.1 other\.local$' /etc/hosts || true; }
+expect "$(beta_hosts)" 0 "a name before it is listed"
+printf '# names\nother.local\n' >> /etc/kcbeta/same-server-names
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/names.log" 2>&1 || fail "setup with a name"
+grep -q 'systemctl restart kcbeta' "$out/names.log" || fail "setup did not ask for a restart"
+systemctl restart kcbeta
+for _ in $(seq 30); do [[ "$(web kcbeta /health)" == 200 ]] && break; sleep 1; done
+expect "$(web kcbeta /health)" 200 "the app with its own hosts file answers"
+expect "$(beta_hosts)" 1 "the unit resolves the listed name to loopback"
+expect "$(sha256sum /etc/hosts)" "$hosts_before" "the server's own hosts file"
+printf 'not a name\n' >> /etc/kcbeta/same-server-names
+! bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/badname.log" 2>&1 || fail "a broken name was accepted"
+sed -i '/^not a name$/d' /etc/kcbeta/same-server-names
+expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcbeta'")" 7 "the connection limit of the role"
+expect "$(sql postgres "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'kcalpha'")" -1 "no limit where none is asked for"
+
 step "separation"
 ! runuser -u kcalpha -- psql -X -d kcbeta -c 'SELECT 1' >/dev/null 2>&1 || fail "one app opens the other's database"
 ! runuser -u kcalpha -- curl -fs --unix-socket /run/kcbeta/api.sock http://x/health >/dev/null 2>&1 || fail "one app opens the other's socket"
@@ -248,7 +266,7 @@ sql_app() { (cd / && runuser -u "$1" -- psql -X -v ON_ERROR_STOP=1 -tAq -h /var/
 
 step "service arguments belong to the unit, not to the owner command"
 grep -q '^ExecStart=.*app.py --Logging:LogLevel:Default=Warning$' /etc/systemd/system/kcalpha.service || fail "the unit lacks the service arguments"
-! grep -q 'Logging' /usr/local/sbin/kcalpha-owner || fail "the owner command carries the service arguments"
+! grep -q -- '--Logging' /usr/local/sbin/kcalpha-owner || fail "the owner command carries the service arguments"
 
 step "a missing settings example stops the setup before it changes anything"
 mkdir "$out/gamma"
