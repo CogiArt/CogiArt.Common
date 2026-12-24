@@ -15,7 +15,8 @@ namespace CogiArt.Common.Api.Hosting;
 /// </summary>
 internal static class KcCommandKeyRingCheck
 {
-    internal const string RefusedPrefix = "The command was not run, nothing was changed: ";
+    internal const string RefusedPrefix =
+        "The command was not run, nothing was changed. Restore the key ring certificate or the key folder from the backup and delete nothing. ";
 
     /// <param name="services">The app's built services</param>
     /// <param name="error">Receives the problems</param>
