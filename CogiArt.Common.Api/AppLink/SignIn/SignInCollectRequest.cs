@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 
 namespace CogiArt.Common.Api.AppLink.SignIn;
@@ -12,6 +13,10 @@ namespace CogiArt.Common.Api.AppLink.SignIn;
 public sealed class SignInCollectRequest
 {
     public Guid AttemptId { get; init; }
+
+    /// <summary>The app can hold a restricted session. Without it a restricted session of the source gets no yes, as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AcceptsRestricted { get; init; }
 
     [Required]
     [StringLength(SignInKinds.MaxLength)]

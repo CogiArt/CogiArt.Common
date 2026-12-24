@@ -20,6 +20,9 @@ public interface ISignInLinkedSessions
     /// <summary>Removes what is kept about derived sessions that have ended for good.</summary>
     Task TidyAsync();
 
+    /// <summary>A restricted session can be held here.</summary>
+    bool AcceptsRestricted { get; }
+
     /// <param name="linkId">The link the answer came over</param>
     /// <param name="signalUtc">When the owner signed out everywhere at the source; null when the answer names no such moment</param>
     Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc);
@@ -32,7 +35,7 @@ public interface ISignInLinkedSessions
 
     /// <summary>Stores a derived session, never a fresh one.</summary>
     /// <returns>The session's secret; null when it was not stored</returns>
-    Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp);
+    Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted);
 
     /// <summary>Hands the stored session's secret to the browser and records the sign-in.</summary>
     Task SignInAsync(HttpContext http, Guid sessionId, string secret);

@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **A restricted sign-in reaches apps that can hold it (a migration for every sign-in source).** `app_sign_in_approval` has the new
+  column `restricted`, and `ISignInSourceSessions` needs `SignedInNormallySinceAsync`. An app of its own sessions opts in with
+  `ISignInAppSessions.AcceptsRestricted` and `AddRestrictedDerivedAsync`; the library's accounts accept it. Such a session is never
+  fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
 - **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
   the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
   Nothing sets it yet.

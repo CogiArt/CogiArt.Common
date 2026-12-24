@@ -18,6 +18,14 @@ public sealed class SignInAppSessionsContractTests
         await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
     }
 
+    [Test]
+    public async Task Sessions_that_hold_restricted_ones_pass_too()
+    {
+        var app = new FakeAppSessions { AcceptsRestricted = true };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
     private static readonly object[] Broken =
     [
         new object[] { (Action<FakeAppSessions>)(app => app.DerivedAreFresh = true), SignInAppSessionsContract.DerivedFresh },
@@ -29,6 +37,11 @@ public sealed class SignInAppSessionsContractTests
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresDerivedUntil = true), SignInAppSessionsContract.DerivedEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.IgnoresOwnUntil = true), SignInAppSessionsContract.OwnEndedTooEarly },
         new object[] { (Action<FakeAppSessions>)(app => app.BrakeHoldsOwnToo = true), SignInAppSessionsContract.BrakeHoldsOwn },
+        new object[]
+        {
+            (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),
+            SignInAppSessionsContract.RestrictedNotHeld,
+        },
     ];
 
     [TestCaseSource(nameof(Broken))]

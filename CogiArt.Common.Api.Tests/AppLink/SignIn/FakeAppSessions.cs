@@ -41,6 +41,25 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     internal bool BrakeHoldsOwnToo { get; set; }
 
+    public bool AcceptsRestricted { get; set; }
+
+    internal bool ForgetsTheRestriction { get; set; }
+
+    internal HashSet<Guid> Restricted { get; } = [];
+
+    public Task<bool> IsRestrictedAsync(Guid sessionId) => Task.FromResult(Restricted.Contains(sessionId));
+
+    public async Task<string?> AddRestrictedDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp)
+    {
+        var secret = await AddDerivedAsync(http, sessionId, endsAtLatestUtc, ownerStamp);
+        if (secret is not null && !ForgetsTheRestriction)
+        {
+            Restricted.Add(sessionId);
+        }
+
+        return secret;
+    }
+
     private bool Locked => _derivedFailures >= ProofTries;
 
     public ISignInAppSessions Sessions => this;

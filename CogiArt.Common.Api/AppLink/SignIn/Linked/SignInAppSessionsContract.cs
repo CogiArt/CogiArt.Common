@@ -12,6 +12,7 @@ public static class SignInAppSessionsContract
     public const string DerivedNotActive = "A stored derived session is not active.";
     public const string DerivedFresh = "A derived session counts as freshly confirmed.";
     public const string CapIgnored = "A derived session outlives the latest end it was given.";
+    public const string RestrictedNotHeld = "A restricted derived session is not held as restricted, is fresh, or outlives the end of derived sessions.";
     public const string CapNotStored = "The latest end given to a derived session was not stored.";
     public const string OwnRevokedAsDerived = "Revoking a derived session with the id of an own one ended the own session.";
     public const string DerivedEndedTooEarly = "A derived session opened after the given moment was ended.";
@@ -75,6 +76,18 @@ public static class SignInAppSessionsContract
         await sessions.EndOwnOpenedUntilAsync(later);
         Require(!await sessions.IsActiveAsync(own), OwnNotEnded);
         own = await harness.OpenOwnAsync();
+
+        if (sessions.AcceptsRestricted)
+        {
+            var restricted = Guid.NewGuid();
+            Require(
+                await sessions.AddRestrictedDerivedAsync(harness.NewRequest(), restricted, later, stamp) is not null
+                    && await sessions.IsActiveAsync(restricted) && await harness.IsRestrictedAsync(restricted)
+                    && !await harness.IsFreshAsync(restricted),
+                RestrictedNotHeld);
+            await sessions.EndDerivedOpenedUntilAsync(later);
+            Require(!await sessions.IsActiveAsync(restricted), RestrictedNotHeld);
+        }
 
         var tries = 0;
         while (await harness.WrongProofIsCheckedAsync(await RequiredAsync(harness, later, stamp)))

@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,13 @@ public sealed class KcOwnerSignInSessions<TContext>(TContext context, IOwnerSess
             await sessions.RevokeAsync(id, Now());
         }
     }
+
+    public Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        context.Set<SignInEvent>().AnyAsync(
+            entry => entry.OccurredUtc > sinceUtc && entry.Outcome == SignInEventOutcome.Succeeded
+                && (entry.Kind == SignInEventKind.SignIn || entry.Kind == SignInEventKind.Setup)
+                && entry.Method != OwnerAuthMethod.PasswordRecoveryCode && entry.Method != OwnerAuthMethod.Linked,
+            cancellationToken);
 
     public async Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>
         (await context.Set<SignInSignOutMark>().AsNoTracking().FirstOrDefaultAsync(cancellationToken))?.OccurredUtc;
