@@ -132,7 +132,6 @@ builder.Services.AddCogiArtCommon<DemoDbContext>(options =>
     options.Mcp.Enabled = true;
     options.Mcp.TokenPrefix = DemoSettings.McpTokenPrefix;
     options.Mcp.ServerName = DemoSettings.McpServerName;
-    options.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", options.Mcp.DefaultScope)];
     builder.Configuration.GetSection(DemoSettings.AuthSectionKey).Bind(options.Auth);
     options.Auth.Enabled = true;
     options.Auth.SecretPurpose = DemoSettings.AuthSecretPurpose;
@@ -145,7 +144,13 @@ builder.Services.AddCogiArtCommon<DemoDbContext>(options =>
     options.Devices.LinkScheme = DemoSettings.DeviceLinkScheme;
     options.McpClient.Enabled = true;
     options.McpClient.SecretPurpose = DemoPeerSettings.SecretPurpose;
-    options.McpClient.AppPartners = [new KcMcpClientAppPartner("partner", "Partner app", ["peer_list_items"])];
+    if (!options.Hosting.IsServer)
+    {
+        // In the server mode partners also need Mcp.ServerAccess = ThisMachine and McpClient.HttpsHostsOnThisMachine = true.
+        options.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", options.Mcp.DefaultScope)];
+        options.McpClient.AppPartners =
+            [new KcMcpClientAppPartner("partner", "Partner app", DemoPeerSettings.ServerName, [DemoPeerSettings.ListToolName])];
+    }
 });
 builder.Services.AddProblemDetails();
 

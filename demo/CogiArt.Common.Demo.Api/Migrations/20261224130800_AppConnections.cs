@@ -1,5 +1,6 @@
 ﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -34,6 +35,19 @@ namespace CogiArt.Common.Demo.Api.Migrations
                 name: "remote_token_id",
                 table: "mcp_client_connection",
                 type: "uuid",
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "setup_base_url",
+                table: "mcp_client_connection",
+                type: "character varying(400)",
+                maxLength: 400,
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTime>(
+                name: "setup_token_set_utc",
+                table: "mcp_client_connection",
+                type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.AddColumn<DateTime>(
@@ -87,6 +101,35 @@ namespace CogiArt.Common.Demo.Api.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.CreateTable(
+                name: "mcp_app_token_event",
+                columns: table => new
+                {
+                    id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    occurred_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    app = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                    token_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    kind = table.Column<short>(type: "smallint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_mcp_app_token_event", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "mcp_client_app_refusal",
+                columns: table => new
+                {
+                    owner_id = table.Column<int>(type: "integer", nullable: false),
+                    app = table.Column<string>(type: "character varying(12)", maxLength: 12, nullable: false),
+                    occurred_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_mcp_client_app_refusal", x => new { x.owner_id, x.app });
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ux_mcp_access_token_issued_for",
                 table: "mcp_access_token",
@@ -98,11 +141,22 @@ namespace CogiArt.Common.Demo.Api.Migrations
                 table: "mcp_access_token",
                 column: "renewal_hash",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_mcp_app_token_event_occurred_utc",
+                table: "mcp_app_token_event",
+                column: "occurred_utc");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "mcp_app_token_event");
+
+            migrationBuilder.DropTable(
+                name: "mcp_client_app_refusal");
+
             migrationBuilder.DropIndex(
                 name: "ux_mcp_access_token_issued_for",
                 table: "mcp_access_token");
@@ -125,6 +179,14 @@ namespace CogiArt.Common.Demo.Api.Migrations
 
             migrationBuilder.DropColumn(
                 name: "remote_token_id",
+                table: "mcp_client_connection");
+
+            migrationBuilder.DropColumn(
+                name: "setup_base_url",
+                table: "mcp_client_connection");
+
+            migrationBuilder.DropColumn(
+                name: "setup_token_set_utc",
                 table: "mcp_client_connection");
 
             migrationBuilder.DropColumn(

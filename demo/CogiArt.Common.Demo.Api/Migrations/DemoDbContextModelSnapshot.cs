@@ -737,6 +737,63 @@ namespace CogiArt.Common.Demo.Api.Migrations
                     b.ToTable("mcp_access_token", (string)null);
                 });
 
+            modelBuilder.Entity("CogiArt.Common.Api.Mcp.Tokens.McpAppTokenEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("App")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("app");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.Property<Guid>("TokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("token_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_app_token_event");
+
+                    b.HasIndex("OccurredUtc")
+                        .HasDatabaseName("ix_mcp_app_token_event_occurred_utc");
+
+                    b.ToTable("mcp_app_token_event", (string)null);
+                });
+
+            modelBuilder.Entity("CogiArt.Common.Api.McpClient.Store.McpClientAppRefusal", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("App")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("app");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.HasKey("OwnerId", "App")
+                        .HasName("pk_mcp_client_app_refusal");
+
+                    b.ToTable("mcp_client_app_refusal", (string)null);
+                });
+
             modelBuilder.Entity("CogiArt.Common.Api.McpClient.Store.McpClientAuditKey", b =>
                 {
                     b.Property<short>("Id")
@@ -949,6 +1006,15 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("server_version");
+
+                    b.Property<string>("SetupBaseUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("setup_base_url");
+
+                    b.Property<DateTime?>("SetupTokenSetUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("setup_token_set_utc");
 
                     b.Property<DateTime?>("TokenExpiresUtc")
                         .HasColumnType("timestamp with time zone")
