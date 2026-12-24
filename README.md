@@ -2373,8 +2373,14 @@ to answer without a request.
   list. A tool whose description changed stays off and is named.
 - Pairing again changes the secret and keeps name, switches and tool decisions; a new address starts over like one the owner enters.
 - A connection the owner made, or whose token or address the owner changed, is left alone.
-- Exit codes: 0 ready, 1 failed or refused, 2 usage or unknown app, 3 the owner's own connection, 4 not ready (the message says why),
-  5 no secret came in. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
+- For a timer: `<app> --app-connection due <app>` settles an open renewal, asks the other app and exits with 0 when renewing is due: from
+  30 days before the end, or at once when the app refuses the secret. Then
+  `<other app> --app-token renew <me> | <app> --app-connection renew <app>`. A renewal that brings no usable secret is remembered in
+  `token_renewal_failed_utc` until one succeeds. A timer never issues a token and never pairs.
+- `--app-connection status <app>` prints one line
+  `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…` (or `state=none`), never a secret.
+- Exit codes: 0 ready (`due`: renew now), 1 failed or refused, 2 usage or unknown app, 3 the owner's own connection, 4 not now (the
+  message says why), 5 no secret came in, 6 no renewal is due. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 
 **Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its

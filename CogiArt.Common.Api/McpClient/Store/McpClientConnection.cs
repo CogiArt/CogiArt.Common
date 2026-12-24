@@ -41,6 +41,9 @@ public class McpClientConnection
     /// <summary>When a renewal last changed the secret; <see cref="TokenSetUtc"/> stays, so waiting calls and running jobs go on.</summary>
     public DateTime? TokenRenewedUtc { get; set; }
 
+    /// <summary>Since when renewing the secret fails; null after a success, a new secret or when none was tried.</summary>
+    public DateTime? TokenRenewalFailedUtc { get; set; }
+
     /// <summary>The secret before a renewal the other app has not confirmed yet, protected like the current one; else null.</summary>
     public string? PreviousTokenProtected { get; set; }
 

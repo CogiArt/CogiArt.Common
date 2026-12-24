@@ -56,7 +56,7 @@ using Microsoft.EntityFrameworkCore;
 // library's session routes, every owner route of preferences, speech and LLM is pinned to its cookie scheme (RequireScheme; the demo
 // header stays an extra on writes), the MCP token routes are pinned to its cookie scheme (a token needs a fresh sign-in), and the database is
 // migrated before the host starts, so the setup code step at start finds its tables. Run with --reset-owner [--confirm] or
-// --setup-link instead of starting (KcOwnerCommandLine), or with --app-token issue|renew|deny|status partner (KcAppTokenCommandLine), or with --app-connection pair partner <address> | tools partner (KcAppConnectionCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
+// --setup-link instead of starting (KcOwnerCommandLine), or with --app-token issue|renew|deny|status partner (KcAppTokenCommandLine), or with --app-connection pair partner <address> | tools|due|renew|status partner (KcAppConnectionCommandLine). The demo runs on 127.0.0.1 without a proxy, so it needs no
 // UseForwardedHeaders. Demo:Hosting is bound into the hosting options; the server profile (ASPNETCORE_ENVIRONMENT=Server,
 // appsettings.Server.json) switches the server mode on with its own database, persists the key ring to Hosting.KeyRingPath and
 // protects it with Demo:KeyRingCertificate or, on Windows without one, DPAPI (off Windows without a certificate the start check
@@ -162,7 +162,7 @@ if (KcAppTokenCommandLine.IsRequested(args))
 
 if (KcAppConnectionCommandLine.IsRequested(args))
 {
-    return await KcAppConnectionCommandLine.RunAsync(app.Services, args, Console.In, Console.Error);
+    return await KcAppConnectionCommandLine.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
 }
 
 await using (var scope = app.Services.CreateAsyncScope())

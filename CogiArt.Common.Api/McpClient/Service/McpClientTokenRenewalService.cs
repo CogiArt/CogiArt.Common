@@ -79,6 +79,18 @@ public sealed class McpClientTokenRenewalService(
             ? await DecideAsync(connection, cancellationToken)
             : null;
 
+    /// <summary>Remembers since when renewing fails, for the owner; an earlier moment stays.</summary>
+    /// <param name="connectionId">The connection</param>
+    /// <param name="cancellationToken">Ends the read early</param>
+    public async Task NoteFailureAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await repository.FindAsync(owner.Value, connectionId, cancellationToken) is { TokenRenewalFailedUtc: null } connection)
+        {
+            connection.TokenRenewalFailedUtc = Now();
+            await SavedAsync(connection);
+        }
+    }
+
     public override string ToString() => nameof(McpClientTokenRenewalService);
 
     private async Task<McpClientTokenRenewalOutcome> DecideAsync(McpClientConnection connection, CancellationToken cancellationToken)
@@ -88,6 +100,7 @@ public sealed class McpClientTokenRenewalService(
         if (failure is null)
         {
             connection.TokenRenewedUtc = Now();
+            connection.TokenRenewalFailedUtc = null;
             outcome = McpClientTokenRenewalOutcome.Renewed;
         }
         else if (failure is McpClientRemoteFailure.Unauthorized or McpClientRemoteFailure.TokenUnreadable
@@ -96,6 +109,7 @@ public sealed class McpClientTokenRenewalService(
             connection.TokenProtected = connection.PreviousTokenProtected!;
             connection.DisplaySuffix = connection.PreviousDisplaySuffix!;
             connection.TokenExpiresUtc = connection.PreviousTokenExpiresUtc;
+            connection.TokenRenewalFailedUtc ??= Now();
             outcome = McpClientTokenRenewalOutcome.FellBack;
         }
         else

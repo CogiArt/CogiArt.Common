@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient.Service;
@@ -11,9 +12,11 @@ namespace CogiArt.Common.Api.McpClient;
 /// <summary>
 /// The commands with which a setup connects this app to another app on the same machine, the receiving end of
 /// <see cref="KcAppTokenCommandLine"/>. The app checks <see cref="IsRequested"/> right after <c>builder.Build()</c> and returns
-/// <see cref="RunAsync(IServiceProvider, string[], TextReader, TextWriter)"/> as its exit code instead of starting the host.
+/// <see cref="RunAsync(IServiceProvider, string[], TextReader, TextWriter, TextWriter)"/> as its exit code instead of starting the host.
 /// <c>--app-connection pair &lt;app&gt; &lt;address&gt;</c> reads the secret from the standard input, stores the connection and sets the
-/// tools of the fixed list to "ask"; <c>tools &lt;app&gt;</c> does the tools alone, for when the other app did not run yet. Only partners of
+/// tools of the fixed list to "ask"; <c>tools &lt;app&gt;</c> does the tools alone, for when the other app did not run yet. For a timer:
+/// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
+/// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
 /// </summary>
 public static class KcAppConnectionCommandLine
@@ -21,6 +24,9 @@ public static class KcAppConnectionCommandLine
     public const string Switch = "--app-connection";
     public const string PairVerb = "pair";
     public const string ToolsVerb = "tools";
+    public const string DueVerb = "due";
+    public const string RenewVerb = "renew";
+    public const string StatusVerb = "status";
 
     public const int SucceededExitCode = 0;
     public const int FailedExitCode = 1;
@@ -28,13 +34,14 @@ public static class KcAppConnectionCommandLine
     public const int OwnersOwnExitCode = 3;
     public const int NotReadyExitCode = 4;
     public const int NoSecretExitCode = 5;
+    public const int NotDueExitCode = 6;
 
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
     private const int AddressIndex = 3;
     private const int PairArgumentCount = 4;
-    private const int ToolsArgumentCount = 3;
-    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> | --app-connection tools <app>";
+    private const int ShortArgumentCount = 3;
+    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> | --app-connection tools|due|renew|status <app>";
 
     /// <summary>True only when the first argument is exactly the switch.</summary>
     /// <param name="args">The command line arguments</param>
@@ -42,16 +49,18 @@ public static class KcAppConnectionCommandLine
 
     /// <param name="services">The app's built services (the McpClient area on)</param>
     /// <param name="args">The command line arguments, the switch first</param>
-    /// <param name="input">The standard input; read only for <c>pair</c>, and only when it is not a terminal</param>
-    /// <param name="error">The error console; receives every message</param>
+    /// <param name="input">The standard input; read only for <c>pair</c> and <c>renew</c>, and only when it is not a terminal</param>
+    /// <param name="output">The console; receives only the line of <c>status</c></param>
+    /// <param name="error">The error console; receives every message for people</param>
     /// <returns>The exit code of the process</returns>
-    public static Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter error) =>
-        RunAsync(services, args, input, error, Console.IsInputRedirected);
+    public static Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error) =>
+        RunAsync(services, args, input, output, error, Console.IsInputRedirected);
 
-    internal static async Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter error, bool inputIsRedirected)
+    internal static async Task<int> RunAsync(
+        IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error, bool inputIsRedirected)
     {
         var verb = args.Length > VerbIndex ? args[VerbIndex] : null;
-        if (!(verb == PairVerb && args.Length == PairArgumentCount) && !(verb == ToolsVerb && args.Length == ToolsArgumentCount))
+        if (!(verb == PairVerb && args.Length == PairArgumentCount) && !(verb is ToolsVerb or DueVerb or RenewVerb or StatusVerb && args.Length == ShortArgumentCount))
         {
             await error.WriteLineAsync(Usage);
             return UsageExitCode;
@@ -73,12 +82,25 @@ public static class KcAppConnectionCommandLine
                 return await WriteAsync(new McpClientSetupResult(McpClientSetupOutcome.UnknownApp), app, error);
             }
 
-            if (verb == ToolsVerb)
+            switch (verb)
             {
-                return await WriteAsync(await setup.AcceptToolsAsync(app, CancellationToken.None), app, error);
+                case ToolsVerb:
+                    return await WriteAsync(await setup.AcceptToolsAsync(app, CancellationToken.None), app, error);
+                case DueVerb:
+                    return await WriteAsync(await setup.CheckRenewalAsync(app, CancellationToken.None), app, error);
+                case StatusVerb:
+                    await output.WriteLineAsync(Line(await setup.StatusAsync(app, CancellationToken.None)));
+                    return SucceededExitCode;
             }
 
-            if (!inputIsRedirected || await McpAppTokenLine.ReadAsync(input, CancellationToken.None) is not { } secret)
+            var secret = inputIsRedirected ? await McpAppTokenLine.ReadAsync(input, CancellationToken.None) : null;
+            if (verb == RenewVerb && inputIsRedirected)
+            {
+                // Also without a secret: the other app refused to renew, and the owner is to see that on the card.
+                return await WriteAsync(await setup.RenewAsync(app, secret, CancellationToken.None), app, error);
+            }
+
+            if (secret is null)
             {
                 await error.WriteLineAsync("No secret came in: pipe the other app's token command into this one. Nothing was changed.");
                 return NoSecretExitCode;
@@ -91,6 +113,56 @@ public static class KcAppConnectionCommandLine
             await error.WriteLineAsync($"The command failed ({exception.GetType().Name}).");
             return FailedExitCode;
         }
+    }
+
+    private static string Line(McpClientSetupStatus? status)
+    {
+        if (status is null)
+        {
+            return "state=none";
+        }
+
+        var state = status.TokenId is null ? "own" : status.Enabled ? "paired" : "off";
+        return $"state={state} id={status.TokenId?.ToString() ?? "-"} suffix={status.DisplaySuffix} expires={Moment(status.ExpiresUtc)} " +
+            $"renewed={Moment(status.RenewedUtc)} failed={Moment(status.RenewalFailedUtc)} undecided={(status.Undecided ? "yes" : "no")} checked={status.LastStatus}";
+    }
+
+    private static string Moment(DateTime? utc) => utc?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) ?? "-";
+
+    private static async Task<int> WriteAsync(McpClientRenewalNeed need, string app, TextWriter error)
+    {
+        var (exitCode, message) = need switch
+        {
+            McpClientRenewalNeed.Due => (SucceededExitCode, $"The secret for '{app}' is to be renewed now."),
+            McpClientRenewalNeed.NotDue => (NotDueExitCode, $"The secret for '{app}' needs no renewal yet."),
+            McpClientRenewalNeed.Undecided => (NotReadyExitCode, $"An earlier renewal for '{app}' is undecided and the app cannot be asked; try again later."),
+            McpClientRenewalNeed.NotAnswering => (NotReadyExitCode, $"The secret for '{app}' ends soon, but the app does not answer; try again when it runs."),
+            McpClientRenewalNeed.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}'; it is never renewed."),
+            McpClientRenewalNeed.SwitchedOff => (NotReadyExitCode, $"The owner switched the connection to '{app}' off; it is not renewed."),
+            McpClientRenewalNeed.NotPaired => (NotReadyExitCode, $"There is no connection to '{app}'."),
+            _ => (UsageExitCode, "This app connects to no app of that name."),
+        };
+        await error.WriteLineAsync(message);
+        return exitCode;
+    }
+
+    private static async Task<int> WriteAsync(McpClientTokenRenewalOutcome? outcome, string app, TextWriter error)
+    {
+        var (exitCode, message) = outcome switch
+        {
+            McpClientTokenRenewalOutcome.Renewed => (SucceededExitCode, $"The secret for '{app}' is renewed."),
+            McpClientTokenRenewalOutcome.Unconfirmed => (NotReadyExitCode, $"The renewed secret for '{app}' is stored, but the app could not be asked; the old one is kept beside it."),
+            McpClientTokenRenewalOutcome.EarlierUndecided => (NotReadyExitCode, $"An earlier renewal for '{app}' is undecided and the app cannot be asked; nothing was changed."),
+            McpClientTokenRenewalOutcome.FellBack => (FailedExitCode, $"'{app}' refused the renewed secret; the old one stays in use."),
+            McpClientTokenRenewalOutcome.NotFound => (NotReadyExitCode, $"There is no connection to '{app}'."),
+            McpClientTokenRenewalOutcome.SwitchedOff => (NotReadyExitCode, $"The owner switched the connection to '{app}' off; nothing was changed."),
+            McpClientTokenRenewalOutcome.OtherToken => (OwnersOwnExitCode, $"The connection to '{app}' does not belong to this token; nothing was changed."),
+            McpClientTokenRenewalOutcome.ChangedMeanwhile => (OwnersOwnExitCode, $"The connection to '{app}' was changed meanwhile; that change stands."),
+            McpClientTokenRenewalOutcome.InvalidSecret => (FailedExitCode, "The renewed secret is not usable; nothing was changed."),
+            _ => (NoSecretExitCode, $"No secret came in: '{app}' did not renew it. The one in use stays."),
+        };
+        await error.WriteLineAsync(message);
+        return exitCode;
     }
 
     private static async Task<int> WriteAsync(McpClientSetupResult result, string app, TextWriter error)

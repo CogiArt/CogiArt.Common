@@ -35,6 +35,7 @@ public class McpClientModelNameTests
         Column(entity, nameof(McpClientConnection.TokenExpiresUtc), table).ShouldBe(("token_expires_utc", "timestamp with time zone", true));
         Column(entity, nameof(McpClientConnection.RemoteTokenId), table).ShouldBe(("remote_token_id", "uuid", true));
         Column(entity, nameof(McpClientConnection.TokenRenewedUtc), table).ShouldBe(("token_renewed_utc", "timestamp with time zone", true));
+        Column(entity, nameof(McpClientConnection.TokenRenewalFailedUtc), table).ShouldBe(("token_renewal_failed_utc", "timestamp with time zone", true));
         Column(entity, nameof(McpClientConnection.PreviousTokenProtected), table).ShouldBe(("previous_token_protected", "text", true));
         Column(entity, nameof(McpClientConnection.PreviousDisplaySuffix), table).ShouldBe(("previous_display_suffix", "character varying(4)", true));
         Column(entity, nameof(McpClientConnection.PreviousTokenExpiresUtc), table).ShouldBe(("previous_token_expires_utc", "timestamp with time zone", true));

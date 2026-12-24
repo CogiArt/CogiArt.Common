@@ -296,6 +296,7 @@ public sealed class McpClientConnectionService(
         connection.TokenExpiresUtc = expiresUtc;
         connection.RemoteTokenId = remoteTokenId;
         connection.TokenRenewedUtc = null;
+        connection.TokenRenewalFailedUtc = null;
         connection.PreviousTokenProtected = null;
         connection.PreviousDisplaySuffix = null;
         connection.PreviousTokenExpiresUtc = null;

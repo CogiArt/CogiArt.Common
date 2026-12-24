@@ -19,11 +19,16 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// <param name="owner">The current owner; has to answer without a request</param>
 /// <param name="connections">Stores the connection</param>
 /// <param name="tools">Asks for the tools and accepts them</param>
+/// <param name="renewals">Changes the secret</param>
 /// <param name="options">The partners</param>
+/// <param name="time">The clock</param>
 public sealed class McpClientSetupService(
     IMcpClientRepository repository, ICurrentOwnerId owner, McpClientConnectionService connections, McpClientToolService tools,
-    IOptions<CogiArtCommonOptions> options)
+    McpClientTokenRenewalService renewals, IOptions<CogiArtCommonOptions> options, TimeProvider time)
 {
+    /// <summary>How long before its end a secret is renewed.</summary>
+    public const int RenewalLeadDays = 30;
+
     public bool Knows(string app) => Partner(app) is not null;
 
     /// <param name="app">The partner's key</param>
@@ -54,12 +59,98 @@ public sealed class McpClientSetupService(
     public async Task<McpClientSetupResult> AcceptToolsAsync(string app, CancellationToken cancellationToken) =>
         Partner(app) is { } partner ? await AcceptAsync(partner, onlyFirst: false, cancellationToken) : new(McpClientSetupOutcome.UnknownApp);
 
+    /// <summary>
+    /// Decides an open renewal first, then asks the other app: renewing is due from <see cref="RenewalLeadDays"/> days before the end, when
+    /// the end is unknown, and at once when the app refuses the secret.
+    /// </summary>
+    /// <param name="app">The partner's key</param>
+    /// <param name="cancellationToken">Ends the question to the other app early</param>
+    public async Task<McpClientRenewalNeed> CheckRenewalAsync(string app, CancellationToken cancellationToken)
+    {
+        if (!Knows(app))
+        {
+            return McpClientRenewalNeed.UnknownApp;
+        }
+
+        if (await FindAsync(app, cancellationToken) is not { } connection)
+        {
+            return McpClientRenewalNeed.NotPaired;
+        }
+
+        if (connection.RemoteTokenId is null)
+        {
+            return McpClientRenewalNeed.OwnersOwn;
+        }
+
+        if (!connection.Enabled)
+        {
+            return McpClientRenewalNeed.SwitchedOff;
+        }
+
+        if (await renewals.SettleAsync(connection.Id, cancellationToken) == McpClientTokenRenewalOutcome.Unconfirmed)
+        {
+            return McpClientRenewalNeed.Undecided;
+        }
+
+        var status = (await tools.TestAsync(connection.Id, cancellationToken))?.Status;
+        if (status is McpClientConnectionStatus.Unauthorized or McpClientConnectionStatus.TokenUnreadable)
+        {
+            return McpClientRenewalNeed.Due;
+        }
+
+        if (connection.TokenExpiresUtc is { } expires && expires > time.GetUtcNow().UtcDateTime.AddDays(RenewalLeadDays))
+        {
+            return McpClientRenewalNeed.NotDue;
+        }
+
+        return status == McpClientConnectionStatus.Ok ? McpClientRenewalNeed.Due : McpClientRenewalNeed.NotAnswering;
+    }
+
+    /// <param name="app">The partner's key</param>
+    /// <param name="secret">The renewed secret, or null when the other app gave none; that is remembered as a failure for the owner</param>
+    /// <param name="cancellationToken">Ends the question to the other app early; what is stored by then stays</param>
+    /// <returns>What became of it; null when there was no secret</returns>
+    public async Task<McpClientTokenRenewalOutcome?> RenewAsync(string app, McpTokenRenewal? secret, CancellationToken cancellationToken)
+    {
+        if (!Knows(app) || await FindAsync(app, cancellationToken) is not { } connection)
+        {
+            return McpClientTokenRenewalOutcome.NotFound;
+        }
+
+        if (connection.RemoteTokenId is null)
+        {
+            return McpClientTokenRenewalOutcome.OtherToken;
+        }
+
+        if (!connection.Enabled)
+        {
+            return McpClientTokenRenewalOutcome.SwitchedOff;
+        }
+
+        if (secret is not null)
+        {
+            return await renewals.RenewAsync(connection.Id, secret, cancellationToken);
+        }
+
+        await renewals.NoteFailureAsync(connection.Id, cancellationToken);
+        return null;
+    }
+
+    /// <param name="app">The partner's key</param>
+    /// <param name="cancellationToken">Ends the read early</param>
+    /// <returns>The connection without a secret; null when there is none</returns>
+    public async Task<McpClientSetupStatus?> StatusAsync(string app, CancellationToken cancellationToken) =>
+        await FindAsync(app, cancellationToken) is { } connection
+            ? new McpClientSetupStatus(
+                connection.RemoteTokenId, connection.Enabled, connection.DisplaySuffix, connection.TokenExpiresUtc, connection.TokenRenewedUtc,
+                connection.TokenRenewalFailedUtc, connection.PreviousTokenProtected is not null, connection.LastStatus)
+            : null;
+
     public override string ToString() => nameof(McpClientSetupService);
 
     private async Task<McpClientSetupResult> AcceptAsync(KcMcpClientAppPartner partner, bool onlyFirst, CancellationToken cancellationToken)
     {
-        var connection = (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == partner.App);
-        if (connection is null)
+        if (await FindAsync(partner.App, cancellationToken) is not { } connection)
         {
             return new(McpClientSetupOutcome.NotPaired);
         }
@@ -104,6 +195,9 @@ public sealed class McpClientSetupService(
 
         return open.Count == 0 ? new(McpClientSetupOutcome.Ready) : new(McpClientSetupOutcome.ToolsOpen, OpenTools: open);
     }
+
+    private async Task<McpClientConnection?> FindAsync(string app, CancellationToken cancellationToken) =>
+        (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == app);
 
     private KcMcpClientAppPartner? Partner(string app) =>
         options.Value.McpClient.AppPartners.FirstOrDefault(partner => string.Equals(partner.App, app, StringComparison.Ordinal));

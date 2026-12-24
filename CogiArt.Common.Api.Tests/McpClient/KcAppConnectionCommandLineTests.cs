@@ -29,6 +29,7 @@ public class KcAppConnectionCommandLineTests
     private ManualTimeProvider _time = null!;
     private McpPeerHost _peer = null!;
     private ServiceProvider _services = null!;
+    private string _output = string.Empty;
     private string _error = string.Empty;
 
     [SetUp]
@@ -55,6 +56,10 @@ public class KcAppConnectionCommandLineTests
     [TestCase("--app-connection tools peer more")]
     [TestCase("--app-connection pair stranger http://127.0.0.1:1/mcp")]
     [TestCase("--app-connection tools stranger")]
+    [TestCase("--app-connection due stranger")]
+    [TestCase("--app-connection renew stranger")]
+    [TestCase("--app-connection status stranger")]
+    [TestCase("--app-connection renew peer more")]
     public async Task An_unknown_word_or_app_changes_nothing(string line)
     {
         (await RunAsync(Line(First), line.Split(' '))).ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
@@ -218,6 +223,129 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
+    public async Task A_renewal_is_due_from_30_days_before_the_end()
+    {
+        await PairAsync(First);
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotDueExitCode);
+        _time.Advance(TimeSpan.FromDays(59));
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotDueExitCode);
+        _time.Advance(TimeSpan.FromDays(1));
+
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_renewal_is_due_at_once_when_the_other_app_refuses_the_secret_but_not_when_it_does_not_run()
+    {
+        await PairAsync(First);
+        _peer.Token = Second;
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(0);
+
+        await _peer.DisposeAsync();
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotDueExitCode);
+    }
+
+    [Test]
+    public async Task A_renewal_waits_until_the_other_app_runs()
+    {
+        await PairAsync(First);
+        _time.Advance(TimeSpan.FromDays(70));
+        await _peer.DisposeAsync();
+
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+    }
+
+    [Test]
+    public async Task Renewing_takes_the_secret_from_the_pipe_and_keeps_the_connection()
+    {
+        await PairAsync(First);
+        var before = (await RowsAsync()).Single();
+        _time.Advance(TimeSpan.FromDays(60));
+        _peer.Token = Second;
+
+        (await RunAsync(Line(Second), "--app-connection", "renew", App)).ShouldBe(0, _error);
+
+        var row = (await RowsAsync()).ShouldHaveSingleItem();
+        row.Id.ShouldBe(before.Id);
+        row.DisplaySuffix.ShouldBe("BBBB");
+        row.TokenExpiresUtc.ShouldBe(Now.AddDays(90));
+        row.TokenRenewalFailedUtc.ShouldBeNull();
+        _error.ShouldNotContain(Second);
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotDueExitCode);
+    }
+
+    [Test]
+    public async Task A_renewal_that_brings_no_secret_is_remembered_from_its_first_failure_until_one_succeeds()
+    {
+        await PairAsync(First);
+        var failed = Now;
+        (await RunAsync("", "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.NoSecretExitCode);
+        _time.Advance(TimeSpan.FromDays(1));
+        (await RunAsync(Line(Second), "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+
+        var row = (await RowsAsync()).Single();
+        row.DisplaySuffix.ShouldBe("AAAA");
+        row.TokenRenewalFailedUtc.ShouldBe(failed);
+
+        _peer.Token = Second;
+        (await RunAsync(Line(Second), "--app-connection", "renew", App)).ShouldBe(0, _error);
+        (await RowsAsync()).Single().TokenRenewalFailedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_undecided_renewal_is_decided_before_another_one_is_due()
+    {
+        await PairAsync(First);
+        _time.Advance(TimeSpan.FromDays(60));
+        await _peer.DisposeAsync();
+        (await RunAsync(Line(Second), "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        await using var back = await McpPeerHost.StartAsync(Second, port: _peer.Port);
+
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotDueExitCode);
+
+        var row = (await RowsAsync()).Single();
+        row.DisplaySuffix.ShouldBe("BBBB");
+        row.PreviousTokenProtected.ShouldBeNull();
+        row.TokenRenewalFailedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_connection_that_is_off_missing_or_the_owners_own_is_never_due_and_not_asked()
+    {
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        await PairAsync(First);
+        var id = (await RowsAsync()).Single().Id;
+        await Connections.UpdateAsync(id, "Peer app", false);
+        _time.Advance(TimeSpan.FromDays(80));
+        var asked = _peer.Requests;
+
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        await Connections.UpdateAsync(id, "Peer app", true);
+        await Connections.ReplaceTokenAsync(id, First);
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+        (await RunAsync("", "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+
+        _peer.Requests.ShouldBe(asked);
+        (await RowsAsync()).Single().TokenRenewalFailedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_status_is_one_line_without_a_secret()
+    {
+        (await RunAsync("", "--app-connection", "status", App)).ShouldBe(0);
+        _output.Trim().ShouldBe("state=none");
+        await PairAsync(First);
+
+        (await RunAsync("", "--app-connection", "status", App)).ShouldBe(0);
+
+        _output.Trim().ShouldBe($"state=paired id={TokenId} suffix=AAAA expires=2027-03-18T09:00:00Z renewed=- failed=- undecided=no checked=Ok");
+        await Connections.ReplaceTokenAsync((await RowsAsync()).Single().Id, First);
+        await RunAsync("", "--app-connection", "status", App);
+        _output.ShouldStartWith("state=own id=- ");
+    }
+
+    [Test]
     public void The_partners_need_distinct_keys_a_name_and_named_tools()
     {
         Valid(new KcMcpClientAppPartner(App, "Peer", ["a_tool"])).ShouldBeTrue();
@@ -245,9 +373,10 @@ public class KcAppConnectionCommandLineTests
 
     private async Task<int> RunAsync(string input, string[] args, bool redirected)
     {
+        using var output = new StringWriter();
         using var error = new StringWriter();
-        var exit = await KcAppConnectionCommandLine.RunAsync(_services, args, new StringReader(input), error, redirected);
-        _error = error.ToString();
+        var exit = await KcAppConnectionCommandLine.RunAsync(_services, args, new StringReader(input), output, error, redirected);
+        (_output, _error) = (output.ToString(), error.ToString());
         return exit;
     }
 
