@@ -8,6 +8,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbConfig } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
+import { KcSessionRestrictionService } from '../core/session/kc-session-restriction.service';
 import { KcBarRole, KcBarRoleName } from '../bar';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
@@ -656,5 +657,25 @@ describe('KcAppFrameComponent and closing the page', () => {
 
     fixture.destroy();
     expect(asks()).toBe(false);
+  });
+});
+
+describe('KcAppFrameComponent in a restricted session', () => {
+  it('says above the page that the session is restricted, and only then', async () => {
+    TestBed.configureTestingModule({
+      imports: [KcAppFrameComponent],
+      providers: [provideRouter([]), kcTestConfig(), kcTestTranslation()],
+    });
+    const fixture = TestBed.createComponent(KcAppFrameComponent);
+    fixture.componentRef.setInput('pages', []);
+    const host = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    expect(host.querySelector('.kc-frame-restricted')).toBeNull();
+
+    TestBed.inject(KcSessionRestrictionService).set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.kc-frame-main .kc-frame-restricted')?.textContent?.trim()).toBeTruthy();
   });
 });

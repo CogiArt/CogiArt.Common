@@ -18,4 +18,5 @@ export interface SessionState {
   readonly passkeysEnabled: boolean;
   readonly serverMode: boolean;
   readonly signedInVia?: SessionSignedInVia;
+  readonly recoveryRestricted?: boolean;
 }

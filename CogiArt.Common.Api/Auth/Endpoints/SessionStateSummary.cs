@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace CogiArt.Common.Api.Auth.Endpoints;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace CogiArt.Common.Api.Auth.Endpoints;
 /// <param name="SetupCodeRequired">True while no owner exists and the setup needs the one-time code</param>
 /// <param name="SecondFactorRequired">True when the sign-in (or the setup in the server mode) needs an authenticator code</param>
 /// <param name="PasskeysEnabled">True when passkeys can be used (not yet offered by the library)</param>
+/// <param name="RecoveryRestricted">Named only when true: the session was opened with a recovery code and is refused lasting changes</param>
 /// <param name="ServerMode">True in the server mode</param>
 /// <param name="SignedInVia">One of <see cref="SessionSignInWays"/> while signed in, else null</param>
 public sealed record SessionStateSummary(
@@ -21,4 +24,5 @@ public sealed record SessionStateSummary(
     bool SecondFactorRequired,
     bool PasskeysEnabled,
     bool ServerMode,
-    string? SignedInVia = null);
+    string? SignedInVia = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoveryRestricted = false);

@@ -24,6 +24,7 @@
   "frame.sections-try-again": "Erneut versuchen",
   "frame.sections-unsaved": "Hier gibt es ungespeicherte Eingaben, darum bleibt diese Seite stehen. Speichere zuerst und öffne den Abschnitt dann noch einmal.",
   "frame.sections-unsaved-once": "Hier steht etwas, das nur einmal angezeigt wird, darum bleibt diese Seite stehen. Notiere es, blende es aus und öffne den Abschnitt dann noch einmal.",
+  "frame.session-restricted": "Diese Sitzung ist eingeschränkt: Du hast dich mit einem Wiederherstellungscode angemeldet.",
   "frame.settings": "Einstellungen",
   "frame.sign-out": "Abmelden",
   "frame.start-page": "Startseite"

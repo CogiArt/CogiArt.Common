@@ -30,7 +30,8 @@ public static class SessionStateEndpoint
         return Results.Json(
             new SessionStateSummary(
                 state, OwnerPasswordRules.MinLength, OwnerPasswordRules.MaxLength, owner is null && gate.IsRequired, secondFactor, false,
-                common.Hosting.IsServer, SessionSignInWays.Of(session)),
+                common.Hosting.IsServer, SessionSignInWays.Of(session),
+                session?.RecoveryRestricted ?? false),
             json.Value.SerializerOptions);
     }
 }

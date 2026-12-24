@@ -41,6 +41,7 @@ export * from './linked/kc-on-linked-refresh.helper';
 export * from './linked/kc-linked-source-link.component';
 export * from './linked/kc-linked-source.interface';
 export * from './linked/kc-linked-source.service';
+export * from './session/kc-session-restriction.service';
 export * from './shell/kc-keep-page.service';
 export * from './shell/kc-shell-bridge.service';
 export * from './shell/kc-shell-hand-over-mode.type';

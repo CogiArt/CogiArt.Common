@@ -24,6 +24,7 @@
   "frame.sections-try-again": "Réessayer",
   "frame.sections-unsaved": "Des saisies ne sont pas enregistrées, cette page reste donc affichée. Enregistrez d’abord, puis ouvrez de nouveau la section.",
   "frame.sections-unsaved-once": "Cette page affiche quelque chose qui n’est montré qu’une seule fois, elle reste donc ouverte. Notez-le, masquez-le, puis ouvrez de nouveau la section.",
+  "frame.session-restricted": "Cette session est restreinte : vous vous êtes connecté avec un code de récupération.",
   "frame.settings": "Paramètres",
   "frame.sign-out": "Se déconnecter",
   "frame.start-page": "Page d’accueil"

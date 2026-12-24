@@ -7,13 +7,14 @@
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, Observable, of, switchMap, tap } from 'rxjs';
-import { errorKeyFor, statusOf } from '../../core';
+import { errorKeyFor, KcSessionRestrictionService, statusOf } from '../../core';
 import { DataAuthService } from './data-auth.service';
 import { SessionState } from './session-state.interface';
 
 @Injectable({ providedIn: 'root' })
 export class SessionStateService {
   private readonly api = inject(DataAuthService);
+  private readonly restriction = inject(KcSessionRestrictionService);
   private readonly current = signal<SessionState | null>(null);
   private readonly error = signal<string | null>(null);
 
@@ -25,6 +26,7 @@ export class SessionStateService {
       tap((state) => {
         this.current.set(state);
         this.error.set(null);
+        this.restriction.set(state.recoveryRestricted === true);
       }),
       catchError((error: unknown) => {
         this.error.set(errorKeyFor(statusOf(error), {}));

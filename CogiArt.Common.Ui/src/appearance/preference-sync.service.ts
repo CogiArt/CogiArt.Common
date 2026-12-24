@@ -15,6 +15,7 @@
  * same key.
  * Inside a client shell that shares the appearance (KcShellAppearanceService) a choice is also reported to the shell, and a loaded
  * value only shows while the shell has none of its own; nothing is then written that the owner did not choose here.
+ * A refused write goes back to the stored value; a restricted session and an unreachable server are named as the reason.
  * A 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
  * (KC_ERROR_HANDLED_BY_APP). The app does not wire failures to its notifier itself.
  * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
@@ -24,7 +25,7 @@
  */
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
-import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
+import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, statusOf, UiLanguage } from '../core';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
 import { DataPreferencesService } from './data-preferences.service';
@@ -34,6 +35,8 @@ import { PreferenceWriteQueue } from './preference-write-queue';
 
 const LOAD_ERROR_KEY = 'profile.settings.preferences-load-error';
 const SAVE_ERROR_KEY = 'profile.settings.preferences-save-error';
+const REFUSALS: readonly number[] = [HttpStatus.RECOVERY_RESTRICTED, HttpStatus.BAD_REQUEST, HttpStatus.FORBIDDEN];
+const isRefusal = (error: unknown): boolean => REFUSALS.includes(statusOf(error));
 
 @Injectable({ providedIn: 'root' })
 export class PreferenceSyncService {
@@ -48,10 +51,20 @@ export class PreferenceSyncService {
   private readonly themeWrites = new PreferenceWriteQueue<ThemeMode>(
     (theme) => this.api.updateTheme({ theme }),
     (error) => this.report(error, SAVE_ERROR_KEY),
+    isRefusal,
+    (theme) => {
+      this.themeService.setTheme(theme);
+      this.reportChoice();
+    },
   );
   private readonly languageWrites = new PreferenceWriteQueue<UiLanguage>(
     (language) => this.api.updateLanguage({ language }),
     (error) => this.report(error, SAVE_ERROR_KEY),
+    isRefusal,
+    (language) => {
+      this.languageService.setLanguage(language);
+      this.reportChoice();
+    },
   );
 
   readonly failures: Observable<string> = this.failureKeys.asObservable();
@@ -103,7 +116,9 @@ export class PreferenceSyncService {
 
   private report(error: unknown, key: string): void {
     if (statusOf(error) === HttpStatus.UNAUTHORIZED || this.handledByApp(error)) return;
-    this.notifier.error(key);
-    this.failureKeys.next(key);
+    const status = statusOf(error);
+    const shown = status === HttpStatus.RECOVERY_RESTRICTED || status === HttpStatus.UNREACHABLE ? errorKeyFor(status, {}) : key;
+    this.notifier.error(shown);
+    this.failureKeys.next(shown);
   }
 }

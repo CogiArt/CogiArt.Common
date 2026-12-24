@@ -72,6 +72,19 @@ public class RecoveryRestrictionTests
     }
 
     [Test]
+    public async Task The_session_answer_names_a_restricted_session_and_says_nothing_otherwise()
+    {
+        var host = await StartAsync();
+        var (restricted, _) = await RestrictedSessionAsync(host);
+
+        var answer = await Json(await host.GetAsync("/api/session", restricted));
+        var anonymous = await Json(await host.GetAsync("/api/session"));
+
+        answer.GetProperty("recoveryRestricted").GetBoolean().ShouldBeTrue();
+        anonymous.TryGetProperty("recoveryRestricted", out _).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_restricted_session_cannot_start_or_confirm_an_authenticator_set_up()
     {
         var host = await StartAsync();

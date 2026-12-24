@@ -268,6 +268,41 @@ describe('PreferenceSyncService', () => {
     retry.flush(null, NO_CONTENT);
   });
 
+  it('goes back to the stored value and names the reason when the server refuses a write', () => {
+    setup('light', 'en');
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: 'light', language: 'en' });
+
+    service.changeTheme('oled');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, {
+      status: 403,
+      statusText: 'Forbidden',
+      headers: { 'X-Kc-Restricted': 'recovery' },
+    });
+
+    expect(theme.theme()).toBe('light');
+    expect(failures).toEqual(['errors.recovery-restricted']);
+    expect(notifier.error).toHaveBeenCalledWith('errors.recovery-restricted');
+
+    service.load();
+    http.expectOne({ method: 'GET', url: PREFERENCES_URL }).flush({ theme: 'light', language: 'en' });
+    http.expectNone(THEME_URL);
+  });
+
+  it('goes back to the last value the server took, and leaves a later choice alone', () => {
+    setup('light', 'en');
+    service.changeTheme('dark');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, NO_CONTENT);
+
+    service.changeTheme('oled');
+    service.changeTheme('warm');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
+    expect(theme.theme()).toBe('warm');
+    http.expectOne({ method: 'PUT', url: THEME_URL }).flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(theme.theme()).toBe('dark');
+  });
+
   it('takes the server value over again once a failed write was sent successfully', () => {
     setup('light', 'en');
     service.changeLanguage('it');
