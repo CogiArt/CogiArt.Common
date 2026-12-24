@@ -111,6 +111,17 @@ describe('KcAppLinkSourceCardComponent', () => {
     });
   });
 
+  it('keeps the step-up form when confirming an address needs a fresh sign-in, and confirms on the next click', async () => {
+    await create({ ...NONE, resting: [{ providerId: 'openai', name: 'OpenAI', host: 'https://moved.example.com' }] });
+    await click(byId('kc-app-link-confirm-openai'));
+    http.expectOne(SOURCE_URL + '/confirm-host').flush(null, FRESH);
+    await settle(fixture);
+    await answer(http.expectOne(SECOND_FACTOR_URL), { enrolled: false });
+
+    expect(host.querySelector('kc-step-up-form')).not.toBeNull();
+    http.expectNone(SOURCE_URL);
+  });
+
   const createPreview = async (): Promise<void> => {
     await create(PREVIEWING);
     await answer(http.expectOne(REFRESH_URL), PREVIEWING);

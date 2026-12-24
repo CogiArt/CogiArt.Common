@@ -54,6 +54,20 @@ public class InstanceProofTests
     }
 
     [Test]
+    public async Task A_folder_that_cannot_be_written_stops_the_start()
+    {
+        await File.WriteAllTextAsync(_folder, "a file where the folder should be");
+        try
+        {
+            await Should.ThrowAsync<IOException>(() => StartAsync());
+        }
+        finally
+        {
+            File.Delete(_folder);
+        }
+    }
+
+    [Test]
     public async Task Every_start_makes_a_new_secret()
     {
         await (await StartAsync()).DisposeAsync();

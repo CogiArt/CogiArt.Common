@@ -267,13 +267,16 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected confirmHost(provider: AppLinkRestingProvider): void {
     if (this.busy()) return;
     this.errorKey.set(null);
+    this.stepUp.close();
     this.run(
       this.api.confirmHost(provider.providerId, provider.host, provider.name),
       (status) => {
         this.accept(status);
         this.page?.load();
       },
-      () => this.reread(),
+      (key) => {
+        if (key === APP_LINK_PREVIEW_OUTDATED_KEY || key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
+      },
     );
   }
 

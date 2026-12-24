@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Hosting;
@@ -25,8 +24,8 @@ public static class KcInstanceProofEndpoints
     private static readonly string[] ProxyHeaders = ["X-Forwarded-For", "Forwarded", "X-Real-IP"];
 
     /// <summary>
-    /// Maps the ping and, once the app listens, writes this start's secret into the data folder; so a second start that cannot take the
-    /// port leaves the running one's file alone. In the server mode nothing is written.
+    /// Writes this start's secret into the data folder and maps the ping. Call it before the app runs, after any command line that ends
+    /// the process. A folder that cannot be written throws, so the app does not start. In the server mode nothing is written.
     /// </summary>
     /// <param name="routes">The app</param>
     /// <param name="dataFolder">The app's data folder; the secret is its file <c>instance-secret</c></param>
@@ -37,7 +36,7 @@ public static class KcInstanceProofEndpoints
         var isServer = routes.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.IsServer;
         if (!isServer)
         {
-            routes.ServiceProvider.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.Register(secret.Publish);
+            secret.Publish();
         }
 
         routes.MapGet(PingRoute, (HttpContext context, string? nonce) =>

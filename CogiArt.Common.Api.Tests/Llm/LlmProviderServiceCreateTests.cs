@@ -39,6 +39,18 @@ public class LlmProviderServiceCreateTests
     }
 
     [Test]
+    public async Task A_provider_the_owner_adds_starts_without_an_older_rest()
+    {
+        _rest.ClearReceivedCalls();
+
+        await Service(allowKeyOverPlainHttp: false).CreateAsync(
+            new LlmProviderCreateInput { ProviderId = "own", ProviderName = "Own", BaseUrl = "https://own.example.com/v1/", ApiKey = "key" },
+            CancellationToken.None);
+
+        await _rest.Received(1).ForgetAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task A_provider_with_an_endpoint_of_its_own_is_reported_as_an_endpoint_change_and_one_without_is_not()
     {
         var own = await _service.CreateAsync(NewInput(), CancellationToken.None);
@@ -221,6 +233,8 @@ public class LlmProviderServiceCreateTests
     private async Task<CreateLlmProviderResult> Create(LlmProviderCreateInput input) =>
         (await _service.CreateAsync(input, CancellationToken.None)).Result;
 
+    private readonly ILlmProviderRest _rest = Substitute.For<ILlmProviderRest>();
+
     private LlmProviderService Service(bool allowKeyOverPlainHttp)
     {
         var options = LlmFactoryBuilder.Options();
@@ -228,6 +242,6 @@ public class LlmProviderServiceCreateTests
         var policy = new LlmEndpointPolicy(Options.Create(options));
         return new LlmProviderService(
             _repository, _protector, policy,
-            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance), new NoLlmProviderRest());
+            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance),  _rest);
     }
 }

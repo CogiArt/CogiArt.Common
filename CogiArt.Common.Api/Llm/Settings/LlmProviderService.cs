@@ -84,9 +84,14 @@ public sealed class LlmProviderService(
             Priority = input.Priority,
         };
 
-        return await repository.TryAddProviderAsync(provider, cancellationToken)
-            ? new(CreateLlmProviderResult.Created, baseUrl is not null)
-            : new(CreateLlmProviderResult.DuplicateProviderId, false);
+        if (!await repository.TryAddProviderAsync(provider, cancellationToken))
+        {
+            return new(CreateLlmProviderResult.DuplicateProviderId, false);
+        }
+
+        // The owner typed this address: a note left by an earlier provider of the same id does not hold it back.
+        await rest.ForgetAsync([input.ProviderId], cancellationToken);
+        return new(CreateLlmProviderResult.Created, baseUrl is not null);
     }
 
     /// <summary>
