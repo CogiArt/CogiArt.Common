@@ -47,6 +47,13 @@ if sys.argv[1:2] == ["--way-back"]:
             sys.exit(1)
         open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
     sys.exit(0)
+# Before an older release: which release was asked to end the emergency links.
+if sys.argv[1:] == ["--emergency-link", "revoke-all"]:
+    if os.environ.get("Test__Fail") == "emergency-link":
+        sys.exit(1)
+    with open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/emergency-ended", "w") as ended:
+        ended.write(os.path.basename(os.path.dirname(os.getcwd())))
+    sys.exit(0)
 if sys.argv[1:] == ["--setup-link"]:
     print("https://setup.invalid/#code=test")
     sys.exit(0)

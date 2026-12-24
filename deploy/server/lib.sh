@@ -208,13 +208,13 @@ release_has() { # <command set> [<release folder>]
 }
 
 # A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
-command_of_release() { # <release folder> <switch>
+command_of_release() { # <release folder> <switch> [<argument>...]
   local -a host_binds=()
   [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
   # shellcheck disable=SC2086
   systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
     -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
-    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
 }
 
 # Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the

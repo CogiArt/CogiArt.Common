@@ -57,6 +57,8 @@ partners.
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Emergency links end before a rollback.** `<app>-install-release --rollback` runs `--emergency-link revoke-all` with the newer
+  release first; an app that signs in at a house lists `emergency-link` in `RELEASE_COMMANDS`.
 - **The way back from the house.** New switch `--way-back [--confirm]` of the owner command line (`IOwnerReset` got three members) and
   `<app>-way-back` on a server; an app lists `way-back` in `RELEASE_COMMANDS` and names `HOUSE_SIGN_IN_SETTING` in `app.conf`.
 - **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired

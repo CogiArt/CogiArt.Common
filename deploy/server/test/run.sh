@@ -31,7 +31,7 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
   # The release itself says which of root's commands it has.
   mkdir -p "$folder/deploy"
-  printf 'RELEASE_COMMANDS=pairing connections key-ring-check way-back\n' > "$folder/deploy/app.conf"
+  printf 'RELEASE_COMMANDS=pairing connections key-ring-check way-back emergency-link\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -835,8 +835,16 @@ ship kcalpha v6
 no_marks "after an install beside the second mark"
 expect "$(issued)" revoked "the second mark after an install"
 expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"
+env_line kcalpha Test__Fail=emergency-link
+! kcalpha-install-release --rollback > "$out/emergency.log" 2>&1 || fail "a rollback went on although the emergency links did not end"
+grep -q 'could not end its emergency links' "$out/emergency.log" || fail "the rollback was refused for another reason: $(cat "$out/emergency.log")"
+expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v6 "the release after the refused rollback"
+expect "$(web kcalpha /health)" 200 "health after the refused rollback"
+env_drop kcalpha Test__Fail
+rm -f /var/lib/kcalpha/emergency-ended
 kcalpha-install-release --rollback
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"
+expect "$(cat /var/lib/kcalpha/emergency-ended)" kcalpha-v6 "the newer release ends the emergency links before the older one starts"
 
 alpha_is() { # <release> <what>
   expect "$(readlink -f /opt/kcalpha/current)" "/opt/kcalpha/releases/$1" "$2: current release"

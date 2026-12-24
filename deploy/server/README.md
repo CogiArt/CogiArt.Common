@@ -188,6 +188,11 @@ providers and history stay), sets the setting to `false`, starts the service and
 opens, and running it again finishes it. Afterwards disconnect the app at the house and run `<app>-connect <other app> --again` where
 needed.
 
+**Emergency links before an older release.** An older release would take the session of an emergency link for a normal one. `--rollback`
+therefore stops the service and runs `--emergency-link revoke-all` with the release that runs now, when it lists `emergency-link` in its
+`RELEASE_COMMANDS`; only exit code 0, or 8 (its database has no links yet), lets the switch go on. List it only in an app that signs in
+at a house.
+
 **One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
 `deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
 `--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
