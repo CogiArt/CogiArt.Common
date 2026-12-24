@@ -11,7 +11,7 @@
 # Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
 # the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
 # right after it answered received; Test__Slow is a verb that waits while its pipe is open; Test__Catch makes a hanging verb answer SIGTERM
-# with exit code 0.
+# with exit code 0; Test__Lie is a verb that only says it is done.
 
 import datetime
 import hashlib
@@ -102,6 +102,10 @@ def later(days):
 def misbehave(verb):
     # A command that did nothing and answers 0, as systemd-run reports one that a signal ended.
     if os.environ.get("Test__Silent") == verb:
+        sys.exit(0)
+    # One that says it did its work and did not.
+    if os.environ.get("Test__Lie") == verb:
+        print(f"{verb}=done")
         sys.exit(0)
     if os.environ.get("Test__Fail") == verb:
         say(1, "The command failed.")
@@ -357,11 +361,13 @@ def move_command(verb, number):
         if number != stored or (done != "t" and written != number):
             say(7, "No such move, or root's file does not name it.")
         query("UPDATE app_move SET done = true;")
+        print("move-commit=done")
         sys.exit(0)
     if verb == "move-abort":
         if stored and (done == "t" or number != stored or written is not None):
             say(7, "Not opened.")
         query("DELETE FROM app_move;")
+        print("move-abort=done")
         sys.exit(0)
     say(2, "Usage")
 

@@ -87,7 +87,9 @@ house_has() {
 readonly way_out="The way out without the house, at a terminal: $APP-owner --move-back --confirm (a new password)."
 stays_closed() { die "$1 Nothing was switched; $APP takes no sign-in until the move ends. Run this again when the cause is solved. $way_out"; }
 open_again() { # <why>
-  owner_of "$APP" --move-abort "$number" || stays_closed "$1 $APP did not open its door again."
+  local answer
+  answer="$(owner_of "$APP" --move-abort "$number")" || stays_closed "$1 $APP did not open its door again."
+  [[ "$(value_of "$answer" move-abort)" == done ]] || stays_closed "$1 $APP does not say that its door is open again."
   read_move
   [[ "$state" == none ]] || stays_closed "$1 $APP does not say that its door is open again."
   say "$1 $APP is open again."
@@ -133,7 +135,9 @@ commit() {
   [[ "$(tr -d '\r' < "$root_file")" == "$number" ]] \
     || die "$root_file names another handover than the running move, so nothing was switched. $failed Keep the file. $way_out"
   change "switch the sign-in of $APP to $HOUSE_APP"
-  owner_of "$APP" --move-commit "$number" || die "$APP did not switch. $failed Run this again. $way_out"
+  local answer
+  answer="$(owner_of "$APP" --move-commit "$number")" || die "$APP did not switch. $failed Run this again. $way_out"
+  [[ "$(value_of "$answer" move-commit)" == done ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
   read_move
   [[ "$state" == moved ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
 }

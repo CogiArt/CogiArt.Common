@@ -340,6 +340,9 @@ require_finished() { # <app>...
   for app in "$@"; do
     [[ ! -e "/etc/$app/restore-unfinished" && ! -e "/etc/$app/connections-to-end" ]] \
       || die "A restore of $app is unfinished; nothing was done. First: $app-restore --finish"
+    # The mark of an app with restore scripts of its own.
+    [[ ! -e "/etc/$app/restore-pending" ]] \
+      || die "A restore of $app is unfinished (/etc/$app/restore-pending); nothing was done. Finish that restore first."
   done
 }
 

@@ -699,6 +699,12 @@ sql kcalpha "INSERT INTO house_account VALUES ('other', 'x')"
 ! move --check || fail "ready for a house with an account"
 grep -q 'has an account already' "$out/move.log" || fail "root is not told about the account"
 start_afresh
+for side in kcbeta kcalpha; do
+  touch "/etc/$side/restore-pending"
+  refused_move "an unfinished restore of $side by its own name" "A restore of $side is unfinished"
+  rm "/etc/$side/restore-pending"
+done
+
 step "the whole move, run from the house's scripts with a configuration of two lines; nothing of the message is seen"
 printf 'APP=kcbeta\nHOUSE_APP=kcalpha\n' > "$out/giver.conf"
 env_line kcalpha Test__Slow=owner-import
@@ -866,6 +872,16 @@ env_line kcbeta Test__Silent=move-abort
 ! move || fail "an abort that did nothing was taken for done"
 grep -q 'does not say that its door is open' "$out/move.log" || fail "a silent abort: another reason"
 env_drop kcbeta Test__Silent
+# The word alone does not count either: the state is read back.
+env_line kcbeta Test__Lie=move-abort
+! move || fail "an abort that only said so was taken for done"
+grep -q 'does not say that its door is open' "$out/move.log" || fail "a lying abort: another reason"
+env_drop kcbeta Test__Lie
+start_afresh
+env_line kcbeta Test__Lie=move-commit
+! move || fail "a commit that only said so was reported as done"
+grep -q 'does not say that it has switched' "$out/move.log" || fail "a lying commit: another reason"
+env_drop kcbeta Test__Lie
 start_afresh
 env_line kcbeta Test__Silent=move-commit
 ! move || fail "a commit that did nothing was reported as done"
