@@ -6,7 +6,7 @@
  * owner is signed in, the server preferences load again (the first load at start may have met a 401). The address ?page=bar-gallery shows only the bar gallery page (no session, no server call); it is the page of the screenshot gate npm run bar-gallery. ?page=frame shows only the
  * app frame page the same way; it is the page of npm run frame-gallery. ?page=app-link shows only the two AppLink cards with fake data, ?page=sections only the section outline with a stand-in host.
  * ?page=house-bar is the hidden page of a house: it starts answering the client with a session and leaves its address without one.
- * The path /from-house is the return page of the sign-in at the house, /allow the stand-in of the house's page (npm run house-way-walk).
+ * The path /from-house is the return page of the sign-in at the house, /allow the stand-in of the house's page, /sensitive a step that needs the proof there (npm run house-way-walk).
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -45,6 +45,7 @@ export class AppComponent implements OnInit {
   protected readonly houseSession = computed(() => (this.session.state() === null ? null : this.signedIn()));
   protected readonly housePath = KC_HOUSE_PAGE_PATH;
   protected readonly returnPath = KC_HOUSE_RETURN_PATH;
+  protected readonly sensitivePath = '/sensitive';
   protected readonly path = toSignal(
     inject(Router).events.pipe(
       filter((event) => event instanceof NavigationEnd),

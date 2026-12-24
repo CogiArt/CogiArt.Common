@@ -53,6 +53,7 @@ const VALUE_BYTES = 16;
       }
     </div>
   `,
+  styleUrl: './kc-house-proof.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseProofComponent implements OnInit {

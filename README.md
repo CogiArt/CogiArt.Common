@@ -2252,6 +2252,17 @@ has to be updated. An app that signs in at the house adds in its UI:
 - `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
   the app is taken from it, and without it the owner lands on the start page.
 
+**The proof at the house before a sensitive change.** An app with the library's sessions and cards adds nothing: where the answer
+asks for a fresh sign-in, `kc-step-up-form` shows `kc-house-proof` in place of the password. An app with a dialog of its own puts
+`<kc-house-proof (confirmed)="repeat()" (cancelled)="close()" />` into it and keeps the dialog open while the call is refused. It
+opens the house in a tab of its own, or asks through the client shell, and needs the route `from-house` above.
+
+**The house's page.** `KcHouseWayService` holds the one request (`src/house-way`). For a proof, show the button to allow only while
+`mayAllow()` is true, else the text of `KC_HOUSE_MAY_NOT_ALLOW_KEY`; offer "that was not me" for a proof only, the house refuses
+nothing else. The page has to run `kcOwnProofInterceptor` (password and code for the yes) and has to be exempt from any move of
+signed-out pages to the sign-in. A request the client shell hands over arrives through `KcSignInAnswerService`, which opens
+`/allow`; `leave` answers it.
+
 
 ### 12. Devices (device pairing, opt-in)
 
