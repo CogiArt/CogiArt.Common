@@ -23,7 +23,7 @@ for argument in "$@"; do
   case "$argument" in
     --check) CHECK=1 ;;
     --rollback) rollback=1 ;;
-    *) archive="$argument" ;;
+    *) [[ -n "$archive" ]] || archive="$argument" ;;
   esac
 done
 require_root
