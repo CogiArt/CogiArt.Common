@@ -37,7 +37,13 @@ public sealed class SignInLinkedService(
     {
         var generation = attempts.Generation;
         await keeper.ApplyRevocationAsync(cancellationToken);
-        var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
+        var row = await links.ReadAsync(cancellationToken);
+        if (await keeper.HasEndedAsync(row, cancellationToken))
+        {
+            return Refused(SignInStartReasons.LinkEnded);
+        }
+
+        var link = await keeper.UsableAsync(row, cancellationToken);
         if (link is null || !MaySignInOver(link) || await sessions.OwnerStampAsync(cancellationToken) is null)
         {
             return Refused(SignInStartReasons.NotLinked);
@@ -53,7 +59,7 @@ public sealed class SignInLinkedService(
         await keeper.ApplyAsync(link.LinkId, null, call);
         if (call.TokenRefused || call.Result.Kind == SignInResultKind.Revoked)
         {
-            return Refused(SignInStartReasons.NotLinked);
+            return Refused(call.TokenRefused ? SignInStartReasons.NotLinked : SignInStartReasons.LinkEnded);
         }
 
         if (call.Result.Kind != SignInResultKind.Alive)
@@ -71,41 +77,57 @@ public sealed class SignInLinkedService(
 
         return new SignInStartOutcome
         {
-            Answer = new SignInStartAnswer(attempt.Id, SignInRequest.Create(link.LinkId, attempt.Id, verifier, SignInKind.Open).Format()),
+            Answer = new SignInStartAnswer(
+                attempt.Id, SignInRequest.Create(link.LinkId, attempt.Id, verifier, SignInKind.Open).Format(),
+                SignInPages.HouseAddress(link.Address, options.Value.Hosting.IsServer)),
             Verifier = verifier.Format(),
+            LinkId = link.LinkId,
         };
     }
 
-    /// <param name="http">The request, which gets the session cookie</param>
+    /// <param name="http">The request; it carries the attempt cookie and gets the session cookie</param>
     /// <param name="attemptId">The attempt</param>
-    /// <param name="cookie">The verifier of this browser's attempt cookie</param>
     /// <param name="release">The source's release value</param>
-    /// <returns>True when this browser is signed in now</returns>
-    public async Task<bool> FinishAsync(
-        HttpContext http, Guid attemptId, string? cookie, string release, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Cancels the work</param>
+    /// <returns>Null when this browser is signed in now, else one of <see cref="SignInFinishReasons"/></returns>
+    public async Task<string?> FinishAsync(HttpContext http, Guid attemptId, string release, CancellationToken cancellationToken)
     {
+        var mode = options.Value.Hosting.Mode;
         if (attempts.Find(attemptId, Now()) is not { } attempt
-            || SignInVerifier.Parse(cookie) is not { } verifier || !verifier.Matches(attempt.VerifierHash))
+            || SignInVerifier.Parse(SignInAttemptCookie.Read(http, mode, attempt.LinkId, attemptId)) is not { } verifier
+            || !verifier.Matches(attempt.VerifierHash))
         {
-            return false;
+            return SignInFinishReasons.StartAgain;
         }
 
+        var row = await links.ReadAsync(cancellationToken);
+        if (await keeper.HasEndedAsync(row, cancellationToken))
+        {
+            return SignInFinishReasons.LinkEnded;
+        }
+
+        var link = await keeper.UsableAsync(row, cancellationToken);
+        if (link is null || link.LinkId != attempt.LinkId || !MaySignInOver(link))
+        {
+            return SignInFinishReasons.StartAgain;
+        }
+
+        // Only for an attempt of this browser over the present link, so a foreign finish learns nothing about a session.
         if (await sessions.HasSessionAsync(http))
         {
             attempts.Remove(attemptId);
-            return true;
+            SignInAttemptCookie.Delete(http, mode, attempt.LinkId, attemptId);
+            return null;
         }
 
         if (!await keeper.DeliverSignOffsAsync(cancellationToken))
         {
-            return false;
+            return SignInFinishReasons.Unreachable;
         }
 
-        var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
-        if (link is null || link.LinkId != attempt.LinkId || !MaySignInOver(link)
-            || await sessions.OwnerStampAsync(cancellationToken) is not { } ownerStamp || SignInReleaseValue.Parse(release) is null)
+        if (await sessions.OwnerStampAsync(cancellationToken) is not { } ownerStamp || SignInReleaseValue.Parse(release) is null)
         {
-            return false;
+            return SignInFinishReasons.StartAgain;
         }
 
         var call = await source.CollectAsync(
@@ -119,12 +141,24 @@ public sealed class SignInLinkedService(
         if (call.TokenRefused || call.Result.Kind == SignInResultKind.Revoked)
         {
             await keeper.ApplyAsync(link.LinkId, null, call);
-            return false;
+            return call.TokenRefused ? SignInFinishReasons.StartAgain : SignInFinishReasons.LinkEnded;
         }
 
-        return call.Result is { Kind: SignInResultKind.Alive, SessionReference: { } reference, Remaining: { } remaining }
-            && (!call.Result.Restricted || sessions.AcceptsRestricted)
-            && await OpenAsync(http, link, attempt, ownerStamp, reference, remaining, call.Result.Restricted);
+        // As at the start: an answer that cannot be believed is none from the source.
+        if (call.Result.Kind is SignInResultKind.Unreachable or SignInResultKind.Unreadable)
+        {
+            return SignInFinishReasons.Unreachable;
+        }
+
+        if (call.Result is not { Kind: SignInResultKind.Alive, SessionReference: { } reference, Remaining: { } remaining }
+            || (call.Result.Restricted && !sessions.AcceptsRestricted)
+            || !await OpenAsync(http, link, attempt, ownerStamp, reference, remaining, call.Result.Restricted))
+        {
+            return SignInFinishReasons.StartAgain;
+        }
+
+        SignInAttemptCookie.Delete(http, mode, attempt.LinkId, attemptId);
+        return null;
     }
 
     private async Task<bool> OpenAsync(

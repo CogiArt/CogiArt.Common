@@ -9,5 +9,8 @@ public sealed class SignInStartOutcome
 
     public string? Verifier { get; init; }
 
+    /// <summary>The link of the attempt; its cookie is named after it.</summary>
+    public Guid LinkId { get; init; }
+
     public string? Refusal { get; init; }
 }
