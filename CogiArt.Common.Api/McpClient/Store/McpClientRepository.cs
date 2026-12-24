@@ -89,8 +89,9 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
     }
 
     public async Task<IReadOnlyList<string>> ProtectedTokensAsync(int ownerId, CancellationToken cancellationToken) =>
-        await context.Set<McpClientConnection>().AsNoTracking().Where(row => row.OwnerId == ownerId)
-            .Select(row => row.TokenProtected).ToListAsync(cancellationToken);
+        (await context.Set<McpClientConnection>().AsNoTracking().Where(row => row.OwnerId == ownerId)
+            .Select(row => new { row.TokenProtected, row.PreviousTokenProtected }).ToListAsync(cancellationToken))
+        .SelectMany(row => new[] { row.TokenProtected, row.PreviousTokenProtected }).OfType<string>().ToList();
 
     public void AddTool(McpClientTool tool) => context.Set<McpClientTool>().Add(tool);
 

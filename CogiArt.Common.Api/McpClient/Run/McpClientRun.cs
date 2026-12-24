@@ -454,6 +454,14 @@ public sealed class McpClientRun
         }
 
         var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
+        if (result.Failure == McpClientRemoteFailure.Unauthorized
+            && connection.PreviousTokenProtected is { } kept && _services.Protector.TryUnprotect(kept) is { } previous)
+        {
+            // A renewed secret the other app never confirmed: refused at the sign-in, so nothing ran, and the one before may still be good.
+            token = previous;
+            result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
+        }
+
         if (result.Failure == McpClientRemoteFailure.VersionChanged)
         {
             await _services.Tools.RefreshAsync(connection.Id, cancellationToken);

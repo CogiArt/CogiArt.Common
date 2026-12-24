@@ -334,6 +334,46 @@ public class McpClientRunTests
 
     private static string WriteKey => "peer__" + McpPeerHost.WriteToolName;
 
+    [Test]
+    public async Task A_refused_renewed_secret_is_answered_with_the_one_kept_beside_it_and_the_tool_runs_once()
+    {
+        var protector = _services.GetRequiredService<McpClientTokenProtector>();
+        await ChangeConnectionAsync(row =>
+        {
+            row.PreviousTokenProtected = row.TokenProtected;
+            row.TokenProtected = protector.Protect("peer_token_never_taken");
+        });
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        _peer.CallArguments.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_waiting_call_survives_a_renewal_of_the_secret()
+    {
+        const string renewed = "peer_token_renewed_B2";
+        var tokenId = Guid.NewGuid();
+        await ChangeConnectionAsync(row => row.RemoteTokenId = tokenId);
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+        _peer.Token = renewed;
+
+        (await Scoped<McpClientTokenRenewalService>().RenewAsync(
+            _connectionId, new CogiArt.Common.Api.Mcp.Tokens.McpTokenRenewal(tokenId, "d_B2", Start.UtcDateTime.AddDays(90), renewed), CancellationToken.None))
+            .ShouldBe(McpClientTokenRenewalOutcome.Renewed);
+
+        (await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    private async Task ChangeConnectionAsync(Action<McpClientConnection> change)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        change(await context.Set<McpClientConnection>().SingleAsync(row => row.Id == _connectionId));
+        await context.SaveChangesAsync();
+    }
+
     private IKcMcpClientService Service => Scoped<IKcMcpClientService>();
 
     private static async Task<McpClientCall> LastAuditAsync()

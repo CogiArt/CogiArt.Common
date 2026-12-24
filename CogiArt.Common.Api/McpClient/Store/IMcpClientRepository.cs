@@ -27,7 +27,7 @@ public interface IMcpClientRepository
     /// <summary>A tool by id and its connection, as stored now (not tracked); both null for another owner's tool.</summary>
     Task<McpClientResolvedTool> ResolveAsync(int ownerId, Guid toolId, CancellationToken cancellationToken);
 
-    /// <summary>The protected tokens of every connection of the owner, as stored now.</summary>
+    /// <summary>The protected tokens of every connection of the owner, as stored now; also one kept beside a renewed secret.</summary>
     Task<IReadOnlyList<string>> ProtectedTokensAsync(int ownerId, CancellationToken cancellationToken);
 
     void AddTool(McpClientTool tool);

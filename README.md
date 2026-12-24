@@ -2356,7 +2356,12 @@ show only its last four characters (a token has 16–4096 visible ASCII characte
 the route inputs that carry it print only their type name). A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
 accepted server; a new token alone keeps them. Whoever stores a token may say when it
 expires (`tokenExpiresUtc`, column `token_expires_utc`, nullable: the app adds a migration); a token stored without it has no known
-end. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
+end. **Renewal of a connection a setup made:** the column `remote_token_id` holds the id the other app gave the token;
+`McpClientTokenRenewalService.RenewAsync(connectionId, secret, ct)` changes only the secret, its end and `token_renewed_utc`, and only when the id
+matches and the connection is on. `TokenSetUtc` stays, so waiting calls and running jobs go on. The old secret is kept beside the renewed
+one until the other app was asked: it took the renewed one, or refused it and still takes the old one, which is then used again; when it
+cannot be asked both stay, a call refused with the renewed one is tried with the old one, and `SettleAsync` decides later. A token or
+address the owner enters clears the id, and the connection is then never renewed. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 
 **Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its

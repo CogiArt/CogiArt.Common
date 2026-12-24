@@ -34,6 +34,21 @@ public class McpClientConnection
     /// <summary>When the other app stops taking the token, as whoever stored the token said; null when nobody said it.</summary>
     public DateTime? TokenExpiresUtc { get; set; }
 
+    /// <summary>The id the other app gave the token when a setup made this connection; only then may a renewal change the secret. A token
+    /// or an address the owner enters clears it.</summary>
+    public Guid? RemoteTokenId { get; set; }
+
+    /// <summary>When a renewal last changed the secret; <see cref="TokenSetUtc"/> stays, so waiting calls and running jobs go on.</summary>
+    public DateTime? TokenRenewedUtc { get; set; }
+
+    /// <summary>The secret before a renewal the other app has not confirmed yet, protected like the current one; else null.</summary>
+    public string? PreviousTokenProtected { get; set; }
+
+    [MaxLength(McpClientFieldLimits.DisplaySuffixLength)]
+    public string? PreviousDisplaySuffix { get; set; }
+
+    public DateTime? PreviousTokenExpiresUtc { get; set; }
+
     /// <summary>Counts address and token changes; a concurrency token, so a refresh begun before a change stores nothing.</summary>
     public int EndpointVersion { get; set; }
 

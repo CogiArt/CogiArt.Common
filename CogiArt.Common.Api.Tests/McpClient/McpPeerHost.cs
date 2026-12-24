@@ -76,6 +76,9 @@ internal sealed class McpPeerHost : IAsyncDisposable
     /// <summary>When set, a DELETE (the client ending its session) is answered with this status and reaches no SDK server.</summary>
     internal int? DeleteStatus { get; set; }
 
+    /// <summary>When set, runs before a request is answered.</summary>
+    internal Func<Task>? BeforeAnswer { get; set; }
+
     /// <summary>The most requests that were in progress at the same time.</summary>
     internal int MaxActiveRequests => Volatile.Read(ref _maxActive);
 
@@ -239,6 +242,11 @@ internal sealed class McpPeerHost : IAsyncDisposable
         var method = await MethodAsync(context.Request);
         Methods.Enqueue(method);
         RecordSession(context, method);
+        if (BeforeAnswer is { } before)
+        {
+            await before();
+        }
+
         if (StallDeletes && HttpMethods.IsDelete(context.Request.Method))
         {
             await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);

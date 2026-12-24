@@ -33,6 +33,11 @@ public class McpClientModelNameTests
         Column(entity, nameof(McpClientConnection.TokenProtected), table).ShouldBe(("token_protected", "text", false));
         Column(entity, nameof(McpClientConnection.DisplaySuffix), table).ShouldBe(("display_suffix", "character varying(4)", false));
         Column(entity, nameof(McpClientConnection.TokenExpiresUtc), table).ShouldBe(("token_expires_utc", "timestamp with time zone", true));
+        Column(entity, nameof(McpClientConnection.RemoteTokenId), table).ShouldBe(("remote_token_id", "uuid", true));
+        Column(entity, nameof(McpClientConnection.TokenRenewedUtc), table).ShouldBe(("token_renewed_utc", "timestamp with time zone", true));
+        Column(entity, nameof(McpClientConnection.PreviousTokenProtected), table).ShouldBe(("previous_token_protected", "text", true));
+        Column(entity, nameof(McpClientConnection.PreviousDisplaySuffix), table).ShouldBe(("previous_display_suffix", "character varying(4)", true));
+        Column(entity, nameof(McpClientConnection.PreviousTokenExpiresUtc), table).ShouldBe(("previous_token_expires_utc", "timestamp with time zone", true));
         Column(entity, nameof(McpClientConnection.Enabled), table).ShouldBe(("enabled", "boolean", false));
         Column(entity, nameof(McpClientConnection.ServerName), table).ShouldBe(("server_name", "character varying(100)", true));
         Column(entity, nameof(McpClientConnection.AcceptedServerName), table).ShouldBe(("accepted_server_name", "character varying(100)", true));

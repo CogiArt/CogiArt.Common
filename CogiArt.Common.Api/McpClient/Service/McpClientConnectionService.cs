@@ -13,7 +13,8 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// The owner's management of connections: list (never a token, only its last four characters), add (key, label, address, token; the
 /// address rule and the owner's limit), rename or switch on and off, change the address (only together with a new token: the old one
 /// is dropped, every tool goes back to new and off, the accepted server is forgotten), replace the token, delete (tools go with it, the
-/// audit stays). A token may come with the moment it expires (UTC, not past); a new token without one clears the old moment. Every
+/// audit stays). A token may come with the moment it expires (UTC, not past); a new token without one clears the old moment. A token
+/// or address entered here ends the tie to the setup that made the connection (<see cref="McpClientConnection.RemoteTokenId"/>). Every
 /// change writes an audit row without any secret.
 /// </summary>
 /// <param name="repository">The area's store</param>
@@ -244,6 +245,11 @@ public sealed class McpClientConnectionService(
         connection.DisplaySuffix = McpClientInputRules.DisplaySuffix(token);
         connection.TokenSetUtc = now;
         connection.TokenExpiresUtc = expiresUtc;
+        connection.RemoteTokenId = null;
+        connection.TokenRenewedUtc = null;
+        connection.PreviousTokenProtected = null;
+        connection.PreviousDisplaySuffix = null;
+        connection.PreviousTokenExpiresUtc = null;
         connection.UpdatedUtc = now;
         connection.EndpointVersion++;
     }
