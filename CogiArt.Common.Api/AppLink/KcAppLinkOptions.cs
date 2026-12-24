@@ -63,11 +63,6 @@ public sealed class KcAppLinkOptions
 
     public const string InvalidIntervalMessage = "CogiArtCommonOptions.AppLink.CheckInterval must be at least one second.";
 
-    internal const string OtherOwnerSchemeMessage =
-        "The Auth area is on, but the source's link routes are pinned to another sign-in scheme than Auth.SchemeName: a link code is then "
-        + "not bound to the library's session, and a sign-out while it is being created does not stop it. Map the routes with "
-        + "Auth.SchemeName; an app with sessions of its own has to do this itself (see AppLinkSourceService.CreateCodeAsync).";
-
     public const string SourceNotEnabledMessage =
         "The AppLink source is off: set options.AppLink.SourceEnabled = true in the AddCogiArtCommon callback.";
 

@@ -54,13 +54,8 @@ public static class AppLinkSourceEndpoints
         Owner(
             endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
-        var librarySessions = OwnerSessionHold.AppliesTo(options.Auth, ownerScheme);
-        if (options.Auth.Enabled && !librarySessions)
-        {
-            endpoints.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AppLinkSourceEndpoints))
-                .LogWarning(KcAppLinkOptions.OtherOwnerSchemeMessage);
-        }
-
+        var librarySessions = OwnerSessionHold.AppliesToOrWarn(
+            endpoints.ServiceProvider, options.Auth, ownerScheme, typeof(AppLinkSourceEndpoints), "the source's link routes");
         var create = endpoints.MapPost(
             AppLinkRoutes.Codes,
             (HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, EndpointDataSource routes,

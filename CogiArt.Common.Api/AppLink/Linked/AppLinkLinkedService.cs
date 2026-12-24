@@ -167,7 +167,13 @@ public sealed class AppLinkLinkedService(
             });
             if (!stored)
             {
-                await client.SignOffAsync(code.Address, grant.Token, thisMachineOnly: replace);
+                if (!await client.SignOffAsync(code.Address, grant.Token, thisMachineOnly: replace))
+                {
+                    logger.LogWarning(
+                        "The refused link {LinkId} was not stored, and the source did not confirm its sign-off; it may still list this app",
+                        grant.LinkId);
+                }
+
                 return null;
             }
         }
