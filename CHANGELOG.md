@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **In the server mode every command of the command line checks the key ring before it runs** (`--emergency-link` included) and does
+  not run when the start would refuse the ring: exit code 1 and the way out. With such a ring a rollback of `deploy/server` stops at
+  `--emergency-link revoke-all`. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`. See `README.md`,
+  "A lost key ring certificate".
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.

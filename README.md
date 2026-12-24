@@ -1683,6 +1683,25 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
   Read them with `o.Hosting.DataPath(name)`.
 
+**A lost key ring certificate.** While the ring cannot be read, the app does not start and no command of the library runs, `--emergency-link
+revoke-all` included, so a rollback with `deploy/server` stops too. First restore the certificate or the key folder from the backup and
+delete nothing. Only when both ways are gone, everything the old keys protected is lost; then:
+
+1. Stop the service.
+2. Move the files of the key ring folder (`KeyRingPath`) into a folder of their own, outside it. Do not delete them: a certificate found
+   later opens them again.
+3. Make a new certificate and name it in the settings. With `deploy/server` and `KEYRING_CERTIFICATE=yes`: move
+   `/etc/<app>/keyring-certificate.pfx` aside, take the lines `Security__KeyRingCertificatePath` and
+   `Security__KeyRingCertificatePassword` out of `/etc/<app>/<app>.env` (keep a copy), and run setup again.
+4. Start the service; the start creates the first key. Every session cookie is now void.
+5. Reset the sign-in: `<app>-owner --reset-owner --confirm`, then restart and set up anew (`--setup-link`). This is needed wherever the
+   owner has an authenticator, as in the server mode: its secret cannot be opened, so no code is accepted. A recovery code still signs
+   in, but that session is restricted and can neither set up a new authenticator nor change the AI providers. In an app whose owner
+   signs in at the house the reset removes the unreadable link; connect the app to the house again instead of setting it up. A reset
+   also removes recovery codes, MCP tokens, paired devices and connections to other apps.
+6. Enter again what the old keys protected: the API keys of the AI providers, the connections to and from other apps, and whatever the
+   app protects itself. The keys of the audit trails are replaced by themselves; new entries do not compare with older ones.
+
 **Outbound address guard (server mode, recommended).** The server mode does not switch the SSRF guard of the model and cloud speech
 clients on by itself (owner rule: the library never blocks private addresses on its own), but with the LLM area on and
 `o.OutboundAddressGuard.Enabled` unset it logs a start warning. On a server set it to `true`, with `AllowedPrivateEndpoints` for the
