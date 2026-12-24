@@ -12,6 +12,7 @@ const ERROR_KIND_UNKNOWN_KEY = 'ai-settings.sync-log.error-kind.unknown';
 
 const SKIPPED_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
   ['NoKey', 'ai-settings.sync.skipped.no-key'],
+  ['ProviderResting', 'ai-settings.sync.skipped.provider-resting'],
   ['BudgetExhausted', 'ai-settings.sync.skipped.budget-exhausted'],
   ['ProviderError', 'ai-settings.sync.skipped.provider-error'],
   ['Unreachable', 'ai-settings.sync.skipped.unreachable'],
@@ -30,6 +31,7 @@ const ERROR_KIND_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
   ['Unreachable', 'ai-settings.sync-log.error-kind.unreachable'],
   ['DestinationNotApproved', 'ai-settings.sync-log.error-kind.destination-not-approved'],
   ['AddressNotAllowed', 'ai-settings.sync-log.error-kind.address-not-allowed'],
+  ['ProviderResting', 'ai-settings.sync-log.error-kind.provider-resting'],
   ['Other', 'ai-settings.sync-log.error-kind.other'],
 ]);
 

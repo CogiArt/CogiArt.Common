@@ -8,4 +8,6 @@ namespace CogiArt.Common.Api.Llm.Providers;
 public sealed class NoLlmProviderRest : ILlmProviderRest
 {
     public Task<bool> IsRestingAsync(LlmProviderSetting provider, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public Task ForgetAsync(IEnumerable<string> providerIds, CancellationToken cancellationToken) => Task.CompletedTask;
 }

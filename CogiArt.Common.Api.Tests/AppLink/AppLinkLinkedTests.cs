@@ -1156,11 +1156,70 @@ public class AppLinkLinkedTests
     {
         await ConnectAndApplyAsync();
         ShareMoved(enabled: false);
-        await RefreshAsync();
+        (await RefreshAsync()).Resting.ShouldBeNull();
         ShareMoved(enabled: true);
 
         (await RefreshAsync()).Resting!.ShouldHaveSingleItem().Host.ShouldBe("https://moved.example.com");
     }
+
+    [Test]
+    public async Task A_confirmation_that_cannot_be_stored_leaves_both_providers_resting()
+    {
+        await ConnectAndApplyAsync();
+        Share("other", ApiKey, "other-model");
+        Share("third", ApiKey, "third-model");
+        var resting = (await RefreshAsync()).Resting!;
+        resting.Count.ShouldBe(2);
+        await SqlAsync(
+            "CREATE OR REPLACE FUNCTION app_link_test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql");
+        await SqlAsync("CREATE TRIGGER app_link_test_refuse BEFORE INSERT ON app_link_shared_section FOR EACH ROW EXECUTE FUNCTION app_link_test_refuse()");
+        try
+        {
+            try
+            {
+                using var response = await ConfirmAsync(resting[0]);
+                response.IsSuccessStatusCode.ShouldBeFalse();
+            }
+            catch (Exception exception) when (exception is not ShouldAssertException)
+            {
+                // The test server hands an unhandled failure to the caller.
+            }
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER app_link_test_refuse ON app_link_shared_section; DROP FUNCTION app_link_test_refuse();");
+        }
+
+        (await StatusAsync()).Resting!.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Taking_the_settings_over_ends_the_rest_of_the_chosen_providers()
+    {
+        await ConnectAndApplyAsync();
+        Share("other", ApiKey, "other-model");
+        await RefreshAsync();
+        var chosen = (await ProvidersAsync()).Select(provider => (provider.ProviderId, provider.BaseUrl!)).ToArray();
+
+        using var response = await AdoptAsync(chosen);
+
+        response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+        (await StatusAsync()).Resting.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_resting_provider_the_source_no_longer_shares_is_not_named()
+    {
+        await ConnectAndApplyAsync();
+        Share("other", ApiKey, "other-model");
+        (await RefreshAsync()).Resting.ShouldNotBeNull();
+        _providers.Providers.RemoveAll(provider => provider.ProviderId == "other");
+
+        (await RefreshAsync()).Resting.ShouldBeNull();
+    }
+
+    private Task<HttpResponseMessage> ConfirmAsync(AppLinkRestingProvider resting) =>
+        _linked.PostAsJsonAsync(AppLinkRoutes.SourceConfirmHost, new { providerId = resting.ProviderId, host = resting.Host });
 
     private void ShareMoved(bool enabled)
     {

@@ -268,7 +268,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     if (this.busy()) return;
     this.errorKey.set(null);
     this.run(
-      this.api.confirmHost(provider.providerId, provider.host),
+      this.api.confirmHost(provider.providerId, provider.host, provider.name),
       (status) => {
         this.accept(status);
         this.page?.load();

@@ -8,6 +8,7 @@ export const KC_OWN_PROOF_ACTIONS = {
   appRevoke: { text: 'auth.proof.action.app-revoke', button: 'auth.proof.button.app-revoke' },
   sourceConnect: { text: 'auth.proof.action.source-connect', button: 'auth.proof.button.source-connect' },
   sourceApply: { text: 'auth.proof.action.source-apply', button: 'auth.proof.button.source-apply' },
+  sourceConfirmHost: { text: 'auth.proof.action.source-confirm-host', button: 'auth.proof.button.source-confirm-host' },
   providerAdd: { text: 'auth.proof.action.provider-add', button: 'auth.proof.button.provider-add' },
   providerUpdate: { text: 'auth.proof.action.provider-update', button: 'auth.proof.button.provider-update' },
   providerDelete: { text: 'auth.proof.action.provider-delete', button: 'auth.proof.button.provider-delete' },

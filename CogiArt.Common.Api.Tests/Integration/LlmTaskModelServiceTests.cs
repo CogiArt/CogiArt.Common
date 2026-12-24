@@ -392,7 +392,7 @@ public class LlmTaskModelServiceTests
         var options = Options.Create(LlmFactoryBuilder.Options());
         return new LlmTaskModelService(
             settings ?? new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context),
-            new LlmTaskRegistry(options), LlmFactoryBuilder.Usability(_protector), new FixedTimeProvider(Now));
+            new LlmTaskRegistry(options), LlmFactoryBuilder.Usability(_protector), new FixedTimeProvider(Now), new NoLlmProviderRest());
     }
 
     private LlmTaskModelRepository<TestDbContext> Repository() => new(NewContext());

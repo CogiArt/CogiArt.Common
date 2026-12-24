@@ -33,7 +33,7 @@ namespace CogiArt.Common.Api.Llm.Settings;
 /// <param name="upstream">Whether this app is linked to a source; null without the linked side</param>
 public sealed class LlmProviderService(
     ILlmSettingsRepository repository, ISecretProtector protector, LlmEndpointPolicy endpointPolicy, LlmModelUsability usability,
-    IAppLinkUpstreamState? upstream = null)
+    ILlmProviderRest rest, IAppLinkUpstreamState? upstream = null)
 {
     public async Task<List<LlmProviderSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -189,6 +189,11 @@ public sealed class LlmProviderService(
             return new(UpdateLlmProviderResult.Conflict, false);
         }
 
+        if (endpointChanged)
+        {
+            await rest.ForgetAsync([provider.ProviderId], cancellationToken);
+        }
+
         return new(UpdateLlmProviderResult.Updated, endpointChanged);
     }
 
@@ -197,8 +202,19 @@ public sealed class LlmProviderService(
     /// at its start and is not affected.
     /// </summary>
     /// <param name="providerId">Id of the stored provider</param>
-    public async Task<DeleteLlmProviderResult> DeleteAsync(string providerId, CancellationToken cancellationToken) =>
-        (await repository.ReadProviderAsync(providerId, cancellationToken))?.IsShared == true
-            ? DeleteLlmProviderResult.ManagedElsewhere
-            : await repository.RemoveProviderAsync(providerId, cancellationToken);
+    public async Task<DeleteLlmProviderResult> DeleteAsync(string providerId, CancellationToken cancellationToken)
+    {
+        if ((await repository.ReadProviderAsync(providerId, cancellationToken))?.IsShared == true)
+        {
+            return DeleteLlmProviderResult.ManagedElsewhere;
+        }
+
+        var result = await repository.RemoveProviderAsync(providerId, cancellationToken);
+        if (result == DeleteLlmProviderResult.Deleted)
+        {
+            await rest.ForgetAsync([providerId], cancellationToken);
+        }
+
+        return result;
+    }
 }

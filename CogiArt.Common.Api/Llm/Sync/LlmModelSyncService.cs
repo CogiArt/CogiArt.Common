@@ -360,6 +360,7 @@ public sealed class LlmModelSyncService(
     private static ProviderSyncSkip SkipOf(ModelListOutcome outcome) => outcome switch
     {
         ModelListOutcome.NoKey => ProviderSyncSkip.NoKey,
+        ModelListOutcome.ProviderResting => ProviderSyncSkip.ProviderResting,
         ModelListOutcome.Unreachable => ProviderSyncSkip.Unreachable,
         ModelListOutcome.KeyRejected => ProviderSyncSkip.KeyRejected,
         ModelListOutcome.DestinationNotApproved => ProviderSyncSkip.DestinationNotApproved,

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core.Tokens;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
@@ -51,7 +52,7 @@ public static class SignInLinkedEndpoints
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         await keeper.DropStaleCookiesAsync(context, cancellationToken);
-        var outcome = await service.StartAsync(context.Connection.RemoteIpAddress?.ToString() ?? string.Empty, cancellationToken);
+        var outcome = await service.StartAsync(KcClientAddress.KeyOf(context), cancellationToken);
         if (outcome.Answer is null)
         {
             return Results.Json(

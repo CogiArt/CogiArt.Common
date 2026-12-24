@@ -8,4 +8,7 @@ namespace CogiArt.Common.Api.Llm.Providers;
 public interface ILlmProviderRest
 {
     Task<bool> IsRestingAsync(LlmProviderSetting provider, CancellationToken cancellationToken);
+
+    /// <summary>Ends the rest of providers whose address the owner saw or set.</summary>
+    Task ForgetAsync(IEnumerable<string> providerIds, CancellationToken cancellationToken);
 }

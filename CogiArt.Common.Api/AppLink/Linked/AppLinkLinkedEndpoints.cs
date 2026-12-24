@@ -78,6 +78,7 @@ public static class AppLinkLinkedEndpoints
         var confirmHost = routes.MapPost(AppLinkRoutes.SourceConfirmHost, ConfirmHostAsync);
         configure(confirmHost, KcEndpointKind.Write);
         confirmHost.AddEndpointFilter<ProviderSettingsLockFilter>();
+        AppLinkOwnerRoutes.DemandFreshSignIn(confirmHost, freshSignIn);
 
         var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync);
         configure(answerDefault, KcEndpointKind.Write);

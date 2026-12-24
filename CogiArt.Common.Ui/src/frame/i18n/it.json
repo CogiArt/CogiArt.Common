@@ -5,6 +5,7 @@
   "frame.discard-title": "Ignorare le modifiche?",
   "frame.filter": "Filtro",
   "frame.house-failed": "Impossibile aprire le impostazioni comuni.",
+  "frame.item-jump-failed": "Non è stato possibile aprire l’altra app.",
   "frame.logo-start-page": "{{name}}: pagina iniziale",
   "frame.navigation": "Navigazione principale",
   "frame.notifications": "Notifiche",

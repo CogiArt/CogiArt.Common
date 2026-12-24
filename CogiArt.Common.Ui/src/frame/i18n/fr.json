@@ -5,6 +5,7 @@
   "frame.discard-title": "Abandonner les modifications ?",
   "frame.filter": "Filtre",
   "frame.house-failed": "Impossible d’ouvrir les réglages communs.",
+  "frame.item-jump-failed": "L’autre application n’a pas pu être ouverte.",
   "frame.logo-start-page": "{{name}} : page d’accueil",
   "frame.navigation": "Navigation principale",
   "frame.notifications": "Notifications",

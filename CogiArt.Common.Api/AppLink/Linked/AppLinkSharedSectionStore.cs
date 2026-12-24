@@ -24,11 +24,19 @@ public sealed class AppLinkSharedSectionStore<TContext>(TContext context) : IApp
 
     public async Task SaveAsync(AppLinkSharedSection section, CancellationToken cancellationToken)
     {
+        // Delete and insert, both or neither: without the row a resting provider or a withdrawn consent would be forgotten.
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         await RemoveAsync(section.Section, cancellationToken);
         var entry = context.Set<AppLinkSharedSection>().Add(section);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         finally
         {

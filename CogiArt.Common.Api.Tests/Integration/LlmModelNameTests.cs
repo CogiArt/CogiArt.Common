@@ -157,6 +157,7 @@ public class LlmModelNameTests
             ["Other"] = 5,
             ["DestinationNotApproved"] = 6,
             ["AddressNotAllowed"] = 7,
+            ["ProviderResting"] = 8,
         });
     }
 

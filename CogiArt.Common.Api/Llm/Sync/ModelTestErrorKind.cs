@@ -12,4 +12,5 @@ public enum ModelTestErrorKind
     Other = 5,
     DestinationNotApproved = 6,
     AddressNotAllowed = 7,
+    ProviderResting = 8,
 }

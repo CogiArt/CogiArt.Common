@@ -5,6 +5,7 @@
   "frame.discard-title": "Discard changes?",
   "frame.filter": "Filter",
   "frame.house-failed": "The shared settings could not be opened.",
+  "frame.item-jump-failed": "The other app could not be opened.",
   "frame.logo-start-page": "{{name}}: start page",
   "frame.navigation": "Main navigation",
   "frame.notifications": "Notifications",

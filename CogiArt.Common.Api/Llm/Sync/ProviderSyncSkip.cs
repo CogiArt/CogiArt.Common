@@ -13,4 +13,5 @@ public enum ProviderSyncSkip
     KeyRejected = 6,
     DestinationNotApproved = 7,
     AddressNotAllowed = 8,
+    ProviderResting = 9,
 }

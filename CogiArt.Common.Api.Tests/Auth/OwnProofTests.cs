@@ -295,6 +295,7 @@ public class OwnProofTests
     [TestCase("POST", "/" + AppLinkRoutes.Source)]
     [TestCase("POST", "/" + AppLinkRoutes.SourceApply)]
     [TestCase("POST", "/" + AppLinkRoutes.SourceAdopt)]
+    [TestCase("POST", "/" + AppLinkRoutes.SourceConfirmHost)]
     [TestCase("POST", PairingCode)]
     [TestCase("POST", McpTokens)]
     [TestCase("POST", McpConnections)]

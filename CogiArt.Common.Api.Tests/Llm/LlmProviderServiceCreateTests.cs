@@ -228,6 +228,6 @@ public class LlmProviderServiceCreateTests
         var policy = new LlmEndpointPolicy(Options.Create(options));
         return new LlmProviderService(
             _repository, _protector, policy,
-            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance));
+            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance), new NoLlmProviderRest());
     }
 }

@@ -55,7 +55,7 @@ public sealed class LlmProviderRest(IAppLinkSharedSectionStore store) : ILlmProv
             }
             else
             {
-                entries[provider.ProviderId] = new LlmRestingOrigin(provider.ProviderId, confirmed, now);
+                entries[provider.ProviderId] = new LlmRestingOrigin(provider.ProviderId, confirmed);
             }
         }
 
@@ -92,7 +92,8 @@ public sealed class LlmProviderRest(IAppLinkSharedSectionStore store) : ILlmProv
 
     private static bool Rests(Dictionary<string, LlmRestingOrigin> entries, LlmProviderSetting provider) =>
         entries.TryGetValue(provider.ProviderId, out var entry)
-        && string.Equals(entry.Pending, OriginOf(provider.BaseUrl), StringComparison.Ordinal);
+        && !IsThisMachine(provider.BaseUrl)
+        && !string.Equals(entry.Confirmed, OriginOf(provider.BaseUrl), StringComparison.Ordinal);
 
     private static bool IsThisMachine(string? address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && LocalMachineHostRule.IsThisMachine(uri.DnsSafeHost);

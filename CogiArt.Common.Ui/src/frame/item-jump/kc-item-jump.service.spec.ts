@@ -55,6 +55,17 @@ describe('KcItemJumpService', () => {
     expect(shell.navigations).toEqual([`/__shell/open?role=listen&page=item&item=${ITEM}`]);
   });
 
+  it('says so when the shell could not open the entry, and nothing for a failure nobody here asked for', async () => {
+    const service = await create();
+    shell.post({ kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
+    expect(notified).toEqual([]);
+
+    service.jump('listen', ITEM);
+    shell.post({ kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
+
+    expect(notified).toEqual(['frame.item-jump-failed']);
+  });
+
   it.each([[null], [false], ['yes']])('offers no jump when the marker says %s', async (openItem) => {
     const service = await create(openItem);
 

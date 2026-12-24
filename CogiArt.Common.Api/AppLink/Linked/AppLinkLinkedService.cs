@@ -87,7 +87,9 @@ public sealed class AppLinkLinkedService(
 
     private async Task<IReadOnlyList<AppLinkRestingProvider>?> RestingAsync(CancellationToken cancellationToken)
     {
-        var resting = await rest.ListAsync((await store.LoadAsync(tracked: false, cancellationToken)).Providers, cancellationToken);
+        // A provider that is switched off is not named; its note stays for the day it is switched on again.
+        var switchedOn = (await store.LoadAsync(tracked: false, cancellationToken)).Providers.Where(provider => provider.IsEnabled);
+        var resting = await rest.ListAsync(switchedOn, cancellationToken);
         return resting.Count > 0 ? resting : null;
     }
 
@@ -369,6 +371,7 @@ public sealed class AppLinkLinkedService(
         try
         {
             tellSource = await RemoveLinkAsync(source, cancellationToken);
+            await rest.ForgetAsync(chosen.Select(choice => choice.ProviderId), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)

@@ -24,7 +24,7 @@ public sealed class LlmTaskModelService(
     ILlmTaskModelRepository taskModels,
     LlmTaskRegistry registry,
     LlmModelUsability usability,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider, ILlmProviderRest rest)
 {
     public async Task<IReadOnlyList<LlmTaskSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -32,12 +32,23 @@ public sealed class LlmTaskModelService(
         var models = (await settings.ListModelsAsync(cancellationToken)).ToDictionary(model => model.Id);
         var providers = (await settings.ListProvidersAsync(cancellationToken)).ToDictionary(provider => provider.ProviderId, StringComparer.Ordinal);
 
+        var resting = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var provider in providers.Values)
+        {
+            if (await rest.IsRestingAsync(provider, cancellationToken))
+            {
+                resting.Add(provider.ProviderId);
+            }
+        }
+
         var verdicts = new Dictionary<Guid, LlmModelVerdict>();
         LlmModelVerdict Verdict(LlmModelSetting model)
         {
             if (!verdicts.TryGetValue(model.Id, out var verdict))
             {
-                verdict = usability.Judge(model, providers.GetValueOrDefault(model.ProviderId));
+                verdict = resting.Contains(model.ProviderId)
+                    ? LlmModelVerdict.NotUsable
+                    : usability.Judge(model, providers.GetValueOrDefault(model.ProviderId));
                 verdicts[model.Id] = verdict;
             }
 
@@ -53,7 +64,7 @@ public sealed class LlmTaskModelService(
             var fallsBack = registry.FallsBackToDefault(task.Key);
             var stored = rows.TryGetValue(task.Key, out var row) ? models.GetValueOrDefault(row.ModelSettingId) : null;
             var effective = stored is not null && Verdict(stored) == LlmModelVerdict.Usable ? stored
-                : fallsBack ? usableDefault
+                : fallsBack && (stored is null || !resting.Contains(stored.ProviderId)) ? usableDefault
                 : null;
             var keyUnreadableProviderId = KeyUnreadable(stored) ? stored!.ProviderId
                 : effective is null && fallsBack && KeyUnreadable(defaultModel) ? defaultModel!.ProviderId

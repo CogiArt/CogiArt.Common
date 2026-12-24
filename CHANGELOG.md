@@ -22,8 +22,13 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   network, or adds such a provider, makes it rest: no client is built for it (chat, correction, post-processing, cloud speech, model
   list) and no other model stands in for a task's. Connecting and "use these" rest nothing; providers stored before this version count
   as confirmed.
-- New route `POST api/app-link/source/confirm-host` `{providerId, host}` (owner, not for a recovery session, one sign-in log row); apps add it to their route tables. `GET api/app-link/source` carries `resting`. Speech status reason `ProviderResting`.
-- `LlmProviderFactory.CreateProvider` is now `CreateProviderAsync`; `ILlmProviderRest` says what rests.
+- New route `POST api/app-link/source/confirm-host` `{providerId, host}` (owner, own proof like "apply", not for a recovery session, one sign-in log row); apps add it to their route tables. `GET api/app-link/source` carries `resting`. Speech status reason `ProviderResting`.
+- Addresses of the home network rest too; only addresses of this machine never do. A provider the owner changes, deletes or takes
+  over no longer rests; a switched-off one is not named. Model list, test call and task list name "rests" as their own reason.
+- `LlmProviderFactory.CreateProvider` is now `CreateProviderAsync`; `ILlmProviderRest` says what rests. Apps do not call it
+  themselves.
+- `KcItemJumpService.receive` needs `signedIn` where the app has a sign-in. A failed jump to an entry is said as a toast.
+- After a provider moved, the owner confirms twice, the provider and then cloud speech; that is meant.
 
 ## Unreleased (sign-in attempts per caller)
 

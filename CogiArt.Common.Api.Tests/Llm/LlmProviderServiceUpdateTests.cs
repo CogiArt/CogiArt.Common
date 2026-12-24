@@ -30,11 +30,13 @@ public class LlmProviderServiceUpdateTests
     private ILlmSettingsRepository _repository = null!;
     private ISecretProtector _protector = null!;
     private LlmProviderSetting _provider = null!;
+    private ILlmProviderRest _rest = null!;
     private LlmProviderService _service = null!;
 
     [SetUp]
     public void SetUp()
     {
+        _rest = Substitute.For<ILlmProviderRest>();
         _repository = Substitute.For<ILlmSettingsRepository>();
         _protector = LlmFactoryBuilder.Protector();
         _provider = new LlmProviderSetting
@@ -61,6 +63,14 @@ public class LlmProviderServiceUpdateTests
     }
 
     [Test]
+    public async Task A_new_address_set_by_the_owner_ends_a_rest()
+    {
+        await Update(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://own.example.com/v1/", ApiKey = NewApiKey, IsEnabled = true });
+
+        await _rest.Received(1).ForgetAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task A_refused_change_reports_no_endpoint_change()
     {
         var refused = await _service.UpdateAsync(
@@ -83,6 +93,7 @@ public class LlmProviderServiceUpdateTests
             .AddLogging()
             .AddSingleton<UnreadableKeyLog>()
             .AddScoped<LlmModelUsability>()
+            .AddSingleton<ILlmProviderRest, NoLlmProviderRest>()
             .AddScoped<LlmProviderService>()
             .BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
@@ -496,6 +507,6 @@ public class LlmProviderServiceUpdateTests
         var policy = new LlmEndpointPolicy(Options.Create(options));
         return new LlmProviderService(
             _repository, _protector, policy,
-            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance));
+            new LlmModelUsability(policy, _protector, new UnreadableKeyLog(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmModelUsability>.Instance), _rest);
     }
 }

@@ -172,7 +172,7 @@ public class LlmSpeechPostProcessTaskTests
         var context = NewContext();
         return new LlmTaskModelService(
             new LlmSettingsRepository<TestDbContext>(context), new LlmTaskModelRepository<TestDbContext>(context), DeclaredRegistry(),
-            LlmFactoryBuilder.Usability(_protector), TimeProvider.System);
+            LlmFactoryBuilder.Usability(_protector), TimeProvider.System, new NoLlmProviderRest());
     }
 
     private static async Task StoreAsync(string taskKey, Guid modelId)

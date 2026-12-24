@@ -17,6 +17,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
+import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
 import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
 import { KcUnsavedInputService } from '../../core';
@@ -99,6 +100,11 @@ describe('KcAppLinkSourceCardComponent', () => {
 
       const sent = http.expectOne(SOURCE_URL + '/confirm-host');
       expect(sent.request.body).toEqual({ providerId: 'openai', host: 'https://moved.example.com' });
+      expect(sent.request.context.get(KC_OWN_PROOF_ACTION)).toMatchObject({
+        text: 'auth.proof.action.source-confirm-host',
+        target: 'OpenAI',
+        host: 'https://moved.example.com',
+      });
       await answer(sent, NONE);
       expect(byId('kc-app-link-resting')).toBeNull();
       expect(load).toHaveBeenCalled();

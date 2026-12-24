@@ -63,6 +63,15 @@ public class AppLinkProviderRestTests
     }
 
     [Test]
+    public async Task With_an_entry_everything_but_the_confirmed_address_rests()
+    {
+        await RecordAsync(Old, Moved);
+
+        (await RestsAsync("https://third.example.com/v1/")).ShouldBeTrue();
+        (await RestsAsync(Old)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Only_the_shown_address_confirms()
     {
         await RecordAsync(Old, Moved);

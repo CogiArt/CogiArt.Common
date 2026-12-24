@@ -5,7 +5,8 @@
  * says openItem, otherwise the app offers a normal link or nothing. An app that shows entries registers in its main window how it
  * builds an address from an identifier; the shell gets nothing else in and gives nothing else on. The app checks itself that the
  * owner may see the entry. Unsaved input keeps the page, as for a jump to a section. An entry that arrives while nobody is signed in
- * is shown after the next navigation made signed in; the last jump wins.
+ * is shown after the next navigation made signed in; the last jump wins. A jump the shell reports as failed is said
+ * through KC_NOTIFIER, so it shows on any page.
  * @param role - The app the entry belongs to
  * @param item - The identifier of the entry, a GUID in lower-case hex
  * @param address - Builds the app's own address of the entry
@@ -31,10 +32,15 @@ export class KcItemJumpService {
   private readonly notifier = inject(KC_NOTIFIER, { optional: true });
   private target: { address: (item: string) => string; signedIn: () => boolean } | null = null;
   private waiting: string | null = null;
+  private asked: KcShellRoleName | null = null;
 
   constructor() {
     this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.OPEN && message.page === KC_SHELL_ITEM_PAGE) this.arrive(message.item);
+      if (message.type === KcShellMessageType.OPEN_RESULT && this.asked !== null && message.role === this.asked) {
+        this.asked = null;
+        this.notifier?.error('frame.item-jump-failed');
+      }
     });
     this.router.events
       .pipe(
@@ -53,6 +59,9 @@ export class KcItemJumpService {
   /** @returns False when nothing was asked: the shell cannot, or the identifier has another form */
   jump(role: KcShellRoleName, item: string): boolean {
     if (!this.offered() || !KC_SHELL_ITEM_PATTERN.test(item)) return false;
+    this.asked = role;
+    // Without it the shell's answer to a failed jump is not heard in an app that shows no entries itself.
+    this.sections.start();
     // Role and identifier have fixed forms, so nothing needs encoding.
     this.bridge.signal(`${KC_SECTION_OPEN_PATH}?${KC_SECTION_OPEN_ROLE_PARAM}=${role}&${KC_SECTION_OPEN_PAGE_PARAM}=${KC_SHELL_ITEM_PAGE}&${KC_SHELL_ITEM_PARAM}=${item}`);
     return true;

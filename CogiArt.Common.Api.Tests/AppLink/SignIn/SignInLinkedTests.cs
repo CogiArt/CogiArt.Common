@@ -308,6 +308,20 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
+    public async Task The_addresses_of_one_network_of_64_bits_share_their_few_attempts()
+    {
+        for (var host = 1; host <= SignInLimits.MaxOpenAttempts; host++)
+        {
+            using var response = await _linked.PostAsync(SignInRoutes.Start, address: $"2001:db8::{host:x}");
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var stranger = await _linked.PostAsync(SignInRoutes.Start, address: "2001:db8:1::1");
+
+        stranger.StatusCode.ShouldBe(HttpStatusCode.OK, await stranger.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task A_flood_of_start_never_locks_the_owner_out_of_the_password()
     {
         var last = HttpStatusCode.OK;

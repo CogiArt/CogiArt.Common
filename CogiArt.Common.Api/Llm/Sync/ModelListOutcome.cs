@@ -11,4 +11,5 @@ public enum ModelListOutcome
     KeyRejected = 4,
     DestinationNotApproved = 5,
     AddressNotAllowed = 6,
+    ProviderResting = 7,
 }

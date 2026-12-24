@@ -86,6 +86,10 @@ public sealed class LlmProviderFactory(
     /// </summary>
     /// <param name="stored">The stored provider</param>
     /// <param name="httpClient">The HTTP client the provider talks through</param>
+    /// <summary>True while the provider is held back until the owner confirms its address.</summary>
+    public Task<bool> IsRestingAsync(LlmProviderSetting stored, CancellationToken cancellationToken) =>
+        rest.IsRestingAsync(stored, cancellationToken);
+
     /// <param name="cancellationToken">Cancels the reads</param>
     public async Task<ILLMProvider?> CreateProviderAsync(
         LlmProviderSetting stored, HttpClient httpClient, CancellationToken cancellationToken) =>

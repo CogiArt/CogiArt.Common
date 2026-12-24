@@ -13,6 +13,7 @@ export const KC_OWN_PROOF_ROUTES: Readonly<Record<keyof typeof KC_OWN_PROOF_ACTI
   appRevoke: ['DELETE api/app-link/clients/{clientId:guid}'],
   sourceConnect: ['POST api/app-link/source'],
   sourceApply: ['POST api/app-link/source/apply'],
+  sourceConfirmHost: ['POST api/app-link/source/confirm-host'],
   providerAdd: ['POST api/llm/providers'],
   providerUpdate: ['PUT api/llm/providers/{providerId}'],
   providerDelete: ['DELETE api/llm/providers/{providerId}'],

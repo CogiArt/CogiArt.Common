@@ -183,7 +183,7 @@
   "speech.status.cloud-ready": "The cloud model is set up.",
   "speech.status.no-local-service": "This device has no local speech service.",
   "speech.status.not-configured": "Speech recognition is switched off.",
-  "speech.status.provider-resting": "The provider of the cloud model rests until you confirm its new address in the settings, section “AI”.",
+  "speech.status.provider-resting": "The provider of the cloud model rests until you confirm its new address on the card “Settings from another app”.",
   "speech.status.ready": "Klacks.Stt answers.",
   "speech.status.refused": "Klacks.Stt refused the request.",
   "speech.voice-error.bad-answer": "Klacks.Stt returned speech output that could not be read.",

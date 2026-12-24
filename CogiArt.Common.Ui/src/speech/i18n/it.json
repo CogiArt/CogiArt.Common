@@ -183,7 +183,7 @@
   "speech.status.cloud-ready": "Il modello cloud è configurato.",
   "speech.status.no-local-service": "Questo dispositivo non ha un servizio vocale locale.",
   "speech.status.not-configured": "Il riconoscimento vocale è spento.",
-  "speech.status.provider-resting": "Il fornitore del modello cloud è fermo finché non confermi il suo nuovo indirizzo nelle impostazioni, sezione «IA».",
+  "speech.status.provider-resting": "Il fornitore del modello cloud è fermo finché non confermi il suo nuovo indirizzo nella scheda «Impostazioni da un’altra app».",
   "speech.status.ready": "Klacks.Stt risponde.",
   "speech.status.refused": "Klacks.Stt ha rifiutato.",
   "speech.voice-error.bad-answer": "Klacks.Stt ha restituito un audio illeggibile.",

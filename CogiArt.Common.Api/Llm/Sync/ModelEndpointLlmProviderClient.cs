@@ -70,7 +70,8 @@ public sealed class ModelEndpointLlmProviderClient(
         using var client = httpClientFactory.CreateClient(LlmHttpClientNames.Sync);
         if (await providers.CreateProviderAsync(provider, client, cancellationToken) is null || client.BaseAddress is null)
         {
-            return new ModelList(ModelListOutcome.NoKey, []);
+            var resting = await providers.IsRestingAsync(provider, cancellationToken);
+            return new ModelList(resting ? ModelListOutcome.ProviderResting : ModelListOutcome.NoKey, []);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -103,7 +104,8 @@ public sealed class ModelEndpointLlmProviderClient(
         var llm = await providers.CreateProviderAsync(provider, client, cancellationToken);
         if (llm is null)
         {
-            return new ModelTestOutcome(false, ModelTestErrorKind.Unauthorized, 0, 0, 0);
+            var resting = await providers.IsRestingAsync(provider, cancellationToken);
+            return new ModelTestOutcome(false, resting ? ModelTestErrorKind.ProviderResting : ModelTestErrorKind.Unauthorized, 0, 0, 0);
         }
 
         var observation = new ResponseObservation();

@@ -50,7 +50,7 @@ public class AppLinkLibraryAuthTests
         });
         app.MapCogiArtCommonAppLinkLinked(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
 
-        ShouldBeProtected(app, ["POST api/app-link/source", "POST api/app-link/source/apply", "POST api/app-link/source/adopt"]);
+        ShouldBeProtected(app, ["POST api/app-link/source", "POST api/app-link/source/apply", "POST api/app-link/source/adopt", "POST api/app-link/source/confirm-host"]);
     }
 
     [Test]
