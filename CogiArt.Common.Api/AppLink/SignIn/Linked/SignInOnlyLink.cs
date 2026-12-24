@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.Linked;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>
+/// Disconnecting an app that takes only the sign-in. The app calls this from its own route, behind its own proof, never for a derived
+/// session alone. The source does not need to answer.
+/// </summary>
+/// <param name="store">The link row</param>
+/// <param name="sessions">The sessions the sign-in works on</param>
+/// <param name="attempts">The open attempts</param>
+public sealed class SignInOnlyLink(IAppLinkLinkedStore store, ISignInLinkedSessions sessions, SignInAttemptStore attempts)
+{
+    /// <returns>False when the app was not linked</returns>
+    public async Task<bool> DisconnectAsync(CancellationToken cancellationToken)
+    {
+        attempts.Clear();
+        using (await attempts.EnterAsync(CancellationToken.None))
+        {
+            var link = await store.OpenAsync(cancellationToken);
+            if (link is null)
+            {
+                return false;
+            }
+
+            store.Remove(link);
+            await store.SaveAsync(cancellationToken);
+            await sessions.RevokeDerivedAsync();
+        }
+
+        return true;
+    }
+}

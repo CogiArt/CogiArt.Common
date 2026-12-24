@@ -26,4 +26,5 @@ public enum CogiArtCommonAreas
     SignInSource = 256,
     SignInLinked = 512,
     Profile = 1024,
+    SignInOnly = 2048,
 }

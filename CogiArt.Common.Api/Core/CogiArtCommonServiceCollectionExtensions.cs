@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
@@ -68,6 +69,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var hostingMode = probe.Hosting.Mode;
         var appLinkSourceEnabled = probe.AppLink.SourceEnabled;
         var appLinkLinkedEnabled = probe.AppLink.LinkedEnabled;
+        var signInOnlyEnabled = probe.AppLink.SignInOnlyEnabled;
         var profileEnabled = probe.Profile.Enabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
@@ -139,6 +141,11 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.AppLink.SourceEnabled == appLinkSourceEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AppLink.LinkedEnabled == appLinkLinkedEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => value.AppLink.SignInOnlyEnabled == signInOnlyEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => !value.AppLink.SignInOnlyEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.SignInOnlyWithLinkedMessage)
+            .Validate(
+                value => !value.AppLink.SignInOnlyEnabled || IsRegistered<ISignInAppSessions>(services),
+                KcAppLinkOptions.SignInOnlyWithoutSessionsMessage)
             .Validate(value => !IsAppLinkOn(value) || !string.IsNullOrWhiteSpace(value.AppLink.SecretPurpose), KcAppLinkOptions.MissingSecretPurposeMessage)
             .Validate(value => !IsAppLinkOn(value) || IsAppLinkPurposeDistinct(value), KcAppLinkOptions.SamePurposeMessage)
             .Validate(value => !value.AppLink.LinkedEnabled || value.Llm.Enabled, KcAppLinkOptions.LinkedWithoutLlmMessage)
@@ -217,10 +224,15 @@ public static class CogiArtCommonServiceCollectionExtensions
             services.AddCogiArtCommonAppLinkLinked<TContext>();
         }
 
+        if (signInOnlyEnabled && !appLinkLinkedEnabled)
+        {
+            services.AddCogiArtCommonSignInOnly<TContext>();
+        }
+
         return services;
     }
 
-    private static bool IsAppLinkOn(CogiArtCommonOptions value) => value.AppLink.SourceEnabled || value.AppLink.LinkedEnabled;
+    private static bool IsAppLinkOn(CogiArtCommonOptions value) => value.AppLink.SourceEnabled || value.AppLink.LinkedEnabled || value.AppLink.SignInOnlyEnabled;
 
     private static bool IsAppLinkPurposeDistinct(CogiArtCommonOptions value) =>
         new[] { value.Llm.SecretPurpose, value.Auth.SecretPurpose, value.McpClient.SecretPurpose }

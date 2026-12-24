@@ -29,6 +29,26 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException("The shared sign-in needs AppLink.LinkedEnabled and the Auth area.");
         }
 
+        return Map(endpoints, configure);
+    }
+
+    /// <summary>The same routes for an app that keeps its own sessions (AppLink.SignInOnlyEnabled).</summary>
+    public static IEndpointRouteBuilder MapCogiArtCommonSignInOnly(
+        this IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        if (!options.AppLink.SignInOnlyEnabled)
+        {
+            throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
+        }
+
+        return Map(endpoints, configure);
+    }
+
+    private static IEndpointRouteBuilder Map(
+        IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    {
+
         var flood = endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>();
         Anonymous(endpoints.MapPost(SignInRoutes.Start, StartAsync), flood, configure);
         Anonymous(endpoints.MapPost(SignInRoutes.Finish, FinishAsync), flood, configure);

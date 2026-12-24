@@ -16,5 +16,6 @@ public sealed class FullTestDbContext(DbContextOptions<FullTestDbContext> option
         modelBuilder.ApplyCogiArtCommonConfigurations(
             CogiArtCommonAreas.Llm | CogiArtCommonAreas.Mcp | CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices | CogiArtCommonAreas.McpClient
             | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.AppLinkLinked
-            | CogiArtCommonAreas.SignInSource | CogiArtCommonAreas.SignInLinked | CogiArtCommonAreas.Profile);
+            | CogiArtCommonAreas.SignInSource | CogiArtCommonAreas.SignInLinked | CogiArtCommonAreas.Profile
+            | CogiArtCommonAreas.SignInOnly);
 }

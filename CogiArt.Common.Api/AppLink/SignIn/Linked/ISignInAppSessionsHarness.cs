@@ -1,0 +1,27 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>What <see cref="SignInAppSessionsContract"/> needs of an app's test setup, beyond the sessions themselves.</summary>
+public interface ISignInAppSessionsHarness
+{
+    ISignInAppSessions Sessions { get; }
+
+    /// <summary>How many sessions the app keeps at most; 0 without a limit.</summary>
+    int SessionLimit { get; }
+
+    /// <returns>A new request, as from a browser without a session</returns>
+    HttpContext NewRequest();
+
+    /// <returns>A session opened with the app's own sign-in</returns>
+    Task<Guid> OpenOwnAsync();
+
+    /// <returns>True when the session counts as freshly confirmed, by password, code or passkey</returns>
+    Task<bool> IsFreshAsync(Guid sessionId);
+
+    /// <summary>Offers a wrong proof of the owner from that session.</summary>
+    /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
+    Task<bool> WrongProofIsCheckedAsync(Guid sessionId);
+}

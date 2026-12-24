@@ -2,7 +2,7 @@
 
 namespace CogiArt.Common.Api.AppLink.SignIn;
 
-/// <summary>The tables of the shared sign-in: two at the source, three at the linked app.</summary>
+/// <summary>The tables of the shared sign-in: two at the source, three at the linked app and one more where the app keeps its own sessions.</summary>
 public static class SignInTables
 {
     public const string Approval = "app_sign_in_approval";
@@ -10,4 +10,5 @@ public static class SignInTables
     public const string Session = "app_sign_in_session";
     public const string LinkMark = "app_sign_in_link_mark";
     public const string PendingSignOff = "app_sign_in_sign_off";
+    public const string OwnSignOut = "app_sign_in_own_sign_out";
 }
