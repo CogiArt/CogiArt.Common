@@ -88,6 +88,25 @@ public class SignInAnswerTests
         Read(SignInAnswerPurpose.Status, context, Sealed(SignInAnswerPurpose.Status, context, plain)).CredentialVersion.ShouldBeNull();
     }
 
+    [TestCase(null)]
+    [TestCase(7L)]
+    public void A_status_without_the_number_does_not_name_it_at_all(long? version)
+    {
+        var wire = JsonSerializer.Deserialize<AppLinkSealedResponse>(
+            Sealed(SignInAnswerPurpose.Status, Session(), SignInResult.Ended().WithCredentialVersion(version)), AppLinkJson.Options)!;
+        var plain = AppLinkCrypto.Open(
+            Key(SignInProtocol.StatusLabel),
+            new AppLinkSealed(
+                Base64Url.DecodeFromChars(wire.Nonce), Base64Url.DecodeFromChars(wire.Cipher), Base64Url.DecodeFromChars(wire.Tag)),
+            AssociatedData(Session()))!;
+
+        using var content = JsonDocument.Parse(plain);
+
+        string[] known = ["state", "sessionReference", "remainingSeconds", "secondsSinceSignOutEverywhere"];
+        content.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(version is null ? known : [.. known, "credentialVersion"]);
+    }
+
     [Test]
     public void Only_a_status_carries_the_number_of_the_credentials()
     {

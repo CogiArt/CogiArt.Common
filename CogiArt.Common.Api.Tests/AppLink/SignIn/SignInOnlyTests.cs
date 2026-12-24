@@ -215,6 +215,7 @@ public sealed class SignInOnlyTests
                 .OfferPairingAsync(LinkedAppProbe.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
         }
 
+        _source.CredentialVersion = 500;
         var messages = new StringWriter();
         (await KcPairingCommandLine.RunAsync(
             _linked.App.Services, [KcPairingCommandLine.LinkSwitch], new StringReader(AppLinkPairingCodeLine.Write(code)),
@@ -227,6 +228,9 @@ public sealed class SignInOnlyTests
             source.State.ShouldBe(AppLinkLinkState.Active);
             source.SameServerLinkId.ShouldBe(source.LinkId);
             source.LinkId.ShouldNotBe(_link.Id);
+            var state = await context.Set<SignInOwnSignOutState>().AsNoTracking().SingleAsync();
+            state.LinkId.ShouldBe(source.LinkId);
+            state.CredentialVersion.ShouldBe(500);
         });
         (await HoldsAsync(earlier.Id, isDerived: true)).ShouldBeFalse();
         (await HoldsAsync((await SignInAsync()).Id, isDerived: true)).ShouldBeTrue();
@@ -1009,8 +1013,14 @@ public sealed class SignInOnlyTests
         }
 
         _app.ReportsAsked.ShouldBe(1);
-        _time.Advance(SignInLimits.StatusInterval);
-        await EventuallyAsync(() => _app.ReportsAsked == 2);
+        // A round that takes longer than the pause swallows a tick, so there may be more than five.
+        for (var minute = 5; minute <= 50 && _app.ReportsAsked < 2; minute++)
+        {
+            _time.Advance(SignInLimits.StatusInterval);
+            await Task.Delay(100);
+        }
+
+        _app.ReportsAsked.ShouldBe(2);
     }
 
     [Test]
