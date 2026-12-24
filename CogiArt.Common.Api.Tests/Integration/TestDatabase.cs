@@ -19,11 +19,14 @@ internal static class TestDatabase
     private static readonly SemaphoreSlim CreateLock = new(1, 1);
     private static bool _created;
 
+    /// <summary>The configured server, without the run lock: for tests that only use databases of their own on it.</summary>
+    internal static string Configured => Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault;
+
     internal static string ConnectionString
     {
         get
         {
-            var connectionString = Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
+            var connectionString = Require(Configured);
             TestDatabaseRunLock.Acquire(connectionString);
             return connectionString;
         }
