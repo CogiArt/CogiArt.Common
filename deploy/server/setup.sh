@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -289,6 +289,10 @@ for command in install-release backup restore way-back; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
 done
+if [[ -n "$HOUSE_APP" && -n "$HOUSE_SIGN_IN_SETTING" ]]; then
+  install_text "/usr/local/sbin/$APP-join-house" 0755 "#!/bin/sh
+exec bash $LIB_DIR/join-house.sh $CONF_DIR/server.conf \"\$@\""
+fi
 owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
@@ -381,6 +385,9 @@ echo "Done. Next: $APP-install-release <archive.tar.gz> <sha256 from the build r
 for entry in $CONNECTS_TO; do
   echo "To connect $APP with ${entry%%=*}, once both have a release: $APP-connect ${entry%%=*}"
 done
+
+[[ -z "$HOUSE_APP" || -z "$HOUSE_SIGN_IN_SETTING" ]] \
+  || echo "To sign in to $APP at $HOUSE_APP, once both have a release: $APP-join-house"
 
 # What install-release compares a new release with.
 install_text "$CONF_DIR/setup.sum" 0644 "$(setup_sum "$config" "$here")"

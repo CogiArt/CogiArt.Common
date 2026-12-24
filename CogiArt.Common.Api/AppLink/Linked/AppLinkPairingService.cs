@@ -138,6 +138,26 @@ public sealed class AppLinkPairingService(
         return true;
     }
 
+    /// <summary>Whether this app holds a link that root attested as one of this server and that nothing here ended.</summary>
+    public async Task<bool> IsPairedAsync(CancellationToken cancellationToken) =>
+        await store.ReadAsync(cancellationToken) is { State: AppLinkLinkState.Active } source && source.SameServerLinkId == source.LinkId;
+
+    /// <summary>Asks the house whether the link holds. Nothing is stored or ended here: the running app does that itself.</summary>
+    public async Task<AppLinkHouseAnswer> AskNowAsync(CancellationToken cancellationToken)
+    {
+        if (await QuestionAsync(cancellationToken) is not { } answered)
+        {
+            return AppLinkHouseAnswer.None;
+        }
+
+        return answered.Call switch
+        {
+            { TokenRefused: true } or { Result.Kind: SignInResultKind.Ended or SignInResultKind.Revoked } => AppLinkHouseAnswer.Ended,
+            { Result.Kind: SignInResultKind.Alive } => AppLinkHouseAnswer.Holds,
+            _ => AppLinkHouseAnswer.Unreachable,
+        };
+    }
+
     // An app without copied settings: the link is all there is.
     private async Task<AppLinkConnectResult> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
@@ -219,17 +239,24 @@ public sealed class AppLinkPairingService(
     // Asked once, so that nothing changed at the house falls between the pairing and the first question.
     private async Task AskHouseAsync(CancellationToken cancellationToken)
     {
+        if (await QuestionAsync(cancellationToken) is { } answered)
+        {
+            await keeper!.ApplyAsync(answered.LinkId, null, answered.Call);
+        }
+    }
+
+    private async Task<(Guid LinkId, SignInCallResult Call)?> QuestionAsync(CancellationToken cancellationToken)
+    {
         if (keeper is null || links is null || signIn is null
             || await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken) is not { } active)
         {
-            return;
+            return null;
         }
 
-        var call = await signIn.StatusAsync(
+        return (active.LinkId, await signIn.StatusAsync(
             active,
             new SignInStatusRequest { AttemptId = Guid.NewGuid(), Kind = SignInKinds.Text(SignInKind.Open) },
-            SignInKind.Open);
-        await keeper.ApplyAsync(active.LinkId, null, call);
+            SignInKind.Open));
     }
 
     private static AppLinkPairingOutcome OutcomeOf(AppLinkConnectResult connected) => connected switch

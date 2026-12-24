@@ -66,6 +66,8 @@ public class OwnerWayBackCommandTests
 
         public Task<bool> OwnerExistsAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
+        public Task<OwnerOrigin> OwnerOriginAsync(CancellationToken cancellationToken) => Task.FromResult(OwnerOrigin.Own);
+
         public Task<bool> ResetAsync(DateTime occurredUtc) => throw new InvalidOperationException("The way back must not reset.");
 
         public Task<bool> HasHouseTraceAsync(CancellationToken cancellationToken) => Task.FromResult(houseTrace);

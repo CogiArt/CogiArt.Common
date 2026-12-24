@@ -4,6 +4,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
+  `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
+  name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also
+  `house-answer=`; `--reset-owner` without `--confirm` prints `owner=`. `IOwnerReset` has the new member `OwnerOriginAsync`. A change of
+  `way-back.sh` alone is now noticed by `install-release`. No migration. See `deploy/server/README.md`, "Pairing with the house".
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.

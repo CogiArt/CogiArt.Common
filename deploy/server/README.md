@@ -163,7 +163,28 @@ that has the pairing commands (`KcPairingCommandLine`): a restore calls them. Se
 `/etc/<app>/same-server-names`, so the service and `<app>-owner` reach the house on this server; set up the house first. The house lets
 this server reach its link routes, for example `SAME_SERVER_PATHS=/api/app-link/exchange /api/app-link/link /api/app-link/sections
 /api/app-link/sign-in/collect /api/app-link/sign-in/status /api/app-link/sign-in/sign-off` (other computers are then refused on them).
-Both apps need a release that has started once. Then, as root, in one line:
+Both apps need a release that has started once. Then, as root:
+
+```
+notes-join-house
+```
+
+It needs `HOUSE_SIGN_IN_SETTING` in the `app.conf` of `notes` (the name of its `Auth:SignInAtHouse` setting in the env file) and `pairing way-back`
+in the `RELEASE_COMMANDS` of its release; run setup again after adding them. The order keeps the app closed until the house answers for it:
+
+1. The app says its state (`--way-back --ask-house`). An owner with a password of their own ends the command (exit code 3), and nothing changed:
+   moving such an owner to the house is another step. So does a release that does not say all of it.
+2. The service stops, the state is asked again, the setting becomes `true`, the service starts. From here on the app takes no password
+   and no setup.
+3. The house's code goes through a pipe into the app. The house ends an earlier link of the same app, also one the app never got to
+   store, and refuses when another app uses the address.
+4. The house is asked whether the link holds. Only then the command reports success. A house without an owner is no failure: the command says
+   so and asks for one more run after the house is set up or taken over, because a house may end every link when it gets its owner.
+
+When a step after the setting fails, the app stays closed: solve the cause and run the command again, or `notes-way-back`. On a joined app
+it changes nothing while the house confirms the link; a link the house ended is paired anew, and without an answer nothing changes.
+
+To connect an app that keeps its own sign-in (the setting off), the two commands by hand, in one line:
 
 ```
 home-owner --pair-offer <name of the app> --return-origin https://<host of the app> | notes-owner --link-to-house
@@ -176,7 +197,7 @@ owner agrees on the card "Settings from another app" in the app.
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
 which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
-as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
+as one of this server (`--forget-same-server`); both are then paired again (`<app>-join-house`). A restore and a rollback
 run these two only when the installed release says it has them: `pairing` in `RELEASE_COMMANDS` of the `deploy/app.conf` **of the release**
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
 pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.

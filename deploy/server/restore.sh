@@ -118,6 +118,7 @@ report_connections() {
   fi
   release_has pairing || return 0
   [[ "$IS_HOUSE" != yes ]] || note "no app is paired with $APP any more; pair each one anew: $APP-owner --pair-offer <name of the app> --return-origin https://<its host> | <app>-owner --link-to-house"
+  [[ -z "$HOUSE_APP" || -z "$HOUSE_SIGN_IN_SETTING" ]] || { note "pair $APP with $HOUSE_APP anew: $APP-join-house"; return 0; }
   [[ -z "$HOUSE_APP" ]] || note "pair $APP with $HOUSE_APP anew: $HOUSE_APP-owner --pair-offer <name of $APP> --return-origin https://$(public_host) | $APP-owner --link-to-house"
 }
 
