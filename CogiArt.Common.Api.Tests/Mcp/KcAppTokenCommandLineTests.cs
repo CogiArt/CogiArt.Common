@@ -280,6 +280,25 @@ public class KcAppTokenCommandLineTests
         }
     }
 
+    [TestCase("renewal_hash")]
+    [TestCase("renewed_utc")]
+    public async Task A_restored_database_with_app_tokens_that_lacks_another_column_is_a_failure(string column)
+    {
+        await using var context = TestDatabase.CreateMcpContext();
+        await RenameAsync(context, column, column + "_hidden");
+        try
+        {
+            (await RunAsync("--app-token", "revoke-all")).ShouldBe(KcAppTokenCommandLine.FailedExitCode);
+        }
+        finally
+        {
+            await RenameAsync(context, column + "_hidden", column);
+        }
+    }
+
+    private static Task RenameAsync(DbContext context, string from, string to) =>
+        context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_access_token RENAME COLUMN " + from + " TO " + to);
+
     [Test]
     public async Task With_the_area_off_a_no_is_still_written_and_nothing_is_issued()
     {

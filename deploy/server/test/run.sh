@@ -431,8 +431,8 @@ run_timer || fail "the timer after connecting anew"
 env_line() { printf '%s\n' "$2" >> "/etc/$1/$1.env"; }
 env_drop() { sed -i "/^$2/d" "/etc/$1/$1.env"; }
 starts() { systemctl show -p ActiveEnterTimestampMonotonic --value "$1"; }
-restore_alpha() { kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/closed.log" 2>&1; }
-finish_alpha() { kcalpha-restore --finish > "$out/finish.log" 2>&1; }
+restore_alpha() { kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt "$@" > "$out/closed.log" 2>&1; }
+finish_alpha() { kcalpha-restore --finish "$@" > "$out/finish.log" 2>&1; }
 stays_closed() { # <what>
   [[ -e /etc/kcalpha/restore-unfinished ]] || fail "$1: no mark"
   systemctl start kcalpha 2>/dev/null || true
@@ -467,6 +467,29 @@ began=$SECONDS
 stays_closed "after a command without an end"
 env_drop kcalpha Test__Hang
 finish_alpha || fail "the restore was not finished after the stopped command"
+
+step "a restore that is killed between the databases and the files stays closed until a person looked"
+mkdir "$out/killed"
+printf '#!/bin/sh\ncase "$3" in *kcalpha.before-*) kill -9 "$PPID"; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v mv)" > "$out/killed/mv"
+chmod 0755 "$out/killed/mv"
+echo "newer than the backup" > /var/lib/kcalpha/newer.txt
+! PATH="$out/killed:$PATH" restore_alpha --files || fail "the killed restore was reported as done"
+rm -r /var/backups/kc/kcalpha/.restore-*
+stays_closed "after a killed restore"
+! finish_alpha || fail "finished with a database and files that do not belong together"
+grep -q 'kcalpha\.new-' "$out/finish.log" || fail "the message does not name the folders"
+grep -q 'kcalpha_before_' "$out/finish.log" || fail "the message does not name the databases"
+grep -q -- '--files-checked' "$out/finish.log" || fail "the message does not name the switch"
+stays_closed "after a finish without a look"
+! kcalpha-install-release --rollback > "$out/mixed-rollback.log" 2>&1 || fail "a rollback opened the app"
+stays_closed "after a rollback without a look"
+mv /var/lib/kcalpha "$out/files-before"
+mv "$(find /var/lib -maxdepth 1 -name 'kcalpha.new-*')" /var/lib/kcalpha
+finish_alpha --files-checked || { cat "$out/finish.log" >&2; fail "the killed restore was not finished"; }
+[[ ! -e /var/lib/kcalpha/newer.txt ]] || fail "the files are not the restored ones"
+expect "$(web kcalpha /health)" 200 "the app after the look"
+expect "$(issued)" revoked "the access after the look"
+no_marks "after the look"
 
 step "without a release the mark stays until there is one"
 systemctl stop kcalpha
@@ -504,6 +527,16 @@ expect "$(stored)" none "the secret after the no"
 expect "$(settings)" "$untouched" "a no to a connection changes no file"
 run_timer || fail "the timer after the no"
 connected_again "not connected after the no"
+env_line kcbeta "Test__Busy=/var/lib/kcbeta/busy"
+runuser -u kcbeta -- touch /var/lib/kcbeta/busy
+connect --answer no || { cat "$out/connect.log" >&2; fail "a no while the app renews"; }
+[[ ! -e /var/lib/kcbeta/busy ]] || fail "separate did not fail once"
+expect "$(stored)" none "the secret after a no while the app renews"
+env_drop kcbeta Test__Busy
+env_line kcbeta Test__Own=1
+connect --answer no || { cat "$out/connect.log" >&2; fail "a no beside a connection of the owner's own"; }
+env_drop kcbeta Test__Own
+connected_again "not connected after a no while the app renews"
 
 step "a run that ended before the restart is made up by the next one"
 [[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.before-connect')" ]] || fail "a copy of a settings file is left"
@@ -569,6 +602,37 @@ sleep 1
 expect "$(curl -sk --max-time 10 --resolve "kcalpha.local:443:$own_address" -o /dev/null -w '%{http_code}' https://kcalpha.local/health)" 200 "the allowed outward address"
 connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected with the own address in the allowlist"; }
 allow kcalpha
+sleep 1
+
+step "the path is asked over IPv6 too"
+# An address of the range for documentation on a device of its own: the machine has no IPv6 way out.
+six=2001:db8:1::1
+if ip link add kcsix type dummy && ip link set kcsix up && ip -6 addr add "$six/64" dev kcsix nodad && ip -6 route add 2001:db8::/32 dev kcsix; then
+  ip -6 -o route get 2001:db8::1 | grep -q "src $six" || fail "the way out over IPv6 has another address: $(ip -6 -o route get 2001:db8::1)"
+  code="$(curl -sk --noproxy '*' --max-time 10 --resolve "kcalpha.local:443:[$six]" -o /dev/null -w '%{http_code}' https://kcalpha.local/connect || true)"
+  echo "The path over IPv6: $code"
+  if [[ "$code" == 403 ]]; then
+    connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected with an IPv6 address"; }
+    before="$(stored)"
+    # Open over IPv6 only.
+    sed -i "s|^kcalpha\.local {$|&\n\t@six {\n\t\tpath /connect\n\t\tremote_ip $six\n\t}\n\tredir @six /elsewhere|" "$alpha_site"
+    load_site
+    expect "$(curl -sk --max-time 10 --resolve "kcalpha.local:443:$own_address" -o /dev/null -w '%{http_code}' https://kcalpha.local/connect)" 403 "the path over IPv4 meanwhile"
+    not_issued 'instead of 403' "a path that is open over IPv6 only"
+    cp -p "$out/site" "$alpha_site"
+    cp -p "$out/site.sum" "$alpha_sum"
+    systemctl reload caddy
+    sleep 1
+  else
+    # This run's Caddy takes its IPv4 addresses only.
+    before="$(stored)"
+    not_issued 'did not answer' "no answer over IPv6"
+  fi
+  ip link del kcsix
+else
+  ip link del kcsix 2>/dev/null || true
+  echo "NOT TRIED: this machine takes no IPv6 address."
+fi
 
 step "a state nobody knows stops the command"
 before="$(stored)"
@@ -584,6 +648,12 @@ expect "$(web kcalpha /health)" 200 "the release before runs again"
 expect "$(issued)" revoked "the access after the way back"
 no_marks "after the way back"
 connected_again "not connected after the way back"
+echo issued > /etc/kcalpha/connections-to-end
+! ship kcalpha v13 > "$out/repeat-broken.log" 2>&1 || fail "the broken release was accepted"
+expect "$(web kcalpha /health)" 200 "the release before runs again beside the second mark"
+expect "$(issued)" revoked "the second mark after the way back"
+no_marks "after the way back beside the second mark"
+connected_again "not connected after the second mark"
 systemctl stop kcalpha
 echo issued > /etc/kcalpha/restore-unfinished
 
@@ -597,8 +667,12 @@ sleep 1
 ship kcalpha v5
 no_marks "after an install that finished a restore"
 expect "$(issued)" revoked "the access after an install that finished a restore"
+connected_again "not connected after the install"
+echo issued > /etc/kcalpha/connections-to-end
 sleep 1
 ship kcalpha v6
+no_marks "after an install beside the second mark"
+expect "$(issued)" revoked "the second mark after an install"
 expect "$(ls /opt/kcalpha/releases | tr '\n' ' ')" "kcalpha-v2 kcalpha-v5 kcalpha-v6 " "kept releases"
 kcalpha-install-release --rollback
 expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v5 "rollback to the release installed before"

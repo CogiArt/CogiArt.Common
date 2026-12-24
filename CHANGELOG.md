@@ -26,6 +26,8 @@ partners.
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no
   change.
+- **Frame: no jump to a section in the chat panel (behaviour change).** On `/panel`, a shell `open` for settings or profile is
+  passed over, so the conversation stays. A jump to one entry is unchanged. Nothing to change in an app.
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the
   default stays 90. Tokens that exist keep their expiry.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
@@ -43,7 +45,7 @@ partners.
 - **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
   option `Mcp.AppPartners`; without partners no command does anything, but the migration is needed all the same. The owner reset now keeps a row issued for another app and revokes it.
   Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync`,
-  `DenyAppAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
+  `DenyAppAsync`, `KnowsAppTokensAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
   command. `--app-token revoke-all` is for after a restore. "A new yes is needed" is exit code 7 with both commands, "run it again after the first
   start" is 8.
 - **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
@@ -55,7 +57,7 @@ partners.
   `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
   else the start stops. `StaysInside` on a partner starts its connection with "can pass things on" off. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
   deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,
-  `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
+  `KnowsSetupConnectionsAsync`, `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
 - **Going back to an older version after apps were connected:** go back only to a version that has these columns and tables. An older one
   does not know the owner's no: undoing the migration deletes it, and the old cleanup removes revoked tokens after `TokenRetentionDays`.
   If an app has to go back further, run `--app-token deny <app>` for every app the owner said no to once the newer version is back,

@@ -100,7 +100,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-install-release --rollback
 <app>-backup                                     # also every night by a timer
 <app>-restore <backup.dump.age> --identity <key> [--files]
-<app>-restore --finish                           # after a restore that says so
+<app>-restore --finish [--files-checked]         # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
 ```
@@ -152,6 +152,10 @@ minutes for a backup, install or restore of either. A failure with one app does 
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
 which asks again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
+databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.
+When the command fails because the installed release needs a newer database than the backup has, install the release the backup is from,
+finish the restore with it, then upgrade.
 Without an installed release the first one does it before it starts. A backup from before the connections has no place for the no yet: the
 app starts, the no is written right after, and until that worked (`/etc/<app>/connections-to-end`) nothing is connected or renewed.
 
@@ -206,7 +210,7 @@ free space kept beyond what a backup or restore needs.
 
 - The packages come from the distribution's own sources. `aspnetcore-runtime-10.0` and a current Caddy may need the Microsoft or Caddy
   package source added first; the dry run installs neither .NET nor PostgreSQL (its app is a Python stand-in, the runner has PostgreSQL).
-- Tried on Ubuntu only.
+- Tried on Ubuntu only. The check over IPv6 ran only with an address of the machine's own dummy device, not with a real IPv6 network.
 - An existing Caddyfile is never changed; setup says when it lacks `import /etc/caddy/sites/*.caddy`.
 - Rights on other databases are only reported.
 - PostgreSQL extensions the app's role may not create (for example `vector`) do not work yet: the migration, the nightly backup and

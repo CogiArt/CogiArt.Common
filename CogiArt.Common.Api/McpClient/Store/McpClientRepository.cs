@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Mcp.Tokens;
 using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.McpClient.Store;
@@ -18,6 +19,9 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
 
     public async Task<IReadOnlyList<McpClientConnection>> ListAsync(int ownerId, CancellationToken cancellationToken) =>
         await context.Set<McpClientConnection>().Where(row => row.OwnerId == ownerId).OrderBy(row => row.Key).ToListAsync(cancellationToken);
+
+    public Task<bool> KnowsSetupConnectionsAsync(CancellationToken cancellationToken) =>
+        AppConnectionSchema.HasAsync(context.Set<McpClientConnection>().Select(row => row.RemoteTokenId), cancellationToken);
 
     public async Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits)
     {

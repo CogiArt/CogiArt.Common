@@ -101,6 +101,9 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public Task<bool> KnowsAppTokensAsync(CancellationToken cancellationToken) =>
+        AppConnectionSchema.HasAsync(context.Set<McpAccessToken>().Select(token => token.IssuedFor), cancellationToken);
+
     public async Task<int> RevokeAllIssuedAsync(IReadOnlyList<McpAccessToken> revoked, DateTime revokedUtc, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);

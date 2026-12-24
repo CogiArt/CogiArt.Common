@@ -1254,7 +1254,9 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   **After a restore** old rows count again: run `--app-token revoke-all` before the app starts. It revokes every token issued for another app
   and writes a no for every partner without one, so each needs a new yes. `deny` and `revoke-all` also work while the area is off, as long
   as the app's model has the tables. A database from before these columns has no
-  place for the no yet: the command answers 8 and has to run again after the first start of the app and before any `issue`.
+  place for the no yet: the command answers 8 and has to run again after the first start of the app and before any `issue`. Start the app after a restore only
+  on 0 or 8. On 1 the old rows may still count, for example because the database lacks something newer than these columns: run the
+  command with the version of the app the backup is from, or apply the migrations alone first, without starting the app.
   Each step (issued, renewal offered, denied, revoked with all) is a row in `mcp_app_token_event` with time, app and token id.
   **Server mode:** with `AppPartners` the start needs `o.Mcp.ServerAccess = McpServerAccess.ThisMachine`.
   **After an update** use the commands only when the new version has started once, because its start applies the migration.
@@ -2402,7 +2404,7 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
   differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask"; a tool
   the owner switched off stays off. `changes` also says when characters were removed from the text and what cannot be compared (output
   schema, earlier hints). The text of a tool is the other app's text, so `accept` is for a person: it works only at a terminal, never with a
-  redirected input, also between two apps of the same installation.
+  redirected input, and asks to type the name of the tool, also between two apps of the same installation.
 - Pairing again changes the secret and keeps name, switches and tool decisions. At a new address "allowed" becomes "ask", a tool the owner
   switched off and a changed tool stay off, and "can pass things on" is on again.
 - `StaysInside: true` on a partner switches "can pass things on" off when the setup accepts its first tool, so only after the server gave
@@ -2421,10 +2423,11 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
   token or one the other app refuses is remembered in `token_renewal_failed_utc` until one succeeds. A timer never issues a token and never pairs.
 - **After a restore** run `me --app-connection separate-all` before the app starts: no connection of a setup keeps its secret, and every
   partner needs a new yes. Name, switches and tool decisions stay. A database from before the connections answers 8: run it again after
-  the first start and before any `pair`. This also works while the area is off, as long as the app's model has
+  the first start and before any `pair`. Start the app only on 0 or 8; on 1 do as with `--app-token revoke-all`. This also works while the area is off, as long as the app's model has
   the tables.
 - After a no to a connection that exists, `other --app-token deny my-key` ends the access and `me --app-connection separate other-key` takes
-  the stored secret here; without the second one a timer reports a failed renewal every day. A connection of the owner's own stays.
+  the stored secret here; without the second one a timer reports a failed renewal every day. A connection of the owner's own stays
+  (exit code 3). When the running app renews at that moment the command ends with 1: run it again.
 - `me --app-connection status other-key` prints one line
   `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…`, `state=refused` while a no stands, or
   `state=none`; never a secret.

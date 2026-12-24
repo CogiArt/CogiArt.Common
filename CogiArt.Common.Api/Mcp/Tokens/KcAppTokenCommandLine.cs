@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data.Common;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.McpClient;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,6 +84,12 @@ public static class KcAppTokenCommandLine
 
             await using var scope = services.CreateAsyncScope();
             var tokens = scope.ServiceProvider.GetRequiredService<McpAppTokenService>();
+            if (all && !await tokens.IsStoreReadyAsync(CancellationToken.None))
+            {
+                await error.WriteLineAsync($"The database is of a version that knew no tokens for other apps, so nothing could be written. Run this command again after the first start of the app and before any {IssueVerb}.");
+                return RepeatAfterStartExitCode;
+            }
+
             if (all)
             {
                 await error.WriteLineAsync($"{await tokens.RevokeAllAsync(CancellationToken.None)} token(s) revoked; every app needs a new yes ({IssueVerb} … {AgainSwitch}).");
@@ -98,11 +103,6 @@ public static class KcAppTokenCommandLine
                 DenyVerb => await DenyAsync(tokens, app, error),
                 _ => await StatusAsync(tokens, app, output, error),
             };
-        }
-        catch (DbException exception) when (all && AppConnectionSchema.IsMissing(exception))
-        {
-            await error.WriteLineAsync($"The database is of a version that knew no tokens for other apps, so nothing could be written. Run this command again after the first start of the app and before any {IssueVerb}.");
-            return RepeatAfterStartExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -101,8 +101,12 @@ go_back() {
         return
       fi
       systemctl start "$UNIT"
-      if healthy; then say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB."
-      else say "The previous release does not get healthy either; see journalctl -u $UNIT."; fi
+      if healthy; then
+        repeat_ending || say "$STILL_TO_REPEAT"
+        say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB."
+      else
+        say "The previous release does not get healthy either; see journalctl -u $UNIT."
+      fi
     else
       [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
       keep_work=1

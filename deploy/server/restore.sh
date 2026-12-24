@@ -7,9 +7,10 @@
 # that do not belong together are never started. The private backup key is needed and is never copied.
 # The restored database may bring back an access that was ended since. So a mark lies in /etc/<app> from before the databases change
 # places until every access to and from other apps is ended, and the service does not start while it lies there, also not after a reboot.
-# --finish ends what a run left open and starts the service.
+# --finish ends what a run left open and starts the service. When that run ended while database and files changed places, a person has to
+# look first which of them are in use, and says so with --files-checked.
 #
-# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check] | --finish [--check]
+# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check] | --finish [--files-checked] [--check]
 
 set -euo pipefail
 umask 077
@@ -18,12 +19,13 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 config="${1:?app.conf}"; shift
-dump="" identity="" with_files=0 only_finish=0
+dump="" identity="" with_files=0 only_finish=0 files_checked=0
 while (($#)); do
   case "$1" in
     --identity) identity="${2:?key file}"; shift ;;
     --files) with_files=1 ;;
     --finish) only_finish=1 ;;
+    --files-checked) files_checked=1 ;;
     --check) CHECK=1 ;;
     *) dump="$1" ;;
   esac
@@ -33,6 +35,16 @@ require_root
 load_config "$config"
 require_setup
 
+((only_finish || !files_checked)) || die "--files-checked belongs to --finish."
+
+# What a person needs to see which database and which files are in use.
+say_mixed() {
+  say "A restore with files ended while database and files changed places; they may not belong together, and $UNIT stays stopped."
+  say "Databases: $(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}(_(before|new)_[0-9]{14})?\$'")"
+  say "Data folders: $(find "$(dirname "$DATA")" -maxdepth 1 \( -name "$APP" -o -name "$APP.before-*" -o -name "$APP.new-*" \) | sort | tr '\n' ' ')"
+  say "In use are the database $APP and the folder $DATA. A database ${APP}_new_<time> means that the databases had not changed places yet; a folder $DATA.new-<time> holds the restored files that are not in use yet. Rename so that both are from the backup or both are as before (README.md, Going back), then: $APP-restore --finish --files-checked"
+}
+
 if ((only_finish)); then
   [[ -z "$dump$identity" ]] && ((!with_files)) || die "--finish takes no backup."
   if [[ ! -e "$CLOSED_MARK" && ! -e "$REPEAT_MARK" ]]; then echo "No restore of $APP is unfinished."; exit 0; fi
@@ -40,9 +52,11 @@ if ((only_finish)); then
   lock_app 0
   [[ -e "$CURRENT" ]] || die "$APP has no release installed; the first one does this before it starts."
   if [[ -e "$CLOSED_MARK" ]]; then
-    # Whoever runs this has seen to it that database and files belong together.
     open="$(cat "$CLOSED_MARK")"
-    mark "$CLOSED_MARK" "${open//mixed/}"
+    if [[ " $open " == *" mixed "* ]]; then
+      ((files_checked)) || { say_mixed; exit 1; }
+      mark "$CLOSED_MARK" "${open//mixed/}"
+    fi
     settle_restore || die "$STILL_CLOSED"
   fi
   systemctl start "$UNIT"
@@ -107,7 +121,7 @@ finish() {
     if ((swapped)); then say "The database $APP is the restored one; the one as before is $KEPT_DB."
     else say "The database $APP is the one as before."; fi
     say "Data folders (in use before: $DATA.before-$now): $(find "$(dirname "$DATA")" -maxdepth 1 -name "$APP*" | tr '\n' ' ')"
-    say "When both belong together again: $APP-restore --finish"
+    say "When both belong together again: $APP-restore --finish --files-checked"
   elif [[ -e "$CLOSED_MARK" && -e "$CURRENT" ]]; then
     say "$STILL_CLOSED"
     ((status)) || status=1
