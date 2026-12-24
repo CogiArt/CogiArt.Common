@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -34,6 +35,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="derivedSessions">The sessions that came from the house, where the sign-in is registered</param>
 /// <param name="derivedRows">Their rows, where the sign-in is registered</param>
 /// <param name="emergencyLinks">The emergency links, where the sign-in is registered</param>
+/// <param name="localState">Tells the other apps of this computer that the owner now comes from the house</param>
 public sealed class AppLinkPairingService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -50,7 +52,8 @@ public sealed class AppLinkPairingService(
     SignInSourceClient? signIn = null,
     ISignInLinkedSessions? derivedSessions = null,
     ISignInLinkedRepository? derivedRows = null,
-    IEmergencyLinkRepository? emergencyLinks = null)
+    IEmergencyLinkRepository? emergencyLinks = null,
+    LocalAppStateFile? localState = null)
 {
     /// <param name="codeText">The code of the house's pairing offer</param>
     public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
@@ -213,6 +216,10 @@ public sealed class AppLinkPairingService(
         var now = time.GetUtcNow().UtcDateTime;
         await owners.MarkSignInAtHouseAsync(now);
         await sessions.RevokeOthersAsync(null, now);
+        if (localState is not null)
+        {
+            await localState.RefreshAsync();
+        }
     }
 
     // Asked once, so that nothing changed at the house falls between the pairing and the first question.

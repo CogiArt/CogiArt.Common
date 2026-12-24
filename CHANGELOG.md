@@ -45,6 +45,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
   signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
   hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
+- **Several apps on one PC.** New settings `LocalApp` (default off, no migration): a state file per app that says whether it has a password,
+  `--setup-link --to-file` (a page that leads to the setup link, only its path is printed) and, for the app that keeps the password of all,
+  `KnownApps`. An app that sets `LocalApp.SetupLinkFile` can no longer read the output of `--setup-link` in a script: use `--to-file`. Unknown
+  arguments after `--setup-link` now get the usage (2). See the README, "Several apps on one PC".
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address

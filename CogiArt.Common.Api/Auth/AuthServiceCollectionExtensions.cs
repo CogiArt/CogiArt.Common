@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
@@ -40,7 +41,9 @@ internal static class AuthServiceCollectionExtensions
     {
         services.PostConfigure<CogiArtCommonOptions>(AddSessionCookieToOriginRule);
         services.TryAddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
+        services.AddSingleton<SetupLinkFile>();
         services.AddSingleton<ISetupCodeGate, SetupCodeGate>();
+        services.TryAddScoped<ILocalAppOwner, LocalAppAccountOwner>();
         services.AddSingleton<KcAuthFloodGate>();
         services.AddHostedService<OwnerEndpointCheckService>();
         services.AddHostedService<SetupCodeStartupService>();

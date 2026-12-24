@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Setup;
 using CogiArt.Common.Api.Auth.Accounts;
@@ -14,8 +15,8 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// right after <c>builder.Build()</c> and, when true, returns <see cref="RunAsync"/> as its exit code instead of starting the host (no
 /// migration, no background service, no port):
 /// <c>--reset-owner</c> only tells whether an owner exists; <c>--reset-owner --confirm</c> first deletes the setup code file (when it
-/// cannot, nothing is reset) and then runs <see cref="IOwnerReset"/>; <c>--setup-link</c> prints the setup link from the code file to the
-/// console (never to the log); <c>--emergency-link</c> gives an app whose owner signs in at the house a way in for once
+/// cannot, nothing is reset) and then runs <see cref="IOwnerReset"/>; <c>--setup-link</c> shows the setup link from the code file, never in the log
+/// (<see cref="SetupLinkCommand"/>); <c>--emergency-link</c> gives an app whose owner signs in at the house a way in for once
 /// (<see cref="EmergencyLinkCommand"/>). Access to the server is the proof of ownership. Nothing printed names a password; the setup link carries
 /// the setup code by design.
 /// </summary>
@@ -60,7 +61,8 @@ public static class KcOwnerCommandLine
         var common = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
         if (string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal))
         {
-            return PrintSetupLink(common, await SignsInAtHouseAsync(services, common), output, error);
+            return await SetupLinkCommand.RunAsync(
+                common, services.GetRequiredService<SetupLinkFile>(), await SignsInAtHouseAsync(services, common), args, output, error, outputIsTerminal);
         }
 
         await using var scope = services.CreateAsyncScope();
@@ -91,6 +93,8 @@ public static class KcOwnerCommandLine
             }
 
             var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime);
+            services.GetRequiredService<SetupLinkFile>().Remove();
+            await services.GetRequiredService<LocalAppStateFile>().RefreshAsync();
             await output.WriteLineAsync(existed ? "The owner was removed, every MCP token revoked and every lock lifted." : "No owner existed; every lock was lifted.");
             await output.WriteLineAsync(AppLinksNotice);
             await output.WriteLineAsync(KeptNotice);
@@ -119,30 +123,5 @@ public static class KcOwnerCommandLine
         {
             return common.Auth.SignInAtHouse;
         }
-    }
-
-    private static int PrintSetupLink(CogiArtCommonOptions common, bool atHouse, TextWriter output, TextWriter error)
-    {
-        if (atHouse)
-        {
-            error.WriteLine("No setup here: the owner signs in at the house. Connect this app to it instead.");
-            return FailedExitCode;
-        }
-
-        var code = common.Auth.SetupCodeFile is { } file ? SetupCodeFile.ReadCode(file) : null;
-        if (code is null)
-        {
-            error.WriteLine("No setup code is open: the owner exists already, or the app has not started since the last reset.");
-            return FailedExitCode;
-        }
-
-        var origin = common.Hosting.NormalizedPublicOrigin ?? string.Empty;
-        output.WriteLine($"{origin}{common.Auth.SetupPagePath}{SetupCodeRules.LinkFragment}{code}");
-        if (origin.Length == 0)
-        {
-            output.WriteLine("Open this path on the app's own address in the browser of this machine.");
-        }
-
-        return SucceededExitCode;
     }
 }
