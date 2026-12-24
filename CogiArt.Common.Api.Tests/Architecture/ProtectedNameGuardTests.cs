@@ -19,7 +19,7 @@ public class ProtectedNameGuardTests
         new("Llm/Secrets/DataProtectionSecretProtector.cs", "Protect(plainText)", PassedOn),
         new("McpClient/Service/McpClientTokenProtector.cs", "Protect(token)", PassedOn),
         new("AppLink/Source/AppLinkSourceService.cs", "ActivateAsync(", "stored as AppLinkClient.ProtectedLinkKey"),
-        new("Auth/Endpoints/SecondFactorEndpoints.cs", "EnableTotpAsync(", "stored as OwnerAccount.ProtectedTotpSecret"),
+        new("Auth/Endpoints/SecondFactorEndpoints.cs", "Protect(enrolment.Base32Secret)", "stored as OwnerAccount.ProtectedTotpSecret"),
         new("Core/Audit/KcAuditKeyring.cs", "AddOrGetAsync(", "stored as the ProtectedKey of the area's audit key row"),
         new("Core/Audit/KcAuditKeyring.cs", "ReplaceAsync(", "stored as the ProtectedKey of the area's audit key row"),
         new("Hosting/KcKeyRingCheck.cs", "Protect(probe)", "a probe, never stored"),
