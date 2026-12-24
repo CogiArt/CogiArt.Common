@@ -67,6 +67,7 @@ finish() {
       echo "The new release does not work: going back." >&2
       systemctl stop "$UNIT" || true
       if [[ -n "$previous" ]]; then
+        echo "Restoring the database. Should this fail, $UNIT stays stopped and the dump as before stays in $work." >&2
         switch_release "$previous"
         replace_database "$work/dump" failed
         systemctl start "$UNIT"
@@ -90,6 +91,8 @@ tar -xzf "$archive" -C "$RELEASES" --no-same-owner
 [[ -z "$(find "$target" ! -type f ! -type d -print -quit)" ]] || die "The archive holds links or special files."
 chown -R root:root "$target"
 chmod -R go-w,a+rX "$target"
+# The archive carries its build time; rollback and pruning go by the time of the install.
+touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
 
 if [[ -n "$previous" ]]; then

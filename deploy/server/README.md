@@ -26,7 +26,8 @@ KEYRING_CERTIFICATE=yes
 RETENTION_DAYS=14
 ```
 
-- `ENV_EXAMPLE`: becomes `/etc/<app>/<app>.env` once; `<public-host>` is replaced. It is never overwritten.
+- `ENV_EXAMPLE`: becomes `/etc/<app>/<app>.env` once; the literal text `<public-host>` in it is replaced. It is never overwritten.
+- `EXEC` may carry arguments, e.g. a log level.
 - `KEYRING_CERTIFICATE=yes`: a certificate for ASP.NET data protection is created and named in the settings
   (`Security__KeyRingCertificatePath` / `...Password`). Leave it out of the example then.
 - `BLOCKED_PATHS`: paths the proxy answers with 403 even for allowed addresses.
@@ -50,6 +51,10 @@ Then add your address to `/etc/caddy/<app>-allowlist.caddy` (empty means 403 for
 
 ## Limits
 
+- The packages come from the distribution's own sources. `aspnetcore-runtime-10.0` and a current Caddy may need the Microsoft or Caddy
+  package source added first; the dry run installs neither .NET nor PostgreSQL (its app is a Python stand-in, the runner has PostgreSQL).
+- Tried on Ubuntu only.
+- A database with PostgreSQL extensions that the app's role may not create cannot be restored by these scripts.
 - An existing Caddyfile is never changed; setup says when it lacks `import /etc/caddy/sites/*.caddy`.
 - Rights on other databases are only reported.
 - A failed upgrade restores the database into a new one and keeps the migrated one as `<app>_failed_<time>`; restores keep
