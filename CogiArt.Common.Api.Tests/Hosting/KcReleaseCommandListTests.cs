@@ -9,8 +9,14 @@ namespace CogiArt.Common.Api.Tests.Hosting;
 public class KcReleaseCommandListTests
 {
     private const string Calls = "return await KcPairingCommandLine.RunAsync(app.Services, args);";
+    private const string Checks = "return await KcKeyRingCheckCommandLine.RunAsync(args, Configure, Console.Out);";
 
-    [TestCase("APP=demo\nRELEASE_COMMANDS=pairing key-ring-check\n", Calls, 0)]
+    [TestCase("APP=demo\nRELEASE_COMMANDS=pairing key-ring-check\n", Calls + Checks, 0)]
+    [TestCase("RELEASE_COMMANDS=key-ring-check\n", Checks, 0)]
+    [TestCase("RELEASE_COMMANDS=key-ring-check\n", "nothing", 1)]
+    [TestCase("RELEASE_COMMANDS=key-ring-check\n", "return await KeyRingCheckCommandLine.RunAsync(args, Console.Out);", 1)]
+    [TestCase("RELEASE_COMMANDS=pairing key-ring-check\n", Calls, 1)]
+    [TestCase("APP=demo\n", Checks, 1)]
     [TestCase("APP=demo\n", "nothing", 0)]
     [TestCase("RELEASE_COMMANDS=owner-handover\n", "nothing", 0)]
     [TestCase("APP=demo\n", Calls, 1)]
