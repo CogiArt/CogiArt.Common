@@ -22,7 +22,7 @@ Environment=HOME=/var/lib/@APP@
 Environment=Urls=http://unix:/run/@APP@/api.sock
 RuntimeDirectory=@APP@
 RuntimeDirectoryMode=0750
-ExecStart=@EXEC@
+ExecStart=@EXEC@@SERVICE_ARGS@
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

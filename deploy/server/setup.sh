@@ -4,7 +4,8 @@
 # Prepares a Debian/Ubuntu server for one app (README.md). Repeatable: every step looks first and announces what it changes; with
 # --check nothing is changed. It adds what belongs to this app (packages, user, groups, folders, database role and database,
 # settings, certificate, backup key, units, scripts, its own Caddy site) and never touches another app, another database, Docker,
-# a firewall or an existing Caddyfile. It never prints a secret and never overwrites a settings file, key or allowlist.
+# a firewall or an existing Caddyfile. It stops before the first change when something of the app's name (user, group, database,
+# unit, site, folder, command) exists and was not created by it: /etc/<app>/server.conf is its mark, written first. It never prints a secret and never overwrites a settings file, key or allowlist.
 #
 # Usage (as root): setup.sh <app.conf> <public-host> [--check] [--restart-caddy]
 
@@ -37,7 +38,7 @@ render() {
   local blocked="" paths="" path
   for path in $BLOCKED_PATHS; do paths+=" $path $path/*"; done
   [[ -z "$paths" ]] || blocked="\t@blocked path$paths\n\thandle @blocked {\n\t\trespond 403\n\t}"
-  sed -e "s|@BLOCKED@|$blocked|" -e "s|@EXEC@|$EXEC|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
+  sed -e "s|@BLOCKED@|$blocked|" -e "s|@EXEC@|$EXEC|g" -e "s|@SERVICE_ARGS@|${SERVICE_ARGS:+ $SERVICE_ARGS}|g" -e "s|@APP@|$APP|g" -e "s|@HOST@|$host|g" \
     -e "s|@BODY_LIMIT@|$BODY_LIMIT|g" -e "s|@MEMORY_MAX@|$MEMORY_MAX|g" "$1"
 }
 
@@ -55,6 +56,35 @@ folder() {
   change "folder $1 ($2:$3 $4)" || return 0
   install -d -o "$2" -g "$3" -m "$4" "$1"
 }
+
+[[ -f "$config_dir/$ENV_EXAMPLE" ]] || die "The settings example $config_dir/$ENV_EXAMPLE is missing."
+for package in $APT_PACKAGES; do
+  # apt reads a trailing + as "install": only a package of exactly that name may carry one.
+  [[ "$package" != *+ ]] || apt-cache pkgnames | grep -Fx -- "$package" >/dev/null || die "APT_PACKAGES: no package '$package'."
+done
+
+refuse() { die "$1 exists and was not created by these scripts; nothing was changed. Choose another APP or remove it by hand."; }
+
+refuse_foreign() {
+  local thing command unit
+  for thing in "$CONF_DIR" "$BASE" "$DATA" "$site" "$allowlist"; do [[ ! -e "$thing" ]] || refuse "$thing"; done
+  for command in install-release backup restore owner; do
+    [[ ! -e "/usr/local/sbin/$APP-$command" ]] || refuse "/usr/local/sbin/$APP-$command"
+  done
+  ! id "$APP" >/dev/null 2>&1 || refuse "the user $APP"
+  for thing in "$APP" "$PROXY_GROUP"; do ! getent group "$thing" >/dev/null || refuse "the group $thing"; done
+  for unit in "$UNIT" "$APP-backup.service" "$APP-backup.timer"; do
+    ! systemctl cat "$unit" >/dev/null 2>&1 || refuse "the unit $unit"
+  done
+  if command -v pg_lsclusters >/dev/null && [[ -n "$(pg_lsclusters -h)" ]]; then
+    pg -c 'SELECT 1' >/dev/null 2>&1 || die "Start PostgreSQL first: its databases and roles must be looked at before anything changes."
+    ! database_exists "$APP" || refuse "the database $APP"
+    [[ "$(pg -c "SELECT 1 FROM pg_roles WHERE rolname = '$APP'")" != 1 ]] || refuse "the database role $APP"
+  fi
+}
+
+is_set_up || refuse_foreign
+install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
 
 echo "== Packages"
 missing=()
@@ -78,7 +108,8 @@ fi
 
 if ((${#missing[@]})) && change "install packages: ${missing[*]}"; then
   apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends -o Dpkg::Options::=--force-confold "${missing[@]}" >/dev/null
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends --no-remove \
+    -o Dpkg::Options::=--force-confold -- "${missing[@]}" >/dev/null
 fi
 
 echo "== Users and folders"
@@ -124,8 +155,11 @@ fi
 
 echo "== Settings, certificate, backup key"
 if [[ ! -f "$ENV_FILE" ]] && change "write $ENV_FILE from $ENV_EXAMPLE (check it before the first release)"; then
-  ( umask 027; sed -e "s|<public-host>|$host|g" "$config_dir/$ENV_EXAMPLE" > "$ENV_FILE" )
-  chown "root:$APP" "$ENV_FILE" && chmod 0640 "$ENV_FILE"
+  # Written beside and renamed, so a half written settings file never counts as the settings.
+  ( umask 077; sed -e "s|<public-host>|$host|g" "$config_dir/$ENV_EXAMPLE" > "$ENV_FILE.new" )
+  chown "root:$APP" "$ENV_FILE.new"
+  chmod 0640 "$ENV_FILE.new"
+  mv -f "$ENV_FILE.new" "$ENV_FILE"
 fi
 certificate="$CONF_DIR/keyring-certificate.pfx"
 if [[ "$KEYRING_CERTIFICATE" == yes && ! -e "$certificate" ]] && change "create the key ring certificate $certificate"; then
@@ -137,7 +171,7 @@ if [[ "$KEYRING_CERTIFICATE" == yes && ! -e "$certificate" ]] && change "create 
   PASSWORD="$password" openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/keyring.pfx" \
     -passout env:PASSWORD -certpbe AES-256-CBC -keypbe AES-256-CBC -macalg sha256
   install -o root -g "$APP" -m 0640 "$work/keyring.pfx" "$certificate"
-  printf 'Security__KeyRingCertificatePath=%s\nSecurity__KeyRingCertificatePassword=%s\n' "$certificate" "$password" >> "$ENV_FILE"
+  printf '\nSecurity__KeyRingCertificatePath=%s\nSecurity__KeyRingCertificatePassword=%s\n' "$certificate" "$password" >> "$ENV_FILE"
   unset password
   note "keep a copy of $certificate and its password (in $ENV_FILE) outside this server."
 fi
@@ -149,8 +183,10 @@ if [[ ! -s "$CONF_DIR/backup-recipient.txt" ]] && change "create the backup key 
   chmod 0644 "$CONF_DIR/backup-recipient.txt"
   note "move the private backup key $identity into your password manager, then remove it: shred -u $identity"
 fi
+old_host="$(cat "$CONF_DIR/host" 2>/dev/null || true)"
 install_text "$CONF_DIR/host" 0644 "$host"
-install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
+[[ -z "$old_host" || "$old_host" == "$host" ]] \
+  || note "the host name was $old_host: $ENV_FILE may still name it; change it there and restart $UNIT."
 
 echo "== Scripts and units"
 for script in lib.sh install-release.sh backup.sh restore.sh; do
@@ -164,6 +200,7 @@ install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
 exec systemd-run --wait --pipe --collect -q -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
   -p EnvironmentFile=$ENV_FILE -p WorkingDirectory=$CURRENT/api $EXEC \"\$@\""
+unit_before="$(cat "/etc/systemd/system/$UNIT" 2>/dev/null || true)"
 install_text "/etc/systemd/system/$UNIT" 0644 "$(render "$here/templates/api.service")"
 install_text "/etc/systemd/system/$APP-backup.service" 0644 "$(render "$here/templates/backup.service")"
 install_text "/etc/systemd/system/$APP-backup.timer" 0644 "$(render "$here/templates/backup.timer")"
@@ -175,6 +212,10 @@ if ! systemctl is-enabled --quiet "$UNIT" 2>/dev/null && change "enable $UNIT (s
 fi
 if ! systemctl is-active --quiet "$APP-backup.timer" && change "enable the nightly backup timer"; then
   systemctl enable --now "$APP-backup.timer" >/dev/null 2>&1
+fi
+
+if [[ -n "$unit_before" && "$unit_before" != "$(cat "/etc/systemd/system/$UNIT")" ]] && systemctl is-active --quiet "$UNIT"; then
+  note "$UNIT changed and still runs as before: systemctl restart $UNIT"
 fi
 
 echo "== Caddy"
@@ -200,16 +241,23 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
     if [[ -n "$previous_site" ]]; then printf '%s\n' "$previous_site" > "$site"; else rm -f "$site"; fi
     die "Caddy refuses the configuration with the new site; the site is as before and Caddy was not reloaded."
   fi
+  # What Caddy last took over is recorded, so a reload that failed is made up by the next run.
+  loaded="$CONF_DIR/caddy-site.sha256"
+  site_sum="$(sha256sum "$site" | cut -d' ' -f1)"
   if ! systemctl is-active --quiet caddy; then
-    change "start and enable caddy" && systemctl enable --now caddy >/dev/null 2>&1
-  elif [[ "$previous_site" != "$(cat "$site")" ]]; then
-    change "reload caddy (configuration validated)" && systemctl reload caddy
+    if change "start and enable caddy"; then
+      systemctl enable --now caddy >/dev/null 2>&1
+      printf '%s\n' "$site_sum" > "$loaded"
+    fi
+  elif [[ "$(cat "$loaded" 2>/dev/null || true)" != "$site_sum" ]] && change "reload caddy (configuration validated)"; then
+    systemctl reload caddy
+    printf '%s\n' "$site_sum" > "$loaded"
   fi
   gid="$(getent group "$PROXY_GROUP" | cut -d: -f3)"
   pid="$(systemctl show -p MainPID --value caddy)"
   if [[ "$pid" != 0 ]] && ! grep '^Groups:' "/proc/$pid/status" | tr -s '[:space:]' '\n' | grep -x "$gid" >/dev/null; then
     if ((restart_caddy)); then
-      change "restart caddy for the new group (every site of this server pauses for a moment)" && systemctl restart caddy
+      if change "restart caddy for the new group (every site of this server pauses for a moment)"; then systemctl restart caddy; fi
     else
       note "Caddy does not have the group $PROXY_GROUP yet; run this again with --restart-caddy (every site pauses for a moment)."
     fi

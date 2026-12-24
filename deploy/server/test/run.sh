@@ -18,8 +18,7 @@ readonly out
 export KC_HEALTH_ATTEMPTS=10
 
 step() { echo; echo "######## $*"; }
-failures=0
-fail() { echo "FAILED: $*" >&2; failures=$((failures + 1)); }
+fail() { echo "FAILED: $*" >&2; journalctl -u kcalpha -u caddy --no-pager | tail -60 >&2; exit 1; }
 sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
 web() { curl -sk --max-time 10 --resolve "$1.localhost:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.localhost$2"; }
 expect() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; }
@@ -32,7 +31,6 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
-  (cd "$out" && sha256sum "$1-$2.tar.gz" > "$1-$2.tar.gz.sha256")
   sha256sum "$out/$1-$2.tar.gz" | cut -d' ' -f1 > "$out/$1-$2.sum"
 }
 
@@ -286,7 +284,6 @@ cp "$out/releases/kcalpha-v2/api/"* "$odd/api/"
 pack() {
   tar -C "$out/odd" -czf "$out/kcalpha-v20.tar.gz" kcalpha-v20
   sha256sum "$out/kcalpha-v20.tar.gz" | cut -d' ' -f1 > "$out/kcalpha-v20.sum"
-  (cd "$out" && sha256sum kcalpha-v20.tar.gz > kcalpha-v20.tar.gz.sha256)
 }
 ln "$odd/api/app.py" "$odd/api/second.py"
 pack
@@ -295,7 +292,7 @@ rm "$odd/api/second.py"
 chmod u+s "$odd/api/app.py"
 pack
 mkdir -m 0777 "$out/open"
-cp "$out/kcalpha-v20.tar.gz" "$out/kcalpha-v20.tar.gz.sha256" "$out/open/"
+cp "$out/kcalpha-v20.tar.gz" "$out/open/"
 ! kcalpha-install-release "$out/open/kcalpha-v20.tar.gz" "$(cat "$out/kcalpha-v20.sum")" || fail "an archive from a folder others can write was accepted"
 
 step "the release that ran before is never pruned and is where --rollback goes"
@@ -332,5 +329,4 @@ ls /var/backups/kc/kcalpha/.rollback-*/dump >/dev/null || fail "the dump as befo
 expect "$(leftovers)" 0 "database left by the failed way back"
 
 echo
-((failures == 0)) || { echo "$failures check(s) failed."; journalctl -u kcalpha --no-pager | tail -40; exit 1; }
 echo "All checks passed."
