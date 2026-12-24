@@ -2273,11 +2273,17 @@ the app also asks at the start and every five minutes, without naming a session,
 
 - `HouseCredentialsChanged`: the text names all four causes, since the number does not say which: password, authenticator or recovery
   codes changed, or signed out everywhere;
+- `HouseLinkEnded`: the connection was ended at the house; not told when the owner disconnects in the app. Whoever ends the link first
+  and changes the password afterwards is noticed by this;
 - `HouseUnreachable`: about an hour of unanswered questions while the app runs; only a sealed answer counts as one;
-- `HouseReachableAgain`: the house answers again.
+- `HouseCredentialsNotNamed`: the house answers, but for about an hour it has not named the number it named before on this link (an
+  older version, or somebody hides a change). No session ends by it. A house that never named one is not told;
+- `HouseReachableAgain`: the house answers again as before.
 
 A notice is taken once `NoticeAsync` returned. After a failure or 5 seconds it comes again five minutes later with the same id, also
-after a restart; several changes in between make one notice. **Limits:** a house in foreign hands can lie about the number. A house that
+after a restart. `HouseCredentialsChanged` goes out at most once an hour: further changes end the derived sessions at once and make one
+notice after the hour, with the time of the latest. Each notice carries the name of its own house. **Limits:** only the last ended link
+and the latest open change are kept while the app takes no notice; a house in foreign hands can lie about the number. A house that
 never answered since the link was made is not told as unreachable. An app with the sessions of the library gets none of this: there the
 sessions end with those of the house.
 

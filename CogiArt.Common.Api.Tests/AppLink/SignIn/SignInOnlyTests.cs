@@ -861,21 +861,304 @@ public sealed class SignInOnlyTests
     }
 
     [Test]
-    public async Task An_older_source_names_no_number_and_changes_nothing()
+    public async Task An_older_source_that_never_named_a_number_changes_nothing()
     {
         _app.Reports = true;
         var derived = await SignInAsync();
-        await WatchAsync();
-        _source.CredentialVersion = 500;
-        await WatchAsync();
-        _source.CredentialVersion = null;
-        await WatchAsync();
+
+        await RoundsAsync(30);
 
         (await _app.IsActiveAsync(derived.Id)).ShouldBeTrue();
         _notices.Told.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_source_that_no_longer_names_the_number_is_told_after_an_hour_and_ends_no_session()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        var derived = await SignInAsync();
+        await WatchAsync();
+        _source.CredentialVersion = null;
+        await RoundsAsync(12);
+        _notices.Told.ShouldBeEmpty();
+
+        await RoundsAsync(5);
+
+        (await _app.IsActiveAsync(derived.Id)).ShouldBeTrue();
+        var told = _notices.Told.ShouldHaveSingleItem();
+        told.Kind.ShouldBe(OwnerSecurityNoticeKind.HouseCredentialsNotNamed);
+        told.Name.ShouldBe("Example Source");
+
+        _source.CredentialVersion = 501;
+        await RoundsAsync(2);
+        _notices.Told.Skip(1).Select(notice => notice.Kind)
+            .ShouldBe([OwnerSecurityNoticeKind.HouseCredentialsChanged, OwnerSecurityNoticeKind.HouseReachableAgain]);
+        (await _app.IsActiveAsync(derived.Id)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_reason_of_a_silence_stays_with_its_notice()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        await WatchAsync();
+        _source.CredentialVersion = null;
+        _notices.Failure = new IOException("full");
+        await RoundsAsync(13);
+        _wire.Instead = _ => throw new HttpRequestException("down");
+        _notices.Failure = null;
+
+        await RoundsAsync(3);
+
+        _notices.Told.Count.ShouldBe(2);
+        _notices.Told.Distinct().ShouldHaveSingleItem().Kind.ShouldBe(OwnerSecurityNoticeKind.HouseCredentialsNotNamed);
+    }
+
+    [Test]
+    public async Task A_source_that_comes_back_without_the_number_is_told_as_that_and_not_as_reachable_again()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        await WatchAsync();
+        _wire.Instead = _ => throw new HttpRequestException("down");
+        await RoundsAsync(14);
+        _wire.Instead = null;
+        _source.CredentialVersion = null;
+
+        await RoundsAsync(3);
+
+        _notices.Told.Select(told => told.Kind)
+            .ShouldBe([OwnerSecurityNoticeKind.HouseUnreachable, OwnerSecurityNoticeKind.HouseCredentialsNotNamed]);
+        _notices.Told[1].Id.ShouldNotBe(_notices.Told[0].Id);
+        _source.CredentialVersion = 500;
+        await RoundsAsync(2);
+        _notices.Told.Count.ShouldBe(3);
+        _notices.Told[2].Kind.ShouldBe(OwnerSecurityNoticeKind.HouseReachableAgain);
+    }
+
+    [Test]
+    public async Task A_link_ended_at_the_source_is_told_with_one_id_until_taken_also_without_the_link()
+    {
+        _app.Reports = true;
+        await WatchAsync();
+        await RevokeAtSourceAsync();
+        _notices.Failure = new IOException("full");
+        await WatchAsync();
+        var ended = Now();
+        _time.Advance(SignInLimits.HouseQuestionInterval);
+        await WatchAsync();
+        await WithLinkedAsync((context, _) => context.Set<AppLinkSource>().ExecuteDeleteAsync());
+        _notices.Failure = null;
+        await RoundsAsync(3);
+
+        _notices.Told.Count.ShouldBe(3);
+        var told = _notices.Told.Distinct().ShouldHaveSingleItem();
+        told.Kind.ShouldBe(OwnerSecurityNoticeKind.HouseLinkEnded);
+        told.Name.ShouldBe("Example Source");
+        told.OccurredUtc.ShouldBe(ended, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Test]
+    public async Task A_link_whose_end_the_finish_of_a_sign_in_hears_is_told()
+    {
+        _app.Reports = true;
+        var client = _linked.App.GetTestClient();
+        var (start, cookie) = await StartAsync(client);
+        var answer = await ApproveAsync(start);
+        await RevokeAtSourceAsync();
+
+        using var finished = await FinishAsync(client, start, answer, cookie);
+        finished.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await WatchAsync();
+
+        _notices.Told.ShouldHaveSingleItem().Kind.ShouldBe(OwnerSecurityNoticeKind.HouseLinkEnded);
+    }
+
+    [Test]
+    public async Task A_link_that_ended_before_its_first_answer_is_told()
+    {
+        _app.Reports = true;
+        var own = await _app.OpenOwnAsync();
+        _source.SignedOutEverywhereUtc = Now().AddMinutes(-1);
+        await RevokeAtSourceAsync();
+
+        await RoundsAsync(2);
+
+        _notices.Told.ShouldHaveSingleItem().Kind.ShouldBe(OwnerSecurityNoticeKind.HouseLinkEnded);
+        (await _app.IsActiveAsync(own)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_end_of_a_link_and_its_notice_are_stored_together_or_not_at_all()
+    {
+        _app.Reports = true;
+        await WatchAsync();
+        await RevokeAtSourceAsync();
+        await WithLinkedAsync((context, _) => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE app_sign_in_own_sign_out ADD CONSTRAINT refuses_the_end CHECK (ended_notice_id IS NULL)"));
+        try
+        {
+            await Should.ThrowAsync<Exception>(WatchAsync);
+            await WithLinkedAsync(async (context, _) =>
+                (await context.Set<SignInLinkMark>().AsNoTracking().FirstOrDefaultAsync())?.RevokedLinkId.ShouldBeNull());
+        }
+        finally
+        {
+            await WithLinkedAsync((context, _) => context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE app_sign_in_own_sign_out DROP CONSTRAINT refuses_the_end"));
+        }
+
+        await WatchAsync();
+        _notices.Told.ShouldHaveSingleItem().Kind.ShouldBe(OwnerSecurityNoticeKind.HouseLinkEnded);
+    }
+
+    [Test]
+    public async Task Disconnecting_in_the_app_is_not_told_also_when_the_source_ends_the_link_meanwhile()
+    {
+        _app.Reports = true;
+        await WatchAsync();
+        _wire.Before = async _ =>
+        {
+            _wire.Before = null;
+            await RevokeAtSourceAsync();
+            await WithLinkedAsync((_, services) => services.GetRequiredService<SignInOnlyLink>().DisconnectAsync(CancellationToken.None));
+        };
+
+        await RoundsAsync(3);
+
+        _notices.Told.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Changes_within_an_hour_end_the_sessions_at_once_and_are_told_as_one()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        await WatchAsync();
         _source.CredentialVersion = 501;
         await WatchAsync();
-        _notices.Told.ShouldHaveSingleItem();
+        _notices.Told.Count.ShouldBe(1);
+        var latest = DateTime.MinValue;
+        for (var change = 0; change < 2; change++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(20));
+            var derived = await SignInAsync();
+            _source.CredentialVersion++;
+            latest = Now();
+            await WatchAsync();
+            (await _app.IsActiveAsync(derived.Id)).ShouldBeFalse();
+        }
+
+        _notices.Told.Count.ShouldBe(1);
+        _time.Advance(TimeSpan.FromMinutes(19));
+        await WatchAsync();
+        _notices.Told.Count.ShouldBe(1);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await RoundsAsync(2);
+
+        _notices.Told.Count.ShouldBe(2);
+        _notices.Told[1].Id.ShouldNotBe(_notices.Told[0].Id);
+        _notices.Told[1].OccurredUtc.ShouldBe(latest, TimeSpan.FromMilliseconds(1));
+        _time.Advance(TimeSpan.FromHours(2));
+        await WatchAsync();
+        _notices.Told.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_change_after_a_notice_the_app_may_have_stored_unnoticed_gets_an_id_of_its_own_and_waits()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        await WatchAsync();
+        _source.CredentialVersion = 501;
+        _notices.Failure = new IOException("answered too late");
+        await WatchAsync();
+        _notices.Failure = null;
+        _time.Advance(SignInLimits.HouseQuestionInterval);
+        _source.CredentialVersion = 502;
+        await WatchAsync();
+        _notices.Told.Count.ShouldBe(1);
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await RoundsAsync(2);
+
+        _notices.Told.Count.ShouldBe(2);
+        _notices.Told[1].Id.ShouldNotBe(_notices.Told[0].Id);
+    }
+
+    [Test]
+    public async Task A_sign_in_whose_own_question_brings_the_new_number_goes_through()
+    {
+        _source.CredentialVersion = 500;
+        var earlier = await SignInAsync();
+        _source.CredentialVersion = 501;
+
+        var derived = await SignInAsync();
+
+        (await _app.IsActiveAsync(earlier.Id)).ShouldBeFalse();
+        (await _app.IsActiveAsync(derived.Id)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_new_number_drops_the_sign_ins_begun_before_it()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        var client = _linked.App.GetTestClient();
+        var (start, cookie) = await StartAsync(client);
+        var answer = await ApproveAsync(start);
+        _source.CredentialVersion = 501;
+        await WatchAsync();
+
+        using var finished = await FinishAsync(client, start, answer, cookie);
+
+        finished.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        _app.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_sign_out_during_the_question_of_a_start_still_stops_it_when_the_answer_brings_a_new_number()
+    {
+        _source.CredentialVersion = 500;
+        await SignInAsync();
+        _source.CredentialVersion = 501;
+        _wire.Before = _ => WithLinkedAsync((_, services) => services.GetRequiredService<SignInSessionKeeper>()
+            .SigningOutAsync(new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = services }, null));
+
+        using var start = await _linked.PostAsync(SignInRoutes.Start);
+
+        start.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await start.Content.ReadFromJsonAsync<SignInRefusal>())!.Reason.ShouldBe(SignInStartReasons.SignOutPending);
+    }
+
+    [Test]
+    public async Task Every_open_notice_keeps_the_name_of_its_own_source()
+    {
+        _app.Reports = true;
+        _source.CredentialVersion = 500;
+        await WatchAsync();
+        _source.CredentialVersion = 501;
+        _notices.Failure = new IOException("full");
+        await WatchAsync();
+        await RevokeAtSourceAsync();
+        await WatchAsync();
+        _link = await SignInTestLink.CreateAsync(_sourceHost);
+        await ConnectAsync("Second Source");
+        await WatchAsync();
+        _wire.Instead = _ => throw new HttpRequestException("down");
+        await RoundsAsync(13);
+        _notices.Told.Clear();
+        _notices.Failure = null;
+
+        await WatchAsync();
+
+        _notices.Told.Select(told => (told.Kind, told.Name)).ShouldBe(
+        [
+            (OwnerSecurityNoticeKind.HouseCredentialsChanged, "Example Source"),
+            (OwnerSecurityNoticeKind.HouseLinkEnded, "Example Source"),
+            (OwnerSecurityNoticeKind.HouseUnreachable, "Second Source"),
+        ]);
     }
 
     [Test]
@@ -886,15 +1169,15 @@ public sealed class SignInOnlyTests
         await WatchAsync();
         _source.CredentialVersion = 501;
         _notices.Failure = new IOException("full");
-        await WithSourceAsync(context => context.Set<AppLinkClient>()
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+        await RevokeAtSourceAsync();
         await WatchAsync();
         await WithLinkedAsync((context, _) => context.Set<AppLinkSource>().ExecuteDeleteAsync());
         _notices.Failure = null;
         await WatchAsync();
 
-        _notices.Told.Count.ShouldBe(2);
-        _notices.Told.Distinct().ShouldHaveSingleItem().Name.ShouldBe("Example Source");
+        _notices.Told.Count.ShouldBe(4);
+        _notices.Told.Distinct().Select(told => (told.Kind, told.Name)).ShouldBe(
+            [(OwnerSecurityNoticeKind.HouseCredentialsChanged, "Example Source"), (OwnerSecurityNoticeKind.HouseLinkEnded, "Example Source")]);
     }
 
     [Test]
@@ -1042,6 +1325,9 @@ public sealed class SignInOnlyTests
         holds().ShouldBeTrue();
     }
 
+    private Task RevokeAtSourceAsync() => WithSourceAsync(context => context.Set<AppLinkClient>()
+        .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
+
     private Task WatchAsync() =>
         WithLinkedAsync((_, services) => services.GetRequiredService<SignInHouseWatch>().RunAsync(CancellationToken.None));
 
@@ -1105,10 +1391,10 @@ public sealed class SignInOnlyTests
         });
     }
 
-    private Task ConnectAsync() => ConnectAsync<SignInOnlyTestDbContext>(_linked.App.Services);
+    private Task ConnectAsync(string sourceName = "Example Source") => ConnectAsync<SignInOnlyTestDbContext>(_linked.App.Services, sourceName);
 
     // Every host protects with keys of its own, so the link is written by the host that reads it.
-    private async Task ConnectAsync<TContext>(IServiceProvider app)
+    private async Task ConnectAsync<TContext>(IServiceProvider app, string sourceName = "Example Source")
         where TContext : DbContext
     {
         await using var scope = app.CreateAsyncScope();
@@ -1120,7 +1406,7 @@ public sealed class SignInOnlyTests
             Id = AppLinkSource.SingleId,
             LinkId = _link.Id,
             SourceAddress = AppLinkSourceHost.SourceAddress,
-            SourceName = "Example Source",
+            SourceName = sourceName,
             ProtectedToken = protector.Protect(Encoding.UTF8.GetBytes(_link.Token)),
             ProtectedLinkKey = protector.Protect(_link.Key),
             State = AppLinkLinkState.Active,

@@ -24,7 +24,10 @@ public interface ISignInLinkedRepository
     /// <summary>Claims the next question without a reference.</summary>
     Task<bool> ClaimLinkAskAsync(DateTime nowUtc, TimeSpan interval);
 
-    Task MarkRevocationAppliedAsync(Guid linkId);
+    /// <summary>Notes that the end of the link was applied here and, in the same transaction, the open notice of it.</summary>
+    /// <param name="linkId">The ended link</param>
+    /// <param name="notice">Null when nothing is to be told; else the app has the sign-out state of sessions of its own</param>
+    Task MarkRevocationAppliedAsync(Guid linkId, SignInHouseNotice? notice);
 
     /// <summary>Revokes every active owner session that has a derived mark.</summary>
     Task EndDerivedAsync(DateTime nowUtc);

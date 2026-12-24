@@ -249,11 +249,17 @@ public sealed class SignInSessionKeeper(
             }
 
             await sessions.RevokeForLinkAsync();
-            await rows.MarkRevocationAppliedAsync(linkId);
+            await rows.MarkRevocationAppliedAsync(linkId, await LinkEndNoticeAsync(linkId));
         }
 
         logger.LogWarning("The link was revoked at the source; what follows the source ended");
     }
+
+    // A link that is gone was disconnected in this app, by the owner.
+    private async Task<SignInHouseNotice?> LinkEndNoticeAsync(Guid linkId) =>
+        sessions.ReportsLinkEnd && await links.ReadAsync(CancellationToken.None) is { } link && link.LinkId == linkId
+            ? new SignInHouseNotice(Guid.NewGuid(), link.SourceName, Now())
+            : null;
 
     /// <summary>Asks the source for the status and applies the answer, in an app with sessions of its own also the number of the credentials.</summary>
     /// <param name="link">The link to ask over</param>
@@ -269,7 +275,7 @@ public sealed class SignInSessionKeeper(
         await ApplyAsync(link.LinkId, row, call);
         if (sessions.FollowsCredentials && call.Result.CredentialVersion is { } version)
         {
-            await sessions.FollowCredentialsAsync(link, known, version);
+            return call with { DroppedAttempts = await sessions.FollowCredentialsAsync(link, known, version) };
         }
 
         return call;

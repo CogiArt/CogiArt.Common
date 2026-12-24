@@ -51,7 +51,9 @@ public sealed class LibrarySignInSessions(
 
     public Task<long?> CredentialVersionAsync(Guid linkId) => Task.FromResult<long?>(null);
 
-    public Task FollowCredentialsAsync(SignInActiveLink link, long? known, long version) => Task.CompletedTask;
+    public Task<bool> FollowCredentialsAsync(SignInActiveLink link, long? known, long version) => Task.FromResult(false);
+
+    public bool ReportsLinkEnd => false;
 
     public bool AcceptsRestricted => true;
 

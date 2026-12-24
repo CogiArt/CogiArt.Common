@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using CogiArt.Common.Api.Core.Notices;
 
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
@@ -29,19 +30,43 @@ public class SignInOwnSignOutState
     /// <summary>The last number of the owner's credentials the source named for this link; null before the first one.</summary>
     public long? CredentialVersion { get; set; }
 
-    /// <summary>The name of the source the open notices are about, kept because the link may be gone when they are handed over.</summary>
-    [MaxLength(AppLinkLimits.NameLength)]
-    public string? HouseName { get; set; }
-
-    /// <summary>The notice of changed credentials the app has not taken yet; it keeps its id until then.</summary>
+    /// <summary>
+    /// The notice of changed credentials the app has not taken yet. A further change takes its place under a new id: the app may have
+    /// stored the old one without the library learning of it. Every notice keeps the name of its source, because the link may be gone or
+    /// another one when it is handed over.
+    /// </summary>
     public Guid? ChangeNoticeId { get; set; }
 
+    /// <summary>When the latest of the changes the notice stands for was learned.</summary>
     public DateTime? ChangeNoticeUtc { get; set; }
 
-    /// <summary>Since when, by this app's clock, the source counts as not reachable; null while it answers.</summary>
+    [MaxLength(AppLinkLimits.NameLength)]
+    public string? ChangeHouseName { get; set; }
+
+    /// <summary>When a notice of changed credentials was last handed over for the first time: the next one waits an hour from here.</summary>
+    public DateTime? ChangeTriedUtc { get; set; }
+
+    /// <summary>The notice that the link was ended at the source, until the app has taken it.</summary>
+    public Guid? EndedNoticeId { get; set; }
+
+    public DateTime? EndedNoticeUtc { get; set; }
+
+    [MaxLength(AppLinkLimits.NameLength)]
+    public string? EndedHouseName { get; set; }
+
+    /// <summary>Since when, by this app's clock, the source counts as silent; null while it answers as it should.</summary>
     public DateTime? SilentUtc { get; set; }
 
-    /// <summary>The notice that the source cannot be reached, until the app has taken it.</summary>
+    /// <summary>
+    /// What the silence is: <see cref="OwnerSecurityNoticeKind.HouseUnreachable"/> or
+    /// <see cref="OwnerSecurityNoticeKind.HouseCredentialsNotNamed"/>.
+    /// </summary>
+    public OwnerSecurityNoticeKind? SilentKind { get; set; }
+
+    [MaxLength(AppLinkLimits.NameLength)]
+    public string? SilentHouseName { get; set; }
+
+    /// <summary>The notice of the silence, until the app has taken it.</summary>
     public Guid? SilentNoticeId { get; set; }
 
     /// <summary>The id of the notice that the source answers again; drawn with the silence, so it stays the same when repeated.</summary>

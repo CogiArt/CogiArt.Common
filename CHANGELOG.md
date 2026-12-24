@@ -6,17 +6,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **An app with sessions of its own learns that the access at the house changed.** The house names the number of the owner's credentials
   (`OwnerAccount.CredentialVersion`) in its sealed status answer, to an app that asks for it, also with "ended" and "revoked". Another
-  number than the last one of this link ends the derived sessions of the app, never an own one; the first number of a link ends nothing.
+  number than the last one of this link ends the derived sessions of the app, never an own one, and voids the sign-ins begun before it;
+  the first number of a link ends nothing.
   With `ISignInAppSessions.ReportsHouseChanges` (new, default false; needs `IOwnerSecurityNotices`, else the start fails) the app also asks
   in the background, at the start and every five minutes, without naming a session, and its owner is told: `HouseCredentialsChanged`
   (password, authenticator or recovery codes changed, or signed out everywhere; it is not known which: name all four),
-  `HouseUnreachable` (no answer for about an hour) and `HouseReachableAgain`. A notice counts as taken when `NoticeAsync` returned;
+  at most once an hour, further changes make one notice after it; `HouseLinkEnded` (6: the connection was ended at the house, not in the
+  app); `HouseUnreachable` (no answer for about an hour); `HouseCredentialsNotNamed` (7: the house answers but no longer names the number
+  it named before; no session ends) and `HouseReachableAgain`. An app that shows notices needs a text for each kind. A notice counts as taken when `NoticeAsync` returned;
   after a failure or 5 seconds it comes again with the next question and the same id. An older house names no number and an older app does
-  not ask for it: nothing changes for them. **Apps with `AppLink.SignInOnlyEnabled`: add a migration** (seven nullable columns in
-  `app_sign_in_own_sign_out`: `credential_version`, `house_name`, `change_notice_id`, `change_notice_utc`, `silent_utc`,
-  `silent_notice_id`, `back_notice_id`). No migration for the others. A source with sessions of its own can name a number with
-  `ISignInSourceSessions.CredentialVersionAsync`. Breaking for an app that implements `ISignInLinkedSessions` or
-  `ISignInOwnSignOutRepository` itself (new members).
+  not ask for it: nothing changes for them. **Apps with `AppLink.SignInOnlyEnabled`: add a migration** (13 nullable columns in
+  `app_sign_in_own_sign_out`: `credential_version`, `change_notice_id`, `change_notice_utc`, `change_house_name`, `change_tried_utc`,
+  `ended_notice_id`, `ended_notice_utc`, `ended_house_name`, `silent_utc`, `silent_kind`, `silent_house_name`, `silent_notice_id`,
+  `back_notice_id`). No migration for the others. A source with sessions of its own can name a number with
+  `ISignInSourceSessions.CredentialVersionAsync`. Breaking for an app that implements `ISignInLinkedSessions`,
+  `ISignInLinkedRepository` or `ISignInOwnSignOutRepository` itself (new members).
 - **Security notices: several moved AI addresses share one time limit.** They are handed over one after the other within 5 seconds in
   all, so a slow app does not hold up a disconnection. `OwnerSecurityNotifier.TellAsync` returns whether the app took the notice.
 - **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises

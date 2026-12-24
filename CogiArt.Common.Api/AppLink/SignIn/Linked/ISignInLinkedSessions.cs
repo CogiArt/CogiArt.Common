@@ -40,7 +40,11 @@ public interface ISignInLinkedSessions
     /// <param name="link">The link the answer came over</param>
     /// <param name="known">The number stored when the question was sent; the answer counts only while that is still so</param>
     /// <param name="version">The number in the answer</param>
-    Task FollowCredentialsAsync(SignInActiveLink link, long? known, long version);
+    /// <returns>True when it dropped the open attempts, once</returns>
+    Task<bool> FollowCredentialsAsync(SignInActiveLink link, long? known, long version);
+
+    /// <summary>True when the owner is told that a link was ended at the source.</summary>
+    bool ReportsLinkEnd { get; }
 
     /// <returns>A value that changes with the owner's credential; null without an owner</returns>
     Task<string?> OwnerStampAsync(CancellationToken cancellationToken);

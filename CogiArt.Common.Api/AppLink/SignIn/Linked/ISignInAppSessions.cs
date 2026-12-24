@@ -93,7 +93,8 @@ public interface ISignInAppSessions
 
     /// <summary>
     /// True when the app tells its owner about the source: the password, the authenticator or the recovery codes there were changed or
-    /// the owner signed out everywhere, the source cannot be reached, it can be reached again. The library then asks the source at the start and every
+    /// the owner signed out everywhere, the link was ended there, the source cannot be reached or hides that number, it answers again. The
+    /// library then asks the source at the start and every
     /// five minutes and hands the notices to the app's <see cref="IOwnerSecurityNotices"/>, which has to be registered.
     /// </summary>
     bool ReportsHouseChanges => false;

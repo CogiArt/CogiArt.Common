@@ -94,7 +94,8 @@ public sealed class SignInLinkedService(
         }
 
         var attempt = new SignInAttempt(attemptId, link.LinkId, verifier.Hash(), Now(), callerAddress, kind, provingSession);
-        var admission = attempts.TryAdd(attempt, generation);
+        // Its own question may have brought new credentials and dropped the attempts from before; any other drop still counts.
+        var admission = attempts.TryAdd(attempt, call.DroppedAttempts ? generation + 1 : generation);
         if (admission != SignInAttemptAdmission.Added)
         {
             return Refused(admission == SignInAttemptAdmission.Full ? SignInStartReasons.TooMany : SignInStartReasons.SignOutPending);

@@ -28,6 +28,9 @@ public static class SignInLimits
     /// <summary>How long the background question stays unanswered until the owner is told.</summary>
     public static readonly TimeSpan HouseSilence = TimeSpan.FromHours(1);
 
+    /// <summary>At most one notice of changed credentials goes out in this time; further changes make one notice after it.</summary>
+    public static readonly TimeSpan HouseChangePause = TimeSpan.FromHours(1);
+
     public static readonly TimeSpan OfflineGrace = TimeSpan.FromHours(48);
     public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 

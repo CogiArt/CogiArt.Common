@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Core.Notices;
 
 namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 
@@ -17,7 +18,7 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
     {
         _state = new SignInOwnSignOutState
         {
-            LinkId = linkId, AppliedUtc = appliedUtc, HouseName = _state?.HouseName, ChangeNoticeId = _state?.ChangeNoticeId,
+            LinkId = linkId, AppliedUtc = appliedUtc, ChangeHouseName = _state?.ChangeHouseName, ChangeNoticeId = _state?.ChangeNoticeId,
             ChangeNoticeUtc = _state?.ChangeNoticeUtc,
         };
         return Task.CompletedTask;
@@ -36,7 +37,7 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
         return Task.FromResult(true);
     }
 
-    public Task<bool> TryFollowCredentialsAsync(Guid linkId, long? expected, long version, SignInHouseChange? notice)
+    public Task<bool> TryFollowCredentialsAsync(Guid linkId, long? expected, long version, SignInHouseNotice? notice)
     {
         if (_state is null || _state.LinkId != linkId || _state.CredentialVersion != expected)
         {
@@ -46,7 +47,7 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
         _state.CredentialVersion = version;
         if (notice is not null)
         {
-            _state.HouseName = notice.HouseName;
+            _state.ChangeHouseName = notice.HouseName;
             _state.ChangeNoticeId = notice.NoticeId;
             _state.ChangeNoticeUtc = notice.OccurredUtc;
         }
@@ -54,7 +55,12 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
         return Task.FromResult(true);
     }
 
-    public Task MarkSilentAsync(Guid linkId, string houseName, DateTime sinceUtc) => throw new NotSupportedException();
+    public Task MarkSilentAsync(Guid linkId, string houseName, OwnerSecurityNoticeKind kind, DateTime sinceUtc) =>
+        throw new NotSupportedException();
+
+    public Task<bool> ChangeTriedAsync(Guid noticeId, DateTime triedUtc) => throw new NotSupportedException();
+
+    public Task EndToldAsync(Guid noticeId) => throw new NotSupportedException();
 
     public Task ChangeToldAsync(Guid noticeId) => throw new NotSupportedException();
 
@@ -66,7 +72,7 @@ internal sealed class FakeOwnSignOutRepository : ISignInOwnSignOutRepository
         new()
         {
             LinkId = state.LinkId, AppliedUtc = state.AppliedUtc, OwnEndedUtc = state.OwnEndedUtc, KeptUtc = state.KeptUtc,
-            CredentialVersion = state.CredentialVersion, HouseName = state.HouseName, ChangeNoticeId = state.ChangeNoticeId,
+            CredentialVersion = state.CredentialVersion, ChangeHouseName = state.ChangeHouseName, ChangeNoticeId = state.ChangeNoticeId,
             ChangeNoticeUtc = state.ChangeNoticeUtc,
         };
 }

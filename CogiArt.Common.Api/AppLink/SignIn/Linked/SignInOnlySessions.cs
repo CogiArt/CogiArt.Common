@@ -14,10 +14,11 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// <param name="signOuts">How far the signal was followed</param>
 /// <param name="rows">The sign-in rows</param>
 /// <param name="emergencyLinks">The emergency links; their rows decide, whatever the app says about a session</param>
+/// <param name="attempts">The open attempts: a change of the credentials drops them</param>
 /// <param name="time">The clock</param>
 public sealed class SignInOnlySessions(
     ISignInAppSessions app, ISignInOwnSignOutRepository signOuts, ISignInLinkedRepository rows, IEmergencyLinkAppRepository emergencyLinks,
-    TimeProvider time)
+    SignInAttemptStore attempts, TimeProvider time)
     : ISignInLinkedSessions
 {
     /// <summary>The source names whole seconds ago, and an answer takes a moment: the same signal does not look the same twice.</summary>
@@ -102,30 +103,36 @@ public sealed class SignInOnlySessions(
     public async Task<long?> CredentialVersionAsync(Guid linkId) =>
         await signOuts.ReadAsync() is { } state && state.LinkId == linkId ? state.CredentialVersion : null;
 
-    public async Task FollowCredentialsAsync(SignInActiveLink link, long? known, long version)
+    public bool ReportsLinkEnd => app.ReportsHouseChanges;
+
+    public async Task<bool> FollowCredentialsAsync(SignInActiveLink link, long? known, long version)
     {
         if (version == known)
         {
-            return;
+            return false;
         }
 
         if (known is null)
         {
             // The first number of a link says nothing about a change.
             await signOuts.TryFollowCredentialsAsync(link.LinkId, null, version, null);
-            return;
+            return false;
         }
 
+        // No finish may open a session with a yes from before the change after the sessions were ended.
+        using var lease = await attempts.EnterAsync(CancellationToken.None);
         if (await CredentialVersionAsync(link.LinkId) != known)
         {
-            return;
+            return false;
         }
 
+        attempts.Clear();
         // The sessions first: when the write is lost, the next answer does both again.
         var now = Now();
         await app.EndDerivedOpenedUntilAsync(now);
         await signOuts.TryFollowCredentialsAsync(
-            link.LinkId, known, version, app.ReportsHouseChanges ? new SignInHouseChange(Guid.NewGuid(), link.Name, now) : null);
+            link.LinkId, known, version, app.ReportsHouseChanges ? new SignInHouseNotice(Guid.NewGuid(), link.Name, now) : null);
+        return true;
     }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
