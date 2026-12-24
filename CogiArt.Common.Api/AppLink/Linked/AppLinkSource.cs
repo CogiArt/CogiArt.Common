@@ -34,6 +34,10 @@ public class AppLinkSource
     /// </summary>
     public Guid? SameServerLinkId { get; set; }
 
+    /// <summary>The rule for every call that carries this link's token, decided while the row is at hand: the row may be gone when the
+    /// call is made.</summary>
+    internal bool ThisMachineOnly => SameServerLinkId == LinkId;
+
     public AppLinkLinkState State { get; set; }
 
     public DateTime? LastCheckUtc { get; set; }

@@ -39,6 +39,7 @@ public sealed class SignInSourceClient(IHttpClientFactory clients, TimeProvider 
                 Content = JsonContent.Create(body),
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", link.Token);
+            request.Options.Set(AppLinkRequestOptions.ThisMachineOnly, link.SameServer);
             request.Headers.Add(AppLinkRoutes.RequestNumberHeader, Base64Url.EncodeToString(number));
             using var client = clients.CreateClient(AppLinkHttpClientNames.Source);
             using var response = await client.SendAsync(request, timeout.Token);

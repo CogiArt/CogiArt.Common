@@ -40,7 +40,7 @@ public sealed class AppLinkSharedSectionSync(
             {
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, System.Text.Encoding.UTF8.GetString(token), source.LinkId, linkKey, consumer.Section,
-                    held.GetValueOrDefault(consumer.Section)?.Tag, cancellationToken);
+                    held.GetValueOrDefault(consumer.Section)?.Tag, source.ThisMachineOnly, cancellationToken);
                 if (fetched.Unreachable)
                 {
                     return;

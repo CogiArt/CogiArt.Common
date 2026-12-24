@@ -291,6 +291,28 @@ public sealed class SignInLinkedTests
         });
     }
 
+    [TestCase("127.0.0.1", 1)]
+    [TestCase("192.0.2.7", 0)]
+    public async Task On_a_server_the_sign_off_of_a_disconnect_leaves_only_to_this_machine(string resolved, int sent)
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        await PairShouldEndAsync(await OfferedCodeAsync("https://app.example.test"), AppLinkPairingOutcome.Paired);
+        var signOffs = 0;
+        _wire.Before = request =>
+        {
+            signOffs += request.Method == HttpMethod.Delete ? 1 : 0;
+            return Task.CompletedTask;
+        };
+        _names.Address = IPAddress.Parse(resolved);
+
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<AppLinkLinkedService>().DisconnectAsync(CancellationToken.None))
+                .ShouldNotBeNull().StillListedAtSource.ShouldBe(sent == 0));
+
+        signOffs.ShouldBe(sent);
+    }
+
     [Test]
     public async Task On_a_server_a_code_for_an_http_address_is_not_used()
     {
@@ -422,6 +444,8 @@ public sealed class SignInLinkedTests
         WithLinkedAsync(async context =>
             await context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set
                 .SetProperty(row => row.LinkId, linkId)
+                // Every writer of a new link drops what root attested about the one before.
+                .SetProperty(row => row.SameServerLinkId, (Guid?)null)
                 .SetProperty(row => row.State, AppLinkLinkState.Preview)
                 .SetProperty(row => row.ProtectedToken, OtherSecret)
                 .SetProperty(row => row.ProtectedLinkKey, OtherSecret)));

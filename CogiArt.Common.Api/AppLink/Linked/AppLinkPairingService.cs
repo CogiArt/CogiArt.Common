@@ -139,7 +139,7 @@ public sealed class AppLinkPairingService(
 
         var existing = await store.OpenAsync(cancellationToken);
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime);
+        AppLinkSourceRow.Fill(source, grant, code, protector, time.GetUtcNow().UtcDateTime, pairedByRoot: true);
         source.State = AppLinkLinkState.Active;
         if (existing is null)
         {
