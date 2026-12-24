@@ -26,6 +26,7 @@ internal static class AppPipeApps
     internal const string Issuer = "issuer";
     internal const string Receiver = "receiver";
     internal const string Tool = "probe_echo";
+    private const string IssuerServer = "issuing-app";
 
     internal static void AddIssuer(IServiceCollection services, string database)
     {
@@ -38,6 +39,7 @@ internal static class AppPipeApps
             options.Mcp.Enabled = true;
             options.Mcp.SingleOwner = true;
             KcMcpOptionsTests.Valid(options.Mcp);
+            options.Mcp.ServerName = IssuerServer;
             options.Mcp.Scopes = ["work"];
             options.Mcp.DefaultScope = "work";
             options.Mcp.AppPartners = [new KcMcpAppPartner(Receiver, "Receiving app", "work")];
@@ -66,7 +68,7 @@ internal static class AppPipeApps
             KcAuthOptionsTests.Valid(options.Auth);
             options.McpClient.Enabled = true;
             KcMcpClientOptionsTests.Valid(options.McpClient);
-            options.McpClient.AppPartners = [new KcMcpClientAppPartner(Issuer, "Issuing app", [Tool])];
+            options.McpClient.AppPartners = [new KcMcpClientAppPartner(Issuer, "Issuing app", IssuerServer, [Tool])];
         });
         await using var receiver = services.BuildServiceProvider();
         return await KcAppConnectionCommandLine.RunAsync(receiver, args, Console.In, Console.Out, Console.Error);

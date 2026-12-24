@@ -36,7 +36,7 @@ public class McpClientTokenRenewalServiceTests
         _time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero));
         _services = McpClientServices.Build(_time);
         _connectionId = (await Connections.AddAsync("peer", "Peer", _peer.BaseUrl, Old, reachesOutside: false, Now.AddDays(20))).Connection!.Id;
-        await ChangeRowAsync(row => row.RemoteTokenId = TokenId);
+        await ChangeRowAsync(row => row.Tie(TokenId));
     }
 
     [TearDown]

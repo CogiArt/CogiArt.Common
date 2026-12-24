@@ -37,7 +37,7 @@ public sealed class McpClientTokenRenewalService(
             return McpClientTokenRenewalOutcome.NotFound;
         }
 
-        if (connection.RemoteTokenId is null)
+        if (connection.SetupTokenId is null)
         {
             return McpClientTokenRenewalOutcome.OwnersOwn;
         }
@@ -59,7 +59,7 @@ public sealed class McpClientTokenRenewalService(
             return McpClientTokenRenewalOutcome.OtherToken;
         }
 
-        if (connection.PreviousTokenProtected is not null)
+        if (connection.KeptTokenProtected is not null)
         {
             var earlier = await DecideAsync(connection, cancellationToken);
             if (earlier is McpClientTokenRenewalOutcome.Unconfirmed or McpClientTokenRenewalOutcome.ChangedMeanwhile)
@@ -83,7 +83,7 @@ public sealed class McpClientTokenRenewalService(
     /// <param name="cancellationToken">Ends the question to the other app early</param>
     /// <returns>What became of it; null when none was open or the connection is off or unknown</returns>
     public async Task<McpClientTokenRenewalOutcome?> SettleAsync(Guid connectionId, CancellationToken cancellationToken) =>
-        await repository.FindAsync(owner.Value, connectionId, cancellationToken) is { Enabled: true, PreviousTokenProtected: not null } connection
+        await repository.FindAsync(owner.Value, connectionId, cancellationToken) is { Enabled: true, KeptTokenProtected: not null } connection
             ? await DecideAsync(connection, cancellationToken)
             : null;
 

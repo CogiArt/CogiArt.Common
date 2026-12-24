@@ -7,6 +7,9 @@ using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.McpClient.Tools;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -40,7 +43,7 @@ public class KcAppConnectionCommandLineTests
         _peer.Tools = [McpPeerHost.ReadTool("Lists."), McpPeerHost.WriteTool()];
         _time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero));
         _services = McpClientServices.Build(
-            _time, options => options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", [McpPeerHost.ReadToolName])]);
+            _time, options => options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName])]);
     }
 
     [TearDown]
@@ -54,6 +57,8 @@ public class KcAppConnectionCommandLineTests
     [TestCase("--app-connection pair peer")]
     [TestCase("--app-connection pair peer http://127.0.0.1:1/mcp secret")]
     [TestCase("--app-connection tools peer more")]
+    [TestCase("--app-connection pair peer http://127.0.0.1:1/mcp --again more")]
+    [TestCase("--app-connection separate-all peer")]
     [TestCase("--app-connection pair stranger http://127.0.0.1:1/mcp")]
     [TestCase("--app-connection tools stranger")]
     [TestCase("--app-connection due stranger")]
@@ -206,6 +211,158 @@ public class KcAppConnectionCommandLineTests
         row.RemoteTokenId.ShouldBe(TokenId);
         row.ReachesOutside.ShouldBe(true);
         (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_connection_the_owner_deleted_or_reset_comes_back_only_after_a_new_yes(bool byReset)
+    {
+        await PairAsync(First);
+        if (byReset)
+        {
+            await using var context = TestDatabase.CreateMcpClientContext();
+            await McpClientLifecycle.DeleteAllAsync(context, Now);
+        }
+        else
+        {
+            await Connections.DeleteAsync((await RowsAsync()).Single().Id);
+        }
+
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+        (await RowsAsync()).ShouldBeEmpty();
+        await RunAsync("", "--app-connection", "status", App);
+        _output.Trim().ShouldBe("state=refused");
+
+        (await RunAsync(Line(First), "--app-connection", "pair", App, _peer.BaseUrl, "--again")).ShouldBe(0, _error);
+        (await PairAsync(First)).ShouldBe(0, _error);
+    }
+
+    [Test]
+    public async Task A_connection_the_owner_adds_by_hand_ends_the_no_and_deleting_it_is_a_no_again()
+    {
+        await PairAsync(First);
+        await Connections.DeleteAsync((await RowsAsync()).Single().Id);
+        (await Connections.AddAsync(App, "Mine", _peer.BaseUrl, First)).Outcome.ShouldBe(McpClientConnectionOutcome.Saved);
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+
+        await Connections.DeleteAsync((await RowsAsync()).Single().Id);
+
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+    }
+
+    [Test]
+    public async Task At_a_new_address_a_tool_the_owner_switched_off_stays_off_and_allowed_asks_again()
+    {
+        await PairAsync(First);
+        var tools = await ToolsAsync();
+        await ToolService.SetPolicyAsync(tools[McpPeerHost.ReadToolName].Id, McpClientToolPolicy.Off, null);
+        (await RunAsync(Line(First), "--app-connection", "pair", App, _peer.BaseUrl.Replace("127.0.0.1", "localhost"))).ShouldBe(0, _error);
+        (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Off);
+
+        await ToolService.SetPolicyAsync(tools[McpPeerHost.ReadToolName].Id, McpClientToolPolicy.Allowed, tools[McpPeerHost.ReadToolName].SeenFingerprint);
+        (await PairAsync(First)).ShouldBe(0, _error);
+        (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task At_a_new_address_a_changed_tool_stays_off()
+    {
+        await PairAsync(First);
+        await using var moved = await McpPeerHost.StartAsync(First);
+        moved.Tools = [McpPeerHost.ReadTool("Does something else now.")];
+
+        (await RunAsync(Line(First), "--app-connection", "pair", App, moved.BaseUrl)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+
+        McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
+    }
+
+    [Test]
+    public async Task A_server_with_another_name_than_the_partners_gets_no_tool_accepted()
+    {
+        await using var other = await McpPeerHost.StartAsync(First, "someone-else");
+
+        (await RunAsync(Line(First), "--app-connection", "pair", App, other.BaseUrl)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+
+        (await ToolsAsync()).Values.ShouldAllBe(tool => tool.Policy == McpClientToolPolicy.Off && tool.AcceptedFingerprint == null);
+    }
+
+    [Test]
+    public async Task A_token_an_older_version_replaced_without_knowing_the_setup_columns_is_the_owners_own()
+    {
+        await PairAsync(First);
+        await _peer.DisposeAsync();
+        await RunAsync(Line(Second), "--app-connection", "renew", App);
+        await using (var context = TestDatabase.CreateMcpClientContext())
+        {
+            await context.Set<McpClientConnection>().ExecuteUpdateAsync(row => row.SetProperty(stored => stored.TokenSetUtc, Now.AddMinutes(1)));
+        }
+
+        (await RowsAsync()).Single().KeptTokenProtected.ShouldBeNull();
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+        (await RunAsync(Line(First), "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.OwnersOwnExitCode);
+    }
+
+    [Test]
+    public async Task After_a_restore_no_connection_of_a_setup_works_until_a_new_yes_and_the_tool_decisions_stay()
+    {
+        await PairAsync(First);
+        await ToolService.SetPolicyAsync((await ToolsAsync())[McpPeerHost.ReadToolName].Id, McpClientToolPolicy.Off, null);
+        await Connections.AddAsync("own", "Mine", _peer.BaseUrl, Second);
+        var asked = _peer.Requests;
+
+        (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(0, _error);
+        (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(0, _error);
+
+        var rows = await RowsAsync();
+        rows.Single(row => row.Key == App).TokenProtected.ShouldBeEmpty();
+        rows.Single(row => row.Key == "own").TokenProtected.ShouldNotBeEmpty();
+        (await ToolService.TestAsync(rows.Single(row => row.Key == App).Id, CancellationToken.None))!.Status.ShouldBe(McpClientConnectionStatus.TokenUnreadable);
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        (await RunAsync(Line(First), "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+        _peer.Requests.ShouldBe(asked);
+
+        (await RunAsync(Line(First), "--app-connection", "pair", App, _peer.BaseUrl, "--again")).ShouldBe(0, _error);
+        (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Off);
+    }
+
+    [Test]
+    public async Task After_a_restore_a_partner_that_was_never_connected_needs_a_yes_too()
+    {
+        await RunAsync("", "--app-connection", "separate-all");
+
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+    }
+
+    [Test]
+    public async Task A_restored_database_from_before_the_connections_has_nothing_to_separate()
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_client_connection RENAME COLUMN remote_token_id TO remote_token_id_hidden");
+        try
+        {
+            (await RunAsync("", "--app-connection", "separate-all")).ShouldBe(0, _error);
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE mcp_client_connection RENAME COLUMN remote_token_id_hidden TO remote_token_id");
+        }
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public void In_the_server_mode_partners_need_hosts_on_this_machine(bool onThisMachine, bool valid)
+    {
+        using var services = McpClientServices.Build(
+            _time,
+            options => (options.AppPartners, options.HttpsHostsOnThisMachine) =
+                ([new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName])], onThisMachine),
+            collection => collection.Configure<CogiArtCommonOptions>(options => options.Hosting.Mode = KcHostingMode.Server));
+
+        var failure = Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value);
+
+        failure.Failures.Contains(KcMcpClientOptions.AppPartnersElsewhereMessage).ShouldBe(!valid);
     }
 
     [Test]
@@ -409,13 +566,14 @@ public class KcAppConnectionCommandLineTests
     [Test]
     public void The_partners_need_distinct_keys_a_name_and_named_tools()
     {
-        Valid(new KcMcpClientAppPartner(App, "Peer", ["a_tool"])).ShouldBeTrue();
-        Valid(new KcMcpClientAppPartner("Peer", "Peer", ["a_tool"])).ShouldBeFalse();
-        Valid(new KcMcpClientAppPartner(App, " ", ["a_tool"])).ShouldBeFalse();
-        Valid(new KcMcpClientAppPartner(App, "Peer", [])).ShouldBeFalse();
-        Valid(new KcMcpClientAppPartner(App, "Peer", ["a_tool", "a_tool"])).ShouldBeFalse();
-        Valid(new KcMcpClientAppPartner(App, "Peer", [""])).ShouldBeFalse();
-        Valid(new KcMcpClientAppPartner(App, "Peer", ["a_tool"]), new KcMcpClientAppPartner(App, "Other", ["a_tool"])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "peer", ["a_tool"])).ShouldBeTrue();
+        Valid(new KcMcpClientAppPartner("Peer", "Peer", "peer", ["a_tool"])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, " ", "peer", ["a_tool"])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "peer", [])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "", ["a_tool"])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "peer", ["a_tool", "a_tool"])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "peer", [""])).ShouldBeFalse();
+        Valid(new KcMcpClientAppPartner(App, "Peer", "peer", ["a_tool"]), new KcMcpClientAppPartner(App, "Other", "peer", ["a_tool"])).ShouldBeFalse();
     }
 
     private static bool Valid(params KcMcpClientAppPartner[] partners) => new KcMcpClientOptions { AppPartners = partners }.AreAppPartnersValid();

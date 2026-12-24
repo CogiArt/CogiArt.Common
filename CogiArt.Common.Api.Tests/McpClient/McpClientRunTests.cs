@@ -340,6 +340,7 @@ public class McpClientRunTests
         var protector = _services.GetRequiredService<McpClientTokenProtector>();
         await ChangeConnectionAsync(row =>
         {
+            row.Tie(Guid.NewGuid());
             row.PreviousTokenProtected = row.TokenProtected;
             row.PreviousDisplaySuffix = row.DisplaySuffix;
             row.TokenProtected = protector.Protect("peer_token_never_taken");
@@ -355,7 +356,7 @@ public class McpClientRunTests
     public async Task An_app_that_stood_still_during_the_renewal_and_comes_back_with_other_tools_gets_no_call()
     {
         var tokenId = Guid.NewGuid();
-        await ChangeConnectionAsync(row => row.RemoteTokenId = tokenId);
+        await ChangeConnectionAsync(row => row.Tie(tokenId));
         await _peer.DisposeAsync();
         (await Scoped<McpClientTokenRenewalService>().RenewAsync(
             _connectionId, new CogiArt.Common.Api.Mcp.Tokens.McpTokenRenewal(tokenId, "n_B2", Start.UtcDateTime.AddDays(90), "peer_token_never_taken_B2"),
@@ -445,6 +446,7 @@ public class McpClientRunTests
         await ChangeConnectionAsync(row =>
         {
             row.TokenProtected = protector.Protect(current);
+            row.Tie(Guid.NewGuid());
             row.PreviousTokenProtected = protector.Protect(kept);
         });
         var run = Service.BeginRun(false);
@@ -462,7 +464,7 @@ public class McpClientRunTests
     {
         const string renewed = "peer_token_renewed_B2";
         var tokenId = Guid.NewGuid();
-        await ChangeConnectionAsync(row => row.RemoteTokenId = tokenId);
+        await ChangeConnectionAsync(row => row.Tie(tokenId));
         var run = Service.BeginRun(false);
         var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
         _peer.Token = renewed;

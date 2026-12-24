@@ -42,10 +42,11 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
         return McpClientAddOutcome.Added;
     }
 
-    public async Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit)
+    public async Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit, McpClientAppRefusal? refusal)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
+        await context.Database.ExecuteSqlRawAsync(McpClientTables.LockSql, none);
         var deleted = await context.Set<McpClientConnection>().Where(row => row.Id == id && row.OwnerId == ownerId).ExecuteDeleteAsync(none);
         if (deleted == 0)
         {
@@ -53,6 +54,11 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
         }
 
         context.Set<McpClientCall>().Add(audit);
+        if (refusal is not null && await FindRefusalAsync(ownerId, refusal.App, none) is null)
+        {
+            AddRefusal(refusal);
+        }
+
         await context.SaveChangesAsync(none);
         await transaction.CommitAsync(none);
         return true;
@@ -92,6 +98,13 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
         (await context.Set<McpClientConnection>().AsNoTracking().Where(row => row.OwnerId == ownerId)
             .Select(row => new { row.TokenProtected, row.PreviousTokenProtected }).ToListAsync(cancellationToken))
         .SelectMany(row => new[] { row.TokenProtected, row.PreviousTokenProtected }).OfType<string>().ToList();
+
+    public Task<McpClientAppRefusal?> FindRefusalAsync(int ownerId, string app, CancellationToken cancellationToken) =>
+        context.Set<McpClientAppRefusal>().FirstOrDefaultAsync(refusal => refusal.OwnerId == ownerId && refusal.App == app, cancellationToken);
+
+    public void AddRefusal(McpClientAppRefusal refusal) => context.Set<McpClientAppRefusal>().Add(refusal);
+
+    public void RemoveRefusal(McpClientAppRefusal refusal) => context.Set<McpClientAppRefusal>().Remove(refusal);
 
     public void AddTool(McpClientTool tool) => context.Set<McpClientTool>().Add(tool);
 

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Data.Common;
 using System.Globalization;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Mcp.Tokens;
@@ -16,7 +17,9 @@ namespace CogiArt.Common.Api.McpClient;
 /// <c>--app-connection pair &lt;app&gt; &lt;address&gt;</c> reads the secret from the standard input, stores the connection and sets the
 /// tools of the fixed list to "ask"; <c>tools &lt;app&gt;</c> does the tools alone, for when the other app did not run yet. For a timer:
 /// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
-/// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. Only partners of
+/// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. After the owner's no, also
+/// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
+/// restore, before the app starts: no connection of a setup keeps its secret. Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
 /// </summary>
 public static class KcAppConnectionCommandLine
@@ -27,6 +30,8 @@ public static class KcAppConnectionCommandLine
     public const string DueVerb = "due";
     public const string RenewVerb = "renew";
     public const string StatusVerb = "status";
+    public const string SeparateAllVerb = "separate-all";
+    public const string AgainSwitch = "--again";
 
     public const int SucceededExitCode = 0;
     public const int FailedExitCode = 1;
@@ -35,13 +40,15 @@ public static class KcAppConnectionCommandLine
     public const int NotReadyExitCode = 4;
     public const int NoSecretExitCode = 5;
     public const int NotDueExitCode = 6;
+    public const int ConsentNeededExitCode = 7;
 
     private const int VerbIndex = 1;
     private const int AppIndex = 2;
     private const int AddressIndex = 3;
     private const int PairArgumentCount = 4;
     private const int ShortArgumentCount = 3;
-    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> | --app-connection tools|due|renew|status <app>";
+    private const int AllArgumentCount = 2;
+    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> [--again] | --app-connection tools|due|renew|status <app> | --app-connection separate-all";
 
     /// <summary>True only when the first argument is exactly the switch.</summary>
     /// <param name="args">The command line arguments</param>
@@ -60,13 +67,21 @@ public static class KcAppConnectionCommandLine
         IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error, bool inputIsRedirected)
     {
         var verb = args.Length > VerbIndex ? args[VerbIndex] : null;
-        if (!(verb == PairVerb && args.Length == PairArgumentCount) && !(verb is ToolsVerb or DueVerb or RenewVerb or StatusVerb && args.Length == ShortArgumentCount))
+        var again = verb == PairVerb && args.Length == PairArgumentCount + 1 && args[PairArgumentCount] == AgainSwitch;
+        var known = verb switch
+        {
+            PairVerb => again || args.Length == PairArgumentCount,
+            ToolsVerb or DueVerb or RenewVerb or StatusVerb => args.Length == ShortArgumentCount,
+            SeparateAllVerb => args.Length == AllArgumentCount,
+            _ => false,
+        };
+        if (!known)
         {
             await error.WriteLineAsync(Usage);
             return UsageExitCode;
         }
 
-        var app = args[AppIndex];
+        var app = verb == SeparateAllVerb ? string.Empty : args[AppIndex];
         try
         {
             if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
@@ -77,6 +92,12 @@ public static class KcAppConnectionCommandLine
 
             await using var scope = services.CreateAsyncScope();
             var setup = scope.ServiceProvider.GetRequiredService<McpClientSetupService>();
+            if (verb == SeparateAllVerb)
+            {
+                await error.WriteLineAsync($"{await setup.SeparateAllAsync(CancellationToken.None)} connection(s) lost their secret; every app needs a new yes ({PairVerb} … {AgainSwitch}).");
+                return SucceededExitCode;
+            }
+
             if (!setup.Knows(app))
             {
                 return await WriteAsync(new McpClientSetupResult(McpClientSetupOutcome.UnknownApp), app, error);
@@ -89,7 +110,8 @@ public static class KcAppConnectionCommandLine
                 case DueVerb:
                     return await WriteAsync(await setup.CheckRenewalAsync(app, CancellationToken.None), app, error);
                 case StatusVerb:
-                    await output.WriteLineAsync(Line(await setup.StatusAsync(app, CancellationToken.None)));
+                    await output.WriteLineAsync(Line(
+                        await setup.StatusAsync(app, CancellationToken.None), await setup.RefusedAsync(app, CancellationToken.None)));
                     return SucceededExitCode;
             }
 
@@ -106,7 +128,12 @@ public static class KcAppConnectionCommandLine
                 return NoSecretExitCode;
             }
 
-            return await WriteAsync(await setup.PairAsync(app, args[AddressIndex], secret, CancellationToken.None), app, error);
+            return await WriteAsync(await setup.PairAsync(app, args[AddressIndex], secret, again, CancellationToken.None), app, error);
+        }
+        catch (DbException exception) when (verb == SeparateAllVerb && AppConnectionSchema.IsMissing(exception))
+        {
+            await error.WriteLineAsync("The database is of a version that knew no connections between apps; nothing to do.");
+            return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -115,17 +142,20 @@ public static class KcAppConnectionCommandLine
         }
     }
 
-    private static string Line(McpClientSetupStatus? status)
+    private static string Line(McpClientSetupStatus? status, bool refused)
     {
         if (status is null)
         {
-            return "state=none";
+            return refused ? "state=refused" : "state=none";
         }
 
         var state = status.TokenId is null ? "own" : status.Enabled ? "paired" : "off";
         return $"state={state} id={status.TokenId?.ToString() ?? "-"} suffix={status.DisplaySuffix} expires={Moment(status.ExpiresUtc)} " +
             $"renewed={Moment(status.RenewedUtc)} failed={Moment(status.RenewalFailedUtc)} undecided={(status.Undecided ? "yes" : "no")} checked={status.LastStatus}";
     }
+
+    private static string NoConnection(string app) =>
+        $"There is no connection to '{app}'. Use {PairVerb}; when '{app}' still has an active token for this app, pipe its renew command into {PairVerb} while it runs.";
 
     private static string Moment(DateTime? utc) => utc?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) ?? "-";
 
@@ -139,7 +169,7 @@ public static class KcAppConnectionCommandLine
             McpClientRenewalNeed.NotAnswering => (NotReadyExitCode, $"The secret for '{app}' ends soon, but the app does not answer; try again when it runs."),
             McpClientRenewalNeed.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}'; it is never renewed."),
             McpClientRenewalNeed.SwitchedOff => (NotReadyExitCode, $"The owner switched the connection to '{app}' off; it is not renewed."),
-            McpClientRenewalNeed.NotPaired => (NotReadyExitCode, $"There is no connection to '{app}'."),
+            McpClientRenewalNeed.NotPaired => (NotReadyExitCode, NoConnection(app)),
             _ => (UsageExitCode, "This app connects to no app of that name."),
         };
         await error.WriteLineAsync(message);
@@ -154,7 +184,7 @@ public static class KcAppConnectionCommandLine
             McpClientTokenRenewalOutcome.Unconfirmed => (NotReadyExitCode, $"The renewed secret for '{app}' is stored, but the app could not be asked; the old one is kept beside it."),
             McpClientTokenRenewalOutcome.EarlierUndecided => (NotReadyExitCode, $"An earlier renewal for '{app}' is undecided and the app cannot be asked; nothing was changed."),
             McpClientTokenRenewalOutcome.FellBack => (FailedExitCode, $"'{app}' refused the renewed secret; the old one stays in use."),
-            McpClientTokenRenewalOutcome.NotFound => (NotReadyExitCode, $"There is no connection to '{app}'."),
+            McpClientTokenRenewalOutcome.NotFound => (NotReadyExitCode, NoConnection(app)),
             McpClientTokenRenewalOutcome.SwitchedOff => (NotReadyExitCode, $"The owner switched the connection to '{app}' off; nothing was changed."),
             McpClientTokenRenewalOutcome.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}'; it is never renewed."),
             McpClientTokenRenewalOutcome.BothRefused => (FailedExitCode, $"'{app}' takes neither the renewed secret nor the one before; look there whether this app still has access."),
@@ -173,9 +203,10 @@ public static class KcAppConnectionCommandLine
         {
             McpClientSetupOutcome.Ready => (SucceededExitCode, $"The connection to '{app}' is ready; its tools ask before they run."),
             McpClientSetupOutcome.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}' in the settings; it was left alone. Delete it there to let the setup connect."),
-            McpClientSetupOutcome.NotPaired => (NotReadyExitCode, $"There is no connection to '{app}' yet; use {PairVerb} first."),
+            McpClientSetupOutcome.NotPaired => (NotReadyExitCode, NoConnection(app)),
+            McpClientSetupOutcome.ConsentNeeded => (ConsentNeededExitCode, $"The owner said no to the connection to '{app}' or deleted it. Nothing was stored; ask again and then use {AgainSwitch}."),
             McpClientSetupOutcome.SwitchedOff => (NotReadyExitCode, $"The connection to '{app}' is stored, but the owner switched it off; it stays off."),
-            McpClientSetupOutcome.NotAnswered => (NotReadyExitCode, $"The connection to '{app}' is stored, but the app gave no usable answer ({result.Status}). When it runs, use {ToolsVerb}."),
+            McpClientSetupOutcome.NotAnswered => (NotReadyExitCode, $"The connection to '{app}' is stored, but the app gave no usable answer ({result.Status}). When it runs, use {ToolsVerb}; a secret from its renew command lapses after 10 minutes without use."),
             McpClientSetupOutcome.ServerChanged => (NotReadyExitCode, $"Under the address of '{app}' an app with another name answers; no tool was accepted. The owner has to look at it in the settings."),
             McpClientSetupOutcome.ToolsOpen => (NotReadyExitCode, $"The connection to '{app}' is stored, but these tools stay off (missing, changed or not usable): {string.Join(", ", result.OpenTools ?? [])}."),
             McpClientSetupOutcome.Refused => (FailedExitCode, $"The connection to '{app}' was refused ({result.Refusal}); nothing was changed."),

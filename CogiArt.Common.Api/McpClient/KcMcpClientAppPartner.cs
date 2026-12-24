@@ -8,5 +8,6 @@ namespace CogiArt.Common.Api.McpClient;
 /// </summary>
 /// <param name="App">The key of the connection: a lower-case letter, then up to 11 letters or digits</param>
 /// <param name="Name">The connection's name in the owner's list</param>
+/// <param name="ServerName">The name its MCP server gives (<c>Mcp.ServerName</c> there); another server's tools are never accepted by the setup</param>
 /// <param name="Tools">The tools the setup sets to "ask", by their exact names; at least one</param>
-public sealed record KcMcpClientAppPartner(string App, string Name, IReadOnlyList<string> Tools);
+public sealed record KcMcpClientAppPartner(string App, string Name, string ServerName, IReadOnlyList<string> Tools);

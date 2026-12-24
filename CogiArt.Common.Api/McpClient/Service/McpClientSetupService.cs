@@ -12,8 +12,9 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// The setup's side of a connection to an app of <see cref="KcMcpClientOptions.AppPartners"/>. Pairing stores the address and the secret
 /// the other app issued, tied to that token (<see cref="McpClientConnection.RemoteTokenId"/>), and at the first pairing sets the tools of
 /// the fixed list to "ask", never to "allowed" and never any other tool. Pairing again changes the secret only and leaves the owner's
-/// switches and tool decisions; a new address starts over like one the owner enters. A connection the owner made, or whose token or
-/// address the owner changed, is left alone. When the other app does not run yet, <see cref="AcceptToolsAsync"/> does the rest later.
+/// switches and tool decisions; at a new address "allowed" becomes "ask" again. Only a server with the partner's name gets its tools
+/// accepted. A connection the owner made, or whose token or address the owner changed, is left alone; a deleted one comes back only after
+/// a new yes. When the other app does not run yet, <see cref="AcceptToolsAsync"/> does the rest later.
 /// </summary>
 /// <param name="repository">The area's store</param>
 /// <param name="owner">The current owner; has to answer without a request</param>
@@ -34,20 +35,25 @@ public sealed class McpClientSetupService(
     /// <param name="app">The partner's key</param>
     /// <param name="baseUrl">The address of its MCP server; the address rule applies as for the owner</param>
     /// <param name="secret">The secret as the other app gave it out</param>
+    /// <param name="again">The user gave a new yes after a no</param>
     /// <param name="cancellationToken">Ends the question to the other app early; what is stored by then stays</param>
-    public async Task<McpClientSetupResult> PairAsync(string app, string baseUrl, McpTokenRenewal secret, CancellationToken cancellationToken)
+    public async Task<McpClientSetupResult> PairAsync(
+        string app, string baseUrl, McpTokenRenewal secret, bool again, CancellationToken cancellationToken)
     {
         if (Partner(app) is not { } partner)
         {
             return new(McpClientSetupOutcome.UnknownApp);
         }
 
-        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, cancellationToken);
+        var stored = await connections.SetUpAsync(partner.App, partner.Name, baseUrl, secret, again, cancellationToken);
         if (stored.Outcome != McpClientConnectionOutcome.Saved)
         {
-            return stored.Outcome == McpClientConnectionOutcome.KeyTaken
-                ? new(McpClientSetupOutcome.OwnersOwn)
-                : new(McpClientSetupOutcome.Refused, stored.Outcome);
+            return stored.Outcome switch
+            {
+                McpClientConnectionOutcome.KeyTaken => new(McpClientSetupOutcome.OwnersOwn),
+                McpClientConnectionOutcome.ConsentNeeded => new(McpClientSetupOutcome.ConsentNeeded),
+                _ => new(McpClientSetupOutcome.Refused, stored.Outcome),
+            };
         }
 
         return await AcceptAsync(partner, onlyFirst: true, cancellationToken);
@@ -77,7 +83,7 @@ public sealed class McpClientSetupService(
             return McpClientRenewalNeed.NotPaired;
         }
 
-        if (connection.RemoteTokenId is null)
+        if (connection.SetupTokenId is null)
         {
             return McpClientRenewalNeed.OwnersOwn;
         }
@@ -120,7 +126,7 @@ public sealed class McpClientSetupService(
             return McpClientTokenRenewalOutcome.NotFound;
         }
 
-        if (connection.RemoteTokenId is null)
+        if (connection.SetupTokenId is null)
         {
             return McpClientTokenRenewalOutcome.OwnersOwn;
         }
@@ -139,14 +145,25 @@ public sealed class McpClientSetupService(
         return null;
     }
 
+    /// <summary>Whether the owner's no to this app stands.</summary>
+    /// <param name="app">The partner's key</param>
+    /// <param name="cancellationToken">Ends the read early</param>
+    public async Task<bool> RefusedAsync(string app, CancellationToken cancellationToken) =>
+        await repository.FindRefusalAsync(owner.Value, app, cancellationToken) is not null;
+
+    /// <summary>For after a restore, before the app starts: takes the secret of every connection a setup made, until a new yes.</summary>
+    /// <param name="cancellationToken">Ends the read early</param>
+    /// <returns>How many connections lost their secret</returns>
+    public Task<int> SeparateAllAsync(CancellationToken cancellationToken) => connections.SeparateAllAsync(cancellationToken);
+
     /// <param name="app">The partner's key</param>
     /// <param name="cancellationToken">Ends the read early</param>
     /// <returns>The connection without a secret; null when there is none</returns>
     public async Task<McpClientSetupStatus?> StatusAsync(string app, CancellationToken cancellationToken) =>
         await FindAsync(app, cancellationToken) is { } connection
             ? new McpClientSetupStatus(
-                connection.RemoteTokenId, connection.Enabled, connection.DisplaySuffix, connection.EarliestTokenEndUtc, connection.TokenRenewedUtc,
-                connection.TokenRenewalFailedUtc, connection.PreviousTokenProtected is not null, connection.LastStatus)
+                connection.SetupTokenId, connection.Enabled, connection.DisplaySuffix, connection.EarliestTokenEndUtc, connection.TokenRenewedUtc,
+                connection.TokenRenewalFailedUtc, connection.KeptTokenProtected is not null, connection.LastStatus)
             : null;
 
     public override string ToString() => nameof(McpClientSetupService);
@@ -158,7 +175,7 @@ public sealed class McpClientSetupService(
             return new(McpClientSetupOutcome.NotPaired);
         }
 
-        if (connection.RemoteTokenId is null)
+        if (connection.SetupTokenId is null)
         {
             return new(McpClientSetupOutcome.OwnersOwn);
         }
@@ -175,7 +192,8 @@ public sealed class McpClientSetupService(
             return new(McpClientSetupOutcome.NotAnswered, Status: answer?.Status);
         }
 
-        if (!first && !string.Equals(connection.AcceptedServerName, answer.ServerName, StringComparison.Ordinal))
+        if (!string.Equals(partner.ServerName, answer.ServerName, StringComparison.Ordinal)
+            || (!first && !string.Equals(connection.AcceptedServerName, answer.ServerName, StringComparison.Ordinal)))
         {
             return new(McpClientSetupOutcome.ServerChanged);
         }
@@ -199,8 +217,11 @@ public sealed class McpClientSetupService(
         return open.Count == 0 ? new(McpClientSetupOutcome.Ready) : new(McpClientSetupOutcome.ToolsOpen, OpenTools: open);
     }
 
-    private async Task<McpClientConnection?> FindAsync(string app, CancellationToken cancellationToken) =>
-        (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == app);
+    private async Task<McpClientConnection?> FindAsync(string app, CancellationToken cancellationToken)
+    {
+        var connection = (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == app);
+        return connection?.SetupTokenId is not null && await RefusedAsync(app, cancellationToken) ? null : connection;
+    }
 
     private KcMcpClientAppPartner? Partner(string app) =>
         options.Value.McpClient.AppPartners.FirstOrDefault(partner => string.Equals(partner.App, app, StringComparison.Ordinal));

@@ -31,4 +31,7 @@ public enum McpClientSetupOutcome
 
     /// <summary>The other app answered, but some tools of the list are missing, changed or unusable and stay off.</summary>
     ToolsOpen = 8,
+
+    /// <summary>The owner's no stands (a deleted connection, an owner reset or a restore); only a new yes connects again.</summary>
+    ConsentNeeded = 9,
 }

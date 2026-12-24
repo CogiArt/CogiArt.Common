@@ -469,7 +469,7 @@ public sealed class McpClientRun
         var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
         // A renewed secret the other app never confirmed: a 401 before the call went out, so nothing ran. Which secret holds is settled in the
         // store first, so everything after it (also a refresh of the tools) uses the same one.
-        if (result.RefusedAtSignIn && connection.PreviousTokenProtected is not null
+        if (result.RefusedAtSignIn && connection.KeptTokenProtected is not null
             && await _services.Renewals.SettleAsync(connection.Id, cancellationToken) is not McpClientTokenRenewalOutcome.Unconfirmed)
         {
             var (settled, settledTool, refusal) = await ReadAgainAsync(kind, tool, cancellationToken);

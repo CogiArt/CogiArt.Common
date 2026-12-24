@@ -56,6 +56,9 @@ public sealed partial class KcMcpOptions
         "MCP Scopes must be distinct lower-case words (letters, digits, '-', at most 50 characters), DefaultScope must be null or one of " +
         "them, and ConfirmScopes must be distinct declared scopes other than DefaultScope.";
 
+    public const string AppPartnersElsewhereMessage =
+        "MCP AppPartners in the server mode need ServerAccess = ThisMachine: a setup issues tokens only for apps of the same server.";
+
     public const string InvalidAppPartnerMessage =
         "MCP AppPartners must have distinct keys (a lower-case letter, then up to 11 letters or digits), a label of 1 to 60 characters " +
         "without control or format characters, and a declared scope that needs no confirmation (null only when no scopes are declared).";

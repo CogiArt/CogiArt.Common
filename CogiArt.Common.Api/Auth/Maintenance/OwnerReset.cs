@@ -52,7 +52,7 @@ public sealed class OwnerReset<TContext>(TContext context, IPairingCodeRevoker? 
         }
 
         await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
-        await McpClientLifecycle.DeleteAllAsync(context);
+        await McpClientLifecycle.DeleteAllAsync(context, occurredUtc);
         await AppLinkLifecycle.ResetAsync(context, occurredUtc);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);

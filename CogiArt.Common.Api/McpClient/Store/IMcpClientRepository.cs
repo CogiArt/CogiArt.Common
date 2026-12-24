@@ -15,7 +15,15 @@ public interface IMcpClientRepository
 
     Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits);
 
-    Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit);
+    /// <summary>Deletes the connection and writes the audit row and, when given, the owner's no to its app; one transaction.</summary>
+    Task<bool> DeleteAsync(int ownerId, Guid id, McpClientCall audit, McpClientAppRefusal? refusal);
+
+    /// <summary>The owner's no to an app; null when none stands. Removed or added ones are written by the next save.</summary>
+    Task<McpClientAppRefusal?> FindRefusalAsync(int ownerId, string app, CancellationToken cancellationToken);
+
+    void AddRefusal(McpClientAppRefusal refusal);
+
+    void RemoveRefusal(McpClientAppRefusal refusal);
 
     Task<IReadOnlyList<McpClientTool>> ToolsAsync(Guid connectionId, CancellationToken cancellationToken);
 

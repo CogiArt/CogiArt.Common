@@ -28,4 +28,7 @@ public enum McpClientAuditKind : short
 
     /// <summary>A command renewed the secret of a connection the setup made.</summary>
     TokenRenewed = 13,
+
+    /// <summary>A command took the secret of a connection the setup made, after a restore.</summary>
+    ConnectionSeparated = 14,
 }

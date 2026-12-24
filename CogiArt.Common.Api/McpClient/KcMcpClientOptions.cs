@@ -78,6 +78,9 @@ public sealed class KcMcpClientOptions
     public const string InvalidUntrustedContentNoticeMessage =
         "McpClient UntrustedContentNotice must not be blank and at most 500 characters (it stands before the data of every tool result).";
 
+    public const string AppPartnersElsewhereMessage =
+        "McpClient AppPartners in the server mode need HttpsHostsOnThisMachine = true: a setup connects only apps of the same server.";
+
     public const string InvalidAppPartnerMessage =
         "McpClient AppPartners must have distinct keys (a lower-case letter, then up to 11 letters or digits), a name as the owner could " +
         "enter it, and at least one tool name, each once and at most as long as a stored one.";
@@ -138,6 +141,7 @@ public sealed class KcMcpClientOptions
         && AppPartners.All(partner => partner is { Tools.Count: > 0 }
             && Service.McpClientInputRules.IsKeyValid(partner.App)
             && Service.McpClientInputRules.Name(partner.Name) is not null
+            && Mcp.KcMcpOptions.IsServerNameValid(partner.ServerName)
             && partner.Tools.All(tool => tool is { Length: > 0 and <= McpClientFieldLimits.ToolNameLength })
             && partner.Tools.Distinct(StringComparer.Ordinal).Count() == partner.Tools.Count)
         && AppPartners.Select(partner => partner.App).Distinct(StringComparer.Ordinal).Count() == AppPartners.Count;

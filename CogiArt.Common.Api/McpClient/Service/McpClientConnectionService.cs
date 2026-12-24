@@ -45,19 +45,26 @@ public sealed class McpClientConnectionService(
 
     /// <summary>
     /// The setup's way: adds the connection tied to the other app's token, or gives the one a setup made its new secret and, when it
-    /// moved, its new address. Answers KeyTaken for a connection the owner made or changed.
+    /// moved, its new address. Answers KeyTaken for a connection the owner made or changed, and ConsentNeeded while the owner's no stands,
+    /// unless <paramref name="again"/> says that the user gave a new yes.
     /// </summary>
     internal async Task<McpClientConnectionResult> SetUpAsync(
-        string key, string name, string baseUrl, McpTokenRenewal secret, CancellationToken cancellationToken)
+        string key, string name, string baseUrl, McpTokenRenewal secret, bool again, CancellationToken cancellationToken)
     {
-        if ((await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == key) is not { } stored)
-        {
-            return await AddAsync(key, name, baseUrl, secret.Token, null, secret.ExpiresUtc, secret.Id);
-        }
-
-        if (stored.RemoteTokenId is null)
+        var stored = (await repository.ListAsync(owner.Value, cancellationToken)).SingleOrDefault(row => row.Key == key);
+        if (stored is { SetupTokenId: null })
         {
             return new(McpClientConnectionOutcome.KeyTaken);
+        }
+
+        if (!again && await repository.FindRefusalAsync(owner.Value, key, cancellationToken) is not null)
+        {
+            return new(McpClientConnectionOutcome.ConsentNeeded);
+        }
+
+        if (stored is null)
+        {
+            return await AddAsync(key, name, baseUrl, secret.Token, null, secret.ExpiresUtc, secret.Id);
         }
 
         if (AddressOutcome(baseUrl, out var normalized) is { } refused)
@@ -102,8 +109,10 @@ public sealed class McpClientConnectionService(
         var connection = new McpClientConnection
         {
             Id = Guid.NewGuid(), OwnerId = owner.Value, Key = key!, Name = label, BaseUrl = normalized!, TokenProtected = protector.Protect(token!),
-            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, TokenExpiresUtc = tokenExpiresUtc, RemoteTokenId = remoteTokenId, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
+            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, TokenExpiresUtc = tokenExpiresUtc, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
         };
+        connection.Tie(remoteTokenId);
+        await ForgetRefusalAsync(connection.Key);
         McpClientCall[] audits = reachesOutside == false
             ? [Audit(McpClientAuditKind.ConnectionAdded, connection), Audit(McpClientAuditKind.OutwardSwitchedOff, connection)]
             : [Audit(McpClientAuditKind.ConnectionAdded, connection)];
@@ -171,27 +180,40 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.NotFound);
         }
 
-        if (remoteTokenId is not null && connection.RemoteTokenId is null)
+        if (remoteTokenId is not null && connection.SetupTokenId is null)
         {
             return new(McpClientConnectionOutcome.KeyTaken);
         }
 
         var now = Now();
-        SetToken(connection, token!, tokenExpiresUtc, now, remoteTokenId);
         connection.BaseUrl = normalized!;
+        SetToken(connection, token!, tokenExpiresUtc, now, remoteTokenId);
         connection.ServerName = null;
         connection.ServerVersion = null;
-        connection.AcceptedServerName = null;
-        connection.AcceptedServerVersion = null;
         connection.ProtocolVersion = null;
         connection.ScopesSeen = null;
         connection.ReachesOutside = true;
         connection.LastCheckedUtc = null;
         connection.LastStatus = McpClientConnectionStatus.NeverChecked;
         var tools = await repository.ToolsAsync(id, CancellationToken.None);
-        foreach (var tool in tools)
+        if (remoteTokenId is null)
         {
-            Forget(tool);
+            connection.AcceptedServerName = null;
+            connection.AcceptedServerVersion = null;
+            foreach (var tool in tools)
+            {
+                Forget(tool);
+            }
+        }
+        else
+        {
+            // The same app moved: what the owner switched off stays off, the rest asks again and runs only unchanged and under the same server name.
+            foreach (var tool in tools.Where(tool => tool.Policy == McpClientToolPolicy.Allowed))
+            {
+                tool.Policy = McpClientToolPolicy.Confirm;
+            }
+
+            await ForgetRefusalAsync(connection.Key);
         }
 
         repository.AddAudit(Audit(McpClientAuditKind.EndpointChanged, connection));
@@ -220,12 +242,16 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.NotFound);
         }
 
-        if (remoteTokenId is not null && connection.RemoteTokenId is null)
+        if (remoteTokenId is not null && connection.SetupTokenId is null)
         {
             return new(McpClientConnectionOutcome.KeyTaken);
         }
 
         SetToken(connection, token!, tokenExpiresUtc, Now(), remoteTokenId);
+        if (remoteTokenId is not null)
+        {
+            await ForgetRefusalAsync(connection.Key);
+        }
         repository.AddAudit(Audit(McpClientAuditKind.TokenReplaced, connection));
         await repository.SaveAsync();
         return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
@@ -245,7 +271,46 @@ public sealed class McpClientConnectionService(
 
         var audit = Audit(McpClientAuditKind.ConnectionDeleted, connection);
         audit.ConnectionId = null;
-        return await repository.DeleteAsync(owner.Value, id, audit);
+        var ofAnApp = connection.RemoteTokenId is not null || options.Value.McpClient.AppPartners.Any(partner => partner.App == connection.Key);
+        return await repository.DeleteAsync(owner.Value, id, audit, ofAnApp ? Refusal(connection.Key) : null);
+    }
+
+    /// <summary>
+    /// For after a restore, when old rows count again: takes the secret of every connection a setup made and writes the owner's no to every
+    /// partner without a connection of the owner's own, so only a new yes connects again. Name, switches and tool decisions stay.
+    /// </summary>
+    /// <returns>How many connections lost their secret</returns>
+    internal async Task<int> SeparateAllAsync(CancellationToken cancellationToken)
+    {
+        var connections = await repository.ListAsync(owner.Value, cancellationToken);
+        var separated = connections.Where(connection => connection.SetupTokenId is not null).ToList();
+        var apps = options.Value.McpClient.AppPartners.Select(partner => partner.App)
+            .Except(connections.Select(connection => connection.Key), StringComparer.Ordinal)
+            .Concat(separated.Select(connection => connection.Key));
+        foreach (var app in apps)
+        {
+            if (await repository.FindRefusalAsync(owner.Value, app, cancellationToken) is null)
+            {
+                repository.AddRefusal(Refusal(app));
+            }
+        }
+
+        foreach (var connection in separated)
+        {
+            connection.TokenProtected = string.Empty;
+            connection.DisplaySuffix = string.Empty;
+            connection.TokenExpiresUtc = null;
+            connection.PreviousTokenProtected = null;
+            connection.PreviousDisplaySuffix = null;
+            connection.PreviousTokenExpiresUtc = null;
+            connection.LastStatus = McpClientConnectionStatus.TokenUnreadable;
+            connection.UpdatedUtc = Now();
+            connection.EndpointVersion++;
+            repository.AddAudit(Audit(McpClientAuditKind.ConnectionSeparated, connection));
+        }
+
+        await repository.SaveAsync();
+        return separated.Count;
     }
 
     public override string ToString() => nameof(McpClientConnectionService);
@@ -262,7 +327,7 @@ public sealed class McpClientConnectionService(
             connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
             McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, McpClientTokenScopes.Parse(connection.ScopesSeen), connection.LastCheckedUtc,
             connection.LastStatus, counts, connection.ReachesOutside ?? true, connection.EarliestTokenEndUtc,
-            connection.TokenRenewedUtc, connection.TokenRenewalFailedUtc, connection.RemoteTokenId is not null);
+            connection.TokenRenewedUtc, connection.TokenRenewalFailedUtc, connection.SetupTokenId is not null);
     }
 
     internal static void Forget(McpClientTool tool)
@@ -295,7 +360,7 @@ public sealed class McpClientConnectionService(
         connection.DisplaySuffix = McpClientInputRules.DisplaySuffix(token);
         connection.TokenSetUtc = now;
         connection.TokenExpiresUtc = expiresUtc;
-        connection.RemoteTokenId = remoteTokenId;
+        connection.Tie(remoteTokenId);
         connection.TokenRenewedUtc = null;
         connection.TokenRenewalFailedUtc = null;
         connection.PreviousTokenProtected = null;
@@ -304,6 +369,16 @@ public sealed class McpClientConnectionService(
         connection.UpdatedUtc = now;
         connection.EndpointVersion++;
     }
+
+    private async Task ForgetRefusalAsync(string app)
+    {
+        if (await repository.FindRefusalAsync(owner.Value, app, CancellationToken.None) is { } refusal)
+        {
+            repository.RemoveRefusal(refusal);
+        }
+    }
+
+    private McpClientAppRefusal Refusal(string app) => new() { OwnerId = owner.Value, App = app, OccurredUtc = Now() };
 
     private bool IsExpiryValid(DateTime? expiresUtc) => expiresUtc is not { } expires || (expires.Kind == DateTimeKind.Utc && expires > Now());
 
