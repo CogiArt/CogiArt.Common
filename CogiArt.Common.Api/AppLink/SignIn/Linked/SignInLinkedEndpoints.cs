@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Core.Tokens;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.Source;
@@ -119,13 +120,36 @@ public static class SignInLinkedEndpoints
     }
 
     private static async Task<IResult> SourceNameAsync(
-        HttpContext context, SignInLinkReader links, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json,
-        CancellationToken cancellationToken)
+        HttpContext context, SignInLinkReader links, AppLinkThisMachineDialer dialer, IOptions<CogiArtCommonOptions> options,
+        IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         var source = await links.ReadAsync(cancellationToken);
-        var name = links.Open(source) is null ? null : source!.SourceName;
+        var name = links.Open(source) is { } link && await IsOfferedAsync(link, dialer, options.Value, cancellationToken)
+            ? source!.SourceName
+            : null;
         return Results.Json(new SignInSourceName(name, options.Value.AppLink.ReturnOriginFor(options.Value.Hosting)), json.Value.SerializerOptions);
+    }
+
+    // The sign-in dials this computer only, so it is offered for a source that can be there: one root attested, or in the local mode one
+    // whose name leads nowhere else.
+    private static async Task<bool> IsOfferedAsync(
+        SignInActiveLink link, AppLinkThisMachineDialer dialer, CogiArtCommonOptions options, CancellationToken cancellationToken)
+    {
+        if (link.SameServer || options.Hosting.IsServer)
+        {
+            return link.SameServer;
+        }
+
+        try
+        {
+            await dialer.AddressesAsync(new Uri(link.Address).IdnHost, cancellationToken);
+            return true;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
     }
 
     private static async Task<IResult> FinishAsync(

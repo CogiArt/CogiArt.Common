@@ -407,6 +407,18 @@ public sealed class SignInLinkedTests
         }
     }
 
+    [TestCase("127.0.0.1", true)]
+    [TestCase("192.0.2.7", false)]
+    public async Task In_the_local_mode_the_sign_in_is_offered_only_for_a_source_on_this_computer(string resolved, bool offered)
+    {
+        _names.Address = IPAddress.Parse(resolved);
+        using var client = _linked.App.GetTestClient();
+
+        var answer = await client.GetStringAsync(SignInRoutes.SourceName);
+
+        answer.Contains(AppLinkSourceHost.SourceName, StringComparison.Ordinal).ShouldBe(offered);
+    }
+
     [Test]
     public async Task The_way_back_needs_no_house_changes_nothing_unconfirmed_and_leaves_no_owner_and_no_link()
     {
