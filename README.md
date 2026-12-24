@@ -2388,6 +2388,10 @@ the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines bel
   stores the connection and sets the listed tools to "ask", but only when the server gives the partner's name. Every other tool stays off.
 - `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
+- `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
+  differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask". This is for a
+  person: the text of a tool is the other app's text, so an installer must not accept it without showing it and asking. Open: whether two
+  apps of the same installation may be an exception.
 - Pairing again changes the secret and keeps name, switches and tool decisions. At a new address "allowed" becomes "ask", a tool the owner
   switched off and a changed tool stay off, and "can pass things on" is on again.
 - A connection the owner made, or whose token or address the owner changed, is left alone.

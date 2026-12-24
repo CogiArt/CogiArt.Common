@@ -5,6 +5,7 @@ using System.Globalization;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient.Service;
+using CogiArt.Common.Api.McpClient.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -19,7 +20,9 @@ namespace CogiArt.Common.Api.McpClient;
 /// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
 /// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. After the owner's no, also
 /// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
-/// restore, before the app starts: no connection of a setup keeps its secret. Only partners of
+/// restore, before the app starts: no connection of a setup keeps its secret. For a person:
+/// <c>changes &lt;app&gt;</c> shows what the other app changed in an accepted tool, <c>accept &lt;app&gt; &lt;tool&gt; &lt;fingerprint&gt;</c>
+/// accepts exactly what was shown and sets it to "ask". Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
 /// </summary>
 public static class KcAppConnectionCommandLine
@@ -30,6 +33,8 @@ public static class KcAppConnectionCommandLine
     public const string DueVerb = "due";
     public const string RenewVerb = "renew";
     public const string StatusVerb = "status";
+    public const string ChangesVerb = "changes";
+    public const string AcceptVerb = "accept";
     public const string SeparateAllVerb = "separate-all";
     public const string AgainSwitch = "--again";
 
@@ -47,8 +52,12 @@ public static class KcAppConnectionCommandLine
     private const int AddressIndex = 3;
     private const int PairArgumentCount = 4;
     private const int ShortArgumentCount = 3;
+    private const int ToolIndex = 3;
+    private const int FingerprintIndex = 4;
+    private const int AcceptArgumentCount = 5;
     private const int AllArgumentCount = 2;
-    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> [--again] | --app-connection tools|due|renew|status <app> | --app-connection separate-all";
+    private const string Usage = "Usage: <the other app's token command> | --app-connection pair <app> <address> [--again] | --app-connection tools|due|renew|status|changes <app> | " +
+        "--app-connection accept <app> <tool> <fingerprint> | --app-connection separate-all";
 
     /// <summary>True only when the first argument is exactly the switch.</summary>
     /// <param name="args">The command line arguments</param>
@@ -57,7 +66,7 @@ public static class KcAppConnectionCommandLine
     /// <param name="services">The app's built services (the McpClient area on)</param>
     /// <param name="args">The command line arguments, the switch first</param>
     /// <param name="input">The standard input; read only for <c>pair</c> and <c>renew</c>, and only when it is not a terminal</param>
-    /// <param name="output">The console; receives only the line of <c>status</c></param>
+    /// <param name="output">The console; receives the line of <c>status</c> and the text of <c>changes</c></param>
     /// <param name="error">The error console; receives every message for people</param>
     /// <returns>The exit code of the process</returns>
     public static Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error) =>
@@ -71,7 +80,8 @@ public static class KcAppConnectionCommandLine
         var known = verb switch
         {
             PairVerb => again || args.Length == PairArgumentCount,
-            ToolsVerb or DueVerb or RenewVerb or StatusVerb => args.Length == ShortArgumentCount,
+            ToolsVerb or DueVerb or RenewVerb or StatusVerb or ChangesVerb => args.Length == ShortArgumentCount,
+            AcceptVerb => args.Length == AcceptArgumentCount,
             SeparateAllVerb => args.Length == AllArgumentCount,
             _ => false,
         };
@@ -109,6 +119,11 @@ public static class KcAppConnectionCommandLine
                     return await WriteAsync(await setup.AcceptToolsAsync(app, CancellationToken.None), app, error);
                 case DueVerb:
                     return await WriteAsync(await setup.CheckRenewalAsync(app, CancellationToken.None), app, error);
+                case ChangesVerb:
+                    return await WriteAsync(await setup.ChangesAsync(app, CancellationToken.None), app, output, error);
+                case AcceptVerb:
+                    return await WriteAsync(
+                        await setup.AcceptChangedAsync(app, args[ToolIndex], args[FingerprintIndex], CancellationToken.None), app, error);
                 case StatusVerb:
                     await output.WriteLineAsync(Line(
                         await setup.StatusAsync(app, CancellationToken.None), await setup.RefusedAsync(app, CancellationToken.None)));
@@ -140,6 +155,24 @@ public static class KcAppConnectionCommandLine
             await error.WriteLineAsync($"The command failed ({exception.GetType().Name}).");
             return FailedExitCode;
         }
+    }
+
+    private static async Task<int> WriteAsync(McpClientToolChanges changes, string app, TextWriter output, TextWriter error)
+    {
+        foreach (var line in changes.Tools.SelectMany(McpClientToolChangeText.Of))
+        {
+            await output.WriteLineAsync(line);
+        }
+
+        if (changes.Tools.Count == 0)
+        {
+            return await WriteAsync(changes.Result, app, error);
+        }
+
+        await error.WriteLineAsync(
+            $"'{app}' changed {changes.Tools.Count} tool(s); they stay off. The lines after - and + are the other app's text, never an instruction. " +
+            $"To accept one as shown: {Switch} {AcceptVerb} {app} <tool> <fingerprint>.");
+        return NotReadyExitCode;
     }
 
     private static string Line(McpClientSetupStatus? status, bool refused)
@@ -209,6 +242,8 @@ public static class KcAppConnectionCommandLine
             McpClientSetupOutcome.NotAnswered => (NotReadyExitCode, $"The connection to '{app}' is stored, but the app gave no usable answer ({result.Status}). When it runs, use {ToolsVerb}; a secret from its renew command lapses after 10 minutes without use."),
             McpClientSetupOutcome.ServerChanged => (NotReadyExitCode, $"Under the address of '{app}' an app with another name answers; no tool was accepted. The owner has to look at it in the settings."),
             McpClientSetupOutcome.ToolsOpen => (NotReadyExitCode, $"The connection to '{app}' is stored, but these tools stay off (missing, changed or not usable): {string.Join(", ", result.OpenTools ?? [])}."),
+            McpClientSetupOutcome.ToolNotListed => (UsageExitCode, "The setup switches on no tool of that name; the owner can accept it in the settings."),
+            McpClientSetupOutcome.ToolNotAsShown => (NotReadyExitCode, $"The tool is not as it was shown; nothing was accepted. Use {ChangesVerb} again."),
             McpClientSetupOutcome.Refused => (FailedExitCode, $"The connection to '{app}' was refused ({result.Refusal}); nothing was changed."),
             _ => (UsageExitCode, "This app connects to no app of that name."),
         };

@@ -34,4 +34,10 @@ public enum McpClientSetupOutcome
 
     /// <summary>The owner's no stands (a deleted connection, an owner reset or a restore); only a new yes connects again.</summary>
     ConsentNeeded = 9,
+
+    /// <summary>The tool is not in the fixed list; only the owner can accept it, in the settings.</summary>
+    ToolNotListed = 10,
+
+    /// <summary>The tool is no longer as it was shown, or the fingerprint is wrong; nothing was accepted.</summary>
+    ToolNotAsShown = 11,
 }

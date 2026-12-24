@@ -28,7 +28,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `tokenRenewedUtc`, `tokenRenewalFailedUtc` and `madeBySetup`; `McpClientConnection` (UI) has these and `tokenExpiresUtc` as required
   fields, so typed test data of an app needs them. `InvalidTokenExpiry` is answered under the field `TokenExpiresUtc`.
 - **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the other app's server name and the
-  fixed tool list and `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status|separate-all`), the receiving end of
+  fixed tool list and `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status|changes|accept|separate-all`), the receiving end of
   `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
   else the start stops. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
   deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,

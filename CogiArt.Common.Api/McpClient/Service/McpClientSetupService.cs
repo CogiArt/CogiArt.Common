@@ -166,6 +166,65 @@ public sealed class McpClientSetupService(
                 connection.TokenRenewalFailedUtc, connection.KeptTokenProtected is not null, connection.LastStatus)
             : null;
 
+    /// <summary>
+    /// Asks the other app for its tools and returns those of the fixed list it changed since they were accepted. They stay off until a
+    /// person accepts them (<see cref="AcceptChangedAsync"/>): their text is the other app's.
+    /// </summary>
+    /// <param name="app">The partner's key</param>
+    /// <param name="cancellationToken">Ends the question to the other app early</param>
+    public async Task<McpClientToolChanges> ChangesAsync(string app, CancellationToken cancellationToken)
+    {
+        var (partner, connection, problem) = await OpenAsync(app, cancellationToken);
+        if (problem is not null)
+        {
+            return new(problem, []);
+        }
+
+        var answer = await tools.RefreshAsync(connection!.Id, cancellationToken);
+        if (answer is not { Status: McpClientConnectionStatus.Ok, Tools: { } listed })
+        {
+            return new(new(McpClientSetupOutcome.NotAnswered, Status: answer?.Status), []);
+        }
+
+        if (!IsPartnerServer(partner!, connection))
+        {
+            return new(new(McpClientSetupOutcome.ServerChanged), []);
+        }
+
+        var changed = listed.Where(tool => tool.State == McpClientToolState.Changed && partner!.Tools.Contains(tool.Name, StringComparer.Ordinal)).ToList();
+        return new(new(changed.Count == 0 ? McpClientSetupOutcome.Ready : McpClientSetupOutcome.ToolsOpen), changed);
+    }
+
+    /// <summary>Accepts a changed tool of the fixed list exactly as it was shown and sets it to "ask", never to "allowed".</summary>
+    /// <param name="app">The partner's key</param>
+    /// <param name="tool">The tool's exact name</param>
+    /// <param name="fingerprint">The fingerprint shown with the change</param>
+    /// <param name="cancellationToken">Ends the read early</param>
+    public async Task<McpClientSetupResult> AcceptChangedAsync(string app, string tool, string fingerprint, CancellationToken cancellationToken)
+    {
+        var (partner, connection, problem) = await OpenAsync(app, cancellationToken);
+        if (problem is not null)
+        {
+            return problem;
+        }
+
+        if (!partner!.Tools.Contains(tool, StringComparer.Ordinal))
+        {
+            return new(McpClientSetupOutcome.ToolNotListed);
+        }
+
+        if (!IsPartnerServer(partner, connection!))
+        {
+            return new(McpClientSetupOutcome.ServerChanged);
+        }
+
+        var known = (await tools.ToolsAsync(connection!.Id, cancellationToken))?.SingleOrDefault(row => string.Equals(row.Name, tool, StringComparison.Ordinal));
+        return known?.State == McpClientToolState.Changed
+            && await tools.SetPolicyAsync(known.Id, McpClientToolPolicy.Confirm, fingerprint) == McpClientPolicyOutcome.Saved
+                ? new(McpClientSetupOutcome.Ready)
+                : new(McpClientSetupOutcome.ToolNotAsShown);
+    }
+
     public override string ToString() => nameof(McpClientSetupService);
 
     private async Task<McpClientSetupResult> AcceptAsync(KcMcpClientAppPartner partner, bool onlyFirst, CancellationToken cancellationToken)
@@ -215,6 +274,26 @@ public sealed class McpClientSetupService(
         }
 
         return open.Count == 0 ? new(McpClientSetupOutcome.Ready) : new(McpClientSetupOutcome.ToolsOpen, OpenTools: open);
+    }
+
+    private static bool IsPartnerServer(KcMcpClientAppPartner partner, McpClientConnection connection) =>
+        string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal) && !McpClientToolStates.ServerChanged(connection);
+
+    private async Task<(KcMcpClientAppPartner? Partner, McpClientConnection? Connection, McpClientSetupResult? Problem)> OpenAsync(
+        string app, CancellationToken cancellationToken)
+    {
+        if (Partner(app) is not { } partner)
+        {
+            return (null, null, new(McpClientSetupOutcome.UnknownApp));
+        }
+
+        return await FindAsync(app, cancellationToken) switch
+        {
+            null => (partner, null, new(McpClientSetupOutcome.NotPaired)),
+            { SetupTokenId: null } => (partner, null, new(McpClientSetupOutcome.OwnersOwn)),
+            { Enabled: false } => (partner, null, new(McpClientSetupOutcome.SwitchedOff)),
+            { } connection => (partner, connection, null),
+        };
     }
 
     private async Task<McpClientConnection?> FindAsync(string app, CancellationToken cancellationToken)

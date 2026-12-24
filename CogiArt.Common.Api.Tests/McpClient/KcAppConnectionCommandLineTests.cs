@@ -65,6 +65,8 @@ public class KcAppConnectionCommandLineTests
     [TestCase("--app-connection renew stranger")]
     [TestCase("--app-connection status stranger")]
     [TestCase("--app-connection renew peer more")]
+    [TestCase("--app-connection accept peer peer_list_items")]
+    [TestCase("--app-connection changes stranger")]
     public async Task An_unknown_word_or_app_changes_nothing(string line)
     {
         (await RunAsync(Line(First), line.Split(' '))).ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
@@ -561,6 +563,103 @@ public class KcAppConnectionCommandLineTests
         await Connections.ReplaceTokenAsync((await RowsAsync()).Single().Id, First);
         await RunAsync("", "--app-connection", "status", App);
         _output.ShouldStartWith("state=own id=- ");
+    }
+
+    [Test]
+    public async Task A_changed_tool_is_shown_and_accepted_only_with_the_fingerprint_shown_and_asks()
+    {
+        await PairAsync(First);
+        (await RunAsync("", "--app-connection", "changes", App)).ShouldBe(0, _error);
+        _output.ShouldBeEmpty();
+        _peer.Tools = [Changed("Lists\r- +forged\u202E line."), McpPeerHost.WriteTool()];
+
+        (await RunAsync("", "--app-connection", "changes", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+
+        var fingerprint = (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint;
+        var lines = _output.ReplaceLineEndings("\n").TrimEnd().Split('\n');
+        lines.ShouldContain("tool " + McpPeerHost.ReadToolName);
+        lines.ShouldContain("fingerprint " + fingerprint);
+        lines.ShouldContain("- Lists.");
+        lines.ShouldContain("+ Lists");
+        lines.ShouldContain("+ - +forged line.");
+        lines.ShouldContain(line => line.StartsWith('+') && line.Contains("\"limit\""));
+        lines.ShouldNotContain(line => line.Contains("\"filter\""));
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, new string('0', 64)))
+            .ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+        McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
+
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, fingerprint)).ShouldBe(0, _error);
+
+        var tool = (await ToolsAsync())[McpPeerHost.ReadToolName];
+        McpClientToolStates.Of(tool).ShouldBe(McpClientToolState.Accepted);
+        tool.Policy.ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task A_tool_that_was_allowed_asks_again_after_its_change_was_accepted()
+    {
+        await PairAsync(First);
+        var before = (await ToolsAsync())[McpPeerHost.ReadToolName];
+        await ToolService.SetPolicyAsync(before.Id, McpClientToolPolicy.Allowed, before.SeenFingerprint);
+        _peer.Tools = [Changed("Lists more.")];
+        await RunAsync("", "--app-connection", "changes", App);
+
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint))
+            .ShouldBe(0, _error);
+
+        (await ToolsAsync())[McpPeerHost.ReadToolName].Policy.ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task A_tool_changed_again_after_it_was_shown_is_not_accepted_with_the_old_fingerprint()
+    {
+        await PairAsync(First);
+        _peer.Tools = [Changed("Second text.")];
+        await RunAsync("", "--app-connection", "changes", App);
+        var shown = (await ToolsAsync())[McpPeerHost.ReadToolName].SeenFingerprint;
+        _peer.Tools = [Changed("Third text.")];
+        await RunAsync("", "--app-connection", "tools", App);
+
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.ReadToolName, shown)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
+
+        McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.ReadToolName]).ShouldBe(McpClientToolState.Changed);
+    }
+
+    [Test]
+    public async Task A_tool_outside_the_list_is_neither_shown_nor_accepted()
+    {
+        await PairAsync(First);
+        var write = (await ToolsAsync())[McpPeerHost.WriteToolName];
+        await ToolService.SetPolicyAsync(write.Id, McpClientToolPolicy.Confirm, write.SeenFingerprint);
+        var changed = McpPeerHost.WriteTool();
+        changed.Description = "Creates more.";
+        _peer.Tools = [McpPeerHost.ReadTool("Lists."), changed];
+
+        (await RunAsync("", "--app-connection", "changes", App)).ShouldBe(0);
+        _output.ShouldBeEmpty();
+        (await RunAsync("", "--app-connection", "accept", App, McpPeerHost.WriteToolName, (await ToolsAsync())[McpPeerHost.WriteToolName].SeenFingerprint))
+            .ShouldBe(KcAppConnectionCommandLine.UsageExitCode);
+
+        McpClientToolStates.Of((await ToolsAsync())[McpPeerHost.WriteToolName]).ShouldBe(McpClientToolState.Changed);
+    }
+
+    [Test]
+    public async Task A_change_nobody_can_see_is_named()
+    {
+        await PairAsync(First);
+        _peer.Tools = [McpPeerHost.ReadTool("Lists\u200B."), McpPeerHost.WriteTool()];
+
+        await RunAsync("", "--app-connection", "changes", App);
+
+        _output.ShouldContain("no visible difference");
+    }
+
+    private static ModelContextProtocol.Protocol.Tool Changed(string description)
+    {
+        var tool = McpPeerHost.ReadTool(description);
+        tool.InputSchema = System.Text.Json.JsonDocument.Parse(
+            "{\"type\":\"object\",\"properties\":{\"filter\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"}}}").RootElement;
+        return tool;
     }
 
     [Test]
