@@ -622,6 +622,29 @@ kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
 env_drop kcbeta House__SignIn
 sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
 
+# Checked to the end of the run, so one run shows every case that does not hold.
+gaps=""
+gap() { echo "DOES NOT HOLD: $*" >&2; gaps+="$*; "; }
+healthy_alpha() { for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || return 0; sleep 1; done; return 1; }
+# interrupt_at <verb> <command...>: the command of kcalpha with that verb hangs; then Ctrl-C reaches the script and its children.
+interrupt_at() {
+  rm -f /var/lib/kcalpha/hanging
+  env_line kcalpha "Test__Hang=$1"
+  set -m
+  KC_COMMAND_SECONDS=40 "${@:2}" > "$out/interrupt.log" 2>&1 &
+  local job=$!
+  set +m
+  for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
+  [[ -s /var/lib/kcalpha/hanging ]] || { cat "$out/interrupt.log" >&2; fail "$1 was not reached"; }
+  env_drop kcalpha Test__Hang
+  kill -INT -- "-$job"
+  wait "$job" || true
+  ! systemctl is-active --quiet "$(cat /var/lib/kcalpha/hanging)" \
+    && [[ "$(systemctl show -p ActiveState --value "$(cat /var/lib/kcalpha/hanging)")" != activating ]] \
+    || gap "the command $1 goes on after its script was interrupted"
+  systemctl stop "$(cat /var/lib/kcalpha/hanging)" 2>/dev/null || true
+}
+
 step "the move of a sign-in: --check says ready and changes nothing"
 [[ ! -e /usr/local/sbin/kcalpha-move-sign-in && -x /usr/local/sbin/kcbeta-move-sign-in ]] || fail "the command is not where it belongs"
 pair > "$out/move-pair.log" 2>&1 || { cat "$out/move-pair.log" >&2; fail "pairing before the move"; }
@@ -660,6 +683,10 @@ grep -q '^Ready: ' "$out/move.log" || fail "the dry run does not say ready"
 ! grep -q '^change: ' "$out/move.log" || fail "the dry run changed something"
 expect "$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)" "$before" "backups and services after the dry run"
 not_begun "after the dry run"
+
+step "an interrupted move leaves no command of the house running"
+interrupt_at owner-import-check kcbeta-move-sign-in
+not_begun "after an interrupted move"
 
 step "the move refuses before it begins"
 for side in kcbeta kcalpha; do
@@ -975,6 +1002,81 @@ journalctl --no-pager > "$out/move-journal.log"
 start_afresh
 sql kcbeta "DELETE FROM house_link; DELETE FROM app_owner"
 sql kcalpha "DELETE FROM app_link"
+
+step "an interrupted install and an interrupted way back leave no command running"
+installed="$(readlink -f /opt/kcalpha/current)"
+release kcalpha interrupted "$v2"
+echo " issued" > /etc/kcalpha/not-ended
+interrupt_at revoke-all kcalpha-install-release "$out/kcalpha-interrupted.tar.gz" "$(cat "$out/kcalpha-interrupted.sum")"
+expect "$(readlink -f /opt/kcalpha/current)" "$installed" "the release after an interrupted install"
+healthy_alpha || { cat "$out/interrupt.log" >&2; fail "the app after an interrupted install"; }
+rm -f /etc/kcalpha/not-ended
+env_line kcalpha House__SignIn=true
+interrupt_at way-back kcalpha-way-back --confirm
+! systemctl is-active --quiet kcalpha.service || gap "the service runs after an interrupted way back"
+env_drop kcalpha House__SignIn
+systemctl start kcalpha
+healthy_alpha || fail "the app after an interrupted way back"
+
+step "a database rename whose answer is lost: what is there decides"
+psql_tool="$(command -v psql)"
+real_psql="$(find /usr/lib/postgresql -name psql -type f | sort -V | tail -1)"
+lose_answer() { # [also every later question about the databases]
+  rm -f /tmp/kc-lost
+  mv "$psql_tool" "$out/psql.link"
+  printf '#!/bin/sh\ncase "$*" in *pg_database*) [ ! -e /tmp/kc-lost ] || exit 1 ;; esac\n%s "$@"; status=$?\ncase "$*" in *"RENAME TO"*) %s exit 1 ;; esac\nexit $status\n' \
+    "$real_psql" "${1:+: > /tmp/kc-lost;}" > "$psql_tool"
+  chmod 0755 "$psql_tool"
+}
+answers_again() { mv -f "$out/psql.link" "$psql_tool"; rm -f /tmp/kc-lost; }
+kcalpha-backup nightly > "$out/lost-backup.log" 2>&1 || fail "the backup before the lost answers"
+latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+lose_answer
+restore_alpha || gap "a restore with a committed rename and a lost answer fails"
+answers_again
+[[ ! -e /etc/kcalpha/restore-unfinished ]] || finish_alpha || { cat "$out/finish.log" >&2; fail "the finish after a lost answer"; }
+healthy_alpha || fail "the app after a lost answer"
+sleep 1
+lose_answer unclear
+! restore_alpha || fail "a restore without any answer about the databases was reported as done"
+answers_again
+[[ -e /etc/kcalpha/restore-unfinished ]] || gap "no mark when the databases cannot be asked"
+! systemctl is-active --quiet kcalpha.service || gap "the service runs when the databases cannot be asked"
+finish_alpha || { cat "$out/finish.log" >&2; fail "the finish after unclear databases"; }
+healthy_alpha || fail "the app after unclear databases"
+installed="$(readlink -f /opt/kcalpha/current)"
+release kcalpha lost "$v2" BROKEN
+lose_answer
+ship kcalpha lost > "$out/lost.log" 2>&1 && fail "a broken release was installed"
+answers_again
+expect "$(readlink -f /opt/kcalpha/current)" "$installed" "the release after a broken one"
+grep -q 'with the database as before the install' "$out/lost.log" || gap "a broken release with a lost answer is not undone"
+systemctl start kcalpha
+healthy_alpha || fail "the app after a broken release with a lost answer"
+rm -rf /var/backups/kc/kcalpha/.rollback-*
+
+step "a unit file changed without a reload is read again before a restore relies on it"
+unit=/etc/systemd/system/kcalpha.service
+cp -p "$unit" "$out/unit.aside"
+sed -i '/^ConditionPathExists=/d' "$unit"
+systemctl daemon-reload
+cp -p "$out/unit.aside" "$unit"
+touch "$unit"
+expect "$(systemctl show -p NeedDaemonReload --value kcalpha.service)" yes "systemd sees the changed file"
+# As loaded, the unit starts beside the mark.
+echo " issued" > /etc/kcalpha/restore-unfinished
+systemctl restart kcalpha
+systemctl is-active --quiet kcalpha.service || fail "the loaded unit already knew the mark: the case proves nothing"
+rm -f /etc/kcalpha/restore-unfinished
+sleep 1
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with a unit that was not reloaded"; }
+expect "$(systemctl show -p NeedDaemonReload --value kcalpha.service)" no "the unit after the restore"
+healthy_alpha || fail "the app after that restore"
+
+step "no backup counts while a restore is unfinished"
+echo " issued" > /etc/kcalpha/restore-unfinished
+! kcalpha-backup nightly > "$out/marked-backup.log" 2>&1 || gap "a backup succeeds while a restore is unfinished"
+rm -f /etc/kcalpha/restore-unfinished
 
 step "a release that cannot open the key ring is not switched to"
 running="$(readlink -f /opt/kcalpha/current)"
@@ -1579,10 +1681,12 @@ ship kcalpha v10 2>&1 | tee "$out/stopped.log" || true
 rm "$restore_tool"
 mv "$out/pg_restore.link" "$restore_tool"
 grep -q 'was not restored' "$out/stopped.log" || fail "the message does not say that the database was not restored"
+[[ -e /etc/kcalpha/restore-unfinished ]] || gap "no mark keeps the app closed after a database that was not restored"
 ! systemctl is-active --quiet kcalpha.service || fail "the service runs on a database that was not restored"
 [[ ! -e /opt/kcalpha/releases/kcalpha-v10 ]] || fail "the broken release stayed"
 ls /var/backups/kc/kcalpha/.rollback-*/dump >/dev/null || fail "the dump as before is gone"
 expect "$(leftovers)" 0 "database left by the failed way back"
 
+[[ -z "$gaps" ]] || fail "$gaps"
 echo
 echo "All checks passed."

@@ -72,6 +72,7 @@ if ((rollback)); then
   [[ -n "$previous" && -n "$target" && -d "$target" && "$target" != "$previous" ]] || die "No release to roll back to."
   require_fit_for_move "$target"
   change "switch to $(basename "$target") (the database stays as it is)" || exit 0
+  stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was switched."
   trap '' HUP INT TERM PIPE
   # An older release would take the session of an emergency link for a normal one. The release that runs now ends links and sessions,
   # with its service stopped so that none is opened meanwhile. 8: its database has no table for them yet; 9: the app has no sign-in at
@@ -126,8 +127,18 @@ closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)" repeat_before="$(cat "
 pending_before="$(cat "$PENDING_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
+# Keeps the service closed, also after a reboot, when database and release may not fit together.
+stay_closed() { mark "$CLOSED_MARK" "$closed_before mixed" || say "The mark $CLOSED_MARK could not be written."; }
 go_back() {
   say "The new release does not work: going back."
+  # No command of the release that goes may still work on the database that comes back.
+  if ! stop_commands "$APP"; then
+    keep_work=1
+    stay_closed
+    systemctl stop "$UNIT"
+    say "A command of $APP could not be stopped: nothing was switched back, $UNIT stays stopped; the dump as before stays in $work."
+    return
+  fi
   systemctl stop "$UNIT"
   if [[ -z "$previous" ]]; then
     rm -f "$CURRENT"
@@ -135,6 +146,7 @@ go_back() {
     say "There is no previous release; the service is stopped."
   elif ! switch_release "$previous"; then
     keep_work=1
+    stay_closed
     say "The release could not be switched back: $UNIT stays stopped; the dump as before stays in $work."
   else
     rm -rf -- "$target"
@@ -156,7 +168,8 @@ go_back() {
     else
       [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
       keep_work=1
-      say "The database was not restored: $UNIT stays stopped; the dump as before stays in $work."
+      stay_closed
+      say "The database was not restored: $UNIT stays stopped, also after a reboot; the dump as before stays in $work. When database and release fit together: $APP-restore --finish --files-checked"
     fi
   fi
 }
@@ -215,6 +228,8 @@ if [[ -n "$previous" ]]; then
   bash "$here/backup.sh" "$config" pre-deploy --keep-plain "$work"
 fi
 
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was switched."
+current_unit || die "systemd could not reload $UNIT; nothing was switched."
 switched=1
 switch_release "$target"
 settle_restore || die "$name could not end the access to and from other apps that a restore brought back."

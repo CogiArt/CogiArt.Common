@@ -188,8 +188,7 @@ def signs_in_at_house():
 def way_back_command(arguments):
     print("house-setting=" + ("on" if signs_in_at_house() else "off"))
     if arguments == ["--confirm"]:
-        if os.environ.get("Test__Fail") == "way-back":
-            sys.exit(1)
+        misbehave("way-back")
         query("DELETE FROM app_owner; DELETE FROM house_link;")
         open(f"/var/lib/{NAME}/way-back-ran", "w").close()
         # Ends after the row is gone and before the script turns the setting off.
