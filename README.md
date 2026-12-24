@@ -1228,6 +1228,36 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   **Retention:** a background service deletes tokens whose revocation or expiry lies more than `TokenRetentionDays` (30) back, at
   the start and every 6 hours (a failing run logs its exception type and tries again; it never stops the host); until then they
   stay in the list as revoked/expired. `IMcpTokenRepository` gained `DeleteEndedBeforeAsync`.
+- **Tokens issued for another app:** such a row carries the app in `issued_for` (at most one row per app, unique index) and is never
+  cleaned up, so a revocation stays on record. `McpAppTokenService.RenewAsync(id, issuedFor, scope, ct)` renews its **secret** in the
+  same row for another 90 days: id, owner and scope stay, running jobs go on. The current secret works until the renewed one signs in for the
+  first time; then only the renewed one does. One nobody uses lapses after 10 minutes, and another renewal replaces only the waiting one.
+  It answers null, and changes nothing, unless the row is active, issued for exactly this app and has exactly this scope; a token the
+  owner created is never renewed. A revocation ends both secrets. The 365 days of `TokenLifetimeDays` are a limit per secret, not per
+  row. The list carries `IssuedFor` and `RenewedUtc`. There is no route for it.
+  **Command for a setup:** the app names its partners in `o.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", "masked")]`
+  (key, label, the one scope; a scope of `ConfirmScopes` stops the start) and calls, after `builder.Build()`,
+  `if (KcAppTokenCommandLine.IsRequested(args)) return await KcAppTokenCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);`.
+  `--app-token issue <app>` issues (90 days), `renew <app>` makes a new secret, `deny <app>` writes the owner's lasting no (or revokes),
+  `status <app>` prints one line `state=… id=… suffix=… expires=… used=… renewed=…` (or `state=none`), never a secret or a hash. A secret is written **only into a pipe** (Windows and Linux; a
+  terminal, a file and a socket are refused, on Windows also the terminal pipes of msys and cygwin) as one line `cogiart-app-token:{…}`;
+  messages for people go to the error stream. **The command cannot tell who reads the pipe:** cron, a container without a terminal, a build
+  server and `tee` capture the output through a pipe too, and the secret would land in their log. So never run `issue` or `renew` alone;
+  always join it with the other app's command in one line, on a server `<a>-owner --app-token issue b | <b>-owner --app-connection pair a <address>`.
+  In a pipe the shell reports only the last exit code: use `set -o pipefail` or `PIPESTATUS` and look at both.
+  After a no or a revocation only `issue <app> --again` issues, with a new id; set it only after a new yes of the user. After a new yes
+  the partner no longer sees what it made before. An expired token with the same scope is filled anew in its row and keeps its id, and so
+  is an active one whose secret nobody used yet: when the pipe broke, just run `issue` again. `systemd-run --pipe` hands the pipe of the shell on, so the line above works with it; the
+  output of a service without `--pipe` is a socket and refused. The owner reset keeps these rows, revoked.
+  **A smaller scope** of a partner in the program does not change a token that is out: it keeps its scope until it ends and is no longer
+  renewed. To make it count at once, run `deny <app>` and, after a new yes, `issue <app> --again`.
+  **After a restore** old rows count again: run `--app-token revoke-all` before the app starts. It revokes every token issued for another app
+  and writes a no for every partner without one, so each needs a new yes. `deny` and `revoke-all` also work while the area is off, as long
+  as the app's model has the tables. A database from before these columns has nothing to revoke (exit code 0).
+  Each step (issued, renewal offered, denied, revoked with all) is a row in `mcp_app_token_event` with time, app and token id.
+  **Server mode:** with `AppPartners` the start needs `o.Mcp.ServerAccess = McpServerAccess.ThisMachine`.
+  **After an update** use the commands only when the new version has started once, because its start applies the migration.
+  Exit codes: 0 done, 1 failed, 2 wrong use or unknown app, 3 a new yes is needed, 4 already active (use `renew`), 5 nothing to renew.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
   `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddCogiArtCommon` (scoped; asked at every sign-in and by
@@ -1345,7 +1375,9 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   then cancels its running jobs**; a job must call `context.IsTokenActiveAsync(ct)` right before it persists anything. Before its
   work starts a job reads its token and owner once more (after it is registered), so a revocation between sign-in and start never
   lets the work run. It reads both again when the work ended: without an active token the job is cancelled and its result dropped, also when
-  a command in another process wrote the revocation. A failing job logs only its exception type. A restart drops every job.
+  a command in another process wrote the revocation. `Cancelled` and `Failed` do **not** mean that nothing happened: the work may have
+  run to its end, and what it stored stays (a dropped result leaves a log line without content). Common does not check a finished job
+  again when its result is fetched later; that is the app's duty. A failing job logs only its exception type. A restart drops every job.
 - **Scale-out:** the brake, the call limiter and the job registry live **in each process**. With several instances every limit
   multiplies by the number of instances, a client's failures are counted per instance, and a revocation cancels only the jobs of
   the instance that handled it (jobs elsewhere stop at their next `IsTokenActiveAsync`; the sign-in itself is refused everywhere at
@@ -2343,8 +2375,56 @@ show only its last four characters (a token has 16–4096 visible ASCII characte
 the route inputs that carry it print only their type name). A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
 accepted server; a new token alone keeps them. Whoever stores a token may say when it
 expires (`tokenExpiresUtc`, column `token_expires_utc`, nullable: the app adds a migration); a token stored without it has no known
-end. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
-sent; enter the token again). The owner reset deletes every connection; the audit stays.
+end. **Renewal of a connection a setup made:** the column `remote_token_id` holds the id the other app gave the token;
+`McpClientTokenRenewalService.RenewAsync(connectionId, secret, ct)` changes only the secret, its end and `token_renewed_utc`, and only when the id
+matches and the connection is on. `TokenSetUtc` stays, so waiting calls and running jobs go on. The old secret is kept beside the renewed
+one until the other app was asked: it took the renewed one, or refused it and still takes the old one, which is then used again; when it
+takes neither, the renewal is closed as failed and a new secret is due. When it cannot be asked both stay, the list shows the earlier end, and
+`SettleAsync` decides later. A call whose sign-in got a 401 before the call itself went out settles it first and is then tried once with the
+secret that holds (never after a timeout, a cancellation, a 403 or any answer to the call). A token or address the owner enters clears the id,
+and the connection is then never renewed. The id counts only while token and address are the ones the setup stored
+(`setup_token_set_utc`, `setup_base_url`), so a change made by an older version of the app ends the tie as well.
+
+**Connecting to another app at setup:** declare it in `options.McpClient.AppPartners` (`new KcMcpClientAppPartner("other", "Other app",
+"other-app", ["other_list"])`: key, name in the list, the `Mcp.ServerName` of the other app, the tools) and check
+`KcAppConnectionCommandLine.IsRequested(args)` right after `builder.Build()`. The app's `ICurrentOwnerId` has to answer without a request. In
+the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines below `other` and `me` are the two programs; `other-key` and
+`my-key` are the keys under which each one lists the other. In a pipe look at the exit code of **both** sides (`set -o pipefail`, `PIPESTATUS`).
+
+- `other --app-token issue my-key | me --app-connection pair other-key <address>` reads the secret from the pipe, never from an argument,
+  stores the connection and sets the listed tools to "ask", but only when the server gives the partner's name. Every other tool stays off.
+- `me --app-connection tools other-key` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to
+  the list. A tool whose description changed stays off and is named.
+- `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
+  differ and a fingerprint; `me --app-connection accept other-key <tool> <fingerprint>` accepts exactly that and sets it to "ask". This is for a
+  person: the text of a tool is the other app's text, so an installer must not accept it without showing it and asking. Open: whether two
+  apps of the same installation may be an exception.
+- Pairing again changes the secret and keeps name, switches and tool decisions. At a new address "allowed" becomes "ask", a tool the owner
+  switched off and a changed tool stay off, and "can pass things on" is on again.
+- `StaysInside: true` on a partner switches "can pass things on" off when the setup adds the connection, with a row `OutwardSwitchedOff` in
+  the call log. Set it only for an app that passes nothing on. The tools' own hints never decide it, pairing again at the same address
+  leaves the switch as the owner set it, and a new address switches it on.
+- A connection the owner made, or whose token or address the owner changed, is left alone.
+- **A deleted connection is a no.** Deleting it, the owner reset and `separate-all` leave a row in `mcp_client_app_refusal`; `pair` then
+  stores nothing (exit code 7) until it gets `--again` as its last argument. Set that only after a new yes. Connecting by hand ends the no too.
+- **The connection is lost here, but the other app still has an active token** (`issue` answers 4):
+  `other --app-token renew my-key | me --app-connection pair other-key <address>`. The other app has to run: a renewed secret nobody uses
+  within 10 minutes lapses.
+- For a timer: `me --app-connection due other-key` settles an open renewal, asks the other app and exits with 0 when renewing is due: from
+  30 days before the end, or at once when the app refuses the secret. Then
+  `other --app-token renew my-key | me --app-connection renew other-key`. A renewal that brings no secret, an unusable one, one of another
+  token or one the other app refuses is remembered in `token_renewal_failed_utc` until one succeeds. A timer never issues a token and never pairs.
+- **After a restore** run `me --app-connection separate-all` before the app starts: no connection of a setup keeps its secret, and every
+  partner needs a new yes. Name, switches and tool decisions stay.
+- `me --app-connection status other-key` prints one line
+  `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…`, `state=refused` while a no stands, or
+  `state=none`; never a secret.
+- **After an update** use the commands only when the new version has started once, because its start applies the migration.
+- Exit codes: 0 ready (`due`: renew now), 1 failed or refused, 2 usage or unknown app, 3 the owner's own connection, 4 not now (the
+  message says why), 5 no secret came in, 6 no renewal is due, 7 a new yes is needed.
+
+A token the key ring can no longer open is the status `TokenUnreadable` (nothing is sent; enter the token again). The owner reset deletes
+every connection; the audit stays.
 
 **Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its
 fingerprint (SHA-256 over the canonical JSON of name, title, description, input and output schema and all four hints; a hint not sent

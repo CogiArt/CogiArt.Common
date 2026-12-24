@@ -42,6 +42,11 @@ public class OwnerResetTests
                 Id = Guid.NewGuid(), OwnerId = 1, Label = "tool", TokenHash = new string('b', 64), DisplaySuffix = "abcd", CreatedUtc = Now,
                 ExpiresUtc = Now.AddDays(90),
             });
+            context.Add(new McpAccessToken
+            {
+                Id = Guid.NewGuid(), OwnerId = 1, Label = "partner", TokenHash = new string('c', 64), DisplaySuffix = "efgh", CreatedUtc = Now,
+                ExpiresUtc = Now.AddDays(90), IssuedFor = "partner", RenewalHash = new string('d', 64), RenewalSetUtc = Now,
+            });
             context.Add(new SignInEvent { Id = Guid.NewGuid(), OccurredUtc = Now.AddDays(-1), Kind = SignInEventKind.SignIn, Outcome = SignInEventOutcome.Succeeded });
             await context.SaveChangesAsync();
         }
@@ -56,7 +61,10 @@ public class OwnerResetTests
         (await after.Set<OwnerRecoveryCode>().CountAsync()).ShouldBe(0);
         (await after.Set<OwnerSession>().CountAsync()).ShouldBe(0);
         (await after.Set<AuthThrottleEntry>().CountAsync()).ShouldBe(0);
-        (await after.Set<McpAccessToken>().CountAsync()).ShouldBe(0);
+        var kept = (await after.Set<McpAccessToken>().ToListAsync()).ShouldHaveSingleItem();
+        kept.IssuedFor.ShouldBe("partner");
+        kept.RevokedUtc.ShouldBe(Now);
+        kept.RenewalHash.ShouldBeNull();
         var events = await after.Set<SignInEvent>().OrderBy(entry => entry.OccurredUtc).ToListAsync();
         events.Count.ShouldBe(2);
         events[1].Kind.ShouldBe(SignInEventKind.SignInReset);

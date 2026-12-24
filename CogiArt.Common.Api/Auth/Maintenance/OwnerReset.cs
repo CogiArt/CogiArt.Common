@@ -18,7 +18,7 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// <summary>
 /// The reset of every way in (ported from the reference app), in one transaction: the owner row goes (with it the password hash and the
 /// authenticator, and by cascading foreign keys the recovery codes and the sessions), every MCP token goes when the app's model has the
-/// MCP table, every paired device when it has the Devices tables (their audit stays), every McpClient connection (stored tokens of
+/// MCP table (one issued for another app stays as a revoked row, so nothing issues it again without a new yes), every paired device when it has the Devices tables (their audit stays), every McpClient connection (stored tokens of
 /// other apps, with their tools) when it has the McpClient tables (the audit stays), every link to another CogiArt app when it has the
 /// AppLink tables (<see cref="AppLinkLifecycle"/>), every row of the brake goes (all locks lifted),
 /// and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
@@ -55,11 +55,12 @@ public sealed class OwnerReset<TContext>(
             || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none);
         if (context.Model.FindEntityType(typeof(McpAccessToken)) is not null)
         {
-            await context.Set<McpAccessToken>().ExecuteDeleteAsync(none);
+            await context.Set<McpAccessToken>().Where(token => token.IssuedFor == null).ExecuteDeleteAsync(none);
+            await McpTokenRepository<TContext>.RevokeAsync(context.Set<McpAccessToken>(), occurredUtc, none);
         }
 
         await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
-        await McpClientLifecycle.DeleteAllAsync(context);
+        await McpClientLifecycle.DeleteAllAsync(context, occurredUtc);
         await AppLinkLifecycle.ResetAsync(context, occurredUtc);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);

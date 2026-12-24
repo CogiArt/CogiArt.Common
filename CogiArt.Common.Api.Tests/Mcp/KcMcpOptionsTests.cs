@@ -96,6 +96,31 @@ public class KcMcpOptionsTests
             options.ConfirmScopes = ["real", "real"];
         }).ShouldContain(KcMcpOptions.InvalidScopeMessage);
 
+    [Test]
+    public void App_partners_with_a_declared_scope_start() =>
+        Value(options =>
+        {
+            options.Scopes = ["masked", "real"];
+            options.AppPartners = [new KcMcpAppPartner("partner", "Partner app", "masked"), new KcMcpAppPartner("other", "Other app", "masked", 3)];
+        }).Mcp.AppPartners.Count.ShouldBe(2);
+
+    [TestCase("Partner", "Partner app", "masked")]
+    [TestCase("", "Partner app", "masked")]
+    [TestCase("partner", "", "masked")]
+    [TestCase("partner", " Partner", "masked")]
+    [TestCase("partner", "zero\u200Bwidth", "masked")]
+    [TestCase("partner", "Partner app", "real")]
+    [TestCase("partner", "Partner app", "undeclared")]
+    [TestCase("partner", "Partner app", null)]
+    [TestCase("twice", "Partner app", "masked")]
+    public void An_app_partner_that_breaks_a_rule_stops_the_start(string app, string label, string? scope) =>
+        StartFails(options =>
+        {
+            options.Scopes = ["masked", "real"];
+            options.ConfirmScopes = ["real"];
+            options.AppPartners = [new KcMcpAppPartner("twice", "Partner app", "masked"), new KcMcpAppPartner(app, label, scope)];
+        }).ShouldContain(KcMcpOptions.InvalidAppPartnerMessage);
+
     [TestCase(0)]
     [TestCase(KcMcpLimits.MinResultChars - 1)]
     [TestCase(CogiArt.Common.Api.Mcp.Tools.McpResultCap.MaxResultChars + 1)]

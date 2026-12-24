@@ -12,6 +12,35 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Mcp: a job gives out its result only while its token is active (behaviour change).** Token and owner are read again when the work
   ended; a revocation written by another process, an expiry or a disabled owner meanwhile makes the job `Cancelled` without a result.
   The app still calls `IsTokenActiveAsync` right before it persists anything.
+- **Mcp: the secret of a token issued for another app can be renewed in its row.** Apps with the Mcp area: add a migration (nullable
+  columns `issued_for`, `renewed_utc`, `renewal_hash`, `renewal_suffix`, `renewal_expires_utc`, `renewal_set_utc` in
+  `mcp_access_token`, unique indexes on `issued_for` and `renewal_hash`). `McpTokenSummary` has two more optional parameters. Breaking
+  for an app that implements `IMcpTokenRepository` itself: `OfferRenewalAsync` and `TakeOverRenewalAsync` are new,
+  `FindActiveByHashAsync` also finds a renewed secret that waits, a revocation drops that secret, and the cleanup spares rows with
+  `issued_for`.
+- **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
+  option `Mcp.AppPartners`; without partners nothing changes. The owner reset now keeps a row issued for another app and revokes it.
+  Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync`,
+  `DenyAppAsync` and `RevokeAllIssuedAsync` are new. The migration also needs the table `mcp_app_token_event`, one row for each step of a
+  command. `--app-token revoke-all` is for after a restore.
+- **McpClient card: the end of a token.** The connections card shows until when a token is valid ("not known" without a date) and the last
+  automatic renewal, warns from 14 days before the end and when renewing fails, and says what to do once it has expired. The list carries
+  `tokenRenewedUtc`, `tokenRenewalFailedUtc` and `madeBySetup`; `McpClientConnection` (UI) has these and `tokenExpiresUtc` as required
+  fields, so typed test data of an app needs them. `InvalidTokenExpiry` is answered under the field `TokenExpiresUtc`.
+- **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the other app's server name and the
+  fixed tool list and `KcAppConnectionCommandLine` (`--app-connection pair|tools|due|renew|status|changes|accept|separate-all`), the receiving end of
+  `--app-token issue|renew`. Partners in the server mode need `HttpsHostsOnThisMachine`, on the issuing side `ServerAccess = ThisMachine`,
+  else the start stops. `StaysInside` on a partner starts its connection with "can pass things on" off. Apps: the migration also needs the table `mcp_client_app_refusal` (key `owner_id`, `app`): the owner's no after a
+  deleted connection, an owner reset or a restore. An app that implements `IMcpClientRepository` itself: `DeleteAsync` takes the no,
+  `FindRefusalAsync`, `AddRefusal` and `RemoveRefusal` are new. New audit kind `ConnectionSeparated`.
+- **Going back to an older version after apps were connected:** go back only to a version that has these columns and tables. An older one
+  does not know the owner's no: undoing the migration deletes it, and the old cleanup removes revoked tokens after `TokenRetentionDays`.
+  If an app has to go back further, run `--app-token deny <app>` for every app the owner said no to once the newer version is back,
+  and on the receiving side `--app-connection separate-all`.
+- **McpClient: the secret of a connection a setup made can be renewed.** `McpClientTokenRenewalService`; apps add a migration (nullable
+  columns `remote_token_id`, `token_renewed_utc`, `token_renewal_failed_utc`, `previous_token_protected`, `previous_display_suffix`, `previous_token_expires_utc` in
+  `mcp_client_connection`). `setup_token_set_utc` and `setup_base_url` belong to the same migration. New audit kind `TokenRenewed`. An app that implements `IMcpClientRepository` itself: `ProtectedTokensAsync`
+  also returns `previous_token_protected`.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
   `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list

@@ -4,7 +4,8 @@
  * Card "Connected apps" (kc-mcp-client-connections-card): the owner connects the tool servers of other apps, so the app's assistant can
  * use their tools. The intro and the data-flow notice are the app's texts; the notice is always shown above the list. The settings line
  * names the allowed https hosts, the call deadline, the calls per run and the most connections. Each connection shows its name, key,
- * address, the token only as "…" and its last characters, the status of the last check with its time, the server seen at that check
+ * address, the token only as "…" and its last characters with its end ("not known" without one) and, for a connection a setup made, its
+ * last renewal, a notice when the token has expired, ends soon or is no longer renewed (mcpClientTokenNotice), the status of the last check with its time, the server seen at that check
  * next to the one the owner accepted tools from (with a warning when another program answers: every tool is off then), after a check
  * the scopes the server reported for the token (information only; "not reported" when it said nothing), the tool counts
  * with a marker when tools are new or changed, and whether it is switched off. The actions sit in their own row below the text: test
@@ -52,6 +53,7 @@ import { McpClientCheckResult } from '../shared/mcp-client-check-result.interfac
 import { McpClientConnectionStatus } from '../shared/mcp-client-connection-status.type';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientLimits } from '../shared/mcp-client-limits.constants';
+import { McpClientTokenNotice, mcpClientTokenNotice } from '../shared/mcp-client-token-notice.helper';
 import { MCP_CLIENT_OTHER_STATUS_KEY, MCP_CLIENT_STATUS_KEYS } from '../shared/mcp-client-text-keys.constants';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { KcMcpClientToolsPanelComponent } from '../tools-panel/kc-mcp-client-tools-panel.component';
@@ -144,6 +146,10 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected statusKey(status: McpClientConnectionStatus): string {
     return MCP_CLIENT_STATUS_KEYS[status] ?? MCP_CLIENT_OTHER_STATUS_KEY;
+  }
+
+  protected tokenNotice(connection: McpClientConnection): McpClientTokenNotice | null {
+    return mcpClientTokenNotice(connection, Date.now());
   }
 
   protected scopeList(scopes: readonly string[]): string {

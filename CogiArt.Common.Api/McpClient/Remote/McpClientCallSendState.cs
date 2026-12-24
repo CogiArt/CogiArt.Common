@@ -29,6 +29,9 @@ internal sealed class McpClientCallSendState
         }
     }
 
+    /// <summary>The call's request began to go out, whatever was answered.</summary>
+    internal bool WasSent => Volatile.Read(ref _sent) == 1;
+
     internal void Arm() => Volatile.Write(ref _armed, 1);
 
     internal bool Claim() => Volatile.Read(ref _armed) == 1 && Interlocked.Exchange(ref _claimed, 1) == 0;

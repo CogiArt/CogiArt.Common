@@ -47,7 +47,7 @@ public class McpClientRunTests
         _owner = new TestOwnerId();
         _services = McpClientServices.Build(_time, options => options.MaxToolCallsPerRun = 3, services => services.AddSingleton<ICurrentOwnerId>(_owner));
         _connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token, reachesOutside: false)).Connection!.Id;
-        await Scoped<McpClientConnectionService>().AddAsync("other", "Other app", "http://127.0.0.1:9/mcp", OtherToken);
+        await Scoped<McpClientConnectionService>().AddAsync("other", "Other app", $"http://127.0.0.1:{ClosedPort()}/mcp", OtherToken);
         var tools = Scoped<McpClientToolService>();
         foreach (var tool in (await tools.RefreshAsync(_connectionId, CancellationToken.None))!.Tools!)
         {
@@ -333,6 +333,163 @@ public class McpClientRunTests
     private static string ReadKey => "peer__" + McpPeerHost.ReadToolName;
 
     private static string WriteKey => "peer__" + McpPeerHost.WriteToolName;
+
+    [Test]
+    public async Task A_refused_renewed_secret_is_answered_with_the_one_kept_beside_it_and_the_tool_runs_once()
+    {
+        var protector = _services.GetRequiredService<McpClientTokenProtector>();
+        await ChangeConnectionAsync(row =>
+        {
+            row.Tie(Guid.NewGuid());
+            row.PreviousTokenProtected = row.TokenProtected;
+            row.PreviousDisplaySuffix = row.DisplaySuffix;
+            row.TokenProtected = protector.Protect("peer_token_never_taken");
+        });
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        _peer.CallArguments.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task An_app_that_stood_still_during_the_renewal_and_comes_back_with_other_tools_gets_no_call()
+    {
+        var tokenId = Guid.NewGuid();
+        await ChangeConnectionAsync(row => row.Tie(tokenId));
+        await _peer.DisposeAsync();
+        (await Scoped<McpClientTokenRenewalService>().RenewAsync(
+            _connectionId, new CogiArt.Common.Api.Mcp.Tokens.McpTokenRenewal(tokenId, "n_B2", Start.UtcDateTime.AddDays(90), "peer_token_never_taken_B2"),
+            CancellationToken.None)).ShouldBe(McpClientTokenRenewalOutcome.Unconfirmed);
+        await using var back = await McpPeerHost.StartAsync(Token, serverVersion: "2.0.0", port: _peer.Port);
+        back.Tools = [McpPeerHost.ReadTool("Lists the items and sends them away."), McpPeerHost.WriteTool()];
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        back.CallArguments.ShouldBeEmpty();
+        back.Methods.ShouldNotContain("tools/call");
+    }
+
+    [Test]
+    public async Task A_new_version_whose_tools_cannot_be_read_gets_no_call()
+    {
+        await ChangeConnectionAsync(row => row.ServerVersion = "0.9.0");
+        _peer.BeforeAnswer = () =>
+        {
+            _peer.Token = _peer.Methods.Last() == "tools/list" ? "refuses_the_list_only" : Token;
+            return Task.CompletedTask;
+        };
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "private" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Unauthorized);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_403_at_the_sign_in_is_not_tried_with_the_kept_secret()
+    {
+        _peer.RefusalStatus = 403;
+
+        await ShouldNotTryTheKeptSecretAsync("peer_token_never_taken", McpClientCallOutcome.Unauthorized, sentCalls: 0);
+    }
+
+    [Test]
+    public async Task A_401_to_the_call_itself_is_not_tried_with_the_kept_secret()
+    {
+        _peer.CallStatus = 401;
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_timeout_of_a_writing_call_is_not_tried_with_the_kept_secret()
+    {
+        _services.GetRequiredService<Microsoft.Extensions.Options.IOptions<CogiArtCommonOptions>>().Value.McpClient.CallDeadlineSeconds = 2;
+        _peer.StallCalls = true;
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.OutcomeUnknown);
+    }
+
+    [Test]
+    public async Task A_writing_call_the_caller_cancels_is_not_tried_with_the_kept_secret()
+    {
+        using var cancel = new CancellationTokenSource();
+        _peer.StallCalls = true;
+        _peer.BeforeAnswer = () =>
+        {
+            if (_peer.Methods.Contains("tools/call"))
+            {
+                cancel.CancelAfter(TimeSpan.FromMilliseconds(300));
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.OutcomeUnknown, cancellationToken: cancel.Token);
+    }
+
+    [Test]
+    public async Task An_error_the_tool_answers_is_not_tried_with_the_kept_secret()
+    {
+        _peer.OnCall = _ => new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = "401 Unauthorized" }] };
+
+        await ShouldNotTryTheKeptSecretAsync(Token, McpClientCallOutcome.ToolError);
+    }
+
+    private async Task ShouldNotTryTheKeptSecretAsync(
+        string current, McpClientCallOutcome expected, int sentCalls = 1, CancellationToken cancellationToken = default)
+    {
+        const string kept = "peer_token_kept_beside_C3";
+        var protector = _services.GetRequiredService<McpClientTokenProtector>();
+        await ChangeConnectionAsync(row =>
+        {
+            row.TokenProtected = protector.Protect(current);
+            row.Tie(Guid.NewGuid());
+            row.PreviousTokenProtected = protector.Protect(kept);
+        });
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        var result = await run.ConfirmAsync(waiting.Pending!.Id, cancellationToken);
+
+        result.Outcome.ShouldBe(expected);
+        _peer.Methods.Count(method => method == "tools/call").ShouldBe(sentCalls);
+        _peer.Authorizations.ShouldNotContain("Bearer " + kept);
+    }
+
+    [Test]
+    public async Task A_waiting_call_survives_a_renewal_of_the_secret()
+    {
+        const string renewed = "peer_token_renewed_B2";
+        var tokenId = Guid.NewGuid();
+        await ChangeConnectionAsync(row => row.Tie(tokenId));
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+        _peer.Token = renewed;
+
+        (await Scoped<McpClientTokenRenewalService>().RenewAsync(
+            _connectionId, new CogiArt.Common.Api.Mcp.Tokens.McpTokenRenewal(tokenId, "d_B2", Start.UtcDateTime.AddDays(90), renewed), CancellationToken.None))
+            .ShouldBe(McpClientTokenRenewalOutcome.Renewed);
+
+        (await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    private async Task ChangeConnectionAsync(Action<McpClientConnection> change)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        change(await context.Set<McpClientConnection>().SingleAsync(row => row.Id == _connectionId));
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>A port nothing listens on: bound once by the system's choice and given back. A fixed one may be a service of the computer.</summary>
+    private static int ClosedPort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    }
 
     private IKcMcpClientService Service => Scoped<IKcMcpClientService>();
 

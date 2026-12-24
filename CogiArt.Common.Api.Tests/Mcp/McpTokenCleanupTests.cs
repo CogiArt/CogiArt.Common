@@ -131,6 +131,26 @@ public class McpTokenCleanupTests
         public Task<McpAccessToken?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
             _inner.FindActiveByHashAsync(tokenHash, nowUtc, cancellationToken);
 
+        public Task<McpAccessToken?> FindIssuedForAsync(string issuedFor, CancellationToken cancellationToken) =>
+            _inner.FindIssuedForAsync(issuedFor, cancellationToken);
+
+        public Task<McpAppTokenIssue> IssueForAppAsync(
+            McpAccessToken token, bool again, int maxActive, DateTime nowUtc, CancellationToken cancellationToken) =>
+            _inner.IssueForAppAsync(token, again, maxActive, nowUtc, cancellationToken);
+
+        public Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken) => _inner.DenyAppAsync(revoked, cancellationToken);
+
+        public Task<int> RevokeAllIssuedAsync(IReadOnlyList<McpAccessToken> revoked, DateTime revokedUtc, CancellationToken cancellationToken) =>
+            _inner.RevokeAllIssuedAsync(revoked, revokedUtc, cancellationToken);
+
+        public Task<bool> OfferRenewalAsync(
+            Guid id, string issuedFor, string? scope, string renewalHash, string renewalSuffix, DateTime renewalExpiresUtc, DateTime nowUtc,
+            CancellationToken cancellationToken) =>
+            _inner.OfferRenewalAsync(id, issuedFor, scope, renewalHash, renewalSuffix, renewalExpiresUtc, nowUtc, cancellationToken);
+
+        public Task<bool> TakeOverRenewalAsync(Guid id, string renewalHash, DateTime nowUtc, CancellationToken cancellationToken) =>
+            _inner.TakeOverRenewalAsync(id, renewalHash, nowUtc, cancellationToken);
+
         public Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken) =>
             _inner.IsActiveAsync(id, nowUtc, cancellationToken);
 

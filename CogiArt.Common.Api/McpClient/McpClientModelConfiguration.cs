@@ -9,7 +9,8 @@ namespace CogiArt.Common.Api.McpClient;
 /// Maps the McpClient area: <c>mcp_client_connection</c> with the key unique per owner and checked for its shape; <c>mcp_client_tool</c>
 /// with the name unique per connection, schemas as <c>jsonb</c>, fingerprints as <c>character(64)</c>, deleted with its connection;
 /// <c>mcp_client_call</c> (audit) with fixed-length HMACs, the time indexed and the connection set to null when it is deleted (the row
-/// keeps the name); <c>mcp_client_audit_key</c> with its single row.
+/// keeps the name); <c>mcp_client_audit_key</c> with its single row; <c>mcp_client_app_refusal</c>
+/// with one row per owner and app.
 /// </summary>
 internal static class McpClientModelConfiguration
 {
@@ -42,6 +43,11 @@ internal static class McpClientModelConfiguration
             entity.HasIndex(call => call.OccurredUtc).HasDatabaseName(McpClientTables.CallTimeIndex);
             entity.HasIndex(call => new { call.OwnerId, call.OccurredUtc }).HasDatabaseName(McpClientTables.CallOwnerTimeIndex);
             entity.HasOne<McpClientConnection>().WithMany().HasForeignKey(call => call.ConnectionId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<McpClientAppRefusal>(entity =>
+        {
+            entity.ToTable(McpClientTables.AppRefusal);
+            entity.HasKey(refusal => new { refusal.OwnerId, refusal.App });
         });
         modelBuilder.Entity<McpClientAuditKey>(entity =>
         {

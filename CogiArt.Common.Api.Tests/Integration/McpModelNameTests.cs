@@ -34,15 +34,22 @@ public class McpModelNameTests
         Column(entity, nameof(McpAccessToken.ExpiresUtc), table).ShouldBe(("expires_utc", "timestamp with time zone", false));
         Column(entity, nameof(McpAccessToken.LastUsedUtc), table).ShouldBe(("last_used_utc", "timestamp with time zone", true));
         Column(entity, nameof(McpAccessToken.RevokedUtc), table).ShouldBe(("revoked_utc", "timestamp with time zone", true));
-    }
+        Column(entity, nameof(McpAccessToken.IssuedFor), table).ShouldBe(("issued_for", "character varying(50)", true));
+        Column(entity, nameof(McpAccessToken.RenewedUtc), table).ShouldBe(("renewed_utc", "timestamp with time zone", true));
+        Column(entity, nameof(McpAccessToken.RenewalHash), table).ShouldBe(("renewal_hash", "character(64)", true));
+        Column(entity, nameof(McpAccessToken.RenewalSuffix), table).ShouldBe(("renewal_suffix", "character varying(4)", true));
+        Column(entity, nameof(McpAccessToken.RenewalExpiresUtc), table).ShouldBe(("renewal_expires_utc", "timestamp with time zone", true));
+        Column(entity, nameof(McpAccessToken.RenewalSetUtc), table).ShouldBe(("renewal_set_utc", "timestamp with time zone", true));    }
 
     [Test]
     public void The_hash_is_unique_and_the_owner_is_indexed()
     {
         var indexes = Entity().GetIndexes().ToDictionary(index => index.GetDatabaseName()!);
 
-        indexes.Keys.ShouldBe(["ux_mcp_access_token_token_hash", "ix_mcp_access_token_owner_id"], ignoreOrder: true);
+        indexes.Keys.ShouldBe(["ux_mcp_access_token_token_hash", "ux_mcp_access_token_renewal_hash", "ux_mcp_access_token_issued_for", "ix_mcp_access_token_owner_id"], ignoreOrder: true);
         indexes["ux_mcp_access_token_token_hash"].IsUnique.ShouldBeTrue();
+        indexes["ux_mcp_access_token_renewal_hash"].IsUnique.ShouldBeTrue();
+        indexes["ux_mcp_access_token_issued_for"].IsUnique.ShouldBeTrue();
         indexes["ix_mcp_access_token_owner_id"].IsUnique.ShouldBeFalse();
     }
 

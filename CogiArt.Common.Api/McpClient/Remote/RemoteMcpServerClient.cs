@@ -179,12 +179,25 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
         {
             return new(null, deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested
                 ? McpClientRemoteFailure.Timeout
-                : Classify(exception), Elapsed(started), MayHaveRun(send, exception));
+                : Classify(exception), Elapsed(started), MayHaveRun(send, exception), RefusedAtSignIn(send, exception));
         }
         finally
         {
             gate.Release(url);
         }
+    }
+
+    private static bool RefusedAtSignIn(McpClientCallSendState? send, Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is HttpRequestException { StatusCode: { } status })
+            {
+                return send is { WasSent: false } && status == HttpStatusCode.Unauthorized;
+            }
+        }
+
+        return false;
     }
 
     private static bool MayHaveRun(McpClientCallSendState? send, Exception? exception) =>

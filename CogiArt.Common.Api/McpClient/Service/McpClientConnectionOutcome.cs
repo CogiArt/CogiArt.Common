@@ -20,4 +20,7 @@ public enum McpClientConnectionOutcome
     TooManyConnections = 10,
     HttpNotOnServer = 11,
     InvalidTokenExpiry = 12,
+
+    /// <summary>The owner's no to this app stands; only for a setup, never for the owner's own routes.</summary>
+    ConsentNeeded = 13,
 }

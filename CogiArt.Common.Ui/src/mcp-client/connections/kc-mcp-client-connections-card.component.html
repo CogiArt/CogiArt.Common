@@ -132,6 +132,24 @@
                   <span class="connection-meta">
                     {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
                   </span>
+                  <span class="connection-meta connection-token-end">
+                    {{ 'mcp-client.column.token-end' | translate }}:
+                    @if (connection.tokenExpiresUtc) {
+                      {{ connection.tokenExpiresUtc | kcTimestamp: language() }}
+                    } @else {
+                      {{ 'mcp-client.token.end-unknown' | translate }}
+                    }
+                  </span>
+                  @if (connection.madeBySetup) {
+                    <span class="connection-meta connection-token-renewed">
+                      {{ 'mcp-client.column.token-renewed' | translate }}:
+                      @if (connection.tokenRenewedUtc) {
+                        {{ connection.tokenRenewedUtc | kcTimestamp: language() }}
+                      } @else {
+                        {{ 'mcp-client.token.never-renewed' | translate }}
+                      }
+                    </span>
+                  }
                   <span class="connection-meta connection-checked">
                     {{ 'mcp-client.column.checked' | translate }}:
                     @if (connection.lastCheckedUtc) {
@@ -236,6 +254,12 @@
               @if (connection.serverChanged) {
                 <p class="alert alert-warning connection-server-changed" role="alert">
                   {{ 'mcp-client.server-changed' | translate: { seen: seen ?? '–', accepted: accepted ?? '–' } }}
+                </p>
+              }
+
+              @if (tokenNotice(connection); as notice) {
+                <p class="alert connection-token-notice" [class.alert-danger]="notice.expired" [class.alert-warning]="!notice.expired" role="status">
+                  {{ notice.key | translate: { name: connection.name, date: (notice.dateUtc | kcTimestamp: language()) } }}
                 </p>
               }
 

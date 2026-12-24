@@ -162,6 +162,47 @@ public class McpJobRegistryTests
     }
 
     [Test]
+    public async Task A_token_that_expired_while_the_job_worked_drops_the_result_and_the_log_says_so_without_content()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var start = Registry.TryStart(caller, (_, _) =>
+        {
+            _time.Advance(TimeSpan.FromDays(90));
+            return Task.FromResult<JsonNode?>(JsonValue.Create("content-4711"));
+        });
+
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+
+        status.State.ShouldBe(McpJobState.Cancelled);
+        status.Result.ShouldBeNull();
+        _logs.Messages.ShouldContain(message => message.Contains("result was dropped", StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains("content-4711", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_check_that_fails_after_the_work_has_its_own_log_line()
+    {
+        var gate = new BreakableOwnerGate();
+        await StartAsync(services: services => services.AddSingleton<IMcpOwnerGate>(gate));
+        var caller = await CallerAsync();
+        var start = Registry.TryStart(caller, (_, _) =>
+        {
+            gate.Broken = true;
+            return Task.FromResult<JsonNode?>(JsonValue.Create("content-4711"));
+        });
+
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+
+        status.State.ShouldBe(McpJobState.Failed);
+        status.Result.ShouldBeNull();
+        _logs.Messages.ShouldContain(message =>
+            message.Contains("check after its work failed", StringComparison.Ordinal) && message.Contains(nameof(TimeoutException), StringComparison.Ordinal));
+        _logs.Messages.ShouldNotContain(message => message.Contains("An MCP job failed", StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains(ProbeTools.SecretExceptionText, StringComparison.Ordinal));
+    }
+
+    [Test]
     public async Task A_job_that_finished_before_the_revocation_keeps_its_result()
     {
         await StartAsync();
@@ -400,6 +441,14 @@ public class McpJobRegistryTests
         (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None))!.State.ShouldBe(McpJobState.Failed);
         _logs.AllText.ShouldNotContain(text => text.Contains(ProbeTools.SecretExceptionText, StringComparison.Ordinal));
         _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+    }
+
+    private sealed class BreakableOwnerGate : IMcpOwnerGate
+    {
+        internal bool Broken { get; set; }
+
+        public Task<bool> IsOwnerActiveAsync(int ownerId, CancellationToken cancellationToken) =>
+            Broken ? throw new TimeoutException(ProbeTools.SecretExceptionText) : Task.FromResult(true);
     }
 
     private McpJobRegistry Registry => _app!.Services.GetRequiredService<McpJobRegistry>();

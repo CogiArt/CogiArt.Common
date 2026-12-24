@@ -22,6 +22,8 @@ public static class McpClientEndpointTexts
     public const string BaseUrlIsSelf = "The address is this app itself.";
     public const string TokenKey = "Token";
     public const string TokenNotValid = "The field Token must be 8 to 4096 visible characters.";
+    public const string TokenExpiresUtcKey = "TokenExpiresUtc";
+    public const string TokenExpiresUtcNotValid = "The end of a token must be a moment in UTC that is not past.";
     public const string PageKey = "page";
     public const string PageNotValid = "The page must be at least 1 and the page size 1 to 100.";
     public const string TooManyConnections = "TooManyConnections";

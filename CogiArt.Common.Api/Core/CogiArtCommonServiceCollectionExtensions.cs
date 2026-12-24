@@ -11,6 +11,7 @@ using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.LlmSpeech;
 using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
@@ -112,6 +113,10 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcMcpOptions.SingleOwnerNotConfirmedMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreAppPartnersValid(), KcMcpOptions.InvalidAppPartnerMessage)
+            .Validate(
+                value => !value.Mcp.Enabled || !value.Hosting.IsServer || value.Mcp.AppPartners is not { Count: > 0 } || value.Mcp.ServerAccess == McpServerAccess.ThisMachine,
+                KcMcpOptions.AppPartnersElsewhereMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.IsUntrustedContentNoticeValid(), KcMcpOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
             .Validate(value => value.Auth.Enabled == authEnabled, KcAuthOptions.EnabledOutsideCallbackMessage)
@@ -140,6 +145,10 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcMcpClientOptions.SamePurposeMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.AreHostsValid(), KcMcpClientOptions.InvalidHostMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.AreNumbersValid(), KcMcpClientOptions.InvalidNumberMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreAppPartnersValid(), KcMcpClientOptions.InvalidAppPartnerMessage)
+            .Validate(
+                value => !value.McpClient.Enabled || !value.Hosting.IsServer || value.McpClient.AppPartners is not { Count: > 0 } || value.McpClient.HttpsHostsOnThisMachine,
+                KcMcpClientOptions.AppPartnersElsewhereMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.AppLink.SourceEnabled == appLinkSourceEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AppLink.LinkedEnabled == appLinkLinkedEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
@@ -200,6 +209,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         if (mcpEnabled)
         {
             services.AddCogiArtCommonMcp<TContext>();
+        }
+        else
+        {
+            // The owner's no to another app can be written while the area is off (KcAppTokenCommandLine).
+            services.TryAddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
+            services.TryAddScoped<McpAppTokenService>();
         }
 
         if (authEnabled)
