@@ -5,8 +5,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (after R3)
 
 - **Security notices to the owner.** An app that registers `IOwnerSecurityNotices` is told when an app connected to it, when root connected
-  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time, never an
-  address, a code or a key. The library calls it once the change is stored; a failure is logged and changes nothing. Without an
+  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. These three events
+  and no other change of the access. The name can come from the app that connects and may be an address: show it in quotation marks and
+  never as a link. The library calls it once the change is stored, in a scope of its own; a failure, or an app that takes longer than 5
+  seconds, is logged and changes nothing. Without an
   implementation nothing happens and the sign-in log says it as before. No migration in the library; the app keeps its open notices.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
@@ -91,8 +93,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
   offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
   `ISignInApprovalRepository.CollectAsync` takes an end. No migration.
-- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
-  pairing or a changed address; the library has no way to send such a notice.
+- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). The owner is told of a pairing by root and of a
+  changed address when the app registers `IOwnerSecurityNotices`.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
 - **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested

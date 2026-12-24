@@ -2247,8 +2247,10 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`). Tell the same id once. The name comes from outside: show it as text and say that it is not proven. A
-command of root is a process of its own without the app's bot, so store the notice as open, return at once, let the running app send it
+address (`AiAddressChanged`). These three events and no others: a new password or authenticator, a reset and an emergency link are
+not told. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
+it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
+seconds. A command of root is a process of its own without the app's bot, so store the notice as open, return at once, let the running app send it
 and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
