@@ -35,3 +35,23 @@ npm run sections-gallery -- --out <folder>
 ```
 
 Photographs `/?page=sections` (`kc-app-sections` with a stand-in shell; `variant=rows|silent|plain`, `view=profile` for the profile page, `theme=dark|warm`) light and dark, wide (1200px) and narrow (420px). Default output `artifacts/sections-gallery` (git-ignored).
+
+## Walk through the sign-in at the house
+
+```
+npm run house-way-walk [-- --skip-build]
+```
+
+Serves the built demo twice (app and house, two origins) with invented server answers, drives a headless Edge or Chrome of its own
+through the way there and back, refusal, expiry, the second tab of a proof, Back and reload, and writes the pictures into
+`artifacts/house-way-walk` (git-ignored). `/allow` in the demo is only a stand-in of the house's page.
+
+With the real server, once the demo API and the demo UI are built (`dotnet build ../CogiArt.Common.Demo.Api`, `npm run build`):
+
+```
+npm run house-way-real-walk
+```
+
+It starts two demo APIs as house and app with databases of its own, which it drops again, pairs them on the command line and
+walks through signing in, two finishes at once, cancelling, an unreachable house, an emergency link and an emergency code. It needs the PostgreSQL
+of the demo's settings and `psql` (or `PSQL` naming it).

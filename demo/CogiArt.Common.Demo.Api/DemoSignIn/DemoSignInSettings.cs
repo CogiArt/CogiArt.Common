@@ -8,6 +8,7 @@ public static class DemoSignInSettings
     public const string RoleKey = "Demo:SignIn:Role";
     public const string AddressKey = "Demo:SignIn:Address";
     public const string ReturnOriginKey = "Demo:SignIn:ReturnOrigin";
+    public const string EmergencyLinkFileKey = "Demo:SignIn:EmergencyLinkFile";
     public const string SourceConnectionName = "SignInSource";
     public const string LinkedConnectionName = "SignInLinked";
     public const string SourceName = "Sign-in demo source";

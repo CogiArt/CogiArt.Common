@@ -2214,6 +2214,8 @@ put it below a folder only this account or the administrator writes to. Exit cod
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
 api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
+The page `from-house` (`KcHouseReturnComponent`) takes the value out of the address, says what the link gives and uses it only
+after a click, so a preview that opens links does not use it up.
 
 An app with sessions of its own (`AppLink.SignInOnlyEnabled`) gives emergency links once its `ISignInAppSessions` says
 `AcceptsEmergencyLink` and implements the members after it. The library creates and uses the link and names the session's id, start and
