@@ -53,5 +53,5 @@ npm run house-way-real-walk
 ```
 
 It starts two demo APIs as house and app with databases of its own, which it drops again, pairs them on the command line and
-walks through signing in, two finishes at once, cancelling, an unreachable house and an emergency code. It needs the PostgreSQL
+walks through signing in, two finishes at once, cancelling, an unreachable house, an emergency link and an emergency code. It needs the PostgreSQL
 of the demo's settings and `psql` (or `PSQL` naming it).

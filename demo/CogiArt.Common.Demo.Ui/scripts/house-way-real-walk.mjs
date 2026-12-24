@@ -9,8 +9,9 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request as forward } from 'node:http';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const UI = resolve(import.meta.dirname, '..');
@@ -187,6 +188,8 @@ async function tab(cdp) {
 }
 
 const processes = [];
+// The emergency link is written into a page; its folder must belong to this account alone.
+const LINKS = mkdtempSync(join(tmpdir(), 'kc-walk-'));
 const results = [];
 let cdp;
 const servers = [];
@@ -198,7 +201,7 @@ try {
   const HOUSE = `http://127.0.0.1:${await listen(servers[0])}`;
   const APP = `http://127.0.0.1:${await listen(servers[1])}`;
   const houseEnv = environment('Source', DB_HOUSE, `${HOUSE}/`, '', houseBack);
-  const appEnv = environment('Linked', DB_APP, `${HOUSE}/`, APP, appBack);
+  const appEnv = { ...environment('Linked', DB_APP, `${HOUSE}/`, APP, appBack), Demo__SignIn__EmergencyLinkFile: join(LINKS, 'emergency.html') };
   for (const env of [houseEnv, appEnv]) processes.push(spawn('dotnet', [DLL], { cwd: BIN, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   const log = [];
   for (const [index, child] of processes.entries()) for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => log.push(`${index}: ${d}`));
@@ -331,13 +334,34 @@ try {
     }
     return `first: "${first.replace(/\n+/g, ' / ')}"; retry button ${retry}; then app ${await appState()}, page "${(await page.read('document.body.innerText')).slice(0, 80).replace(/\n+/g, ' / ')}"`;
   });
+  await scenario('emergency link', async () => {
+    const made = spawnSync('dotnet', [DLL, '--emergency-link', '--to-file'], { cwd: BIN, env: appEnv, encoding: 'utf8', timeout: 30000 });
+    if (made.status !== 0) throw new Error(`command exit ${made.status}: ${made.stderr.slice(0, 300)}`);
+    const link = /https?:[^"'<>\s]+#once=[A-Za-z0-9_-]+/.exec(readFileSync(join(LINKS, 'emergency.html'), 'utf8'))?.[0];
+    if (!link) throw new Error('no link in the page');
+    await page.dropCookies('linked');
+    await page.go(link);
+    await page.until(`!!document.querySelector('#kc-house-open')`, 'the question before the use');
+    const address = await page.address();
+    await page.shot('r6-emergency-link');
+    if ((await appState()) !== 'SignedOut') throw new Error('used before the click');
+    await page.click('kc-house-open');
+    await page.until(`!!document.querySelector('#demo-sign-out')`, 'signed in');
+    const state = await appState();
+    await page.dropCookies('linked');
+    await page.go('about:blank');
+    await page.go(link);
+    await page.click('kc-house-open');
+    await page.text('no longer valid');
+    return `address before the click ${address}; app ${state}; the same link again: no longer valid`;
+  });
   await atHouse('recovery');
   await scenario('emergency code at the house', async () => {
     await freshApp();
     await toHouse();
     await page.click('demo-house-allow');
     await page.until(`location.origin === '${APP}' && (!!document.querySelector('#demo-sign-out') || !!document.querySelector('#kc-house-back'))`, 'an outcome');
-    await page.shot('r6-emergency');
+    await page.shot('r7-emergency-code');
     return `app ${await appState()}; page "${(await page.read('document.body.innerText')).slice(0, 200).replace(/\n+/g, ' / ')}"`;
   });
 } catch (error) {
@@ -348,6 +372,7 @@ try {
   rmSync(join(OUT, '.browser-profile'), { recursive: true, force: true, maxRetries: 5 });
   for (const server of servers) { server.close(); server.closeAllConnections(); }
   for (const child of processes) child.kill();
+  rmSync(LINKS, { recursive: true, force: true });
   await sleep(1500);
   for (const database of [DB_HOUSE, DB_APP]) {
     try { psql('postgres', `drop database if exists ${database} with (force)`); results.push(`dropped ${database}`); } catch (error) { results.push(`NOT dropped ${database}: ${error.message}`); }
