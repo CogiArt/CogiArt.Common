@@ -3,7 +3,7 @@ name: Server deploy scripts
 
 on:
   push:
-    branches: [main, feat/server-deploy]
+    branches: [probe/server-deploy-red]
     paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
   pull_request:
     paths: ['deploy/server/**', '.github/workflows/server-deploy.yml']
@@ -15,6 +15,11 @@ permissions:
 jobs:
   dry-run:
     runs-on: ubuntu-latest
+    name: mutation ${{ matrix.mutation }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mutation: [keep-work, unswap, previous]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,5 +27,14 @@ jobs:
           persist-credentials: false
       - name: Check the shell scripts
         run: shellcheck --severity=warning --external-sources --source-path=deploy/server deploy/server/*.sh deploy/server/test/run.sh
+      - name: Break one safeguard
+        run: |
+          cd deploy/server
+          case '${{ matrix.mutation }}' in
+            keep-work) sed -i 's/keep_work=1$/:/' install-release.sh ;;
+            unswap) sed -i 's/if unswap_database; then/if true; then/' restore.sh ;;
+            previous) sed -i 's/ ! -path "\${previous:-$target}"//; s/others=2$/others=3/' install-release.sh ;;
+          esac
+          ! git diff --exit-code --stat
       - name: Install, upgrade, broken release, backup and restore with two stand-in apps
         run: sudo CI=true bash deploy/server/test/run.sh
