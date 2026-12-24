@@ -11,7 +11,9 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// <summary>
 /// The setup's side of a connection to an app of <see cref="KcMcpClientOptions.AppPartners"/>. Pairing stores the address and the secret
 /// the other app issued, tied to that token (<see cref="McpClientConnection.RemoteTokenId"/>), and at the first pairing sets the tools of
-/// the fixed list to "ask", never to "allowed" and never any other tool. Pairing again changes the secret only and leaves the owner's
+/// the fixed list to "ask", those of <see cref="KcMcpClientAppPartner.AllowedTools"/> that only read to "allowed", and never any other tool.
+/// "Allowed" comes from the yes of that one moment alone: nothing later sets it, neither an update of the list nor a tool accepted
+/// afterwards. Pairing again changes the secret only and leaves the owner's
 /// switches and tool decisions; at a new address "allowed" becomes "ask" again. Only a server with the partner's name gets its tools
 /// accepted. A connection the owner made, or whose token or address the owner changed, is left alone; a deleted one comes back only after
 /// a new yes. When the other app does not run yet, <see cref="AcceptToolsAsync"/> does the rest later.
@@ -56,14 +58,14 @@ public sealed class McpClientSetupService(
             };
         }
 
-        return await AcceptAsync(partner, onlyFirst: true, cancellationToken);
+        return await AcceptAsync(partner, pairing: true, cancellationToken);
     }
 
     /// <summary>Asks the other app for its tools and sets those of the fixed list nobody accepted yet to "ask".</summary>
     /// <param name="app">The partner's key</param>
     /// <param name="cancellationToken">Ends the question to the other app early</param>
     public async Task<McpClientSetupResult> AcceptToolsAsync(string app, CancellationToken cancellationToken) =>
-        Partner(app) is { } partner ? await AcceptAsync(partner, onlyFirst: false, cancellationToken) : new(McpClientSetupOutcome.UnknownApp);
+        Partner(app) is { } partner ? await AcceptAsync(partner, pairing: false, cancellationToken) : new(McpClientSetupOutcome.UnknownApp);
 
     /// <summary>
     /// Decides an open renewal first, then asks the other app: renewing is due from <see cref="RenewalLeadDays"/> days before the end, when
@@ -222,7 +224,7 @@ public sealed class McpClientSetupService(
 
     public override string ToString() => nameof(McpClientSetupService);
 
-    private async Task<McpClientSetupResult> AcceptAsync(KcMcpClientAppPartner partner, bool onlyFirst, CancellationToken cancellationToken)
+    private async Task<McpClientSetupResult> AcceptAsync(KcMcpClientAppPartner partner, bool pairing, CancellationToken cancellationToken)
     {
         if (await FindAsync(partner.App, cancellationToken) is not { } connection)
         {
@@ -262,8 +264,8 @@ public sealed class McpClientSetupService(
                 continue;
             }
 
-            if (tool?.State != McpClientToolState.New || (onlyFirst && !first)
-                || await tools.SetPolicyAsync(tool.Id, McpClientToolPolicy.Confirm, tool.SeenFingerprint) != McpClientPolicyOutcome.Saved)
+            if (tool?.State != McpClientToolState.New || (pairing && !first)
+                || await tools.SetPolicyAsync(tool.Id, FirstPolicy(partner, tool, pairing), tool.SeenFingerprint) != McpClientPolicyOutcome.Saved)
             {
                 open.Add(name);
                 continue;
@@ -280,6 +282,11 @@ public sealed class McpClientSetupService(
 
         return open.Count == 0 ? new(McpClientSetupOutcome.Ready) : new(McpClientSetupOutcome.ToolsOpen, OpenTools: open);
     }
+
+    private static McpClientToolPolicy FirstPolicy(KcMcpClientAppPartner partner, McpClientToolSummary tool, bool pairing) =>
+        pairing && tool.MayBeAllowed && partner.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true
+            ? McpClientToolPolicy.Allowed
+            : McpClientToolPolicy.Confirm;
 
     private static bool IsPartnerServer(KcMcpClientAppPartner partner, McpClientConnection connection) =>
         string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal) && !McpClientToolStates.ServerChanged(connection);
