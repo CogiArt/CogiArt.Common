@@ -89,7 +89,7 @@ stays_closed() { die "$1 Nothing was switched; $APP takes no sign-in until the m
 open_again() { # <why>
   local answer
   answer="$(owner_of "$APP" --move-abort "$number")" || stays_closed "$1 $APP did not open its door again."
-  [[ "$(value_of "$answer" move-abort)" == done ]] || stays_closed "$1 $APP does not say that its door is open again."
+  [[ "$(value_of "$answer" move-abort)" == "done" ]] || stays_closed "$1 $APP does not say that its door is open again."
   read_move
   [[ "$state" == none ]] || stays_closed "$1 $APP does not say that its door is open again."
   say "$1 $APP is open again."
@@ -137,7 +137,7 @@ commit() {
   change "switch the sign-in of $APP to $HOUSE_APP"
   local answer
   answer="$(owner_of "$APP" --move-commit "$number")" || die "$APP did not switch. $failed Run this again. $way_out"
-  [[ "$(value_of "$answer" move-commit)" == done ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
+  [[ "$(value_of "$answer" move-commit)" == "done" ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
   read_move
   [[ "$state" == moved ]] || die "$APP does not say that it has switched. $failed Run this again. $way_out"
 }
