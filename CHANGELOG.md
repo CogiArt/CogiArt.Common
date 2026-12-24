@@ -12,6 +12,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Mcp: a job gives out its result only while its token is active (behaviour change).** Token and owner are read again when the work
   ended; a revocation written by another process, an expiry or a disabled owner meanwhile makes the job `Cancelled` without a result.
   The app still calls `IsTokenActiveAsync` right before it persists anything.
+- **Mcp: the secret of a token issued for another app can be renewed in its row.** Apps with the Mcp area: add a migration (nullable
+  columns `issued_for`, `renewed_utc`, `renewal_hash`, `renewal_suffix`, `renewal_expires_utc`, `renewal_set_utc` in
+  `mcp_access_token`, unique indexes on `issued_for` and `renewal_hash`). `McpTokenSummary` has two more optional parameters. Breaking
+  for an app that implements `IMcpTokenRepository` itself: `OfferRenewalAsync` and `TakeOverRenewalAsync` are new,
+  `FindActiveByHashAsync` also finds a renewed secret that waits, a revocation drops that secret, and the cleanup spares rows with
+  `issued_for`.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
   `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list

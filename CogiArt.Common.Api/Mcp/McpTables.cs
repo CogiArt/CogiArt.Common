@@ -10,5 +10,7 @@ public static class McpTables
 {
     public const string AccessToken = "mcp_access_token";
     public const string TokenHashIndex = "ux_mcp_access_token_token_hash";
+    public const string RenewalHashIndex = "ux_mcp_access_token_renewal_hash";
+    public const string IssuedForIndex = "ux_mcp_access_token_issued_for";
     public const string LockSql = "LOCK TABLE mcp_access_token IN SHARE ROW EXCLUSIVE MODE";
 }

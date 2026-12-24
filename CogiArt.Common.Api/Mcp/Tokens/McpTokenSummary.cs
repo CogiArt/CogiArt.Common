@@ -19,6 +19,8 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 /// <param name="LastUsedUtc">Its last use, written at most once per interval; null when never used</param>
 /// <param name="RevokedUtc">When it was revoked; null when not</param>
 /// <param name="CallCount">Its calls in the app's count window (<see cref="IMcpTokenCallCounter"/>); null when the app counts none</param>
+/// <param name="IssuedFor">The app it was issued for by a command; null when the owner created it</param>
+/// <param name="RenewedUtc">When its secret was last renewed; null when never</param>
 public sealed record McpTokenSummary(
     Guid Id,
     string Label,
@@ -30,4 +32,6 @@ public sealed record McpTokenSummary(
     DateTime ExpiresUtc,
     DateTime? LastUsedUtc,
     DateTime? RevokedUtc,
-    int? CallCount = null);
+    int? CallCount = null,
+    string? IssuedFor = null,
+    DateTime? RenewedUtc = null);

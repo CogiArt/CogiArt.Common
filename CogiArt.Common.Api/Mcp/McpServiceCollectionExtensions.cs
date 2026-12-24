@@ -47,6 +47,7 @@ internal static class McpServiceCollectionExtensions
             (value, source) => value.Mcp.ServerVersion is not null || source.Version is not null, KcMcpOptions.MissingServerVersionMessage);
         services.AddScoped<IMcpTokenRepository, McpTokenRepository<TContext>>();
         services.AddScoped<McpTokenService>();
+        services.AddScoped<McpAppTokenService>();
         services.AddSingleton<McpFailureBrake>();
         services.AddSingleton<McpCallLimiter>();
         services.AddSingleton<McpJobRegistry>();

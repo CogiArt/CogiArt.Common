@@ -131,6 +131,14 @@ public class McpTokenCleanupTests
         public Task<McpAccessToken?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
             _inner.FindActiveByHashAsync(tokenHash, nowUtc, cancellationToken);
 
+        public Task<bool> OfferRenewalAsync(
+            Guid id, string issuedFor, string? scope, string renewalHash, string renewalSuffix, DateTime renewalExpiresUtc, DateTime nowUtc,
+            CancellationToken cancellationToken) =>
+            _inner.OfferRenewalAsync(id, issuedFor, scope, renewalHash, renewalSuffix, renewalExpiresUtc, nowUtc, cancellationToken);
+
+        public Task<bool> TakeOverRenewalAsync(Guid id, string renewalHash, DateTime nowUtc, CancellationToken cancellationToken) =>
+            _inner.TakeOverRenewalAsync(id, renewalHash, nowUtc, cancellationToken);
+
         public Task<bool> IsActiveAsync(Guid id, DateTime nowUtc, CancellationToken cancellationToken) =>
             _inner.IsActiveAsync(id, nowUtc, cancellationToken);
 

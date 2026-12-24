@@ -12,5 +12,6 @@ public static class McpFieldLimits
     public const int TokenHashLength = 64;
     public const int DisplaySuffixLength = 4;
     public const int ScopeLength = 50;
+    public const int IssuedForLength = 50;
     public const int MaxManagementBodyBytes = 4 * 1024;
 }
