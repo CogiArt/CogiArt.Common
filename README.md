@@ -1686,7 +1686,8 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   Read them with `o.Hosting.DataPath(name)`.
 
 **A lost key ring certificate.** This procedure has not been rehearsed yet. While the ring cannot be read, the app does not start and no
-command of the library runs, except `--check-key-ring` (below, it only answers) and `--emergency-link revoke-all` (it only ends links and sessions and creates no key, so a rollback
+command of the library runs, except `--check-key-ring` (below, it only answers) and `--emergency-link revoke-all` (it only ends links
+and sessions and creates no key, so a rollback
 with `deploy/server` still works). First restore the certificate or the key folder from the backup and delete nothing. Only when both
 ways are gone, everything the old keys protected is lost; then:
 
