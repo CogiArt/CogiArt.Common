@@ -181,7 +181,7 @@ public static class SpeechEndpoints
         }
 
         var http = request.HttpContext;
-        if (KcFreshSignIn.AsksAtHouse(http) && await service.ChoosesCloudModelAsync(input, cancellationToken)
+        if (KcFreshSignIn.AsksAtHouse(http) && await service.SendsOutAnewAsync(input, cancellationToken)
             && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
         {
             return unproven;

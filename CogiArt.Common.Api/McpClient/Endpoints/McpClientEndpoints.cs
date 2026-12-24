@@ -130,6 +130,13 @@ public static class McpClientEndpoints
             return stale;
         }
 
+        if (KcFreshSignIn.AsksAtHouse(http)
+            && await connections.SwitchesOnOutwardAsync(connectionId, input.Enabled, input.ReachesOutside, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
+        {
+            return unproven;
+        }
+
         return Answer((await connections.UpdateAsync(connectionId, input.Name, input.Enabled, input.ReachesOutside)).Outcome);
     }
 

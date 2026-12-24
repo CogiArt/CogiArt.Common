@@ -134,9 +134,15 @@ public sealed class SpeechSettingsService(
         return agreesAnew ? UpdateSpeechSettingsResult.UpdatedAndCloudAgreed : UpdateSpeechSettingsResult.Updated;
     }
 
-    /// <returns>True when the change would send speech to a cloud service it does not go to now; false when it is refused anyway</returns>
-    public async Task<bool> ChoosesCloudModelAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
-        await shared.ReadAsync(cancellationToken) is null && await ChosenCloudModelAsync(input, cancellationToken) is not null;
+    /// <returns>True when the change would send speech, or its text for the AI correction, to a cloud service it does not go to now; false when it is refused anyway</returns>
+    public async Task<bool> SendsOutAnewAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
+        await shared.ReadAsync(cancellationToken) is null
+        && (await ChosenCloudModelAsync(input, cancellationToken) is not null || await CorrectsOutsideAnewAsync(input, cancellationToken));
+
+    private async Task<bool> CorrectsOutsideAnewAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
+        consent is not null && input.AiCorrection == true
+        && !target.Resolve(await consent.StoredChoiceAsync(cancellationToken)).AiCorrection
+        && await consent.CorrectsOutsideAsync(cancellationToken);
 
     /// <summary>
     /// The cloud model this change chooses: another one than stored, or the one with which speech is switched on again. Saving the form

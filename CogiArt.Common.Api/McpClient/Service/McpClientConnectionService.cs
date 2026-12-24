@@ -280,6 +280,11 @@ public sealed class McpClientConnectionService(
     public async Task<bool> ReachesOutsideAsync(Guid id, CancellationToken cancellationToken) =>
         (await repository.FindAsync(owner.Value, id, cancellationToken))?.ReachesOutside ?? true;
 
+    /// <returns>True when the change switches on a connection that reaches outside, or will</returns>
+    public async Task<bool> SwitchesOnOutwardAsync(Guid id, bool enabled, bool? reachesOutside, CancellationToken cancellationToken) =>
+        enabled && await repository.FindAsync(owner.Value, id, cancellationToken) is { Enabled: false } connection
+        && (reachesOutside ?? connection.ReachesOutside ?? true);
+
     public async Task<bool> DeleteAsync(Guid id)
     {
         var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
