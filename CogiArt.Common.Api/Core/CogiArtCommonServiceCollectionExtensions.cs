@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
@@ -177,6 +178,10 @@ public static class CogiArtCommonServiceCollectionExtensions
                 value => !value.AppLink.SourceEnabled || IsRegistered<IAppLinkEvents>(services),
                 KcAppLinkOptions.MissingEventsMessage)
             .Validate(value => !value.AppLink.SourceEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.BothRolesMessage)
+            .Validate(value => value.LocalApp.IsNameValid(), KcLocalAppOptions.InvalidNameMessage)
+            .Validate(value => value.LocalApp.IsAddressValid(value.Hosting), KcLocalAppOptions.InvalidAddressMessage)
+            .Validate(value => value.LocalApp.IsOneAddress(value.AppLink, value.Hosting), KcLocalAppOptions.TwoAddressesMessage)
+            .Validate(value => value.LocalApp.Name is null || IsRegistered<ILocalAppOwner>(services), KcLocalAppOptions.MissingOwnerMessage)
             .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
             .ValidateOnStart();
 
@@ -186,6 +191,8 @@ public static class CogiArtCommonServiceCollectionExtensions
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
         services.AddHostedService<CogiArtCommonModelCheckService<TContext>>();
+        services.AddSingleton<LocalAppStateFile>();
+        services.AddHostedService<LocalAppStateStartupService>();
         services.AddCogiArtCommonHosting(hostingMode);
         if (llmEnabled)
         {

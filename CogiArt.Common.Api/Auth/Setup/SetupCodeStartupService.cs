@@ -20,11 +20,14 @@ namespace CogiArt.Common.Api.Auth.Setup;
 /// <param name="gate">The setup code gate</param>
 /// <param name="options">The hosting mode and the Auth options</param>
 /// <param name="logger">Receives a failed lookup</param>
+/// <param name="page">A page left by the last run goes</param>
 public sealed class SetupCodeStartupService(
-    IServiceScopeFactory scopes, ISetupCodeGate gate, IOptions<CogiArtCommonOptions> options, ILogger<SetupCodeStartupService> logger) : IHostedService
+    IServiceScopeFactory scopes, ISetupCodeGate gate, IOptions<CogiArtCommonOptions> options, ILogger<SetupCodeStartupService> logger,
+    SetupLinkFile? page = null) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        page?.Remove();
         var common = options.Value;
         if (common.Auth.SignInAtHouse)
         {

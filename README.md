@@ -1971,7 +1971,8 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 - **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.
 - **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
   codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
-  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`). Both run instead of
+  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`); on a PC see "Several apps
+  on one PC" below. Both run instead of
   the host and never print a password. A running host keeps refusing the setup after a reset (its setup code was retired at the
   first setup, sessions are gone): **restart it**; the start issues a new setup code where one is needed (the command says so).
 
@@ -1991,6 +1992,28 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 | `POST api/session/totp` | OwnerWrite, fresh | confirms; 200 `{ recoveryCodes }` once; ends every other session |
 | `POST api/session/totp/disable` | OwnerWrite, fresh | local mode only, with a code |
 | `POST api/session/recovery-codes` | OwnerWrite, fresh | new codes once (current code unless the session signed in with a recovery code) |
+
+#### Several apps on one PC (`LocalApp`, local mode only, default off)
+
+One app keeps the password of all. So that it does not offer a new setup while another app has one, every app writes a small state file.
+
+- **`LocalApp.Name` and `LocalApp.Address`** (such as `ratio` and `http://127.0.0.1:5100`): at every start and after the setup, the reset and the
+  pairing the app writes `%LOCALAPPDATA%\CogiArt\apps\<name>.json`: `{ "version": 1, "app", "address", "hasOwner" }`. No secret is in it.
+  `hasOwner` is true only for an owner with a password in this app, not for one who signs in at the house. When the state cannot be read
+  or written, the file goes: no file means "not known". The address must equal `AppLink.ReturnOrigin`, set both from one value. Set the
+  name for an installed app, not for a development start. The uninstaller deletes the file.
+- **An app with a sign-in of its own** registers `ILocalAppOwner` and calls `LocalAppStateFile.RefreshAsync()` whenever its owner is set up,
+  reset or handed over.
+- **An app that runs as a Windows service** has another account, so its installer names a folder (`LocalApp.StateFolder`) that only the
+  service and the administrators write to and the user reads. The app that keeps the password gets the same folder in `KnownApps`.
+- **`LocalApp.SetupLinkFile`:** `--setup-link --to-file` writes a page for the current account alone that leads to the setup link, and prints
+  only its path; open that path, so the code is on no command line. `--setup-link` alone then writes to a terminal only. The page goes
+  after the setup, when the code is replaced and at every start.
+- **`LocalApp.KnownApps`**, only for the app that keeps the password: the other apps with their data folders. `--setup-link` then gives no
+  link (4, with one sentence for the user) while another app has a password, or when its state is not known: a damaged file, an unknown
+  version, a data folder without a file. `--anyway` sets this check aside.
+- Exit codes of `--setup-link`: 0; 1 no setup is open; 2 usage, no terminal or no page in the settings; 4 as above, or the folder of the page is
+  open to another account.
 
 #### Recovery restriction (a2, 2026-12-18)
 
