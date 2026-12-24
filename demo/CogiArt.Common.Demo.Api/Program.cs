@@ -146,7 +146,7 @@ builder.Services.AddCogiArtCommon<DemoDbContext>(options =>
     options.McpClient.SecretPurpose = DemoPeerSettings.SecretPurpose;
     if (!options.Hosting.IsServer)
     {
-        // In the server mode partners also need Mcp.ServerAccess = ThisMachine and McpClient.HttpsHostsOnThisMachine = true.
+        // In the server mode partners also need Mcp.ServerAccess = ThisMachine or Closed and McpClient.HttpsHostsOnThisMachine = true.
         options.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", options.Mcp.DefaultScope)];
         options.McpClient.AppPartners =
             [new KcMcpClientAppPartner("partner", "Partner app", DemoPeerSettings.ServerName, [DemoPeerSettings.ListToolName])];
