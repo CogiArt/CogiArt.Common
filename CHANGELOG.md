@@ -4,6 +4,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- `deploy/server`: shared server scripts (setup, release install with rollback, backup, restore) driven by one `deploy/app.conf` per app; see `deploy/server/README.md`.
 - The last jump of the shell wins also between an entry and a section; a failed answer is named only for the jump asked last.
 - A sign-in refused because too many are open says so.
 
