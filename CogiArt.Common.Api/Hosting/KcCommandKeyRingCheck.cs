@@ -20,6 +20,20 @@ public static class KcCommandKeyRingCheck
     internal const string RefusedPrefix =
         "The command was not run, nothing was changed. Restore the key ring certificate or the key folder from the backup and delete nothing. ";
 
+    /// <summary>
+    /// For the one command that runs without the check: in the server mode no key is created while it runs, so code that asks Data
+    /// Protection for one fails. It acts only before the key ring was used for the first time, as the framework copies the setting then,
+    /// and changes the services of this command for good.
+    /// </summary>
+    /// <param name="services">The command's built services</param>
+    internal static void AllowNoNewKey(IServiceProvider services)
+    {
+        if (services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.IsServer)
+        {
+            services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys = false;
+        }
+    }
+
     /// <param name="services">The command's built services: the library options and the app's Data Protection</param>
     /// <param name="error">Receives the problems</param>
     /// <returns>True when the command must not run</returns>
