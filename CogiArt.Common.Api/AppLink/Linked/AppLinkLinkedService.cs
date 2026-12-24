@@ -717,19 +717,19 @@ public sealed class AppLinkLinkedService(
     // Written without a request: the change comes from the house, not from a device.
     private async Task TellMovedAddressesAsync(IReadOnlyList<string> providers)
     {
-        foreach (var provider in providers)
+        if (recorder is not null)
         {
-            if (recorder is not null)
+            foreach (var _ in providers)
             {
                 await recorder.RecordAsync(
                     SignInEventKind.AiAddressChanged, SignInEventOutcome.Succeeded, null,
                     new SignInDevice(default, default, null), null);
             }
+        }
 
-            if (notifier is not null)
-            {
-                await notifier.TellAsync(Guid.NewGuid(), OwnerSecurityNoticeKind.AiAddressChanged, provider);
-            }
+        if (notifier is not null)
+        {
+            await notifier.TellEachAsync(OwnerSecurityNoticeKind.AiAddressChanged, providers);
         }
     }
 

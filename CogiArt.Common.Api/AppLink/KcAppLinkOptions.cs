@@ -44,6 +44,9 @@ public sealed class KcAppLinkOptions
     public const string SignInOnlyWithoutSessionsMessage =
         "AppLink.SignInOnlyEnabled needs the app's ISignInAppSessions; register it before AddCogiArtCommon.";
 
+    public const string ReportsWithoutNoticesMessage =
+        "ISignInAppSessions.ReportsHouseChanges needs the app's IOwnerSecurityNotices, which tells the owner; register it.";
+
     public const string SignInOnlyNotEnabledMessage =
         "The sign-in-only side is off: set options.AppLink.SignInOnlyEnabled = true in the AddCogiArtCommon callback.";
 

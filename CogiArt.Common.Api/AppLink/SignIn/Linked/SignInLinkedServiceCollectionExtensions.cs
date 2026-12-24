@@ -62,6 +62,8 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<SignInLinkedService>();
         services.AddScoped<SignInOnlyLink>();
+        services.AddSingleton<SignInHouseContact>();
+        services.AddScoped<SignInHouseWatch>();
         services.TryAddSingleton<AppLinkGate>();
         services.TryAddScoped<AppLinkSourceClient>();
         services.TryAddScoped<AppLinkPairingService>();

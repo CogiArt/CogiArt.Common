@@ -91,15 +91,15 @@ public sealed class SignInSessionKeeper(
             return false;
         }
 
-        var call = await source.StatusAsync(
+        await AskAsync(
             active,
+            row,
             new SignInStatusRequest
             {
                 AttemptId = row?.AttemptId ?? Guid.NewGuid(), Kind = SignInKinds.Text(row?.Kind ?? SignInKind.Open),
                 SessionReference = reference, Used = row is not null && uses.Take(sessionId),
             },
             row?.Kind ?? SignInKind.Open);
-        await ApplyAsync(active.LinkId, row, call);
         return await sessions.IsActiveAsync(sessionId);
     }
 
@@ -114,11 +114,11 @@ public sealed class SignInSessionKeeper(
             return HouseSessionState.Ended;
         }
 
-        var call = await source.StatusAsync(
+        var call = await AskAsync(
             link,
+            row,
             new SignInStatusRequest { AttemptId = row.AttemptId, Kind = SignInKinds.Text(row.Kind), SessionReference = reference },
             row.Kind);
-        await ApplyAsync(link.LinkId, row, call);
         if (!await sessions.IsActiveAsync(sessionId))
         {
             return HouseSessionState.Ended;
@@ -249,10 +249,36 @@ public sealed class SignInSessionKeeper(
             }
 
             await sessions.RevokeForLinkAsync();
-            await rows.MarkRevocationAppliedAsync(linkId);
+            await rows.MarkRevocationAppliedAsync(linkId, await LinkEndNoticeAsync(linkId));
         }
 
         logger.LogWarning("The link was revoked at the source; what follows the source ended");
+    }
+
+    // A link that is gone was disconnected in this app, by the owner.
+    private async Task<SignInHouseNotice?> LinkEndNoticeAsync(Guid linkId) =>
+        sessions.ReportsLinkEnd && await links.ReadAsync(CancellationToken.None) is { } link && link.LinkId == linkId
+            ? new SignInHouseNotice(Guid.NewGuid(), link.SourceName, Now())
+            : null;
+
+    /// <summary>Asks the source for the status and applies the answer, in an app with sessions of its own also the number of the credentials.</summary>
+    /// <param name="link">The link to ask over</param>
+    /// <param name="row">The derived session asked about; null for a question without a reference</param>
+    /// <param name="request">The question</param>
+    /// <param name="kind">Its kind</param>
+    public async Task<SignInCallResult> AskAsync(SignInActiveLink link, SignInDerivedSession? row, SignInStatusRequest request, SignInKind kind)
+    {
+        // Read before the question: an answer that another one overtook does not count.
+        var known = sessions.FollowsCredentials ? await sessions.CredentialVersionAsync(link.LinkId) : null;
+        request.WantsCredentialVersion = sessions.FollowsCredentials;
+        var call = await source.StatusAsync(link, request, kind);
+        await ApplyAsync(link.LinkId, row, call);
+        if (sessions.FollowsCredentials && call.Result.CredentialVersion is { } version)
+        {
+            return call with { DroppedAttempts = await sessions.FollowCredentialsAsync(link, known, version) };
+        }
+
+        return call;
     }
 
     /// <summary>Applies what a call to the source said.</summary>

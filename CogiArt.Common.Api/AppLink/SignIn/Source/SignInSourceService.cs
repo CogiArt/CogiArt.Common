@@ -122,6 +122,11 @@ public sealed class SignInSourceService(
         var result = client.State == AppLinkClientState.Revoked
             ? SignInResult.Revoked(since)
             : await LivesAsync(linkId, kind, request, since, cancellationToken);
+        if (request.WantsCredentialVersion)
+        {
+            result = result.WithCredentialVersion(await sessions.CredentialVersionAsync(cancellationToken));
+        }
+
         var context = new SignInAnswerContext(linkId, kind, request.AttemptId, request.SessionReference, requestNumber);
         return SignInAnswers.Seal(SignInAnswerPurpose.Status, linkKey, context, result);
     }

@@ -2262,11 +2262,33 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`). These three events and no others: a new password or authenticator, a reset and an emergency link are
-not told. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
+address (`AiAddressChanged`); an app with sessions of its own also gets the notices about its house, see below. No other event is
+told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
 it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
-seconds. A command of root is a process of its own without the app's bot, so store the notice as open, return at once, let the running app send it
+seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it
 and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
+
+**Changes at the house, for an app with sessions of its own (`AppLink.SignInOnlyEnabled`).** The status answers of the house carry, on wish, a
+number that changes with the owner's password, authenticator and recovery codes and with a sign-out everywhere. When it is another one
+than the last of this link, also a smaller one, the derived sessions end; own ones stay. With `ISignInAppSessions.ReportsHouseChanges`
+the app also asks at the start and every five minutes, without naming a session, so no session at the house lives longer by it, and
+`IOwnerSecurityNotices` gets:
+
+- `HouseCredentialsChanged`: the text names all four causes, since the number does not say which: password, authenticator or recovery
+  codes changed, or signed out everywhere;
+- `HouseLinkEnded`: the connection was ended at the house; not told when the owner disconnects in the app. Whoever ends the link first
+  and changes the password afterwards is noticed by this;
+- `HouseUnreachable`: about an hour of unanswered questions while the app runs; only a sealed answer counts as one;
+- `HouseCredentialsNotNamed`: the house answers, but for about an hour it has not named the number it named before on this link (an
+  older version, or somebody hides a change). No session ends by it. A house that never named one is not told;
+- `HouseReachableAgain`: the house answers again as before.
+
+A notice is taken once `NoticeAsync` returned. After a failure or 5 seconds it comes again five minutes later with the same id, also
+after a restart. `HouseCredentialsChanged` goes out at most once an hour: further changes end the derived sessions at once and make one
+notice after the hour, with the time of the latest. Each notice carries the name of its own house. **Limits:** only the last ended link
+and the latest open change are kept while the app takes no notice; a house in foreign hands can lie about the number. A house that
+never answered since the link was made is not told as unreachable. An app with the sessions of the library gets none of this: there the
+sessions end with those of the house.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:
@@ -2609,8 +2631,8 @@ origin stands in). One line joins the two sides:
   server mode a return origin is https.
 - When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
   the next pairing of that app or with `--disconnect-all-apps`.
-- A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
-  a changed address.
+- A changed address of an AI service is written to the app's sign-in log. An app
+  with `IOwnerSecurityNotices` tells its owner of it and of the pairing.
 - The offer also names itself in the pipe (`cogiart-pairing-offer:<id>`, no secret; the app skips the line).
   `house --withdraw-pairing <id>` takes this one offer back: an unused code goes, a connection made with it ends. Every other connection
   stays. It answers 0 also when there is nothing left to take back.

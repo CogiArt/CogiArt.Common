@@ -391,6 +391,18 @@ public sealed class SignInSourceTests
     }
 
     [Test]
+    public async Task A_question_with_a_member_this_source_does_not_know_is_answered()
+    {
+        var attempt = Guid.NewGuid();
+        var number = SignInTestLink.Number();
+        var body = new { attemptId = attempt, kind = SignInKinds.Text(SignInKind.Open), ofALaterVersion = true };
+
+        using var response = await _link.PostAsync(SignInRoutes.Status, body, number);
+
+        (await _link.ReadAsync(response, SignInAnswerPurpose.Status, attempt, null, number)).Kind.ShouldBe(SignInResultKind.Alive);
+    }
+
+    [Test]
     public async Task Link_routes_need_the_link_token_and_a_request_number()
     {
         var body = new SignInStatusRequest { AttemptId = Guid.NewGuid(), Kind = SignInKinds.Text(SignInKind.Open) };

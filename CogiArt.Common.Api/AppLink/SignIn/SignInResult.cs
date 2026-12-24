@@ -12,8 +12,9 @@ public sealed class SignInResult
 {
     private SignInResult(
         SignInResultKind kind, string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null,
-        bool restricted = false)
+        bool restricted = false, long? credentialVersion = null)
     {
+        CredentialVersion = credentialVersion;
         Restricted = restricted;
         Kind = kind;
         SessionReference = sessionReference;
@@ -41,6 +42,12 @@ public sealed class SignInResult
     /// <summary>How long ago the owner signed out everywhere; null when that never happened (which is not zero).</summary>
     public TimeSpan? SinceSignOutEverywhere { get; }
 
+    /// <summary>
+    /// A number that changes with the owner's password, authenticator or recovery codes at the source and with a sign-out everywhere;
+    /// null when it was not asked for or the source names none. No secret, and not always larger: the source may have been restored.
+    /// </summary>
+    public long? CredentialVersion { get; }
+
     public static SignInResult Alive(
         string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null,
         bool restricted = false) =>
@@ -51,6 +58,10 @@ public sealed class SignInResult
 
     public static SignInResult Revoked(TimeSpan? sinceSignOutEverywhere = null) =>
         new(SignInResultKind.Revoked, sinceSignOutEverywhere: sinceSignOutEverywhere);
+
+    /// <returns>The same answer with the number of the owner's credentials</returns>
+    public SignInResult WithCredentialVersion(long? version) =>
+        new(Kind, SessionReference, Remaining, SinceSignOutEverywhere, Restricted, version);
 
     /// <summary>
     /// Classifies a call that brought no 200 answer. A refused link token ends what came from the source; it is not sealed, so it is

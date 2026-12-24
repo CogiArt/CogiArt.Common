@@ -22,6 +22,15 @@ public static class SignInLimits
     public static readonly TimeSpan RefusalWindow = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan RefusalPause = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(60);
+    /// <summary>How often an app with sessions of its own asks in the background; a multiple of <see cref="StatusInterval"/>.</summary>
+    public static readonly TimeSpan HouseQuestionInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long the background question stays unanswered until the owner is told.</summary>
+    public static readonly TimeSpan HouseSilence = TimeSpan.FromHours(1);
+
+    /// <summary>At most one notice of changed credentials goes out in this time; further changes make one notice after it.</summary>
+    public static readonly TimeSpan HouseChangePause = TimeSpan.FromHours(1);
+
     public static readonly TimeSpan OfflineGrace = TimeSpan.FromHours(48);
     public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 

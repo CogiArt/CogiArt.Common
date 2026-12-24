@@ -52,11 +52,36 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.AskedUtc, nowUtc), CancellationToken.None) == 1;
     }
 
-    public async Task MarkRevocationAppliedAsync(Guid linkId)
+    public async Task MarkRevocationAppliedAsync(Guid linkId, SignInHouseNotice? notice)
     {
         await EnsureMarkAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
         await context.Set<SignInLinkMark>()
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedLinkId, linkId), CancellationToken.None);
+        if (notice is not null)
+        {
+            await StoreEndNoticeAsync(linkId, notice);
+        }
+
+        await transaction.CommitAsync(CancellationToken.None);
+    }
+
+    private async Task StoreEndNoticeAsync(Guid linkId, SignInHouseNotice notice)
+    {
+        var stored = await context.Set<SignInOwnSignOutState>().ExecuteUpdateAsync(
+            setters => setters.SetProperty(row => row.EndedNoticeId, notice.NoticeId)
+                .SetProperty(row => row.EndedNoticeUtc, notice.OccurredUtc)
+                .SetProperty(row => row.EndedHouseName, notice.HouseName),
+            CancellationToken.None);
+        if (stored == 0)
+        {
+            // The link ended before its first answer. What the source signed out before that ends no own session, as after a pairing.
+            await AddAsync(new SignInOwnSignOutState
+            {
+                Id = SignInOwnSignOutState.SingleId, LinkId = linkId, AppliedUtc = notice.OccurredUtc, EndedNoticeId = notice.NoticeId,
+                EndedNoticeUtc = notice.OccurredUtc, EndedHouseName = notice.HouseName,
+            });
+        }
     }
 
     public Task EndDerivedAsync(DateTime nowUtc) =>

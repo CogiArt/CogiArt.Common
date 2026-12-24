@@ -67,6 +67,54 @@ public class SignInAnswerTests
         read.Remaining.ShouldBe(approval.Remaining);
     }
 
+    [TestCase(SignInResultKind.Alive)]
+    [TestCase(SignInResultKind.Ended)]
+    [TestCase(SignInResultKind.Revoked)]
+    public void A_status_can_carry_the_number_of_the_credentials(SignInResultKind kind)
+    {
+        const long version = (1L << 48) + 7;
+        var context = new SignInAnswerContext(SignInVectors.LinkId, SignInKind.Open, Guid.Empty, null, Number);
+        var plain = kind switch
+        {
+            SignInResultKind.Alive => SignInResult.Alive(),
+            SignInResultKind.Ended => SignInResult.Ended(),
+            _ => SignInResult.Revoked(),
+        };
+
+        var read = Read(SignInAnswerPurpose.Status, context, Sealed(SignInAnswerPurpose.Status, context, plain.WithCredentialVersion(version)));
+
+        read.Kind.ShouldBe(kind);
+        read.CredentialVersion.ShouldBe(version);
+        Read(SignInAnswerPurpose.Status, context, Sealed(SignInAnswerPurpose.Status, context, plain)).CredentialVersion.ShouldBeNull();
+    }
+
+    [TestCase(null)]
+    [TestCase(7L)]
+    public void A_status_without_the_number_does_not_name_it_at_all(long? version)
+    {
+        var wire = JsonSerializer.Deserialize<AppLinkSealedResponse>(
+            Sealed(SignInAnswerPurpose.Status, Session(), SignInResult.Ended().WithCredentialVersion(version)), AppLinkJson.Options)!;
+        var plain = AppLinkCrypto.Open(
+            Key(SignInProtocol.StatusLabel),
+            new AppLinkSealed(
+                Base64Url.DecodeFromChars(wire.Nonce), Base64Url.DecodeFromChars(wire.Cipher), Base64Url.DecodeFromChars(wire.Tag)),
+            AssociatedData(Session()))!;
+
+        using var content = JsonDocument.Parse(plain);
+
+        string[] known = ["state", "sessionReference", "remainingSeconds", "secondsSinceSignOutEverywhere"];
+        content.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(version is null ? known : [.. known, "credentialVersion"]);
+    }
+
+    [Test]
+    public void Only_a_status_carries_the_number_of_the_credentials()
+    {
+        Should.Throw<ArgumentException>(() => Sealed(
+            SignInAnswerPurpose.Approval, Collect(), SignInResult.Alive(SignInVectors.Reference, Hour).WithCredentialVersion(7)));
+        Should.Throw<ArgumentException>(() => Sealed(SignInAnswerPurpose.SignOff, Session(), SignInResult.Ended().WithCredentialVersion(7)));
+    }
+
     [Test]
     public void A_status_without_a_session_reference_carries_only_the_sign_out()
     {
