@@ -47,7 +47,7 @@ public class McpClientRunTests
         _owner = new TestOwnerId();
         _services = McpClientServices.Build(_time, options => options.MaxToolCallsPerRun = 3, services => services.AddSingleton<ICurrentOwnerId>(_owner));
         _connectionId = (await Scoped<McpClientConnectionService>().AddAsync("peer", "Peer app", _peer.BaseUrl, Token, reachesOutside: false)).Connection!.Id;
-        await Scoped<McpClientConnectionService>().AddAsync("other", "Other app", "http://127.0.0.1:9/mcp", OtherToken);
+        await Scoped<McpClientConnectionService>().AddAsync("other", "Other app", $"http://127.0.0.1:{ClosedPort()}/mcp", OtherToken);
         var tools = Scoped<McpClientToolService>();
         foreach (var tool in (await tools.RefreshAsync(_connectionId, CancellationToken.None))!.Tools!)
         {
@@ -372,6 +372,14 @@ public class McpClientRunTests
         await using var context = TestDatabase.CreateMcpClientContext();
         change(await context.Set<McpClientConnection>().SingleAsync(row => row.Id == _connectionId));
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>A port nothing listens on: bound once by the system's choice and given back. A fixed one may be a service of the computer.</summary>
+    private static int ClosedPort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private IKcMcpClientService Service => Scoped<IKcMcpClientService>();
