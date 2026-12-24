@@ -11,7 +11,8 @@
 set -euo pipefail
 umask 022
 
-readonly here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly here
 # shellcheck source=lib.sh
 source "$here/lib.sh"
 

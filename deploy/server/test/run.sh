@@ -10,9 +10,11 @@
 set -euo pipefail
 
 [[ $EUID -eq 0 && "${CI:-}" == true ]] || { echo "Only as root on a CI machine (CI=true)." >&2; exit 1; }
-readonly here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly here
 readonly scripts="$here/.."
-readonly out="$(mktemp -d)"
+out="$(mktemp -d)"
+readonly out
 export KC_HEALTH_ATTEMPTS=10
 
 step() { echo; echo "######## $*"; }

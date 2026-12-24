@@ -4,6 +4,8 @@
 # Shared by the server scripts of deploy/server (README.md): reads an app's configuration file, announces every change before it
 # happens (and only announces it with --check), and holds the database and health steps that the install and the restore share.
 # Nothing here prints a secret. Sourced, never run.
+# The values set here are used by the scripts that source this file.
+# shellcheck disable=SC2034
 
 CHECK=0
 APP="" EXEC="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" BACKUP_EXCLUDE=""
