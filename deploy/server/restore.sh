@@ -48,17 +48,27 @@ say_mixed() {
 
 # What a person needs after a way back of a release that did not get to its end.
 say_release() {
-  local note before="" since="" installed kept database exchanged=0 steps=""
+  local note before="" since="" installed kept replaced database exchanged=0 steps=""
   note="$(find "$BACKUPS" -maxdepth 2 -path '*/.rollback-*/release-before' -printf '%T@ %p\n' | sort -rn | sed -n '1s/^[^ ]* //p')"
-  [[ -z "$note" ]] || read -r before since < "$note"
+  # A full disk can leave the note empty or cut off.
+  [[ -z "$note" ]] || read -r before since < "$note" || true
   installed="$(basename "$(readlink -f "$CURRENT")")"
   kept="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_failed_[0-9]{14}\$'")"
   say "The way back to the release before did not get to its end; database and installed release may not fit together, and $UNIT stays stopped."
   say "Release installed now: $installed. Databases ${APP}_failed_<time>: ${kept:-none}."
-  if [[ -z "$before" ]]; then
+  if [[ -z "$before" || ! "$since" =~ ^[0-9]{14}$ ]]; then
     say "The release before is not on record. Find the dump in $BACKUPS/.rollback-*, make database and release fit (README.md, Going back), then: $APP-restore --finish --files-checked"
     return
   fi
+  # A restore that was cut off right after its databases changed places leaves the word in the mark.
+  replaced="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_before_[0-9]{14}\$'")"
+  for database in $replaced; do
+    [[ "${database##*_}" < "$since" ]] || {
+      say "A restore has put a backup in place of the database since; the one it replaced is $database. Do not put the dump of that install back."
+      say "Next: see that $installed is the release for that backup, then: $APP-restore --finish --files-checked"
+      return
+    }
+  done
   for database in $kept; do [[ "${database##*_}" < "$since" ]] || exchanged=1; done
   say "Release before the install: $before. Dump of the database as before the install: ${note%/*}/dump. It belongs to $before."
   [[ "$installed" == "$before" ]] || steps+=" Point $CURRENT at it: ln -sfn $RELEASES/$before $CURRENT."
@@ -77,7 +87,17 @@ if ((only_finish)); then
     || say "This ends the access of $APP to and from other apps: afterwards every connection and pairing has to be made anew (README.md, Pairing and Connections)."
   change "end the access of $APP to and from other apps, then start $UNIT" || exit 0
   lock_app 0
-  [[ -e "$CURRENT" ]] || die "$APP has no release installed; the first one does this before it starts."
+  if [[ ! -e "$CURRENT" ]]; then
+    # Without a release only the word after a look can be taken: no release is installed while the mark says mixed.
+    open="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
+    if [[ " $open " == *" mixed "* ]]; then
+      ((files_checked)) || { say_mixed; exit 1; }
+      mark "$CLOSED_MARK" "${open//mixed/}"
+      echo "Noted: database and files belong together. Install a release of $APP now; it does the rest before it starts."
+      exit 0
+    fi
+    die "$APP has no release installed; the first one does this before it starts."
+  fi
   if [[ -e "$CLOSED_MARK" ]]; then
     open="$(cat "$CLOSED_MARK")"
     if [[ " $open " == *" mixed "* || " $open " == *" release "* ]]; then
