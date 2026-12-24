@@ -484,6 +484,19 @@ public sealed class SignInOnlyTests
     }
 
     [Test]
+    public async Task Revoke_all_run_again_after_it_stopped_between_the_rows_and_the_sessions_ends_the_session()
+    {
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        _app.BreaksNextEmergencyEnd = true;
+        (await CommandAsync("revoke-all")).ExitCode.ShouldBe(KcOwnerCommandLine.FailedExitCode);
+        (await _app.IsActiveAsync(session.Id)).ShouldBeTrue();
+
+        (await CommandAsync("revoke-all")).ExitCode.ShouldBe(KcOwnerCommandLine.SucceededExitCode);
+
+        (await _app.IsActiveAsync(session.Id)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_new_link_ends_the_open_one_and_its_use_ends_the_earlier_session()
     {
         var first = await UseLinkAsync(await CreateLinkAsync());

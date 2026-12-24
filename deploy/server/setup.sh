@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -152,6 +152,29 @@ folder "$CONF_DIR" root root 755
 folder "$BACKUPS" root root 700
 folder "$DATA" "$APP" "$APP" 700
 
+# The extensions of DB_EXTENSIONS in the database that exists: create what is missing, bring an older one to the installed version.
+set_up_extensions() {
+  local extension present update
+  for extension in $KNOWN_EXTENSIONS; do
+    present="$(extension_sql "$APP" "SELECT extversion FROM pg_extension WHERE extname = '$extension'")"
+    if [[ " $DB_EXTENSIONS " != *" $extension "* ]]; then
+      [[ -z "$present" ]] || note "the database $APP has the extension $extension, but DB_EXTENSIONS does not name it: its backups fail until it does."
+      continue
+    fi
+    if [[ -z "$present" ]]; then
+      change "extension $extension in the database $APP" || continue
+      create_extensions "$APP" || die "The extension $extension was not created."
+      ! systemctl is-active --quiet "$UNIT" || note "$UNIT may see the extension $extension only after: systemctl restart $UNIT"
+      continue
+    fi
+    update="$(extension_sql "$APP" "SELECT a.default_version FROM pg_available_extensions a JOIN pg_extension_update_paths(a.name) p
+      ON p.source = '$present' AND p.target = a.default_version AND p.path IS NOT NULL WHERE a.name = '$extension' AND a.default_version <> '$present'")"
+    if [[ -n "$update" ]] && change "extension $extension in the database $APP from $present to $update"; then
+      extension_sql "$APP" "ALTER EXTENSION \"$extension\" UPDATE"
+    fi
+  done
+}
+
 echo "== PostgreSQL"
 if command -v pg_lsclusters >/dev/null; then
   if ! pg -c 'SELECT 1' >/dev/null 2>&1 && change "start and enable postgresql"; then
@@ -163,11 +186,12 @@ if command -v pg_lsclusters >/dev/null; then
       pg -c "CREATE ROLE \"$APP\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
     fi
     if ! database_exists "$APP"; then
-      if change "database $APP, connect only for its own role"; then create_database "$APP"; fi
+      if change "database $APP${DB_EXTENSIONS:+ with the extension $DB_EXTENSIONS}, connect only for its own role"; then create_database "$APP"; fi
     elif [[ "$(pg -c "SELECT has_database_privilege('public', '$APP', 'CONNECT')")" == t ]] \
       && change "take the CONNECT right of everybody away from the database $APP"; then
       pg -c "REVOKE CONNECT ON DATABASE \"$APP\" FROM PUBLIC"
     fi
+    ! database_exists "$APP" || set_up_extensions
     if [[ "$(pg -c "SELECT 1 FROM pg_roles WHERE rolname = '$APP'")" == 1 ]]; then
       [[ "$(pg -c "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = '$APP'")" == f ]] \
         || note "the role $APP has more rights than it needs (not changed)."
@@ -181,7 +205,7 @@ if command -v pg_lsclusters >/dev/null; then
     [[ -z "$(pg -c 'SHOW listen_addresses')" ]] || note "PostgreSQL also listens on TCP (not changed)."
   fi
 else
-  echo "would: database role and database $APP"
+  echo "would: database role and database $APP${DB_EXTENSIONS:+ with the extension $DB_EXTENSIONS}"
 fi
 
 echo "== Settings, certificate, backup key"
@@ -261,7 +285,7 @@ fi
 
 echo "== Scripts and units"
 install_scripts
-for command in install-release backup restore; do
+for command in install-release backup restore way-back; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
 done

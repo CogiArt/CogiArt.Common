@@ -2534,6 +2534,13 @@ origin stands in). One line joins the two sides:
 - `--link-to-house` connects, takes over the offered settings and attests the link as one of this server. With
   `Auth.SignInAtHouse` it also marks the owner as coming from the house and ends every session. Running the line again pairs anew
   and ends the earlier link.
+- `--link-to-house` never replaces a provider the app holds as its own (with a key, or a switched-on one that needs none): the own
+  entry stays in use, the house's waits, and the command names it and says where to agree (card "Settings from another app", "Show
+  preview", "Use these"). All other providers of the house are taken over at once.
+- An own default model stays as well, while its provider is an own one in use (also one on the internet): the card asks whether the
+  house's replaces it, the command says so, and a declined model is not asked about again. The same holds for every automatic check.
+  An app without an own default model, or whose default came from the house, follows the house at once. "Use these" takes the house's
+  default as its preview shows.
 - Until the app has taken over an AI provider of the house over this connection, nothing is deleted: it keeps using the providers it
   copied earlier, with their keys, and the command and the card say so. One the app refuses, or that waits for the owner's consent
   because it would replace an own one, does not count. From the first one taken over on the app follows the house completely, also

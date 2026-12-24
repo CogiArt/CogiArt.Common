@@ -39,6 +39,35 @@ if sys.argv[1:] == ["--check-key-ring"]:
     print(answer)
     sys.exit({"yes": 0, "no": 1, "empty": 2, "lost": 3}.get(answer, 4))
 
+# The way back from the house: what it says about the setting, and a mark that it ran.
+if sys.argv[1:2] == ["--way-back"]:
+    print("house-setting=" + ("on" if os.environ.get("House__SignIn", "").lower() == "true" else "off"))
+    if sys.argv[2:] == ["--confirm"]:
+        if os.environ.get("Test__Fail") == "way-back":
+            sys.exit(1)
+        open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
+        # Ends after the row is gone and before the script turns the setting off.
+        if os.environ.get("Test__Fail") == "way-back-late":
+            sys.exit(1)
+    sys.exit(0)
+# The emergency link itself goes to a terminal only; the stand-in says what it sees.
+if sys.argv[1:] == ["--emergency-link"]:
+    if not sys.stdout.isatty():
+        sys.exit(2)
+    print("the output is a terminal")
+    sys.exit(0)
+# Before an older release: which release was asked to end the emergency links.
+if sys.argv[1:] == ["--emergency-link", "revoke-all"]:
+    if os.environ.get("Test__Fail") == "emergency-link":
+        sys.exit(1)
+    with open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/emergency-ended", "w") as ended:
+        ended.write(os.path.basename(os.path.dirname(os.getcwd())))
+    # 9: an app that has not that side; the script goes on.
+    sys.exit(9 if os.environ.get("Test__Fail") == "emergency-link-none" else 0)
+if sys.argv[1:] == ["--setup-link"]:
+    print("https://setup.invalid/#code=test")
+    sys.exit(0)
+
 TABLES = (
     "SET client_min_messages = warning;"
     "CREATE TABLE IF NOT EXISTS app_token(app text PRIMARY KEY, id text, hash text, waiting text, used boolean, revoked boolean, expires timestamptz);"

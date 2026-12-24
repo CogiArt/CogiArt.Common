@@ -15,8 +15,11 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS=""
 CLOSED_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
+# The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
+# Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
+readonly KNOWN_EXTENSIONS="vector"
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
 MADE=0 TAKEN=0
@@ -82,7 +85,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -95,6 +98,11 @@ load_config() {
   local package
   for package in $APT_PACKAGES; do
     [[ "$package" =~ ^[a-z0-9][a-z0-9.+-]*$ && "$package" != *- ]] || die "APT_PACKAGES: '$package' is not a package name."
+  done
+  local extension
+  [[ "$DB_EXTENSIONS" != *[^a-z0-9_\ ]* ]] || die "DB_EXTENSIONS holds names from this list: $KNOWN_EXTENSIONS."
+  for extension in $DB_EXTENSIONS; do
+    [[ " $KNOWN_EXTENSIONS " == *" $extension "* ]] || die "DB_EXTENSIONS: '$extension' is none of: $KNOWN_EXTENSIONS."
   done
   [[ -n "$EXEC" && -n "$ENTRY" && "$HEALTH_PATH" == /* && -n "$ENV_EXAMPLE" ]] || die "EXEC, ENTRY, HEALTH_PATH and ENV_EXAMPLE are required."
   BODY_LIMIT="${BODY_LIMIT:-16MB}" MEMORY_MAX="${MEMORY_MAX:-1G}" RETENTION_DAYS="${RETENTION_DAYS:-14}"
@@ -114,7 +122,7 @@ load_config() {
     [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
     [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
   fi
-  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
+  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
   # The names of CONNECTS_TO become parts of paths and unit names, and each app knows the other by its APP: an app's partner key
@@ -208,13 +216,13 @@ release_has() { # <command set> [<release folder>]
 }
 
 # A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
-command_of_release() { # <release folder> <switch>
+command_of_release() { # <release folder> <switch> [<argument>...]
   local -a host_binds=()
   [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
   # shellcheck disable=SC2086
   systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
     -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
-    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
+    -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
 }
 
 # Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the
@@ -443,23 +451,72 @@ closed_to_others() { # <paths, separated by spaces>
   [[ -z "$paths" ]] || printf '%s' "\t@elsewhere {\n\t\tpath$paths\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 403\n\t}"
 }
 
-# Administration (create, rename, drop, catalogue) as the database superuser, always in the maintenance database.
+# Administration (create, rename, drop, catalogue) as the database superuser, in the maintenance database. The one exception is
+# extension_sql.
 pg() { (cd / && runuser -u postgres -- env PGOPTIONS='-c search_path=pg_catalog' psql -X -v ON_ERROR_STOP=1 -tAq -d postgres "$@"); }
 # Everything that touches data runs as the app's user (peer sign-in over the local socket).
 # With an empty environment: nothing of root's shell reaches a process that runs as the app's user.
 as_app() { (cd / && runuser -u "$APP" -- env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"); }
 app_sql() { as_app psql -h /var/run/postgresql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"; }
 dump_database() { as_app pg_dump -h /var/run/postgresql --format=custom --no-owner --no-privileges --dbname="$APP"; }
-restore_dump() { as_app pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1" < "$2"; }
+
+# The superuser in a database of the app, for its extensions only: it creates and updates them and looks them up in the catalogue, with
+# the catalogue as the only search path. The app's role cannot do it and gets no right for it.
+extension_sql() { (cd / && runuser -u postgres -- env PGOPTIONS='-c search_path=pg_catalog' psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
+
+# The package of the distribution that brings an extension for the PostgreSQL that runs here.
+extension_package() { # <extension>
+  local major
+  major=$(($(pg -c 'SHOW server_version_num') / 10000))
+  case "$1" in
+    vector) echo "postgresql-$major-pgvector" ;;
+  esac
+}
+
+extension_available() { [[ "$(pg -c "SELECT 1 FROM pg_available_extensions WHERE name = '$1'")" == 1 ]]; }
+
+create_extensions() { # <database>
+  local extension
+  for extension in $DB_EXTENSIONS; do
+    extension_available "$extension" \
+      || { say "This PostgreSQL has no extension $extension. Name its package in APT_PACKAGES ($(extension_package "$extension")) and run setup again."; return 1; }
+    extension_sql "$1" "CREATE EXTENSION IF NOT EXISTS \"$extension\" SCHEMA public" || return 1
+  done
+}
+
+# Loads a dump as the app's role. The extensions of DB_EXTENSIONS are in the database already, and their entries (creation and comment)
+# belong to the superuser, so they are left out.
+restore_dump() { # <database> <dump>
+  local load=(pg_restore -h /var/run/postgresql --no-owner --no-privileges --exit-on-error --dbname="$1")
+  local entry='^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT) - (EXTENSION )?' contents extension list status=0
+  contents="$(as_app pg_restore --list < "$2")" || return 1
+  for extension in $KNOWN_EXTENSIONS; do
+    if [[ " $DB_EXTENSIONS " != *" $extension "* ]] && grep -E "$entry$extension *\$" <<< "$contents" >/dev/null; then
+      say "The dump needs the extension $extension, but DB_EXTENSIONS of $APP does not name it. Add it to app.conf and run setup again."
+      return 1
+    fi
+  done
+  if [[ -z "$DB_EXTENSIONS" ]]; then
+    as_app "${load[@]}" < "$2"
+    return
+  fi
+  # Readable by the app's role, writable by root alone. It holds names of tables, no data.
+  list="$(mktemp /tmp/kc-contents-XXXXXX)" || return 1
+  grep -Ev "$entry(${DB_EXTENSIONS// /|}) *\$" <<< "$contents" > "$list" && chgrp "$APP" "$list" && chmod 0640 "$list" \
+    && as_app "${load[@]}" --use-list="$list" < "$2" || status=1
+  rm -f -- "$list"
+  return "$status"
+}
 
 database_exists() { [[ "$(pg -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
 
 drop_database() { pg -c "DROP DATABASE IF EXISTS \"$1\""; }
 
-# A new, empty database of this app that only its own role can connect to.
+# A new, empty database of this app that only its own role can connect to, with the extensions it asks for.
 create_database() {
   pg -c "CREATE DATABASE \"$1\" OWNER \"$APP\" ENCODING 'UTF8' TEMPLATE template0" || return 1
   pg -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC" || { drop_database "$1"; return 1; }
+  create_extensions "$1" || { drop_database "$1"; return 1; }
 }
 
 # The steps below check every command themselves: they also run while errors no longer end the script.

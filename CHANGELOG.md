@@ -4,12 +4,24 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
+- **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
+  list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
+  them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
 - **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
   of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
   refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.
   From the first one taken over on the app follows the source completely, including deletions. A disconnection made at the source
   deletes the copied keys only in that case as well; else the copies stay as own providers. No migration; `AppLinkNotes` has the new
   members `KeptUntilShared` and `TookOverProvider`, and a revoked link can carry notes.
+- **AppLink: `--link-to-house` replaces no own provider (behaviour change).** A provider of the house the app already holds as its own
+  waits for the owner's consent on the source card, as with the automatic check; the own entry with its key stays in use. The command
+  succeeds, takes over all other providers and names the waiting ones in the four languages. "Use these" on the web page is unchanged.
+  A switched-off provider that needs no key and holds none does not count as an own one and is replaced.
+- **AppLink: an own default model is not replaced without asking (behaviour change).** So far only a local one was asked about; now
+  also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
+  automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
+  `--link-to-house` names an open question. "Use these" is unchanged.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
@@ -85,6 +97,10 @@ partners.
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Emergency links end before a rollback.** `<app>-install-release --rollback` runs `--emergency-link revoke-all` with the newer
+  release first; an app that signs in at a house lists `emergency-link` in `RELEASE_COMMANDS`.
+- **The way back from the house.** New switch `--way-back [--confirm]` of the owner command line (`IOwnerReset` got three members) and
+  `<app>-way-back` on a server; an app lists `way-back` in `RELEASE_COMMANDS` and names `HOUSE_SIGN_IN_SETTING` in `app.conf`.
 - **Server setup: pairing and restore.** New keys `IS_HOUSE` and `HOUSE_APP` in `app.conf`: setup lists the house's host for a paired
   app, and `<app>-restore` ends the pairings before the app starts, only with a release whose own `deploy/app.conf` has
   `pairing` to `RELEASE_COMMANDS`. **The same now holds for ending the access between apps: an app with `--app-token` or `--app-connection` adds
