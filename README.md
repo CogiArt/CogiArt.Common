@@ -1258,7 +1258,8 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   on 0 or 8. On 1 the old rows may still count, for example because the database lacks something newer than these columns: run the
   command with the version of the app the backup is from, or apply the migrations alone first, without starting the app.
   Each step (issued, renewal offered, denied, revoked with all) is a row in `mcp_app_token_event` with time, app and token id.
-  **Server mode:** with `AppPartners` the start needs `o.Mcp.ServerAccess = McpServerAccess.ThisMachine`.
+  **Server mode:** with `AppPartners` the start refuses `McpServerAccess.AsRouted`. Declare the partners also while
+  the route is `Closed`: the setup asks what was issued, and writes a no, before it switches to `ThisMachine`.
   **After an update** use the commands only when the new version has started once, because its start applies the migration.
   Exit codes: 0 done, 1 failed, 2 wrong use or unknown app, 4 already active (use `renew`), 5 nothing to renew, 7 a new yes is needed,
   8 run it again after the first start. 7 and 8 mean the same with `--app-connection`.
