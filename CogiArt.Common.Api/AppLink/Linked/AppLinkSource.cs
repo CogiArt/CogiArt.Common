@@ -28,6 +28,12 @@ public class AppLinkSource
     [MaxLength(AppLinkLimits.ProtectedSecretLength)]
     public string? ProtectedLinkKey { get; set; }
 
+    /// <summary>
+    /// The link root attested as one to a source on the same server. Bound to that link: written only by the pairing step root runs,
+    /// cleared by every connect through the web.
+    /// </summary>
+    public Guid? SameServerLinkId { get; set; }
+
     public AppLinkLinkState State { get; set; }
 
     public DateTime? LastCheckUtc { get; set; }

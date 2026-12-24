@@ -38,7 +38,7 @@ public sealed class SignInLinkedService(
         var generation = attempts.Generation;
         await keeper.ApplyRevocationAsync(cancellationToken);
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
-        if (link is null || options.Value.Hosting.IsServer || await sessions.OwnerStampAsync(cancellationToken) is null)
+        if (link is null || !MaySignInOver(link) || await sessions.OwnerStampAsync(cancellationToken) is null)
         {
             return Refused(SignInStartReasons.NotLinked);
         }
@@ -102,7 +102,7 @@ public sealed class SignInLinkedService(
         }
 
         var link = await keeper.UsableAsync(await links.ReadAsync(cancellationToken), cancellationToken);
-        if (link is null || link.LinkId != attempt.LinkId || options.Value.Hosting.IsServer
+        if (link is null || link.LinkId != attempt.LinkId || !MaySignInOver(link)
             || await sessions.OwnerStampAsync(cancellationToken) is not { } ownerStamp || SignInReleaseValue.Parse(release) is null)
         {
             return false;
@@ -152,6 +152,9 @@ public sealed class SignInLinkedService(
         await sessions.SignInAsync(http, sessionId, secret);
         return true;
     }
+
+    // On a server the sign-in runs only over a link to a source on that very server.
+    private bool MaySignInOver(SignInActiveLink link) => !options.Value.Hosting.IsServer || link.SameServer;
 
     private static SignInStartOutcome Refused(string reason) => new() { Refusal = reason };
 
