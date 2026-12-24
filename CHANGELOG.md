@@ -44,8 +44,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Letting content out anew needs the proof while the owner signs in at the house (behaviour change there, none elsewhere).** Agreeing
   to a cloud speech service, choosing a cloud speech model or switching speech on again with one, taking over the default model of the
   source and switching on an own internet AI provider, a tool connection that reaches outside or the AI correction of speech with an
-  internet model answer `X-Kc-Fresh-Sign-In: required` without it. Declining, withdrawing, switching
-  off, a provider on this machine or network and another model of a provider that is on stay free. The UI starts the proof as for the
+  internet model answer `X-Kc-Fresh-Sign-In: required` without it. The same holds for every change of the AI settings after which, for
+  the default model or a declared task, a model on the internet answers where a local one or none did, or one of the house where an own one
+  did: choosing a model, and also switching off or deleting a local model or provider when an internet model steps in for it. The model
+  update asks when it could bring that about. Declining, withdrawing, going back to a local model, another own internet model in place of
+  an own one, and switching off or deleting where nothing on the internet steps in stay free. `SpeechSettingsService.UpdateAsync` takes
+  `proven` and answers `ProofNeeded`; `SendsOutAnewAsync` is gone. Changes of the speech settings wait for each other. The UI starts the proof as for the
   other steps. The house is asked only after a JSON body has arrived completely; one over 1 MB is refused with 413 on such a route. A
   sign-in more than 60 seconds ahead of the clock is not fresh. `Auth.SignInAtHouse` together with `Auth.OwnProofPerAction` stops the
   start.

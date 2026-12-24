@@ -18,7 +18,9 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Devices.Endpoints;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Settings;
+using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.Mcp.Endpoints;
 using CogiArt.Common.Api.McpClient.Store;
@@ -27,6 +29,7 @@ using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Correction;
 using CogiArt.Common.Api.Speech.Settings;
+using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Devices;
 using CogiArt.Common.Api.Tests.Integration;
@@ -61,9 +64,17 @@ public sealed class SignInFreshLibraryTests
     private const string CloudAddress = "https://ai.example.com/v1/";
     private const string LocalAddress = "http://localhost:11434/v1/";
 
+    private const string WritingTask = "writing";
+    private const string Local = "local";
+    private const string Cloud = "cloud";
+    private const string OtherCloud = "other-cloud";
+    private const string HouseCloud = "house-cloud";
+    private const string HouseLocal = "house-local";
+
     private static readonly CloudSpeechModel CloudSpeech = CloudSpeechModels.All[0];
 
     private readonly FakeCorrectionModel _correction = FakeCorrectionModel.Says("text");
+    private FakeCloudSpeechProviderSource _cloudSpeech = null!;
     private ManualTimeProvider _time = null!;
     private FakeSignInSessions _sessions = null!;
     private WebApplication _house = null!;
@@ -414,17 +425,239 @@ public sealed class SignInFreshLibraryTests
             await PutAsync(route, new { name = "Again", enabled = true, reachesOutside = true }), KcFreshSignIn.HeaderValue);
     }
 
+    [TestCase(null, Cloud, true)]
+    [TestCase(null, Local, false)]
+    [TestCase(Local, Cloud, true)]
+    [TestCase(Local, HouseCloud, true)]
+    [TestCase(Cloud, OtherCloud, false)]
+    [TestCase(Cloud, HouseCloud, true)]
+    [TestCase(Cloud, HouseLocal, false)]
+    [TestCase(Cloud, Local, false)]
+    public async Task Choosing_the_default_model_needs_the_proof_when_content_goes_somewhere_new(string? before, string after, bool needsProof)
+    {
+        await SeedModelsAsync(before);
+
+        await ShouldNeedProofAsync(needsProof, () => PutAsync(ModelPath(LlmRoutes.ModelDefault, after), new { }));
+
+        (await DefaultAsync()).ShouldBe(ModelOf(after));
+    }
+
+    [Test]
+    public async Task Choosing_an_internet_model_needs_the_proof_also_while_it_cannot_answer_yet()
+    {
+        await SeedModelsAsync(Local);
+        await WithAppAsync((context, _) => context.Set<LlmProviderSetting>().Where(row => row.ProviderId == Cloud).ExecuteUpdateAsync(set => set
+            .SetProperty(row => row.RequiresApiKey, true).SetProperty(row => row.ProtectedApiKey, "no longer opens")));
+
+        await ShouldNeedProofAsync(true, () => PutAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { }));
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { });
+    }
+
+    [Test]
+    public async Task Choosing_an_internet_model_for_a_task_needs_the_proof_also_while_its_provider_waits_for_a_confirmation()
+    {
+        await SeedModelsAsync(Local);
+        await WithAppAsync(async (context, services) =>
+        {
+            var before = new Dictionary<string, string?> { [HouseCloud] = "https://earlier.example.com/v1/" };
+            var provider = await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == HouseCloud);
+            await services.GetRequiredService<LlmProviderRest>().RecordAsync(before, [provider], CancellationToken.None);
+            (await services.GetRequiredService<ILlmProviderRest>().IsRestingAsync(provider, CancellationToken.None)).ShouldBeTrue();
+        });
+
+        await ShouldNeedProofAsync(true, () => PutAsync(TaskPath(WritingTask), new { modelId = ModelOf(HouseCloud) }));
+    }
+
+    [TestCase(WritingTask, Local, null, Cloud, true)]
+    [TestCase(WritingTask, Cloud, null, OtherCloud, false)]
+    [TestCase(WritingTask, Cloud, null, HouseCloud, true)]
+    [TestCase(WritingTask, Cloud, Local, null, true)]
+    [TestCase(WritingTask, Local, Cloud, null, false)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Cloud, null, Cloud, true)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Cloud, Local, Cloud, true)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Local, Cloud, OtherCloud, false)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Local, Cloud, HouseCloud, true)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Local, Cloud, Local, false)]
+    [TestCase(LlmTaskKeys.SpeechCorrection, Cloud, Local, null, false)]
+    public async Task Choosing_the_model_of_a_task_needs_the_proof_when_its_texts_go_somewhere_new(
+        string task, string standard, string? before, string? after, bool needsProof)
+    {
+        await SeedModelsAsync(standard, before is null ? [] : [(task, before)]);
+
+        await ShouldNeedProofAsync(needsProof, () => PutAsync(TaskPath(task), new { modelId = after is null ? null : ModelOf(after) }));
+    }
+
+    [TestCase("model off", Cloud, true)]
+    [TestCase("model deleted", Cloud, true)]
+    [TestCase("provider off", Cloud, true)]
+    [TestCase("provider without its key", Cloud, true)]
+    [TestCase("provider off with a key it does not take", Cloud, true)]
+    [TestCase("provider deleted", Cloud, true)]
+    [TestCase("model off", Local, false)]
+    [TestCase("model deleted", Local, false)]
+    [TestCase("provider off", Local, false)]
+    [TestCase("provider deleted", Local, false)]
+    public async Task Taking_the_local_model_of_a_task_away_needs_the_proof_when_an_internet_model_takes_its_place(
+        string step, string standard, bool needsProof)
+    {
+        await SeedModelsAsync(standard, (WritingTask, "local-too"));
+        const string provider = "local-too";
+
+        await ShouldNeedProofAsync(needsProof, () => step switch
+        {
+            "model off" => PutAsync(ModelPath(LlmRoutes.ModelEnabled, provider), new { isEnabled = false }),
+            "model deleted" => DeleteAsync(ModelPath(LlmRoutes.Model, provider)),
+            "provider off" => PutAsync(ProviderPath(provider), new { isEnabled = false }),
+            "provider without its key" => PutAsync(ProviderPath(provider), new { isEnabled = true, requiresApiKey = true, clearApiKey = true }),
+            "provider off with a key it does not take" =>
+                PutAsync(ProviderPath(provider), new { isEnabled = false, clearApiKey = true, apiKey = "none" }),
+            _ => DeleteAsync(ProviderPath(provider)),
+        });
+    }
+
+    [Test]
+    public async Task Switching_an_internet_model_on_needs_the_proof_only_when_it_answers_then()
+    {
+        await SeedModelsAsync(Local, (WritingTask, Cloud));
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, Cloud), new { isEnabled = false });
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, OtherCloud), new { isEnabled = false });
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, OtherCloud), new { isEnabled = true });
+
+        await ShouldNeedProofAsync(true, () => PutAsync(ModelPath(LlmRoutes.ModelEnabled, Cloud), new { isEnabled = true }));
+    }
+
+    [Test]
+    public async Task The_model_update_needs_the_proof_when_it_could_choose_an_internet_model()
+    {
+        await SeedModelsAsync(null);
+
+        await ShouldRefuseAsync(await _app.PostAsync("/" + LlmRoutes.ModelSync, cookie: _cookie), KcFreshSignIn.HeaderValue);
+        await ShouldRefuseAsync(await _app.PostAsync("/" + SyncPath(Cloud), cookie: _cookie), KcFreshSignIn.HeaderValue);
+    }
+
+    [TestCase(Cloud, "local-too", "local-too", true)]
+    [TestCase(Local, Cloud, Cloud, true)]
+    [TestCase(Local, Local, Cloud, false)]
+    public async Task The_model_update_needs_the_proof_when_it_could_change_where_a_task_sends_its_texts(
+        string standard, string chosen, string updated, bool needsProof)
+    {
+        await SeedModelsAsync(standard, (WritingTask, chosen));
+        await WithAppAsync(async (context, _) =>
+        {
+            await context.Set<LlmModelSetting>().Where(row => row.ProviderId == updated)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.AddedBySync, true).SetProperty(row => row.IsEnabled, updated != Cloud));
+            // Without its key the provider is passed over, so nothing leaves the test.
+            if (!needsProof)
+            {
+                await context.Set<LlmProviderSetting>().Where(row => row.ProviderId == updated)
+                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.RequiresApiKey, true));
+            }
+        });
+
+        using var answer = await _app.PostAsync("/" + SyncPath(updated), cookie: _cookie);
+
+        answer.StatusCode.ShouldBe(needsProof ? HttpStatusCode.Forbidden : HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Switching_speech_on_needs_the_proof_also_when_the_request_names_no_model()
+    {
+        await ProveAsync();
+        await ShouldSaveAsync(
+            SpeechRoutes.Settings,
+            new { engine = "LocalStt", aiCorrection = false, recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" });
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "LocalStt", pauseMs = 900 });
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "None" });
+
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, new { engine = "LocalStt" }), KcFreshSignIn.HeaderValue);
+        await ShouldRefuseAsync(
+            await PutAsync(SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" }),
+            KcFreshSignIn.HeaderValue);
+    }
+
+    [Test]
+    public async Task Switching_speech_on_needs_the_proof_when_its_correction_runs_on_the_internet()
+    {
+        _correction.CloudService = new SpeechCloudService("Any");
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "None" });
+
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, new { engine = "LocalStt" }), KcFreshSignIn.HeaderValue);
+
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "LocalStt", aiCorrection = false });
+    }
+
+    [Test]
+    public async Task Speech_switched_off_while_a_save_runs_needs_the_proof_to_go_out_again()
+    {
+        var cloud = new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" };
+        await ProveAsync();
+        await ShouldSaveAsync(SpeechRoutes.Settings, cloud);
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(SpeechRoutes.Settings, cloud);
+        await using var other = _app.App.Services.CreateAsyncScope();
+        var settings = other.ServiceProvider.GetRequiredService<SignInFreshTestDbContext>().Set<SpeechSetting>();
+        var consents = other.ServiceProvider.GetRequiredService<SharedSpeechConsentService>();
+        _cloudSpeech.UsableListed = async () =>
+        {
+            _cloudSpeech.UsableListed = null;
+            await settings.ExecuteUpdateAsync(set => set.SetProperty(row => row.Engine, SpeechEngine.None));
+            (await consents.WithdrawAsync(
+                new SpeechCloudQuestion(SpeechCloudKinds.Recognition, CloudSpeech.ServiceName, "cloud.test"), CancellationToken.None)).ShouldBeTrue();
+        };
+
+        await ShouldRefuseAsync(await PutAsync(SpeechRoutes.Settings, cloud), KcFreshSignIn.HeaderValue);
+
+        (await settings.AsNoTracking().SingleAsync()).Engine.ShouldBe(SpeechEngine.None);
+        (await consents.IsAllowedAsync(CloudSpeech.Id, CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Two_saves_of_the_speech_settings_wait_for_each_other()
+    {
+        await ShouldSaveAsync(SpeechRoutes.Settings, new { engine = "LocalStt", aiCorrection = false });
+        Task<HttpResponseMessage>? second = null;
+        var waited = false;
+        var decisions = 0;
+        _cloudSpeech.UsableListed = async () =>
+        {
+            // The first decision only finds that the proof is needed; the second one stores.
+            if (++decisions != 2)
+            {
+                return;
+            }
+
+            second = PutAsync(SpeechRoutes.Settings, new { engine = "None" });
+            waited = await Task.WhenAny(second, Task.Delay(TimeSpan.FromMilliseconds(500))) != second;
+        };
+        await ProveAsync();
+
+        await ShouldSaveAsync(
+            SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" });
+
+        waited.ShouldBeTrue();
+        using var saved = await second!;
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await WithAppAsync(async (context, _) => (await context.Set<SpeechSetting>().SingleAsync()).Engine.ShouldBe(SpeechEngine.None));
+    }
+
     [Test]
     public async Task Without_the_house_none_of_these_steps_asks_for_a_proof()
     {
         await WithAppAsync(async (context, _) =>
         {
             await context.Set<OwnerAccount>().ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, false));
-            context.Add(Provider("cloud", CloudAddress));
             await context.SaveChangesAsync();
         });
+        await SeedModelsAsync(Local, (WritingTask, "local-too"));
 
-        await ShouldSaveAsync(ProviderPath("cloud"), new { isEnabled = true });
+        await ShouldSaveAsync(ProviderPath(Cloud), new { isEnabled = false });
+        await ShouldSaveAsync(ProviderPath(Cloud), new { isEnabled = true });
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { });
+        await ShouldSaveAsync(TaskPath(LlmTaskKeys.SpeechCorrection), new { modelId = ModelOf(OtherCloud) });
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, "local-too"), new { isEnabled = false });
         await ShouldSaveAsync(
             SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" });
         using var agreed = await _app.PostAsync(
@@ -467,6 +700,64 @@ public sealed class SignInFreshLibraryTests
 
         refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, await refused.Content.ReadAsStringAsync());
     }
+
+    private static string ModelOf(string providerId) => providerId + "-model";
+
+    private static string ModelPath(string route, string providerId) =>
+        route.Replace("{modelId}", ModelOf(providerId), StringComparison.Ordinal);
+
+    private static string TaskPath(string task) => LlmRoutes.Task.Replace("{taskKey}", task, StringComparison.Ordinal);
+
+    private static string SyncPath(string id) => LlmRoutes.ProviderModelSync.Replace("{providerId}", id, StringComparison.Ordinal);
+
+    /// <summary>Every kind of provider, switched on, each with one model.</summary>
+    /// <param name="standard">The provider whose model is the default; null for none</param>
+    /// <param name="chosen">The tasks with a model of their own, by its provider</param>
+    private Task SeedModelsAsync(string? standard, params (string Task, string Provider)[] chosen) => WithAppAsync(async (context, _) =>
+    {
+        foreach (var (id, address, shared) in new[]
+        {
+            (Local, LocalAddress, false), ("local-too", LocalAddress, false), (Cloud, CloudAddress, false), (OtherCloud, CloudAddress, false),
+            (HouseCloud, CloudAddress, true), (HouseLocal, LocalAddress, true),
+        })
+        {
+            var provider = Provider(id, address);
+            provider.IsEnabled = true;
+            provider.IsShared = shared;
+            var model = new LlmModelSetting
+            {
+                Id = Guid.NewGuid(), ModelId = ModelOf(id), ModelName = id, ApiModelId = id, ProviderId = id, IsEnabled = true, IsDefault = id == standard,
+            };
+            context.AddRange(provider, model);
+            context.AddRange(chosen.Where(choice => choice.Provider == id)
+                .Select(choice => new LlmTaskModel { TaskKey = choice.Task, ModelSettingId = model.Id, UpdatedUtc = Now() }));
+        }
+
+        await context.SaveChangesAsync();
+    });
+
+    private async Task<string?> DefaultAsync()
+    {
+        string? id = null;
+        await WithAppAsync(async (context, _) =>
+            id = await context.Set<LlmModelSetting>().Where(row => row.IsDefault).Select(row => row.ModelId).SingleOrDefaultAsync());
+        return id;
+    }
+
+    /// <summary>Sends a change, with the proof first when it is needed; it must be saved in the end.</summary>
+    private async Task ShouldNeedProofAsync(bool needsProof, Func<Task<HttpResponseMessage>> change)
+    {
+        if (needsProof)
+        {
+            await ShouldRefuseAsync(await change(), KcFreshSignIn.HeaderValue);
+            await ProveAsync();
+        }
+
+        using var saved = await change();
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent, await saved.Content.ReadAsStringAsync());
+    }
+
+    private Task<HttpResponseMessage> DeleteAsync(string route) => _app.SendAsync(HttpMethod.Delete, "/" + route, cookie: _cookie);
 
     private static string ProviderPath(string id) => LlmRoutes.Provider.Replace("{providerId}", id, StringComparison.Ordinal);
 
@@ -589,6 +880,8 @@ public sealed class SignInFreshLibraryTests
                 options.AppLink.ReturnOrigin = "http://127.0.0.1:5100";
                 options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = "tests.llm.v1";
+                options.Llm.Tasks =
+                    [new KcLlmTask(WritingTask, "label"), new KcLlmTask(LlmTaskKeys.SpeechCorrection, "label", FallbackToDefault: false)];
                 options.AppLink.LinkedEnabled = true;
                 options.AppLink.SecretPurpose = "tests.app-link.v1";
                 options.AppLink.AppName = AppLinkLinkedHost.AppName;
@@ -618,8 +911,8 @@ public sealed class SignInFreshLibraryTests
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-                services.AddSingleton<ICloudSpeechProviderSource>(
-                    new FakeCloudSpeechProviderSource(CloudSpeech.ProviderId) { Handler = new HttpClientHandler() });
+                _cloudSpeech = new FakeCloudSpeechProviderSource(CloudSpeech.ProviderId) { Handler = new HttpClientHandler() };
+                services.AddSingleton<ICloudSpeechProviderSource>(_cloudSpeech);
                 var correction = Substitute.For<ISpeechCorrectionModelResolver>();
                 correction.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_correction);
                 services.AddSingleton(correction);

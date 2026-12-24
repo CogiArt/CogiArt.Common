@@ -170,7 +170,8 @@ notes-join-house
 ```
 
 It needs `HOUSE_SIGN_IN_SETTING` in the `app.conf` of `notes` (the name of its `Auth:SignInAtHouse` setting in the env file) and `pairing way-back`
-in the `RELEASE_COMMANDS` of its release; run setup again after adding them. The order keeps the app closed until the house answers for it:
+in the `RELEASE_COMMANDS` of its release; run setup again after adding them. That setting belongs in the env file only, never in
+`SERVICE_ARGS` or a systemd drop-in, because the command that tells the state reads the env file alone. The order keeps the app closed until the house answers for it:
 
 1. The app says its state (`--way-back --ask-house`). An owner with a password of their own ends the command (exit code 3), and nothing changed:
    moving such an owner to the house is another step. So does a release that does not say all of it.

@@ -28,53 +28,23 @@ public sealed class LlmTaskModelService(
 {
     public async Task<IReadOnlyList<LlmTaskSummary>> ListAsync(CancellationToken cancellationToken)
     {
-        var rows = (await taskModels.ListAsync(cancellationToken)).ToDictionary(row => row.TaskKey, StringComparer.Ordinal);
-        var models = (await settings.ListModelsAsync(cancellationToken)).ToDictionary(model => model.Id);
-        var providers = (await settings.ListProvidersAsync(cancellationToken)).ToDictionary(provider => provider.ProviderId, StringComparer.Ordinal);
+        var effective = await new LlmEffectiveModelsReader(settings, taskModels, registry, usability, rest).ReadAsync(cancellationToken);
+        bool KeyUnreadable(LlmModelSetting? model) => model is not null && effective.Verdict(model) == LlmModelVerdict.KeyUnreadable;
 
-        var resting = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var provider in providers.Values)
-        {
-            if (await rest.IsRestingAsync(provider, cancellationToken))
-            {
-                resting.Add(provider.ProviderId);
-            }
-        }
-
-        var verdicts = new Dictionary<Guid, LlmModelVerdict>();
-        LlmModelVerdict Verdict(LlmModelSetting model)
-        {
-            if (!verdicts.TryGetValue(model.Id, out var verdict))
-            {
-                verdict = resting.Contains(model.ProviderId)
-                    ? LlmModelVerdict.NotUsable
-                    : usability.Judge(model, providers.GetValueOrDefault(model.ProviderId));
-                verdicts[model.Id] = verdict;
-            }
-
-            return verdict;
-        }
-
-        bool KeyUnreadable(LlmModelSetting? model) => model is not null && Verdict(model) == LlmModelVerdict.KeyUnreadable;
-
-        var defaultModel = models.Values.FirstOrDefault(model => model.IsDefault);
-        var usableDefault = defaultModel is not null && Verdict(defaultModel) == LlmModelVerdict.Usable ? defaultModel : null;
         return registry.Tasks.Select(task =>
         {
             var fallsBack = registry.FallsBackToDefault(task.Key);
-            var stored = rows.TryGetValue(task.Key, out var row) ? models.GetValueOrDefault(row.ModelSettingId) : null;
-            var effective = stored is not null && Verdict(stored) == LlmModelVerdict.Usable ? stored
-                : fallsBack && (stored is null || !resting.Contains(stored.ProviderId)) ? usableDefault
-                : null;
+            var stored = effective.ChosenFor(task.Key);
+            var answers = effective.EffectiveFor(task.Key);
             var keyUnreadableProviderId = KeyUnreadable(stored) ? stored!.ProviderId
-                : effective is null && fallsBack && KeyUnreadable(defaultModel) ? defaultModel!.ProviderId
+                : answers is null && fallsBack && KeyUnreadable(effective.Default) ? effective.Default!.ProviderId
                 : null;
             return new LlmTaskSummary(
                 task.Key,
                 task.LabelKey,
                 stored?.ModelId,
-                effective?.ModelId,
-                effective?.ModelName,
+                answers?.ModelId,
+                answers?.ModelName,
                 LlmTaskKeys.IsSpeechTask(task.Key),
                 fallsBack,
                 keyUnreadableProviderId);

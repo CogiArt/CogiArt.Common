@@ -34,6 +34,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="time">Names the time of a change</param>
 /// <param name="shared">The settings taken from a linked source</param>
 /// <param name="consent">What of them waits for the owner's consent</param>
+/// <param name="writes">Holds changes made at the same time apart; null where nothing is stored in a database</param>
 public sealed class SpeechSettingsService(
     ISpeechSettingsRepository repository,
     LocalSpeechTarget target,
@@ -44,7 +45,8 @@ public sealed class SpeechSettingsService(
     SpeechModelInstallTrigger installTrigger,
     TimeProvider time,
     SharedSpeechReader shared,
-    SharedSpeechConsentService? consent = null)
+    SharedSpeechConsentService? consent = null,
+    ISpeechSettingsLock? writes = null)
 {
     public async Task<SpeechSettingsSummary> GetAsync(CancellationToken cancellationToken)
     {
@@ -80,11 +82,29 @@ public sealed class SpeechSettingsService(
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
     /// <summary>For code of the app itself; a request passes what its session may.</summary>
     public Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
-        UpdateAsync(input, true, cancellationToken);
+        UpdateAsync(input, true, true, cancellationToken);
 
+    /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
     /// <param name="mayAgree">False for a session that may not agree to a cloud service (opened with a recovery code)</param>
+    /// <param name="proven">False when the change is refused with <see cref="UpdateSpeechSettingsResult.ProofNeeded"/> as soon as it would
+    /// send speech, or its text for the AI correction, to a cloud service it does not go to now</param>
     /// <param name="cancellationToken">Cancels the work</param>
-    public async Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input, bool mayAgree, CancellationToken cancellationToken)
+    public async Task<UpdateSpeechSettingsResult> UpdateAsync(
+        SpeechSettingsInput input, bool mayAgree, bool proven, CancellationToken cancellationToken)
+    {
+        var result = writes is null
+            ? await DecideAndStoreAsync(input, mayAgree, proven, cancellationToken)
+            : await writes.RunAsync(() => DecideAndStoreAsync(input, mayAgree, proven, cancellationToken), cancellationToken);
+        if (result is UpdateSpeechSettingsResult.Updated or UpdateSpeechSettingsResult.UpdatedAndCloudAgreed)
+        {
+            installTrigger.Request();
+        }
+
+        return result;
+    }
+
+    private async Task<UpdateSpeechSettingsResult> DecideAndStoreAsync(
+        SpeechSettingsInput input, bool mayAgree, bool proven, CancellationToken cancellationToken)
     {
         if (await shared.ReadAsync(cancellationToken) is not null)
         {
@@ -99,6 +119,11 @@ public sealed class SpeechSettingsService(
         if (input.RecognitionModel is not null && !await IsAllowedAsync(input.RecognitionModel, cancellationToken))
         {
             return UpdateSpeechSettingsResult.RecognitionModelNotAllowed;
+        }
+
+        if (!proven && await SendsOutAnewAsync(input, cancellationToken))
+        {
+            return UpdateSpeechSettingsResult.ProofNeeded;
         }
 
         var agreement = await ChosenCloudModelAsync(input, cancellationToken);
@@ -130,19 +155,30 @@ public sealed class SpeechSettingsService(
             await repository.UpdatePauseAsync(pauseMs, cancellationToken);
         }
 
-        installTrigger.Request();
         return agreesAnew ? UpdateSpeechSettingsResult.UpdatedAndCloudAgreed : UpdateSpeechSettingsResult.Updated;
     }
 
-    /// <returns>True when the change would send speech, or its text for the AI correction, to a cloud service it does not go to now; false when it is refused anyway</returns>
-    public async Task<bool> SendsOutAnewAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
-        await shared.ReadAsync(cancellationToken) is null
-        && (await ChosenCloudModelAsync(input, cancellationToken) is not null || await CorrectsOutsideAnewAsync(input, cancellationToken));
+    // Asks about the choice itself and not about the agreement to it: an app may keep no agreements.
+    private async Task<bool> SendsOutAnewAsync(SpeechSettingsInput input, CancellationToken cancellationToken)
+    {
+        if (input.Engine == SpeechEngine.None)
+        {
+            return false;
+        }
 
-    private async Task<bool> CorrectsOutsideAnewAsync(SpeechSettingsInput input, CancellationToken cancellationToken) =>
-        consent is not null && input.AiCorrection == true
-        && !target.Resolve(await consent.StoredChoiceAsync(cancellationToken)).AiCorrection
-        && await consent.CorrectsOutsideAsync(cancellationToken);
+        var stored = await StoredChoiceAsync(cancellationToken);
+        var now = target.Resolve(stored);
+        return (CloudSpeechModels.Find(input.RecognitionModel ?? now.RecognitionModel) is { } cloud && !IsInUse(stored, cloud.Id))
+            || ((input.AiCorrection ?? now.AiCorrection) && !(now.Engine != SpeechEngine.None && now.AiCorrection)
+                && consent is not null && await consent.CorrectsOutsideAsync(cancellationToken));
+    }
+
+    private Task<SpeechSetting?> StoredChoiceAsync(CancellationToken cancellationToken) =>
+        consent?.StoredChoiceAsync(cancellationToken) ?? repository.FindAsync(cancellationToken);
+
+    private bool IsInUse(SpeechSetting? stored, string recognitionModel) =>
+        stored is not null && stored.Engine != SpeechEngine.None
+        && string.Equals(target.Resolve(stored).RecognitionModel, recognitionModel, StringComparison.Ordinal);
 
     /// <summary>
     /// The cloud model this change chooses: another one than stored, or the one with which speech is switched on again. Saving the form
@@ -155,9 +191,7 @@ public sealed class SpeechSettingsService(
             return null;
         }
 
-        var previous = await consent.StoredChoiceAsync(cancellationToken);
-        if (previous is not null && previous.Engine != SpeechEngine.None
-            && string.Equals(target.Resolve(previous).RecognitionModel, model, StringComparison.Ordinal))
+        if (IsInUse(await consent.StoredChoiceAsync(cancellationToken), model))
         {
             return null;
         }
