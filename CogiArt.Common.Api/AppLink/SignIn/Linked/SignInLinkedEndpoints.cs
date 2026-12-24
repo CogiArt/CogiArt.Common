@@ -32,7 +32,10 @@ public static class SignInLinkedEndpoints
         return Map(endpoints, configure);
     }
 
-    /// <summary>The same routes for an app that keeps its own sessions (AppLink.SignInOnlyEnabled).</summary>
+    /// <summary>
+    /// The same routes for an app that keeps its own sessions (AppLink.SignInOnlyEnabled), and <see cref="SignInRoutes.FreshStart"/>, which
+    /// needs one of them: it asks for the owner's proof at the source. An app that takes no such proof answers it with 401.
+    /// </summary>
     public static IEndpointRouteBuilder MapCogiArtCommonSignInOnly(
         this IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
@@ -42,6 +45,9 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
         }
 
+        Anonymous(
+            endpoints.MapPost(SignInRoutes.FreshStart, StartFreshAsync), endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>(),
+            configure);
         return Map(endpoints, configure);
     }
 
@@ -71,15 +77,41 @@ public static class SignInLinkedEndpoints
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         await keeper.DropStaleCookiesAsync(context, cancellationToken);
-        var outcome = await service.StartAsync(KcClientAddress.KeyOf(context), cancellationToken);
+        return Started(context, await service.StartAsync(KcClientAddress.KeyOf(context), cancellationToken), options.Value, json.Value);
+    }
+
+    // The route is anonymous for the framework: the app's sessions belong to no scheme of the library, so they are asked here.
+    private static async Task<IResult> StartFreshAsync(
+        HttpContext context, SignInLinkedService service, SignInSessionKeeper keeper, ISignInLinkedSessions sessions,
+        IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+        if (await sessions.CurrentSessionAsync(context, cancellationToken) is not { } session)
+        {
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        if (session.Restricted)
+        {
+            return Results.Json(
+                new SignInRefusal(SignInStartReasons.Restricted), json.Value.SerializerOptions, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        await keeper.DropStaleCookiesAsync(context, cancellationToken);
+        return Started(
+            context, await service.StartFreshAsync(session.Id, KcClientAddress.KeyOf(context), cancellationToken), options.Value, json.Value);
+    }
+
+    private static IResult Started(HttpContext context, SignInStartOutcome outcome, CogiArtCommonOptions options, JsonOptions json)
+    {
         if (outcome.Answer is null)
         {
             return Results.Json(
-                new SignInRefusal(outcome.Refusal!), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict);
+                new SignInRefusal(outcome.Refusal!), json.SerializerOptions, statusCode: StatusCodes.Status409Conflict);
         }
 
-        SignInAttemptCookie.Write(context, options.Value.Hosting.Mode, outcome.LinkId, outcome.Answer.AttemptId, outcome.Verifier!);
-        return Results.Json(outcome.Answer, json.Value.SerializerOptions);
+        SignInAttemptCookie.Write(context, options.Hosting.Mode, outcome.LinkId, outcome.Answer.AttemptId, outcome.Verifier!);
+        return Results.Json(outcome.Answer, json.SerializerOptions);
     }
 
     private static async Task<IResult> SourceNameAsync(
@@ -105,8 +137,14 @@ public static class SignInLinkedEndpoints
             return refusal!;
         }
 
-        return await service.FinishAsync(context, input.AttemptId, input.Release, cancellationToken) is { } reason
-            ? Results.Json(new SignInRefusal(reason), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict)
+        var outcome = await service.FinishAsync(context, input.AttemptId, input.Release, cancellationToken);
+        if (outcome.Refusal is { } reason)
+        {
+            return Results.Json(new SignInRefusal(reason), json.Value.SerializerOptions, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        return outcome.Kind == SignInKind.Fresh
+            ? Results.Json(new SignInFinishAnswer(SignInKinds.Text(outcome.Kind)), json.Value.SerializerOptions)
             : Results.NoContent();
     }
 }

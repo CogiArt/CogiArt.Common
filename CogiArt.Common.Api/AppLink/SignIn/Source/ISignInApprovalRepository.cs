@@ -13,7 +13,11 @@ public interface ISignInApprovalRepository
     Task<SignInApproval?> FindByReferenceAsync(Guid linkId, string referenceHash, CancellationToken cancellationToken);
 
     /// <summary>Uses the yes up in one conditional statement; false when it was collected before.</summary>
-    Task<bool> CollectAsync(Guid id, string referenceHash, DateTime collectedUtc);
+    /// <param name="id">The yes</param>
+    /// <param name="referenceHash">The hash of the reference the linked app gets</param>
+    /// <param name="collectedUtc">The present moment</param>
+    /// <param name="endedUtc">Set for a yes that ends with its collection, else null</param>
+    Task<bool> CollectAsync(Guid id, string referenceHash, DateTime collectedUtc, DateTime? endedUtc);
 
     Task EndAsync(Guid id, DateTime endedUtc);
 

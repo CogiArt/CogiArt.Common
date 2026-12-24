@@ -12,10 +12,19 @@ public static class SignInRoutes
 {
     public const string Start = "api/app-link/sign-in/start";
     public const string Finish = "api/app-link/sign-in/finish";
+    /// <summary>At a linked app with sessions of its own: asks for the owner's proof at the source, for the session of the request.</summary>
+    public const string FreshStart = "api/app-link/sign-in/fresh/start";
+
     /// <summary>Anonymous at the linked app: the name of the source, for the sign-in page.</summary>
     public const string SourceName = "api/app-link/sign-in/source";
 
     public const string Approve = "api/app-link/sign-in/approve";
+    /// <summary>The owner's proof at the source: demands password and code with every yes.</summary>
+    public const string ApproveFresh = "api/app-link/sign-in/approve-fresh";
+
+    /// <summary>"That was not me" at the source; needs a session, but no proof.</summary>
+    public const string Refuse = "api/app-link/sign-in/refuse";
+
     public const string Collect = "api/app-link/sign-in/collect";
     public const string Status = "api/app-link/sign-in/status";
     public const string SignOff = "api/app-link/sign-in/sign-off";

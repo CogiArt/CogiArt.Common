@@ -177,6 +177,9 @@ public static class CogiArtCommonServiceCollectionExtensions
                 value => !value.AppLink.SourceEnabled || IsRegistered<IAppLinkEvents>(services),
                 KcAppLinkOptions.MissingEventsMessage)
             .Validate(value => !value.AppLink.SourceEnabled || !value.AppLink.LinkedEnabled, KcAppLinkOptions.BothRolesMessage)
+            .Validate(
+                value => !value.AppLink.FreshProofEnabled || (value.AppLink.SourceEnabled && value.Auth.OwnProofPerAction),
+                KcAppLinkOptions.FreshProofWithoutOwnProofMessage)
             .Validate(value => value.OutboundAddressGuard.AreEndpointsValid(), KcOutboundAddressGuardOptions.InvalidEndpointMessage)
             .ValidateOnStart();
 

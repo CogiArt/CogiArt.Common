@@ -157,7 +157,7 @@ public sealed class SignInSourceTests
     }
 
     [Test]
-    public async Task A_proof_or_a_confirmation_never_gets_a_release_here()
+    public async Task A_proof_or_a_confirmation_never_gets_a_release_where_no_proof_is_offered()
     {
         var open = Request(out _, out _);
         var fresh = open[..(open.LastIndexOf('.') + 1)] + "fresh";

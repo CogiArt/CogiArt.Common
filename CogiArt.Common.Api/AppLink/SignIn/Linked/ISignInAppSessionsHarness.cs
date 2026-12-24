@@ -52,6 +52,15 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when the app treats that session as a restricted one</returns>
     Task<bool> IsRestrictedAsync(Guid sessionId);
 
+    /// <summary>True when the app implements <see cref="ISignInAppSessions.ConfirmAtSourceAsync"/> and its companion.</summary>
+    bool TakesProofOfHouse => false;
+
+    /// <returns>A new request that carries this session; asked only with <see cref="TakesProofOfHouse"/></returns>
+    HttpContext RequestOf(Guid sessionId) => NewRequest();
+
+    /// <returns>True when that session counts as confirmed with a passkey</returns>
+    Task<bool> IsConfirmedByPasskeyAsync(Guid sessionId) => Task.FromResult(false);
+
     /// <summary>Offers a wrong proof of the owner from that session.</summary>
     /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
     Task<bool> WrongProofIsCheckedAsync(Guid sessionId);

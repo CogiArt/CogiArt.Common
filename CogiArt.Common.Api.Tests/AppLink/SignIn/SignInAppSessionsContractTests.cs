@@ -26,6 +26,15 @@ public sealed class SignInAppSessionsContractTests
         await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Sessions_that_take_the_proof_of_the_house_pass_too(bool holdsRestricted)
+    {
+        var app = new FakeAppSessions { TakesProofOfHouse = true, AcceptsRestricted = holdsRestricted };
+
+        await Should.NotThrowAsync(() => SignInAppSessionsContract.CheckAsync(app, app.Now));
+    }
+
     [Test]
     public async Task Sessions_of_an_app_without_a_door_of_its_own_pass_and_its_brake_is_not_asked_about_one()
     {
@@ -79,6 +88,24 @@ public sealed class SignInAppSessionsContractTests
             (Action<FakeAppSessions>)(app => (app.AcceptsRestricted, app.ForgetsTheRestriction) = (true, true)),
             SignInAppSessionsContract.RestrictedNotHeld,
         },
+        Proof(app => app.ConfirmsNothing = true, SignInAppSessionsContract.ProofNotTaken),
+        Proof(app => app.ConfirmsEnded = true, SignInAppSessionsContract.ProofOfEnded),
+        Proof(app => (app.AcceptsRestricted, app.ConfirmsRestricted) = (true, true), SignInAppSessionsContract.ProofOfRestricted),
+        Proof(app => (app.AcceptsRestricted, app.HidesTheRestriction) = (true, true), SignInAppSessionsContract.CurrentNotNamed),
+        Proof(app => app.FindsAnySession = true, SignInAppSessionsContract.CurrentNotNamed),
+        Proof(app => app.ConfirmEndsLater = true, SignInAppSessionsContract.ProofChangesMore),
+        Proof(app => app.ConfirmsAsPasskey = true, SignInAppSessionsContract.ProofChangesMore),
+        new object[] { (Action<FakeAppSessions>)(app => app.ConfirmsUndeclared = true), SignInAppSessionsContract.ProofUndeclared },
+    ];
+
+    private static object[] Proof(Action<FakeAppSessions> broken, string rule) =>
+    [
+        (Action<FakeAppSessions>)(app =>
+        {
+            app.TakesProofOfHouse = true;
+            broken(app);
+        }),
+        rule,
     ];
 
     [TestCaseSource(nameof(Broken))]

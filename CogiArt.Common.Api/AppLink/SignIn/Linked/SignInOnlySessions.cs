@@ -78,6 +78,11 @@ public sealed class SignInOnlySessions(
 
     public Task<bool> HasSessionAsync(HttpContext http) => app.HasSessionAsync(http);
 
+    public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        app.CurrentSessionAsync(http, cancellationToken);
+
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => app.ConfirmAtSourceAsync(sessionId, confirmedUtc);
+
     public bool AcceptsRestricted => app.AcceptsRestricted;
 
     public Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted) =>

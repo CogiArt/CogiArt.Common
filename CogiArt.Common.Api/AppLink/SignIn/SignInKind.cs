@@ -2,9 +2,13 @@
 
 namespace CogiArt.Common.Api.AppLink.SignIn;
 
-/// <summary>What a request asks for: a new session (<see cref="Open"/>) or a fresh confirmation of one (<see cref="Confirm"/>).</summary>
+/// <summary>
+/// What a request asks for: a new session (<see cref="Open"/>), or the owner's proof at the source for one session of the linked app
+/// (<see cref="Fresh"/>). <see cref="Confirm"/> is reserved and refused everywhere.
+/// </summary>
 public enum SignInKind
 {
     Open,
     Confirm,
+    Fresh,
 }

@@ -141,6 +141,30 @@ public class KcAuthOptionsTests
             .Message.ShouldContain(KcAuthOptions.OwnProofWithoutAuthMessage);
     }
 
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public void The_proof_for_linked_apps_needs_the_own_proof_and_a_source(bool ownProof, bool source)
+    {
+        var collection = new ServiceCollection();
+        collection.AddLogging().AddDataProtection();
+        collection.AddSingleton<CogiArt.Common.Api.AppLink.ISharedAiProviderReader>(new AppLink.FakeSharedProviders());
+        collection.AddSingleton<CogiArt.Common.Api.AppLink.IAppLinkEvents>(new AppLink.FakeAppLinkEvents());
+        collection.AddCogiArtCommon<AuthOnlyTestDbContext>(options =>
+        {
+            options.Speech.Enabled = false;
+            options.Auth.Enabled = true;
+            Valid(options.Auth);
+            options.Auth.OwnProofPerAction = ownProof;
+            options.AppLink.SourceEnabled = source;
+            AppLink.AppLinkSourceHost.Valid(options.AppLink);
+            options.AppLink.FreshProofEnabled = true;
+        });
+        using var services = collection.BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value)
+            .Message.ShouldBe(CogiArt.Common.Api.AppLink.KcAppLinkOptions.FreshProofWithoutOwnProofMessage);
+    }
+
     internal static void Valid(KcAuthOptions options)
     {
         options.SecretPurpose = TestPurpose;

@@ -74,6 +74,6 @@ public sealed class SignInRequest
             Separator, SignInProtocol.RequestPrefix, LinkId.ToString(IdFormat, CultureInfo.InvariantCulture),
             AttemptId.ToString(IdFormat, CultureInfo.InvariantCulture), VerifierHash, SignInKinds.Text(Kind));
 
-    private static bool IsHash(string text) =>
+    internal static bool IsHash(string text) =>
         text.Length == SignInRandomValue.HashLength && text.All(char.IsAsciiHexDigitLower);
 }

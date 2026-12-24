@@ -8,6 +8,11 @@ namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 /// <summary>An app with sessions of its own, in memory; the switches break one rule of the contract each.</summary>
 internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHarness
 {
+    /// <summary>The app's own session of a request, in place of its cookie.</summary>
+    internal const string Header = "X-Test-App-Session";
+
+    private static readonly TimeSpan FreshTime = TimeSpan.FromMinutes(15);
+
     private const string Stamp = "stamp-1";
     private const string Secret = "secret";
     private const int ProofTries = 5;
@@ -103,7 +108,66 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
         return Task.FromResult(row.Id);
     }
 
-    public Task<bool> IsFreshAsync(Guid sessionId) => Task.FromResult(DerivedAreFresh);
+    public Task<bool> IsFreshAsync(Guid sessionId) =>
+        Task.FromResult(DerivedAreFresh || Now - Rows.Single(row => row.Id == sessionId).ConfirmedUtc < FreshTime);
+
+    public bool TakesProofOfHouse { get; set; }
+
+    internal bool ConfirmsRestricted { get; set; }
+
+    internal bool ConfirmsEnded { get; set; }
+
+    internal bool ConfirmsNothing { get; set; }
+
+    internal bool ConfirmsUndeclared { get; set; }
+
+    internal bool ConfirmsAsPasskey { get; set; }
+
+    internal bool ConfirmEndsLater { get; set; }
+
+    internal bool HidesTheRestriction { get; set; }
+
+    internal bool FindsAnySession { get; set; }
+
+    private readonly HashSet<Guid> _byPasskey = [];
+
+    public Task<bool> IsConfirmedByPasskeyAsync(Guid sessionId) => Task.FromResult(_byPasskey.Contains(sessionId));
+
+    public HttpContext RequestOf(Guid sessionId)
+    {
+        var request = new DefaultHttpContext();
+        request.Request.Headers[Header] = sessionId.ToString();
+        return request;
+    }
+
+    public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        var named = Guid.TryParse(http.Request.Headers[Header], out var id)
+            ? Rows.Find(row => row.Id == id && Active(row))
+            : FindsAnySession ? Rows.Find(Active) : null;
+        return Task.FromResult(
+            TakesProofOfHouse && named is not null
+                ? new SignInAppSession(named.Id, !HidesTheRestriction && Restricted.Contains(named.Id))
+                : null);
+    }
+
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc)
+    {
+        var row = Rows.Find(row => row.Id == sessionId && (ConfirmsEnded || Active(row)) && (ConfirmsRestricted || !Restricted.Contains(row.Id)));
+        if (!(TakesProofOfHouse || ConfirmsUndeclared) || row is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        row.ConfirmedUtc = ConfirmsNothing ? row.ConfirmedUtc : confirmedUtc;
+        row.EndsUtc = ConfirmEndsLater ? row.EndsUtc.AddDays(1) : row.EndsUtc;
+        if (ConfirmsAsPasskey)
+        {
+            _byPasskey.Add(sessionId);
+        }
+
+        return Task.FromResult(true);
+    }
 
     public Task<DateTime> EndsAtAsync(Guid sessionId) =>
         Task.FromResult(ForgetsTheEnd ? DateTime.MaxValue : Rows.Single(row => row.Id == sessionId).EndsUtc);

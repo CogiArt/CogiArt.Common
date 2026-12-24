@@ -14,4 +14,7 @@ public static class SignInStartReasons
     public const string SignOutPending = "sign-out-pending";
     public const string Unreachable = "unreachable";
     public const string TooMany = "too-many";
+
+    /// <summary>With 403 of <see cref="SignInRoutes.FreshStart"/>: a session of an emergency way gets no proof.</summary>
+    public const string Restricted = "restricted";
 }
