@@ -12,7 +12,7 @@ namespace CogiArt.Common.Api.Auth.SecondFactor;
 /// <summary>
 /// Stores the owner's second factor (ported from the reference app). Accepting a step and using a recovery code are single conditional
 /// updates; enabling, disabling and replacing run in one transaction that first takes the lock of the owner row (<see cref="OwnerCredentials"/>,
-/// the same lock a new session takes). Enabling and disabling raise the credential version; new recovery codes leave it as it is.
+/// the same lock a new session takes). All three raise the credential version.
 /// </summary>
 /// <param name="context">The app's database context</param>
 public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerSecondFactorRepository
@@ -95,6 +95,7 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
             return false;
         }
 
+        await OwnerCredentials.RaiseAsync(context);
         await WriteRecoveryCodesAsync(recoveryCodes);
         await transaction.CommitAsync(none);
         return true;

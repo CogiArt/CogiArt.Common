@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace CogiArt.Common.Api.Auth.Accounts;
 
 /// <summary>
-/// The lock of the owner row and what is read and raised under it, inside a transaction of the caller. Whatever ends sign-ins raises
-/// <see cref="OwnerAccount.CredentialVersion"/> there, so everything that was checked against the earlier number changes nothing.
+/// The lock of the owner row and what is read and raised under it, inside a transaction of the caller. Every change of the
+/// sign-in and signing out everywhere raise <see cref="OwnerAccount.CredentialVersion"/> there, so everything that was checked against
+/// the earlier number changes nothing.
 /// </summary>
 internal static class OwnerCredentials
 {

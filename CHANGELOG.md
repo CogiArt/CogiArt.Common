@@ -5,8 +5,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (after R3)
 
 - **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
-  password, setting up or removing the authenticator and signing out everywhere. A sign-in opens a session only while the number it
-  was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
+  password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
+  only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
   it to be active. Apps with the Auth area: add a migration (column `credential_version` in `owner_account`; existing rows get their
   random start from its default). Breaking for apps that implement or call them: `IOwnerSessionRepository.AddAsync`,
   `IOwnerAccountRepository.SavePasswordAsync`, `IOwnerSecondFactorRepository.EnableTotpAsync`, `DisableTotpAsync` and

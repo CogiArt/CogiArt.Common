@@ -124,7 +124,7 @@ public sealed class OwnerCredentialVersionTests
     }
 
     [Test]
-    public async Task Every_change_that_ends_sign_ins_raises_the_number_and_nothing_else_does()
+    public async Task Every_change_of_the_sign_in_raises_the_number_and_the_session_that_makes_it_stays()
     {
         var number = await NumberAsync();
         number.ShouldBeGreaterThan(SmallestPlausibleStart);
@@ -144,7 +144,7 @@ public sealed class OwnerCredentialVersionTests
             renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        (await NumberAsync()).ShouldBe(number);
+        (await NumberAsync()).ShouldBe(++number);
         NextCode();
         using (var removed = await PostAsync(AuthRoutes.TotpDisable, new { code = Code(secret) }))
         {

@@ -26,7 +26,7 @@ public sealed class OwnProofGate(
     IOwnerAccountRepository owners, IOwnerPasswordHasher hasher, StepUpCodeCheck check, SignInEventRecorder events,
     OwnProofFloodGate flood, TimeProvider time, ILogger<OwnProofGate> logger)
 {
-    /// <summary>The request item with the password hash the proof was checked against.</summary>
+    /// <summary>The request item with the credential version the proof was checked against.</summary>
     internal static readonly object VerifiedCredentialVersion = new();
 
     /// <returns>The number the proof of this request was checked against; without a proof that of the owner row the handler read</returns>

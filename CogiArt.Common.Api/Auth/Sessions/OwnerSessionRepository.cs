@@ -8,7 +8,7 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 
 /// <summary>
 /// Stores the server-side owner sessions (ported from the reference app). A new session is added in one transaction that first locks the
-/// owner row and re-reads the credential version (<see cref="OwnerCredentials"/>): every change that ends sign-ins raises it under the same
+/// owner row and re-reads the credential version (<see cref="OwnerCredentials"/>): every change of the sign-in raises it under the same
 /// lock, so a sign-in checked against the old number either commits first (and is revoked by the change) or adds nothing. Under the
 /// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted

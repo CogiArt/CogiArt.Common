@@ -22,8 +22,8 @@ public class OwnerAccount
     public bool SignInAtHouse { get; set; }
 
     /// <summary>
-    /// Raised with every change that ends sign-ins: a new password, the authenticator set up or removed, signing out everywhere. A
-    /// sign-in or a change counts only while the number it was checked against is still stored. The database draws the first one.
+    /// Raised by a new password, the authenticator set up or removed, new recovery codes and signing out everywhere. A sign-in or a
+    /// change counts only while the number it was checked against is still stored. The database draws the first one.
     /// </summary>
     public long CredentialVersion { get; set; }
 
