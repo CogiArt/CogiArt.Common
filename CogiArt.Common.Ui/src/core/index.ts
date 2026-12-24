@@ -61,6 +61,7 @@ export * from './shell/kc-shell-run.interface';
 export * from './shell/kc-shell-sign-in-mode.type';
 export * from './shell/kc-shell-host.helper';
 export * from './shell/kc-shell-host.service';
+export * from './shell/kc-shell-notice.service';
 export * from './shell/kc-shell.constants';
 export * from './web-address/safe-web-address.helper';
 export * from './translations/kc-catalogue-failure-handler.type';
