@@ -22,6 +22,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   also one at an own provider on the internet, and one a local model of the source would replace, with a pairing by root and with every
   automatic check. The question and its button have new texts (`app-link.source.default-question`, `default-keep`), and
   `--link-to-house` names an open question. "Use these" is unchanged.
+- **Hosting: the command `--check-key-ring` comes from the library.** `KcKeyRingCheckCommandLine` answers `yes` (exit 0), `no` (1),
+  `empty` (2), `lost` (3) or `unknown` (4) and writes nothing; without a key in the ring it asks the database whether it holds protected
+  data (`KcProtectedDataCheck`). An app calls it first in its `Program.cs` and only then lists `key-ring-check` in `RELEASE_COMMANDS`. New
+  guard helper `KcProtectedNameGuard`: every column for a `Protect` result has `Protected` in its name. No migration. See README,
+  section 10.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`

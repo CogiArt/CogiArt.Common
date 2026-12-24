@@ -1680,6 +1680,37 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
   Read them with `o.Hosting.DataPath(name)`.
 
+**Key ring check of a new release (`--check-key-ring`).** `KcKeyRingCheckCommandLine` tells before a switch whether this program can
+work with the key ring and the database that are there. It prints exactly one word: `yes` (exit 0, the ring fits the rules and holds
+keys this program can read), `no` (1, a rule is broken, a key cannot be read or the app's setup failed), and without any key what the
+database says: `empty` (2, no database, no tables or nothing protected in it), `lost` (3, it holds an owner or a protected value whose
+keys are gone) or `unknown` (4, it could not be asked: no connection, a missing right; never read it as `empty`). Outside the server
+mode it is `yes`. It writes nothing, migrates nothing and opens no port. The app calls it as the **first lines of its `Program.cs`**,
+before its own builder and any migration:
+
+```csharp
+if (KcKeyRingCheckCommandLine.IsRequested(args)) return await KcKeyRingCheckCommandLine.RunAsync(args, MyKeyRing.Configure, Console.Out);
+
+// MyKeyRing.Configure: the same methods the start uses; they must not write anything
+public static void Configure(WebApplicationBuilder builder, KcKeyRingCheckSetup check)
+{
+    builder.Configuration.AddMySecretFiles();                       // the app's own configuration sources, if any
+    builder.Services.AddMyDataProtection(builder.Configuration);
+    MyHosting.Apply(check.Hosting, builder.Configuration);          // the mode and KeyRingPath
+    check.ConnectionString = builder.Configuration.GetConnectionString("Default");
+    // check.FindOwnProblems = services => [...];                   // optional: the app's own rules, in the server mode only
+}
+```
+
+A setup that throws counts as `no`, so read the connection string without a check that throws. An app lists `key-ring-check` in
+`RELEASE_COMMANDS` of its `deploy/app.conf` **only once it has this command**: a release that does not know the switch would start as a
+second server. The database is asked by `KcProtectedDataCheck`, which goes by names alone (a row in `owner_account`, or a value in a
+text or bytea column with `protected` in its name), so it also answers for a database that is not migrated yet. Every column that takes
+the result of a `Protect` call therefore needs `Protected` in its name; an app guards that with a test:
+`KcProtectedNameGuard.Problems(<source texts by path>, <KcProtectedNameException list>)` is empty. The guard fails on doubt: a call whose
+target it cannot see (a method argument, a return value, a local variable) is a finding unless the list names it with a reason. It does
+not see a column name mapped by hand or a protecting method with another name.
+
 **Outbound address guard (server mode, recommended).** The server mode does not switch the SSRF guard of the model and cloud speech
 clients on by itself (owner rule: the library never blocks private addresses on its own), but with the LLM area on and
 `o.OutboundAddressGuard.Enabled` unset it logs a start warning. On a server set it to `true`, with `AllowedPrivateEndpoints` for the
