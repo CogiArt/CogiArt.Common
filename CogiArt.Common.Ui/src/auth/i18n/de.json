@@ -6,6 +6,7 @@
   "auth.error.code-wrong": "Der Code stimmt nicht. Nimm den aktuellen Code deiner App.",
   "auth.error.fresh-sign-in": "Bestätige zuerst noch einmal, dass du es bist, dann versuche es erneut.",
   "auth.error.no-enrolment": "Starte zuerst die Einrichtung der Authenticator-App (sie gilt nur kurz).",
+  "auth.error.not-from-here": "Das erledigst du bei der gemeinsamen Anmeldung. In dieser App geht es vorerst nicht.",
   "auth.error.not-possible": "Das ist gerade nicht möglich. Lade die Seite neu.",
   "auth.error.password-mismatch": "Die beiden Passwörter stimmen nicht überein.",
   "auth.error.password-rules": "Das Passwort braucht {{min}} bis {{max}} Zeichen.",

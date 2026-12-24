@@ -44,10 +44,11 @@ public sealed class OwnerCookieEvents(
         var auth = options.Value.Auth;
         var token = context.Principal?.FindFirstValue(auth.SessionClaimType);
         var session = await validator.ValidateAsync(token, context.HttpContext.RequestAborted);
-        if (session is not null && await OwnerRulesHoldAsync(session, context.HttpContext.RequestAborted)
-            && await GatesHoldAsync(context.HttpContext, session))
+        var owner = session is null ? null : await owners.FindAsync(context.HttpContext.RequestAborted);
+        var atHouse = auth.SignsInAtHouse(owner);
+        if (session is not null && OwnerRulesHold(session, owner, atHouse) && await GatesHoldAsync(context.HttpContext, session))
         {
-            context.HttpContext.Features.Set(new OwnerSessionFeature(session));
+            context.HttpContext.Features.Set(new OwnerSessionFeature(session) { AtHouse = atHouse });
             return;
         }
 
@@ -69,11 +70,10 @@ public sealed class OwnerCookieEvents(
     }
 
     // At the house only what the house opened counts; otherwise a server owner needs the authenticator.
-    private async Task<bool> OwnerRulesHoldAsync(ValidatedOwnerSession session, CancellationToken cancellationToken)
+    private bool OwnerRulesHold(ValidatedOwnerSession session, OwnerAccount? owner, bool atHouse)
     {
         var common = options.Value;
-        var owner = await owners.FindAsync(cancellationToken);
-        if (common.Auth.SignsInAtHouse(owner))
+        if (atHouse)
         {
             return session.AuthMethod == OwnerAuthMethod.Linked;
         }

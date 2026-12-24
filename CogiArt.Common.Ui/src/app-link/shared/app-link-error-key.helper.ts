@@ -7,7 +7,7 @@
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
-import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../auth/shared/auth-routes.constants';
+import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED, NOT_FROM_HERE_VALUE } from '../../auth/shared/auth-routes.constants';
 import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { errorKeyFor, HttpStatus, problemTitle, statusOf } from '../../core';
 import { APP_LINK_TITLE_KEYS } from './app-link-error-keys.constants';
@@ -16,6 +16,9 @@ export function appLinkErrorKey(error: unknown): string | null {
   const status = statusOf(error);
   if (status === HttpStatus.UNAUTHORIZED) return null;
   const response = error instanceof HttpErrorResponse ? error : null;
+  if (response?.headers.get(FRESH_SIGN_IN_HEADER) === NOT_FROM_HERE_VALUE) {
+    return AuthErrorKeys.NOT_FROM_HERE;
+  }
   if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === FRESH_SIGN_IN_REQUIRED) {
     return AuthErrorKeys.FRESH_SIGN_IN;
   }

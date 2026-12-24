@@ -6,6 +6,7 @@
   "auth.error.code-wrong": "Le code n'est pas correct. Utilisez le code actuel de votre application.",
   "auth.error.fresh-sign-in": "Confirmez d'abord encore une fois que c'est bien vous, puis réessayez.",
   "auth.error.no-enrolment": "Commencez d'abord la configuration de l'application d'authentification (elle n'est valable que peu de temps).",
+  "auth.error.not-from-here": "Cela se fait à la connexion commune. Dans cette application, ce n'est pas possible pour le moment.",
   "auth.error.not-possible": "Ce n'est pas possible pour le moment. Rechargez la page.",
   "auth.error.password-mismatch": "Les deux mots de passe ne correspondent pas.",
   "auth.error.password-rules": "Le mot de passe doit compter de {{min}} à {{max}} caractères.",

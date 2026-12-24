@@ -23,6 +23,20 @@ public static class KcFreshSignIn
     public const string HeaderName = "X-Kc-Fresh-Sign-In";
     public const string HeaderValue = "required";
 
+    /// <summary>The header value of a refusal that no proof in this app can lift: it is done at the house, or not at all.</summary>
+    public const string NotFromHereValue = "not-from-here";
+
+    private const string NotFromHereTitle = "This is done at the shared sign-in, or not at all for now.";
+
+    /// <summary>
+    /// Refuses the route in a session of an owner who signs in at the house. For sensitive routes that ask for no fresh sign-in;
+    /// those that do are refused by <see cref="RequireFreshOwnerSignIn"/> itself.
+    /// </summary>
+    public static TBuilder RefusedAtHouse<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(KcRefusedAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
+            NotFromHere(context.HttpContext) ?? await next(context));
+
     private static readonly object Proven = new();
 
     /// <param name="builder">The route (or group) that needs a fresh sign-in</param>
@@ -36,6 +50,12 @@ public static class KcFreshSignIn
     /// </summary>
     internal static async Task<IResult?> RefusalAsync(HttpContext http)
     {
+        // Before the own proof: at the house this app has no password to ask for.
+        if (NotFromHere(http) is { } elsewhere)
+        {
+            return elsewhere;
+        }
+
         if (!http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.OwnProofPerAction)
         {
             return Refusal(http);
@@ -59,6 +79,17 @@ public static class KcFreshSignIn
     /// <summary>The same check inside a route that needs a fresh sign-in only for some of its requests.</summary>
     /// <param name="http">The request</param>
     /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
+    private static IResult? NotFromHere(HttpContext http)
+    {
+        if (http.Features.Get<OwnerSessionFeature>() is not { AtHouse: true })
+        {
+            return null;
+        }
+
+        http.Response.Headers[HeaderName] = NotFromHereValue;
+        return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotFromHereTitle);
+    }
+
     private static IResult? Refusal(HttpContext http)
     {
         if (OwnerSessionFeature.Of(http) is not { } session)
