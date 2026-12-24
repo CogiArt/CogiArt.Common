@@ -10,7 +10,8 @@ namespace CogiArt.Common.Api.Llm.Outgoing;
 /// Tells whether a change of the AI settings lets content out anew: for the default model or a declared task a model on the internet would
 /// answer, where a local one or none answers now, or one of the linked source, where an own one answers now. It compares the models that
 /// answer before and after the change, so it also sees an internet model that steps in for one that is taken away. Going back to a local
-/// model and changing between own internet models let nothing out anew. It changes nothing itself.
+/// model and changing between own internet models let nothing out anew. A model the owner names counts also while it
+/// cannot answer yet. It changes nothing itself.
 /// </summary>
 /// <param name="reader">Reads the settings as they are</param>
 /// <param name="registry">The tasks the app declared</param>
@@ -18,30 +19,27 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
 {
     private const string UnknownNewModel = "";
 
-    internal Task<bool> OfDefaultAsync(string modelId, CancellationToken cancellationToken) =>
-        AnyAsync(settings =>
-        {
-            if (Model(settings, modelId) is { } chosen)
-            {
-                settings.Models.ForEach(model => model.IsDefault = model == chosen);
-            }
-        }, cancellationToken);
+    internal async Task<bool> OfDefaultAsync(string modelId, CancellationToken cancellationToken)
+    {
+        var settings = await reader.ReadAsync(cancellationToken);
+        return Model(settings, modelId) is { IsDefault: false } chosen
+            && IsAnew(Destination(settings, settings.UsableDefault), Destination(settings, chosen));
+    }
 
     /// <param name="taskKey">The task</param>
     /// <param name="modelId">The model chosen for it; null takes the choice away</param>
     /// <param name="cancellationToken">Cancels the reads</param>
-    internal Task<bool> OfTaskAsync(string taskKey, string? modelId, CancellationToken cancellationToken) =>
-        AnyAsync(settings =>
+    internal async Task<bool> OfTaskAsync(string taskKey, string? modelId, CancellationToken cancellationToken)
+    {
+        if (modelId is null)
         {
-            if (modelId is null)
-            {
-                settings.Choices.Remove(taskKey);
-            }
-            else if (Model(settings, modelId) is { } chosen)
-            {
-                settings.Choices[taskKey] = chosen.Id;
-            }
-        }, cancellationToken);
+            return await AnyAsync(settings => settings.Choices.Remove(taskKey), cancellationToken);
+        }
+
+        var settings = await reader.ReadAsync(cancellationToken);
+        return registry.IsDeclared(taskKey) && Model(settings, modelId) is { } chosen && chosen != settings.ChosenFor(taskKey)
+            && IsAnew(Destination(settings, settings.EffectiveFor(taskKey)), Destination(settings, chosen));
+    }
 
     internal Task<bool> OfModelSwitchAsync(string modelId, bool isEnabled, CancellationToken cancellationToken) =>
         AnyAsync(settings =>
@@ -143,9 +141,10 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
     }
 
     private static bool LetsOutAnew(IReadOnlyList<LlmDestination?> before, IReadOnlyList<LlmDestination?> after) =>
-        before.Zip(after).Any(pair =>
-            pair.Second is { IsLocal: false } next
-            && (pair.First is null or { IsLocal: true } || (next.IsShared && !pair.First.IsShared)));
+        before.Zip(after).Any(pair => IsAnew(pair.First, pair.Second));
+
+    private static bool IsAnew(LlmDestination? before, LlmDestination? after) =>
+        after is { IsLocal: false } && (before is null or { IsLocal: true } || (after.IsShared && !before.IsShared));
 
     // The default model first, then every task in its order: the same places before and after.
     private List<LlmDestination?> Destinations(LlmEffectiveModels settings) =>

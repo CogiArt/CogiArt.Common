@@ -18,6 +18,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Devices.Endpoints;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Mcp;
@@ -439,6 +440,34 @@ public sealed class SignInFreshLibraryTests
         await ShouldNeedProofAsync(needsProof, () => PutAsync(ModelPath(LlmRoutes.ModelDefault, after), new { }));
 
         (await DefaultAsync()).ShouldBe(ModelOf(after));
+    }
+
+    [Test]
+    public async Task Choosing_an_internet_model_needs_the_proof_also_while_it_cannot_answer_yet()
+    {
+        await SeedModelsAsync(Local);
+        await WithAppAsync((context, _) => context.Set<LlmProviderSetting>().Where(row => row.ProviderId == Cloud).ExecuteUpdateAsync(set => set
+            .SetProperty(row => row.RequiresApiKey, true).SetProperty(row => row.ProtectedApiKey, "no longer opens")));
+
+        await ShouldNeedProofAsync(true, () => PutAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { }));
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { });
+    }
+
+    [Test]
+    public async Task Choosing_an_internet_model_for_a_task_needs_the_proof_also_while_its_provider_waits_for_a_confirmation()
+    {
+        await SeedModelsAsync(Local);
+        await WithAppAsync(async (context, services) =>
+        {
+            var before = new Dictionary<string, string?> { [HouseCloud] = "https://earlier.example.com/v1/" };
+            var provider = await context.Set<LlmProviderSetting>().SingleAsync(row => row.ProviderId == HouseCloud);
+            await services.GetRequiredService<LlmProviderRest>().RecordAsync(before, [provider], CancellationToken.None);
+            (await services.GetRequiredService<ILlmProviderRest>().IsRestingAsync(provider, CancellationToken.None)).ShouldBeTrue();
+        });
+
+        await ShouldNeedProofAsync(true, () => PutAsync(TaskPath(WritingTask), new { modelId = ModelOf(HouseCloud) }));
     }
 
     [TestCase(WritingTask, Local, null, Cloud, true)]
