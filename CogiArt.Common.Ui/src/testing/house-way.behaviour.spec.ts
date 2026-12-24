@@ -244,6 +244,16 @@ describe.each([
     await again;
   });
 
+  it('is unanswered again while a paused request is refused', async () => {
+    const driver = create('request');
+    await driver.ask('approve', { status: 'paused' });
+
+    const refusal = driver.refuse();
+
+    expect(driver.arrive()).toBe(false);
+    await refusal;
+  });
+
   it('rejects the answer that comes after the request expired', async () => {
     const driver = create('request');
 

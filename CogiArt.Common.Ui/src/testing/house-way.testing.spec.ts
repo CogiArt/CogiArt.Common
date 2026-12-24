@@ -43,6 +43,17 @@ describe('fakeHouseWay', () => {
     await again;
   });
 
+  it('lets nobody take the place of a paused request that is being refused', async () => {
+    const fake = fakeHouseWay({ from: 'https://app.example', answers: [{ status: 'paused' }] });
+    await fake.way.approve();
+
+    const refusal = fake.way.refuse();
+
+    expect(fake.arrive('open', 'https://other.example')).toBe(false);
+    expect(fake.arrive('open')).toBe(false);
+    await refusal;
+  });
+
   it('drops the late answer of a replaced request', async () => {
     let settle: (answer: { status: 'paused' }) => void = () => undefined;
     const fake = fakeHouseWay({ from: 'https://app.example', answers: [new Promise((resolve) => (settle = resolve))] });
