@@ -176,7 +176,8 @@ public sealed class AppLinkLinkedService(
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
         var noted = ReadNotes(source.Notes);
         var plan = planner.Plan(
-            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+            noted?.SourceHasShared() ?? false);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -616,7 +617,8 @@ public sealed class AppLinkLinkedService(
                 .Where(provider => provider.IsShared || !string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })
                 .ToDictionary(provider => provider.ProviderId, provider => provider.BaseUrl, StringComparer.OrdinalIgnoreCase);
             var plan = planner.Plan(
-                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+                noted?.SourceHasShared() ?? false);
             store.Add(plan.NewProviders, plan.NewModels);
             var movedAddresses = plan.Notes.AddressChanges.Count;
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
@@ -632,7 +634,10 @@ public sealed class AppLinkLinkedService(
             await (plan.NewDefault is { } newDefault
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
-            var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
+            // Earlier copies that merely stay are not taken over: one that rests goes on resting.
+            var shared = plan.Notes.KeptUntilShared.Count > 0
+                ? []
+                : local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
             await (confirmedByOwner || attested
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));

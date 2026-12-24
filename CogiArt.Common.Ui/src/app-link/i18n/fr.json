@@ -90,6 +90,7 @@
   "app-link.source.entry.replaces": "{{name}} : remplace la clé enregistrée ici.",
   "app-link.source.entry.shared": "{{name}} : sera partagé.",
   "app-link.source.intro": "Reprenez les fournisseurs d'IA et les clés d'une autre application au lieu de les saisir ici. Créez-y un code de liaison et collez-le ici. Si la carte « Applications connectées » y manque, mettez d’abord cette application à jour.",
+  "app-link.source.kept-until-shared": "{{source}} n’a encore partagé aucun fournisseur d’IA actif par cette connexion. Ceux-ci restent utilisés ici, avec leurs clés : {{names}}. Dès que {{source}} en partage un, ses fournisseurs les remplacent.",
   "app-link.source.last-check": "Dernière vérification",
   "app-link.source.last-success": "Dernière vérification réussie",
   "app-link.source.managed-in": "Géré dans {{name}}",

@@ -849,6 +849,34 @@ describe('KcAppLinkSourceCardComponent', () => {
     });
   });
 
+  describe('a source that has not shared a provider yet', () => {
+    const KEPT = { ...NOTES, providers: [], keptUntilShared: ['OpenAI', 'Groq'] };
+    const SENTENCE =
+      'Hub has not shared an active AI provider over this connection yet. These stay in use here, with their keys: OpenAI, Groq. As soon as Hub shares one, its providers replace them.';
+
+    it('is said while the link is active', async () => {
+      await create({ ...ACTIVE, notes: KEPT });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is said in the preview', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is not said once the source shares a provider', async () => {
+      await create({ ...ACTIVE, notes: NOTES });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: NOTES });
+
+      expect(host.querySelector('.kept-until-shared')).toBeNull();
+    });
+  });
+
   it.each([
     ['de', 'samt Schlüssel'],
     ['en', 'with their keys'],

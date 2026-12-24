@@ -17,6 +17,12 @@ public sealed class AppLinkNotes
     /// <summary>Names of the providers that only work on the source's machine.</summary>
     public List<string> OnlyAtSource { get; init; } = [];
 
+    /// <summary>
+    /// Names of the earlier copies that stay in use with their keys, because the source has shared no active provider over this
+    /// connection yet. Empty from the first one on.
+    /// </summary>
+    public List<string> KeptUntilShared { get; init; } = [];
+
     public List<AppLinkAddressChange> AddressChanges { get; init; } = [];
 
     /// <summary>The source's default model when it cannot be used here, so the app keeps its own.</summary>
@@ -39,4 +45,11 @@ public sealed class AppLinkNotes
 
     /// <summary>The offered model the owner declined; it is not asked about again.</summary>
     public string? DefaultDeclined { get; set; }
+
+    /// <summary>
+    /// True once the source shared an active provider over this connection. The notes belong to one connection, every connect empties
+    /// them. What the source shares has an entry, and once it shared something each copy it does not share is entered as
+    /// <see cref="AppLinkEntryKind.Removed"/>, so this stays true after it deleted everything.
+    /// </summary>
+    public bool SourceHasShared() => Providers.Any(entry => entry.Kind != AppLinkEntryKind.OnlyHere);
 }

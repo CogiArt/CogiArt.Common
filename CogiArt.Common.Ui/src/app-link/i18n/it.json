@@ -90,6 +90,7 @@
   "app-link.source.entry.replaces": "{{name}}: sostituisce la chiave salvata qui.",
   "app-link.source.entry.shared": "{{name}}: verrà condiviso.",
   "app-link.source.intro": "Usa i fornitori di IA e le chiavi di un'altra app invece di inserirli qui. Crea lì un codice di collegamento e incollalo qui. Se lì manca la scheda \"App collegate\", aggiorna prima quell'app.",
+  "app-link.source.kept-until-shared": "{{source}} non ha ancora condiviso alcun fornitore di IA attivo tramite questo collegamento. Questi restano in uso qui, con le loro chiavi: {{names}}. Appena {{source}} ne condivide uno, i suoi fornitori li sostituiscono.",
   "app-link.source.last-check": "Ultima verifica",
   "app-link.source.last-success": "Ultima verifica riuscita",
   "app-link.source.managed-in": "Gestito in {{name}}",

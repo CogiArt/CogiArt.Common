@@ -140,7 +140,26 @@ public static class KcPairingCommandLine
             _ => (FailedExitCode, "The house's answer was not usable. " + PairAnew),
         };
         await error.WriteLineAsync(message);
+        if (exitCode == SucceededExitCode)
+        {
+            await SayKeptProvidersAsync(services, error);
+        }
+
         return exitCode;
+    }
+
+    private static async Task SayKeptProvidersAsync(IServiceProvider services, TextWriter error)
+    {
+        if (services.GetService<AppLinkLinkedService>() is not { } linked
+            || await linked.StatusAsync(CancellationToken.None) is not { SourceName: { } house, Notes.KeptUntilShared: { Count: > 0 } kept })
+        {
+            return;
+        }
+
+        foreach (var sentence in AppLinkKeptProvidersTexts.InAllLanguages(house, kept))
+        {
+            await error.WriteLineAsync(sentence);
+        }
     }
 
     private static async Task<int> ForgetAsync(IServiceProvider services, TextWriter error)

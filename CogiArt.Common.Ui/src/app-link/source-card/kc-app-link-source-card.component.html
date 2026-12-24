@@ -173,6 +173,11 @@
 </section>
 
 <ng-template #notes let-entries="entries" let-data="data" let-source="source">
+  @if (data.keptUntilShared.length > 0) {
+    <p class="alert alert-info kept-until-shared" role="status">
+      {{ 'app-link.source.kept-until-shared' | translate: { source: source, names: joined(data.keptUntilShared) } }}
+    </p>
+  }
   <ul class="rows">
     @for (entry of entries; track entry.providerId) {
       <li class="line entry-row">{{ entryKey(entry) | translate: { name: entry.providerName, source: source } }}</li>

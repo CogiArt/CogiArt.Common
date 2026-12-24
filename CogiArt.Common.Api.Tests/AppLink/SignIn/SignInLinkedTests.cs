@@ -277,6 +277,46 @@ public sealed class SignInLinkedTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Pairing_with_a_house_without_providers_says_in_four_languages_that_the_earlier_ones_stay(bool houseHasOne)
+    {
+        await WithLinkedAsync(async context =>
+        {
+            context.Add(new LlmProviderSetting
+            {
+                Id = Guid.NewGuid(), ProviderId = "earlier", ProviderName = "Earlier AI", BaseUrl = "https://earlier.example.com/v1/",
+                IsEnabled = true, IsShared = true, RequiresApiKey = true, ProtectedApiKey = "stored",
+            });
+            await context.SaveChangesAsync();
+        });
+        if (houseHasOne)
+        {
+            _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", models: FakeSharedProviders.Model("gpt")));
+        }
+
+        var offered = AppLinkPairingCodeLine.Write(await OfferedCodeAsync("http://127.0.0.1:5100"));
+        var messages = new StringWriter();
+        await WithLinkedAsync(async (_, services) =>
+            (await KcPairingCommandLine.RunAsync(
+                services, [KcPairingCommandLine.LinkSwitch], new StringReader(offered), TextWriter.Null, messages,
+                inputIsRedirected: true, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString()));
+
+        var said = messages.ToString();
+        foreach (var words in new[] { "has not shared an active AI provider", "noch keinen aktiven KI-Anbieter", "encore partagé aucun fournisseur", "ancora condiviso alcun fornitore" })
+        {
+            said.Contains(words, StringComparison.Ordinal).ShouldBe(!houseHasOne, said);
+        }
+
+        said.Contains("Earlier AI", StringComparison.Ordinal).ShouldBe(!houseHasOne);
+        await WithLinkedAsync(async context =>
+        {
+            var earlier = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "earlier");
+            earlier.IsEnabled.ShouldBe(!houseHasOne);
+            earlier.ProtectedApiKey.ShouldBe(houseHasOne ? null : "stored");
+        });
+    }
+
     [Test]
     public async Task Pairing_takes_one_code_only()
     {

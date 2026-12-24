@@ -90,6 +90,7 @@
   "app-link.source.entry.replaces": "{{name}}: replaces the key stored here.",
   "app-link.source.entry.shared": "{{name}}: will be shared.",
   "app-link.source.intro": "Use the AI providers and keys of another app instead of entering them here. Create a link code there and paste it here. If there is no \"Connected apps\" card there, update that app first.",
+  "app-link.source.kept-until-shared": "{{source}} has not shared an active AI provider over this connection yet. These stay in use here, with their keys: {{names}}. As soon as {{source}} shares one, its providers replace them.",
   "app-link.source.last-check": "Last checked",
   "app-link.source.last-success": "Last successful check",
   "app-link.source.managed-in": "Managed in {{name}}",

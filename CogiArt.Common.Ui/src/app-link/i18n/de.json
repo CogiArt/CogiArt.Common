@@ -90,6 +90,7 @@
   "app-link.source.entry.replaces": "{{name}}: ersetzt den hier gespeicherten Schlüssel.",
   "app-link.source.entry.shared": "{{name}}: wird geteilt.",
   "app-link.source.intro": "Übernimm die KI-Anbieter und Schlüssel einer anderen App, statt sie hier einzugeben. Erstelle dort einen Verbindungscode und füge ihn hier ein. Fehlt dort die Karte „Verbundene Apps“, aktualisiere zuerst diese App.",
+  "app-link.source.kept-until-shared": "{{source}} hat über diese Verbindung noch keinen aktiven KI-Anbieter geteilt. Diese bleiben hier samt Schlüssel in Gebrauch: {{names}}. Sobald {{source}} einen teilt, ersetzen dessen Anbieter sie.",
   "app-link.source.last-check": "Zuletzt geprüft",
   "app-link.source.last-success": "Letzte erfolgreiche Prüfung",
   "app-link.source.managed-in": "Verwaltet in {{name}}",
