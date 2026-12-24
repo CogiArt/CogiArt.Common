@@ -261,7 +261,7 @@ public sealed class McpClientConnectionService(
             connection.Id, connection.Key, connection.Name, connection.BaseUrl, connection.DisplaySuffix, connection.TokenSetUtc, connection.Enabled,
             connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
             McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, McpClientTokenScopes.Parse(connection.ScopesSeen), connection.LastCheckedUtc,
-            connection.LastStatus, counts, connection.ReachesOutside ?? true, connection.TokenExpiresUtc,
+            connection.LastStatus, counts, connection.ReachesOutside ?? true, connection.EarliestTokenEndUtc,
             connection.TokenRenewedUtc, connection.TokenRenewalFailedUtc, connection.RemoteTokenId is not null);
     }
 

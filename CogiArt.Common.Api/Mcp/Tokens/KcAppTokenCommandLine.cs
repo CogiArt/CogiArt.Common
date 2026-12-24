@@ -61,21 +61,21 @@ public static class KcAppTokenCommandLine
         }
 
         var app = args[AppIndex];
-        if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Mcp.Enabled)
-        {
-            await error.WriteLineAsync("The MCP area of this app is off; nothing was changed.");
-            return FailedExitCode;
-        }
-
         if (verb is IssueVerb or RenewVerb && !outputIsPipe)
         {
             await error.WriteLineAsync("The token is written only into a pipe, never to a terminal, a file, a socket or a log (a service manager may connect a socket: join both commands with a pipe inside the service); nothing was changed.");
             return UsageExitCode;
         }
 
-        await using var scope = services.CreateAsyncScope();
         try
         {
+            if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Mcp.Enabled)
+            {
+                await error.WriteLineAsync("The MCP area of this app is off; nothing was changed.");
+                return FailedExitCode;
+            }
+
+            await using var scope = services.CreateAsyncScope();
             var tokens = scope.ServiceProvider.GetRequiredService<McpAppTokenService>();
             return verb switch
             {

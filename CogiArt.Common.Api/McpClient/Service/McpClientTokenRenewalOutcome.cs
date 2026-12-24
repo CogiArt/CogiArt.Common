@@ -21,7 +21,7 @@ public enum McpClientTokenRenewalOutcome
 
     NotFound = 4,
 
-    /// <summary>The connection was not made by the setup, or belongs to another token.</summary>
+    /// <summary>The secret belongs to another token than the connection; nothing was stored.</summary>
     OtherToken = 5,
 
     /// <summary>The owner switched the connection off.</summary>
@@ -31,4 +31,10 @@ public enum McpClientTokenRenewalOutcome
 
     /// <summary>The owner changed the connection meanwhile; the change stands.</summary>
     ChangedMeanwhile = 8,
+
+    /// <summary>The owner made the connection or changed its token or address; it is never renewed.</summary>
+    OwnersOwn = 9,
+
+    /// <summary>The other app was asked and takes neither secret, or neither can be opened: nothing is open any more, a new one is due.</summary>
+    BothRefused = 10,
 }

@@ -66,16 +66,16 @@ public static class KcAppConnectionCommandLine
             return UsageExitCode;
         }
 
-        if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
-        {
-            await error.WriteLineAsync("The McpClient area of this app is off; nothing was changed.");
-            return FailedExitCode;
-        }
-
         var app = args[AppIndex];
-        await using var scope = services.CreateAsyncScope();
         try
         {
+            if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
+            {
+                await error.WriteLineAsync("The McpClient area of this app is off; nothing was changed.");
+                return FailedExitCode;
+            }
+
+            await using var scope = services.CreateAsyncScope();
             var setup = scope.ServiceProvider.GetRequiredService<McpClientSetupService>();
             if (!setup.Knows(app))
             {
@@ -156,7 +156,9 @@ public static class KcAppConnectionCommandLine
             McpClientTokenRenewalOutcome.FellBack => (FailedExitCode, $"'{app}' refused the renewed secret; the old one stays in use."),
             McpClientTokenRenewalOutcome.NotFound => (NotReadyExitCode, $"There is no connection to '{app}'."),
             McpClientTokenRenewalOutcome.SwitchedOff => (NotReadyExitCode, $"The owner switched the connection to '{app}' off; nothing was changed."),
-            McpClientTokenRenewalOutcome.OtherToken => (OwnersOwnExitCode, $"The connection to '{app}' does not belong to this token; nothing was changed."),
+            McpClientTokenRenewalOutcome.OwnersOwn => (OwnersOwnExitCode, $"The owner made or changed the connection '{app}'; it is never renewed."),
+            McpClientTokenRenewalOutcome.BothRefused => (FailedExitCode, $"'{app}' takes neither the renewed secret nor the one before; look there whether this app still has access."),
+            McpClientTokenRenewalOutcome.OtherToken => (FailedExitCode, $"The secret belongs to another token than the connection to '{app}'; nothing was changed. Pipe it into {PairVerb} instead."),
             McpClientTokenRenewalOutcome.ChangedMeanwhile => (OwnersOwnExitCode, $"The connection to '{app}' was changed meanwhile; that change stands."),
             McpClientTokenRenewalOutcome.InvalidSecret => (FailedExitCode, "The renewed secret is not usable; nothing was changed."),
             _ => (NoSecretExitCode, $"No secret came in: '{app}' did not renew it. The one in use stays."),

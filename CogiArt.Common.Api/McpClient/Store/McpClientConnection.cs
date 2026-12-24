@@ -52,6 +52,10 @@ public class McpClientConnection
 
     public DateTime? PreviousTokenExpiresUtc { get; set; }
 
+    /// <summary>The end to show: while a renewal is open nobody knows which secret holds, so the earlier end counts.</summary>
+    public DateTime? EarliestTokenEndUtc =>
+        PreviousTokenProtected is not null && PreviousTokenExpiresUtc is { } previous && !(TokenExpiresUtc < previous) ? previous : TokenExpiresUtc;
+
     /// <summary>Counts address and token changes; a concurrency token, so a refresh begun before a change stores nothing.</summary>
     public int EndpointVersion { get; set; }
 

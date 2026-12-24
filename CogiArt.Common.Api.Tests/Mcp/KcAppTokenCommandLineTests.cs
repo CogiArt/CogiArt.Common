@@ -86,6 +86,17 @@ public class KcAppTokenCommandLineTests
         _error.ShouldNotContain(secret.Token);
     }
 
+    [Test]
+    public async Task Options_that_are_not_valid_end_the_command_with_a_message()
+    {
+        await _provider.DisposeAsync();
+        _provider = Provider("not-declared");
+
+        (await RunAsync("--app-token", "status", App)).ShouldBe(KcAppTokenCommandLine.FailedExitCode);
+
+        _error.ShouldContain("OptionsValidationException");
+    }
+
     [TestCase("issue")]
     [TestCase("renew")]
     public async Task Without_a_pipe_no_secret_is_made(string verb)

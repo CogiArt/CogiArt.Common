@@ -87,9 +87,12 @@ public sealed class McpClientSetupService(
             return McpClientRenewalNeed.SwitchedOff;
         }
 
-        if (await renewals.SettleAsync(connection.Id, cancellationToken) == McpClientTokenRenewalOutcome.Unconfirmed)
+        switch (await renewals.SettleAsync(connection.Id, cancellationToken))
         {
-            return McpClientRenewalNeed.Undecided;
+            case McpClientTokenRenewalOutcome.Unconfirmed:
+                return McpClientRenewalNeed.Undecided;
+            case McpClientTokenRenewalOutcome.BothRefused:
+                return McpClientRenewalNeed.Due;
         }
 
         var status = (await tools.TestAsync(connection.Id, cancellationToken))?.Status;
@@ -119,7 +122,7 @@ public sealed class McpClientSetupService(
 
         if (connection.RemoteTokenId is null)
         {
-            return McpClientTokenRenewalOutcome.OtherToken;
+            return McpClientTokenRenewalOutcome.OwnersOwn;
         }
 
         if (!connection.Enabled)
@@ -142,7 +145,7 @@ public sealed class McpClientSetupService(
     public async Task<McpClientSetupStatus?> StatusAsync(string app, CancellationToken cancellationToken) =>
         await FindAsync(app, cancellationToken) is { } connection
             ? new McpClientSetupStatus(
-                connection.RemoteTokenId, connection.Enabled, connection.DisplaySuffix, connection.TokenExpiresUtc, connection.TokenRenewedUtc,
+                connection.RemoteTokenId, connection.Enabled, connection.DisplaySuffix, connection.EarliestTokenEndUtc, connection.TokenRenewedUtc,
                 connection.TokenRenewalFailedUtc, connection.PreviousTokenProtected is not null, connection.LastStatus)
             : null;
 

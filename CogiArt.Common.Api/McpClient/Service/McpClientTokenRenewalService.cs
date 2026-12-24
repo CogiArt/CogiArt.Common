@@ -14,7 +14,8 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// <see cref="McpClientConnection.TokenSetUtc"/>, so waiting calls and running jobs go on. The renewed secret has to belong to the same
 /// token (<see cref="McpClientConnection.RemoteTokenId"/>) and the connection has to be switched on. The old secret is kept beside the
 /// renewed one until the other app was asked: it took the renewed one, or it refused that and still takes the old one, which then is in
-/// use again. When neither is certain both stay and the next run decides (<see cref="SettleAsync"/>). A change the owner makes meanwhile wins.
+/// use again. When it takes neither, the renewal is closed as failed and a new secret is due. When nothing is certain both stay and the
+/// next run decides (<see cref="SettleAsync"/>). A change the owner makes meanwhile wins.
 /// </summary>
 /// <param name="repository">The area's store</param>
 /// <param name="owner">The current owner</param>
@@ -31,24 +32,31 @@ public sealed class McpClientTokenRenewalService(
     /// <param name="cancellationToken">Ends the question to the other app early; what is stored by then stays</param>
     public async Task<McpClientTokenRenewalOutcome> RenewAsync(Guid connectionId, McpTokenRenewal secret, CancellationToken cancellationToken)
     {
-        if (!McpClientInputRules.IsTokenValid(secret.Token) || secret.ExpiresUtc.Kind != DateTimeKind.Utc || secret.ExpiresUtc <= Now())
-        {
-            return McpClientTokenRenewalOutcome.InvalidSecret;
-        }
-
         if (await repository.FindAsync(owner.Value, connectionId, cancellationToken) is not { } connection)
         {
             return McpClientTokenRenewalOutcome.NotFound;
         }
 
-        if (connection.RemoteTokenId is null || connection.RemoteTokenId != secret.Id)
+        if (connection.RemoteTokenId is null)
         {
-            return McpClientTokenRenewalOutcome.OtherToken;
+            return McpClientTokenRenewalOutcome.OwnersOwn;
         }
 
         if (!connection.Enabled)
         {
             return McpClientTokenRenewalOutcome.SwitchedOff;
+        }
+
+        if (!McpClientInputRules.IsTokenValid(secret.Token) || secret.ExpiresUtc.Kind != DateTimeKind.Utc || secret.ExpiresUtc <= Now())
+        {
+            await NoteFailureAsync(connectionId, cancellationToken);
+            return McpClientTokenRenewalOutcome.InvalidSecret;
+        }
+
+        if (connection.RemoteTokenId != secret.Id)
+        {
+            await NoteFailureAsync(connectionId, cancellationToken);
+            return McpClientTokenRenewalOutcome.OtherToken;
         }
 
         if (connection.PreviousTokenProtected is not null)
@@ -96,6 +104,7 @@ public sealed class McpClientTokenRenewalService(
     private async Task<McpClientTokenRenewalOutcome> DecideAsync(McpClientConnection connection, CancellationToken cancellationToken)
     {
         McpClientTokenRenewalOutcome outcome;
+        var status = McpClientConnectionStatus.Ok;
         var failure = await AskAsync(connection, connection.TokenProtected, cancellationToken);
         if (failure is null)
         {
@@ -103,24 +112,40 @@ public sealed class McpClientTokenRenewalService(
             connection.TokenRenewalFailedUtc = null;
             outcome = McpClientTokenRenewalOutcome.Renewed;
         }
-        else if (failure is McpClientRemoteFailure.Unauthorized or McpClientRemoteFailure.TokenUnreadable
-                 && await AskAsync(connection, connection.PreviousTokenProtected!, cancellationToken) is null)
+        else if (!IsRefusal(failure))
         {
-            connection.TokenProtected = connection.PreviousTokenProtected!;
-            connection.DisplaySuffix = connection.PreviousDisplaySuffix!;
-            connection.TokenExpiresUtc = connection.PreviousTokenExpiresUtc;
-            connection.TokenRenewalFailedUtc ??= Now();
-            outcome = McpClientTokenRenewalOutcome.FellBack;
+            return McpClientTokenRenewalOutcome.Unconfirmed;
         }
         else
         {
-            return McpClientTokenRenewalOutcome.Unconfirmed;
+            var kept = await AskAsync(connection, connection.PreviousTokenProtected!, cancellationToken);
+            if (kept is null)
+            {
+                connection.TokenProtected = connection.PreviousTokenProtected!;
+                connection.DisplaySuffix = connection.PreviousDisplaySuffix!;
+                connection.TokenExpiresUtc = connection.PreviousTokenExpiresUtc;
+                outcome = McpClientTokenRenewalOutcome.FellBack;
+            }
+            else if (IsRefusal(kept))
+            {
+                connection.TokenExpiresUtc = connection.EarliestTokenEndUtc;
+                status = McpClientRemoteFailure.Unauthorized == failure || McpClientRemoteFailure.Unauthorized == kept
+                    ? McpClientConnectionStatus.Unauthorized
+                    : McpClientConnectionStatus.TokenUnreadable;
+                outcome = McpClientTokenRenewalOutcome.BothRefused;
+            }
+            else
+            {
+                return McpClientTokenRenewalOutcome.Unconfirmed;
+            }
+
+            connection.TokenRenewalFailedUtc ??= Now();
         }
 
         connection.PreviousTokenProtected = null;
         connection.PreviousDisplaySuffix = null;
         connection.PreviousTokenExpiresUtc = null;
-        connection.LastStatus = McpClientConnectionStatus.Ok;
+        connection.LastStatus = status;
         connection.LastCheckedUtc = Now();
         connection.EndpointVersion++;
         if (outcome == McpClientTokenRenewalOutcome.Renewed)
@@ -134,6 +159,8 @@ public sealed class McpClientTokenRenewalService(
 
         return await SavedAsync(connection) ? outcome : McpClientTokenRenewalOutcome.ChangedMeanwhile;
     }
+
+    private static bool IsRefusal(McpClientRemoteFailure? failure) => failure is McpClientRemoteFailure.Unauthorized or McpClientRemoteFailure.TokenUnreadable;
 
     private async Task<McpClientRemoteFailure?> AskAsync(McpClientConnection connection, string stored, CancellationToken cancellationToken) =>
         protector.TryUnprotect(stored) is { } token

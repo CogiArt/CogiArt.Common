@@ -118,6 +118,49 @@ public class McpClientTokenRenewalServiceTests
     }
 
     [Test]
+    public async Task An_app_that_refuses_both_secrets_closes_the_renewal_as_failed_and_takes_the_next_one()
+    {
+        await _peer.DisposeAsync();
+        await RenewAsync(New);
+        await using var back = await McpPeerHost.StartAsync("peer_token_unknown_to_us", port: _peer.Port);
+
+        (await Renewals.SettleAsync(_connectionId, CancellationToken.None)).ShouldBe(McpClientTokenRenewalOutcome.BothRefused);
+
+        var row = await RowAsync();
+        ShouldHaveNoPrevious(row);
+        row.TokenRenewalFailedUtc.ShouldBe(Now);
+        row.LastStatus.ShouldBe(McpClientConnectionStatus.Unauthorized);
+        row.TokenExpiresUtc.ShouldBe(Now.AddDays(20));
+        back.Token = Newer;
+        (await RenewAsync(Newer)).ShouldBe(McpClientTokenRenewalOutcome.Renewed);
+        (await RowAsync()).TokenRenewalFailedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Two_secrets_nobody_can_open_close_the_renewal_as_failed()
+    {
+        await _peer.DisposeAsync();
+        await RenewAsync(New);
+        await ChangeRowAsync(row => (row.TokenProtected, row.PreviousTokenProtected) = ("not a secret", "not one either"));
+
+        (await Renewals.SettleAsync(_connectionId, CancellationToken.None)).ShouldBe(McpClientTokenRenewalOutcome.BothRefused);
+
+        var row = await RowAsync();
+        ShouldHaveNoPrevious(row);
+        row.LastStatus.ShouldBe(McpClientConnectionStatus.TokenUnreadable);
+        row.TokenRenewalFailedUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task While_a_renewal_is_open_the_list_shows_the_earlier_end()
+    {
+        await _peer.DisposeAsync();
+        await RenewAsync(New);
+
+        (await Connections.ListAsync(CancellationToken.None)).Single().TokenExpiresUtc.ShouldBe(Now.AddDays(20));
+    }
+
+    [Test]
     public async Task While_an_earlier_renewal_cannot_be_decided_another_one_stores_nothing()
     {
         await _peer.DisposeAsync();
@@ -146,9 +189,11 @@ public class McpClientTokenRenewalServiceTests
     public async Task A_connection_of_another_token_or_made_by_hand_is_left_alone()
     {
         (await RenewAsync(New, Guid.NewGuid())).ShouldBe(McpClientTokenRenewalOutcome.OtherToken);
-        await ChangeRowAsync(row => row.RemoteTokenId = null);
-        (await RenewAsync(New)).ShouldBe(McpClientTokenRenewalOutcome.OtherToken);
+        (await RowAsync()).TokenRenewalFailedUtc.ShouldBe(Now);
+        await ChangeRowAsync(row => (row.RemoteTokenId, row.TokenRenewalFailedUtc) = (null, null));
+        (await RenewAsync(New)).ShouldBe(McpClientTokenRenewalOutcome.OwnersOwn);
 
+        (await RowAsync()).TokenRenewalFailedUtc.ShouldBeNull();
         Plain((await RowAsync()).TokenProtected).ShouldBe(Old);
         _peer.Requests.ShouldBe(0);
     }
@@ -172,6 +217,7 @@ public class McpClientTokenRenewalServiceTests
         (await Renewals.RenewAsync(_connectionId, new McpTokenRenewal(TokenId, "BBBB", Now, New), CancellationToken.None))
             .ShouldBe(McpClientTokenRenewalOutcome.InvalidSecret);
 
+        (await RowAsync()).TokenRenewalFailedUtc.ShouldBe(Now);
         Plain((await RowAsync()).TokenProtected).ShouldBe(Old);
     }
 

@@ -331,6 +331,47 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
+    public async Task A_revocation_during_an_open_renewal_is_due_told_to_the_owner_and_ends_with_the_other_apps_refusal()
+    {
+        await PairAsync(First);
+        _time.Advance(TimeSpan.FromDays(60));
+        await _peer.DisposeAsync();
+        await RunAsync(Line(Second), "--app-connection", "renew", App);
+        await using var revoked = await McpPeerHost.StartAsync("peer_token_unknown_to_us", port: _peer.Port);
+
+        (await RunAsync("", "--app-connection", "due", App)).ShouldBe(0);
+        (await RowsAsync()).Single().TokenRenewalFailedUtc.ShouldBe(Now);
+        (await RunAsync("", "--app-connection", "renew", App)).ShouldBe(KcAppConnectionCommandLine.NoSecretExitCode);
+
+        await RunAsync("", "--app-connection", "status", App);
+        _output.ShouldContain("undecided=no checked=Unauthorized");
+    }
+
+    [Test]
+    public async Task A_secret_of_another_token_is_a_failure_and_not_the_owners_own_connection()
+    {
+        await PairAsync(First);
+
+        (await RunAsync(McpAppTokenLine.Write(Guid.NewGuid(), Second, Now.AddDays(90)), "--app-connection", "renew", App))
+            .ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+
+        (await RowsAsync()).Single().TokenRenewalFailedUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task Options_that_are_not_valid_end_the_command_with_a_message()
+    {
+        await using var broken = McpClientServices.Build(_time, options => options.CallDeadlineSeconds = 0);
+        using var error = new StringWriter();
+
+        (await KcAppConnectionCommandLine.RunAsync(
+            broken, ["--app-connection", "due", App], TextReader.Null, TextWriter.Null, error, inputIsRedirected: true))
+            .ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+
+        error.ToString().ShouldContain("OptionsValidationException");
+    }
+
+    [Test]
     public async Task A_connection_that_is_off_missing_or_the_owners_own_is_never_due_and_not_asked()
     {
         (await RunAsync("", "--app-connection", "due", App)).ShouldBe(KcAppConnectionCommandLine.NotReadyExitCode);
