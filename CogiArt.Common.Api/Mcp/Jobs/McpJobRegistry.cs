@@ -18,7 +18,8 @@ namespace CogiArt.Common.Api.Mcp.Jobs;
 /// (so a job that reacts to the cancellation already reads the token as revoked). Before the work starts the job reads its token (and
 /// owner) once more, after it is registered: a revocation written between the sign-in and the start is then either seen by that read
 /// or followed by a cancellation that finds the job, so the work never runs for a revoked token. A job must call
-/// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
+/// <see cref="McpJobContext.IsTokenActiveAsync"/> right before it persists anything. Its token and owner are read again when the work
+/// ended: a job whose token is no longer active by then is cancelled and its result dropped. Limits: <see cref="KcMcpLimits.JobsPerToken"/>
 /// running per token, <see cref="KcMcpLimits.JobsPerOwner"/> per owner, <see cref="KcMcpLimits.JobsPerProcess"/> in the process, <see cref="KcMcpLimits.JobStartsPerTokenPerHour"/>
 /// starts per token in a sliding hour. A finished job is kept for its token only, at most <see cref="KcMcpLimits.JobRetentionMinutes"/>
 /// and <see cref="KcMcpLimits.MaxRetainedJobs"/> (oldest dropped first). A failing job is logged by its exception type only. A
@@ -201,7 +202,7 @@ public sealed class McpJobRegistry(
             await using var scope = scopes.CreateAsyncScope();
             var context = new McpJobContext(job.Id, job.Caller, scope.ServiceProvider, cancellationToken => IsActiveAsync(job.Caller, cancellationToken));
             result = await work(context, job.Cancellation.Token);
-            state = McpJobState.Succeeded;
+            state = await IsActiveAsync(job.Caller, job.Cancellation.Token) ? McpJobState.Succeeded : McpJobState.Cancelled;
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {

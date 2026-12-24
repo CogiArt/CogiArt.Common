@@ -134,6 +134,34 @@ public class McpJobRegistryTests
     }
 
     [Test]
+    public async Task A_result_is_not_given_out_when_another_process_revoked_the_token_while_the_job_worked()
+    {
+        await StartAsync();
+        var caller = await CallerAsync();
+        var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = Registry.TryStart(caller, async (_, _) =>
+        {
+            working.SetResult();
+            await gate.Task;
+            return JsonValue.Create("content");
+        });
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Written past the registry, as a command in a process of its own does it: nothing cancels the job.
+        await using (var scope = _app!.Services.CreateAsyncScope())
+        {
+            await new McpTokenRepository<McpOnlyTestDbContext>(scope.ServiceProvider.GetRequiredService<McpOnlyTestDbContext>())
+                .RevokeAsync(caller.TokenId, _ => true, Start.UtcDateTime, CancellationToken.None);
+        }
+
+        gate.SetResult();
+        var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
+        status.State.ShouldBe(McpJobState.Cancelled);
+        status.Result.ShouldBeNull();
+    }
+
+    [Test]
     public async Task A_job_that_finished_before_the_revocation_keeps_its_result()
     {
         await StartAsync();
@@ -147,18 +175,20 @@ public class McpJobRegistryTests
     }
 
     [Test]
-    public async Task A_job_of_an_owner_the_app_disabled_reads_its_token_as_not_active()
+    public async Task A_job_of_an_owner_the_app_disabled_reads_its_token_as_not_active_and_gives_out_no_result()
     {
         var gate = new SwitchableOwnerGate();
         await StartAsync(services: services => services.AddSingleton<IMcpOwnerGate>(gate));
         var caller = await CallerAsync();
+        bool? active = null;
         var gateOpen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var start = Registry.TryStart(caller, async (context, _) =>
         {
             working.SetResult();
             await gateOpen.Task;
-            return JsonValue.Create(await context.IsTokenActiveAsync(CancellationToken.None));
+            active = await context.IsTokenActiveAsync(CancellationToken.None);
+            return JsonValue.Create("content");
         });
 
         await working.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -166,7 +196,9 @@ public class McpJobRegistryTests
         gateOpen.SetResult();
 
         var status = (await Registry.WaitAsync(start.JobId!.Value, caller.TokenId, CancellationToken.None)).ShouldNotBeNull();
-        status.Result!.GetValue<bool>().ShouldBeFalse();
+        active.ShouldBe(false);
+        status.State.ShouldBe(McpJobState.Cancelled);
+        status.Result.ShouldBeNull();
     }
 
     [Test]

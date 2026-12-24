@@ -9,6 +9,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
   larger number stops the start. The default stays 365. The limit counts from the pairing, so a device paired longer ago than that
   pairs again.
+- **Mcp: a job gives out its result only while its token is active (behaviour change).** Token and owner are read again when the work
+  ended; a revocation written by another process, an expiry or a disabled owner meanwhile makes the job `Cancelled` without a result.
+  The app still calls `IsTokenActiveAsync` right before it persists anything.
 - **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
   `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
   `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list

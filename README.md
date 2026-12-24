@@ -1340,7 +1340,8 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   finished jobs are kept `JobRetentionMinutes` (30), at most `MaxRetainedJobs` (256). **Revoking a token writes the revocation and
   then cancels its running jobs**; a job must call `context.IsTokenActiveAsync(ct)` right before it persists anything. Before its
   work starts a job reads its token and owner once more (after it is registered), so a revocation between sign-in and start never
-  lets the work run. A failing job logs only its exception type. A restart drops every job.
+  lets the work run. It reads both again when the work ended: without an active token the job is cancelled and its result dropped, also when
+  a command in another process wrote the revocation. A failing job logs only its exception type. A restart drops every job.
 - **Scale-out:** the brake, the call limiter and the job registry live **in each process**. With several instances every limit
   multiplies by the number of instances, a client's failures are counted per instance, and a revocation cancels only the jobs of
   the instance that handled it (jobs elsewhere stop at their next `IsTokenActiveAsync`; the sign-in itself is refused everywhere at
