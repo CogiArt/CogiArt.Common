@@ -24,6 +24,7 @@ import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { HttpStatus, injectErrorHandledByApp, LoadedResource, statusOf } from '../../core';
 import { DataMcpClientService } from '../shared/data-mcp-client.service';
+import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { MCP_CLIENT_FRESH_SIGN_IN_HEADER, MCP_CLIENT_FRESH_SIGN_IN_REQUIRED } from '../shared/mcp-client-routes.constants';
 import { McpClientSettings } from '../shared/mcp-client-settings.interface';
@@ -56,6 +57,8 @@ export class McpClientPageService {
   });
 
   readonly settings = this.settingsResource.value;
+  readonly onServer = computed(() => this.settings()?.plainHttpAllowed === false);
+  readonly addressHintKey = computed(() => (this.onServer() ? 'mcp-client.add.address-hint-server' : 'mcp-client.add.address-hint'));
   readonly connections = this.connectionResource.value;
   readonly connectionsAnswered = this.connectionResource.answered;
   readonly loading = computed(() => this.settingsResource.loading() || this.connectionResource.loading());
@@ -158,6 +161,8 @@ export class McpClientPageService {
     }
     if (result.toolChanged) this.reloadTools();
     if (result.restricted) this.restrictedState.set(true);
-    return result;
+    return this.onServer() && result.fieldErrorKeys.BaseUrl !== undefined
+      ? { ...result, fieldErrorKeys: { ...result.fieldErrorKeys, BaseUrl: McpClientErrorKeys.BASE_URL_SERVER } }
+      : result;
   }
 }

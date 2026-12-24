@@ -1,7 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
-using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.McpClient.Address;
 using CogiArt.Common.Api.McpClient.Remote;
 using CogiArt.Common.Api.McpClient.Store;
@@ -213,7 +212,7 @@ public sealed class McpClientConnectionService(
     private McpClientConnectionOutcome? AddressOutcome(string? baseUrl, out string? normalized) =>
         McpClientAddressRule.Check(
             baseUrl, options.Value.McpClient.AllowedHttpsHosts, self.Read(), out normalized,
-            options.Value.Hosting.Mode == KcHostingMode.Server) switch
+            options.Value.Hosting.IsServer) switch
         {
             McpClientAddressCheck.Ok => null,
             McpClientAddressCheck.NotLoopback => McpClientConnectionOutcome.BaseUrlNotLoopback,

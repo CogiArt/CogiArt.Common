@@ -72,7 +72,7 @@ public static class McpClientEndpoints
         var settings = options.Value.McpClient;
         return new McpClientSettingsSummary(
             settings.AllowedHttpsHosts, settings.CallDeadlineSeconds, settings.MaxResponseBytes, settings.MaxToolCallsPerRun,
-            settings.MaxConcurrentCalls, settings.MaxConnections);
+            settings.MaxConcurrentCalls, settings.MaxConnections, !options.Value.Hosting.IsServer);
     }
 
     private static async Task<IResult> ToolsAsync(Guid connectionId, McpClientToolService tools, CancellationToken cancellationToken) =>

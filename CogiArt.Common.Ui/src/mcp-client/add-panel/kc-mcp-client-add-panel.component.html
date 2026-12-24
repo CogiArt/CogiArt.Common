@@ -77,7 +77,7 @@
       aria-describedby="kc-mcp-client-add-address-hint kc-mcp-client-add-address-error"
       (input)="address.set(addressInput.value)"
     />
-    <div class="form-text" id="kc-mcp-client-add-address-hint">{{ 'mcp-client.add.address-hint' | translate }}</div>
+    <div class="form-text" id="kc-mcp-client-add-address-hint">{{ page.addressHintKey() | translate }}</div>
     <div class="field-error" id="kc-mcp-client-add-address-error" role="alert" aria-live="assertive">
       @if (result()?.fieldErrorKeys?.BaseUrl; as key) {
         <p class="error-text">{{ key | translate }}</p>

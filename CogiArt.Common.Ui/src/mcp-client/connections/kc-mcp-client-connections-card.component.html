@@ -33,9 +33,9 @@
       <div class="limits" id="kc-mcp-client-settings">
         <p class="limits-line">
           @if (settings.allowedHttpsHosts.length > 0) {
-            {{ 'mcp-client.settings.hosts' | translate: { hosts: hosts(settings.allowedHttpsHosts) } }}
+            {{ (page.onServer() ? 'mcp-client.settings.hosts-server' : 'mcp-client.settings.hosts') | translate: { hosts: hosts(settings.allowedHttpsHosts) } }}
           } @else {
-            {{ 'mcp-client.settings.no-hosts' | translate }}
+            {{ (page.onServer() ? 'mcp-client.settings.no-hosts-server' : 'mcp-client.settings.no-hosts') | translate }}
           }
         </p>
         <p class="limits-line">
@@ -126,6 +126,9 @@
                   <span class="connection-meta connection-address">
                     {{ 'mcp-client.column.address' | translate }}: <span class="meta-value">{{ connection.baseUrl }}</span>
                   </span>
+                  @if (page.onServer() && plainHttp(connection.baseUrl)) {
+                    <span class="connection-meta connection-https-needed error-text">{{ 'mcp-client.connection.https-needed' | translate }}</span>
+                  }
                   <span class="connection-meta">
                     {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
                   </span>

@@ -158,6 +158,17 @@ public class McpClientConnectionServiceTests
     }
 
     [Test]
+    public async Task In_server_mode_a_connection_cannot_be_moved_to_http()
+    {
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;
+        _services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.Mode = KcHostingMode.Server;
+
+        var changed = await Service().ChangeEndpointAsync(id, "http://127.0.0.1:5081/mcp", "another_token_ABCD");
+
+        changed.Outcome.ShouldBe(McpClientConnectionOutcome.HttpNotOnServer);
+    }
+
+    [Test]
     public async Task In_server_mode_a_loopback_http_address_is_not_saved()
     {
         _services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.Mode = KcHostingMode.Server;

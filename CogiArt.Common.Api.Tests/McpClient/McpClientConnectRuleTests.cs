@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.Extensions.DependencyInjection;
+using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Core;
 using System.Net;
 using CogiArt.Common.Api.McpClient.Address;
 using CogiArt.Common.Api.McpClient.Remote;
@@ -110,6 +113,19 @@ public class McpClientConnectRuleTests
         using var client = Client(_ => [IPAddress.Loopback], refusePlainHttp: true);
 
         var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("http://localhost:1/mcp"));
+
+        failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
+    }
+
+    [Test]
+    public async Task The_registered_client_refuses_plain_http_in_server_mode()
+    {
+        var services = new ServiceCollection().AddLogging().AddMcpClientHttpClient();
+        services.Configure<CogiArtCommonOptions>(options => options.Hosting.Mode = KcHostingMode.Server);
+        await using var provider = services.BuildServiceProvider();
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(McpClientHttpClientNames.Remote);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("http://127.0.0.1:1/mcp"));
 
         failure.InnerException.ShouldBeOfType<McpClientAddressRefusedException>();
     }

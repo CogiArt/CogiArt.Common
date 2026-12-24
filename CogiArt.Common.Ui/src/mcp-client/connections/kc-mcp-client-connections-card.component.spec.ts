@@ -30,6 +30,7 @@ const SETTINGS: McpClientSettings = {
   maxToolCallsPerRun: 8,
   maxConcurrentCalls: 2,
   maxConnections: 10,
+  plainHttpAllowed: true,
 };
 const CONNECTION: McpClientConnection = {
   id: ID,
@@ -165,6 +166,17 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(note.getAttribute('role')).toBe('note');
     expect(textOf(note)).toContain('through your AI provider');
     expect(field('kc-mcp-client-load-error')).not.toBeNull();
+  });
+
+  it('on a server offers https only and says that a stored http address has to change', async () => {
+    configure();
+    await start();
+    http.expectOne(SETTINGS_URL).flush({ ...SETTINGS, plainHttpAllowed: false });
+    http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+    await settle(fixture);
+
+    expect(textOf(field('kc-mcp-client-settings'))).toContain('There is no http on a server');
+    expect(textOf(inRow('.connection-https-needed'))).toContain('change it to https');
   });
 
   it('shows the settings and each connection with the token only as its last characters', async () => {

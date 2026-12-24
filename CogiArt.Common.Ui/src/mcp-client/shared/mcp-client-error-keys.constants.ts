@@ -4,6 +4,7 @@ export const McpClientErrorKeys = {
   KEY: 'mcp-client.error.key',
   NAME: 'mcp-client.error.name',
   BASE_URL: 'mcp-client.error.base-url',
+  BASE_URL_SERVER: 'mcp-client.error.base-url-server',
   TOKEN: 'mcp-client.error.token',
   POLICY: 'mcp-client.error.policy',
   TOO_MANY: 'mcp-client.error.too-many',

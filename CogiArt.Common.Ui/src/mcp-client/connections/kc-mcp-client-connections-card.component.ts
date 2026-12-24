@@ -129,6 +129,10 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.page.load();
   }
 
+  protected plainHttp(baseUrl: string): boolean {
+    return baseUrl.toLowerCase().startsWith('http:');
+  }
+
   protected hosts(hostNames: readonly string[]): string {
     return hostNames.join(HOSTS_SEPARATOR);
   }

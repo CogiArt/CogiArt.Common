@@ -1,7 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
-using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm.Clients;
 using CogiArt.Common.Api.McpClient.Address;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +29,7 @@ internal static class McpClientHttpClientSetup
             var options = provider.GetService<IOptions<CogiArtCommonOptions>>()?.Value;
             return new McpClientConnectRule(
                 httpsOnThisMachine: options?.McpClient.HttpsHostsOnThisMachine ?? false,
-                refusePlainHttp: options?.Hosting.Mode == KcHostingMode.Server);
+                refusePlainHttp: options?.Hosting.IsServer ?? false);
         });
         services.AddHttpClient(McpClientHttpClientNames.Remote, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(provider => PrimaryHandler(provider.GetRequiredService<McpClientConnectRule>().ConnectAsync))

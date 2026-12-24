@@ -6,7 +6,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
-  such a port. Mode Local is unchanged.
+  such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and
+  says of a stored http connection that its address has to change to https.
 - **Server setup:** a line of `/etc/hosts` with a comment glued to a listed name leaves the unit's file too.
 - **AppLink: the consent for the shared settings names what is shared.** The tick of a new code lists only the parts this app offers
   (name and picture only with a profile), says that the word list may contain names of people, mentions cloud services only with

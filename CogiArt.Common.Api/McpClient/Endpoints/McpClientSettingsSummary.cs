@@ -3,8 +3,8 @@
 namespace CogiArt.Common.Api.McpClient.Endpoints;
 
 /// <summary>
-/// The area's settings the owner's page shows.
+/// The area's settings the owner's page shows. Plain http is allowed to this computer only and not at all in server mode.
 /// </summary>
 public sealed record McpClientSettingsSummary(
     IReadOnlyList<string> AllowedHttpsHosts, int CallDeadlineSeconds, int MaxResponseBytes, int MaxToolCallsPerRun, int MaxConcurrentCalls,
-    int MaxConnections);
+    int MaxConnections, bool PlainHttpAllowed);
