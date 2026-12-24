@@ -14,4 +14,6 @@ public enum UpdateSpeechSettingsResult
     CloudConsentRestricted = 5,
     /// <summary>Stored, and the owner agreed to a cloud service with it.</summary>
     UpdatedAndCloudAgreed = 6,
+    /// <summary>Speech or its text would go to a cloud service anew, and the owner has not proven to be there; nothing is stored.</summary>
+    ProofNeeded = 7,
 }

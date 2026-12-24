@@ -39,6 +39,10 @@
       }
     </div>
 
+    @if (repeat()) {
+      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    }
+
     <div class="sync-status" role="status">
       @if (syncing()) {
         {{ 'ai-settings.model.sync-running' | translate }}

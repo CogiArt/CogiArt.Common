@@ -47,6 +47,7 @@
   "app-link.clients.state.waiting": "Ouvert",
   "app-link.clients.title": "Applications connectées",
   "app-link.clients.waiting": "En attente d'une application",
+  "app-link.error.access-data-moved": "Vos données d'accès viennent d'être modifiées. Veuillez réessayer.",
   "app-link.error.already-connected": "Une connexion existe déjà. Déconnectez-la d'abord.",
   "app-link.error.apply-failed": "Les réglages n'ont pas pu être enregistrés. Les précédents restent.",
   "app-link.error.busy": "Une mise à jour des modèles est en cours. Réessayez dans un instant.",

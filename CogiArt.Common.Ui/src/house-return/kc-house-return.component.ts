@@ -4,7 +4,7 @@
  * The page /from-house of every app. It reads its fragment and removes it from address and router before anything else. After a
  * sign-in it finishes at the app's server, loads the session state and goes to the page the owner wanted; after a proof it tells
  * the waiting dialog and closes. Opened by the link of a proof dialog, it asks who waits for its value, and goes on by itself with a
- * yes within a second, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
+ * yes within three seconds, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
  * release is held only here and never stored or logged. An emergency link is only used after a click, because programs that show
  * previews open links by themselves; until then the page says what the link gives. A fragment that arrives later on the open page is removed unread.
  */
@@ -28,7 +28,7 @@ import { KcHouseReturn } from './kc-house-return.type';
 import { kcHouseStartAddress } from './kc-house-start-address.helper';
 import { forgetKcHouseWanted, takeKcHouseWanted } from './kc-house-wanted-page.helper';
 
-const YES_WAIT_MS = 1000;
+const YES_WAIT_MS = 3000;
 
 @Component({
   selector: 'kc-house-return',

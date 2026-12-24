@@ -3,7 +3,8 @@
 #
 # Dry run of the server scripts on a throwaway Ubuntu machine (CI): two stand-in apps side by side; check mode, setup twice,
 # install, the proxy rules, separation, upgrade, a broken release with rollback, backup, retention, restore and the connection of one
-# app to the other. It creates users,
+# app to the other and the move of an app's
+# sign-in to its house. It creates users,
 # databases and services and removes nothing: never run it on a real server.
 #
 # Usage (as root): run.sh
@@ -31,7 +32,7 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
   # The release itself says which of root's commands it has.
   mkdir -p "$folder/deploy"
-  printf 'RELEASE_COMMANDS=pairing connections key-ring-check way-back emergency-link\n' > "$folder/deploy/app.conf"
+  printf 'RELEASE_COMMANDS=%s\n' "${RELEASE_WORDS:-pairing connections key-ring-check way-back emergency-link owner-handover owner-mark}" > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -620,6 +621,360 @@ systemctl reset-failed kcbeta 2>/dev/null || true
 kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
 env_drop kcbeta House__SignIn
 sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
+
+step "the move of a sign-in: --check says ready and changes nothing"
+[[ ! -e /usr/local/sbin/kcalpha-move-sign-in && -x /usr/local/sbin/kcbeta-move-sign-in ]] || fail "the command is not where it belongs"
+pair > "$out/move-pair.log" 2>&1 || { cat "$out/move-pair.log" >&2; fail "pairing before the move"; }
+sql kcbeta "INSERT INTO app_owner VALUES ('own')"
+root_file=/etc/kcbeta/sign-in-at-house
+: > "$out/move-all.log"
+move() { # [--check] ; in a process group of its own, so that a cut ends the whole run and nothing else
+  local status=0
+  setsid -w kcbeta-move-sign-in "$@" > "$out/move.log" 2>&1 || status=$?
+  cat "$out/move.log" >> "$out/move-all.log"
+  return "$status"
+}
+move_state() { kcbeta-owner --move-state | sed -n 's/^state=//p'; }
+accounts() { sql kcalpha "SELECT count(*) FROM house_account"; }
+kept() { find "/var/backups/kc/$1" -name "$1-pre-deploy-*.dump.age" | wc -l; }
+# At most one door: the app takes a sign-in only while no move is on record, the house only with an account.
+one_door() { [[ "$(move_state)" != none || "$(accounts)" == 0 ]] || fail "$1: the app and the house both take a sign-in"; }
+moved() { expect "$(move_state) $(accounts)" "moved 1" "$1"; [[ -f "$root_file" ]] || fail "$1: no file of root"; one_door "$1"; }
+not_begun() { expect "$(move_state) $(accounts)" "none 0" "$1"; [[ ! -e "$root_file" ]] || fail "$1: a file of root"; }
+start_afresh() {
+  rm -f "$root_file"
+  sql kcbeta "DELETE FROM app_move"
+  sql kcalpha "DELETE FROM house_account; DELETE FROM house_closed"
+}
+refused_move() { # <what> <words of the reason>
+  local before
+  before="$(kept kcbeta) $(kept kcalpha)"
+  ! move || fail "$1: the move was reported as done"
+  grep -q -- "$2" "$out/move.log" || { cat "$out/move.log" >&2; fail "$1: refused for another reason"; }
+  expect "$(kept kcbeta) $(kept kcalpha)" "$before" "$1: a backup was made"
+  not_begun "$1"
+}
+before="$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)"
+move --check || { cat "$out/move.log" >&2; fail "the dry run of the move"; }
+grep -q '^Ready: ' "$out/move.log" || fail "the dry run does not say ready"
+! grep -q '^change: ' "$out/move.log" || fail "the dry run changed something"
+expect "$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)" "$before" "backups and services after the dry run"
+not_begun "after the dry run"
+
+step "the move refuses before it begins"
+for side in kcbeta kcalpha; do
+  side_conf="$(readlink -f /opt/$side/current)/deploy/app.conf"
+  cp "$side_conf" "$out/app.conf.aside"
+  sed -i 's/ owner-handover//' "$side_conf"
+  refused_move "$side without the word" "release of $side does not list owner-handover"
+  cp "$out/app.conf.aside" "$side_conf"
+done
+sql kcalpha "UPDATE app_link SET revoked = true"
+refused_move "a link the house ended" "does not stand"
+sql kcalpha "UPDATE app_link SET revoked = false"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || true
+mkdir -p /opt/kcbeta/releases/kcbeta-nomark/deploy
+printf 'RELEASE_COMMANDS=pairing\n' > /opt/kcbeta/releases/kcbeta-nomark/deploy/app.conf
+echo /opt/kcbeta/releases/kcbeta-nomark > /opt/kcbeta/previous
+refused_move "a rollback release without the mark" "does not list owner-mark"
+# A previous release that is gone: the newest other one is judged.
+echo /opt/kcbeta/releases/gone > /opt/kcbeta/previous
+refused_move "a rollback release without the mark, previous gone" "does not list owner-mark"
+rm -r /opt/kcbeta/releases/kcbeta-nomark /opt/kcbeta/previous
+cp -p "$out/previous.aside" /opt/kcbeta/previous 2>/dev/null || true
+for side in kcbeta kcalpha; do
+  mv "/usr/local/sbin/$side-backup" "$out/backup.real"
+  printf '#!/bin/sh\nexit 1\n' > "/usr/local/sbin/$side-backup"
+  chmod 0755 "/usr/local/sbin/$side-backup"
+  ! move || fail "moved without a backup of $side"
+  mv "$out/backup.real" "/usr/local/sbin/$side-backup"
+  grep -q "The backup of $side failed" "$out/move.log" || fail "root is not told about the backup of $side"
+  not_begun "a failed backup of $side"
+done
+printf 'APP=kcbeta\nHOUSE_APP=kcalpha\n' > "$out/open.conf"
+chmod 0666 "$out/open.conf"
+! bash /usr/local/lib/kc-server/kcalpha/move-sign-in.sh "$out/open.conf" --check > "$out/move.log" 2>&1 || fail "a configuration anyone can write"
+grep -q 'does not belong to root alone' "$out/move.log" || fail "the configuration: another reason"
+sql kcalpha "INSERT INTO house_account VALUES ('other', 'x')"
+! move --check || fail "ready for a house with an account"
+grep -q 'has an account already' "$out/move.log" || fail "root is not told about the account"
+start_afresh
+for side in kcbeta kcalpha; do
+  touch "/etc/$side/restore-pending"
+  refused_move "an unfinished restore of $side by its own name" "A restore of $side is unfinished"
+  rm "/etc/$side/restore-pending"
+done
+
+step "the whole move, run from the house's scripts with a configuration of two lines; nothing of the message is seen"
+printf 'APP=kcbeta\nHOUSE_APP=kcalpha\n' > "$out/giver.conf"
+env_line kcalpha Test__Slow=owner-import
+printf 'kcsecret-move-' > "$out/marker"
+: > "$out/seen"; : > "$out/watched"; rm -f "$out/stop-watching"
+( while [[ ! -e "$out/stop-watching" ]]; do
+    grep -laF -f "$out/marker" /proc/[0-9]*/cmdline /proc/[0-9]*/environ >> "$out/seen" 2>/dev/null || true
+    grep -laF -e --owner-import /proc/[0-9]*/cmdline >> "$out/watched" 2>/dev/null || true
+    sleep 0.2
+  done ) &
+watcher=$!
+bash /usr/local/lib/kc-server/kcalpha/move-sign-in.sh "$out/giver.conf" > "$out/move.log" 2>&1 || { cat "$out/move.log" >&2; fail "the move"; }
+touch "$out/stop-watching"
+wait "$watcher"
+env_drop kcalpha Test__Slow
+cat "$out/move.log" >> "$out/move-all.log"
+[[ -s "$out/watched" ]] || fail "the processes were not watched during the pipe"
+[[ ! -s "$out/seen" ]] || fail "the message was in an argument or the environment of a process"
+moved "after the move"
+expect "$(stat -c '%U:%G %a' "$root_file")" "root:root 644" "the file of root"
+# The app's service starts only when its user reads the file, through the folder as well.
+expect "$(cd / && runuser -u kcbeta -- cat "$root_file")" "$(cat "$root_file")" "the file of root read by the service's user"
+expect "$(cat "$root_file")" "$(sql kcalpha "SELECT number FROM house_account")" "the number in the file of root"
+! grep -D skip -rlaF -f "$out/marker" /etc /run /var/log /var/lib/kcalpha /var/lib/kcbeta /var/backups 2>/dev/null | grep . || fail "the message is in a file"
+
+step "a second call after the move only backs up the house"
+giver_kept="$(kept kcbeta)"
+sleep 1
+move || { cat "$out/move.log" >&2; fail "the second call"; }
+expect "$(kept kcbeta)" "$giver_kept" "no backup of the app that moved"
+grep -q 'back up kcalpha' "$out/move.log" || fail "the house was not backed up"
+! grep -q 'begin the move' "$out/move.log" || fail "a second move began"
+move --check || fail "the dry run after the move"
+grep -q 'Moved already' "$out/move.log" || fail "the dry run does not say moved"
+moved "after the second call"
+
+step "a database from before the move, with root's file there: nothing changes until the app has started"
+systemctl stop kcbeta
+sql kcbeta "DELETE FROM app_move"
+untouched="$(sha256sum < "$root_file") $(kept kcbeta) $(kept kcalpha) $(accounts)"
+for run in --check real; do
+  switch=(); [[ "$run" == real ]] || switch=("$run")
+  ! move "${switch[@]}" || fail "$run: went on with a database from before the move"
+  grep -q 'the move is decided, keep that file' "$out/move.log" || { cat "$out/move.log" >&2; fail "$run: refused for another reason"; }
+  ! grep -qiwE 'remove|delete|rm' "$out/move.log" || fail "$run: root is told to remove something"
+  expect "$(sha256sum < "$root_file") $(kept kcbeta) $(kept kcalpha) $(accounts)" "$untouched" "$run: file, backups and house"
+  expect "$(move_state)" none "$run: the state of the move"
+done
+systemctl start kcbeta
+for _ in $(seq 30); do [[ "$(move_state)" != moved ]] || break; sleep 1; done
+moved "after the start of the app"
+move || { cat "$out/move.log" >&2; fail "the run after the start of the app"; }
+moved "after the run that follows the start"
+
+step "a run cut after each step is finished by the next one"
+cut_at() { # <command in /usr/local/sbin> <its arguments, a pattern> <before|after> [<file that has to exist>]
+  mv "/usr/local/sbin/$1" "/usr/local/sbin/$1.real"
+  printf '#!/bin/bash\nhit() { [[ "$*" == %s && -e %q ]]; }\n[[ %s != before ]] || ! hit "$@" || kill -9 0\n"$0.real" "$@"; status=$?\n! hit "$@" || kill -9 0\nexit $status\n' \
+    "$2" "${4:-/}" "$3" > "/usr/local/sbin/$1"
+  chmod 0755 "/usr/local/sbin/$1"
+}
+uncut() { mv -f "/usr/local/sbin/$1.real" "/usr/local/sbin/$1"; }
+cut_case() { # <step> <state and accounts after the cut> <command> <pattern> <before|after> [<file>]
+  start_afresh
+  cut_at "$3" "$4" "$5" "${6:-/}"
+  local status=0; move || status=$?
+  uncut "$3"
+  expect "$status" 137 "the cut after step $1"
+  expect "$(move_state) $(accounts)" "$2" "cut after step $1"
+  one_door "cut after step $1"
+  [[ "$1" != 5 || -f "$root_file" ]] || fail "no file of root after step 5"
+  move || { cat "$out/move.log" >&2; fail "the run after the cut after step $1"; }
+  moved "the run after the cut after step $1"
+}
+cut_case 2 "running 0" kcbeta-owner '--move-begin' after
+cut_case 3 "running 1" kcalpha-owner '--owner-import' after
+cut_case 4 "running 1" kcalpha-owner '--owner-handover\ *' after
+cut_case 5 "running 1" kcbeta-owner '--move-commit\ *' before
+cut_case 6 "moved 1" kcbeta-owner '--move-commit\ *' after
+cut_case 7 "moved 1" kcalpha-backup 'pre-deploy' after "$root_file"
+
+step "the house cannot tell: the door stays closed until it can"
+start_afresh
+env_line kcalpha Test__Fail=owner-handover
+for turn in first second; do
+  ! move || fail "the $turn run went on without an answer"
+  grep -q 'cannot tell whether' "$out/move.log" || fail "$turn run: another reason"
+  expect "$(move_state) $(accounts)" "running 1" "$turn run without an answer"
+  [[ ! -e "$root_file" ]] || fail "$turn run: the file of root was written without an answer"
+done
+env_drop kcalpha Test__Fail
+env_line kcalpha Test__Silent=owner-import-check-4a
+! move || fail "a check that answered 0 without a word opened or switched"
+grep -q 'cannot say that it has the account' "$out/move.log" || fail "4a, no word: another reason"
+expect "$(move_state) $(accounts)" "running 1" "a silent check"
+env_drop kcalpha Test__Silent
+env_line kcalpha Test__Fail=owner-import-check-4a
+! move || fail "went on without the answer of the check"
+grep -q 'cannot say that it has the account' "$out/move.log" || fail "4a: another reason"
+[[ ! -e "$root_file" ]] || fail "the file of root was written without the check"
+env_drop kcalpha Test__Fail
+move || { cat "$out/move.log" >&2; fail "the run after the house answers"; }
+moved "after the house answers"
+
+step "the house has not taken the sign-in, or has no account any more: the app opens again"
+start_afresh
+env_line kcalpha Test__Fail=owner-import
+! move || fail "a failed import was reported as done"
+grep -q 'the import with 1' "$out/move.log" || fail "root is not told why the import failed"
+not_begun "after a failed import"
+env_drop kcalpha Test__Fail
+env_line kcalpha Test__Fail=reset-after-handover
+! move || fail "moved to a house without an account"
+grep -q 'kcalpha has no account' "$out/move.log" || fail "root is not told that the account is gone"
+not_begun "after a reset at the house"
+env_drop kcalpha Test__Fail
+# The same on a run that finishes an earlier one: it ends there and begins no second move.
+start_afresh
+env_line kcalpha Test__Fail=owner-handover
+! move || fail "went on without an answer"
+env_drop kcalpha Test__Fail
+env_line kcalpha Test__Fail=reset-after-handover
+! move || fail "a second move followed a house without an account"
+! grep -q 'begin the move' "$out/move.log" || fail "a new move began after the house lost the account"
+not_begun "after a reset at the house, on the next run"
+env_drop kcalpha Test__Fail
+start_afresh
+env_line kcalpha Test__Fail=owner-import-late
+move || { cat "$out/move.log" >&2; fail "the word of the house did not decide"; }
+moved "an import whose answer got lost"
+env_drop kcalpha Test__Fail
+
+step "a command ended by SIGTERM is a failure, and an answer 0 alone opens and reports nothing"
+stopped_at() { # <app of the hanging command> <verb>: runs the move and stops the unit of that command, as a shutdown would
+  env_line "$1" "Test__Hang=$2"
+  rm -f "/var/lib/$1/hanging"
+  setsid -w kcbeta-move-sign-in > "$out/move.log" 2>&1 &
+  local running=$! status=0
+  for _ in $(seq 300); do [[ ! -s "/var/lib/$1/hanging" ]] || break; sleep 0.2; done
+  [[ -s "/var/lib/$1/hanging" ]] || { cat "$out/move.log" >&2; fail "$2 was not reached"; }
+  env_drop "$1" Test__Hang
+  systemctl stop "$(cat "/var/lib/$1/hanging")"
+  wait "$running" || status=$?
+  cat "$out/move.log" >> "$out/move-all.log"
+  [[ "$status" != 0 ]] || { cat "$out/move.log" >&2; fail "the move went on after $2 was stopped"; }
+}
+start_afresh
+stopped_at kcalpha owner-import-check-4a
+grep -q 'exit code 143' "$out/move.log" || { cat "$out/move.log" >&2; fail "a stopped command did not answer as a failure"; }
+expect "$(move_state) $(accounts)" "running 1" "the check stopped"
+[[ ! -e "$root_file" ]] || fail "the file of root was written after a stopped check"
+stopped_at kcbeta move-commit
+grep -q 'did not switch' "$out/move.log" || fail "a stopped commit: another reason"
+expect "$(move_state) $(accounts)" "running 1" "the commit stopped"
+move || { cat "$out/move.log" >&2; fail "the run after the stopped commit"; }
+moved "after the stopped commit"
+start_afresh
+env_line kcalpha Test__Fail=owner-import
+stopped_at kcbeta move-abort
+env_drop kcalpha Test__Fail
+grep -q 'did not open its door again' "$out/move.log" || fail "a stopped abort: another reason"
+expect "$(move_state) $(accounts)" "running 0" "the abort stopped"
+# The answer 0 of a command that did nothing, as an app's own wrapper may give it.
+env_line kcbeta Test__Silent=move-abort
+! move || fail "an abort that did nothing was taken for done"
+grep -q 'does not say that its door is open' "$out/move.log" || fail "a silent abort: another reason"
+env_drop kcbeta Test__Silent
+# The word alone does not count either: the state is read back.
+env_line kcbeta Test__Lie=move-abort
+! move || fail "an abort that only said so was taken for done"
+grep -q 'does not say that its door is open' "$out/move.log" || fail "a lying abort: another reason"
+env_drop kcbeta Test__Lie
+start_afresh
+env_line kcbeta Test__Lie=move-commit
+! move || fail "a commit that only said so was reported as done"
+grep -q 'does not say that it has switched' "$out/move.log" || fail "a lying commit: another reason"
+env_drop kcbeta Test__Lie
+start_afresh
+env_line kcbeta Test__Silent=move-commit
+! move || fail "a commit that did nothing was reported as done"
+grep -q 'does not say that it has switched' "$out/move.log" || fail "a silent commit: another reason"
+expect "$(move_state) $(accounts)" "running 1" "a silent commit"
+env_drop kcbeta Test__Silent
+echo 00000000-0000-0000-0000-000000000000 > "$root_file"
+! move || fail "switched with a file that names another number"
+grep -q 'names another handover' "$out/move.log" || fail "another number: another reason"
+grep -q -- '--move-back --confirm' "$out/move.log" || fail "root does not read the way out"
+start_afresh
+move || { cat "$out/move.log" >&2; fail "the move before the house loses the account"; }
+sql kcalpha "DELETE FROM house_account"
+giver_kept="$(kept kcalpha)"
+! move || fail "reported as done although the house has no account"
+grep -q 'was not backed up' "$out/move.log" || fail "root is not told that the account is gone"
+expect "$(kept kcalpha)" "$giver_kept" "no backup of a house without the account"
+# The unit type keeps what a command answers: its exit code, and nothing of systemd beside its message.
+status=0; kcbeta-owner --app-token status nosuch > "$out/type.out" 2> "$out/type.err" || status=$?
+expect "$status" 2 "the exit code of a command through its unit"
+expect "$(cat "$out/type.out")|$(cat "$out/type.err")" "|This app issues no token for an app of that name." "the output of a command through its unit"
+# The shell in front of every command protects the other scripts: a stopped command is a failure, also one that catches SIGTERM and
+# answers 0.
+env_line kcalpha Test__Hang=revoke-all
+env_line kcalpha Test__Catch=revoke-all
+rm -f /var/lib/kcalpha/hanging
+kcalpha-owner --app-token revoke-all > /dev/null 2>&1 &
+running=$!
+for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
+sleep 1
+env_drop kcalpha Test__Hang
+env_drop kcalpha Test__Catch
+systemctl stop "$(cat /var/lib/kcalpha/hanging)"
+status=0; wait "$running" || status=$?
+expect "$status" 143 "a command of an app that answers 0 when stopped by SIGTERM"
+
+step "while a move runs no release changes; after it only releases that know the mark"
+start_afresh
+release kcbeta mk1 "$v2"
+RELEASE_WORDS="pairing way-back" release kcbeta nomark "$v2"
+installed="$(readlink -f /opt/kcbeta/current)"
+refused_install() { # <what> <words of the reason> <arguments of the install>
+  ! kcbeta-install-release "${@:3}" > "$out/refused.log" 2>&1 || fail "$1: not refused"
+  grep -q -- "$2" "$out/refused.log" || { cat "$out/refused.log" >&2; fail "$1: another reason"; }
+  expect "$(readlink -f /opt/kcbeta/current)" "$installed" "$1: the release"
+}
+sql kcbeta "INSERT INTO app_move VALUES ('11111111-1111-1111-1111-111111111111', false)"
+refused_install "an install during a move" "is being moved" "$out/kcbeta-mk1.tar.gz" "$(cat "$out/kcbeta-mk1.sum")"
+refused_install "a rollback during a move" "is being moved" --rollback
+sql kcbeta "DELETE FROM app_move"
+RELEASE_WORDS="pairing way-back owner-mark" release kcbeta oldtarget "$v2"
+env_line kcbeta Test__Fail=move-state
+refused_install "no answer and a release that does not know a move" "does not list owner-handover" "$out/kcbeta-oldtarget.tar.gz" "$(cat "$out/kcbeta-oldtarget.sum")"
+[[ ! -e /opt/kcbeta/releases/kcbeta-oldtarget ]] || fail "the release that does not know a move stayed"
+env_drop kcbeta Test__Fail
+# A broken release, or one whose database is older, must not hold the app: a release that knows a move replaces it.
+env_line kcbeta Test__Silent=move-state
+kcbeta-install-release "$out/kcbeta-mk1.tar.gz" "$(cat "$out/kcbeta-mk1.sum")" > "$out/refused.log" 2>&1 \
+  || { cat "$out/refused.log" >&2; fail "an install without the answer"; }
+grep -q 'NOTE: kcbeta could not tell' "$out/refused.log" || fail "root is not told that the state is unknown"
+env_drop kcbeta Test__Silent
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-mk1 "the release after an install without the answer"
+installed=/opt/kcbeta/releases/kcbeta-mk1
+echo 11111111-1111-1111-1111-111111111111 > "$root_file"
+chmod 0644 "$root_file"
+sql kcbeta "INSERT INTO app_move VALUES ('11111111-1111-1111-1111-111111111111', true)"
+refused_install "a release without the mark" "does not list owner-mark" "$out/kcbeta-nomark.tar.gz" "$(cat "$out/kcbeta-nomark.sum")"
+[[ ! -e /opt/kcbeta/releases/kcbeta-nomark ]] || fail "the release without the mark stayed"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || true
+mkdir -p /opt/kcbeta/releases/kcbeta-old/deploy
+printf 'RELEASE_COMMANDS=pairing\n' > /opt/kcbeta/releases/kcbeta-old/deploy/app.conf
+echo /opt/kcbeta/releases/kcbeta-old > /opt/kcbeta/previous
+refused_install "a rollback to a release without the mark" "does not list owner-mark" --rollback
+rm -r /opt/kcbeta/releases/kcbeta-old /opt/kcbeta/previous
+cp -p "$out/previous.aside" /opt/kcbeta/previous 2>/dev/null || true
+
+step "the backup after the move fails: the move stays, and the next run makes the backup"
+start_afresh
+mv /usr/local/sbin/kcalpha-backup /usr/local/sbin/kcalpha-backup.real
+printf '#!/bin/sh\n[ ! -e %s ] || exit 1\nexec /usr/local/sbin/kcalpha-backup.real "$@"\n' "$root_file" > /usr/local/sbin/kcalpha-backup
+chmod 0755 /usr/local/sbin/kcalpha-backup
+! move || fail "a failed backup after the move was reported as done"
+grep -q 'The move is done and stays' "$out/move.log" || fail "root is not told that the move stays"
+uncut kcalpha-backup
+moved "after the failed backup"
+move || fail "the run that makes the backup"
+
+! grep -q 'kcsecret-' "$out/move-all.log" || fail "the message was printed"
+journalctl --no-pager > "$out/move-journal.log"
+! grep -qF -f "$out/marker" "$out/move-journal.log" || fail "the message reached the journal"
+start_afresh
+sql kcbeta "DELETE FROM house_link; DELETE FROM app_owner"
+sql kcalpha "DELETE FROM app_link"
 
 step "a release that cannot open the key ring is not switched to"
 running="$(readlink -f /opt/kcalpha/current)"

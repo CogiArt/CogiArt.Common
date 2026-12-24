@@ -22,6 +22,10 @@
       }
     </div>
 
+    @if (repeat()) {
+      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    }
+
     <kc-explanation
       explanationId="kc-providers-privacy"
       [explainTopic]="'ai-processing'"

@@ -80,6 +80,7 @@ internal static class SpeechServiceCollectionExtensions
         services.AddScoped<SharedGlossaryReader>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, SpeechSectionConsumer>());
         services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository<TContext>>();
+        services.AddScoped<ISpeechSettingsLock, SpeechSettingsLock<TContext>>();
         services.AddScoped<SpeechSettingsService>();
         services.AddScoped<SpeechStatusService>();
         services.AddScoped<SpeechGlossaryService>();

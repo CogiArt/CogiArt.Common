@@ -30,6 +30,8 @@
  * in this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
+ * @param repeat - The delete or model update that waits for the owner's proof (sent once more without asking again); null while
+ *   no proof is asked
  * @param defaultProviderIds - The ids of the providers that own the default model
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
@@ -45,6 +47,8 @@ import { finalize } from 'rxjs';
 import { IconCommandTone, KC_LLM_HOOKS, KC_NOTIFIER, KcIconCommandDirective } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
+import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { filterByName } from '../../shared/filter-by-name.helper';
@@ -71,7 +75,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 @Component({
   selector: 'kc-llm-providers-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [NgTemplateOutlet, KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  imports: [NgTemplateOutlet, KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcStepUpAgainComponent],
   templateUrl: './kc-llm-providers-card.component.html',
   styleUrl: './kc-llm-providers-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -89,6 +93,7 @@ export class KcLlmProvidersCardComponent {
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
   protected readonly term = signal('');
   protected readonly shownProviders = computed(() => filterByName(this.page.providers(), this.term(), (entry) => entry.providerName));
   private readonly connected = computed(() => this.page.managedSource() !== null || this.page.providers().some((entry) => entry.isShared));
@@ -115,12 +120,14 @@ export class KcLlmProvidersCardComponent {
 
   protected add(): void {
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     const dialog = this.dialogs.open(KcLlmProviderAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);
   }
 
   protected discover(): void {
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     this.dialogs.open(KcLlmProviderDiscoverDialogComponent, {
       injector: this.injector,
       titleId: DISCOVER_DIALOG_TITLE_ID,
@@ -129,6 +136,7 @@ export class KcLlmProvidersCardComponent {
   }
 
   protected edit(provider: LlmProvider): void {
+    this.repeat.set(null);
     const dialog = this.dialogs.open(KcLlmProviderEditDialogComponent, {
       injector: this.injector,
       titleId: EDIT_DIALOG_TITLE_ID,
@@ -142,6 +150,7 @@ export class KcLlmProvidersCardComponent {
     if (this.busyProviderId() !== null || this.defaultProviderIds().has(provider.providerId)) return;
     this.busyProviderId.set(provider.providerId);
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
@@ -167,17 +176,38 @@ export class KcLlmProvidersCardComponent {
     if (providerId === null) return;
     // A saved key can move the row out of the closed part, and the button that opened the dialog goes with it.
     focusCardHeading(this.host);
+    this.sync(providerId);
+  }
+
+  private sync(providerId: string): void {
     this.actionErrorKey.set(null);
+    this.repeat.set(null);
     this.page
       .syncProviderModels(providerId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((outcome) => this.showSyncOutcome(outcome));
+      .subscribe((outcome) => this.showSyncOutcome(providerId, outcome));
   }
 
-  private showSyncOutcome(outcome: ModelSyncOutcome): void {
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.actionErrorKey.set(null);
+  }
+
+  private show(errorKey: string | null, repeat: () => void): void {
+    this.actionErrorKey.set(errorKey);
+    if (errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set(repeat);
+  }
+
+  private showSyncOutcome(providerId: string, outcome: ModelSyncOutcome): void {
     if (outcome.sessionEnded) return;
     if (outcome.result === null) {
-      this.actionErrorKey.set(outcome.errorKey);
+      this.show(outcome.errorKey, () => this.sync(providerId));
       return;
     }
     const result = outcome.result;
@@ -196,7 +226,12 @@ export class KcLlmProvidersCardComponent {
       .deleteProvider(provider.providerId)
       .pipe(finalize(() => this.busyProviderId.set(null)))
       .subscribe((key) => {
-        this.actionErrorKey.set(key);
+        this.show(key, () => {
+          if (this.busyProviderId() !== null) return;
+          this.busyProviderId.set(provider.providerId);
+          this.actionErrorKey.set(null);
+          this.delete(provider);
+        });
         if (key === null) {
           this.notifier.success?.(DELETED_KEY);
         }

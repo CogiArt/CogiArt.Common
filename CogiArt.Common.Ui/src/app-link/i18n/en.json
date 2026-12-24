@@ -47,6 +47,7 @@
   "app-link.clients.state.waiting": "Open",
   "app-link.clients.title": "Connected apps",
   "app-link.clients.waiting": "Waiting for an app",
+  "app-link.error.access-data-moved": "Your access data just changed. Please try again.",
   "app-link.error.already-connected": "A connection exists already. Disconnect it first.",
   "app-link.error.apply-failed": "The settings could not be saved. The previous ones stay.",
   "app-link.error.busy": "A model update is running. Try again in a moment.",

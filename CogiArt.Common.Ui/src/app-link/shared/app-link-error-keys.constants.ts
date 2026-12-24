@@ -20,6 +20,9 @@ export const APP_LINK_TITLE_KEYS: Readonly<Record<string, string>> = {
   [PROVIDER_SETTINGS_LOCKED_TITLE]: PROVIDER_SETTINGS_LOCKED_KEY,
 };
 
+/** The value of the problem field "code" when the owner's sign-in changed while a link code was being created. */
+export const ACCESS_DATA_MOVED_CODE = 'access-data-moved';
+export const APP_LINK_ACCESS_DATA_MOVED_KEY = 'app-link.error.access-data-moved';
 export const APP_LINK_NOT_CONNECTED_KEY = 'app-link.error.not-connected';
 export const APP_LINK_PREVIEW_OUTDATED_KEY = 'app-link.error.preview-outdated';
 export const APP_LINK_ALREADY_CONNECTED_KEY = 'app-link.error.already-connected';

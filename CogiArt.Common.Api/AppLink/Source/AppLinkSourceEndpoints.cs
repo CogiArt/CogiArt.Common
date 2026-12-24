@@ -7,7 +7,12 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Core.Tokens;
 using Microsoft.AspNetCore.Authorization;
@@ -25,7 +30,9 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <summary>
 /// Maps the source side. The owner's routes (list, create a code, add or take away the shared settings of a link, disconnect) are pinned to the app's owner scheme, carry the recovery
 /// gate and are handed to the app's callback by <see cref="KcEndpointKind"/> (create is <see cref="KcEndpointKind.SecretWrite"/> and needs a fresh,
-/// unrestricted sign-in, see <see cref="KcAppLinkFreshSignIn"/>, and so does adding the shared settings). <c>exchange</c> is
+/// unrestricted sign-in, see <see cref="KcAppLinkFreshSignIn"/>, and so does adding the shared settings). With the library's own
+/// sessions a code is stored only while the session holds: 401 when it ended meanwhile, 409 when only the owner's sign-in changed; an app
+/// with sessions of its own closes that window itself (<see cref="AppLinkSourceService.CreateCodeAsync"/>). <c>exchange</c> is
 /// anonymous and proves itself with the code, the section and the leave route accept the link token only. Both refuse a request with an
 /// <c>Origin</c> header, and every answer carries <c>Cache-Control: no-store</c>. A linked app that leaves ends its own link with the
 /// same token (<see cref="AppLinkRoutes.Link"/>); the entry stays in the list as revoked.
@@ -50,7 +57,12 @@ public static class AppLinkSourceEndpoints
         Owner(
             endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
-        var create = endpoints.MapPost(AppLinkRoutes.Codes, CreateCodeAsync);
+        var librarySessions = options.Auth.Enabled && string.Equals(ownerScheme, options.Auth.SchemeName, StringComparison.Ordinal);
+        var create = endpoints.MapPost(
+            AppLinkRoutes.Codes,
+            (HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, EndpointDataSource routes,
+                    IOptions<CogiArtCommonOptions> common, CancellationToken cancellationToken) =>
+                CreateCodeAsync(request, service, json, routes, common, librarySessions, cancellationToken));
         Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(create, freshSignIn);
         Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
@@ -110,8 +122,19 @@ public static class AppLinkSourceEndpoints
 
     private static async Task<IResult> CreateCodeAsync(
         HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, EndpointDataSource routes,
-        IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
+        IOptions<CogiArtCommonOptions> options, bool librarySessions, CancellationToken cancellationToken)
     {
+        // Read first: whatever changes from here on is found when the code is stored.
+        var http = request.HttpContext;
+        var session = librarySessions ? OwnerSessionFeature.Of(http) : null;
+        var owner = session is null
+            ? null
+            : await http.RequestServices.GetRequiredService<IOwnerAccountRepository>().FindAsync(cancellationToken);
+        if (librarySessions && owner is null)
+        {
+            return Results.Unauthorized();
+        }
+
         IReadOnlyList<string?>? sections = null;
         var signIn = false;
         if (request.HasJsonContentType() || request.ContentLength > 0)
@@ -133,7 +156,21 @@ public static class AppLinkSourceEndpoints
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: AppLinkErrorTexts.UnknownSectionTitle);
         }
 
-        var (outcome, created) = await service.CreateCodeAsync(sections, cancellationToken, signIn);
+        var result = session is null
+            ? await service.CreateCodeAsync(sections, cancellationToken, signIn)
+            : await service.CreateCodeWhileAsync(
+                sections, signIn,
+                store => http.RequestServices.GetRequiredService<IOwnerSessionWrite>()
+                    .StoreAsync(session.Id, OwnProofGate.CredentialVersionOf(http, owner!), store),
+                cancellationToken);
+        if (result is not { } answer)
+        {
+            return await AuthResults.SessionChangedAsync(http, session!.Id, cancellationToken, Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { [AppLinkErrorTexts.CodeField] = AppLinkErrorTexts.AccessDataMovedCode }));
+        }
+
+        var (outcome, created) = answer;
         return outcome switch
         {
             AppLinkCodeOutcome.Created => Results.Ok(created),
@@ -165,6 +202,7 @@ public static class AppLinkSourceEndpoints
 
     private static async Task<IResult> ExchangeAsync(
         HttpRequest request, AppLinkSourceService service, AppLinkExchangeBrake brake, IAppLinkEvents events,
+        OwnerSecurityNotifier notifier,
         ILogger<AppLinkSourceService> logger,
         IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
@@ -209,6 +247,7 @@ public static class AppLinkSourceEndpoints
             logger.LogError("The app's alarm for link {LinkId} failed ({ExceptionType})", outcome.LinkId, exception.GetType().Name);
         }
 
+        await notifier.TellAsync(outcome.LinkId, OwnerSecurityNoticeKind.AppConnected, outcome.AppName);
         return Results.Json(outcome.Response, json.Value.SerializerOptions);
     }
 

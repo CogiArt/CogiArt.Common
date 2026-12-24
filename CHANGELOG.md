@@ -10,6 +10,22 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
   link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`. See `README.md`,
   "A lost key ring certificate".
+- **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
+  `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
+  authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
+  `--pair-offer`: offer again after such a step. Connected apps stay. With the library's sessions `POST api/app-link/codes` stores the
+  code only while the session is active and the number unchanged: 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` in the
+  problem details when only the number moved; the card has its own text for that code, also when an app sends it from its own route. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
+  No migration.
+- **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
+  `POST api/session/totp` answered 401 then, which reads as a wrong password; it is an empty 409 now, as with the other steps. An ended
+  session stays 401, a wrong code 422. The authenticator card closes the started set-up then and keeps the message. Nothing to do in an app.
+- **The AI cards ask for the proof at the house.** Default model, model of a task, switching and deleting a model, deleting a
+  provider and the model update show the step when the server asks for it and then send the same change once; no question is asked
+  twice, and Cancel changes nothing. The return page waits three seconds (before: one) for the tab that asked. Nothing to do for apps.
+- **House page: nothing is shown after the answer.** After `KcHouseWayService.leave` with a final answer `shown()` is null; a page that
+  says something afterwards keeps that text itself. A secret kept for a repeat after a proof is dropped after five minutes, and a
+  missing proof no longer hides the button to allow.
 - **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
   `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
   name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also
@@ -35,6 +51,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the house therefore needs. The speech card, the default question of the shared settings card and the switches of a tool connection
   show the step when the answer asks for it and then send the same change again, as do the access tokens, the pairing code and
   the other writes of the tool connections (`kc-step-up-again`). New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
+- **Security notices to the owner.** An app that registers `IOwnerSecurityNotices` is told when an app connected to it, when root connected
+  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. These three events
+  and no other change of the access. The name can come from the app that connects and may be an address: show it in quotation marks and
+  never as a link. The library calls it once the change is stored, in a scope of its own; a failure, or an app that takes longer than 5
+  seconds, is logged and changes nothing. Without an
+  implementation nothing happens and the sign-in log says it as before. No migration in the library; the app keeps its open notices.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
@@ -47,8 +69,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Letting content out anew needs the proof while the owner signs in at the house (behaviour change there, none elsewhere).** Agreeing
   to a cloud speech service, choosing a cloud speech model or switching speech on again with one, taking over the default model of the
   source and switching on an own internet AI provider, a tool connection that reaches outside or the AI correction of speech with an
-  internet model answer `X-Kc-Fresh-Sign-In: required` without it. Declining, withdrawing, switching
-  off, a provider on this machine or network and another model of a provider that is on stay free. The UI starts the proof as for the
+  internet model answer `X-Kc-Fresh-Sign-In: required` without it. The same holds for every change of the AI settings after which, for
+  the default model or a declared task, a model on the internet answers where a local one or none did, or one of the house where an own one
+  did: choosing a model, and also switching off or deleting a local model or provider when an internet model steps in for it. The model
+  update asks when it could bring that about. Declining, withdrawing, going back to a local model, another own internet model in place of
+  an own one, and switching off or deleting where nothing on the internet steps in stay free. `SpeechSettingsService.UpdateAsync` takes
+  `proven` and answers `ProofNeeded`; `SendsOutAnewAsync` is gone. Changes of the speech settings wait for each other. The UI starts the proof as for the
   other steps. The house is asked only after a JSON body has arrived completely; one over 1 MB is refused with 413 on such a route. A
   sign-in more than 60 seconds ahead of the clock is not fresh. `Auth.SignInAtHouse` together with `Auth.OwnProofPerAction` stops the
   start.
@@ -135,8 +161,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
   offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
   `ISignInApprovalRepository.CollectAsync` takes an end. No migration.
-- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
-  pairing or a changed address; the library has no way to send such a notice.
+- **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). The owner is told of a pairing by root and of a
+  changed address when the app registers `IOwnerSecurityNotices`.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
 - **AppLink: calls that stay on this server dial it.** In the server mode the exchange of root's pairing and every call of an attested

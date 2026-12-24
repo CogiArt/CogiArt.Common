@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Maintenance;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Llm.Providers;
@@ -65,6 +66,7 @@ public sealed class SignInLinkedTests
     private readonly SourceSaveInterceptor _linkSave = new();
     private readonly RunSqlBeforeSaveInterceptor _ownerInput = new();
     private FakeSharedProviders _providers = null!;
+    private FakeSecurityNotices _notices = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -72,6 +74,7 @@ public sealed class SignInLinkedTests
         await TestDatabase.ResetAsync();
         _ownerInput.Sql = null;
         _providers = new FakeSharedProviders();
+        _notices = new FakeSecurityNotices();
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _sessions = new FakeSignInSessions();
         SourceLives(TimeSpan.FromDays(6));
@@ -146,6 +149,7 @@ public sealed class SignInLinkedTests
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
                 services.ConfigureDbContext<SignInLinkedTestDbContext>(options => options.AddInterceptors(_linkSave, _ownerInput));
                 services.AddSingleton<AppLinkNameResolver>(_names);
+                services.AddSingleton<IOwnerSecurityNotices>(_notices);
             },
             map: app =>
             {
@@ -283,6 +287,43 @@ public sealed class SignInLinkedTests
             (await context.Set<SignInEvent>().AsNoTracking().CountAsync(row => row.Kind == SignInEventKind.AiAddressChanged))
                 .ShouldBe(1);
         });
+    }
+
+    [Test]
+    public async Task The_owner_is_told_of_a_pairing_by_root_and_of_a_moved_address_by_name_only()
+    {
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://one.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt")));
+        string code;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(AppLinkLinkedHost.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        await WithLinkedAsync(async (context, services) =>
+        {
+            var pairing = services.GetRequiredService<AppLinkPairingService>();
+            (await pairing.PairAsync("no code", CancellationToken.None)).ShouldNotBe(AppLinkPairingOutcome.Paired);
+            _notices.Told.ShouldBeEmpty();
+            (await pairing.PairAsync(code, CancellationToken.None)).ShouldBe(AppLinkPairingOutcome.Paired);
+            var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
+            _notices.Told.ShouldBe([(source.LinkId, OwnerSecurityNoticeKind.ConnectedToHouse, source.SourceName, Now())]);
+        });
+
+        _notices.Told.Clear();
+        _providers.Providers[0] = FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://two.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt"));
+        for (var check = 0; check < 2; check++)
+        {
+            _time.Advance(TimeSpan.FromDays(1));
+            await WithLinkedAsync((_, services) => services.GetRequiredService<AppLinkLinkedService>().RefreshAsync(CancellationToken.None));
+        }
+
+        var told = _notices.Told.ShouldHaveSingleItem();
+        told.Kind.ShouldBe(OwnerSecurityNoticeKind.AiAddressChanged);
+        told.Name.ShouldNotBeNullOrWhiteSpace();
+        told.Name.ShouldNotContain("example.com");
     }
 
     [TestCase(false)]

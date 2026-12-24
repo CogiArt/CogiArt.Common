@@ -23,6 +23,19 @@ public static class AppLinkLifecycle
     internal static Task OwnerSignedInAsync(DbContext context, DateTime nowUtc) => EmergencyLinkLifecycle.EndAllAsync(context, nowUtc);
 
     /// <summary>
+    /// Deletes every waiting link code, also one offered by root; connected apps stay. Does nothing in an app that is no source.
+    /// </summary>
+    /// <param name="context">The app's database context, inside a transaction that holds the lock of the owner row</param>
+    internal static async Task EndWaitingCodesAsync(DbContext context)
+    {
+        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
+        {
+            await context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Waiting)
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>
     /// The way back from the house: the link and the shared sections go, the inherited providers stay with their keys and are this
     /// app's own from now on, as after a disconnect. Open emergency links and their session end, and the waiting connection codes go.
     /// Apps already connected to this one stay.
@@ -49,10 +62,7 @@ public static class AppLinkLifecycle
                 .ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.IsShared, false), none);
         }
 
-        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
-        {
-            await context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Waiting).ExecuteDeleteAsync(none);
-        }
+        await EndWaitingCodesAsync(context);
     }
 
     /// <param name="context">The app's database context, inside the reset's transaction, which holds the lock of the owner row</param>
@@ -76,11 +86,9 @@ public static class AppLinkLifecycle
             await context.Set<LlmProviderSetting>().Where(provider => provider.IsShared).ExecuteDeleteAsync(none);
         }
 
+        await EndWaitingCodesAsync(context);
         if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
         {
-            await context.Set<AppLinkClient>()
-                .Where(client => client.State == AppLinkClientState.Waiting)
-                .ExecuteDeleteAsync(none);
             await context.Set<AppLinkClient>()
                 .Where(client => client.State == AppLinkClientState.Active)
                 .ExecuteUpdateAsync(

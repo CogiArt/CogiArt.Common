@@ -121,6 +121,37 @@ not create (its mark is `/etc/<app>/server.conf`). PostgreSQL must be running fo
 
 Only one of install, backup and restore runs per app at a time; a nightly backup waits, the others stop with a message.
 
+## Moving an owner's sign-in to the house
+
+For an app that already has an owner with a password of their own (`join-house` refuses it):
+
+```
+notes-move-sign-in --check     # is everything ready? changes nothing
+notes-move-sign-in
+```
+
+The app gives, the house takes, and root only connects the two: `notes-owner --move-export` writes the owner's sign-in into a pipe
+that `<house>-owner --owner-import` reads. Both apps need `owner-handover` in `RELEASE_COMMANDS`, the release the app would roll back to
+`owner-mark`; the two are paired (the app says so with `--move-state --ask-house`) and the house has no account. The order: a backup of both, `--move-begin`
+(the app takes no sign-in from here on), the pipe, the question `--owner-handover <number>` whose answer decides, root's file
+`/etc/<app>/sign-in-at-house`, `--move-commit`, a backup of the house. The app is opened again only when the house says it has not
+taken the sign-in over or has no account. After any interruption, run the same command again.
+Success is only reported after the app says so itself (`--move-state`), and the house's answer to `--owner-import --check` counts
+only with its word `account=none` or `account=present`. While a move runs, `<app>-install-release` refuses to install and to roll back;
+afterwards it takes releases that list `owner-mark` only.
+If root's file is there although the app shows no move (a backup of the app from before the move), keep the file: start the app once,
+it completes the switch by itself.
+
+An app that these scripts did not set up can give as well. It needs `<app>-owner`, `<app>-backup` (run with `pre-deploy`), its release
+in `/opt/<app>/current` with `deploy/app.conf`, the lock `/run/kc/<app>.lock` for its installs, and a file of two lines:
+
+```
+APP=auditus
+HOUSE_APP=notes_home
+```
+
+The script comes with the house's installation: `bash /usr/local/lib/kc-server/notes_home/move-sign-in.sh <that file> [--check]`.
+
 ## Connections between apps
 
 Two apps of one server: one uses the other's tools. Both have the commands of CogiArt.Common (`--app-token` and
@@ -170,7 +201,8 @@ notes-join-house
 ```
 
 It needs `HOUSE_SIGN_IN_SETTING` in the `app.conf` of `notes` (the name of its `Auth:SignInAtHouse` setting in the env file) and `pairing way-back`
-in the `RELEASE_COMMANDS` of its release; run setup again after adding them. The order keeps the app closed until the house answers for it:
+in the `RELEASE_COMMANDS` of its release; run setup again after adding them. That setting belongs in the env file only, never in
+`SERVICE_ARGS` or a systemd drop-in, because the command that tells the state reads the env file alone. The order keeps the app closed until the house answers for it:
 
 1. The app says its state (`--way-back --ask-house`). An owner with a password of their own ends the command (exit code 3), and nothing changed:
    moving such an owner to the house is another step. So does a release that does not say all of it.

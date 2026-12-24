@@ -144,6 +144,17 @@ describe('KcHouseWayService', () => {
     },
   );
 
+  it('shows no request any more once it has left with the answer', async () => {
+    const way = taken();
+    const answer = way.approve();
+    http.expectOne(APPROVE).flush(DONE);
+
+    way.leave(await answer);
+
+    expect(way.shown()).toBeNull();
+    expect(way.expired()).toBe(false);
+  });
+
   it('keeps request and release out of storage and log', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
     const stored = vi.spyOn(Storage.prototype, 'setItem');

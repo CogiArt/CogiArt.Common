@@ -60,7 +60,7 @@ public sealed class OwnerCredentialVersionTests
 
         using var confirmed = await SignedOutEverywhereDuringAsync(() => PostAsync(AuthRoutes.Totp, new { code = Code(secret) }));
 
-        confirmed.IsSuccessStatusCode.ShouldBeFalse();
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await OwnerAsync()).HasTotp.ShouldBeFalse();
     }
 
@@ -119,7 +119,7 @@ public sealed class OwnerCredentialVersionTests
         using var changed = await changing;
         using var confirmed = await confirming;
         changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        confirmed.IsSuccessStatusCode.ShouldBeFalse();
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await OwnerAsync()).HasTotp.ShouldBeFalse();
     }
 

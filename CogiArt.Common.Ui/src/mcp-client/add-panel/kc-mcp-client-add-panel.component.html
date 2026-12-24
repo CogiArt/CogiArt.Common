@@ -136,5 +136,5 @@
 </div>
 
 @if (repeat()) {
-  <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+  <kc-step-up-again [keepsSecret]="true" (lapsed)="lapse()" (confirmed)="proven()" (cancelled)="cancelProof()" />
 }
