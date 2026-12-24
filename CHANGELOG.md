@@ -4,6 +4,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **House page: nothing is shown after the answer.** After `KcHouseWayService.leave` with a final answer `shown()` is null; a page that
+  says something afterwards keeps that text itself. A secret kept for a repeat after a proof is dropped after five minutes, and a
+  missing proof no longer hides the button to allow.
 - **`deploy/server`: `<app>-join-house` hands an app's sign-in to the house in one command.** Setup installs it where `app.conf` names
   `HOUSE_APP` and `HOUSE_SIGN_IN_SETTING`; the release has to list `pairing way-back`. An app needs to bind `Auth.SignInAtHouse` to a setting (off by default) and
   name it there. `--way-back` without `--confirm` now also prints `owner=`, `house-link=` and `app-name=`, with `--ask-house` also
