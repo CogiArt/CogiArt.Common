@@ -132,6 +132,59 @@ public class McpClientConnectionServiceTests
     }
 
     [Test]
+    public async Task The_expiry_of_a_token_is_kept_and_listed()
+    {
+        var expires = Start.UtcDateTime.AddDays(90);
+
+        var added = await Service().AddAsync("peer", "Peer", Url, Token, tokenExpiresUtc: expires);
+
+        added.Connection!.TokenExpiresUtc.ShouldBe(expires);
+        (await Service().ListAsync(CancellationToken.None)).Single().TokenExpiresUtc.ShouldBe(expires);
+    }
+
+    [Test]
+    public async Task A_new_token_brings_its_own_expiry_or_none()
+    {
+        var first = Start.UtcDateTime.AddDays(10);
+        var second = Start.UtcDateTime.AddDays(90);
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token, tokenExpiresUtc: first)).Connection!.Id;
+
+        (await Service().ReplaceTokenAsync(id, "replaced_token_WXYZ", second)).Connection!.TokenExpiresUtc.ShouldBe(second);
+        (await Service().ReplaceTokenAsync(id, "replaced_token_ABCD")).Connection!.TokenExpiresUtc.ShouldBeNull();
+        (await Service().ChangeEndpointAsync(id, "http://127.0.0.1:5081/mcp", "another_token_ABCD", second)).Connection!.TokenExpiresUtc.ShouldBe(second);
+        (await Service().ChangeEndpointAsync(id, Url, "another_token_EFGH")).Connection!.TokenExpiresUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Renaming_keeps_the_expiry()
+    {
+        var expires = Start.UtcDateTime.AddDays(90);
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token, tokenExpiresUtc: expires)).Connection!.Id;
+
+        (await Service().UpdateAsync(id, "Renamed", enabled: false)).Connection!.TokenExpiresUtc.ShouldBe(expires);
+    }
+
+    [TestCase(0, DateTimeKind.Utc)]
+    [TestCase(-1, DateTimeKind.Utc)]
+    [TestCase(90, DateTimeKind.Unspecified)]
+    [TestCase(90, DateTimeKind.Local)]
+    public async Task An_expiry_that_is_past_or_not_utc_is_refused_and_changes_nothing(int days, DateTimeKind kind)
+    {
+        var expires = DateTime.SpecifyKind(Start.UtcDateTime.AddDays(days), kind);
+        var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;
+
+        (await Service().AddAsync("other", "Other", Url, Token, tokenExpiresUtc: expires)).Outcome.ShouldBe(McpClientConnectionOutcome.InvalidTokenExpiry);
+        (await Service().ReplaceTokenAsync(id, "replaced_token_WXYZ", expires)).Outcome.ShouldBe(McpClientConnectionOutcome.InvalidTokenExpiry);
+        (await Service().ChangeEndpointAsync(id, "http://127.0.0.1:5081/mcp", "another_token_ABCD", expires))
+            .Outcome.ShouldBe(McpClientConnectionOutcome.InvalidTokenExpiry);
+
+        var kept = (await Service().ListAsync(CancellationToken.None)).Single();
+        kept.DisplaySuffix.ShouldBe("9xYz");
+        kept.BaseUrl.ShouldBe(Url);
+        kept.TokenExpiresUtc.ShouldBeNull();
+    }
+
+    [Test]
     public async Task Deleting_takes_the_tools_and_keeps_the_audit()
     {
         var id = (await Service().AddAsync("peer", "Peer", Url, Token)).Connection!.Id;

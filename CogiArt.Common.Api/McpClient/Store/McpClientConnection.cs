@@ -31,6 +31,9 @@ public class McpClientConnection
 
     public DateTime TokenSetUtc { get; set; }
 
+    /// <summary>When the other app stops taking the token, as whoever stored the token said; null when nobody said it.</summary>
+    public DateTime? TokenExpiresUtc { get; set; }
+
     /// <summary>Counts address and token changes; a concurrency token, so a refresh begun before a change stores nothing.</summary>
     public int EndpointVersion { get; set; }
 

@@ -2329,7 +2329,9 @@ resolve to loopback only: for apps of one server behind the same proxy (the serv
 **Tokens.** The other app's token is stored only protected by the app's Data Protection under `SecretPurpose`; the API and the UI
 show only its last four characters (a token has 16–4096 visible ASCII characters, so the four shown are at most a quarter of it;
 the route inputs that carry it print only their type name). A new address needs a new token (the old one is dropped) and forgets every accepted tool and the
-accepted server; a new token alone keeps them. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
+accepted server; a new token alone keeps them. Whoever stores a token may say when it
+expires (`tokenExpiresUtc`, column `token_expires_utc`, nullable: the app adds a migration); a token stored without it has no known
+end. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 
 **Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its

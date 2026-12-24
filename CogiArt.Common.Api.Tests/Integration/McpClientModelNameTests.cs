@@ -32,6 +32,7 @@ public class McpClientModelNameTests
         Column(entity, nameof(McpClientConnection.BaseUrl), table).ShouldBe(("base_url", "character varying(400)", false));
         Column(entity, nameof(McpClientConnection.TokenProtected), table).ShouldBe(("token_protected", "text", false));
         Column(entity, nameof(McpClientConnection.DisplaySuffix), table).ShouldBe(("display_suffix", "character varying(4)", false));
+        Column(entity, nameof(McpClientConnection.TokenExpiresUtc), table).ShouldBe(("token_expires_utc", "timestamp with time zone", true));
         Column(entity, nameof(McpClientConnection.Enabled), table).ShouldBe(("enabled", "boolean", false));
         Column(entity, nameof(McpClientConnection.ServerName), table).ShouldBe(("server_name", "character varying(100)", true));
         Column(entity, nameof(McpClientConnection.AcceptedServerName), table).ShouldBe(("accepted_server_name", "character varying(100)", true));

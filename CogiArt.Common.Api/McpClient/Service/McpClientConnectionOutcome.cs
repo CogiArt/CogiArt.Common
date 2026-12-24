@@ -19,4 +19,5 @@ public enum McpClientConnectionOutcome
     InvalidToken = 9,
     TooManyConnections = 10,
     HttpNotOnServer = 11,
+    InvalidTokenExpiry = 12,
 }

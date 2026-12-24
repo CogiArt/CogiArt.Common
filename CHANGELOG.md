@@ -9,6 +9,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Devices: a pairing always ends (breaking).** `Devices.MaxLifetimeDays` is an `int` from 1 to 365; null (no limit) is gone and a
   larger number stops the start. The default stays 365. The limit counts from the pairing, so a device paired longer ago than that
   pairs again.
+- **McpClient: a connection knows when its token expires.** Apps: add a migration (nullable column
+  `mcp_client_connection.token_expires_utc`). `AddAsync`, `ReplaceTokenAsync` and `ChangeEndpointAsync` take an optional
+  `tokenExpiresUtc` (UTC, not past, otherwise the new outcome `InvalidTokenExpiry`); without it the moment is not known. The list
+  carries `tokenExpiresUtc`. Breaking for apps that build `McpClientConnectionSummary` themselves: one more required parameter.
 - **McpClient: no plain http in server mode (behaviour change).** A loopback http address is refused when it is saved
   (`HttpNotOnServer`) and when a connection is opened, so a stored one stops connecting: any program on the server can listen on
   such a port. Mode Local is unchanged. The settings answer carries `plainHttpAllowed`; the card shows its server texts and

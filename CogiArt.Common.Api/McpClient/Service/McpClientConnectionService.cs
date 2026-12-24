@@ -13,7 +13,8 @@ namespace CogiArt.Common.Api.McpClient.Service;
 /// The owner's management of connections: list (never a token, only its last four characters), add (key, label, address, token; the
 /// address rule and the owner's limit), rename or switch on and off, change the address (only together with a new token: the old one
 /// is dropped, every tool goes back to new and off, the accepted server is forgotten), replace the token, delete (tools go with it, the
-/// audit stays). Every change writes an audit row without any secret.
+/// audit stays). A token may come with the moment it expires (UTC, not past); a new token without one clears the old moment. Every
+/// change writes an audit row without any secret.
 /// </summary>
 /// <param name="repository">The area's store</param>
 /// <param name="owner">The current owner</param>
@@ -37,7 +38,7 @@ public sealed class McpClientConnectionService(
     }
 
     public async Task<McpClientConnectionResult> AddAsync(
-        string? key, string? name, string? baseUrl, string? token, bool? reachesOutside = null)
+        string? key, string? name, string? baseUrl, string? token, bool? reachesOutside = null, DateTime? tokenExpiresUtc = null)
     {
         if (!McpClientInputRules.IsKeyValid(key))
         {
@@ -59,11 +60,16 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.InvalidToken);
         }
 
+        if (!IsExpiryValid(tokenExpiresUtc))
+        {
+            return new(McpClientConnectionOutcome.InvalidTokenExpiry);
+        }
+
         var now = Now();
         var connection = new McpClientConnection
         {
             Id = Guid.NewGuid(), OwnerId = owner.Value, Key = key!, Name = label, BaseUrl = normalized!, TokenProtected = protector.Protect(token!),
-            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
+            DisplaySuffix = McpClientInputRules.DisplaySuffix(token!), TokenSetUtc = now, TokenExpiresUtc = tokenExpiresUtc, Enabled = true, ReachesOutside = reachesOutside ?? true, CreatedUtc = now, UpdatedUtc = now,
         };
         McpClientCall[] audits = reachesOutside == false
             ? [Audit(McpClientAuditKind.ConnectionAdded, connection), Audit(McpClientAuditKind.OutwardSwitchedOff, connection)]
@@ -105,7 +111,7 @@ public sealed class McpClientConnectionService(
         return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
     }
 
-    public async Task<McpClientConnectionResult> ChangeEndpointAsync(Guid id, string? baseUrl, string? token)
+    public async Task<McpClientConnectionResult> ChangeEndpointAsync(Guid id, string? baseUrl, string? token, DateTime? tokenExpiresUtc = null)
     {
         if (AddressOutcome(baseUrl, out var normalized) is { } refused)
         {
@@ -117,6 +123,11 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.InvalidToken);
         }
 
+        if (!IsExpiryValid(tokenExpiresUtc))
+        {
+            return new(McpClientConnectionOutcome.InvalidTokenExpiry);
+        }
+
         var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
         if (connection is null)
         {
@@ -124,7 +135,7 @@ public sealed class McpClientConnectionService(
         }
 
         var now = Now();
-        SetToken(connection, token!, now);
+        SetToken(connection, token!, tokenExpiresUtc, now);
         connection.BaseUrl = normalized!;
         connection.ServerName = null;
         connection.ServerVersion = null;
@@ -146,11 +157,16 @@ public sealed class McpClientConnectionService(
         return new(McpClientConnectionOutcome.Saved, Summary(connection, tools));
     }
 
-    public async Task<McpClientConnectionResult> ReplaceTokenAsync(Guid id, string? token)
+    public async Task<McpClientConnectionResult> ReplaceTokenAsync(Guid id, string? token, DateTime? tokenExpiresUtc = null)
     {
         if (!McpClientInputRules.IsTokenValid(token))
         {
             return new(McpClientConnectionOutcome.InvalidToken);
+        }
+
+        if (!IsExpiryValid(tokenExpiresUtc))
+        {
+            return new(McpClientConnectionOutcome.InvalidTokenExpiry);
         }
 
         var connection = await repository.FindAsync(owner.Value, id, CancellationToken.None);
@@ -159,7 +175,7 @@ public sealed class McpClientConnectionService(
             return new(McpClientConnectionOutcome.NotFound);
         }
 
-        SetToken(connection, token!, Now());
+        SetToken(connection, token!, tokenExpiresUtc, Now());
         repository.AddAudit(Audit(McpClientAuditKind.TokenReplaced, connection));
         await repository.SaveAsync();
         return new(McpClientConnectionOutcome.Saved, Summary(connection, await repository.ToolsAsync(id, CancellationToken.None)));
@@ -195,7 +211,7 @@ public sealed class McpClientConnectionService(
             connection.Id, connection.Key, connection.Name, connection.BaseUrl, connection.DisplaySuffix, connection.TokenSetUtc, connection.Enabled,
             connection.ServerName, connection.ServerVersion, connection.AcceptedServerName, connection.AcceptedServerVersion,
             McpClientToolStates.ServerChanged(connection), connection.ProtocolVersion, McpClientTokenScopes.Parse(connection.ScopesSeen), connection.LastCheckedUtc,
-            connection.LastStatus, counts, connection.ReachesOutside ?? true);
+            connection.LastStatus, counts, connection.ReachesOutside ?? true, connection.TokenExpiresUtc);
     }
 
     internal static void Forget(McpClientTool tool)
@@ -222,14 +238,17 @@ public sealed class McpClientConnectionService(
             _ => McpClientConnectionOutcome.InvalidBaseUrl,
         };
 
-    private void SetToken(McpClientConnection connection, string token, DateTime now)
+    private void SetToken(McpClientConnection connection, string token, DateTime? expiresUtc, DateTime now)
     {
         connection.TokenProtected = protector.Protect(token);
         connection.DisplaySuffix = McpClientInputRules.DisplaySuffix(token);
         connection.TokenSetUtc = now;
+        connection.TokenExpiresUtc = expiresUtc;
         connection.UpdatedUtc = now;
         connection.EndpointVersion++;
     }
+
+    private bool IsExpiryValid(DateTime? expiresUtc) => expiresUtc is not { } expires || (expires.Kind == DateTimeKind.Utc && expires > Now());
 
     private McpClientCall Audit(McpClientAuditKind kind, McpClientConnection connection) =>
         new() { OwnerId = connection.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = connection.Id, ConnectionName = connection.Name };
