@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Hosting;
 
 namespace CogiArt.Common.Api.Auth;
@@ -45,6 +46,8 @@ public sealed class KcAuthOptions
 
     public const string ServerOwnerWithoutAuthenticatorMessage =
         "The server mode needs an authenticator for the existing owner, and none is set up. Set it up in the local mode first, or reset the owner and set up again with the setup link.";
+    public const string HouseWithoutLinkedMessage =
+        "Auth.SignInAtHouse needs the linked side of AppLink (AppLink.LinkedEnabled): otherwise nothing could ever sign in.";
     public const string UnprotectedOwnerEndpointsMessage =
         "With the Auth area on, every owner endpoint of the library must require authorization (pin it to the Auth scheme with RequireScheme in the area's configure callback); unprotected:";
     public const string OwnerStateUnreadableMessage =
@@ -55,6 +58,13 @@ public sealed class KcAuthOptions
         "A setup code (server mode, or options.Auth.RequireSetupCode) needs options.Auth.SetupCodeFile: an absolute file path outside the app folder.";
 
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// The owner signs in at the house: this app takes no password of its own and never asks for a setup. To be set only from the
+    /// environment or the installation settings; nothing of the app writes it. It is one of two marks, the other is the one in the
+    /// owner row: either alone keeps the app's own door closed.
+    /// </summary>
+    public bool SignInAtHouse { get; set; }
 
     public string SchemeName { get; set; } = DefaultSchemeName;
 
@@ -114,6 +124,8 @@ public sealed class KcAuthOptions
     internal bool IsSetupPagePathValid() => SetupPagePath is { Length: > 0 } path && path[0] == PathRoot;
 
     /// <param name="hosting">The hosting options: the server mode always requires the setup code</param>
+    internal bool SignsInAtHouse(OwnerAccount? owner) => SignInAtHouse || owner?.SignInAtHouse == true;
+
     internal bool NeedsSetupCode(KcHostingOptions hosting) => hosting.IsServer || RequireSetupCode;
 
     internal bool NeedsAuthenticatorAtSetup(KcHostingOptions hosting) => hosting.IsServer && !AllowPasswordOnlyInServerMode;

@@ -18,6 +18,9 @@ public class OwnerAccount
     [MaxLength(AuthFieldLimits.PasswordHashLength)]
     public string PasswordHash { get; set; } = string.Empty;
 
+    /// <summary>The owner comes from the house: no password of this row counts any more.</summary>
+    public bool SignInAtHouse { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime PasswordChangedUtc { get; set; }

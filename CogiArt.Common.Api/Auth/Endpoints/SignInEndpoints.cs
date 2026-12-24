@@ -49,7 +49,8 @@ public static class SignInEndpoints
         var context = request.HttpContext;
         var common = options.Value;
         var owner = await owners.FindAsync(cancellationToken);
-        if (owner is null)
+        // Before the hasher and the brake: with the sign-in at the house no password is even looked at.
+        if (owner is null || common.Auth.SignsInAtHouse(owner))
         {
             return Results.Conflict();
         }

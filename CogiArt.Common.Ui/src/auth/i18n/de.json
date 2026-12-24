@@ -133,6 +133,7 @@
   "auth.setup.start-authenticator": "Authenticator-App einrichten",
   "auth.setup.submit": "Einrichten",
   "auth.setup.title": "Einrichten",
+  "auth.sign-in.at-house": "Diese App hat kein eigenes Passwort: Du meldest dich mit der gemeinsamen Anmeldung an. Geht das nicht, muss diese App erst noch damit verbunden werden.",
   "auth.sign-in.submit": "Anmelden",
   "auth.sign-in.title": "Anmelden",
   "auth.sign-in.use-code": "Code der App verwenden",

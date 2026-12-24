@@ -25,4 +25,5 @@ public sealed record SessionStateSummary(
     bool PasskeysEnabled,
     bool ServerMode,
     string? SignedInVia = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoveryRestricted = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoveryRestricted = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SignInAtHouse = false);

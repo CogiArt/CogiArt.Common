@@ -18,7 +18,7 @@ describe('KcSignInCardComponent', () => {
   let signedIn: number;
   let post: (message: unknown) => void;
 
-  const create = async (secondFactorRequired = false): Promise<void> => {
+  const create = async (secondFactorRequired = false, signInAtHouse = false): Promise<void> => {
     http = configureAuthTest(KcSignInCardComponent).http;
     const bridge = TestBed.inject(KcShellBridgeService);
     const listeners: ((message: KcShellMessage) => void)[] = [];
@@ -28,7 +28,7 @@ describe('KcSignInCardComponent', () => {
     });
     post = (message) => listeners.forEach((listener) => listener(message as KcShellMessage));
     TestBed.inject(SessionStateService).load().subscribe();
-    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, secondFactorRequired });
+    http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, secondFactorRequired, signInAtHouse });
     fixture = TestBed.createComponent(KcSignInCardComponent);
     host = fixture.nativeElement as HTMLElement;
     signedIn = 0;
@@ -48,6 +48,13 @@ describe('KcSignInCardComponent', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  it('offers no password where the owner signs in at the house', async () => {
+    await create(false, true);
+
+    expect(field('kc-sign-in-password')).toBeNull();
+    expect(host.querySelector('#kc-sign-in-at-house')).not.toBeNull();
   });
 
   it('aborts a running sign-in when the shell signs out, and reports no success', async () => {

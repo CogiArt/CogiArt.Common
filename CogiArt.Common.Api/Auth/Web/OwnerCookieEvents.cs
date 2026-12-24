@@ -44,7 +44,7 @@ public sealed class OwnerCookieEvents(
         var auth = options.Value.Auth;
         var token = context.Principal?.FindFirstValue(auth.SessionClaimType);
         var session = await validator.ValidateAsync(token, context.HttpContext.RequestAborted);
-        if (session is not null && await SecondFactorRuleHoldsAsync(context.HttpContext.RequestAborted)
+        if (session is not null && await OwnerRulesHoldAsync(session, context.HttpContext.RequestAborted)
             && await GatesHoldAsync(context.HttpContext, session))
         {
             context.HttpContext.Features.Set(new OwnerSessionFeature(session));
@@ -68,9 +68,16 @@ public sealed class OwnerCookieEvents(
         return true;
     }
 
-    private async Task<bool> SecondFactorRuleHoldsAsync(CancellationToken cancellationToken)
+    // At the house only what the house opened counts; otherwise a server owner needs the authenticator.
+    private async Task<bool> OwnerRulesHoldAsync(ValidatedOwnerSession session, CancellationToken cancellationToken)
     {
         var common = options.Value;
-        return !common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) || (await owners.FindAsync(cancellationToken))?.HasTotp == true;
+        var owner = await owners.FindAsync(cancellationToken);
+        if (common.Auth.SignsInAtHouse(owner))
+        {
+            return session.AuthMethod == OwnerAuthMethod.Linked;
+        }
+
+        return !common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) || owner?.HasTotp == true;
     }
 }
