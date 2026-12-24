@@ -80,44 +80,47 @@ internal sealed class SignInTestLink
         return await Client.SendAsync(request);
     }
 
-    internal async Task<SignInResult> CollectAsync(Guid attempt, SignInVerifier verifier, string release, bool acceptsRestricted = false)
+    internal async Task<SignInResult> CollectAsync(Guid attempt, SignInVerifier verifier, string release, bool acceptsRestricted = false,
+        SignInKind kind = SignInKind.Open)
     {
         var number = Number();
         var body = new SignInCollectRequest
         {
-            AttemptId = attempt, Kind = SignInKinds.Text(SignInKind.Open), Verifier = verifier.Format(), ReleaseValue = release, AcceptsRestricted = acceptsRestricted,
+            AttemptId = attempt, Kind = SignInKinds.Text(kind), Verifier = verifier.Format(), ReleaseValue = release, AcceptsRestricted = acceptsRestricted,
         };
         var response = await PostAsync(SignInRoutes.Collect, body, number);
-        return await ReadAsync(response, SignInAnswerPurpose.Approval, attempt, null, number);
+        return await ReadAsync(response, SignInAnswerPurpose.Approval, attempt, null, number, kind);
     }
 
-    internal async Task<SignInResult> StatusAsync(Guid attempt, string? reference = null, bool used = false)
+    internal async Task<SignInResult> StatusAsync(
+        Guid attempt, string? reference = null, bool used = false, SignInKind kind = SignInKind.Open, string? verifierHash = null)
     {
         var number = Number();
         var body = new SignInStatusRequest
         {
-            AttemptId = attempt, Kind = SignInKinds.Text(SignInKind.Open), SessionReference = reference, Used = used,
+            AttemptId = attempt, Kind = SignInKinds.Text(kind), SessionReference = reference, Used = used, VerifierHash = verifierHash,
         };
         var response = await PostAsync(SignInRoutes.Status, body, number);
-        return await ReadAsync(response, SignInAnswerPurpose.Status, attempt, reference, number);
+        return await ReadAsync(response, SignInAnswerPurpose.Status, attempt, reference, number, kind);
     }
 
-    internal async Task<SignInResult> SignOffAsync(Guid attempt, string reference)
+    internal async Task<SignInResult> SignOffAsync(Guid attempt, string reference, SignInKind kind = SignInKind.Open)
     {
         var number = Number();
         var body = new SignInSignOffRequest
         {
-            AttemptId = attempt, Kind = SignInKinds.Text(SignInKind.Open), SessionReference = reference,
+            AttemptId = attempt, Kind = SignInKinds.Text(kind), SessionReference = reference,
         };
         var response = await PostAsync(SignInRoutes.SignOff, body, number);
-        return await ReadAsync(response, SignInAnswerPurpose.SignOff, attempt, reference, number);
+        return await ReadAsync(response, SignInAnswerPurpose.SignOff, attempt, reference, number, kind);
     }
 
     internal async Task<SignInResult> ReadAsync(
-        HttpResponseMessage response, SignInAnswerPurpose purpose, Guid attempt, string? reference, byte[] number)
+        HttpResponseMessage response, SignInAnswerPurpose purpose, Guid attempt, string? reference, byte[] number,
+        SignInKind kind = SignInKind.Open)
     {
         response.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
-        var context = new SignInAnswerContext(Id, SignInKind.Open, attempt, reference, number);
+        var context = new SignInAnswerContext(Id, kind, attempt, reference, number);
         return SignInAnswers.Read(purpose, Key, context, await response.Content.ReadAsByteArrayAsync());
     }
 }

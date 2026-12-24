@@ -32,6 +32,12 @@ public static class SignInAppSessionsContract
     public const string OwnDisplaced = "A derived session displaced an own session.";
     public const string NoSharedBrake = "A new derived session gives new tries: the derived sessions share no brake.";
 
+    public const string ProofUndeclared = "The app confirms sessions at the source, but its test setup does not say so.";
+    public const string CurrentNotNamed = "The session of a request is not named as it is: none, its id, and whether it is restricted.";
+    public const string ProofNotTaken = "A proof at the source does not make a session fresh.";
+    public const string ProofOfEnded = "An ended or unknown session was confirmed at the source.";
+    public const string ProofOfRestricted = "A restricted session was confirmed at the source.";
+    public const string ProofChangesMore = "A proof at the source changed the end or the passkey mark of a session.";
     public const string EmergencyStaleStampStored = "The session of an emergency link was stored although the owner's stamp had changed.";
     public const string EmergencyWithoutPlace = "The session of an emergency link found no place while own sessions fill every one.";
     public const string EmergencyDisplacedOwn = "The session of an emergency link displaced an own session.";
@@ -115,6 +121,8 @@ public static class SignInAppSessionsContract
             Require(!await sessions.IsActiveAsync(restricted), RestrictedNotHeld);
         }
 
+        await RequireProofAsDeclaredAsync(harness, nowUtc, later, stamp);
+
         if (sessions.AcceptsEmergencyLink)
         {
             await RequireEmergencySessionAsync(harness, own, nowUtc, stamp);
@@ -138,6 +146,46 @@ public static class SignInAppSessionsContract
         {
             Require(await harness.OwnSignInIsCheckedAsync() && await harness.WrongProofIsCheckedAsync(own), BrakeHoldsOwn);
         }
+    }
+
+    private static async Task RequireProofAsDeclaredAsync(
+        ISignInAppSessionsHarness harness, DateTime nowUtc, DateTime later, string stamp)
+    {
+        var sessions = harness.Sessions;
+        var derived = await RequiredAsync(harness, later, stamp);
+        if (!harness.TakesProofOfHouse)
+        {
+            Require(
+                !await sessions.ConfirmAtSourceAsync(derived, nowUtc) && !await harness.IsFreshAsync(derived), ProofUndeclared);
+            return;
+        }
+
+        Require(await CurrentAsync(harness.NewRequest()) is null, CurrentNotNamed);
+        Require(await CurrentAsync(await harness.RequestWithAsync(derived)) == new SignInAppSession(derived, false), CurrentNotNamed);
+        var ends = await harness.EndsAtAsync(derived);
+        Require(await sessions.ConfirmAtSourceAsync(derived, nowUtc) && await harness.IsFreshAsync(derived), ProofNotTaken);
+        Require(
+            await harness.EndsAtAsync(derived) == ends && !await harness.IsConfirmedByPasskeyAsync(derived), ProofChangesMore);
+
+        await sessions.RevokeDerivedAsync(derived);
+        Require(
+            !await sessions.ConfirmAtSourceAsync(derived, nowUtc) && !await sessions.ConfirmAtSourceAsync(Guid.NewGuid(), nowUtc)
+                && !await sessions.IsActiveAsync(derived),
+            ProofOfEnded);
+        Require(await CurrentAsync(await harness.RequestWithAsync(derived)) is null, CurrentNotNamed);
+
+        if (sessions.AcceptsRestricted)
+        {
+            var restricted = Guid.NewGuid();
+            await sessions.AddRestrictedDerivedAsync(harness.NewRequest(), restricted, later, stamp);
+            Require(await CurrentAsync(await harness.RequestWithAsync(restricted)) == new SignInAppSession(restricted, true), CurrentNotNamed);
+            Require(
+                !await sessions.ConfirmAtSourceAsync(restricted, nowUtc) && !await harness.IsFreshAsync(restricted), ProofOfRestricted);
+            await sessions.RevokeDerivedAsync(restricted);
+        }
+
+        Task<SignInAppSession?> CurrentAsync(Microsoft.AspNetCore.Http.HttpContext request) =>
+            sessions.CurrentSessionAsync(request, CancellationToken.None);
     }
 
     private static async Task RequireEmergencySessionAsync(ISignInAppSessionsHarness harness, Guid own, DateTime nowUtc, string stamp)
@@ -174,6 +222,11 @@ public static class SignInAppSessionsContract
         Require(!await harness.IsFreshAfterRightProofAsync(id) && !await harness.IsFreshAsync(id), EmergencyFreshAfterProof);
         var request = await harness.RequestWithAsync(id);
         var ownRequest = await harness.RequestWithAsync(own);
+        Require(!await sessions.ConfirmAtSourceAsync(id, nowUtc) && !await harness.IsFreshAsync(id), ProofOfRestricted);
+        Require(
+            !harness.TakesProofOfHouse
+                || await sessions.CurrentSessionAsync(request, CancellationToken.None) == new SignInAppSession(id, true),
+            CurrentNotNamed);
         Require(
             await sessions.EmergencySessionOfAsync(request) == id && await sessions.EmergencySessionOfAsync(ownRequest) is null,
             EmergencyNotFoundInRequest);

@@ -51,6 +51,12 @@ public sealed class LibrarySignInSessions(
     public async Task<bool> HasSessionAsync(HttpContext http) =>
         await OwnerCookieSession.ReadAsync(http) is { AuthMethod: not OwnerAuthMethod.EmergencyLink };
 
+    // These apps take no proof from the source yet; FreshStart is not mapped for them.
+    public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
+        Task.FromResult<SignInAppSession?>(null);
+
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) => Task.FromResult(false);
+
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
         var now = Now();

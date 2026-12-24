@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace CogiArt.Common.Api.AppLink.SignIn.Source;
 
 /// <summary>
-/// The answer of <see cref="SignInRoutes.Approve"/>. The release value is only given with done; not a record, so nothing prints it.
+/// The answer of <see cref="SignInRoutes.Approve"/> and <see cref="SignInRoutes.ApproveFresh"/>. The release value is only given with done; not a record, so nothing prints it.
 /// </summary>
 public sealed class SignInApproveAnswer
 {
@@ -20,7 +20,13 @@ public sealed class SignInApproveAnswer
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Restricted { get; init; }
 
+    /// <summary>The name the app was paired with, only given with ask.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AppName { get; init; }
+
     /// <summary>One of <see cref="SignInApproveReasons"/>, only given with refused.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Reason { get; init; }
+
+    internal static SignInApproveAnswer Refused(string reason = SignInApproveReasons.NotAllowed) => new() { Reason = reason };
 }

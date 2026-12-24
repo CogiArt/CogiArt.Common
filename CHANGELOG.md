@@ -21,6 +21,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the earlier links of the same app name. The app sends its return origin with the exchange and the house refuses another one (409);
   in the server mode a return origin is https. `--forget-same-server` also ends the emergency links and their sessions.
   `app_link_source.link_id` is now a concurrency token (no migration).
+- **Pairing from an installer on a PC.** New program `cogiart-pair` (`tools/CogiArt.Common.PairTool`): it runs `--pair-offer` and
+  `--link-to-house` itself, hands the code over in memory and takes the offer back when the app does not get paired. New command at the house
+  `--withdraw-pairing <id>`, part of `KcPairingCommandLine`; `--pair-offer` writes one more line, which the app skips. An app that filters
+  the switches before it calls `KcPairingCommandLine` adds the new one. No migration. See the README, "Pairing with the house".
 - **Linked apps: emergency link.** `--emergency-link` (in `KcOwnerCommandLine`, nothing to add) opens an app whose owner signs in at the
   house once, for four hours and restricted, when the house does not let the owner in; `--emergency-link revoke-all` ends links and
   session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). The table is
@@ -48,6 +52,20 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
   signatures. No migration of its own. The attempt id is one text everywhere, 32 hex digits as in the request (`start` wrote it with
   hyphens before); `finish` takes both forms and answers any other `start-again`, not 400.
+- **Several apps on one PC.** New settings `LocalApp` (default off, no migration): a state file per app that says whether it has a password,
+  `--setup-link --to-file` (a page that leads to the setup link, only its path is printed) and, for the app that keeps the password of all,
+  `KnownApps`. An app that sets `LocalApp.SetupLinkFile` can no longer read the output of `--setup-link` in a script: use `--to-file`. Unknown
+  arguments after `--setup-link` now get the usage (2). See the README, "Several apps on one PC".
+- **AppLink sign-in: the owner's proof at the house, server part.** A linked app that keeps its own sessions can have a sensitive change
+  confirmed at the house, with password and code every time, for the one session that asked.
+  **House:** `AppLink.FreshProofEnabled = true` (off by default; needs `Auth.OwnProofPerAction`, else the app does not start) and
+  `app.MapCogiArtCommonSignInFresh(scheme, configure)` for `approve-fresh` and `refuse`. `approve` answers a proof with `ask` and the
+  app's name, `paused` after two refusals, or `refused`, never with a release. A page that shows the question needs the matching UI.
+  **App with `SignInOnlyEnabled`:** new route `api/app-link/sign-in/fresh/start`; implement `ISignInAppSessions.CurrentSessionAsync`
+  and `ConfirmAtSourceAsync` (both have defaults; without them the route answers 401) and set `TakesProofOfHouse`, `RequestWithAsync` and
+  `IsConfirmedByPasskeyAsync` in the harness of `SignInAppSessionsContract`. `finish` answers 200 `{"kind":"fresh"}` for a proof. Not
+  offered to apps with the library's own sessions. In code: `SignInLinkedService.FinishAsync` returns `SignInFinishOutcome`,
+  `ISignInApprovalRepository.CollectAsync` takes an end. No migration.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address

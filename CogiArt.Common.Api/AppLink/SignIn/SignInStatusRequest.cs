@@ -19,6 +19,13 @@ public sealed class SignInStatusRequest
     [StringLength(SignInProtocol.ValueTextLength)]
     public string? SessionReference { get; init; }
 
+    /// <summary>
+    /// Only with the kind fresh and without a session reference: announces this attempt, so that the source asks its owner for a proof
+    /// only when the app's own server asked for it. The lower-case hex hash the request carries too.
+    /// </summary>
+    [StringLength(SignInRandomValue.HashLength)]
+    public string? VerifierHash { get; init; }
+
     /// <summary>The app was really used since the last question, which counts at the source as a use of its session.</summary>
     public bool Used { get; init; }
 }

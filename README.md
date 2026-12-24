@@ -1971,7 +1971,8 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 - **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.
 - **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
   codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
-  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`). Both run instead of
+  `--confirm` it only explains. `--setup-link` prints the setup link (`<public origin><SetupPagePath>#code=…`); on a PC see "Several apps
+  on one PC" below. Both run instead of
   the host and never print a password. A running host keeps refusing the setup after a reset (its setup code was retired at the
   first setup, sessions are gone): **restart it**; the start issues a new setup code where one is needed (the command says so).
 
@@ -1991,6 +1992,28 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 | `POST api/session/totp` | OwnerWrite, fresh | confirms; 200 `{ recoveryCodes }` once; ends every other session |
 | `POST api/session/totp/disable` | OwnerWrite, fresh | local mode only, with a code |
 | `POST api/session/recovery-codes` | OwnerWrite, fresh | new codes once (current code unless the session signed in with a recovery code) |
+
+#### Several apps on one PC (`LocalApp`, local mode only, default off)
+
+One app keeps the password of all. So that it does not offer a new setup while another app has one, every app writes a small state file.
+
+- **`LocalApp.Name` and `LocalApp.Address`** (such as `ratio` and `http://127.0.0.1:5100`): at every start and after the setup, the reset and the
+  pairing the app writes `%LOCALAPPDATA%\CogiArt\apps\<name>.json`: `{ "version": 1, "app", "address", "hasOwner" }`. No secret is in it.
+  `hasOwner` is true only for an owner with a password in this app, not for one who signs in at the house. When the state cannot be read
+  or written, the file goes: no file means "not known". The address must equal `AppLink.ReturnOrigin`, set both from one value. Set the
+  name for an installed app, not for a development start. The uninstaller deletes the file.
+- **An app with a sign-in of its own** registers `ILocalAppOwner` and calls `LocalAppStateFile.RefreshAsync()` whenever its owner is set up,
+  reset or handed over.
+- **An app that runs as a Windows service** has another account, so its installer names a folder (`LocalApp.StateFolder`) that only the
+  service and the administrators write to and the user reads. The app that keeps the password gets the same folder in `KnownApps`.
+- **`LocalApp.SetupLinkFile`:** `--setup-link --to-file` writes a page for the current account alone that leads to the setup link, and prints
+  only its path; open that path, so the code is on no command line. `--setup-link` alone then writes to a terminal only. The page goes
+  after the setup, when the code is replaced and at every start.
+- **`LocalApp.KnownApps`**, only for the app that keeps the password: the other apps with their data folders. `--setup-link` then gives no
+  link (4, with one sentence for the user) while another app has a password, or when its state is not known: a damaged file, an unknown
+  version, a data folder without a file. `--anyway` sets this check aside.
+- Exit codes of `--setup-link`: 0; 1 no setup is open; 2 usage, no terminal or no page in the settings; 4 as above, or the folder of the page is
+  open to another account.
 
 #### Recovery restriction (a2, 2026-12-18)
 
@@ -2529,8 +2552,28 @@ origin stands in). One line joins the two sides:
   the next pairing of that app or with `--disconnect-all-apps`.
 - A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
   a changed address.
-- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in. In a pipe look at both
-  sides (`set -o pipefail`, `PIPESTATUS`).
+- The offer also names itself in the pipe (`cogiart-pairing-offer:<id>`, no secret; the app skips the line).
+  `house --withdraw-pairing <id>` takes this one offer back: an unused code goes, a connection made with it ends. Every other connection
+  stays. It answers 0 also when there is nothing left to take back.
+- Exit codes: 0 done, 1 refused or failed, 2 wrong use, 4 not now (the message says why), 5 no code came in, 9 this app has no such
+  side. In a pipe look at both sides (`set -o pipefail`, `PIPESTATUS`).
+
+**Pairing from an installer on a PC (`tools/CogiArt.Common.PairTool`, program `cogiart-pair`).** The tool runs both commands itself and
+hands the code over in memory: no shell, no file, and no code on a command line, on the screen or in a log.
+
+`cogiart-pair --name <app> --return-origin <origin> [--house-folder <folder>] [--app-folder <folder>] --house <program> [arguments] --app <program> [arguments]`
+
+- Everything after a program belongs to it and stands before the switch of the pairing, so a side can also be `dotnet app.dll` or a
+  program that runs the command under another account. The tool assumes nothing about accounts; both programs inherit its environment.
+- A program runs in the folder it lies in, where it finds its settings; one without a full path needs its folder option.
+- The house must be running. The app gets the code only after the house's command ended with 0. Only exit codes decide.
+- Unless the app ends with 0, also when it takes too long or the run is stopped, the tool takes the offer back, so the house keeps no
+  connection the app does not use. An earlier connection stays when the app had not used the code yet; afterwards it has ended, and the app
+  has to be paired again.
+- Exit codes: 0 paired; 1, 2, 4, 5 and 9 as above, from the side that refused; 3 a program could not be started; 6 the offer could
+  not be taken back, pair again; 7 a program did not end in time or the run was stopped. 5 also means a house whose version does not
+  name its offer.
+- Not covered: when the tool itself is ended by force, nothing takes the offer back. The next pairing of that app ends what is left.
 
 **Asking about a running job.** A tool whose answer has `status: "working"` and a `jobId` (a GUID) still works.
 `run.PollJobAsync("<connection>__<tool>")` asks that tool: the job id is the only argument, taken by the library from the last Ok

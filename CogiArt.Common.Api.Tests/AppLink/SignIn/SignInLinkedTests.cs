@@ -1667,7 +1667,7 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
-    public async Task There_is_no_proof_at_the_house_yet()
+    public async Task An_app_with_the_librarys_sessions_asks_for_no_proof_and_a_house_without_the_option_gives_none()
     {
         using var start = await _linked.PostAsync("/api/app-link/sign-in/fresh/start", cookie: _ownCookie);
         using var approve = await _source.GetTestClient().PostAsJsonAsync("/api/app-link/sign-in/approve-fresh", new { request = "x" });

@@ -19,6 +19,10 @@ public static class SignInSourceServiceCollectionExtensions
         services.TryAddScoped<ISignInSourceSessions, KcOwnerSignInSessions<TContext>>();
         services.TryAddScoped<ISignInLinkRight, AllowedSectionSignInRight>();
         services.AddScoped<ISignInApprovalRepository, SignInApprovalRepository<TContext>>();
+        services.AddSingleton<SignInAnnouncementStore>();
+        services.AddSingleton<SignInRefusalPause>();
+        services.AddScoped<SignInApprovalIssuer>();
+        services.AddScoped<SignInFreshProofService>();
         services.AddScoped<SignInSourceService>();
         services.AddScoped<ISignInRightRepository, SignInRightRepository<TContext>>();
         services.AddScoped<SignInRightService>();

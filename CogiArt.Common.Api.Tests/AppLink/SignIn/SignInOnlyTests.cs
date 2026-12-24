@@ -156,6 +156,51 @@ public sealed class SignInOnlyTests
         (await source.Content.ReadFromJsonAsync<SignInSourceName>())!.ReturnOrigin.ShouldBe("https://app.example.test");
     }
 
+    [TestCase("https://elsewhere.example", "cross-site")]
+    [TestCase("https://neighbour.example.test", "same-site")]
+    [TestCase("https://neighbour.example.test", null)]
+    [TestCase(null, "same-site")]
+    [TestCase(null, "cross-site")]
+    [TestCase("http://app.example.test", null)]
+    [TestCase("null", null)]
+    public async Task On_a_server_a_page_of_another_origin_neither_starts_nor_finishes(string? origin, string? fetchSite)
+    {
+        _app.TakesProofOfHouse = true;
+        await using var server = await StartLinkedAsync(_app, onServer: true, originRule: true);
+        await ConnectAsync<SignInOnlyTestDbContext>(server.App.Services);
+        await AttestAsync(server, _link.Id);
+        var client = server.App.GetTestClient();
+        var own = await _app.OpenOwnAsync();
+        var (start, cookie) = await StartAsync(client);
+        var answer = await ApproveAsync(start);
+
+        foreach (var route in new[] { SignInRoutes.Start, SignInRoutes.FreshStart, SignInRoutes.Finish })
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, route)
+            {
+                Content = JsonContent.Create(new { attemptId = start.AttemptId, release = answer.Release }),
+            };
+            message.Headers.Add(HeaderNames.Cookie, $"{cookie}; {FakeAppSessions.Cookie}={own}");
+            if (origin is not null)
+            {
+                message.Headers.Add(HeaderNames.Origin, origin);
+            }
+
+            if (fetchSite is not null)
+            {
+                message.Headers.Add("Sec-Fetch-Site", fetchSite);
+            }
+
+            using var refused = await client.SendAsync(message);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, route);
+            refused.Headers.Contains(HeaderNames.SetCookie).ShouldBeFalse();
+        }
+
+        // Nothing was used up: the app's own page still finishes.
+        using var finished = await FinishAsync(client, start, answer, cookie);
+        finished.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Test]
     public async Task An_app_with_the_sign_in_only_is_paired_by_root_and_signs_in_over_the_new_link()
     {
@@ -504,6 +549,28 @@ public sealed class SignInOnlyTests
         (await HoldsAsync((await UseLinkAsync(await CreateLinkAsync())).Id, isDerived: false)).ShouldBeTrue();
     }
 
+    [Test]
+    public async Task The_session_of_an_emergency_link_gets_no_proof_also_when_the_app_calls_it_its_own_and_unrestricted()
+    {
+        (_app.TakesProofOfHouse, _app.EmergencyIsUnrestricted) = (true, true);
+        var session = await UseLinkAsync(await CreateLinkAsync());
+        (_app.EmergencyIsNotTold, _app.EmergencyIsNotFound) = (true, true);
+        var calls = 0;
+        _wire.Before = _ => Task.FromResult(++calls);
+
+        using var message = new HttpRequestMessage(HttpMethod.Post, SignInRoutes.FreshStart);
+        message.Headers.Add(HeaderNames.Cookie, $"{FakeAppSessions.Cookie}={session.Id}");
+        message.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var start = await _linked.App.GetTestClient().SendAsync(message);
+
+        start.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await start.Content.ReadAsStringAsync()).ShouldBe("{\"reason\":\"restricted\"}");
+        calls.ShouldBe(0);
+        await WithLinkedAsync(async (_, services) =>
+            (await services.GetRequiredService<ISignInLinkedSessions>().ConfirmAtSourceAsync(session.Id, Now())).ShouldBeFalse());
+        (await _app.IsFreshAsync(session.Id)).ShouldBeFalse();
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task A_sign_in_at_the_source_takes_the_place_of_the_session_of_an_emergency_link(bool restricted)
@@ -703,10 +770,11 @@ public sealed class SignInOnlyTests
             (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
     }
 
-    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false) =>
+    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false, bool originRule = false) =>
         AuthTestHost.StartAsync<SignInOnlyTestDbContext>(
             time: _time,
             serverMode: onServer,
+            serverOriginRule: originRule,
             common: options =>
             {
                 options.AppLink.SignInOnlyEnabled = true;

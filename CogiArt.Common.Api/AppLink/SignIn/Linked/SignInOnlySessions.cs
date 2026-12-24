@@ -105,6 +105,25 @@ public sealed class SignInOnlySessions(
     public async Task<bool> HasSessionAsync(HttpContext http) =>
         await app.EmergencySessionOfAsync(http) is null && await app.HasSessionAsync(http);
 
+    // The session of an emergency link counts as restricted, whatever the app says about it.
+    public async Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        if (await app.CurrentSessionAsync(http, cancellationToken) is not { } session)
+        {
+            return null;
+        }
+
+        return await EmergencyHoldsAsync(session.Id, cancellationToken) switch
+        {
+            null => session,
+            true => session with { Restricted = true },
+            false => null,
+        };
+    }
+
+    public async Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc) =>
+        await EmergencyHoldsAsync(sessionId, CancellationToken.None) is null && await app.ConfirmAtSourceAsync(sessionId, confirmedUtc);
+
     public bool AcceptsRestricted => app.AcceptsRestricted;
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)

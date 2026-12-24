@@ -20,7 +20,9 @@ namespace CogiArt.Common.Api.Auth.Setup;
 /// <param name="options">The Auth and hosting options: whether a code is required and where its file is</param>
 /// <param name="time">The clock of the block window and the code age</param>
 /// <param name="logger">Receives the hint to the setup link and the outcome kinds, never the code</param>
-public sealed class SetupCodeGate(IOptions<CogiArtCommonOptions> options, TimeProvider time, ILogger<SetupCodeGate> logger) : ISetupCodeGate
+/// <param name="page">The page that leads to the setup link; it goes with its code</param>
+public sealed class SetupCodeGate(IOptions<CogiArtCommonOptions> options, TimeProvider time, ILogger<SetupCodeGate> logger, SetupLinkFile? page = null)
+    : ISetupCodeGate
 {
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode OwnerFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
@@ -135,6 +137,7 @@ public sealed class SetupCodeGate(IOptions<CogiArtCommonOptions> options, TimePr
             _renewalFailed = false;
             _failures = 0;
             _blockedUntil = null;
+            page?.Remove();
             if (!SetupCodeFile.TryDelete(FilePath))
             {
                 logger.LogWarning("The setup code file could not be deleted after the setup; delete it by hand: {SetupCodeFile}", FilePath);
@@ -189,6 +192,7 @@ public sealed class SetupCodeGate(IOptions<CogiArtCommonOptions> options, TimePr
     private void MakeNewCode(DateTimeOffset now)
     {
         var code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
+        page?.Remove();
         WriteFile(Format(code), now);
         _hash = Hash(code);
         _issuedUtc = now;

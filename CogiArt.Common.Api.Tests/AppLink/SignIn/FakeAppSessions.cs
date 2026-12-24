@@ -11,6 +11,8 @@ namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 /// <summary>An app with sessions of its own, in memory; the switches break one rule of the contract each.</summary>
 internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHarness
 {
+    private static readonly TimeSpan FreshTime = TimeSpan.FromMinutes(15);
+
     private const string Stamp = "stamp-1";
     private const string Secret = "secret";
     private const int ProofTries = 5;
@@ -107,7 +109,57 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
     }
 
     public Task<bool> IsFreshAsync(Guid sessionId) =>
-        Task.FromResult(DerivedAreFresh || (EmergencyIsFresh && Find(sessionId).Emergency));
+        Task.FromResult(DerivedAreFresh || (EmergencyIsFresh && Find(sessionId).Emergency)
+            || Now - Rows.Single(row => row.Id == sessionId).ConfirmedUtc < FreshTime);
+
+    public bool TakesProofOfHouse { get; set; }
+
+    internal bool ConfirmsRestricted { get; set; }
+
+    internal bool ConfirmsEnded { get; set; }
+
+    internal bool ConfirmsNothing { get; set; }
+
+    internal bool ConfirmsUndeclared { get; set; }
+
+    internal bool ConfirmsAsPasskey { get; set; }
+
+    internal bool ConfirmEndsLater { get; set; }
+
+    internal bool HidesTheRestriction { get; set; }
+
+    internal bool FindsAnySession { get; set; }
+
+    private readonly HashSet<Guid> _byPasskey = [];
+
+    public Task<bool> IsConfirmedByPasskeyAsync(Guid sessionId) => Task.FromResult(_byPasskey.Contains(sessionId));
+
+    public Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        var named = (Presented(http) ?? (FindsAnySession ? Rows.Find(Active) : null)) is { } row && Active(row) ? row : null;
+        return Task.FromResult(
+            TakesProofOfHouse && named is not null
+                ? new SignInAppSession(named.Id, !HidesTheRestriction && Restricted.Contains(named.Id))
+                : null);
+    }
+
+    public Task<bool> ConfirmAtSourceAsync(Guid sessionId, DateTime confirmedUtc)
+    {
+        var row = Rows.Find(row => row.Id == sessionId && (ConfirmsEnded || Active(row)) && (ConfirmsRestricted || !Restricted.Contains(row.Id)));
+        if (!(TakesProofOfHouse || ConfirmsUndeclared) || row is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        row.ConfirmedUtc = ConfirmsNothing ? row.ConfirmedUtc : confirmedUtc;
+        row.EndsUtc = ConfirmEndsLater ? row.EndsUtc.AddDays(1) : row.EndsUtc;
+        if (ConfirmsAsPasskey)
+        {
+            _byPasskey.Add(sessionId);
+        }
+
+        return Task.FromResult(true);
+    }
 
     public Task<DateTime> EndsAtAsync(Guid sessionId) =>
         Task.FromResult(ForgetsTheEnd || (ForgetsTheEmergencyEnd && Find(sessionId).Emergency) ? DateTime.MaxValue : Rows.Single(row => row.Id == sessionId).EndsUtc);
