@@ -20,6 +20,7 @@
   "auth.linked.needs-you": "Accedi per continuare.",
   "auth.linked.opening": "Apertura con il tuo accesso {{name}} …",
   "auth.linked.opening-generic": "Apertura con il tuo accesso …",
+  "auth.linked.too-many": "Al momento ci sono troppi accessi aperti. Attendi un momento o accedi con la tua password.",
   "auth.linked.unreachable": "{{name}} al momento non è raggiungibile. Accedi con la tua password.",
   "auth.linked.unreachable-generic": "L'accesso al momento non è raggiungibile. Accedi con la tua password.",
   "auth.linked.use-own": "Usa la tua password",

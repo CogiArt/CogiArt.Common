@@ -32,12 +32,18 @@ export class KcItemJumpService {
   private readonly notifier = inject(KC_NOTIFIER, { optional: true });
   private target: { address: (item: string) => string; signedIn: () => boolean } | null = null;
   private waiting: string | null = null;
-  private asked: KcShellRoleName | null = null;
+  private asked: { role: KcShellRoleName; path: string } | null = null;
 
   constructor() {
     this.bridge.onMessage((message) => {
-      if (message.type === KcShellMessageType.OPEN && message.page === KC_SHELL_ITEM_PAGE) this.arrive(message.item);
-      if (message.type === KcShellMessageType.OPEN_RESULT && this.asked !== null && message.role === this.asked) {
+      if (message.type === KcShellMessageType.OPEN) {
+        // The last jump wins, also between an entry and a section.
+        if (message.page === KC_SHELL_ITEM_PAGE) this.arrive(message.item);
+        else this.waiting = null;
+      }
+      // A later jump elsewhere makes the answer that one's.
+      if (message.type === KcShellMessageType.OPEN_RESULT && this.asked !== null && message.role === this.asked.role
+        && this.bridge.lastOpenPath() === this.asked.path) {
         this.asked = null;
         this.notifier?.error('frame.item-jump-failed');
       }
@@ -59,11 +65,12 @@ export class KcItemJumpService {
   /** @returns False when nothing was asked: the shell cannot, or the identifier has another form */
   jump(role: KcShellRoleName, item: string): boolean {
     if (!this.offered() || !KC_SHELL_ITEM_PATTERN.test(item)) return false;
-    this.asked = role;
     // Without it the shell's answer to a failed jump is not heard in an app that shows no entries itself.
     this.sections.start();
     // Role and identifier have fixed forms, so nothing needs encoding.
-    this.bridge.signal(`${KC_SECTION_OPEN_PATH}?${KC_SECTION_OPEN_ROLE_PARAM}=${role}&${KC_SECTION_OPEN_PAGE_PARAM}=${KC_SHELL_ITEM_PAGE}&${KC_SHELL_ITEM_PARAM}=${item}`);
+    const path = `${KC_SECTION_OPEN_PATH}?${KC_SECTION_OPEN_ROLE_PARAM}=${role}&${KC_SECTION_OPEN_PAGE_PARAM}=${KC_SHELL_ITEM_PAGE}&${KC_SHELL_ITEM_PARAM}=${item}`;
+    this.asked = { role, path };
+    this.bridge.signal(path);
     return true;
   }
 

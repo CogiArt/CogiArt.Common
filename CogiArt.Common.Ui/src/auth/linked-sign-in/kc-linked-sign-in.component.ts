@@ -33,6 +33,7 @@ export class KcLinkedSignInComponent {
   private readonly linked = inject(KcLinkedSignInService);
   private readonly shellHost = inject(KcShellHostService);
   protected readonly phase = this.linked.phase;
+  protected readonly tooMany = this.linked.tooMany;
   /** "Emergency password" only when there is something else to sign in with. */
   protected readonly labelled = computed(
     () => this.shellHost.isHosted() && (typeof this.linked.connection() === 'string' || this.phase() === KcSignInPhase.SOURCE_UNREACHABLE),

@@ -8,6 +8,9 @@
       }
     </p>
   }
+  @if (tooMany() && phase() === phases.OWN_SIGN_IN) {
+    <p class="status" role="status">{{ 'auth.linked.too-many' | translate }}</p>
+  }
   @if (labelled()) {
     <div class="emergency">
       <p class="emergency-title">{{ 'auth.linked.emergency-title' | translate }}</p>

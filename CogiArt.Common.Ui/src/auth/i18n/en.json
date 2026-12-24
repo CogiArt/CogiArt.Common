@@ -20,6 +20,7 @@
   "auth.linked.needs-you": "Sign in to continue.",
   "auth.linked.opening": "Opening with your {{name}} sign-in …",
   "auth.linked.opening-generic": "Opening with your sign-in …",
+  "auth.linked.too-many": "Too many sign-ins are open at the moment. Wait a moment or sign in with your own password.",
   "auth.linked.unreachable": "{{name}} cannot be reached right now. Sign in with your own password.",
   "auth.linked.unreachable-generic": "The sign-in cannot be reached right now. Sign in with your own password.",
   "auth.linked.use-own": "Use your own password",

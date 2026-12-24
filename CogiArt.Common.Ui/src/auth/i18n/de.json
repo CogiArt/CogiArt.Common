@@ -20,6 +20,7 @@
   "auth.linked.needs-you": "Melde dich an, um weiterzumachen.",
   "auth.linked.opening": "Öffne mit deiner {{name}}-Anmeldung …",
   "auth.linked.opening-generic": "Öffne mit deiner Anmeldung …",
+  "auth.linked.too-many": "Gerade sind zu viele Anmeldungen offen. Warte einen Moment oder melde dich mit deinem eigenen Passwort an.",
   "auth.linked.unreachable": "{{name}} ist gerade nicht erreichbar. Melde dich mit deinem eigenen Passwort an.",
   "auth.linked.unreachable-generic": "Die Anmeldung ist gerade nicht erreichbar. Melde dich mit deinem eigenen Passwort an.",
   "auth.linked.use-own": "Eigenes Passwort verwenden",

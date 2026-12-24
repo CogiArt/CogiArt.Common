@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (after R3)
+
+- The last jump of the shell wins also between an entry and a section; a failed answer is named only for the jump asked last.
+- A sign-in refused because too many are open says so.
+
 ## Unreleased (a locked input hears no interruption)
 
 - While `microphoneLocked` of the bar is true, speech interruption does not listen; a running listening ends at once

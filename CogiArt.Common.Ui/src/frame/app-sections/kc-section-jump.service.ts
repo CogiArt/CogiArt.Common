@@ -43,7 +43,10 @@ export class KcSectionJumpService {
 
   constructor() {
     this.bridge.onMessage((message) => {
-      if (message.type === KcShellMessageType.OPEN && message.page !== KC_SHELL_ITEM_PAGE) this.receive(message);
+      if (message.type !== KcShellMessageType.OPEN) return;
+      // The last jump wins, also between a section and an entry.
+      if (message.page === KC_SHELL_ITEM_PAGE) this.waiting.set(null);
+      else this.receive(message);
     });
     this.router.events
       .pipe(

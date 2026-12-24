@@ -56,6 +56,9 @@ export class KcLinkedSignInService {
   private readonly asked = signal<string | null | undefined>(undefined);
 
   readonly phase = this.current.asReadonly();
+  private readonly overfull = signal(false);
+  /** The last try was refused because too many sign-ins were open. */
+  readonly tooMany = this.overfull.asReadonly();
   /** The source's name as the app's server says it; null without a link, undefined while unknown. */
   readonly connection = this.asked.asReadonly();
   readonly sourceName = computed(() => {
@@ -185,6 +188,7 @@ export class KcLinkedSignInService {
     const stale = (): boolean => generation !== this.generation;
     const background = mode === KcShellSignInMode.SILENT;
     this.bridge.start();
+    this.overfull.set(false);
     try {
       const started = await firstValueFrom(this.api.start(background).pipe(takeUntil(this.aborted)));
       if (stale()) return KcSignInPhase.NEEDS_PERSON;
@@ -202,6 +206,7 @@ export class KcLinkedSignInService {
 
   private refused(mode: KcShellSignInModeName, error: unknown): KcSignInPhaseName {
     const reason = statusOf(error) === HttpStatus.CONFLICT ? (error as HttpErrorResponse).error?.reason : null;
+    this.overfull.set(reason === KcSignInRefusal.TOO_MANY);
     if (reason === KcSignInRefusal.SIGN_OUT_PENDING && mode === KcShellSignInMode.SILENT) return KcSignInPhase.NEEDS_PERSON;
     const unreachable = reason === KcSignInRefusal.SIGN_OUT_PENDING || reason === KcSignInRefusal.UNREACHABLE;
     return unreachable ? KcSignInPhase.SOURCE_UNREACHABLE : KcSignInPhase.OWN_SIGN_IN;

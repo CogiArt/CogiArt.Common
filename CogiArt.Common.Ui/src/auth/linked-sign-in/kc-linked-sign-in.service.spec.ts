@@ -103,6 +103,18 @@ describe('KcLinkedSignInService', () => {
     expect(signInAddresses(context.shell)).toEqual([]);
   });
 
+  it('keeps that too many sign-ins were open, until the next try', async () => {
+    create();
+    const done = service.open();
+    await refuse('too-many');
+    await done;
+    expect(service.tooMany()).toBe(true);
+
+    void service.signIn();
+    expect(service.tooMany()).toBe(false);
+    await refuse('no-right');
+  });
+
   it('asks nothing again by itself after a click that found the source unreachable', async () => {
     create();
     const done = service.signIn();

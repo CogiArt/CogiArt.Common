@@ -4,10 +4,11 @@ import { DOCUMENT } from '@angular/common';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { KC_NOTIFIER } from '../../core';
+import { KC_NOTIFIER, KcShellBridgeService } from '../../core';
 import { documentWithShell, FakeShell, fakeShell } from '../../testing/fake-shell.testing';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
 import { KcSectionsConfig } from '../app-sections/kc-sections-config.interface';
+import { KcSectionJumpService } from '../app-sections/kc-section-jump.service';
 import { KcItemJumpService } from './kc-item-jump.service';
 
 const ITEM = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0';
@@ -64,6 +65,38 @@ describe('KcItemJumpService', () => {
     shell.post({ kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
 
     expect(notified).toEqual(['frame.item-jump-failed']);
+  });
+
+  it('lets the last jump win between a waiting entry and a section', async () => {
+    receive(await create());
+    signedIn.set(false);
+    shell.post(open(ITEM));
+    await settle();
+    shell.post({ kc: 2, type: 'open', page: 'settings', section: 'write', top: 0 });
+    await settle();
+
+    signedIn.set(true);
+    await go('/notes');
+
+    expect(url()).toBe('/notes');
+  });
+
+  it('drops a waiting section jump when an entry arrives after it', async () => {
+    receive(await create());
+    shell.post({ kc: 2, type: 'open', page: 'settings', section: 'write', top: 0 });
+    shell.post(open(ITEM));
+    await settle();
+
+    expect(TestBed.inject(KcSectionJumpService).pending()).toBeNull();
+  });
+
+  it('forgets the asked entry once the shell is asked for a section', async () => {
+    const service = await create();
+    service.jump('listen', ITEM);
+    TestBed.inject(KcShellBridgeService).signal('/__shell/open?role=listen&page=settings');
+    shell.post({ kc: 2, type: 'open-result', role: 'listen', status: 'failed', reason: 'unavailable' });
+
+    expect(notified).toEqual([]);
   });
 
   it.each([[null], [false], ['yes']])('offers no jump when the marker says %s', async (openItem) => {

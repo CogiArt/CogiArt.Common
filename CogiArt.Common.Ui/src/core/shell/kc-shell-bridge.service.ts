@@ -27,6 +27,7 @@ import {
   KC_SHELL_MESSAGE_EVENT,
   KC_SHELL_ROLES_PATH,
 } from './kc-shell-bridge.constants';
+import { KC_SECTION_OPEN_PATH } from './kc-shell.constants';
 import { KcShellMessageType } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
 import { isKcShellAppRole } from './kc-shell-app-role.helper';
@@ -45,6 +46,7 @@ export class KcShellBridgeService {
   private readonly started = signal(false);
   private readonly waitingForListen: (() => void)[] = [];
   private announced = false;
+  private openPath: string | null = null;
   private readonly selfValue = signal<KcShellRoleName | null>(null);
   private readonly rolesValue = signal<readonly KcShellRole[] | null>(null);
   private readonly navValue = signal<Extract<KcShellMessage, { type: 'nav' }> | null>(null);
@@ -99,7 +101,13 @@ export class KcShellBridgeService {
     if (this.started()) this.signal(path);
   }
 
+  /** The last address by which this page asked the shell to open something in another place; null before the first. */
+  lastOpenPath(): string | null {
+    return this.openPath;
+  }
+
   signal(path: string): void {
+    if (path.startsWith(KC_SECTION_OPEN_PATH)) this.openPath = path;
     if (this.webview() !== null) this.keptPage.run(() => this.view?.location.assign(path));
   }
 

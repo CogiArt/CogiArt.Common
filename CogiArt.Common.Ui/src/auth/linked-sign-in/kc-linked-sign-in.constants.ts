@@ -11,7 +11,7 @@ export const KcLinkedSignInRoutes = {
   APPROVE: '/app-link/sign-in/approve',
 } as const;
 
-export const KcSignInRefusal = { UNREACHABLE: 'unreachable', SIGN_OUT_PENDING: 'sign-out-pending' } as const;
+export const KcSignInRefusal = { UNREACHABLE: 'unreachable', SIGN_OUT_PENDING: 'sign-out-pending', TOO_MANY: 'too-many' } as const;
 
 export const KC_SIGN_IN_SILENT_WAIT_MS = 20_000;
 export const KC_SIGN_IN_VISIBLE_WAIT_MS = 310_000;
