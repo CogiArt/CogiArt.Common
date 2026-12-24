@@ -10,10 +10,23 @@ describe('fakeHouseWay', () => {
     await expect(fake.way.approve()).resolves.toEqual({ status: 'ask', appName: 'Notes' });
     await expect(fake.way.approveFresh()).rejects.toThrow('cancelled');
     await expect(fake.way.approveFresh()).resolves.toEqual({ status: 'paused' });
+    expect(fake.calls).toEqual(['approve', 'approveFresh', 'approveFresh']);
+  });
+
+  it('leaves only as the real service does: with the very answer, or refused after refuse, and keeps a held request', async () => {
+    const fake = fakeHouseWay({ answers: [{ status: 'paused' }] });
+    fake.way.takeFromAddress();
+    const answer = await fake.way.approve();
+
+    fake.way.leave({ status: 'paused' });
+    fake.way.leave('refused');
+    expect(fake.left).toEqual([]);
+    fake.way.leave(answer);
+    await fake.way.refuse();
     fake.way.leave('refused');
 
-    expect(fake.calls).toEqual(['approve', 'approveFresh', 'approveFresh']);
-    expect(fake.left).toEqual(['refused']);
+    expect(fake.left).toEqual([answer, 'refused']);
+    expect(fake.way.takeFromAddress()).toBe(false);
   });
 
   it('plays a request from Ianus, its end, and one that replaces it until it is held', () => {

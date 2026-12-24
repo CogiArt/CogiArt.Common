@@ -7,8 +7,9 @@
  * answer of another request, so leave takes the very object that approve or approveFresh gave. The way through the client shell is
  * not built yet. Request and release are never stored or logged and are part of no error text.
  * @param shown - The one request, or null; a new object for every new request
- * @param held - The shown request is in use, so nothing may replace it
- * @param takeFromAddress - Reads the request from the fragment and removes it at once; false in the client shell or if malformed
+ * @param held - The shown request is in use, so nothing replaces it for the rest of this page
+ * @param takeFromAddress - Reads the request from the fragment and removes it at once; false in the client shell, if malformed
+ * or while the shown request is held
  * @param hold - The page calls it once something is typed for this request; approveFresh and refuse hold by themselves
  * @param answer - What approve or approveFresh gave, or refused after refuse
  */
@@ -18,6 +19,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { HttpStatus, KC_API_BASE, statusOf } from '../core';
 import { kcShellContract } from '../core/shell/kc-shell-host.helper';
+import { isSignInRelease } from '../core/shell/kc-shell-sign-in-value.helper';
 import { KcHouseAnswer } from './kc-house-answer.type';
 import { kcHouseRequestOf, kcHouseWayBack } from './kc-house-fragment.helper';
 import { KcHouseShown } from './kc-house-shown.interface';
@@ -34,7 +36,7 @@ export class KcHouseWayService {
   private readonly current = signal<KcHouseShown | null>(null);
   private readonly inUse = signal(false);
   private readonly answered = new WeakMap<KcHouseAnswer, KcHouseShown>();
-  private refusal: { shown: KcHouseShown; returnAddress: string | null } | null = null;
+  private refusedTo: string | null = null;
 
   readonly shown = this.current.asReadonly();
   readonly held = this.inUse.asReadonly();
@@ -45,9 +47,8 @@ export class KcHouseWayService {
     const request = view.location.hash.slice(1);
     view.history.replaceState(view.history.state, '', view.location.href.split('#')[0]);
     const kind = kcHouseRequestOf(request)?.kind;
-    if (kind === undefined) return false;
+    if (kind === undefined || this.inUse()) return false;
     this.current.set({ ask: { request, way: 'browser' }, kind });
-    this.inUse.set(false);
     return true;
   }
 
@@ -66,20 +67,18 @@ export class KcHouseWayService {
 
   async refuse(): Promise<{ returnAddress: string | null }> {
     this.hold();
-    const shown = this.current();
-    const said = await this.send<{ returnAddress: string | null }>(KcHouseRoutes.REFUSE, shown);
-    if (shown !== null) this.refusal = { shown, returnAddress: said.returnAddress };
+    const said = await this.send<{ returnAddress: string | null }>(KcHouseRoutes.REFUSE, this.current());
+    this.refusedTo = said.returnAddress;
     return said;
   }
 
   leave(answer: KcHouseAnswer | 'refused'): void {
     const shown = this.current();
-    const from = answer === 'refused' ? this.refusal?.shown : this.answered.get(answer);
-    if (shown === null || from !== shown || !('way' in shown.ask)) return;
+    if (shown === null || !('way' in shown.ask) || (answer !== 'refused' && this.answered.get(answer) !== shown)) return;
     const attemptId = kcHouseRequestOf(shown.ask.request)?.attemptId ?? '';
     let back: string | null = null;
-    if (answer === 'refused') back = kcHouseWayBack(this.refusal?.returnAddress ?? null, attemptId, 'refused');
-    else if (answer.status === 'done') {
+    if (answer === 'refused') back = kcHouseWayBack(this.refusedTo, attemptId, 'refused');
+    else if (answer.status === 'done' && isSignInRelease(answer.release)) {
       back = kcHouseWayBack(answer.returnAddress, attemptId, answer.restricted ? `${answer.release}.restricted` : answer.release);
     }
     if (back !== null) this.view?.location.replace(back);

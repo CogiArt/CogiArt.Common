@@ -3,6 +3,8 @@
 /**
  * A stand-in for KcHouseWayService for the specs of the house page, provided as { provide: KcHouseWayService, useValue: fake.way }.
  * approve and approveFresh play the given answers in order: a promise delays one, an Error rejects (the owner cancelled the proof).
+ * As the real service, a held request is not replaced, and left records only what that would act on: the very answer of the shown
+ * request, or refused after refuse.
  * @param answers - What the house says, one for every approve or approveFresh
  * @param kind - The kind of the first request
  * @param from - browser, so takeFromAddress brings the request, or the origin the shell reports, so it is shown at once
@@ -25,19 +27,22 @@ export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: 
   const held = signal(false);
   const calls: ('approve' | 'approveFresh' | 'refuse')[] = [];
   const left: (KcHouseAnswer | 'refused')[] = [];
+  const given = new WeakMap<KcHouseAnswer, KcHouseShown>();
+  let refused = false;
   const play = async (call: 'approve' | 'approveFresh'): Promise<KcHouseAnswer> => {
     calls.push(call);
     const asked = shown();
     const answer = await (queue.shift() ?? new Error('No answer left'));
     if (answer instanceof Error) throw answer;
     if (asked === null || shown() !== asked) throw new Error('The request was replaced');
+    given.set(answer, asked);
     return answer;
   };
   const way: Pick<KcHouseWayService, 'shown' | 'held' | 'takeFromAddress' | 'hold' | 'approve' | 'approveFresh' | 'refuse' | 'leave'> = {
     shown: shown.asReadonly(),
     held: held.asReadonly(),
     takeFromAddress: () => {
-      if (from !== 'browser') return false;
+      if (from !== 'browser' || held()) return false;
       shown.set(request(kind));
       return true;
     },
@@ -50,14 +55,21 @@ export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: 
     refuse: async () => {
       held.set(true);
       calls.push('refuse');
+      refused = true;
       return { returnAddress: 'https://app.example/from-house' };
     },
-    leave: (answer) => void left.push(answer),
+    leave: (answer) => {
+      if (answer === 'refused' ? refused : given.get(answer) === shown()) left.push(answer);
+    },
   };
   const arrive = (of: KcHouseKind): boolean => {
     if (held()) return false;
     shown.set(request(of));
     return true;
   };
-  return { way, calls, left, arrive, expire: () => shown.set(null) };
+  const expire = (): void => {
+    shown.set(null);
+    held.set(false);
+  };
+  return { way, calls, left, arrive, expire };
 }

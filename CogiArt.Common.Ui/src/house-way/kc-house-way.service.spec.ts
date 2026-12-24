@@ -145,13 +145,10 @@ describe('KcHouseWayService', () => {
     http.expectOne(APPROVE).flush(DONE);
     const answer = await early;
     const late = way.approve();
-    const lateRefusal = way.refuse();
     another(way);
     http.expectOne(APPROVE).flush(DONE);
-    http.expectOne('/api/app-link/sign-in/refuse').flush({ returnAddress: BACK });
 
     await expect(late).rejects.toThrow();
-    await expect(lateRefusal).rejects.toThrow();
     way.leave(answer);
     way.leave('refused');
     way.leave(DONE);
@@ -159,16 +156,30 @@ describe('KcHouseWayService', () => {
     expect(steps).toEqual(['clean https://house.example/allow', 'clean https://house.example/allow']);
   });
 
-  it.each(['hold', 'approveFresh', 'refuse'] as const)('is held after %s, until the next request', (method) => {
+  it.each(['hold', 'approveFresh', 'refuse'] as const)('is held after %s, and no further request replaces it', (method) => {
     const way = taken();
     expect(way.held()).toBe(false);
 
     void way[method]();
     http.match(() => true);
     expect(way.held()).toBe(true);
+    const first = way.shown();
     another(way);
 
-    expect(way.held()).toBe(false);
+    expect(way.shown()).toBe(first);
+    expect(way.held()).toBe(true);
+    expect(location.hash).toContain('d'.repeat(32));
+    expect(steps).toEqual(['clean https://house.example/allow', 'clean https://house.example/allow']);
+  });
+
+  it('never puts a release of another form into the address', async () => {
+    const way = taken();
+    const answer = way.approve();
+    http.expectOne(APPROVE).flush({ ...DONE, release: 'a b#c' });
+
+    way.leave(await answer);
+
+    expect(steps).toEqual(['clean https://house.example/allow']);
   });
 
   it('is not held by the approve that passes by itself', () => {
