@@ -4,6 +4,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
 - **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
   of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
   refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.
