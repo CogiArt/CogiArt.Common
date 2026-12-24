@@ -330,6 +330,32 @@ public class KcAppConnectionCommandLineTests
     }
 
     [Test]
+    public async Task With_the_area_off_a_restore_still_takes_the_secrets_and_nothing_else_runs()
+    {
+        await PairAsync(First);
+        await using var off = McpClientServices.Build(_time, options =>
+        {
+            options.Enabled = false;
+            options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, [McpPeerHost.ReadToolName])];
+        });
+
+        (await RunAsync(off, "status", App)).ShouldBe(KcAppConnectionCommandLine.FailedExitCode);
+        (await RunAsync(off, "separate-all")).ShouldBe(0, _error);
+
+        (await RowsAsync()).Single().TokenProtected.ShouldBeEmpty();
+        (await PairAsync(First)).ShouldBe(KcAppConnectionCommandLine.ConsentNeededExitCode);
+    }
+
+    private async Task<int> RunAsync(IServiceProvider services, params string[] verb)
+    {
+        using var error = new StringWriter();
+        var exit = await KcAppConnectionCommandLine.RunAsync(
+            services, ["--app-connection", .. verb], TextReader.Null, TextWriter.Null, error, inputIsRedirected: true);
+        _error = error.ToString();
+        return exit;
+    }
+
+    [Test]
     public async Task After_a_restore_a_partner_that_was_never_connected_needs_a_yes_too()
     {
         await RunAsync("", "--app-connection", "separate-all");

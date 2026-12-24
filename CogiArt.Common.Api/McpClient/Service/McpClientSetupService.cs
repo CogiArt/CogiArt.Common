@@ -151,11 +151,6 @@ public sealed class McpClientSetupService(
     public async Task<bool> RefusedAsync(string app, CancellationToken cancellationToken) =>
         await repository.FindRefusalAsync(owner.Value, app, cancellationToken) is not null;
 
-    /// <summary>For after a restore, before the app starts: takes the secret of every connection a setup made, until a new yes.</summary>
-    /// <param name="cancellationToken">Ends the read early</param>
-    /// <returns>How many connections lost their secret</returns>
-    public Task<int> SeparateAllAsync(CancellationToken cancellationToken) => connections.SeparateAllAsync(cancellationToken);
-
     /// <param name="app">The partner's key</param>
     /// <param name="cancellationToken">Ends the read early</param>
     /// <returns>The connection without a secret; null when there is none</returns>

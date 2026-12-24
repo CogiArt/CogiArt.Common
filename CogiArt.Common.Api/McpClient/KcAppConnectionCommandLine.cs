@@ -20,7 +20,7 @@ namespace CogiArt.Common.Api.McpClient;
 /// <c>due &lt;app&gt;</c> asks the other app and answers with its exit code whether the secret is to be renewed, <c>renew &lt;app&gt;</c>
 /// reads the renewed secret from the standard input, <c>status &lt;app&gt;</c> tells the state without a secret. After the owner's no, also
 /// a deleted connection, <c>pair</c> needs <c>--again</c>, which the caller sets only after a new yes. <c>separate-all</c> is for after a
-/// restore, before the app starts: no connection of a setup keeps its secret. For a person:
+/// restore, before the app starts: no connection of a setup keeps its secret; it also works while the area is off. For a person:
 /// <c>changes &lt;app&gt;</c> shows what the other app changed in an accepted tool, <c>accept &lt;app&gt; &lt;tool&gt; &lt;fingerprint&gt;</c>
 /// accepts exactly what was shown and sets it to "ask". Only partners of
 /// <see cref="KcMcpClientOptions.AppPartners"/> are known. A secret is never an argument and never part of a message.
@@ -94,20 +94,21 @@ public static class KcAppConnectionCommandLine
         var app = verb == SeparateAllVerb ? string.Empty : args[AppIndex];
         try
         {
-            if (!services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
+            if (verb != SeparateAllVerb && !services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
             {
                 await error.WriteLineAsync("The McpClient area of this app is off; nothing was changed.");
                 return FailedExitCode;
             }
 
             await using var scope = services.CreateAsyncScope();
-            var setup = scope.ServiceProvider.GetRequiredService<McpClientSetupService>();
             if (verb == SeparateAllVerb)
             {
-                await error.WriteLineAsync($"{await setup.SeparateAllAsync(CancellationToken.None)} connection(s) lost their secret; every app needs a new yes ({PairVerb} … {AgainSwitch}).");
+                var separation = scope.ServiceProvider.GetRequiredService<McpClientSeparation>();
+                await error.WriteLineAsync($"{await separation.SeparateAllAsync(CancellationToken.None)} connection(s) lost their secret; every app needs a new yes ({PairVerb} … {AgainSwitch}).");
                 return SucceededExitCode;
             }
 
+            var setup = scope.ServiceProvider.GetRequiredService<McpClientSetupService>();
             if (!setup.Knows(app))
             {
                 return await WriteAsync(new McpClientSetupResult(McpClientSetupOutcome.UnknownApp), app, error);

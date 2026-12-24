@@ -34,6 +34,7 @@ internal static class McpClientServiceCollectionExtensions
         services.TryAddScoped<McpClientConnectionService>();
         services.TryAddScoped<McpClientTokenRenewalService>();
         services.TryAddScoped<McpClientSetupService>();
+        services.TryAddScoped<McpClientSeparation>();
         services.TryAddScoped<McpClientToolService>();
         services.TryAddSingleton<McpClientConcurrencyGate>();
         services.TryAddSingleton<RemoteMcpServerClient>();

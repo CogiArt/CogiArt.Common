@@ -277,44 +277,6 @@ public sealed class McpClientConnectionService(
         return await repository.DeleteAsync(owner.Value, id, audit, ofAnApp ? Refusal(connection.Key) : null);
     }
 
-    /// <summary>
-    /// For after a restore, when old rows count again: takes the secret of every connection a setup made and writes the owner's no to every
-    /// partner without a connection of the owner's own, so only a new yes connects again. Name, switches and tool decisions stay.
-    /// </summary>
-    /// <returns>How many connections lost their secret</returns>
-    internal async Task<int> SeparateAllAsync(CancellationToken cancellationToken)
-    {
-        var connections = await repository.ListAsync(owner.Value, cancellationToken);
-        var separated = connections.Where(connection => connection.SetupTokenId is not null).ToList();
-        var apps = options.Value.McpClient.AppPartners.Select(partner => partner.App)
-            .Except(connections.Select(connection => connection.Key), StringComparer.Ordinal)
-            .Concat(separated.Select(connection => connection.Key));
-        foreach (var app in apps)
-        {
-            if (await repository.FindRefusalAsync(owner.Value, app, cancellationToken) is null)
-            {
-                repository.AddRefusal(Refusal(app));
-            }
-        }
-
-        foreach (var connection in separated)
-        {
-            connection.TokenProtected = string.Empty;
-            connection.DisplaySuffix = string.Empty;
-            connection.TokenExpiresUtc = null;
-            connection.PreviousTokenProtected = null;
-            connection.PreviousDisplaySuffix = null;
-            connection.PreviousTokenExpiresUtc = null;
-            connection.LastStatus = McpClientConnectionStatus.TokenUnreadable;
-            connection.UpdatedUtc = Now();
-            connection.EndpointVersion++;
-            repository.AddAudit(Audit(McpClientAuditKind.ConnectionSeparated, connection));
-        }
-
-        await repository.SaveAsync();
-        return separated.Count;
-    }
-
     public override string ToString() => nameof(McpClientConnectionService);
 
     internal static McpClientConnectionSummary Summary(McpClientConnection connection, IReadOnlyList<McpClientTool> tools)

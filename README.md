@@ -2415,7 +2415,8 @@ the server mode partners need `HttpsHostsOnThisMachine = true`. In the lines bel
   `other --app-token renew my-key | me --app-connection renew other-key`. A renewal that brings no secret, an unusable one, one of another
   token or one the other app refuses is remembered in `token_renewal_failed_utc` until one succeeds. A timer never issues a token and never pairs.
 - **After a restore** run `me --app-connection separate-all` before the app starts: no connection of a setup keeps its secret, and every
-  partner needs a new yes. Name, switches and tool decisions stay.
+  partner needs a new yes. Name, switches and tool decisions stay. This also works while the area is off, as long as the app's model has
+  the tables.
 - `me --app-connection status other-key` prints one line
   `state=paired|off|own id=… suffix=… expires=… renewed=… failed=… undecided=… checked=…`, `state=refused` while a no stands, or
   `state=none`; never a secret.
