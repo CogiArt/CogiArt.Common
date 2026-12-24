@@ -10,7 +10,7 @@
 # --finish ends what a run left open and starts the service. When that run ended while database and files changed places, a person has to
 # look first which of them are in use, and says so with --files-checked.
 #
-# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files] [--check] | --finish [--files-checked] [--check]
+# Usage (as root): restore.sh <app.conf> <backup.dump.age> --identity <key file> [--files | --database-only] [--check] | --finish [--files-checked] [--check]
 
 set -euo pipefail
 umask 077
@@ -19,11 +19,12 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 config="${1:?app.conf}"; shift
-dump="" identity="" with_files=0 only_finish=0 files_checked=0
+dump="" identity="" with_files=0 database_only=0 only_finish=0 files_checked=0
 while (($#)); do
   case "$1" in
     --identity) identity="${2:?key file}"; shift ;;
     --files) with_files=1 ;;
+    --database-only) database_only=1 ;;
     --finish) only_finish=1 ;;
     --files-checked) files_checked=1 ;;
     --check) CHECK=1 ;;
@@ -68,6 +69,12 @@ fi
 
 [[ -f "$dump" && "$(basename "$dump")" == "$APP"-*.dump.age ]] || die "Name a $APP-....dump.age backup."
 [[ -f "$identity" ]] || die "Name the private backup key with --identity."
+((!with_files || !database_only)) || die "Say --files or --database-only, not both."
+# The key ring lies with the files: a database of another moment may hold secrets the present key ring cannot read, silently.
+if [[ "$KEYRING_CERTIFICATE" == yes ]] && ((!with_files)); then
+  ((database_only)) || die "$APP keeps a key ring: restore with --files, or say --database-only to put back the database alone."
+  note "only the database is restored. Every secret $APP stored encrypted that the present key ring cannot read is lost without a message: enter AI provider keys, passwords of mail accounts and other services anew, pair and connect anew, and set up the authenticator anew if sign-in refuses its code."
+fi
 prefix="${dump%.dump.age}"
 checksums="$prefix.sha256"
 [[ -f "$checksums" ]] || die "The checksum file $checksums is missing."
@@ -82,11 +89,14 @@ require_space "$dump" "${files[@]}"
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
 stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 
-# Every secret this app issued to another app and every one it holds from another app ends, and the owner decides anew.
+# Every secret this app issued to another app and every one it holds from another app ends, and the owner decides anew. So do the
+# pairings: a house disconnects every app, and a paired app no longer counts its link as one of this server.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
 to_end="${closed_before//mixed/}"
 [[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
 [[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
+# Both, whatever server.conf says: an app without a side of the pairing says so, and that is no failure.
+to_end+=" disconnect forget"
 
 # The database in use is the one as before: the mark is as before too.
 mark_as_before() {
@@ -100,10 +110,15 @@ report_connections() {
     return 0
   fi
   if [[ -e "$REPEAT_MARK" ]]; then say "$STILL_TO_REPEAT"; return 0; fi
-  [[ -z "$SAME_MACHINE_SWITCH" ]] || note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
-  for entry in $CONNECTS_TO; do
-    note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
-  done
+  if release_has connections; then
+    [[ -z "$SAME_MACHINE_SWITCH" ]] || note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
+    for entry in $CONNECTS_TO; do
+      note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
+    done
+  fi
+  release_has pairing || return 0
+  [[ "$IS_HOUSE" != yes ]] || note "no app is paired with $APP any more; pair each one anew: $APP-owner --pair-offer <name of the app> --return-origin https://<its host> | <app>-owner --link-to-house"
+  [[ -z "$HOUSE_APP" ]] || note "pair $APP with $HOUSE_APP anew: $HOUSE_APP-owner --pair-offer <name of $APP> --return-origin https://$(public_host) | $APP-owner --link-to-house"
 }
 
 finish() {

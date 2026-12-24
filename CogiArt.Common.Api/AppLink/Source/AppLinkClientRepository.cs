@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Mcp.Tokens;
 using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.AppLink.Source;
@@ -60,6 +61,12 @@ public sealed class AppLinkClientRepository<TContext>(TContext context) : IAppLi
 
     public async Task<int> RevokeAllAsync(DateTime revokedUtc, CancellationToken cancellationToken)
     {
+        // A restore asks before the start: a database from before the links has none to end.
+        if (!await AppConnectionSchema.HasAsync(context.Set<AppLinkClient>().Select(client => client.State), cancellationToken))
+        {
+            return 0;
+        }
+
         var deleted = await context.Set<AppLinkClient>()
             .Where(client => client.State == AppLinkClientState.Waiting)
             .ExecuteDeleteAsync(cancellationToken);

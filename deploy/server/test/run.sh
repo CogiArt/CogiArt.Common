@@ -29,6 +29,9 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   mkdir -p "$folder/api"
   cp "$here/app.py" "$folder/api/"
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
+  # The release itself says which of root's commands it has.
+  mkdir -p "$folder/deploy"
+  printf 'RELEASE_COMMANDS=pairing connections key-ring-check\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -290,6 +293,20 @@ run_timer() { systemctl reset-failed kcbeta-connections.service 2>/dev/null || t
 connect() { kcbeta-connect kcalpha "$@" > "$out/connect.log" 2>&1; }
 renewals() { journalctl -u kcbeta-connections --no-pager | grep -c 'kcalpha: renewing the secret' || true; }
 
+step "pairing by root: the code goes from one process to the other through a pipe"
+grep -qx 'kcalpha.local' /etc/kcbeta/same-server-names || fail "setup did not list the house"
+grep -qx '127.0.0.1 kcalpha.local' /etc/kcbeta/hosts || fail "the hosts file does not hold the house"
+paired_apps() { sql kcalpha "SELECT count(*) FROM app_link WHERE NOT revoked"; }
+attested() { sql kcbeta "SELECT attested FROM house_link"; }
+pair() { kcalpha-owner --pair-offer kcbeta --return-origin https://kcbeta.local | kcbeta-owner --link-to-house; }
+pair > "$out/pair.log" 2>&1 || { cat "$out/pair.log" >&2; fail "not paired"; }
+expect "$(paired_apps)" 1 "the house's link"
+expect "$(attested)" t "the app's link"
+! grep -q 'kcsecret-' "$out/pair.log" || fail "the code was printed"
+! kcalpha-owner --pair-offer kcbeta --return-origin https://kcbeta.local > "$out/offer.log" 2>&1 || fail "a code outside a pipe"
+status=0; kcbeta-owner --link-to-house < /dev/null > "$out/no-code.log" 2>&1 || status=$?
+expect "$status" 5 "no code"
+
 step "a connection to another app: nothing without an answer, and a no stays a no"
 grep -q 'kcbeta-connect kcalpha' "$out/setup-beta.log" || fail "setup does not name the connect command"
 systemctl is-active --quiet kcbeta-connections.timer || fail "the connections timer does not run"
@@ -409,6 +426,9 @@ kcbeta-backup nightly > "$out/before-restore-beta.log" 2>&1 || fail "the backup 
 latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
 kcbeta-restore "$latest" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
 expect "$(stored)" none "no secret after the restore"
+expect "$(attested)" f "the restored link counts no more as one of this server"
+grep -q 'kcalpha-owner --pair-offer' "$out/restore-beta.log" || fail "the restore does not name the pairing command"
+pair > "$out/pair-again.log" 2>&1 || { cat "$out/pair-again.log" >&2; fail "not paired again"; }
 run_timer || fail "the timer after the restore"
 expect "$(stored)" none "the timer does not connect"
 status=0; connect --answer yes || status=$?
@@ -419,9 +439,10 @@ step "a restore revokes what this app issued, and connecting anew needs a new ye
 sleep 1
 kcalpha-backup nightly > "$out/before-restore.log" 2>&1 || fail "the backup before the restore"
 latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
-kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/restore-connected.log" 2>&1 || fail "the restore"
+kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt --database-only > "$out/restore-connected.log" 2>&1 || fail "the restore"
 grep -q 'connect kcalpha --again' "$out/restore-connected.log" || fail "the restore does not name the connect command"
 expect "$(issued)" revoked "after the restore"
+expect "$(paired_apps)" 0 "no app is paired with a restored house"
 ! run_timer || fail "the timer renewed a revoked access"
 expect "$(issued)" revoked "the timer does not issue anew"
 connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected after the restore"; }
@@ -431,7 +452,7 @@ run_timer || fail "the timer after connecting anew"
 env_line() { printf '%s\n' "$2" >> "/etc/$1/$1.env"; }
 env_drop() { sed -i "/^$2/d" "/etc/$1/$1.env"; }
 starts() { systemctl show -p ActiveEnterTimestampMonotonic --value "$1"; }
-restore_alpha() { kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt "$@" > "$out/closed.log" 2>&1; }
+restore_alpha() { kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt --database-only "$@" > "$out/closed.log" 2>&1; }
 finish_alpha() { kcalpha-restore --finish "$@" > "$out/finish.log" 2>&1; }
 stays_closed() { # <what>
   [[ -e /etc/kcalpha/restore-unfinished ]] || fail "$1: no mark"
@@ -458,6 +479,85 @@ finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished"
 expect "$(web kcalpha /health)" 200 "the app after the finish"
 expect "$(issued)" revoked "the access after the finish"
 no_marks "after the finish"
+
+step "a restore that cannot end a pairing keeps the app closed, the house and the paired app"
+env_line kcalpha Test__Fail=disconnect-all-apps
+! restore_alpha || fail "the restore was reported as done"
+stays_closed "after a failed disconnect"
+env_drop kcalpha Test__Fail
+finish_alpha || { cat "$out/finish.log" >&2; fail "the restore of the house was not finished"; }
+no_marks "after the finish of the house"
+
+step "a pairing command that never ends is stopped, and the app stays closed"
+env_line kcalpha Test__Hang=disconnect-all-apps
+! KC_COMMAND_SECONDS=5 restore_alpha || fail "the restore was reported as done"
+stays_closed "after a hanging disconnect"
+env_drop kcalpha Test__Hang
+finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished after the hanging disconnect"; }
+
+step "a restore of an app with a key ring needs the files or the word that the database alone is meant"
+! kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/no-files.log" 2>&1 || fail "the database alone was restored unasked"
+grep -q -- '--database-only' "$out/no-files.log" || fail "the refusal does not name the way"
+
+step "a release that cannot open the key ring is not switched to"
+running="$(readlink -f /opt/kcalpha/current)"
+release kcalpha ring "$v2"
+env_line kcalpha Test__Ring=no
+! kcalpha-install-release "$out/kcalpha-ring.tar.gz" "$(cat "$out/kcalpha-ring.sum")" > "$out/ring.log" 2>&1 || fail "installed beside a key ring it cannot open"
+grep -q 'cannot open the key ring' "$out/ring.log" || fail "root is not told why"
+expect "$(readlink -f /opt/kcalpha/current)" "$running" "nothing was switched"
+env_drop kcalpha Test__Ring
+
+step "a release that does not say it has the commands of the access between apps is not asked: it starts, and root is told how"
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$release_conf" "$release_conf.aside"
+printf 'RELEASE_COMMANDS=pairing\n' > "$release_conf"
+# Would hang if it were called.
+env_line kcalpha Test__Hang=revoke-all
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with a release without the line failed"; }
+grep -q 'NOT ENDED.*--app-token revoke-all' "$out/closed.log" || fail "root is not told about the access"
+grep -q 'kcalpha-owner --app-token revoke-all' "$out/closed.log" || fail "root gets no way"
+! grep -q 'no other app has access to kcalpha any more' "$out/closed.log" || fail "the restore claims the access ended"
+expect "$(web kcalpha /health)" 200 "the release without the line runs"
+no_marks "with a release without the line"
+env_drop kcalpha Test__Hang
+mv -f "$release_conf.aside" "$release_conf"
+
+step "a release without the pairing commands is not asked: it starts, and root is told"
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$release_conf" "$release_conf.aside"
+# Would hang if it were called.
+env_line kcalpha Test__Hang=disconnect-all-apps
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with an older release failed"; }
+grep -q 'NOT ENDED' "$out/closed.log" || fail "root is not told"
+! grep -q 'no app is paired with kcalpha any more' "$out/closed.log" || fail "the restore claims the pairings ended"
+expect "$(web kcalpha /health)" 200 "the older release runs"
+grep -q disconnect /etc/kcalpha/not-ended || fail "what was not ended is not on record"
+no_marks "with a release without the commands"
+env_drop kcalpha Test__Hang
+mv "$release_conf.aside" "$release_conf"
+
+step "a rollback to a release without the pairing commands does not ask it either"
+env_line kcalpha Test__Fail=disconnect-all-apps
+! restore_alpha || fail "the restore was reported as done"
+previous_conf="$(cat /opt/kcalpha/previous)/deploy/app.conf"
+mv "$previous_conf" "$previous_conf.aside"
+kcalpha-install-release --rollback > "$out/old-rollback.log" 2>&1 || { cat "$out/old-rollback.log" >&2; fail "rollback to the older release"; }
+grep -q 'NOT ENDED' "$out/old-rollback.log" || fail "root is not told at the rollback"
+no_marks "after the rollback to the older release"
+mv "$previous_conf.aside" "$previous_conf"
+env_drop kcalpha Test__Fail
+kcalpha-install-release --rollback || fail "the rollback forward"
+pair > "$out/pair-third.log" 2>&1 || fail "not paired after the restore of the house"
+env_line kcbeta Test__Fail=forget-same-server
+beta_latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
+! kcbeta-restore "$beta_latest" --identity /root/kcbeta-backup-identity.txt > "$out/closed-beta.log" 2>&1 || fail "the restore of the app was reported as done"
+[[ -e /etc/kcbeta/restore-unfinished ]] || fail "no mark at the app"
+! systemctl is-active --quiet kcbeta || fail "the app runs with its link still attested"
+env_drop kcbeta Test__Fail
+kcbeta-restore --finish > "$out/finish-beta.log" 2>&1 || { cat "$out/finish-beta.log" >&2; fail "the restore of the app was not finished"; }
+expect "$(attested)" f "after the finish of the app"
+connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected after the restores"; }
 
 step "a command that never ends is stopped, and the app stays closed"
 env_line kcalpha Test__Hang=revoke-all
@@ -501,7 +601,7 @@ stays_closed "with a release again"
 finish_alpha || fail "the restore was not finished with a release"
 
 step "a backup from before the connections: the app starts, then the no is written"
-sql kcalpha "DROP TABLE app_token, app_refusal, app_connection"
+sql kcalpha "DROP TABLE app_token, app_refusal, app_connection, app_link"
 sleep 1
 kcalpha-backup nightly > "$out/old-backup.log" 2>&1 || fail "the backup of an older database"
 latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
@@ -734,7 +834,7 @@ flock -o /run/kc/kcalpha.lock sleep 30 &
 holder=$!
 sleep 1
 ! kcalpha-install-release --rollback || fail "a rollback ran beside another job"
-! kcalpha-restore "$dump" --identity /root/kcalpha-backup-identity.txt || fail "a restore ran beside another job"
+! kcalpha-restore "$dump" --identity /root/kcalpha-backup-identity.txt --database-only || fail "a restore ran beside another job"
 ! timeout 5 kcalpha-backup nightly || fail "a backup ran beside another job"
 kill "$holder" 2>/dev/null || true
 wait "$holder" || true
@@ -774,7 +874,7 @@ expect "$(cat /var/lib/kcalpha/newer.txt)" "written after the backup" "newer fil
 [[ -z "$(find /var/lib -maxdepth 1 -name 'kcalpha.new-*')" ]] || fail "the unused data folder stayed"
 alpha_is kcalpha-v5 "after the taken back restore"
 cp "$dump" "$out/bad/other-backup.dump.age"
-! kcalpha-restore "$out/bad/other-backup.dump.age" --identity /root/kcalpha-backup-identity.txt || fail "a backup of another name was taken"
+! kcalpha-restore "$out/bad/other-backup.dump.age" --identity /root/kcalpha-backup-identity.txt --database-only || fail "a backup of another name was taken"
 
 step "a failed backup before an upgrade keeps the old service running"
 mv /etc/kcalpha/backup-recipient.txt "$out/recipient"

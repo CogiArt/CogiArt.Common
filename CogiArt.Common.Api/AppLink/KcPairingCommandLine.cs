@@ -159,6 +159,6 @@ public static class KcPairingCommandLine
     private static async Task<int> OffAsync(TextWriter error)
     {
         await error.WriteLineAsync("This app has no such side of the pairing; nothing was changed.");
-        return FailedExitCode;
+        return UsageExitCode;
     }
 }
