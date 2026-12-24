@@ -104,6 +104,17 @@ refused() { # <what> <path> [curl arguments]
   [[ "$code" == 403 || "$code" == 404 ]] || fail "$1: status $code, body $(head -c 200 "$out/body")"
 }
 for path in /a/../mcp '/a%2Fb/../mcp' '/x/%2e%2e/mcp' '/a%2F..%2Fmcp' //mcp /./health; do refused "$path" "$path"; done
+# The guard reads the path decoded once, so dots encoded twice are refused as well; a backslash is no separator on Linux; ";x" is part of the name.
+refused "dot segments behind an encoded slash, encoded twice" '/a%252Fb/../mcp'
+refused "dot segments encoded twice" '/%252e%252e/mcp'
+for path in '/a%5C..%5Cmcp' '/mcp;x'; do
+  expect "$(web kcalpha "$path" --path-as-is)" 200 "$path"
+  expect "$(cat "$out/body")" "reached $path" "$path reaches the app as sent"
+done
+# Caddy writes a bare backslash as %5C when it forwards it: still no separator.
+expect "$(web kcalpha '/a\..\mcp' --path-as-is)" 200 "a bare backslash"
+expect "$(cat "$out/body")" 'reached /a%5C..%5Cmcp' "a bare backslash reaches the app encoded"
+! runuser -u caddy -- ls /run/kcalpha >/dev/null 2>&1 || fail "the proxy's user lists the socket folder"
 refused "an absolute request target" /health --request-target "https://kcalpha.local/mcp"
 expect "$(web kcalpha '/a%2Fb/..name' --path-as-is)" 200 "a path with dots inside a name"
 head -c 2000000 /dev/zero > "$out/big"
@@ -376,6 +387,26 @@ site_before="$(sha256sum /etc/caddy/sites/kcalpha.caddy)"
 grep -q 'runs as before' "$out/refused.log" || fail "the message does not say that Caddy runs as before"
 grep -q 'caddy' <(sed -n '/web ports/,$p' "$out/refused.log") || fail "the message does not name who listens"
 expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$site_before" "the site after a failed reload"
+
+step "a Caddy that does not start is said as that"
+mkdir "$out/nostart"
+printf '#!/bin/sh\n[ "$1 $2 $3" != "enable --now caddy" ] || exit 1\nexec %s "$@"\n' "$(command -v systemctl)" > "$out/nostart/systemctl"
+chmod 0755 "$out/nostart/systemctl"
+systemctl stop caddy
+! PATH="$out/nostart:$PATH" bash "$scripts/setup.sh" "$here/kcalpha.conf" third.local > "$out/nostart.log" 2>&1 || fail "a Caddy that did not start was reported as done"
+grep -q 'did not start' "$out/nostart.log" || fail "the message does not say that Caddy did not start"
+! grep -q 'runs as before' "$out/nostart.log" || fail "the message claims that Caddy runs"
+expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$site_before" "the site after a failed start"
+systemctl start caddy
+
+step "without the user caddy setup stops after the packages"
+mkdir "$out/nouser"
+printf '#!/bin/sh\n[ "$*" != caddy ] || exit 1\nexec %s "$@"\n' "$(command -v id)" > "$out/nouser/id"
+chmod 0755 "$out/nouser/id"
+! PATH="$out/nouser:$PATH" bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local > "$out/nouser.log" 2>&1 || fail "setup went on without the user caddy"
+grep -q 'no user caddy' "$out/nouser.log" || fail "the message does not name the missing user"
+! grep -q '== Users and folders' "$out/nouser.log" || fail "setup went on after the packages"
+PATH="$out/nouser:$PATH" bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local --check >/dev/null || fail "check mode stops without the user"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" other.local | tee "$out/host.log"
 grep -q '^note: .*kcalpha.env' "$out/host.log" || fail "the settings still name the old host and nobody is told"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local >/dev/null
