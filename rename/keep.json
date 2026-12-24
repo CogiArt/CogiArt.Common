@@ -1,4 +1,5 @@
 { "schema": 1, "keep": [
  { "id": "knowledge-handoff", "reason": "corrected knowledge entries of other products and their old names, waiting for hand-over to PC 1 (folder is deleted there)", "paths": ["docs/rename-knowledge-handoff/**"] },
- { "id": "golden-replay", "reason": "golden file", "paths": ["**/speech-cleanup-replay.json"] }
+ { "id": "golden-replay", "reason": "golden file", "paths": ["**/speech-cleanup-replay.json"] },
+ { "id": "reserved-server-names", "reason": "names the server scripts refuse as the name of an app", "paths": ["deploy/server/README.md"] }
 ] }
