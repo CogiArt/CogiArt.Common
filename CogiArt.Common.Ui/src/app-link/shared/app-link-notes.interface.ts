@@ -13,5 +13,6 @@ export interface AppLinkNotes {
   readonly skippedModels: readonly string[];
   readonly switchedOffModels: readonly string[];
   readonly onlyAtSource: readonly string[];
+  readonly keptUntilShared: readonly string[];
   readonly addressChanges: readonly AppLinkAddressChange[];
 }

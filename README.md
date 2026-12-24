@@ -2509,10 +2509,17 @@ origin stands in). One line joins the two sides:
 - `--link-to-house` connects, takes over the offered settings and attests the link as one of this server. With
   `Auth.SignInAtHouse` it also marks the owner as coming from the house and ends every session. Running the line again pairs anew
   and ends the earlier link.
+- Until the app has taken over an AI provider of the house over this connection, nothing is deleted: it keeps using the providers it
+  copied earlier, with their keys, and the command and the card say so. One the app refuses, or that waits for the owner's consent
+  because it would replace an own one, does not count. From the first one taken over on the app follows the house completely, also
+  when it deletes the last. This holds for a link made on the web page too. Each new connection starts anew.
+- A disconnection made at the house deletes the copied keys only if a provider was taken over over that connection; else the earlier
+  copies stay as the app's own. Providers the app holds as its own (entered here, or left by a disconnect in the app) are never
+  deleted.
 - The token of a link paired this way answers only programs of the house's server, and the app calls such a house only while its
   host name leads to this machine (a hosts entry for the service **and** the command).
 - `house --disconnect-all-apps` ends every link. After an app's data was restored, run `app --forget-same-server` before it starts,
-  then pair again.
+  then pair again. That also ends the emergency links and their sessions.
 - The app sends its return origin with the exchange; a code offered for another one is refused and the earlier link stays. In the
   server mode a return origin is https.
 - When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with

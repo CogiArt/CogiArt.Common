@@ -89,6 +89,8 @@ When the scripts come out of the release archive, check it **before** unpacking 
 Before the first run: take a snapshot of the server, run with `--check`, and work inside `tmux` so that a lost connection does not
 matter. A reload of Caddy by setup also takes over changes to the Caddyfile that were made by hand and not loaded yet.
 
+Updating two apps from an older version and connecting them, step by step: `docs/deploy/update-and-connect.md`.
+
 Setup never restarts Caddy, so sites that are served already stay up. When Caddy does not take the new configuration (for example
 because another program holds port 443), it runs as before, the app's site file is put back and setup names who listens.
 `<public-host>` is a name with at least two labels and not below `.localhost`, the apps' own rule.
