@@ -15,6 +15,7 @@ public static class KcReleaseCommandList
     private const string KeyRingCheck = "key-ring-check";
     private const string WayBack = "way-back";
     private const string EmergencyLink = "emergency-link";
+    private const string OwnerHandover = "owner-handover";
     private const string OwnerCommandLine = "KcOwnerCommandLine";
 
     private static readonly (string Set, string[] CommandLines)[] Known =
@@ -25,12 +26,13 @@ public static class KcReleaseCommandList
 
     /// <param name="appConf">The text of the app's deploy/app.conf</param>
     /// <param name="sources">The texts of the app project's source files</param>
-    /// <returns>One sentence per difference; empty when the entry fits. The key ring check is accepted unverified</returns>
+    /// <returns>One sentence per difference; empty when the entry fits. The key ring check and the
+    /// owner handover are accepted unverified</returns>
     public static IReadOnlyList<string> Problems(string appConf, IReadOnlyCollection<string> sources)
     {
         var line = appConf.Split('\n').Select(text => text.Trim()).LastOrDefault(text => text.StartsWith(Key, StringComparison.Ordinal));
         var listed = line?[Key.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
-        var problems = listed.Except([Pairing, Connections, KeyRingCheck, WayBack, EmergencyLink]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
+        var problems = listed.Except([Pairing, Connections, KeyRingCheck, WayBack, EmergencyLink, OwnerHandover]).Select(set => $"RELEASE_COMMANDS lists the unknown set {set}.")
             .ToList();
         foreach (var (set, commandLines) in Known)
         {

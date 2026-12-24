@@ -7,6 +7,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.
+- **`RELEASE_COMMANDS` knows `owner-handover`.** For the releases of the house and of the app whose owner's sign-in moves to the house.
+  The app builds these commands itself; `KcReleaseCommandList` accepts the word unverified. Nothing to do for other apps.
 - **No sign-in is offered that cannot work.** In the local mode `api/app-link/sign-in/source` names no source that is on another computer.
 - **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
   list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
