@@ -81,6 +81,7 @@ change "install $name into $target and switch to it" || exit 0
 work="" switched=0 done_well=0 stopped=0 keep_work=0
 # What a restore left open. The dump before the install is of this moment, so with it these marks come back.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)" repeat_before="$(cat "$REPEAT_MARK" 2>/dev/null || true)"
+pending_before="$(cat "$PENDING_MARK" 2>/dev/null || true)"
 
 # The way back. Nothing may end it early: no failing command, closed output, lost terminal or second Ctrl-C.
 go_back() {
@@ -97,6 +98,7 @@ go_back() {
     rm -rf -- "$target"
     [[ -z "$closed_before" ]] || mark "$CLOSED_MARK" "$closed_before"
     [[ -z "$repeat_before" ]] || mark "$REPEAT_MARK" "$repeat_before"
+    [[ -z "$pending_before" ]] || mark "$PENDING_MARK" "$pending_before"
     if prepare_database "$work/dump" && swap_database failed; then
       if ! settle_restore; then
         say "Back on $(basename "$previous") with the database as before the install; the migrated one is $KEPT_DB. $STILL_CLOSED"
@@ -149,12 +151,13 @@ chmod -R ug-s "$target"
 touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
 
-# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked, and only
-# "yes" and "empty" go on; the release says "no" also for an empty ring beside a database that already holds protected values.
+# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked. The word it
+# prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). "empty" is an app without a key yet: that goes on for a
+# first installation only, since the check does not ask the database, and an installed app with an empty ring may have lost its keys.
 if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; then
-  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH")" || answer=""
-  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no' | tail -1 || true)"
-  [[ "$answer" == yes || "$answer" == empty ]] \
+  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH" || true)"
+  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no|lost|unknown' | tail -1 || true)"
+  [[ "$answer" == yes || ( "$answer" == empty && -z "$previous" ) ]] \
     || die "$name cannot open the key ring of $APP (its check answered: ${answer:-nothing usable}); nothing was switched."
 fi
 

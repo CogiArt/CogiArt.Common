@@ -209,12 +209,19 @@ release_has() { # <command set> [<release folder>]
 
 # A command of a release that is not installed, run as the app's own command line is: same user, settings and hosts file.
 command_of_release() { # <release folder> <switch>
-  local -a hosts=()
-  [[ "$PRIVATE_HOSTS" != yes ]] || hosts=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
+  local -a host_binds=()
+  [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
   # shellcheck disable=SC2086
   systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
-    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${hosts[@]}" \
+    -p "RuntimeMaxSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
     -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" ${EXEC//"$CURRENT"/"$1"} "$2" < /dev/null
+}
+
+# Before a command of the access between apps runs in an app's installed release. A release installed before the entry may have the
+# commands; a newer release of it says so.
+require_connection_commands() { # <app>
+  release_has connections "/opt/$1/current" \
+    || die "The installed release of $1 does not list connections in RELEASE_COMMANDS of its deploy/app.conf, so no command of it was run (a release without it would start a second server). Nothing was changed. Install a release of $1 that lists it, then run this again."
 }
 
 # What the installed release could not end stays on record until a release with the commands ran it (take_pending).
@@ -224,19 +231,19 @@ remember_pending() { # <part>
   [[ " $parts " == *" $1 "* ]] || mark "$PENDING_MARK" "$parts $1"
 }
 
-# A pairing command of the installed release. An app that has not that side of the pairing answers 2, which is no failure. A release
+# A pairing command of the installed release. An app that has not that side of the pairing answers 9, which is no failure;
+# 2 stays a wrong call. A release
 # without the commands has nothing that could end the pairing: the part stays on record and the app goes on. KC_COMMAND_SECONDS bounds
 # the command as every other one, and a command that does not end keeps the service stopped.
 pairing_of_release() { # <switch> <part>
   local status=0
   if release_has pairing; then
     owner_of "$APP" "$1" || status=$?
-    ((status != 2)) || status=0
+    ((status != 9)) || status=0
     return "$status"
   fi
   remember_pending "$2" || return 1
-  [[ "$IS_HOUSE" == yes || -n "$HOUSE_APP" ]] || return 0
-  note "NOT ENDED: the installed release of $APP has no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. Disconnect the apps on the house's web page. The next release that has the commands runs it by itself ($PENDING_MARK records it); then pair anew."
+  note "NOT ENDED: the installed release of $APP lists no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. If apps are paired here, disconnect them on the house's web page. The next release that lists the commands runs it by itself ($PENDING_MARK records it); then pair anew."
 }
 
 # The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
