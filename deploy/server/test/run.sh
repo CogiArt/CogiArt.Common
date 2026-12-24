@@ -222,7 +222,8 @@ expect "$(sql postgres "SELECT count(*) FROM pg_roles WHERE rolname = 'kc_escala
 sql_app kcbeta "DROP TABLE public.probed; DROP FUNCTION public.probe(text)"
 
 step "one lock for install, backup and restore"
-flock /run/kc-kcalpha.lock sleep 30 &
+# -o: the sleep does not inherit the lock, so killing flock releases it.
+flock -o /run/kc-kcalpha.lock sleep 30 &
 holder=$!
 sleep 1
 ! kcalpha-install-release --rollback || fail "a rollback ran beside another job"
