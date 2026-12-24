@@ -35,3 +35,13 @@ npm run sections-gallery -- --out <folder>
 ```
 
 Photographs `/?page=sections` (`kc-app-sections` with a stand-in shell; `variant=rows|silent|plain`, `view=profile` for the profile page, `theme=dark|warm`) light and dark, wide (1200px) and narrow (420px). Default output `artifacts/sections-gallery` (git-ignored).
+
+## Walk through the sign-in at the house
+
+```
+npm run house-way-walk [-- --skip-build]
+```
+
+Serves the built demo twice (app and house, two origins) with invented server answers, drives a headless Edge or Chrome of its own
+through the way there and back, refusal, expiry, the second tab of a proof, Back and reload, and writes the pictures into
+`artifacts/house-way-walk` (git-ignored). `/allow` in the demo is only a stand-in of the house's page.

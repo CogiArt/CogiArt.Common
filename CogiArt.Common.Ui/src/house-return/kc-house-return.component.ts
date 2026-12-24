@@ -34,19 +34,26 @@ const YES_WAIT_MS = 1000;
   imports: [TranslateModule],
   template: `
     @let house = name() ?? ('auth.house.name' | translate);
-    <p role="status">{{ text() | translate: { name: house } }}</p>
-    @if (action() === 'retry') {
-      <button type="button" class="btn btn-primary" id="kc-house-retry" (click)="retry()">{{ 'auth.house.retry' | translate }}</button>
-    }
-    @if (action() === 'continue') {
-      <button type="button" class="btn btn-primary" id="kc-house-continue" (click)="proceed()">
-        {{ 'auth.house.continue' | translate: { name: house } }}
-      </button>
-    }
-    @if (action() !== null) {
-      <a href="/" id="kc-house-back">{{ 'auth.house.back' | translate }}</a>
-    }
+    <section class="card">
+      <div class="card-body">
+        <p role="status">{{ text() | translate: { name: house } }}</p>
+        @if (action() !== null) {
+          <div class="actions">
+            @if (action() === 'retry') {
+              <button type="button" class="btn btn-primary" id="kc-house-retry" (click)="retry()">{{ 'auth.house.retry' | translate }}</button>
+            }
+            @if (action() === 'continue') {
+              <button type="button" class="btn btn-primary" id="kc-house-continue" (click)="proceed()">
+                {{ 'auth.house.continue' | translate: { name: house } }}
+              </button>
+            }
+            <a href="/" id="kc-house-back">{{ 'auth.house.back' | translate }}</a>
+          </div>
+        }
+      </div>
+    </section>
   `,
+  styleUrl: './kc-house-return.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseReturnComponent implements OnInit {

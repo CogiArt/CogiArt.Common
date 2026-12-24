@@ -1,4 +1,10 @@
-@if (houseBar) {
+@if (path() === returnPath || path() === housePath) {
+  <main class="demo-auth-page">
+    <div class="demo-auth-card">
+      <router-outlet />
+    </div>
+  </main>
+} @else if (houseBar) {
   <kc-house-bar [signedIn]="houseSession()" [signedOutPath]="signedOutPath" />
 } @else if (gallery.active) {
   <demo-bar-gallery [params]="gallery" />

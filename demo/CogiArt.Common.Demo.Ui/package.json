@@ -14,7 +14,8 @@
     "lint": "ng lint",
     "bar-gallery": "node scripts/bar-gallery.mjs",
     "frame-gallery": "node scripts/frame-gallery.mjs",
-    "sections-gallery": "node scripts/sections-gallery.mjs"
+    "sections-gallery": "node scripts/sections-gallery.mjs",
+    "house-way-walk": "node scripts/house-way-walk.mjs"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",
