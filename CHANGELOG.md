@@ -4,6 +4,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **AppLink: the consent for the shared settings names what is shared.** The tick of a new code lists only the parts this app offers
+  (name and picture only with a profile), says that the word list may contain names of people, mentions cloud services only with
+  speech input and is missing when there is nothing to share. It stays preselected.
+- **McpClient: one running job per connection and run.** Common keeps only one; any other Ok result of the same connection ends it.
+  An app therefore calls no other tool of that connection between two questions, or the wait ends with `NoRunningJob`.
 - **McpClient: `BeginRun(bool foreignContent)`** (breaking): the app says at the start whether the conversation already holds content
   that is not the owner's own words; an app that cannot tell says true. Another server answering under a connection's address switches
   "can pass things on" on again.

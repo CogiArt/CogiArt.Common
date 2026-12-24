@@ -7,6 +7,7 @@
  * A connected app is disconnected only after a question that says a lost PC also needs new keys at the providers; a waiting code is
  * cancelled with a question of its own. No code can be created while the AI settings are locked or the app is itself linked.
  * An app switches the card on by placing it (its API maps the source routes of AppLink).
+ * The tick for a new code names exactly the parts of the shared settings the source says it offers, and is missing when it offers none.
  * Each connection that is not revoked has one tick for the shared settings, set and taken back without a new code (setting it
  * may ask for a fresh sign-in); further rights of a connection belong below it.
  * Where the source offers the shared sign-in, each such connection has a second tick for it, shown only once its state was read,
@@ -51,9 +52,10 @@ import { AppLinkClientState } from '../shared/app-link-client-state.type';
 import { AppLinkCodeCreated } from '../shared/app-link-code-created.interface';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
 import { APP_LINK_CLIENT_GONE_KEY } from '../shared/app-link-error-keys.constants';
+import { appLinkPartKey } from '../shared/app-link-part-key.helper';
 import { appLinkRightKey } from '../shared/app-link-right-keys.constants';
 import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
-import { APP_LINK_BASE_SECTIONS } from '../shared/app-link-routes.constants';
+import { APP_LINK_BASE_SECTIONS, APP_LINK_SPEECH_SECTION } from '../shared/app-link-routes.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
@@ -121,6 +123,9 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   });
 
   protected readonly offered = computed(() => this.list()?.offeredSharedSections ?? []);
+
+  protected readonly offersSpeech = computed(() => this.offered().includes(APP_LINK_SPEECH_SECTION));
+  protected readonly partKey = appLinkPartKey;
 
   protected readonly olderDuplicates = computed(() => {
     const active = (this.list()?.clients ?? []).filter((client) => client.state === 'Active');

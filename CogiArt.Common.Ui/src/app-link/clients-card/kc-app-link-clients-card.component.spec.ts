@@ -112,6 +112,39 @@ describe('KcAppLinkClientsCardComponent', () => {
     expect(rights).toEqual(['Read the AI providers and their keys', 'Read name and picture', 'Sign you in to the other app']);
   });
 
+  const shareLabel = (): string => (host.querySelector('label[for="kc-app-link-share-settings"]')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  it('names exactly the parts the source offers, with the word list note on names', async () => {
+    await create(list([ACTIVE], { offeredSharedSections: ['profile', 'speech', 'speech-glossary'] }));
+
+    expect(shareLabel()).toBe('Share the common settings too: name and picture, speech input, word list (may contain names of people)');
+    expect(byId('kc-app-link-share-cloud')).not.toBeNull();
+  });
+
+  it('does not name name and picture for a source without a profile', async () => {
+    await create(list([ACTIVE], { offeredSharedSections: ['speech', 'speech-glossary'] }));
+
+    expect(shareLabel()).toBe('Share the common settings too: speech input, word list (may contain names of people)');
+  });
+
+  it('names a single part alone and says nothing of cloud services without speech input', async () => {
+    await create(list([ACTIVE], { offeredSharedSections: ['profile'] }));
+
+    expect(shareLabel()).toBe('Share the common settings too: name and picture');
+    expect(byId('kc-app-link-share-cloud')).toBeNull();
+  });
+
+  it('has no tick when the source offers no part, and then asks for the providers only', async () => {
+    await create(list([ACTIVE], { offeredSharedSections: [] }));
+
+    expect(byId('kc-app-link-share-settings')).toBeNull();
+    await click(byId('kc-app-link-create'));
+    const post = http.expectOne(CODES_URL);
+    expect(post.request.body).toEqual({ sections: ['ai-providers'] });
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    http.expectOne(CLIENTS_URL).flush(list([WAITING], { offeredSharedSections: [] }));
+  });
+
   it('offers no tick when the app shares nothing but the providers', async () => {
     await create(list([ACTIVE], { offeredSharedSections: [] }));
 

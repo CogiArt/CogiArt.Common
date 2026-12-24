@@ -28,17 +28,27 @@
       @if (data.linked) {
         <p class="note">{{ 'app-link.clients.linked' | translate }}</p>
       }
-      <div class="form-check">
-        <input
-          #shares
-          class="form-check-input"
-          type="checkbox"
-          id="kc-app-link-share-settings"
-          [checked]="sharesSettings()"
-          (change)="sharesSettings.set(shares.checked)"
-        />
-        <label class="form-check-label" for="kc-app-link-share-settings">{{ 'app-link.clients.share-settings' | translate }}</label>
-      </div>
+      @if (offered().length > 0) {
+        <div class="form-check">
+          <input
+            #shares
+            class="form-check-input"
+            type="checkbox"
+            id="kc-app-link-share-settings"
+            [checked]="sharesSettings()"
+            (change)="sharesSettings.set(shares.checked)"
+          />
+          <label class="form-check-label" for="kc-app-link-share-settings">
+            {{ 'app-link.clients.share-settings' | translate }}:
+            @for (section of offered(); track section) {
+              <span>{{ partKey(section) | translate }}{{ $last ? '' : ', ' }}</span>
+            }
+          </label>
+        </div>
+        @if (offersSpeech()) {
+          <p class="note" id="kc-app-link-share-cloud">{{ 'app-link.clients.share-cloud' | translate }}</p>
+        }
+      }
       @if (data.offersSignIn) {
         <div class="form-check">
           <input

@@ -18,6 +18,9 @@ export const AppLinkRoutes = {
 /** The section every link has; a code for it alone shares no other settings. */
 export const APP_LINK_BASE_SECTIONS: readonly string[] = ['ai-providers'];
 
+/** The section of the speech input settings. */
+export const APP_LINK_SPEECH_SECTION = 'speech';
+
 export const appLinkClientRoute = (clientId: string): string => `${AppLinkRoutes.CLIENTS}/${encodeURIComponent(clientId)}`;
 
 export const appLinkSharedSettingsRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/shared-settings`;
