@@ -147,7 +147,7 @@ public sealed class EmergencyLinkCommandTests
         output.Trim().ShouldBe(_file);
         var page = await File.ReadAllTextAsync(_file);
         page.ShouldNotContain("left by someone else");
-        page.ShouldContain($"url={EmergencyLinkTestApp.Origin}{EmergencyLinkRules.PagePath}{EmergencyLinkRules.Fragment}");
+        page.ShouldContain($"url={EmergencyLinkTestApp.Origin}{SignInPages.ReturnPath}{EmergencyLinkRules.Fragment}");
         var value = ValueOf(page);
         error.ShouldNotContain(value);
         ShouldBelongToThisAccountAlone(_file);

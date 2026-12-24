@@ -39,7 +39,7 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
 {
     internal const string Origin = "http://127.0.0.1:5100";
     private const string HouseSignInPath = "/test/signed-in-at-house";
-    private const string Marker = EmergencyLinkRules.PagePath + EmergencyLinkRules.Fragment;
+    private const string Marker = SignInPages.ReturnPath + EmergencyLinkRules.Fragment;
 
     private readonly SwitchableSourceHandler _house;
 

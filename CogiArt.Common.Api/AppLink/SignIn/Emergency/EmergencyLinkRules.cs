@@ -5,8 +5,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Emergency;
 /// <summary>The fixed numbers and texts of the emergency link.</summary>
 public static class EmergencyLinkRules
 {
-    /// <summary>The page of the app that reads the value; the value is in the fragment, so no server sees it.</summary>
-    public const string PagePath = "/from-house";
+    /// <summary>Follows <see cref="SignInPages.ReturnPath"/>; the value is in the fragment, so no server sees it.</summary>
     public const string Fragment = "#once=";
 
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(10);
@@ -22,5 +21,5 @@ public static class EmergencyLinkRules
 
     /// <param name="returnOrigin">The origin a browser reaches the app at</param>
     /// <param name="value">The value of the link</param>
-    internal static string Address(string returnOrigin, string value) => returnOrigin + PagePath + Fragment + value;
+    internal static string Address(string returnOrigin, string value) => SignInPages.ReturnAddress(returnOrigin) + Fragment + value;
 }

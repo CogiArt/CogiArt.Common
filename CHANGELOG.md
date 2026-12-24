@@ -15,9 +15,19 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   house once, for four hours and restricted, when the house does not let the owner in; `--emergency-link revoke-all` ends links and
   session. Apps with the linked side of the shared sign-in and the library's sessions: add a migration (table `emergency_link`). Optional
   setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
-  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` that uses the link
-  is not in the library yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
+  use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
+- **AppLink sign-in: the way through the browser, server part (breaking).** `approve` takes `{request, way: "browser"}` or
+  `{request, askingOrigin}`, exactly one of the two; `askingOrigin` must equal the return origin stored with the link. Otherwise
+  `refused`, now with a `reason` (`update-shell`, `no-return-origin`, `wrong-app`, `not-allowed`). Links made before the pairing have no
+  return origin and get no yes until the app is paired. `approve` also answers `returnAddress` and, for an emergency sign-in,
+  `restricted`. `start` answers `housePage` and the new reason `link-ended` (before: `not-linked`); a 409 of `finish` carries a
+  `reason` (`unreachable`, `link-ended`, `start-again`) and after `unreachable` the same finish can be sent again; `source` also
+  answers `returnOrigin`. The attempt cookie is named `kc_signin_<link id>_<attempt id>`; attempts open during the update start again.
+  `finish` checks the link also when a session exists. **Raise server and pages together:** an older page sends no asking side. In
+  code: `SignInStartRefusal` is now `SignInRefusal`; `SignInSourceService.ApproveAsync` and `SignInLinkedService.FinishAsync` have new
+  signatures. No migration of its own.
 - **Sign-in log: a changed AI address** is recorded in a linked app (kind 10004). **Open (C2): the owner is not yet notified** of a
   pairing or a changed address; the library has no way to send such a notice.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
@@ -34,6 +44,10 @@ partners.
 | AppLink pairing | Migration: `app_link_client.pairing_app_name`, `return_origin` (nullable), `paired_by_root` (default false). Set `AppLink.ReturnOrigin`, add `KcPairingCommandLine`. |
 | Devices | `MaxLifetimeDays` is 1 to 365, no longer null. |
 
+- **Sign-in at the house in a plain browser, the app's side.** The sign-in card shows a button that leads to the house (in the client
+  shell without the sign-in relay: the text to update the client). **An app that signs in at the house adds the route `from-house` with
+  `KcHouseReturnComponent` (`src/house-return`)**, without a guard or resolver and exempt from any move of signed-out pages to the
+  sign-in. It needs the server routes of the same way; take it only together with them.
 - **Server setup: connections between apps of one server.** New keys `CONNECTS_TO`, `CONNECT_QUESTION_<app>`,
   `SAME_MACHINE_HOSTS_SETTING` and `SAME_MACHINE_SWITCH` in `app.conf`, the command `<app>-connect <other app>`, a daily timer
   `<app>-connections.timer` that renews secrets, and `<app>-restore` ends the connections of the restored app. See `deploy/server/README.md`, "Connections between apps". Apps without `CONNECTS_TO` need no

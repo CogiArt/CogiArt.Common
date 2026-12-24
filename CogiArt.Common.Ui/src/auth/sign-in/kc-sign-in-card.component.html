@@ -5,7 +5,13 @@
   <div class="container-line"></div>
   @if (atHouse()) {
     <div class="card-body" id="kc-sign-in-at-house">
-      <p>{{ 'auth.sign-in.at-house' | translate }}</p>
+      @if (!hosted) {
+        <kc-house-sign-in />
+      } @else if (passesSignIn) {
+        <p>{{ 'auth.sign-in.at-house' | translate }}</p>
+      } @else {
+        <p>{{ 'auth.house.update-client' | translate }}</p>
+      }
     </div>
   } @else {
     <form class="card-body" id="kc-sign-in" (submit)="$event.preventDefault(); submit()">

@@ -7,6 +7,7 @@
  * @param release - The value that came back to this window with the answer
  * @param background - No click caused the call (silent attempt), so the server does not count it as use
  * @param request - What the asking app's server made, passed on by the shell
+ * @param askingOrigin - The address of the window that asked, as the shell reports it; without it the server refuses
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -30,8 +31,9 @@ export class DataLinkedSignInService {
     return this.http.post<void>(this.url(KcLinkedSignInRoutes.FINISH), { attemptId, release }, { context: kcBackgroundContext(background) });
   }
 
-  approve(request: string, background: boolean): Observable<KcSignInApproval> {
-    return this.http.post<KcSignInApproval>(this.url(KcLinkedSignInRoutes.APPROVE), { request }, { context: kcBackgroundContext(background) });
+  approve(request: string, background: boolean, askingOrigin: string | null = null): Observable<KcSignInApproval> {
+    const body = askingOrigin === null ? { request } : { request, askingOrigin };
+    return this.http.post<KcSignInApproval>(this.url(KcLinkedSignInRoutes.APPROVE), body, { context: kcBackgroundContext(background) });
   }
 
   sourceName(): Observable<KcSignInSourceName> {

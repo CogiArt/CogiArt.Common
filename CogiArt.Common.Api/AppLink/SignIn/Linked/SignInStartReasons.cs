@@ -6,6 +6,10 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 public static class SignInStartReasons
 {
     public const string NotLinked = "not-linked";
+
+    /// <summary>There is a link, but the source ended it.</summary>
+    public const string LinkEnded = "link-ended";
+
     public const string NoRight = "no-right";
     public const string SignOutPending = "sign-out-pending";
     public const string Unreachable = "unreachable";

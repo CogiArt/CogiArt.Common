@@ -340,8 +340,11 @@ public sealed class EmergencyLinkTests
         }
 
         var own = await _app.OpenAsHouseAsync();
-        (await NoticesAsync(own)).ShouldBe([id]);
-        using var confirmed = await _app.Host.PostAsync(seen, cookie: own);
+        using var list = await _app.Host.GetAsync("/" + SignInRoutes.OnceNotices, own);
+        // The very text the page gets, not a number written anew.
+        var text = JsonDocument.Parse(await list.Content.ReadAsStringAsync()).RootElement.EnumerateArray().Single().GetProperty("id").GetString()!;
+        Guid.Parse(text).ShouldBe(id);
+        using var confirmed = await _app.Host.PostAsync("/" + SignInRoutes.OnceNoticeSeen.Replace("{id:guid}", text), cookie: own);
         confirmed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await NoticesAsync(own)).ShouldBeEmpty();
         using var again = await _app.Host.PostAsync(seen, cookie: own);
